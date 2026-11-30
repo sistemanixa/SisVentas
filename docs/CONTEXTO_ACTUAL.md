@@ -1,3 +1,12 @@
+# Local validado: entrega manual con inventario ausente · 30/11/2026
+
+Rama aislada codex/ot-delivery-initial-stock-20261130 desde e5e065674f80b2e2f3f19e95db50df9dfa6f534f. Se corrigió únicamente ot-material-state.js para admitir ausencia real de inventario en una entrega física explícita y comprobar el origen de las filas seleccionadas sin bloquearlas por otro producto ya entregado/instalado. El modelo físico vigente registra exactamente el déficit y conserva reservas ajenas, remitos y otros productos; reintentos no duplican. Sin cambios financieros, Rules, configuración, pines de autoridad ni web.
+
+Puerta vigente exit0 Node24.17: 12.143 casos, 11.998 aprobados, 145 omitidos, cero fallos/cancelaciones; sintaxis/diff aprobados. Incluye 19 nuevos casos de Guard/comando/Store y dos nuevos recorridos Chrome 390/1280; archivo nativo completo 5/5 aprobado. Inspección de código activo confirmó el módulo base y detectó optimizaciones nativas del comando: preservarlas, no copiar cores Git sobre la imagen. Detalle y límites en ENTREGA_MANUAL_INVENTARIO_AUSENTE_20261130.md.
+
+Producción continúa en el estado publicado inferior. La entrega solicitada anterior terminó rechazada; no se repitió ni se alteraron originales para probar. Esta corrección está sólo en local: pendiente publicar el único módulo validado y, después, completar la entrega autorizada mediante el circuito normal. No afirmar que la entrega real ya está hecha.
+
+---
 # Publicado v3.22.10: Mantenimiento y entregas parciales · 29/11/2026
 
 Publicación conjunta autorizada y verificada en ventas.sistemanixa.com. Fuente de publicación 34d0f8672d28342727738f8bd9622ffb916e3a1a, sobre el cierre funcional integrado d82f7c7d17798463efb0735ed21894f89cf6d0c5. Rama codex/maintenance-findings-20261129, sin afirmar integración en origin/main. El titular postergó expresamente las dos referencias históricas: no se modificaron gastos, pagos, comisiones, movimientos, stock ni esas referencias. No se desplegaron servidores ni Rules; única escritura de configuración posterior a Hosting: aviso oficial sisventas/config/version=v3.22.10-firebase.
