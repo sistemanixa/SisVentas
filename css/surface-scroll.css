@@ -68,3 +68,6 @@ html:has(body.dark-mode){color-scheme:dark}
 html:has(body.dark-mode)::-webkit-scrollbar-thumb,body.dark-mode::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12)}
 html:has(body.dark-mode)::-webkit-scrollbar-thumb:hover,body.dark-mode::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22)}
 @supports not selector(::-webkit-scrollbar){html{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}html:has(body.dark-mode){scrollbar-color:rgba(255,255,255,.22) transparent}}
+
+/* Compras: bloquear el fondo del detalle no debe ensanchar su listado. */
+.content:has(#page-ordenes.active) { scrollbar-gutter:stable; }
