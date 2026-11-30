@@ -26,7 +26,9 @@ function create({store,guard,verifyActor,enabled=false,now=Date.now}={}){
   for(const ot of [remove,keep])if(present(ot.ventaKey)&&ot.ventaKey!==saleKey||present(ot.ventaId)&&!saleIdentities.has(text(ot.ventaId)))throw fail('Las referencias de origen requieren revisión.');
   const customers=[remove,keep,sale].map(row=>{const refs=['clienteFbKey','clienteKey'].map(f=>row[f]).filter(present);if(!refs.length||refs.some(v=>!key(v))||new Set(refs).size!==1)throw fail('La identidad del cliente requiere revisión.');return refs[0];});
   if(new Set(customers).size!==1)throw fail('El cliente de las órdenes y la venta no coincide.');
-  const customerIds=[remove,keep,sale].map(row=>row.clienteId).filter(present).map(text);if(new Set(customerIds).size>1)throw fail('La referencia histórica del cliente no coincide.');
+  // The three explicit technical customer keys above are the identity. Legacy
+  // display IDs may differ after unification; preserve them without comparing
+  // or rewriting them as though they were different current customers.
   if(pointerAliases.some(f=>present(sale[f])))throw fail('La venta conserva otras referencias de OT que requieren revisión.');
   if(sale.otGenerada!=null&&typeof sale.otGenerada!=='boolean')throw fail('El estado del vínculo de la venta requiere revisión.');
   const keepNumber=text(keep.id||keep.numero),removeNumber=text(remove.id||remove.numero);
