@@ -1,5 +1,7 @@
 # Cierre coordinado de mejoras · 29/11/2026
 
+Publicado conjuntamente como v3.22.10 por autorización posterior del titular: fuente 34d0f8672d28342727738f8bd9622ffb916e3a1a. Web, marcadores, Service Worker y aviso oficial verificados; ventana existente recargada conservando Órdenes de compra. Las dos referencias históricas se postergan expresamente sin modificar datos. El texto de validación local inferior conserva la secuencia y límites de los ensayos, no una publicación pendiente. Detalle de cierre en CONTEXTO_ACTUAL.md.
+
 Referencia de trabajo: publicación v3.22.9, fuente funcional `a61e9c202d267e0f6382ef41245c2def3305c03e`, cierre `78ec3bd5de555ab7355ed59794b771305b115a25`. Esta página reúne los pendientes actuales; no sustituye la evidencia histórica de cada publicación. No supone que una rama de Git o una prueba local estén desplegadas.
 
 ## Bloques y responsables
@@ -65,3 +67,5 @@ La nueva puerta sobre `f254a703` terminó con exit0: 12.122 casos, 11.977 aproba
 ## Integración y publicación
 
 Trabajos aislados, sin editar los mismos archivos entre chats. La rama de este bloque parte de la versión publicada. La referencia `origin/main` observada durante el arranque contiene una línea histórica y no es descendiente de ese cierre; no se mezcla automáticamente ni se hace push forzado. Entrega por commits revisados, una sola integración final y publicación coordinada según el alcance autorizado. No desplegar trabajo del otro chat mientras siga expresamente indicado «sin publicar».
+
+La autorización posterior revocó ese freno para publicar el conjunto integrado. Se publicaron únicamente activos web revisados (740; 732 preservados, ocho nuevos/cambiados), con once comprobaciones RAW y de cabeceras en el dominio real. No se desplegaron cambios de servidor, reglas o políticas de stock ni se repararon históricos. La publicación no convierte las mediciones ficticias en una prueba de latencia productiva ni los informes de Mantenimiento en una certificación contable.
