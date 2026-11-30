@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const {fixture}=require('./helpers/commercial-partial-chain.cjs');
 
 for(const lost of [false,true])test('v3.22.9: recepción, entrega, instalación y devolución; corte='+lost,{timeout:35000},async()=>{
- const f=await fixture({width:1280,browserPurchase:true,partialByLine:true,lostAck:lost,lostInstall:lost});
+ const f=await fixture({width:1280,browserPurchase:true,partialByLine:false,lostAck:lost,lostInstall:lost});
  const p=f.page, stock=()=>f.get('sisventas/inventario_operativo/p'), ot=()=>f.get('sisventas/ordenes_trabajo/ot'), order=()=>f.get('sisventas/ordenes/o');
  async function rejectCancellation(id){
   const runtime=()=>({coordinated:true,readOnly:false,commercialPages:true,clientAccounts:true,saleDeleteRelations:true,operationalSummaries:true});
@@ -63,14 +63,20 @@ for(const lost of [false,true])test('v3.22.9: recepción, entrega, instalación 
   await p.locator('#oc-order-modal').waitFor({state:'visible'});
   assert.deepEqual(await p.locator('#oc-order-items-table tbody tr td').allTextContents().then(c=>c.slice(1,4)),['3','2','1']);
   await p.getByRole('button',{name:'Cerrar detalle de orden'}).click();
-  const delivered=await measure('Entregar materiales','entrega registrada','delivery');
+  await p.getByRole('button',{name:'Entregar materiales',exact:true}).click();
+  await p.locator('dialog input').fill('4');
+  await p.getByRole('button',{name:'Confirmar entrega',exact:true}).click();
+  await p.getByRole('alert').filter({hasText:'La cantidad supera lo pendiente o disponible'}).waitFor();
+  assert.equal(f.lifecycleCommands.length,0);
+  await p.locator('dialog input').fill('2');
+  const delivered=await measure('Confirmar entrega','entrega registrada','delivery');
   assert.equal(ot().materiales[0].entregada,2);
   assert.equal(stock().consumido,0);
   const receipts=structuredClone(ot().remitosEntrega);
   assert.equal(Object.keys(receipts).length,1);
   assert.equal(Object.values(receipts)[0].items[0].cantidad,2);
   const installed=await measure('Marcar instalado','instalación del ítem registrada','custody');
-  assert.deepEqual(ot().materiales.map(m=>[m.entregada,m.instalada]),[[2,2],[0,0]]);
+  assert.deepEqual(ot().materiales.map(m=>[m.vendida,m.entregada,m.instalada]),[[3,2,2]]);
   assert.deepEqual([stock().enCompra,stock().asignaciones.s.reservado,stock().consumido],[1,0,2]);
   assert.deepEqual(ot().remitosEntrega,receipts);
   const rendered=await p.locator('#messages').textContent();

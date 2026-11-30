@@ -18,3 +18,9 @@ Tres corridas sin corte con grafo instalado: medianas clic a aviso en ms: recepc
 Reproducir: node --test test/qa-current-receipt-to-install.integration.cjs test/purchase-draft-cancel-native.test.cjs. Se necesita Playwright y Chrome para las pruebas. Sin datos reales, publicación ni cambios en las reglas.
 
 Cierre adicional, tres corridas con cortes posguardado en los cuatro pasos: recepción 274 ms (271–306), entrega 281 ms (281–297), instalación 274 ms (273–275) y devolución 283 ms (281–284). Sin cortes: 134 ms (96–139), 64 ms (63–65), 80 ms (79–80) y 67 ms (67–67), respectivamente. Las seis corridas aprobaron ambos rechazos de anulación vinculada. En el rechazo se conservó la orden, OT, remito, inventario y demás registros de negocio. No se midió latencia productiva.
+
+## Selector parcial conectado a la OT
+
+La interfaz v3.22.9 enviaba el saldo completo del renglón. Se conectó el selector existente al mismo guardado de entrega, conservando contexto, preparación, autorización, guard y recuperación. La nueva prueba usa un solo renglón de 3: 4 se rechaza sin iniciar un guardado, 2 se reciben y entregan, 2 se instalan, y una se devuelve. Queda una sola recepción y un solo remito. El menú no muestra Marcar instalado antes de una entrega. Los ensayos históricos conservan sus cantidades y ahora comprueban explícitamente los metadatos de custodia y los cuatro commits atómicos sin puente SDK.
+
+77 pruebas aprobadas, incluyendo los seis archivos de integración y cinco archivos focales adicionales. El selector limita por pendiente; la comprobación física permanece en el servidor. El endpoint vigente no entrega un máximo por reserva propia al selector y el escritor actual conserva su regularización de faltantes. Un tope estricto de reserva propia requeriría un cambio de política del servidor y otro ensayo. No hubo publicación ni datos reales.

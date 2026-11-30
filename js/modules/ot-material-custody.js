@@ -483,19 +483,21 @@
     var baseline = JSON.parse(JSON.stringify(ot)), user = window.fbAuth?.currentUser, uid = window.currentUserUid, role = window.currentRole, db = window.fbDB;
     var epoch = window._svOperacionesSesionEpoch || 0, revision = window.PERMISOS_ROLES?.[role]?.indiceRevision, context = window.svCapturarContextoOperacion?.();
     var valid = function(){return !!user && user.uid === uid && user === window.fbAuth?.currentUser && uid === window.currentUserUid && role === window.currentRole && db === window.fbDB && epoch === (window._svOperacionesSesionEpoch || 0) && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && (!context || context()) && currentOT() === ot && deliveryAllowed(ot) && deliveryFingerprint(ot) === deliveryFingerprint(baseline);};
-    var selections = eligible.map(function(m){return {index:m._indice,cantidad:quantitySum([quantity(m),-n(m.entregada)])};});
-    var deliveryText = deliveryDescription(eligible.map(function(m){return Object.assign({},m,{vendida:quantitySum([quantity(m),-n(m.entregada)])});}));
     deliveryBusy = true;
     var finish;
     try {
+      if (!window.SVOTDeliverySelection?.choose) throw Error('No está listo el selector de cantidades. Actualizá SisVentas.');
+      var rows = eligible.map(function(m){
+        return {index:m._indice,description:String(m.desc || m.descripcion || m.cod || 'Material'),unit:m.unidad,pending:quantitySum([quantity(m),-n(m.entregada)])};
+      });
+      var chosen = await window.SVOTDeliverySelection.choose({rows:rows,technician:ot.tecnico,valid:valid});
+      if (!chosen) return;
       if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
-      if (!await window.svConfirm('Se entregarán ' + deliveryText + ' a ' + ot.tecnico + ' y se generará su remito. ¿Confirmar entrega' + (itemIndex === undefined ? ' completa' : '') + '?')) return;
-      if (!valid()) throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');
       finish = window.SisVentas?.carga?.mostrar?.('Registrando entrega y remito…',{persistirAlNavegar:true});
       var capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
       if (!valid()) throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');
       if (capability?.atomicStock !== true) throw Error('La entrega segura está pendiente de habilitar. No se movió stock.');
-      var result = await window.SVOTLifecycle.save(ot,{entregas:selections},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability});
+      var result = await window.SVOTLifecycle.save(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability});
       if (!confirmed.session()) return;
       reconcileConfirmed(result.ot,confirmed);
       window._otGuardandoLocalHasta = Date.now() + 3000;

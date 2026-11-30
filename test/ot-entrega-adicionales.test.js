@@ -7,6 +7,8 @@ function setup(ot,permission=true){
  // Real atomic delivery planner, with fictional storage and transport only.
  const Model=require('../cotizador/ot-delivery-model'),crypto=require('node:crypto');
  c.window.currentRole='admin';c.window.SVCommercialMoney=require('../js/core/commercial-money.v1');
+ const select=require('../js/modules/ot-delivery-selection.v1').selected;
+ c.window.SVOTDeliverySelection={choose:async({rows})=>select(rows,Object.fromEntries(rows.map(row=>[row.index,row.pending])))};
  const inventory={},catalog={};
  for(const [index,row]of ot.materiales.entries()){
   row.entregada??=0;row.instalada??=0;row.devuelta??=0;row.productoKey='product'+index;

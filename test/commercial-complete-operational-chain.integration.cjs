@@ -2,6 +2,17 @@
 // Explicit acceptance probe, not the general gate: a missing partial-delivery
 // action must remain a visible failing contract, never a simulated green chain.
 // Run: node --test test/commercial-complete-operational-chain.integration.cjs
+function assertDeliveryInventory(actual,before,material){
+ const {_svReadOperation,_svReadRevision,confirmacionesOT,rendicionesOT,...stock}=actual;
+ const {_svReadOperation:oldOperation,_svReadRevision:oldRevision,...oldStock}=before;
+ assert.deepEqual(stock,oldStock);
+ assert.equal(_svReadRevision,oldRevision+1);
+ assert.equal(Object.keys(confirmacionesOT).length,1);
+ assert.equal(confirmacionesOT[_svReadOperation].r0.regularization,0);
+ assert.equal(Object.keys(rendicionesOT).length,1);
+ const backing=rendicionesOT[material.stockRegistro];
+ assert.deepEqual([backing.instalada,backing.deReserva,backing.deGeneral,backing.enReserva],[0,0,0,2]);
+}
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{webcrypto}=require('node:crypto');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const {apply}=require('./helpers/labor-ui-flow.cjs');
@@ -51,7 +62,7 @@ test('receipt2/3 uses the actual public selector and authoritative delivery rout
   const current=f.get('sisventas/ordenes_trabajo/ot'),documents=Object.values(current.remitosEntrega||{});
   assert.equal(current.materiales[0].vendida,3);assert.equal(current.materiales[0].entregada,2);
   assert.equal(documents.length,1);assert.equal(documents[0].items[0].cantidad,2);
-  assert.deepEqual(f.get('sisventas/inventario_operativo'),inventoryBefore);
+  assertDeliveryInventory(f.get('sisventas/inventario_operativo/p'),inventoryBefore.p,current.materiales[0]);
   for(const domain of ['ventas','pagos','comisiones','gastos','ctaemp','productos','ordenes'])assert.deepEqual(f.get('sisventas/'+domain),baseline[domain]??null,'Delivery preserves '+domain);
   assert.equal(f.get(Pages.ROOT+'/totals/all/debtCents'),26000);assert.equal(f.get(A.ROOT+'/totals/all/balanceCents'),26000);
   assert.deepEqual(f.errors,[]);assert.deepEqual(f.blocked,[]);assert.deepEqual(f.failures,[]);

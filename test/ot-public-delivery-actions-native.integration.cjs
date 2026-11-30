@@ -15,7 +15,7 @@ for(const width of [390,1280])test('row delivery is available before installatio
  try{
   await showMaterials(p);
   const row=p.locator('#ot-materiales tr').first();
-  assert.equal(await row.getByRole('button',{name:'Pendiente de entrega',exact:true}).isDisabled(),true);
+  assert.equal(await row.getByRole('button',{name:'Marcar instalado',exact:true}).count(),0);
   const before=f.lifecycleCommands.length;
   await p.evaluate(()=>otCustodiaInstalarItem(0));
   assert.equal(f.lifecycleCommands.length,before,'calling installation directly must not create delivery or consume stock');

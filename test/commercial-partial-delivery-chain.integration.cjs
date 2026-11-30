@@ -1,4 +1,15 @@
 'use strict';
+function assertDeliveryInventory(actual,before,material){
+ const {_svReadOperation,_svReadRevision,confirmacionesOT,rendicionesOT,...stock}=actual;
+ const {_svReadOperation:oldOperation,_svReadRevision:oldRevision,...oldStock}=before;
+ assert.deepEqual(stock,oldStock);
+ assert.equal(_svReadRevision,oldRevision+1);
+ assert.equal(Object.keys(confirmacionesOT).length,1);
+ assert.equal(confirmacionesOT[_svReadOperation].r0.regularization,0);
+ assert.equal(Object.keys(rendicionesOT).length,1);
+ const backing=rendicionesOT[material.stockRegistro];
+ assert.deepEqual([backing.instalada,backing.deReserva,backing.deGeneral,backing.enReserva],[0,0,0,2]);
+}
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{fixture}=require('./helpers/commercial-partial-chain.cjs');
 const evidence=process.env.SV_CHAIN_EVIDENCE;
 const H=require('../cotizador/client-history-model'),Accounts=require('../cotizador/client-account-projection'),Pages=require('../cotizador/commercial-pages-model');
@@ -16,7 +27,7 @@ for(const [width,lostAck,omitSaleInstallationState=false]of [[1280,false],[390,t
   await p.locator('#deliver').click();await p.locator('dialog input').fill('2');await p.getByRole('button',{name:'Confirmar entrega',exact:true}).click();
   if(lostAck){await p.getByRole('button',{name:'Consultar operación',exact:true}).waitFor();assert.equal(material().entregada,2);assert.equal(f.commits.length,purchaseCommits+1);await p.getByRole('button',{name:'Consultar operación',exact:true}).click();}
   await p.waitForFunction(()=>otData[0].materiales[0].entregada===2);assert.equal(f.commits.length,purchaseCommits+1);assert.equal(f.requests.filter(r=>r.method==='POST'&&r.path==='/ot/ciclo').length,1);assert.equal(f.dropped,lostAck);
-  const receipts=f.get('sisventas/ordenes_trabajo/ot/remitosEntrega');assert.equal(Object.keys(receipts).length,1);assert.equal(Object.values(receipts)[0].items[0].cantidad,2);assert.deepEqual(inventory(),before.inventario_operativo.p);
+  const receipts=f.get('sisventas/ordenes_trabajo/ot/remitosEntrega');assert.equal(Object.keys(receipts).length,1);assert.equal(Object.values(receipts)[0].items[0].cantidad,2);assertDeliveryInventory(inventory(),before.inventario_operativo.p,material());
   const replay=await p.evaluate(async command=>{const r=await fetch('/ot/ciclo',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer fixture-token'},body:JSON.stringify(command)});return{status:r.status,data:await r.json()};},f.lifecycleCommands[0]);assert.equal(replay.status,200);assert.equal(replay.data.committed,true);assert.equal(f.commits.length,purchaseCommits+1);assert.deepEqual(f.get('sisventas/ordenes_trabajo/ot/remitosEntrega'),receipts,'same transport command is idempotent after confirmation/recovery');
   assert.equal(f.get('sisventas/listados_resumen/ordenes_trabajo/ot/materiales/0/entregada'),2);assert.equal(f.get('sv_client_history/v1/sources/ordenes_trabajo/ot/row/key'),'ot');
   financialProjections(f);
@@ -39,7 +50,7 @@ for(const [width,lostAck,omitSaleInstallationState=false]of [[1280,false],[390,t
   assert.deepEqual(f.get('sisventas/ordenes_trabajo/ot/remitosEntrega'),receipts,'historical delivery receipt remains2 after correction/return');assert.equal(f.get('sisventas/listados_resumen/ordenes_trabajo/ot/materiales/0/instalada'),1);
   assert.deepEqual(f.failures,[]);assert.deepEqual(f.errors,[]);assert.deepEqual(f.blocked,[]);
   financialProjections(f);assert.deepEqual(f.get('sisventas/ordenes/o'),before.ordenes.o,'custody/return cannot rewrite the partial purchase reception');
-  assert.equal(f.commits.length,purchaseCommits+6,'one delivery, two SDK stock adjustments, two custody saves and one return');assert.equal(f.lifecycleCommands.filter(c=>c.kind==='delivery').length,2);assert.equal(f.requests.filter(r=>r.path==='/laboral/operacion').length,lostAck?1:0);
+  assert.equal(f.commits.length,purchaseCommits+4,'one atomic delivery, two atomic custody saves and one atomic return');assert.equal(f.requests.filter(r=>r.path==='/fixture-stock-bridge').length,0);assert.equal(f.lifecycleCommands.filter(c=>c.kind==='delivery').length,2);assert.equal(f.requests.filter(r=>r.path==='/laboral/operacion').length,lostAck?1:0);
   await capture(p,'returned1-'+evidenceSuffix);if(evidence)fs.writeFileSync(path.join(evidence,'chain-'+evidenceSuffix+'.json'),JSON.stringify({width,lostAck,omitSaleInstallationState,real:'native public custody/selector/lifecycle/recovery, source HTTP route branches, lifecycle services, guard, list/H7/operational projections',fixtureOnly:'synthetic HTML host, RAM store/auth/fence proof, SDK-stock CAS bridge; purchase finishReceipt/transactionInventory/syncSalePurchaseCosts extracted from real source, memory SDK transport; not RTDB rules or deployed server',material:material(),inventory:inventory(),requests:f.requests,commits:f.commits.length,financialBaseUnchanged:true},null,2));
  }catch(error){console.error('Fixture diagnostic: '+JSON.stringify({notifications:await p.evaluate(()=>notifications),material:material(),inventory:inventory(),serverFailures:f.failures,browserErrors:f.errors,requests:f.requests}));throw error;}finally{await f.close();}
 });

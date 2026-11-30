@@ -6,6 +6,8 @@ function fixture(options={}){
  const original={fbKey:'ot-fiction',id:'OT-FICTICIA',tecnico:'Técnico ficticio',estado:'pendiente',ventaFbKey:'sale',cliente:'Cliente ficticio',materiales:[{cod:'FIC-A',desc:'Equipo ficticio',vendida:3,entregada:1,instalada:1,custodiaActiva:true}],...options.ot};
  let remote=clone(original),writes=0,stock=0,ids=0,notes=[],confirmed=0;
  const w={otData:[original],otActualId:original.fbKey,prodData:{},currentUser:'Administración ficticia',currentUserUid:'fiction',currentRole:'admin',fbAuth:{currentUser:{uid:'fiction'}},fbDB:{},fbRef:(_,p)=>{assert.equal(p,'sisventas/ordenes_trabajo/ot-fiction');return p;},crypto:{randomUUID:()=> 'doc-'+(++ids)},tienePermiso:()=>true,notify:m=>notes.push(m),svConfirm:async()=>{confirmed++;if(options.confirm)return options.confirm(w);return true;},SisVentasCompras:{syncOTConsumption:()=>{stock++;throw Error('No se debe llamar a stock');}},scrollTo:()=>{}};
+ const select=require('../js/modules/ot-delivery-selection.v1').selected;
+ w.SVOTDeliverySelection={choose:async({rows})=>await w.svConfirm()?select(rows,Object.fromEntries(rows.map(row=>[row.index,row.pending]))):null};
  // Real server delivery model; only transport/storage/auth are fictional.
  w.SVCommercialMoney=require('../js/core/commercial-money.v1');
  const Delivery=require('../cotizador/ot-delivery-model');let hookUsed=false,uncertain=false,operation=0;
