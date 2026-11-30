@@ -1,0 +1,12 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {create}=require('../js/core/financial-commands');
+function fixture({enabled=true,hold,invalid=false}={}){
+ const calls=[],root={currentUserUid:'admin',currentRole:'admin',fbAuth:{currentUser:{uid:'admin'}},PERMISOS_ROLES:{admin:{indiceRevision:1}},crypto:crypto.webcrypto,navigator:{onLine:true},SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},SVServiceAuth:{headers:async()=>({})},SVLaborWriteRecovery:{assertAvailable(){},async execute(_attempt,send,check){check();return send();}},async fetch(url,{body}){const value=JSON.parse(body);calls.push({url,value});if(url.endsWith('/laboral/capacidades'))return response({ok:true,payments:{version:1,enabled:true},adminExpense:{version:1,enabled:true},otCreate:{version:1,enabled}});if(hold)await hold;return response({ok:true,committed:true,key:'ot-one',created:true,record:{fbKey:invalid?'other':'ot-one',id:'OT-001',ventaFbKey:value.saleKey}});}};
+ return {root,api:create(root),calls};
+}
+function response(data){return {ok:true,status:200,json:async()=>data};}
+test('two clicks share one confirmed server creation, sending only the sale key',async()=>{const f=fixture(),sale={fbKey:'sale-one',items:[{photo:'never-send'}]};const [a,b]=await Promise.all([f.api.createOTFromSale(sale),f.api.createOTFromSale(sale)]);assert.deepEqual(a,b);const commands=f.calls.filter(x=>x.url.endsWith('/operaciones/ot/crear-desde-venta'));assert.equal(commands.length,1);assert.deepEqual(Object.keys(commands[0].value).sort(),['id','saleKey']);assert.equal(a.record.fbKey,'ot-one');});
+test('a disabled server never falls back to an SDK push',async()=>{const f=fixture({enabled:false});await assert.rejects(f.api.createOTFromSale({fbKey:'sale-one'}),{code:'SV_OT_CREATE_UNAVAILABLE'});assert.equal(f.calls.length,1);});
+test('session replacement while awaiting confirmation cannot hydrate the old result',async()=>{let release;const f=fixture({hold:new Promise(r=>release=r)}),pending=f.api.createOTFromSale({fbKey:'sale-one'});while(f.calls.length<2)await new Promise(setImmediate);f.root.fbAuth.currentUser={uid:'admin'};release();await assert.rejects(pending,{code:'SV_LABOR_SESSION'});});
+test('a response for another OT is rejected',async()=>{const f=fixture({invalid:true});await assert.rejects(f.api.createOTFromSale({fbKey:'sale-one'}),{code:'SV_LABOR_COMMIT_UNCONFIRMED'});});

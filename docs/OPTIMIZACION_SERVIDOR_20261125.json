@@ -2553,6 +2553,36 @@
       ],
       "decision": "keep-server-coordinated",
       "runtimeStatus": "source-inspected; one-time metadata-only preparation; deployment pending"
+    },
+    {
+      "service": "cotizador",
+      "route": "/operaciones/ot/crear-desde-venta",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "stockot",
+      "sourceLine": 2244,
+      "callers": [
+        "js/modules/ot-sale-create.js",
+        "js/core/financial-commands.js"
+      ],
+      "decision": "atomic-sale-primary-ot-create-or-reuse",
+      "runtimeStatus": "source-inspected; local validation pending; no production assertion"
+    },
+    {
+      "service": "cotizador",
+      "route": "/operaciones/ot/conservar-vinculo",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "stockot",
+      "sourceLine": 2244,
+      "callers": [
+        "js/modules/ot-duplicate-deletion.js",
+        "js/core/financial-commands.js"
+      ],
+      "decision": "admin-exact-pair-relink-before-pristine-duplicate-delete",
+      "runtimeStatus": "source-inspected; local validation pending; no production assertion"
     }
   ],
   "otherServices": [

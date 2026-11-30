@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.22.11';
+const CACHE = 'sisventas-v3.22.12';
 const SHELL = [
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -67,6 +67,9 @@ const SHELL = [
   './js/core/payment-actor-names.v1.js?v=3.18.4',
   './js/modules/payment-actor-labels.v1.js?v=3.18.4',
   './js/modules/sales-indexed-host.v1.js?v=3.22.0',
+  './js/core/sale-ot-link.js?v=3.22.12',
+  './js/modules/ot-sale-create.js?v=3.22.12',
+  './js/modules/ot-duplicate-deletion.js?v=3.22.12',
   './js/modules/ot-lifecycle.js?v=3.22.11',
   './js/modules/ot-delivery-selection.v1.js?v=3.19.3',
   './js/modules/ot-acta-correction.js?v=3.17.13',
@@ -97,7 +100,7 @@ const SHELL = [
   './css/ot-search.v1.css?v=3.15.13',
   './js/core/dashboard-startup-demand.v1.js?v=3.15.1',
   './js/core/print-layout.v1.js?v=3.21.3',
-  './js/modules/purchase-order-search.v1.js',
+  './js/modules/purchase-order-search.v1.js?v=3.22.12',
   './js/core/purchase-order-export.v1.js?v=3.17.7',
   './js/core/dashboard-personal-hours.v1.js',
   './js/core/commission-presentation.v1.js?v=3.14.20',
@@ -135,7 +138,7 @@ const SHELL = [
   './css/user-access.css?v=3.11.9',
   './js/core/user-access.js?v=3.12.3',
   './js/core/distribuidora-money.js?v=3.11.1',
-  './css/surface-scroll.css?v=3.21.5',
+  './css/surface-scroll.css?v=3.22.12',
   './css/responsive-forms.css?v=3.12.11',
   './css/cuenta-corriente.css?v=3.12.13',
   './js/modules/roles-help.js?v=3.10.35',
@@ -173,7 +176,7 @@ const SHELL = [
   './js/core/session-assets.js?v=3.22.3',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
-  './js/app.v3.22.11.js',
+  './js/app.v3.22.12.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -183,7 +186,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.22.11.js',
+  './js/core/version.v3.22.12.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -191,7 +194,7 @@ const SHELL = [
   './js/core/labor-writes.js?v=3.22.1',
   './js/core/bonus-payment-model.v1.js?v=3.18.4',
   './js/core/bonus-payment.v1.js?v=3.18.4',
-  './js/core/financial-commands.js?v=3.22.9',
+  './js/core/financial-commands.js?v=3.22.12',
   './js/core/firebase.js?v=3.17.12',
   './js/modules/item-row-order.js?v=perf-3105',
   './js/core/data-query.js?v=3.14.18',
