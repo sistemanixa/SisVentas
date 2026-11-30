@@ -6,10 +6,27 @@ Referencia de trabajo: publicación v3.22.9, fuente funcional `a61e9c202d267e0f6
 
 | Bloque | Responsable | Criterio de cierre | Estado |
 |---|---|---|---|
-| Compras → Stock → OT → entrega → instalación y devoluciones/anulación | Chat Abrir SisVentas | Datos ficticios, recepción parcial, stock y remitos únicos, pérdida de respuesta y reintento; composición actual | Entrega solicitada al responsable; no dar por publicada su prueba local anterior |
-| Demoras y mediciones | Chat Abrir SisVentas | Tiempos por paso y volumen de consultas; separar medición ficticia de producción; no repetir operaciones reales para medir | Coordinado con el bloque físico; falta entrega final |
+| Compras → Stock → OT → entrega → instalación y devoluciones/anulación | Chat Abrir SisVentas | Datos ficticios, recepción parcial, entrega parcial de la misma fila, stock y remitos únicos, pérdida de respuesta y reintento; composición actual | Selector real conectado; 77 pruebas afectadas aprobadas, incluyendo seis archivos de integración y caso exacto de una fila de tres. Visual/teclado/cancelación 390/1280 aprobados. Integrado en f254a703; puerta final aprobada |
+| Demoras y mediciones | Chat Abrir SisVentas | Tiempos por paso; separar medición ficticia de producción; no repetir operaciones reales para medir | Mediciones locales completas, detalladas abajo. La reducción de consultas de Compras ya estaba publicada en v3.22.9; no se promete latencia productiva nueva |
 | Diecisiete hallazgos históricos de Mantenimiento | Este chat | Reconocer formatos reales sin ignorar faltantes, errores o contradicciones; conservar originales | Corrección local y pruebas específicas; dos referencias de origen efectivamente ausentes, sin reparar datos |
-| Coherencia entre módulos y planes | Este chat | Venta, cobro, comisión, cuenta y reporte mantienen una misma operación; una lista vigente y una integración final | Circuito ficticio vigente aprobado; cierre físico y publicación final aún pendientes |
+| Coherencia entre módulos y planes | Este chat | Venta, cobro, comisión, cuenta y reporte mantienen una misma operación; una lista vigente y una integración final | Circuitos comercial y físico aprobados por separado, integrados en esta rama. Puerta conjunta final aprobada; publicación no ejecutada |
+
+## Entrega física y mediciones
+
+El cierre del otro chat está en `QA_COMPRA_STOCK_OT_V3229_20261129.md`, con prueba reproducible `qa-current-receipt-to-install.integration.cjs`. Parte de v3.22.9, prepara el grafo real sobre originales ficticios y usa rutas/escritores actuales, con persistencia y autenticación de fixture. No equivale al runtime productivo ni a una prueba nueva de Rules remotas.
+
+Recibir dos de tres deja una sola recepción, dos reservadas y una pendiente. Entregar produce un remito de dos. Instalar consume dos una sola vez. Devolver una deja una instalada, una devuelta y reintegra una al stock general. Perder la respuesta después de cada guardado y consultar/reintentar conserva los registros y el número de commits. Anular esa misma compra después del consumo o de la devolución parcial se rechaza por stock/reserva insuficiente, sin alterar el negocio. Una compra manual recibida con stock disponible sí se anula conservando historial en el ensayo específico.
+
+| Paso | Mediana local sin corte | Mediana local con respuesta perdida y consulta |
+|---|---:|---:|
+| Recibir | 134 ms | 274 ms |
+| Entregar | 64 ms | 281 ms |
+| Instalar | 80 ms | 274 ms |
+| Recibir devolución | 67 ms | 283 ms |
+
+Tres corridas de cada variante, sin tiempo de red productiva, anteriores a conectar el selector parcial: son una referencia de diagnóstico, no un benchmark de la interfaz corregida. La devolución se ensaya con rendición previa. El corte artificial espera cien milisegundos; no atribuir esos tiempos a mejoras del servidor. La observación productiva anterior de 7,34 s no tiene desglose interno y no se repite una operación real para comparar. Esta entrega amplía pruebas y evidencia y conecta el selector frontend ya existente; no modifica escritores de Compras/OT ni introduce caché, polling, permisos o infraestructura.
+
+El selector permite elegir una cantidad del renglón, sin fraccionar artificialmente la venta/OT para simular la entrega parcial. Una sola confirmación envía las cantidades elegidas al protocolo vigente. Se conservan contexto, sesión, preparación del servidor y recuperación. Limita por cantidad pendiente; no presenta como conocido un máximo de reserva propia que el endpoint no suministra. La política de regularización física existente del servidor no se modifica: no se certifica un nuevo veto por reserva propia ni se traslada la autorización al navegador. En el caso ensayado no hubo regularización y la reserva ajena permaneció intacta.
 
 ## Hallazgos de Mantenimiento
 
@@ -35,7 +52,11 @@ Conservar ambos gastos y sus pagos sin cambios. Antes de cualquier reparación s
 - Circuito comercial existente `commercial-complete-sale-chain.test.cjs`: una misma base ficticia para alta, consulta, cobro, generación de comisión, Cuenta corriente y reporte. Aprobado sin reconstruir la fuente entre pasos. No acredita por sí solo el circuito físico ni el servidor desplegado.
 - Auditor de Ventas/Cobros: paginación completa, pertenencia exacta, referencias puntuales, cobertura, cancelación y conservación del resultado parcial aprobados. No se volvió a ejecutar sobre miles de registros reales como prueba incidental.
 
-La puerta completa vigente se ejecutará sobre la integración final preparada para publicar; no se reutiliza el PASS de v3.22.9 como certificación de este cambio.
+Puerta vigente sobre la integración `9244dcf6`: exit0, 12.122 casos = 11.977 aprobados + 145 omisiones; cero fallos y cero cancelaciones. Cinco lotes: 2906/2852/2434/2386/1544, con 2895/2849/2405/2351/1477 aprobados. Node v24.17.0. No se reutiliza el PASS publicado de v3.22.9 como certificación de este cambio.
+
+La revisión adicional de los consumidores del helper físico detectó nueve fallos de preparación en tres archivos `.integration.cjs` que no forman parte de esa puerta: recepción rechazada por falta de admisión coordinada antes de avanzar al navegador. Las dos variantes nuevas con grafo instalado pasaron. Corregida esa preparación por el responsable (`d05edc2f`), los seis consumidores arrojaron seis aprobados y diez fallos de UI. La inspección del producto confirmó que `deliver()` entregaba toda la cantidad pendiente sin invocar el selector existente. La variante nueva separaba renglones 2+1: probaba entrega por renglón, no entrega parcial de una misma fila vendida por tres. Se corrigió en `6551bc7d`, integrado como `f254a703`, conectando el selector real. Los seis archivos y los focales afectados pasaron (77 casos). Se conservaron cantidades e inventario económico; se actualizaron expectativas obsoletas de metadatos de custodia y del antiguo puente SDK, comprobando ahora recibos/proyecciones atómicos y cero uso de ese puente. Quince focales de selector, contexto y recuperación aprobados; no sumar ese subconjunto otra vez a los 77. Capturas oscuras y foco/Tab/Enter/Escape/scroll revisados a 390/1280. El PASS de la puerta general anterior no certifica este cambio de producto: se inició una nueva puerta sobre f254a703.
+
+La nueva puerta sobre `f254a703` terminó con exit0: 12.122 casos, 11.977 aprobados, 145 omisiones, cero fallos y cancelaciones. Mismos cinco lotes y selección vigente; los totales de ambas ejecuciones no se suman. Log final privado `maintenance-improvements-selector-final-gate-20261129.private.log`. Sintaxis de los tres módulos de producto y `git diff --check` aprobados. No se publicó, no se actualizó el aviso oficial ni se modificaron Rules/servicios/stock/finanzas productivos. Tampoco se anuncia visible en el navegador del titular: las pruebas visuales fueron en navegadores aislados con datos ficticios.
 
 ## Documentos anteriores
 
