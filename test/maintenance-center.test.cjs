@@ -128,3 +128,9 @@ test('session revocation discards partial results and prevents cancellation expo
  const f=fixture();let finish;f.root.SVMaintenanceSales.create=()=>({run:()=>new Promise(resolve=>{finish=resolve;}),snapshot:()=>({kind:'sales',complete:false,partial:true,checked:1,total:10,results:[],reads:1})});
  const task=f.api.openSales();f.event('sisventas:session-ended');f.api.cancelReview();finish({kind:'sales',complete:false,checked:1,total:10,results:[]});assert.equal(await task,false);assert.equal(f.api.download(),false);assert.equal(f.node('mnt-diagnostic-output').textContent,'');
 });
+
+test('salary reader permits only a monthly point and respects domain authorization',async()=>{
+ for(const allowed of [true,false]){const f=fixture();let accessed;f.root.svPuedeLeerDominio=domain=>domain==='haberes'&&allowed;f.root.fbRef=(_db,p)=>p;f.root.fbGet=async p=>{f.calls.reads++;accessed=p;return {val:()=>({})};};
+ f.root.SVMaintenanceExpenses.create=ports=>({run:async()=>{for(const p of ['sisventas/haberes','sisventas/haberes/e','sisventas/haberes/e/bad','sisventas/haberes/e/2026_13'])await assert.rejects(ports.read(p));if(allowed)await ports.read('sisventas/haberes/e/2026_10');else await assert.rejects(ports.read('sisventas/haberes/e/2026_10'),e=>e.code==='permission-denied');return {kind:'expenses',complete:true,checked:0,total:0,results:[]};}});
+ assert.equal(await f.api.openExpenses(),true);assert.equal(f.calls.reads,allowed?1:0);assert.equal(accessed,allowed?'sisventas/haberes/e/2026_10':undefined);}
+});

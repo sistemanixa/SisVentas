@@ -12,6 +12,7 @@
     if(path.startsWith('sisventas/empleados/'))return 'empleado';
     if(path.startsWith('sisventas/ctaemp/'))return 'cuenta laboral';
     if(path.startsWith('sisventas/aguinaldos/'))return 'SAC';
+    if(path.startsWith('sisventas/haberes/'))return 'haber mensual';
     if(path.startsWith('sisventas/hsextra_solicitudes/'))return 'solicitud de horas extra';
     return 'cobertura del listado';
   }
@@ -56,15 +57,29 @@
           const legacy=typeof g.legacyKey==='string'?g.legacyKey.split('/'):[],employees=[g.empleadoFbKey,g.empleadoId,legacy[0]==='ctaemp'||legacy[0]==='aguinaldos'?legacy[1]:undefined].filter(v=>v!==undefined&&v!==null&&v!=='');
           if(employees.some(v=>!key(v))||new Set(employees).size>1)issue('Las referencias del empleado son inválidas o contradictorias.');
           const employee=employees[0];if(key(employee))await target('sisventas/empleados/'+employee,'empleado');
-          let originPath=null,kind=null;
+          let originPath=null,kind=null,directSAC=false,grouped=[];
           if(legacy[0]==='ctaemp'||legacy[0]==='aguinaldos'){
             if(legacy.length!==3||!key(legacy[1])||!key(legacy[2]))issue('La referencia de origen es inválida.');
             else {originPath='sisventas/'+legacy.join('/');kind=legacy[0];}
           }else if(legacy[0]==='hsextra_solicitudes'){
             if(legacy.length!==2||!key(legacy[1]))issue('La solicitud de horas extra es inválida.');
             else {originPath='sisventas/'+legacy.join('/');kind=legacy[0];}
+          }else if(legacy[0]==='hsextra_grupo'){
+            grouped=legacy.length===2?legacy[1].split('+'):[];
+            if(g.tipoPagable!=='hextra'||!key(employee)||!grouped.length||grouped.length>100||grouped.some(v=>!key(v))||new Set(grouped).size!==grouped.length){issue('La referencia del grupo de horas extra es inválida.');grouped=[];}
+          }else if(legacy[0]==='sac'||legacy[0]==='sac_nuevo'){
+            // Both producers create the expense directly; these are operation identities, not paths to another SAC node.
+            directSAC=true;
+            if(g.origenLegacy||g.migradoDesdeLegacy===true)issue('El SAC directo declara además un origen histórico incompatible.');
+            if(g.tipoPagable!=='aguinaldo'||!key(employee)||legacy[1]!==employee||!/^\d{4}_S[12]$/.test(g.semestre||'')||legacy[2]!==g.semestre||(legacy[0]==='sac'?legacy.length!==3:legacy.length!==4||!/^\d+$/.test(legacy[3])))issue('La identificación del SAC directo es inválida o contradictoria.');
+            else row.checks.push('SAC registrado directamente como gasto; empleado y semestre coinciden. No se recalcula el importe.');
           }else if(g.legacyKey)issue('El origen histórico no está cubierto por esta revisión.');
+          if(!g.legacyKey&&g.tipoPagable==='sueldo'){
+            if(!key(employee)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(g.mes||'')||id!=='haber_'+employee+'_'+g.mes.replace('-','_'))issue('La identificación del haber mensual es inválida o contradictoria.');
+            else {originPath='sisventas/haberes/'+employee+'/'+g.mes.replace('-','_');kind='haberes';}
+          }
           if(g.movimientoCtaKey!==undefined){
+            if(directSAC||grouped.length)issue('Las referencias de origen son contradictorias.');
             if(!key(g.movimientoCtaKey)||!key(employee))issue('Falta identificar el movimiento y su empleado.');
             else {const p='sisventas/ctaemp/'+employee+'/'+g.movimientoCtaKey;if(originPath&&originPath!==p)issue('Las referencias de origen son contradictorias.');else {originPath=p;kind='ctaemp';}}
           }
@@ -79,8 +94,17 @@
               if(kind==='aguinaldos'&&(g.tipoPagable!=='aguinaldo'||!/^\d{4}_S[12]$/.test(legacy[2])))issue('No se confirma el semestre del SAC.');
               if(kind==='ctaemp'&&g.tipoPagable==='comision'&&source.tipo!=='comision')issue('El movimiento no confirma una comisión.');
               if(kind==='ctaemp'&&g.tipoPagable==='aguinaldo'&&source.tipo!=='aguinaldo')issue('El movimiento no confirma un SAC.');
+              if(kind==='haberes'&&source.mes!==g.mes)issue('El período del haber mensual no coincide.');
             }
-          }else if(g.tipoPagable||g.origenLegacy||g.origen==='comision')issue('No hay referencia puntual suficiente para comprobar el origen.');
+          }else if(!directSAC&&!grouped.length&&(g.tipoPagable||g.origenLegacy||g.origen==='comision'))issue('No hay referencia puntual suficiente para comprobar el origen.');
+          for(const request of grouped){
+            const source=await target('sisventas/hsextra_solicitudes/'+request,'solicitud del grupo de horas extra');
+            if(!source)continue;
+            const links=[source.gastoFbKey,source.gastoKey].filter(v=>v!==undefined&&v!==null&&v!=='');
+            const es=[source.empFbKey,source.empleadoFbKey,source.empleadoId].filter(v=>v!==undefined&&v!==null&&v!=='');
+            if(!links.length||links.some(v=>v!==id)||!es.length||es.some(v=>v!==employee)||source.estado!=='aprobado')issue('La solicitud del grupo no confirma empleado, aprobación y vínculo de regreso.');
+            if(g.periodoTrabajo&&source.mes&&source.mes!==g.periodoTrabajo)issue('El período de la solicitud agrupada no coincide.');
+          }
           if(g.pagos!==undefined&&g.pagos!==null&&!object(g.pagos)&&!Array.isArray(g.pagos))issue('Formato de pagos no comprobable.');
           row.checks.push('Sólo forma de pagos; conciliación monetaria no disponible. Adjuntos sin evaluar.');
         }catch(error){if(error.name==='AbortError')throw error;row.status='unavailable';row.issues.push(error.name==='MaintenanceReadError'?error.message:'No se pudo comprobar el registro: error de revisión.');}

@@ -62,7 +62,7 @@
     function assert(){if(!valid())throw Object.assign(Error('La revisión se canceló.'),{name:'AbortError'});}
     function key(value){return typeof value==='string'&&value.length>0&&!/[.#$\[\]\/\x00-\x1f\x7f]/.test(value)&&!['__proto__','constructor','prototype'].includes(value);}
     async function read(path){
-      assert();var parts=String(path).split('/'),domain=parts[1],validPath=path==='sv_record_list_config'||path==='sisventas/listados_resumen/gastos'||path==='sisventas/listados_resumen/gastos/_svCoverage'||(parts[0]==='sisventas'&&((['gastos','empleados','hsextra_solicitudes','clientes','ordenes_trabajo','presupuestos','pagos'].includes(domain)&&parts.length===3&&key(parts[2]))||(['ctaemp','aguinaldos'].includes(domain)&&parts.length===4&&key(parts[2])&&key(parts[3]))));
+      assert();var parts=String(path).split('/'),domain=parts[1],validPath=path==='sv_record_list_config'||path==='sisventas/listados_resumen/gastos'||path==='sisventas/listados_resumen/gastos/_svCoverage'||(parts[0]==='sisventas'&&((['gastos','empleados','hsextra_solicitudes','clientes','ordenes_trabajo','presupuestos','pagos'].includes(domain)&&parts.length===3&&key(parts[2]))||(['ctaemp','aguinaldos'].includes(domain)&&parts.length===4&&key(parts[2])&&key(parts[3]))||(domain==='haberes'&&parts.length===4&&key(parts[2])&&/^\d{4}_(0[1-9]|1[0-2])$/.test(parts[3]))));
       if(!validPath)throw Error('Referencia fuera del alcance de esta revisión.');
       var payrollPoint=domain==='ctaemp'||domain==='aguinaldos';
       if(payrollPoint){if(root.permisoModulo?.('ctaemp')!==true||root.tienePermiso?.('empleados.verCuentas')!==true)throw Object.assign(Error('Referencia laboral no autorizada.'),{code:'permission-denied'});}
