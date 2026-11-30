@@ -1,0 +1,30 @@
+{
+  "ot-delete-command.js": [
+    {
+      "before": "const Linked=require('./ot-delete-linked-plan'),Policy=require('./ot-delete-policy'),{digest}=require('./labor-guard');",
+      "after": "const Linked=require('./ot-delete-linked-plan'),Policy=require('./ot-delete-policy'),{digest}=require('./labor-guard'),{pool}=require('./payment-snapshot');"
+    },
+    {
+      "before": "  for(const domain of Policy.domains){const value=await read('sisventas/'+domain);sources[domain]=value===null?{}:value;}",
+      "after": "  for(const [domain,value]of await pool(Policy.domains,async domain=>[domain,await read('sisventas/'+domain)],6))sources[domain]=value===null?{}:value;"
+    }
+  ],
+  "ot-delete-operational-contract.js": [
+    {
+      "before": "const crypto=require('node:crypto'),{canonical,digest}=require('./labor-guard');",
+      "after": "const crypto=require('node:crypto'),{canonical,digest}=require('./labor-guard'),{pool}=require('./payment-snapshot');"
+    },
+    {
+      "before": "  const sources={};for(const domain of Policy.domains){const path='sisventas/'+domain,value=await readFresh(path);if(value===undefined)throw fail();sources[domain]=value===null?{}:structuredClone(value);sourceRoots.set(path,structuredClone(value));}",
+      "after": "  const sources={};for(const [domain,value]of await pool(Policy.domains,async domain=>[domain,await readFresh('sisventas/'+domain)],6)){const path='sisventas/'+domain;if(value===undefined)throw fail();sources[domain]=value===null?{}:structuredClone(value);sourceRoots.set(path,structuredClone(value));}"
+    },
+    {
+      "before": "  for(const check of checks)await check({readFresh});for(const[p,hash]of snapshots)if(digest(await readFresh(p))!==hash)throw fail();",
+      "after": "  for(const check of checks)await check({readFresh});await pool([...snapshots],async([p,hash])=>{if(digest(await readFresh(p))!==hash)throw fail();},6);"
+    },
+    {
+      "before": "  for(const[p,value]of sourceRoots)if(digest(await readFresh(p))!==digest(value))throw fail();return{patch:expected,unlinkedSaleKey:plan.unlinkedSaleKey||''};",
+      "after": "  await pool([...sourceRoots],async([p,value])=>{if(digest(await readFresh(p))!==digest(value))throw fail();},6);return{patch:expected,unlinkedSaleKey:plan.unlinkedSaleKey||''};"
+    }
+  ]
+}

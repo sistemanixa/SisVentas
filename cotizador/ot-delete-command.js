@@ -1,5 +1,5 @@
 'use strict';
-const Linked=require('./ot-delete-linked-plan'),Policy=require('./ot-delete-policy'),{digest}=require('./labor-guard');
+const Linked=require('./ot-delete-linked-plan'),Policy=require('./ot-delete-policy'),{digest}=require('./labor-guard'),{pool}=require('./payment-snapshot');
 const fail=message=>Object.assign(Error(message),{code:'SV_OT_DELETE_BLOCKED',statusCode:409});
 const key=value=>{if(typeof value!=='string'||!value||value.length>768||['__proto__','prototype','constructor'].includes(value)||/[.#$\[\]\/\x00-\x1f\x7f]/.test(value))throw fail('Referencia inválida.');return value;};
 function createOTDeleteCommand({guard,store,verifyActor,enabled=false}){
@@ -15,7 +15,7 @@ function createOTDeleteCommand({guard,store,verifyActor,enabled=false}){
   const original=await read('sisventas/ordenes_trabajo/'+otKey),sources={};
   if(!original||original.fbKey!=null&&original.fbKey!==otKey)throw fail('La OT cambió o su identidad requiere revisión.');
   const baseline={...original};delete baseline.fbKey;if(digest(baseline)!==expectedHash)throw fail('La OT cambió. Volvé a abrirla antes de eliminar.');
-  for(const domain of Policy.domains){const value=await read('sisventas/'+domain);sources[domain]=value===null?{}:value;}
+  for(const [domain,value]of await pool(Policy.domains,async domain=>[domain,await read('sisventas/'+domain)],6))sources[domain]=value===null?{}:value;
   const plan=operational?Linked.plan(otKey,original,sources):(Policy.plan(otKey,original,sources),{patch:{['sisventas/ordenes_trabajo/'+otKey]:null}});return {original,sources,plan};
  }
  async function execute(actor,body){

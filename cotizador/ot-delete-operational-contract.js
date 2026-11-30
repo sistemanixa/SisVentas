@@ -1,6 +1,6 @@
 'use strict';
 // Pure candidate contract. No signer, IO, rules grant, endpoint or runtime hook.
-const crypto=require('node:crypto'),{canonical,digest}=require('./labor-guard');
+const crypto=require('node:crypto'),{canonical,digest}=require('./labor-guard'),{pool}=require('./payment-snapshot');
 const PATH='sv_deployment_attestations/ot_delete_operational',COHORT_PATH='sv_deployment_attestations/ot_delete_operational_cohort',PREFIX='svOTDeleteOperational';
 const ABSENT=Object.freeze(['sv_client_history','sv_client_history_config','sv_client_accounts','sv_client_accounts_config']);
 const KINDS=Object.freeze(['coordinated-http','sdk','fiscal','event-trigger','maintenance']);
@@ -36,7 +36,7 @@ function createVerifier({publicKey,pins,now=Date.now}={}){
  async function projectedPlan({actor,lease,patch,readFresh,existsFresh,runtime}){
   const otKey=actor.input.otKey,Policy=require('./ot-delete-policy'),Linked=require('./ot-delete-linked-plan'),Guard=require('./labor-guard'),sourceRoots=new Map(),snapshots=new Map();
   const otPath='sisventas/ordenes_trabajo/'+otKey,original=structuredClone(await readFresh(otPath));if(!original)throw fail();sourceRoots.set(otPath,original);
-  const sources={};for(const domain of Policy.domains){const path='sisventas/'+domain,value=await readFresh(path);if(value===undefined)throw fail();sources[domain]=value===null?{}:structuredClone(value);sourceRoots.set(path,structuredClone(value));}
+  const sources={};for(const [domain,value]of await pool(Policy.domains,async domain=>[domain,await readFresh('sisventas/'+domain)],6)){const path='sisventas/'+domain;if(value===undefined)throw fail();sources[domain]=value===null?{}:structuredClone(value);sourceRoots.set(path,structuredClone(value));}
   const plan=Linked.plan(otKey,original,sources),expected=structuredClone(plan.patch);
   // Infrastructure metadata may advance only by the guard's one revision and
   // this exact operation. No caller-selected financial field is copied.
@@ -46,10 +46,10 @@ function createVerifier({publicKey,pins,now=Date.now}={}){
   const result={ok:true,otKey},checks=[];await require('./operational-projections').augment({patch:expected,raw,get,enabled:true,actor,result,operationId:lease.opId});await require('./record-list-projections').augment({patch:expected,raw,get,enabled:true,actor,result,operationId:lease.opId});await require('./commercial-pages-projections').augment({patch:expected,raw,get});
   if(runtime.clientAccounts===true)await require('./client-account-projections').augment({patch:expected,raw,get});
   if(runtime.dashboardActivity===true)await require('./dashboard-commercial-activity-proposal').augment({patch:expected,raw,get,beforeCommit:fn=>checks.push(fn)});else if(await existsFresh('sv_dashboard_commercial_activity_proposal')!==false)throw fail();
-  for(const check of checks)await check({readFresh});for(const[p,hash]of snapshots)if(digest(await readFresh(p))!==hash)throw fail();
+  for(const check of checks)await check({readFresh});await pool([...snapshots],async([p,hash])=>{if(digest(await readFresh(p))!==hash)throw fail();},6);
   // These are the same complete six sources required by the current command,
   // not a newly invented reverse index or a partial client-side cache.
-  for(const[p,value]of sourceRoots)if(digest(await readFresh(p))!==digest(value))throw fail();return{patch:expected,unlinkedSaleKey:plan.unlinkedSaleKey||''};
+  await pool([...sourceRoots],async([p,value])=>{if(digest(await readFresh(p))!==digest(value))throw fail();},6);return{patch:expected,unlinkedSaleKey:plan.unlinkedSaleKey||''};
  }
  async function claims({proof,actor,lease,patch,readFresh,existsFresh,runtime}={}){
   const fresh=await assertCurrent({proof,readFresh,existsFresh,runtime}),otKey=actor?.input?.otKey;if(actor?.operation!=='ot-delete'||!safeKey(otKey)||!safeKey(actor.uid)||!safeKey(lease?.opId)||!safeKey(lease?.fence)||!hash(lease?.digest)||!Number.isSafeInteger(lease?.expiresAt)||lease.expiresAt<=now()||actor.uid!==lease?.actorUid||actor.opId!==lease?.opId||!['user','command'].includes(actor.mode)||lease.mode!==actor.mode||!patch||typeof patch!=='object'||Array.isArray(patch))throw fail();
