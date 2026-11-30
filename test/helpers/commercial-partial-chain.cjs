@@ -36,7 +36,7 @@ async function fixture({width=1280,lostAck=false,omitSaleInstallationState=false
   sale.items.push({...sale.items[0],cod:'P-FICTICIO-2',codigo:'P-FICTICIO-2',productoKey:'q',productoFbKey:'q',qty:1,sub:100,costoTotalCompra:10,costoTotalPresupuestado:10});
  }
  const item={codigo:material.cod,productoKey:'p',descripcion:'Producto ficticio',cantidadOrdenada:3,cantidadRecibida:0,costoUnitario:10},order={numero:'OC-CHAIN',ventaFbKey:'s',ventaId:sale.id,estado:'ordenada',items:[item],recepciones:[]};
- const f=await createCoordinatedBackend({ventas:{s:sale},pagos:{pay:{ventaFbKey:'s',monto:40,fecha:sale.fecha}},ordenes:{o:order},ordenes_trabajo:{ot},inventario_operativo:{p:{general:4,reservado:5,consumido:0,enCompra:3,_svReadRevision:1,asignaciones:{foreign:{reservado:5,consumido:0}}}},comisiones:{sentinel:{monto:7}},productos:{p:{codigo:material.cod,nombre:'Producto ficticio'}}},{saleDeleteRelations:browserPurchase,saleDeleteActivity:partialByLine&&!seedReceivedStock&&!browserPurchase});
+ const f=await createCoordinatedBackend({ventas:{s:sale},pagos:{pay:{ventaFbKey:'s',monto:40,fecha:sale.fecha}},ordenes:{o:order},ordenes_trabajo:{ot},inventario_operativo:{p:{general:4,reservado:5,consumido:0,enCompra:3,_svReadRevision:1,asignaciones:{foreign:{reservado:5,consumido:0}}}},comisiones:{sentinel:{monto:7}},productos:{p:{codigo:material.cod,nombre:'Producto ficticio'}}},{saleDeleteRelations:browserPurchase,saleDeleteActivity:!seedReceivedStock&&!browserPurchase});
  const targetGraph=require('../../cotizador/sale-delete-target-index');
  if(browserPurchase){
   f.state.sv_labor_config.writerSchema=2;
