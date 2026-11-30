@@ -32,3 +32,14 @@ test('the next app compiles with the visible conflict and guarded creation integ
  new vm.Script(patched);assert.match(patched,/Hay '\s*\+ vinculoOTDetalle\.candidates\.length \+ ' OT para esta venta/);assert.match(patched,/puedeCrearOTDesdeVenta = !conflictoVinculoOTDetalle && !vinculoOTDetalle\.hasExplicit/);assert.match(patched,/escapeHTML\(textoVinculoOTDetalle\)/);
  assert.throws(()=>apply(patched),/contrato OT esperado/);
 });
+test('linking a claim keeps its own inverses without replacing or fabricating the primary sale OT',async()=>{
+ for(const fields of [{otId:'primary',otNumero:'OT-208',otGenerada:true},{}]){
+  const sale={fbKey:'s',id:'V-1',...fields},visit={fbKey:'visit',id:'OT-209'},claim={fbKey:'claim',id:'R-1'},before=JSON.stringify([sale,visit,claim]);let patch;
+  const ctx={window:{fbDB:{},fbRef:()=>({}),fbUpdate:async(ref,value)=>{patch=value;}},notify:()=>{}};vm.createContext(ctx);vm.runInContext(fn(patched,'_guardarVinculoReclamoExistente'),ctx);
+  await ctx._guardarVinculoReclamoExistente(claim,visit,sale,{});
+  assert.equal(patch['sisventas/reclamos/claim/otKey'],'visit');assert.equal(patch['sisventas/reclamos/claim/ventaFbKey'],'s');
+  assert.equal(patch['sisventas/ordenes_trabajo/visit/reclamoKey'],'claim');assert.equal(patch['sisventas/ordenes_trabajo/visit/ventaFbKey'],'s');
+  for(const field of ['otId','otNumero','otGenerada'])assert.equal(Object.hasOwn(patch,'sisventas/ventas/s/'+field),false);
+  assert.equal(JSON.stringify([sale,visit,claim]),before);
+ }
+});
