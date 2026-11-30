@@ -137,7 +137,7 @@
         var visitasPrev = (typeof window._contarVisitasPrevias === 'function') ? window._contarVisitasPrevias(o.cliente, o.dir, o.fbKey || o.id) : 0;
         var iconoRep = visitasPrev > 0 ? '<i class="ti ti-repeat" style="font-size:12px;color:var(--amber);margin-right:4px" title="Visita N°'+(visitasPrev+1)+'"></i>' : '';
         var key = esc(o.fbKey || o.id || '');
-        return '<tr style="'+rowColor+'">' +
+        return '<tr data-ot-row-key="'+key+'" style="'+rowColor+'">' +
           '<td style="text-align:center">'+(esPrioridad?'<i class="ti ti-flame" style="color:var(--red);font-size:14px"></i>':'')+(esAtrasada&&!esPrioridad?'<i class="ti ti-clock" style="color:var(--amber);font-size:14px"></i>':'')+'</td>' +
           '<td style="font-weight:500;font-family:monospace;font-size:12px">'+iconoRep+esc(o.id||'')+'</td>' +
           '<td>'+esc(o.cliente||'—')+'</td>' +
