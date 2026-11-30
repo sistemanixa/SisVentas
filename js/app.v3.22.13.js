@@ -36249,6 +36249,7 @@ function nuevaOT() {
 window.nuevaOT = nuevaOT;
 
 async function eliminarOT(fbKey) {
+  var deletionOpener = window.document && window.document.activeElement;
   if (typeof tienePermiso !== 'function' || !tienePermiso('ot.eliminar')) { notify('No tenés permiso para eliminar esta OT.'); return; }
   if (!window.fbDB || !window.fbGet || !window.SVFinancialCommands || typeof window.SVFinancialCommands.deleteOT !== 'function') { notify('La eliminación protegida de OT todavía no está disponible.'); return; }
   var sessionCheck = typeof svCapturarContextoOperacion === 'function' ? svCapturarContextoOperacion() : function(){ return false; };
@@ -36258,6 +36259,15 @@ async function eliminarOT(fbKey) {
   if (window._svOTDeletePending.has(fbKey)) return;
   window._svOTDeletePending.add(fbKey);
   var committed = false;
+  var restoreDeleteFocus = function(){
+    var doc = window.document;
+    if (!doc) return;
+    var row = Array.from(doc.querySelectorAll('#ot-tbody tr[data-ot-row-key]')).find(function(el){ return el.dataset.otRowKey === fbKey; });
+    if (!row) return;
+    var nodes = [deletionOpener, row.querySelector('.sv-grid-actions-trigger'), row.querySelector('button[onclick^="eliminarOT("]')];
+    var target = nodes.find(function(el){ return el && el.isConnected && row.contains(el) && !el.disabled && !el.closest('[inert]') && el.getClientRects().length && window.getComputedStyle(el).visibility !== 'hidden'; });
+    if (target) target.focus({preventScroll:true});
+  };
   try {
     notify('Preparando eliminación de la OT seleccionada…');
     var snapshot = await window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + fbKey));
@@ -36282,7 +36292,12 @@ async function eliminarOT(fbKey) {
     volverListaOT();
   } catch (error) {
     if (check()) notify(committed ? 'La OT quedó eliminada. Actualizá el listado; no repitas la operación.' : 'No se eliminó la OT: ' + error.message);
-  } finally { window._svOTDeletePending.delete(fbKey); }
+  } finally {
+    window._svOTDeletePending.delete(fbKey);
+    if (!committed && check() && typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(function(){
+      if (check() && !window.document.body.classList.contains('sv-modal-stack-open')) restoreDeleteFocus();
+    });
+  }
 }
 
 function buscarProveedor(val) {
@@ -49991,7 +50006,7 @@ function _renderOTVistaAdmin(filtro, hoy) {
     var iconoDocumental = cierreIncompleto
       ? '<i class="ti ti-file-alert" style="font-size:13px;color:var(--amber);margin-right:5px" title="Documentación pendiente: '+escapeHTML(resumenDocumental.faltantes.join(', '))+'"></i>'
       : '';
-    return '<tr style="'+rowColor+'">' +
+    return '<tr data-ot-row-key="'+escapeHTML(o.fbKey||o.id||'')+'" style="'+rowColor+'">' +
       '<td style="text-align:center">' +
         (esPrioridad ? '<i class="ti ti-flame" style="color:var(--red);font-size:14px" title="Prioridad"></i>' : '') +
         (esAtrasada && !esPrioridad ? '<i class="ti ti-clock" style="color:var(--amber);font-size:14px" title="Atrasada"></i>' : '') +

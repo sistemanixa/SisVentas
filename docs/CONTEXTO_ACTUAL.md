@@ -1,3 +1,13 @@
+# Corrección preparada v3.22.13: borrado OT seleccionada · 30/11/2026
+
+Se reprodujeron dos defectos posteriores a12. El servidor comparaba clienteId históricos pese a coincidir las tres claves técnicas del cliente; lectura puntual autorizada confirmó exactamente esa condición en208/209. El cliente conservaba el intento exitoso de reasociación sobre el mismo objeto y bloqueaba el DELETE posterior antes de HTTP con SV_PAYMENT_ATTEMPT_CHANGED. Ambos corregidos sin cambiar permisos, stock, históricos ni el verificador nativo. La confirmación identifica209 y conserva208; se retiró el preflight de disponibilidad. El foco al cancelar vuelve al control visible de la misma fila, sin scroll ni reabrir menús.
+
+Puerta completa congelada1125c221: exit0,12283casos=12138PASS+145skip,0FAIL/0cancel; log privado tmp/ot13-direct-delete-full-gate-20261130.private.log. Circuito genuino cliente/Recovery→HTTP→Guard→comando→proyecciónGraph→verificadorOT nativo con firma ficticia y PATCH aplicado:88/88focales, incluida pérdidaACK y recuperación sin duplicar, clienteId antiguos distintos y conservación208/stock. Después del hunk exclusivamente de foco:18/18UI/helper. No extrapolar estos casos ficticios a una eliminación real ni prometer latencia productiva.
+
+Producción permanece12/revisión232 hasta publicación y verificación externa. Ningún borrado/reasociación real ejecutado; confirmación real anterior cancelada y OT209 sigue presente. Pendiente confirmación del titular para acción irreversible, publicación13 autorizada al terminar validación. Artefacto servidor previsto: un solo archivo ot-duplicate-relink derivado sobre bytes efectivos232, reversaRAW íntegra; resto de la imagen/configuración preservados. La ventana Chrome real fue recargada y verificada12, no confundir con pestañaIAB8766 que había fallado conexión. Mantener8765 intacto.
+
+---
+
 # Publicado3.22.12: Compras y duplicados OT · 30/11/2026
 
 Fuente funcional bae0de53cfbc054a2b7b4fb8ac823f6bb6d533e5, rama codex/purchase-list-stability-20261130 subida sin merge/force. Hosting745archivos/12cargas, release sites/nixa-sisventas-seguro/versions/518a998f166527f1. Contrato RAW:732activos conservados exactos y13nuevos/cambiados;16activos del dominio real (incluidas apps11/10) verificados bytes/SHA/cabeceras. Manifest73ebf9fb16c3338651c7ff3542f67640c5cd578b60a2352493b74e7d8ac7a0bf. Después actualizar-nodo-version confirmó web/worker/aviso v3.22.12-firebase. No DNS ni Rules modificados.
