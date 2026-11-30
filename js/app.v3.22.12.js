@@ -35704,6 +35704,8 @@ async function imprimirPresupuesto(pptoRef, opciones) {
 }
 function asegurarOTVentaConPago(ventaObj, totalPagado) {
   if (!ventaObj || !(parseFloat(totalPagado) > 0) || !window.SVOTSaleCreate) return Promise.resolve(null);
+  var vinculoExistente = typeof ventaDetalleVinculoOT === 'function' ? ventaDetalleVinculoOT(ventaObj) : null;
+  if (vinculoExistente && vinculoExistente.status === 'linked' && vinculoExistente.hasExplicit && vinculoExistente.ot && vinculoExistente.ot.ventaFbKey === ventaObj.fbKey) return Promise.resolve(null);
   return window.SVOTSaleCreate.ensure(ventaObj).catch(function(error) { notify('El pago está guardado. No se pudo confirmar su OT: ' + error.message); return null; });
 }
 
