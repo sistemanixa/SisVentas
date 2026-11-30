@@ -77,6 +77,7 @@ function _svCrearDialogoSistema(opciones) {
       : /\b(eliminar|borrar|anular|limpiar|definitiv|no se puede deshacer|cancelar esta orden)\b/i.test(textoMensaje);
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay open sv-system-dialog-overlay';
+    overlay.setAttribute('data-sv-escape-owner', 'true');
     overlay.setAttribute('role', tipo === 'alert' ? 'alertdialog' : 'dialog');
     overlay.setAttribute('aria-modal', 'true');
 
