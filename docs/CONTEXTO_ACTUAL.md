@@ -1,3 +1,13 @@
+# Servidor de entregas corregido y ventana local abierta · 30/11/2026
+
+El titular autorizó aplicar únicamente la corrección del servidor y abrir la OT en local para probar personalmente otros materiales. Publicada la fuente funcional c0dc7029cdb92e42cc6c91a299aadefbaeda8f89: imagen 708a4f2686bc48fffce3e7f0f81f46c54266a7eef0a5668a872cac624dd0bc9d sobre e6b21a0b24154803d075d4adfb677b1f4d0d049e492bf6aa78bfe0fd4049654b. Una capa adicional de un único archivo app/ot-material-state.js, SHA43454db10c17f5cff33464ae44c9e7cfbfa750c41a8787f18d20d94dd670180e; resto de capas/configuración de imagen conservados. Revisión cotizador-ot-initial-stock-230 preparada al cero por ciento, comprobaciones GET405/POST401 sin autenticación ni operaciones de negocio y luego tráfico100%; configuración y etiquetas previas comparadas antes/después, sin diferencias. No se cambió Compras, Hosting, Rules, aviso de versión ni pines de autoridad.
+
+Servidor local sólo loopback127.0.0.1:8766 sobre este checkout, índice y aplicación v3.22.10 comprobados byte por byte vía HTTP. Pestaña existente del titular efectivamente navegada/recargada; sesión administrador restaurada, Sincronizado y OT solicitada abierta en Materiales, lista de productos/entregas previas visible. El titular probará las entregas; no se registró ninguna nueva entrega real como prueba ni se afirmó éxito de una operación que no se ejecutó. Local usa el servidor real corregido y cualquier confirmación del titular modifica datos reales. Puerto8765 intacto. Script de servicio local y metadatos operativos permanecen sólo en tmp privado, fuera de Git.
+
+La suite funcional y límites están en el cierre inferior; no se repitió una puerta por un cambio exclusivamente documental de publicación. No implica integración en origin/main. La aplicación web publicada sigue v3.22.10.
+
+---
+
 # Local validado: entrega manual con inventario ausente · 30/11/2026
 
 Rama aislada codex/ot-delivery-initial-stock-20261130 desde e5e065674f80b2e2f3f19e95db50df9dfa6f534f. Se corrigió únicamente ot-material-state.js para admitir ausencia real de inventario en una entrega física explícita y comprobar el origen de las filas seleccionadas sin bloquearlas por otro producto ya entregado/instalado. El modelo físico vigente registra exactamente el déficit y conserva reservas ajenas, remitos y otros productos; reintentos no duplican. Sin cambios financieros, Rules, configuración, pines de autoridad ni web.
