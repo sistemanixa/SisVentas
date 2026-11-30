@@ -13,7 +13,7 @@ async function pool(values,work){const out=[];for(let i=0;i<values.length;i+=6){
 async function validateWrites({actor,patch,raw,get}){
  const paths=new Set();for(const path of Object.keys(patch)){
   if(path==='sisventas'||path==='sisventas/ordenes_trabajo')throw fail(400,'Las OT se guardan individualmente.');
-  if(path.startsWith('sisventas/ordenes_trabajo/')){const parts=path.split('/');if(!key(parts[2]))throw fail(400,'La identidad de la OT es inválida.');paths.add(parts.slice(0,3).join('/'));}
+  if(path.startsWith('sisventas/ordenes_trabajo/')){const parts=path.split('/');if(!Index.key(parts[2]))throw fail(400,'La identidad de la OT es inválida.');paths.add(parts.slice(0,3).join('/'));}
  }
  await pool([...paths],async path=>{
   const [before,after]=await Promise.all([raw(path),get(path)]);
