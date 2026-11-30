@@ -1,3 +1,9 @@
+# Publicación conjunta autorizada: v3.22.10 · 29/11/2026
+
+El titular autorizó publicar juntos todos los cambios integrados y postergar expresamente las dos referencias históricas, sin modificar esos datos. Preparada v3.22.10 desde d82f7c7d17798463efb0735ed21894f89cf6d0c5. Aplicación nueva conserva código de negocio idéntico al inmutable v3.22.9; cambia sólo versión/Novedades, con ambos textos de una entrada histórica duplicada unificados en la nueva copia. Aplicación anterior intacta. Índice, marcadores, caché/SHELL y tres módulos cambiados tienen referencias coherentes. El código funcional integrado ya tiene puerta completa aprobada; preparación de versión/Hosting y arranque Mantenimiento 390/1280/confirmación física 390/768/1280 comprobados aparte con datos ficticios. Destino Firebase Hosting, sólo activos públicos; no despliegue de servidores, Rules ni reparaciones financieras. Estado remoto pendiente de publicación y verificación; no dar por publicada esta preparación.
+
+---
+
 # Validado localmente: cierre coordinado de mejoras · 29/11/2026
 
 El titular pidió liderar los cuatro bloques junto al chat Abrir SisVentas. Ese chat tiene Compras/Stock/OT y mediciones; esta rama tiene auditor de Gastos y consolidación de coherencia. Base publicada 78ec3bd5de555ab7355ed59794b771305b115a25, sin cambios de publicación, Rules ni datos financieros. Se consultaron en memoria los diecisiete hallazgos aportados: seis haberes y siete grupos de horas tienen originales con backlinks; dos SAC son altas directas históricas, no referencias a un nodo externo; dos movimientos CTA referenciados están ausentes. No se recreó ni modificó ningún gasto, pago, movimiento o comisión. Esos dos casos requieren evidencia histórica y una decisión antes de reparar datos.
