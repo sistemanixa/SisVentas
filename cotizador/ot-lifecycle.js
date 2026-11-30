@@ -1,18 +1,24 @@
 'use strict';
 const {digest}=require('./labor-guard'),Model=require('./ot-lifecycle-model'),Policy=require('./ot-lifecycle-policy'),Index=require('./record-list-model'),Assigned=require('./ot-personal-scope'),State=require('./ot-material-state'),Money=require('./commercial-models/commercial-money');
-const Physical=require('./ot-physical-confirmation-model'),Stock=require('./ot-stock-consumption-model'),Rows=require('./ot-material-rows-model'),{normalizeRtdb}=require('./payment-membership-index'),crypto=require('node:crypto');
+const Physical=require('./ot-physical-confirmation-model'),Stock=require('./ot-stock-consumption-model'),Rows=require('./ot-material-rows-model'),{summaryDigest}=require('./ot-summary-digest'),crypto=require('node:crypto');
 const fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code});
 const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 async function batch(values,work){const out=[];for(let i=0;i<values.length;i+=6)out.push(...await Promise.all(values.slice(i,i+6).map((value,j)=>work(value,i+j))));return out;}
 function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,now=Date.now}){
  const delivery=require('./ot-delivery').createOTDelivery({store,guard,enabled,commercialPages,now});
  const read=async path=>(await db.ref(path).get()).val();
- async function activation(readCurrent=read){let pages=null;const configs=await Promise.all([readCurrent('sv_labor_config'),readCurrent('sv_operational_read_config'),readCurrent('sv_record_list_config')]);if(!enabled||configs[0]?.otLifecycleVersion!==1||configs.some(c=>c?.schema!==1||c?.ready!==true))throw fail(503,'El nuevo circuito de OT todavía no está habilitado.','SV_OT_LIFECYCLE_DISABLED');if(commercialPages){const [config,coverage]=await Promise.all([readCurrent('sv_commercial_pages_config'),readCurrent('sv_commercial_pages/v1/coverage')]);if(config?.schema!==1||config.ready!==true||typeof config.generation!=='string'||!config.generation||coverage?.schema!==1||coverage.ready!==true||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<0)throw fail(503,'El listado comercial todavía no está preparado.','SV_COMMERCIAL_PAGES_NOT_READY');pages={config,coverage};}return{configs,pages};}
+ async function activation(readCurrent=read){let pages=null;const [configs,pageValues]=await Promise.all([Promise.all([readCurrent('sv_labor_config'),readCurrent('sv_operational_read_config'),readCurrent('sv_record_list_config')]),commercialPages?Promise.all([readCurrent('sv_commercial_pages_config'),readCurrent('sv_commercial_pages/v1/coverage')]):null]);if(!enabled||configs[0]?.otLifecycleVersion!==1||configs.some(c=>c?.schema!==1||c?.ready!==true))throw fail(503,'El nuevo circuito de OT todavía no está habilitado.','SV_OT_LIFECYCLE_DISABLED');if(commercialPages){const [config,coverage]=pageValues;if(config?.schema!==1||config.ready!==true||typeof config.generation!=='string'||!config.generation||coverage?.schema!==1||coverage.ready!==true||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<0)throw fail(503,'El listado comercial todavía no está preparado.','SV_COMMERCIAL_PAGES_NOT_READY');pages={config,coverage};}return{configs,pages};}
+ async function initialSources(identity,path){
+  // Five configuration sources plus the profile, then permissions and original.
+  // Keep the actual source/read checks; only independent IO overlaps (max six).
+  const first=await Promise.allSettled([activation(),read('sv_chat_roles/'+identity.uid)]),failed=first.find(r=>r.status==='rejected');if(failed)throw failed.reason;
+  const [activationState,profile]=first.map(r=>r.value),second=await Promise.allSettled([read('sv_permisos/'+profile?.rol),store.readAsUser(path,identity)]),denied=second.find(r=>r.status==='rejected');if(denied)throw denied.reason;
+  const [cfg,ot]=second.map(r=>r.value);return{activationState,profile,cfg,ot};
+ }
  async function available(identity,{otKey,kind='custody'}={}){
   if(kind==='delivery')return delivery.available(identity,{otKey});
-  await activation();
   if(!identity?.uid||identity.claims?.uid!==identity.uid||!key(otKey)||!['close','custody','return'].includes(kind))throw fail(400,'Solicitud de OT inválida.');
-  const snapshots=await Promise.allSettled([read('sv_chat_roles/'+identity.uid),store.readAsUser('sisventas/ordenes_trabajo/'+otKey,identity)]),failed=snapshots.find(result=>result.status==='rejected');if(failed)throw failed.reason;const [profile,ot]=snapshots.map(result=>result.value),cfg=await read('sv_permisos/'+profile?.rol);
+  const {profile,cfg,ot}=await initialSources(identity,'sisventas/ordenes_trabajo/'+otKey);
   if(!ot)throw fail(409,'La OT ya no existe.');const context=Policy.authority(profile,cfg,kind,Model.closed(ot));
   if(['tecnico','tecnico_vendedor'].includes(context.role)){
    const binding=await read('sv_empleado_uid/'+identity.uid),account=key(binding?.perfilFbKey)?await read('sv_usuarios/'+binding.perfilFbKey):null;
@@ -23,12 +29,11 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
   return {ok:true,ready:true,version:1,atomicStock:true,otKey,otRevision:ot._svListRevision??0,expectedOTHash:digest(ot)};
  }
  async function executeInternal(identity,body,started){
-  const activationState=await activation();
   if(!identity?.uid||identity.claims?.uid!==identity.uid||identity.viewing)throw fail(401,'Sesión requerida.');
   if(!body||typeof body!=='object'||Object.keys(body).some(k=>!['id','otKey','expectedOTHash','kind','changes','action'].includes(k))||!key(body.id)||body.id.length<8||!key(body.otKey)||!/^[a-f0-9]{64}$/.test(body.expectedOTHash)||!['close','custody','return'].includes(body.kind)||typeof body.action!=='string'||body.action.length>240)throw fail(400,'Revisá los datos de la OT.');
   const allowed=body.kind==='close'?['conformidadCliente','nombreConformidad','observacionesCierre']:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'];
   if(!body.changes||typeof body.changes!=='object'||Array.isArray(body.changes)||Object.keys(body.changes).some(k=>!allowed.includes(k)))throw fail(400,'El guardado contiene campos no autorizados.');
-  const otPath='sisventas/ordenes_trabajo/'+body.otKey,[profile,initial]=await Promise.all([read('sv_chat_roles/'+identity.uid),store.readAsUser(otPath,identity)]),cfg=await read('sv_permisos/'+profile?.rol);
+  const otPath='sisventas/ordenes_trabajo/'+body.otKey,{activationState,profile,cfg,ot:initial}=await initialSources(identity,otPath);
   if(!initial)throw fail(409,'La OT ya no existe.');
   const context=Policy.authority(profile,cfg,body.kind,Model.closed(initial));if(!key(initial?.ventaFbKey))throw fail(409,'La OT necesita una venta vinculada inequívoca.');
   const salePath='sisventas/ventas/'+initial.ventaFbKey,actor={uid:identity.uid,claims:identity.claims,mode:'user',...context,otClosed:Model.closed(initial),opId:body.id,transportDigest:digest(body),operation:'ot-lifecycle',input:body};
@@ -40,7 +45,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    const tracked=new Map(),pendingReads=new Map(),queries=[],pendingQueries=new Map();
    const track=async path=>{if(!pendingReads.has(path))pendingReads.set(path,(async()=>{const value=await scope.get(path);tracked.set(path,value);return value;})());return pendingReads.get(path);};
    const query=async(path,field,value)=>{const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);};
-   const [ot,reset]=await Promise.all([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid)]);if(digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
+   const first=await Promise.allSettled([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid),scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid)]),firstFailure=first.find(r=>r.status==='rejected');if(firstFailure)throw firstFailure.reason;const [ot,reset,sale,index,directory]=first.map(r=>r.value);if(digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
    if(identity.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==identity.claims.svAccessVersion)throw fail(403,'Actualizá tu acceso y volvé a ingresar.');
    if(['tecnico','tecnico_vendedor'].includes(context.role)){
     const binding=await track('sv_empleado_uid/'+identity.uid),account=key(binding?.perfilFbKey)?await track('sv_usuarios/'+binding.perfilFbKey):null;
@@ -49,7 +54,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     const directory=!hasKey&&employee?.nombre?await query('sisventas/empleados','nombre',employee.nombre):{};
     if(!employee||employee.activo===false||!Assigned.assigned(ot,{...employee,fbKey:account.empleadoFbKey},Object.fromEntries(Object.entries(directory).map(([k,v])=>[k,{...v,fbKey:k}]))))throw fail(403,'La OT no está asignada a tu cuenta.');
    }
-   const [sale,index,directory]=await Promise.all([scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid)]),others=Index.parseIndex('ordenes_trabajo',index),products={};
+   const others=Index.parseIndex('ordenes_trabajo',index),products={};
    if(!others[body.otKey]||others[body.otKey]._svListRevision!==(ot._svListRevision||0))throw fail(409,'El resumen de la OT requiere actualizarse.');
    const primary=sale?.otId!==body.otKey&&key(sale?.otId)?await track('sisventas/ordenes_trabajo/'+sale.otId):null;
    const rowSource=[...(ot.materiales||[]),...(ot.items||[])];
@@ -78,7 +83,8 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     if(changed.length){
      // Query each destination as a second coverage check: an omitted member
      // must never be interpreted as an empty reservation.
-     for(const sale of new Set(changed.map(c=>c.allocation))){if(!key(sale))throw fail(409,'El destino de instalación requiere revisión.');for(const id of Object.keys(await query('sisventas/ordenes_trabajo','ventaFbKey',sale)||{}))if(!others[id])throw fail(503,'La cobertura de custodia está incompleta.');}
+     const destinationsToCheck=[...new Set(changed.map(c=>c.allocation))];for(const sale of destinationsToCheck)if(!key(sale))throw fail(409,'El destino de instalación requiere revisión.');
+     await batch(destinationsToCheck,async sale=>{for(const id of Object.keys(await query('sisventas/ordenes_trabajo','ventaFbKey',sale)||{}))if(!others[id])throw fail(503,'La cobertura de custodia está incompleta.');});
      const codes=new Set(changed.map(c=>c.t.target.cod||c.t.target.codigo)),productKeys=new Set(changed.map(c=>c.productKey)),destinations=new Set(changed.map(c=>c.allocation));
      const related=[];for(const [id,summary]of Object.entries(others)){
       if(id===body.otKey)continue;
@@ -88,7 +94,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      if(related.length>=500)throw fail(503,'Demasiadas custodias para comprobar en una operación.');
      const records=await batch(related,async([id,summary])=>{
       const original=await track('sisventas/ordenes_trabajo/'+id);
-      if(!original||digest(normalizeRtdb(Index.summary('ordenes_trabajo',original)))!==digest(normalizeRtdb(summary)))throw fail(503,'El resumen de una custodia requiere revisión.');
+      if(!original||summaryDigest(Index.summary('ordenes_trabajo',original))!==summaryDigest(summary))throw fail(503,'El resumen de una custodia requiere revisión.');
       return[id,original];
      });for(const[id,original]of records)originals.set(id,original);
      await batch([...new Set(changed.map(c=>'sisventas/inventario_operativo/'+c.productKey))],track);
@@ -168,10 +174,9 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    }
    const plan=Model.plan({before:ot,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
    scope.beforeCommit(async({readFresh,readFreshAsUser})=>{
-    const [freshProfile,freshPermissions]=await Promise.all([readFresh('sv_chat_roles/'+identity.uid),readFresh('sv_permisos/'+context.role)]);Policy.validate(actor,freshProfile,freshPermissions);
+    const [freshProfile,freshPermissions,freshOT,freshSale,freshIndex]=await Promise.all([readFresh('sv_chat_roles/'+identity.uid),readFresh('sv_permisos/'+context.role),readFreshAsUser(otPath),readFresh(salePath),readFresh(Index.index+'/ordenes_trabajo')]);Policy.validate(actor,freshProfile,freshPermissions);
     const [freshActivation,freshReset]=await Promise.all([activation(readFresh),readFresh('sv_access_resets/'+identity.uid)]);
     if(digest(freshActivation)!==digest(activationState)||digest(freshReset)!==digest(reset))throw fail(409,'La habilitación de guardado o el acceso cambió. Volvé a ingresar.');
-    const [freshOT,freshSale,freshIndex]=await Promise.all([readFreshAsUser(otPath),readFresh(salePath),readFresh(Index.index+'/ordenes_trabajo')]);
     if(digest(freshOT)!==body.expectedOTHash||digest(freshSale)!==digest(sale)||digest(freshIndex)!==digest(index))throw fail(409,'La OT, la venta o sus visitas cambiaron. Volvé a abrirla.');
     // The authenticated fresh inventory read proves both the unchanged value
     // and access. Never replace it with an earlier or service-only snapshot.

@@ -3,10 +3,18 @@
 const clone=v=>JSON.parse(JSON.stringify(v));
 const fields={close:['conformidadCliente','nombreConformidad','observacionesCierre'],custody:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'],return:['materiales'],delivery:['entregas']};
 return function create(root){
- const busy=new Set(),preparations=new WeakMap();
+ const busy=new Set(),preparations=new WeakMap(),confirmed=new Map(),intents=new Map();
+ function identity(){return{uid:root.currentUserUid,user:root.fbAuth?.currentUser,role:root.currentRole,db:root.fbDB,epoch:root._svOperacionesSesionEpoch||0,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision};}
+ function same(c){const n=identity();return !root._impersonacionOriginal&&c.uid&&n.user?.uid===n.uid&&Object.keys(n).every(k=>n[k]===c[k]);}
+ function signature(ot){return typeof root.otHuellaDetalle==='function'?root.otHuellaDetalle(ot):JSON.stringify(ot);}
+ // Presentation acknowledgement only. It never authorizes a write or replaces
+ // the original/hash checks on the server, and it does not expire by a clock.
+ function rememberSnapshot(ot){if(!ot?.fbKey)return;confirmed.delete(ot.fbKey);confirmed.set(ot.fbKey,{...identity(),signature:signature(ot)});while(confirmed.size>4)confirmed.delete(confirmed.keys().next().value);refreshNotice(ot.fbKey);}
+ function snapshotStatus(ot){const id=ot?.fbKey,pending=intents.get(id),saved=confirmed.get(id);if(pending&&same(pending))return 'pending';if(saved&&!same(saved)){confirmed.delete(id);return null;}return saved?(saved.signature===signature(ot)?'confirmed':'changed'):null;}
+ function refreshNotice(id,showUnknown=false){if(!root.otHuellaDetalle||!root._otDetalleHuella||!root.document)return;const current=(root.otData||[]).find(o=>o.fbKey===id);if(!current||![current.fbKey,current.id].includes(root.otActualId))return;const detail=root.document.getElementById('ot-detalle-view'),notice=root.document.getElementById('ot-aviso-cambio-externo');if(!notice||detail?.style.display!=='block')return;const status=snapshotStatus(current),next=signature(current);if(status==='confirmed'){root._otDetalleHuella=next;notice.style.display='none';}else if((status==='changed'||showUnknown&&status===null)&&next!==root._otDetalleHuella)notice.style.display='flex';}
  async function prepare(context,{kind='custody'}={}){
-  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
-  const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
+  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
+  const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
   const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
   if(!base||!context?.fbKey)throw Error('No está listo el registro de la OT.');
   const headers=await root.SVServiceAuth.headers();check();
@@ -15,20 +23,20 @@ return function create(root){
   if(!response.ok||data.ok!==true||data.ready!==true||data.version!==1)throw Error(data.mensaje||'El circuito de OT está pendiente de habilitar. No se movió stock.');
   const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true}),revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
   if(hasSource&&(!/^[a-f0-9]{64}$/.test(data.expectedOTHash||'')||data.otKey!==context.fbKey||!Number.isSafeInteger(data.otRevision)||data.otRevision<0||data.otRevision!==revision))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');
-  preparations.set(capability,{uid,user,role,epoch,otKey:context.fbKey,revision,kind,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
+  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
   if(!context?.fbKey||!fields[kind])throw Error('Falta identificar la operación de la OT.');
   if(busy.has(context.fbKey))throw Error('La OT ya se está guardando.');
-  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
-  const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};
-  check();busy.add(context.fbKey);
+  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
+  const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};
+  check();busy.add(context.fbKey);intents.set(context.fbKey,identity());
   try{
    if(!root.SVLaborWrites?.hash||!root.SVLaborWriteRecovery?.execute||!root.SVServiceAuth?.headers)throw Error('No está listo el guardado del cierre. Recargá la aplicación.');
    root.SVLaborWriteRecovery.assertAvailable();
    const path='sisventas/ordenes_trabajo/'+context.fbKey;
    let expectedOTHash,preparation;
-   if(prepared!==undefined){preparation=preparations.get(prepared);if(!preparation||preparation.used||preparation.uid!==uid||preparation.user!==user||preparation.role!==role||preparation.epoch!==epoch||preparation.otKey!==context.fbKey||preparation.revision!==(context._svListRevision??0)||preparation.kind!==kind)throw Error('La preparación de la OT cambió. Volvé a verificar antes de guardar.');preparation.used=true;expectedOTHash=preparation.hash;}
+   if(prepared!==undefined){preparation=preparations.get(prepared);if(!preparation||preparation.used||preparation.uid!==uid||preparation.user!==user||preparation.role!==role||preparation.db!==db||preparation.permissionRevision!==permissionRevision||preparation.epoch!==epoch||preparation.otKey!==context.fbKey||preparation.revision!==(context._svListRevision??0)||preparation.kind!==kind)throw Error('La preparación de la OT cambió. Volvé a verificar antes de guardar.');preparation.used=true;expectedOTHash=preparation.hash;}
    if(!expectedOTHash){const original=(await root.fbGet(root.fbRef(root.fbDB,path))).val();check();if(!original||(original._svListRevision||0)!==(context._svListRevision||0))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');expectedOTHash=await root.SVLaborWrites.hash(original);check();}
    const changes={};for(const key of fields[kind])if(Object.hasOwn(draft,key))changes[key]=clone(draft[key]);
    const command={id:root.crypto.randomUUID(),otKey:context.fbKey,expectedOTHash,kind,changes,action:String(action).slice(0,240)};check();
@@ -51,10 +59,12 @@ return function create(root){
    if(!current)try{current=(await root.fbGet(root.fbRef(root.fbDB,path))).val();check();}catch(error){check();throw Object.assign(Error('Guardado confirmado. Volvé a abrir la OT para ver los datos actualizados.'),{confirmed:true});}
    if(!current)throw Object.assign(Error('El guardado se confirmó, pero la OT ya no está disponible.'),{confirmed:true});
    const ot=Object.assign({},current,{fbKey:context.fbKey});
+   rememberSnapshot(ot);
    const saleStatus=result.saleStatus;if(saleStatus){const cached=root.obtenerVentasSisVentas?.().find(v=>v.fbKey===saleStatus.saleKey);if(cached)cached.estadoInst=saleStatus.estadoInst;}
    return {confirmed:true,ot,saleStatus};
-  }finally{busy.delete(context.fbKey);root._otGuardandoLocalHasta=Date.now()+500;}
+  }finally{busy.delete(context.fbKey);const validIntent=same(intents.get(context.fbKey)||{});intents.delete(context.fbKey);refreshNotice(context.fbKey,validIntent);root._otGuardandoLocalHasta=Date.now()+500;}
  }
- return Object.freeze({save,prepare});
+ for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
+ return Object.freeze({save,prepare,snapshotStatus,rememberSnapshot});
 };
 });
