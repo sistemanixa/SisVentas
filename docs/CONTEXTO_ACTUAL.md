@@ -1,3 +1,12 @@
+# Integración integral en local · 30/11/2026
+
+Rama codex/circuit-integral-local-20261130 en copia aislada ot-auth-final-20261130. Producción sigue en14/servidor234; los cambios siguientes no están publicados. Coordinación única con el chat Abrir SisVentas, sin modificar registros reales ni detener8766/8765.
+
+Integradas apertura puntual posguardado y OT asociada (d021d395/062a1fb0), reversión limitada de entrega de prueba (ce3aa704), recuperación de lecturas verificadas (ff85e37b), validación de comisión manual ya habilitada (c02189b9), cadena ficticia compra/stock/cobro/comisión (1f016956) y caso de regularización (3412f8b8). Primera composición:89/89 más115/115 focales;4/4 navegador físico recepción/entrega/instalación/devolución; tanda posterior57/57 de límites de stock y flujos financieros (incluye casos repetidos, no sumar como únicos). Sin puerta global todavía.
+
+Pendientes de integración: Caja15 con arqueo por saldo original y recuperación de intención, pertenencia canónica de pagos para comisión automática y espera del resultado OT después del cobro. Falta prueba persistente de guardado y detalle desde Nueva venta en frío sin depender de colecciones Ventas/Cobros; el recorrido real anterior no sustituye esa evidencia. Alcance y límites en docs/CIRCUITO_INTEGRAL_LOCAL_20261130.md. No anunciar la integración visible en la ventana hasta copiar/servir y recargar efectivamente8766 de manera coordinada.
+
+---
 # Publicado v3.22.14 y OT-209 eliminada · 30/11/2026
 
 Corrección funcional 099c932c93f9be64712c0a94847bb150d54431f4; fuente de publicación web 68c696e594238112b749f9bf9c1002fccc0fd1f2, rama codex/ot-auth-final-20261130 subida. El cambio final de servidor modifica sólo las cuatro llamadas de identidad de las dos rutas OT, conservando el gateway y el Guard anteriores. La sesión del titular era válida; el fallo era la lectura de identidad por la fachada working durante committing.
