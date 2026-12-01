@@ -41,6 +41,36 @@ async function claims({patch,lease,actor,read,query}){
   if(!inventoryAfter.has(id))inventoryAfter.set(id,(async()=>{let value=await readOriginal(inventoryBase+'/'+id);for(const edit of edits)value=apply(value,edit.keys,edit.value);return value;})());
   let value=await inventoryAfter.get(id);for(const key of keys.slice(3))value=value?.[key];return value===undefined?null:structuredClone(value);
  };
+
+ // A sale cascade can remove delivery evidence only if the exact stock
+ // reversal is in the same coordinated patch.
+ if(actor.operation==='sale-delete'&&inventoryEdits.size){
+  const saleKey=actor.input?.ventaKey;
+  if(inventoryEdits.size!==1||actor.mode!=='user'||actor.role!=='admin'||actor.financialAction!=='ventas.eliminar'||
+     actor.uid!==lease.actorUid||actor.opId!==lease.opId||!saleKey||
+     patch['sisventas/ventas/'+saleKey]!==null||grouped.size!==1)throw fail();
+  const [[otKey,edits]]=grouped;
+  if(edits.length!==1||edits[0].keys.length||edits[0].value!==null)throw fail();
+  const orders={[otKey]:await read(base+'/'+otKey)};
+  if(!orders[otKey])throw fail();
+  const reversal=await require('./sale-delete-delivery-reversal').prepare({
+   read,saleKey,orders,assertPristine:require('./sale-delete-activity').assertNoPhysicalOT
+  });
+  if(!reversal.verified.has(otKey)||Object.keys(reversal.patch).length!==inventoryEdits.size)throw fail();
+  for(const [id,stockEdits] of inventoryEdits){
+   const path=inventoryBase+'/'+id;
+   if(stockEdits.length!==1||stockEdits[0].keys.length||!Object.hasOwn(reversal.patch,path))throw fail();
+   // The coordinated writer adds its summary revision after planning.
+   const value=structuredClone(stockEdits[0].value);
+   const expected=structuredClone(reversal.patch[path]);
+   for(const item of [value,expected]){
+    delete item._svReadRevision;
+    delete item._svReadOperation;
+   }
+   if(digest(value)!==digest(expected))throw fail();
+  }
+  return {svOTDeliveryUnchanged:false,svOTDeliveryCommitVersion:1,svOTDeliveryHistoricalVerified:false,svSaleDeleteReversalOT:otKey,svSaleDeleteReversalSale:saleKey,svSaleDeleteReversalProduct:[...inventoryEdits.keys()][0]};
+ }
  const token=Policy.token(actor,lease);let historical=false,changed=false;
  for(const [id,edits]of grouped){
   // Reject overlapping patches; the server must not guess their ordering.

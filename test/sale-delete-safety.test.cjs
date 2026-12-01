@@ -55,3 +55,38 @@ for(const change of ['missing','numericString','positive','trueCustody','unknown
  if(change==='missing')delete row.devuelta;if(change==='numericString')row.entregada='0';if(change==='positive')row.instalada=1;if(change==='trueCustody')row.custodiaActiva=true;if(change==='unknownPhysical')row.stockUnknown=0;if(change==='unknownField')row.legacyUnknown='';if(change==='stockRegistro')row.stockRegistro='';if(change==='stockRevision')row.stockRevision=0;if(change==='historicalItems')ot.items=[{...plannedMaterial(),devuelta:'0'}];
  const f=await fixture({ot}),before=structuredClone(f.state.sisventas);await a.rejects(f.run(),{code:'SV_SALE_DELETE_OT_PHYSICAL'});a.equal(f.commits.length,0);a.deepEqual(f.state.sisventas,before);
 });
+test('delivery reversal deletes only the scoped sale and OT and restores verified stock once', async()=>{
+ const {confirm}=require('../cotizador/ot-physical-confirmation-model');
+ const original={general:5,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
+ const delivered=confirm({kind:'delivery',inventory:original,productKey:'x',otKey:'ot',rowKey:'0',allocation:'s',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
+ const ot={id:'OT-FICTICIA',ventaFbKey:'s',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Técnico',
+  materiales:[{productoKey:'x',cod:'P-X',desc:'Ficticio',vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:delivered.receipt,stockRevision:delivered.revision,entregadoEn:1}],
+  remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-FICTICIA',items:[{index:0,productoKey:'x',ventaFbKey:'s',cantidad:2}]}},
+  audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
+ const f=await fixture({ot});
+ apply(f.state,{'sisventas/inventario_operativo/x':delivered.inventory});
+ const {claims}=require('../cotizador/ot-delivery-commit-protocol');
+ const reversal=require('../cotizador/sale-delete-delivery-reversal');
+ const read=async path=>f.get(path);
+ const plan=await reversal.prepare({read,saleKey:'s',orders:{ot},assertPristine:require('../cotizador/sale-delete-activity').assertNoPhysicalOT});
+ const actor={uid:'u',mode:'user',role:'admin',financialAction:'ventas.eliminar',operation:'sale-delete',opId:f.body.id,input:f.body};
+ const lease={actorUid:'u',opId:f.body.id};
+ const patch={'sisventas/ventas/s':null,'sisventas/ordenes_trabajo/ot':null,...plan.patch};
+ a.equal((await claims({patch,lease,actor,read})).svOTDeliveryUnchanged,false);
+ const wrong=structuredClone(patch);
+ wrong['sisventas/inventario_operativo/x'].general++;
+ await a.rejects(claims({patch:wrong,lease,actor,read}),{code:'SV_OT_DELIVERY_PROTOCOL'});
+ await a.rejects(claims({patch,lease,actor:{...actor,role:'vendedor'},read}),{code:'SV_OT_DELIVERY_PROTOCOL'});
+ const result=await f.run();
+ a.equal(result.statusCode,200);
+ a.equal(f.commits.length,1);
+ a.equal(f.get('sisventas/ventas/s'),null);
+ a.equal(f.get('sisventas/ordenes_trabajo/ot'),null);
+ const stock=f.get('sisventas/inventario_operativo/x');
+ a.equal(stock.general,5);
+ a.equal(stock.reservado,4);
+ a.deepEqual(stock.asignaciones,original.asignaciones);
+ a.equal(Object.keys(stock.rendicionesOT||{}).length,0);
+ a.equal((await f.run()).body.committed,true);
+ a.equal(f.commits.length,1);
+});

@@ -32,6 +32,12 @@ Prueba RED genuina: mismo IDtokenválido con fachada working-only falla401 enfin
 
 ---
 
+# Local: borrado de venta con reversión de entrega parcial · 30/11/2026
+
+El comando de borrado incorpora reversión en la misma operación coordinada para una sola OT de la venta, con entregas respaldadas por remito y recibos de stock, sin instalación ni devoluciones. La verificación vuelve a leer el inventario antes de confirmar. Conserva reservas de terceros y resta cualquier regularización sin respaldo físico antes de reintegrar al disponible. Actividad fiscal, compras, custodia histórica ambigua y otros casos mantienen sus validaciones vigentes. Prueba focal con Guard, escritor y adaptador http en datos ficticios: una escritura para revertir dos de tres, eliminar venta, OT y remito embebido y reintento sin segunda escritura. Suite sale-delete: 399 aprobadas, 52 omitidas, 0 fallos. El protocolo de escritura recalcula la reversión y emite evidencia ligada a una OT, una venta y un producto. El emulador con la regla candidata sobre la copia de reglas del 30/11 aprobó la escritura completa y rechazó un producto distinto y el reintento nativo. El resumen operativo se actualiza en la misma escritura. 52 pruebas focales finales aprobadas. Sin despliegue ni cambios reales. El caso de varios productos, instalaciones o devoluciones sigue fuera del alcance verificado.
+
+---
+
 # Local v3.22.14: renovación de sesión del comando · 30/11/2026
 
 El titular rechazó tener que iniciar sesión otra vez estando dentro y pidió corregir el circuito. FinancialCommands obtenía headers ANTES de esperar foreground y no renovaba ante401. Ahora los obtiene inmediatamente antes del envío, permite una sola getIdToken(true) tras401 con códigoAUTH previo al negocio, repite exactamente URL/body/ID y conserva contextcheck antes/después. No reintenta403, errores de red ni ACK incierto. Una respuesta401/403 sin código conserva incertidumbre: no implica por sí sola rechazo anterior al commit. Consultaroperación también renueva una vez y conserva id/digest, sin reenviar negocio. No Auth servidor/Rules/permisos cambiados. Toast muestra sólo209 como pidió el titular; confirmación conserva alcance exacto.

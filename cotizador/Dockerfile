@@ -68,7 +68,7 @@ COPY ot-summary-digest.js ot-closed-products.js ot-lifecycle.js ot-delivery.js o
 
 COPY sale-return-to-budget.js ./
 
-COPY sale-delete-http-adapter.js sale-delete-command.js sale-delete-relations.js sale-delete-fence.js sale-delete-activity.js sale-delete-live-financial-evidence.js sale-delete-source-reader.js ./
+COPY sale-delete-http-adapter.js sale-delete-command.js sale-delete-delivery-reversal.js sale-delete-relations.js sale-delete-fence.js sale-delete-activity.js sale-delete-live-financial-evidence.js sale-delete-source-reader.js ./
 COPY sale-delete-target-index.js sale-delete-target-index-delta.js sale-delete-targeted-evidence.js sale-delete-target-projections.js sale-delete-target-preparation.js sale-delete-target-preparation-http.js ./
 COPY sale-delete-target-commit.js ./
 COPY sale-delete-target-financial.js ./

@@ -43,8 +43,8 @@ function assertNoPhysicalOT(value){
  visit(value,true);
  try{OTDelete.assertNoActivity(value);}catch(error){throw Object.assign(error,{statusCode:409});}
 }
-async function validate(read,sale,otRecords){
- for(const record of Object.values(otRecords))assertNoPhysicalOT(record);
+async function validate(read,sale,otRecords,verified=new Set()){
+ for(const [id,record] of Object.entries(otRecords))if(!verified.has(id))assertNoPhysicalOT(record);
  const values=await pool(domains,domain=>read('sisventas/'+domain));
  const snapshot={};
  for(const [index,domain]of domains.entries()){
@@ -61,4 +61,4 @@ async function validate(read,sale,otRecords){
  }
  return snapshot;
 }
-module.exports={domains,validate};
+module.exports={domains,validate,assertNoPhysicalOT};

@@ -3,6 +3,7 @@ const {digest}=require('./labor-guard');
 const Fence=require('./sale-delete-fence');
 const Relations=require('./sale-delete-relations');
 const Activity=require('./sale-delete-activity');
+const Reversal=require('./sale-delete-delivery-reversal');
 const {pool}=require('./payment-snapshot');
 const Live=require('./sale-delete-live-financial-evidence');
 const Targeted=require('./sale-delete-targeted-evidence');
@@ -46,7 +47,10 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if(permissions?.indiceModulos?.ordentrabajo!==true||permissions.acciones?.ot?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('ordentrabajo'))throw Object.assign(Error('La cascada requiere permiso para eliminar la OT vinculada.'),{statusCode:403,code:'SV_SALE_DELETE_OT_PERMISSION'});
    for(const ot of Object.values(complete.ordenes_trabajo))if(ot.ventaFbKey!==saleKey||['ventaKey','ventaGeneradaFbKey','ventaOrigenFbKey'].some(field=>Object.hasOwn(ot,field)&&ot[field]!==saleKey))throw Object.assign(Error('El vínculo técnico de la OT requiere revisión antes de eliminar la venta.'),{statusCode:409,code:'SV_SALE_DELETE_RELATION_REVIEW'});
   }
-  snapshot.activity=await Activity.validate(targeted?async path=>targeted.collections[path.replace('sisventas/','')]??null:read,{...sale,fbKey:saleKey},complete.ordenes_trabajo);
+  const reversal=await Reversal.prepare({read,saleKey,orders:complete.ordenes_trabajo,assertPristine:Activity.assertNoPhysicalOT});
+  snapshot.inventory=reversal.inventory;
+  Object.assign(patch,reversal.patch);
+  snapshot.activity=await Activity.validate(targeted?async path=>targeted.collections[path.replace('sisventas/','')]??null:read,{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified);
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;
