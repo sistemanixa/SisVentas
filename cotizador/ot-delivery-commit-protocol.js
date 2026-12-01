@@ -46,7 +46,7 @@ async function claims({patch,lease,actor,read,query}){
  // reversal is in the same coordinated patch.
  if(actor.operation==='sale-delete'&&inventoryEdits.size){
   const saleKey=actor.input?.ventaKey;
-  if(inventoryEdits.size!==1||actor.mode!=='user'||actor.role!=='admin'||actor.financialAction!=='ventas.eliminar'||
+  if(actor.input?.undoUnperformedDelivery!==true||inventoryEdits.size!==1||actor.mode!=='user'||actor.role!=='admin'||actor.financialAction!=='ventas.eliminar'||
      actor.uid!==lease.actorUid||actor.opId!==lease.opId||!saleKey||
      patch['sisventas/ventas/'+saleKey]!==null||grouped.size!==1)throw fail();
   const [[otKey,edits]]=grouped;

@@ -132,7 +132,7 @@ test('current native rules allow an exact sale cascade with delivery stock rever
  const operational=load('cotizador/operational-read-model');
  lab.set('sisventas/compras_resumen/inventario_operativo/x',operational.summary('inventario_operativo',stock.inventory));
  let reply;
- try{reply=await lab.request(lab.body());}finally{await lab.close();}
+ try{reply=await lab.request({...lab.body(),undoUnperformedDelivery:true});}finally{await lab.close();}
  assert.equal(reply.status,200,JSON.stringify(reply));
  assert.equal(lab.commits.length,1);
  const write=lab.commits[0];

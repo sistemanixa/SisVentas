@@ -65,6 +65,10 @@ test('delivery reversal deletes only the scoped sale and OT and restores verifie
   audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
  const f=await fixture({ot});
  apply(f.state,{'sisventas/inventario_operativo/x':delivered.inventory});
+ await a.rejects(f.run(),{code:'SV_SALE_DELETE_OT_PHYSICAL'});
+ a.equal(f.commits.length,0);
+ f.body.id+='-confirmed-undo';
+ f.body.undoUnperformedDelivery=true;
  const {claims}=require('../cotizador/ot-delivery-commit-protocol');
  const reversal=require('../cotizador/sale-delete-delivery-reversal');
  const read=async path=>f.get(path);
