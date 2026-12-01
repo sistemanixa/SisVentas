@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.22.14';
+const CACHE = 'sisventas-v3.22.15';
 const SHELL = [
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -63,12 +63,12 @@ const SHELL = [
   './js/core/client-account-writer-proof.v1.js?v=3.20.12',
   './js/modules/client-account-host.v1.js?v=3.21.17',
   './js/modules/client-account-legacy-reconcile.v1.js?v=3.19.11',
-  './js/core/commercial-pages-reader.v1.js?v=3.19.6',
+  './js/core/commercial-pages-reader.v1.js?v=3.22.15',
   './js/core/payment-actor-names.v1.js?v=3.18.4',
   './js/modules/payment-actor-labels.v1.js?v=3.18.4',
   './js/modules/sales-indexed-host.v1.js?v=3.22.0',
   './js/core/sale-ot-link.js?v=3.22.12',
-  './js/modules/ot-sale-create.js?v=3.22.12',
+  './js/modules/ot-sale-create.js?v=3.22.15',
   './js/modules/ot-duplicate-deletion.js?v=3.22.12',
   './js/modules/ot-lifecycle.js?v=3.22.11',
   './js/modules/ot-delivery-selection.v1.js?v=3.19.3',
@@ -176,7 +176,7 @@ const SHELL = [
   './js/core/session-assets.js?v=3.22.3',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
-  './js/app.v3.22.14.js',
+  './js/app.v3.22.15.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -186,7 +186,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.22.14.js',
+  './js/core/version.v3.22.15.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -224,7 +224,7 @@ const SHELL = [
   './js/modules/product-ranking-dialog.js?v=3.12.17',
   './js/core/connection-monitor.js?v=3.17.0',
   './js/core/commercial-ownership.js?v=3.22.0',
-  './js/core/postventa-demand-proposal.js?v=3.19.18',
+  './js/core/postventa-demand-proposal.js?v=3.22.15',
   './js/modules/commercial-document-controls.js?v=3.12.15',
   './js/core/commission-generation.js?v=3.16.11',
   './js/core/error-monitor.js?v=3.12.0-text',
@@ -233,7 +233,7 @@ const SHELL = [
   './js/modules/ot-data-sync.js?v=3.13.3-context',
   './js/modules/finance-details.js?v=3.14.20',
   './js/modules/ot-workflow.js?v=3.21.15',
-  './js/modules/dashboard-permissions.js?v=perf-31010',
+  './js/modules/dashboard-permissions.js?v=3.22.15',
   './js/modules/sales-metrics.js?v=2.0.289',
   './js/modules/action-permissions.js?v=3.20.12',
   './js/modules/commissions.js?v=3.20.9',

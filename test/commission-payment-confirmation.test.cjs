@@ -52,7 +52,7 @@ function setup(kind, options={}){
   for(const [id,value]of Object.entries({'ccp-fecha':'2026-10-19','ccp-medio':'Efectivo','cob-venta':'V-DEMO','cob-medio':'Efectivo','cob-fecha':'2026-10-19','cli-inp':'Cliente ficticio','id-cli':'C-DEMO','cli-fbkey':'client'}))node(id).value=value;
   node('venta-generar-comision').checked=sale.comisionHabilitada;
   nodes['ccp-guardar']=button;
-  load(c,['svCapturarContextoOperacion','_cobroPrepararIntento','_svConfirmarGeneracionComision','_svMensajeConfirmacionComisiones','generarComisionesVenta',kind==='cobranzas'?'registrarPago':kind==='cuenta'?'confirmarPagoCuentaCorriente':'confirmarVenta']);
+  load(c,['_svMensajeConfirmacionOT','svCapturarContextoOperacion','_cobroPrepararIntento','_svConfirmarGeneracionComision','_svMensajeConfirmacionComisiones','generarComisionesVenta',kind==='cobranzas'?'registrarPago':kind==='cuenta'?'confirmarPagoCuentaCorriente':'confirmarVenta']);
   return {c,generation,events,notices,timers,stages,nodes,button,sale,get paymentCalls(){return paymentCalls;},get generationCalls(){return generationCalls;},get saleWrites(){return saleWrites;},get closed(){return closed;},start:()=>kind==='cobranzas'?c.registrarPago():kind==='cuenta'?c.confirmarPagoCuentaCorriente():c.confirmarVenta()};
 }
 
@@ -172,4 +172,11 @@ test('el cierre de un progreso de venta antiguo no modifica ni retira el nuevo',
   const old=c._ventaMostrarProcesoPantalla('Primero'),current=c._ventaMostrarProcesoPantalla('Segundo');
   old.actualizar('Respuesta antigua');assert.equal(text.textContent,'Segundo');old.finalizar();assert.ok(overlay);
   current.actualizar('Confirmando comisión');assert.equal(text.textContent,'Confirmando comisión');current.finalizar();assert.equal(overlay,null);
+});
+
+for(const kind of ['cobranzas','cuenta'])test(kind+': OT and commission start together after the single payment ACK, and pending OT never suggests repeating the payment',async()=>{
+ const f=setup(kind),ot=deferred();f.c.asegurarOTVentaConPago=()=>{f.events.push('ot-start');return ot.promise;};const running=f.start();await flush();assert.equal(f.paymentCalls,1);assert.equal(f.generationCalls,1);assert.ok(f.events.indexOf('payment')<f.events.indexOf('ot-start'));assert.equal(f.notices.length,0);f.generation.resolve({status:'generada'});await flush();assert.equal(f.notices.length,0);assert.equal(f.closed,0);ot.resolve({status:'pending',saleKey:'sale'});await running;assert.equal(f.paymentCalls,1);assert.equal(f.generationCalls,1);assert.equal(f.notices.length,1);assert.match(f.notices[0],/OT pendiente de confirmar/);assert.match(f.notices[0],/no repitas el cobro/);assert.doesNotMatch(f.notices[0],/^✓/);
+});
+for(const kind of ['cobranzas','cuenta'])test(kind+': a replaced session while OT confirmation is pending cannot update the next screen',async()=>{
+ const f=setup(kind),ot=deferred();f.c.asegurarOTVentaConPago=()=>ot.promise;const running=f.start();await flush();f.generation.resolve({status:'generada'});await flush();f.c.fbAuth.currentUser={uid:'other'};f.c.currentUserUid='other';ot.resolve({status:'linked'});await running;assert.equal(f.paymentCalls,1);assert.equal(f.notices.length,0);assert.equal(f.closed,0);
 });
