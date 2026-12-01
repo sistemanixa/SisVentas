@@ -6,13 +6,13 @@ Estado de trabajo, no certificado de publicación. Producción continúa en v3.2
 | --- | --- | --- |
 | Presupuesto a venta | Conversión, permisos, autoría y costos originales | Los casos focales no constituyen una única sesión de navegador de todo el circuito |
 | Venta confirmada a detalle | Apertura por clave y recuperación de lecturas verificadas | No requiere descargar todas las ventas para abrir una ficha |
-| Venta a OT | Servicio idempotente por venta; asociación puntual | En revisión la espera y comunicación del resultado posterior al cobro |
+| Venta a OT | Servicio idempotente por venta; se espera el resultado OT junto con la comisión después del cobro confirmado | Un fallo posterior informa pendiente y no reenvía el pago; no garantiza trabajo después de cerrar el navegador |
 | Compra a recepción, entrega, instalación y devolución | Cadena ficticia en el mismo estado, sin resembrar entre pasos | Recepción usa tres comandos coordinados y una escritura SDK exacta de inventario/resumen; no afirmar una sola escritura para todo |
-| Cobro completo a comisión automática | En integración la pertenencia canónica de las cuatro referencias técnicas de pago | Índice incompleto o conflicto debe quedar pendiente, nunca equivaler a cero pagos |
+| Cobro completo a comisión automática | Índice de pertenencia genuino, cuatro referencias técnicas y comprobación fresca final | Índice incompleto o conflicto debe quedar pendiente, nunca equivaler a cero pagos; límites de tamaño materializados, sin medición de latencia productiva |
 | Comisión manual administrador | Validación incluso si la venta ya estaba habilitada; aprobación y registro únicos | Conserva costos originales; no modifica comisiones históricas |
 | Comisión a cuenta laboral y gasto | Cadena ficticia verifica un solo movimiento y gasto, con reintento sin duplicar | No crea un asiento automático de Caja inexistente |
-| Caja | En integración: arqueo desde fuente autorizada, centavos, ACK e intención recuperable | El arqueo captura saldo; no se presenta como cierre contable atómico |
-| Borrado de venta con entrega de prueba | Reversión recalculada, un producto y una OT sin instalación ni devolución | No acredita recepción física; materiales reales requieren devolución desde OT. Rules candidatas aún requieren cierre de composición y despliegue |
+| Caja | Arqueo desde saldo original autorizado, centavos, ACK e intención recuperable; Retiro conserva semántica de egreso | El arqueo captura saldo; no es cierre contable atómico. La recuperación de intención es de esta ventana, no un buzón persistente tras recargar |
+| Borrado de venta con entrega nunca realizada | Reversión recalculada, un producto y una OT sin instalación ni devolución; exige intención explícita ligada al comando y confirmación adicional | El borrado normal veta la custodia. No acredita recepción física; materiales reales requieren devolución desde OT. Rules candidatas todavía no aplicadas |
 
 ## Comprobaciones integradas realizadas
 
@@ -22,4 +22,8 @@ La cadena de stock conserva reservas ajenas. Revertir una entrega de prueba rest
 
 ## Cierre pendiente
 
-Integrar las entregas finales de generación automática, Caja y resultado poscobro; comprobar la copia inmutable y marcadores15; ejecutar pruebas específicas de la composición final y una sola puerta completa. Coordinar la actualización de8766 antes de recargar la ventana del titular. No publicar en paralelo con el otro chat ni afirmar Rules, servidor o Hosting aplicados basándose en Git.
+Producto integrado y congelado en08ab773c; versión15 efectivamente recargada en8766, sin escrituras reales. Puerta completa:12.372casos,12.214PASS,13FAIL,145omitidos,exit1. No se presenta como aprobada: se cierran sus archivos afectados con focos y fixtures completas, conservando las comprobaciones económicas. El caso de scroll de Compras pasó3/3 aislado sin cambios; su fallo en el lote completo no tiene causa certificada.
+
+La prueba fría de alta a ficha pasó3/3 sobre15 sin consultas de listados Ventas/Cobros; apertura puntual9/9, circuito físico4/4 y Caja nativa2/2. La candidata de reglas, idéntica a la derivada de la lectura remota fresca, pasó la cascada exacta en emulador propio y rechazó producto ajeno y repetición. Estas evidencias no certifican todo el circuito contra Rules productivas ni una sesión física del sistema operativo.
+
+Faltan cerrar los focos restantes y el artefacto efectivo sobre los bytes nativos234, comprobar composición y ejecutar la publicación coordinada. No publicar en paralelo con el otro chat ni afirmar Rules, servidor o Hosting aplicados basándose en Git.
