@@ -5,7 +5,7 @@ const expense=()=>({monto:100,montoPagado:0,estado:'pendiente_pago',empleadoId:'
 const movement=()=>({tipo:'sueldo',monto:100,estado:'aprobado',gastoFbKey:'g',fecha:'2026-10-01'});
 function payment(){const backend=createBackend({gastos:{g:expense()},ctaemp:{e:{m:movement()}}}),page=backend.page();page.refresh();return {...backend,...page};}
 const commission=()=>({tipo:'comision',estado:'pendiente',aprobadoPor:'',aprobadoTs:null,monto:50,pct:5,pctOriginal:5,ajustadoAlTope:false,gananciaBase:1000,fecha:'2026-10-20',ventaId:'V-FICTICIA',ventaFbKey:'v',cliente:'',descripcion:'Comisión ficticia',ts:1000,empleadoNombre:'Persona ficticia',origenCarga:'manual_empleados',cargadaManualmente:true,usuarioCarga:'Titular ficticio'});
-function commissionBackend(initial){const f=createBackend(initial);f.state.sv_permisos={admin:{indiceVersion:2,indiceModulos:{comisiones:true},acciones:{comisiones:{distribuir:true}}}};return f;}
+function commissionBackend(initial){const f=createBackend({ventas:{v:{id:'V-FICTICIA',fbKey:'v',comisionHabilitada:true,conIva:false,subtotal:2000,total:2000,costoTotal:1000,items:[{qty:1,punit:2000,costoUnitarioPresupuestado:1000}]}} ,...initial});f.state.sv_permisos={admin:{indiceVersion:2,indiceModulos:{comisiones:true},acciones:{comisiones:{distribuir:true}}}};return f;}
 function installSacSources(backend,page,ids=['e']){
  const fs=require('node:fs'),vm=require('node:vm');
  page.load(['_mesesDelSemestre','_mesesTrabajadosEnSemestre','_calcularFilasAguinaldo']);
@@ -117,6 +117,7 @@ test('El formulario manual real confirma una sola operación y respeta su permis
  p.node('comision-manual-empleado').value='e';p.node('comision-manual-venta').value='ficticia';p.context._comisionManualVentasMap.ficticia=p.context.ventasList[0];p.node('comision-manual-pct').value='5';p.node('comision-manual-fecha').value='2026-10-20';
  p.context.tienePermiso=()=>false;await p.context.guardarComisionManualVenta();assert.equal(f.commands.length,0);
  p.context.tienePermiso=()=>true;await p.context.guardarComisionManualVenta();assert.equal(f.commands.length,1);assert.equal(f.commits.length,1);assert.match(p.messages.at(-1),/aprobada — pendiente de pago/);assert.equal(f.get('sisventas/gastos/gasto_comision_v_e/estado'),'pendiente_pago');assert.equal(f.get('sisventas/ctaemp/e/comision_v_e/estado'),'aprobado');assert.equal(f.get('sisventas/gastos/gasto_comision_v_e/pagos'),null);assert.equal(p.node('comision-manual-guardar').disabled,false);assert.equal(p.node('modal-comision-venta').style.display,'none');assert.equal(confirmations,1);
+ assert.equal(f.commands[0].purpose,'commission-participant');assert.deepEqual(Object.keys(f.commands[0].value).sort(),['sisventas/comisiones_generacion/comision_v_e','sisventas/ctaemp/e/comision_v_e','sisventas/gastos/gasto_comision_v_e','sisventas/ventas/v/comisionesGeneradas']);assert.ok(!Object.keys(f.commits[0]).some(path=>/^sisventas\/(?:pagos|stock|stock_movimientos)(?:\/|$)/.test(path)),'El alta manual no registra cobros ni mueve inventario');
 });
 
 test('El resumen pagado legacy sobrevive dos pagos, edición y anulación sin inventar pagos históricos',async()=>{

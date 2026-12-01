@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs'),{apply}=require('./helpers/labor-ui-flow.cjs'),Evidence=require('./helpers/sale-delete-financial-evidence.cjs');
 const {createSaleDeleteCommand}=require('../cotizador/sale-delete-command'),{digest}=require('../cotizador/labor-guard'),{load}=require('./helpers/app-functions.cjs');
 async function fixture(){
- const sale={id:'V-FIXTURE',fecha:'2026-11-02',clienteFbKey:'c',responsableUid:'u',comisionHabilitada:true,subtotal:100,total:100,items:[{qty:1,punit:100,costoUnitarioCompra:20,costoTotalCompra:20,costoUnitarioPresupuestado:20}],costoTotal:20},backend=await createCoordinatedBackend({ventas:{s:sale}});
+ const sale={id:'V-FIXTURE',fecha:'2026-11-02',clienteFbKey:'c',responsableUid:'u',comisionHabilitada:true,conIva:false,subtotal:100,total:100,items:[{qty:1,punit:100,costoUnitarioCompra:20,costoTotalCompra:20,costoUnitarioPresupuestado:20}],costoTotal:20},backend=await createCoordinatedBackend({ventas:{s:sale}});
  apply(backend.state,{'sv_permisos/admin':{indiceVersion:2,indiceRevision:1,indiceModulos:{venta:true},acciones:{ventas:{eliminar:true}}}});Evidence.install(backend);backend.store.saleDeleteFenceReady=true;backend.store.saleDeleteActivityFenceReady=true;
  return {...backend,actor:{uid:'u',claims:{uid:'u'}},body:{id:'financial-sale-delete-fixture',ventaKey:'s',expectedHash:digest(sale)},command:createSaleDeleteCommand({guard:backend.guard,store:backend.store,enabled:true,verifyActor:async()=>{}})};
 }
