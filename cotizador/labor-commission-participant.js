@@ -45,7 +45,7 @@ async function validate({scope,actor,body}){
  if([d.controlPath,d.movementPath,d.expensePath].some(p=>snapshots.get(p)!==null))throw fail('Ya existe una comisión para esa persona y venta. Se conservaron sus importes y pagos.');
  const sale=snapshots.get(d.salePath),employee=snapshots.get(d.employeePath),max=Number(snapshots.get(d.maxPath))||10;
  if(!object(sale)||sale.comisionHabilitada!==true&&!d.enablesCommission||!object(employee)||employee.activo===false||d.movement.empleadoNombre!==(employee.nombre||'')||!['id','numero','nro'].some(k=>sale[k]&&String(sale[k])===d.movement.ventaId)||d.movement.pct>max)throw fail('La venta, el empleado o el porcentaje cambió.');
- if(d.enablesCommission){
+ if(d.enablesCommission||d.manual){
   if(employee.eliminado===true||['inactivo','eliminado'].includes(String(employee.estado||'').toLowerCase()))throw fail('El empleado ya no está activo.');
   if(Object.hasOwn(sale,'comisionHabilitada')&&typeof sale.comisionHabilitada!=='boolean'||sale.anulada||sale.anulado||['anulada','anulado','sin_cargo'].includes(String(sale.estado||sale.estadoPago||'').toLowerCase()))throw fail('La venta requiere revisión antes de habilitar su comisión.');
   const Model=require('./commission-generation-model'),economic=require('./commercial-models/sales-read-model').saleEconomic(sale),items=Array.isArray(sale.items)?sale.items:[];
