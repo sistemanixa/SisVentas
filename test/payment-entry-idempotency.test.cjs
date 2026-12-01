@@ -18,7 +18,7 @@ function fixture(kind){
  };c.window=c;
  for(const[id,value]of Object.entries({'cob-venta':'V-1','cob-medio':'Efectivo','cob-fecha':'2026-10-22','ccp-fecha':'2026-10-22','ccp-medio':'Efectivo'}))node(id).value=value;
  nodes['ccp-guardar']=button;node('ccp-monto');
- load(c,['svCapturarContextoOperacion','_cobroLimpiarIntentosSesion','_cobroReiniciarIntento','_cobroPrepararIntento','_ccGuardarPagoAcotado',kind==='cobranzas'?'registrarPago':'confirmarPagoCuentaCorriente']);
+ load(c,['_svMensajeConfirmacionOT','svCapturarContextoOperacion','_cobroLimpiarIntentosSesion','_cobroReiniciarIntento','_cobroPrepararIntento','_ccGuardarPagoAcotado',kind==='cobranzas'?'registrarPago':'confirmarPagoCuentaCorriente']);
  return{c,calls,notices,timers,nodes,button,start:()=>kind==='cobranzas'?c.registrarPago():c.confirmarPagoCuentaCorriente(),setMonto:value=>monto=value,setDoc:value=>doc=value,setFileGate:value=>fileGate=value,setSendGate:value=>sendGate=value,setError:value=>sendError=value,get keysReserved(){return sequence;}};
 }
 
