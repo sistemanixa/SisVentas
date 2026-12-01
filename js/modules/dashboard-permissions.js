@@ -48,6 +48,72 @@
     else { if (typeof showPage === 'function') showPage('detalle', document.querySelector('[onclick*=detalle]')); abrirDetalle(); }
   };
 
+
+  // A fresh sale detail can be open before the OT list has been loaded.
+  const renderSaleDetail = window.renderDetalleVenta;
+  let selectedSaleOT = null;
+  if (typeof renderSaleDetail === 'function') {
+    window.renderDetalleVenta = function(sale) {
+      const rendered = renderSaleDetail.apply(this, arguments);
+      const domain = 'ordenes_trabajo';
+      const key = sale?.otKey || sale?.otFbKey || sale?.ordenTrabajoKey ||
+        sale?.ordenTrabajoFbKey || sale?.otId;
+      const link = window.ventaDetalleVinculoOT?.(sale);
+      if (link?.status !== 'missing' || !window.SVRecordListModel?.key(key) ||
+          /^(?:OT[- ]?)?\d+$/i.test(key) || !window.permisoModulo?.('ordentrabajo') ||
+          !window.svPuedeLeerDominio?.(domain) || window._impersonacionOriginal) return rendered;
+      if (selectedSaleOT?.sale === sale && selectedSaleOT.key === key) return rendered;
+
+      const request = {sale, key};
+      selectedSaleOT = request;
+      const valid = window.svCapturarContextoOperacion();
+      const detail = document.getElementById('venta-detalle-view');
+      const current = () => selectedSaleOT === request && valid() &&
+        window._ventaDetalleActual === sale && !document.hidden && detail?.style.display !== 'none' &&
+        window._svPaginaDesdeRuta?.() === 'detalle';
+      const metric = document.getElementById('venta-detalle-seguimiento')?.children[2];
+      const label = metric?.querySelector('.m-value');
+      const subtitle = metric?.querySelector('.m-sub');
+      if (label && subtitle) {
+        label.textContent = 'Verificando OT…';
+        subtitle.textContent = 'Consultando la orden vinculada';
+      }
+      void (async function() {
+        try {
+          const snapshot = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/' + domain + '/' + key));
+          if (!current()) return;
+          const row = snapshot.val();
+          if (!row || row._svListSummary || (row.fbKey && row.fbKey !== key)) {
+            renderSaleDetail.call(window, sale);
+            return;
+          }
+          const candidate = {...row, fbKey:key};
+          const records = (window.otData || []).filter(record => record.fbKey !== key);
+          const checked = window.SVSaleOTLink.inspect(sale, [...records, candidate], {
+            belongs:window._svRegistroPerteneceVenta, owner:window._svResolverVentaRegistro
+          });
+          if (checked.status === 'linked' && checked.ot === candidate &&
+              window._svRegistroPerteneceVenta(candidate, sale) === true) {
+            // Use the same hydration path as an OT opened from the list.
+            const index = window.otData.findIndex(record => record.fbKey === key);
+            const summary = {...window.SVRecordListModel.summary(domain, candidate), fbKey:key};
+            if (index < 0) window.otData.push(summary);
+            else window.otData[index] = summary;
+          }
+          renderSaleDetail.call(window, sale);
+        } catch (error) {
+          if (!current() || error.name === 'AbortError') return;
+          selectedSaleOT = null;
+          if (label && subtitle) {
+            label.textContent = 'OT sin verificar';
+            subtitle.textContent = 'No se pudo consultar la orden vinculada';
+          }
+        }
+      })();
+      return rendered;
+    };
+  }
+
   function norm309(v){ return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
   function medioCfg309(medio){
     if (typeof obtenerMedioPagoConfig === 'function') return obtenerMedioPagoConfig(medio);
