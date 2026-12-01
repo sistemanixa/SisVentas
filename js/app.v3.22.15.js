@@ -33137,10 +33137,10 @@ function _registrarMovimientoCajaAtomico(hoy, usuarioKey, operacionKey, mov, che
       return dia;
     }
     var resumen = dia[usuarioKey],monto=_cajaCentavos(mov.monto);
-    if(monto<=0||!['Ingreso','Egreso'].includes(mov.tipo))throw Error('Revisá el tipo y el importe del movimiento.');
+    if(monto<=0||!['Ingreso','Egreso','Retiro'].includes(mov.tipo))throw Error('Revisá el tipo y el importe del movimiento.');
     resumen.apertura = _cajaCentavos(resumen.apertura)/100;
     resumen.ingresos = (_cajaCentavos(resumen.ingresos)+(mov.tipo==='Ingreso'?monto:0))/100;
-    resumen.egresos = (_cajaCentavos(resumen.egresos)+(mov.tipo==='Egreso'?monto:0))/100;
+    resumen.egresos = (_cajaCentavos(resumen.egresos)+(mov.tipo!=='Ingreso'?monto:0))/100;
     dia[usuarioKey + '_movs'][operacionKey] = Object.assign({}, mov, { fbKey:operacionKey });
     return dia;
   }).then(function(resultado) {
@@ -33153,7 +33153,7 @@ function registrarMovCaja() {
   var captured;try{captured=_cajaCapturarOperacion();}catch(error){notify(error.message);return Promise.resolve(false);}
   return _cajaEjecutar('movimiento',captured,async function(){
     var tipo=document.getElementById('cm-tipo').value,monto=_cajaCentavos(getMontoRaw(document.getElementById('cm-monto')))/100,concepto=document.getElementById('cm-concepto').value.trim(),medio=document.getElementById('cm-medio').value;
-    if(!['Ingreso','Egreso'].includes(tipo)||!(monto>0))throw Error('Ingresá un importe válido y el tipo de movimiento.');
+    if(!['Ingreso','Egreso','Retiro'].includes(tipo)||!(monto>0))throw Error('Ingresá un importe válido y el tipo de movimiento.');
     if(!concepto)throw Error('Ingresá el concepto');
     var signature=JSON.stringify([tipo,monto,concepto,medio]),intent=_cajaIntentoPendiente('movimiento',captured),confirmed=false;
     if(intent){
