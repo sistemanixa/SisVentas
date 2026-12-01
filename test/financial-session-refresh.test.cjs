@@ -10,7 +10,7 @@ function fixture({mode='refresh',waitVisible=async()=>{}}={}){
   if(url.endsWith('/capacidades'))return reply(200,{ok:true,payments:{enabled:true,version:1},adminExpense:{enabled:true,version:1},otDelete:{enabled:true,version:1}});
   if(mode==='transport'&&!url.endsWith('/operacion'))throw TypeError('lost response');
   const denied=mode==='forbidden'?403:mode==='revoked'||options.headers.Authorization==='Bearer old'?401:0;
-  if(denied)return reply(denied,{ok:false,mensaje:'Acceso rechazado'});
+  if(denied)return reply(denied,{ok:false,code:'SV_AUTH_REJECTED',mensaje:'Acceso rechazado'});
   const body=JSON.parse(options.body);
   if(url.endsWith('/operacion'))return reply(200,{ok:true,status:receipts.has(body.id)?'confirmed':'rejected'});
   if(!receipts.has(body.id)){receipts.set(body.id,body);commits++;}

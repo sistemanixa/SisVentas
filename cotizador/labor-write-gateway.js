@@ -28,7 +28,14 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false}){
   if(req.method!=='POST')throw fail(405,'Método no permitido');
   if(new URL(req.url,'http://localhost').searchParams.has('verComo'))throw fail(403,'Volvé a tu cuenta para guardar');
   const match=String(req.headers?.authorization||'').match(/^Bearer\s+(\S+)$/i);if(!match)throw fail(401,'Sesión requerida');
-  let identity;try{identity=await auth.verifyIdToken(match[1],true);}catch(_){throw fail(401,'La sesión venció; volvé a ingresar');}
+  let identity;try{identity=await auth.verifyIdToken(match[1],true);}catch(error){
+   const known=['auth/id-token-expired','auth/id-token-revoked','auth/user-disabled','auth/invalid-id-token','auth/argument-error','auth/insufficient-permission','auth/internal-error','app/network-error','app/invalid-credential'];
+   const cause=known.includes(error?.code)?error.code:'unclassified';
+   console.warn('[labor-auth-verification]',JSON.stringify({cause,status:[401,403,503].includes(error?.statusCode)?error.statusCode:null}));
+   if(error?.statusCode===403)throw fail(403,'Tu acceso requiere revisión antes de guardar.','SV_AUTH_ACCESS_BLOCKED');
+   if(['auth/id-token-expired','auth/id-token-revoked','auth/user-disabled','auth/invalid-id-token','auth/argument-error'].includes(cause))throw fail(401,'No se pudo validar la sesión actual.','SV_AUTH_REJECTED');
+   throw fail(503,'No se pudo verificar el acceso en el servidor. Reintentá en unos instantes.','SV_AUTH_VERIFICATION_UNAVAILABLE');
+  }
   const role=(await db.ref('sv_chat_roles/'+identity.uid).get()).val();
   if(role?.activo!==true||!['admin','administrativo','vendedor','tecnico','tecnico_vendedor','distribuidor'].includes(role.rol))throw fail(403,'Usuario sin acceso');
   return {uid:identity.uid,claims:identity};

@@ -38,13 +38,14 @@
       session.check();
       // Authentication rejects before business execution. Retry only that explicit
       // rejection, once, with the identical command body/ID; never retry lost ACKs.
-      if(response.status===401&&refresh===0){await response.body?.cancel?.();attempted=false;continue;}
+      const data=await response.json().catch(()=>null);
+      if(response.status===401&&refresh===0&&['SV_AUTH_REJECTED','SV_AUTH_TOKEN_EXPIRED'].includes(data?.code)){attempted=false;continue;}
       if(capability&&[404,405].includes(response.status)){await response.body?.cancel?.();return {response,data:null};}
-      return {response,data:await response.json().catch(()=>null)};
+      return {response,data};
      }
     },session.check);session.check();
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
-    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true)throw fail(data?.code||([401,403].includes(response.status)?'SV_AUTH_REJECTED':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
+    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true)throw fail(data?.code||'SV_LABOR_COMMIT_UNCONFIRMED',data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
     return data;
    }catch(error){if(error&&typeof error==='object')error.svLaborAttempted=attempted;throw error;}
   }
