@@ -1,3 +1,15 @@
+# Validación final de identidad OT y sesión · 30/11/2026
+
+Fuente funcional 099c932c93f9be64712c0a94847bb150d54431f4, rama aislada codex/ot-auth-final-20261130. Se separó de la copia que sirve8766 para no incluir cambios concurrentes de Ventas del otro chat. Esos cambios ajenos se conservaron intactos y no forman parte de esta publicación.
+
+La causa reproducida es SCOPE_CLOSED durante la reautenticación final: las dos rutas nuevas OT usaban BusinessAuth sobre la fachada de lectura de fase working después de entrar en committing. Se sustituyeron sólo cuatro llamadas en esas dos rutas por la autoridad OT existente con lecturas cerradas de identidad. No se cambió el Guard, el verificador de tokens, los permisos, las Rules ni el stock. El cambio exploratorio de clasificación global del gateway se retiró antes de publicar; el gateway final conserva su versión previa.
+
+Pruebas relevantes: 59/59 focales con autenticación y fases reales; 8/8 nativas del checkout aislado. La prueba reproduce el fallo anterior con token válido y cero commits, y completa con la autoridad correcta la reasociación más el borrado nativo firmado ficticio conservando OT208 y stock; creación también confirma una sola vez. Puerta completa aislada: 12.305 casos,12.159 aprobados,1 fallo,145 omitidos,0 cancelados. Único fallo: fixture de Tablero tomaba diciembre por UTC mientras la app seguía en noviembre local; se corrigió sólo el mes del dato ficticio, manteniendo todas las aserciones, y el archivo completo pasó1/1. No se presenta el primer resultado como exit0 ni se repite la puerta por ese cambio exclusivo de fixture. Sin cambios funcionales posteriores a099c.
+
+Servidor candidato234 preparado al0%, una capa con index.js únicamente; dos hunks/cuatro llamadas, reversa completa de bytes nativos y configuración preservadas. Producción todavía233 hasta activar y verificar. Local14 ya se recargó, pero el intento previo alcanzó al servidor233 y terminó en rechazo; OT209 no está eliminada todavía. El titular ya confirmó el borrado exacto209 conservando208/stock, sin necesidad de volver a preguntar. Mantener esa autorización y comprobar el resultado real después de activar.
+
+---
+
 # Causa real OT identificada y corregida local · 30/11/2026
 
 El error de sesiónNOera tokenvencido: en relink/create index construía verifyActor con laborWriteGateway.authorize yBusinessAuth sobre laborRuntime.db. En finalChecks phase=committing, esa fachada llama guard.current→assertActive=working y lanza SCOPE_CLOSED; catchgateviejolo mostraba401. Corrección EXACTA2rutas/4llamadas: usar otDeleteAuthority.authorize existente tantoentrada comoverificaciónfinal. Autoridad usaFirebaseAuth genuino+puerto cerrado reset/profile conreadServer; no cambióGuard.current/working ni lecturasde negocio/permisos/CAS. Se retiró el cambio exploratorio de clasificaciónglobalGateway antes de publicarlo: no hace falta tocar autoridad general. Servidor233actual aún NOcontieneeste arreglo.
