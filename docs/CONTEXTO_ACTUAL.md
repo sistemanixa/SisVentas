@@ -1,3 +1,10 @@
+# Lector PDF corregido sólo en local · 01/12/2026
+
+Rama codex/mp-local-pdf-20261201 sobre 1e220727. El servidor local8766 entregaba los módulos .mjs como application/octet-stream: PDF.js y su worker quedaban bloqueados, faltaba evidencia local para la conciliación y fallaba el visor. Se añadió scripts/lib/local-static-content-type.cjs y el operador privado local lo usa con application/javascript. No cambió la lógica financiera, los importes ni las validaciones del guardado. El espejo público15 y8765 siguen intactos; no hubo publicación ni cambios de infraestructura remota.
+
+Validación: prueba nativa nueva con PDF ficticio1/1 y lector/conciliación/continuidad/cuotas/visor44/44; sintaxis y diffcheck correctos. En la misma pestaña real8766 se recargó la aplicación, se volvió a cargar el documento solicitado y el visor mostró sus cinco páginas. La conciliación permitió guardar sin alterar importes; se seleccionó continuidad de compras existentes y la interfaz confirmó Guardado. Esta importación fue el trabajo solicitado, no una prueba financiera incidental. No se fusionaron duplicados históricos. No se incluyen datos ni contenido del documento en Git. La corrección del operador local no equivale a un despliegue de producción.
+
+---
 # Publicado y verificado v3.22.15 · 01/12/2026
 
 Fuente revisada publicada981f2db342a5a35d8c845d4c67ea0a55becf022b, rama codex/circuit-integral-local-20261130 subida. Cierre coordinado con Abrir SisVentas, sin despliegue paralelo. Incluye apertura puntual fría, recuperación de lecturas, resultado OT/comisión posterior al cobro sin reenviarlo, pertenencia canónica de cobros para comisión automática, validación manual con costos originales, Caja con centavos/ACK/intención recuperable y reversión explícita de entrega nunca realizada. Los límites funcionales y la semántica física constan en docs/CIRCUITO_INTEGRAL_LOCAL_20261130.md.
