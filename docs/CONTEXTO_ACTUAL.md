@@ -1,3 +1,11 @@
+# Causa real OT identificada y corregida local · 30/11/2026
+
+El error de sesiónNOera tokenvencido: en relink/create index construía verifyActor con laborWriteGateway.authorize yBusinessAuth sobre laborRuntime.db. En finalChecks phase=committing, esa fachada llama guard.current→assertActive=working y lanza SCOPE_CLOSED; catchgateviejolo mostraba401. Corrección EXACTA2rutas/4llamadas: usar otDeleteAuthority.authorize existente tantoentrada comoverificaciónfinal. Autoridad usaFirebaseAuth genuino+puerto cerrado reset/profile conreadServer; no cambióGuard.current/working ni lecturasde negocio/permisos/CAS. Se retiró el cambio exploratorio de clasificaciónglobalGateway antes de publicarlo: no hace falta tocar autoridad general. Servidor233actual aún NOcontieneeste arreglo.
+
+Prueba RED genuina: mismo IDtokenválido con fachada working-only falla401 enfinalphase y0commits. GREEN usaAuth/BusinessAuth/Gateway/Guard/verifierOT/Graph reales+firmaficticia, conservar208→borrar209 completan2commits ystock/keeperexactos, ACKperdido1efecto; creación también reautentica admission/working/final1commit.59/59focalesPASS (5archivos), sinrelajarasserts previos reset403 (caso nuevo usaautoridadreal separado), sinrealwrites. Los intentos de puerta anteriores se interrumpieron por regresiones de clasificaciónexploratoria; no certificadosPASS. Se correráúnicapuertafinal deesta fuente definitiva; no repetirlecturas reales para probar.
+
+---
+
 # Local v3.22.14: renovación de sesión del comando · 30/11/2026
 
 El titular rechazó tener que iniciar sesión otra vez estando dentro y pidió corregir el circuito. FinancialCommands obtenía headers ANTES de esperar foreground y no renovaba ante401. Ahora los obtiene inmediatamente antes del envío, permite una sola getIdToken(true) tras401 con códigoAUTH previo al negocio, repite exactamente URL/body/ID y conserva contextcheck antes/después. No reintenta403, errores de red ni ACK incierto. Una respuesta401/403 sin código conserva incertidumbre: no implica por sí sola rechazo anterior al commit. Consultaroperación también renueva una vez y conserva id/digest, sin reenviar negocio. No Auth servidor/Rules/permisos cambiados. Toast muestra sólo209 como pidió el titular; confirmación conserva alcance exacto.
