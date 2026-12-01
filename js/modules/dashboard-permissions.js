@@ -25,6 +25,16 @@
   // un campo vacío puede ser una decisión del usuario, no un dato perdido.
 
   window.abrirDetalleVentaConfirmada309 = function(id, fbKey){
+    var modal = document.getElementById('modal-venta-confirmada');
+    if (fbKey && modal && window.SVPostventaDemand?.openConfirmedSale) {
+      var button = modal.querySelector('.btn-primary');
+      if (!button || button.disabled) return;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      return window.SVPostventaDemand.openConfirmedSale(fbKey, function(){ return modal.isConnected; }).finally(function(){
+        if (modal.isConnected) { button.disabled = false; button.removeAttribute('aria-busy'); }
+      });
+    }
     if (typeof cerrarConfirmacionVenta === 'function') cerrarConfirmacionVenta();
     var abrirDetalle = function(){
       var v = (window.ventasList || []).find(function(x){ return String(x.fbKey||'') === String(fbKey||'') || String(x.id||'') === String(id||'') || String(x.numero||'') === String(id||''); });

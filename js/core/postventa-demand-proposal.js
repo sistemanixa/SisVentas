@@ -42,20 +42,20 @@
   function claimsPointView(page){return !!point&&page==='detalle'&&(route()==='detalle'||navigating)&&valid(point.actor,false)&&root.permisoModulo?.('detalle')===true&&root.svPuedeLeerDominio?.('ventas')===true;}
   function resolve(ref){if(!claimsPointView('detalle'))return null;return [point.record.fbKey,point.record.id,point.record.numero].includes(typeof ref==='object'?ref?.fbKey:ref)?point.record:null;}
   function summary(value){const item=value&&financial.get(value);return item&&valid(item.actor,false)?item.summary:null;}
-  async function open(reclamo,ot,isCurrent=()=>true){const intent=++opening;return perform(async read=>{
+  async function open(reclamo,ot,isCurrent=()=>true,confirmedSale=false){const intent=++opening;return perform(async read=>{
    if(root.permisoModulo?.('detalle')!==true||root.svPuedeLeerDominio?.('ventas')!==true)throw Error('Tu rol no permite abrir ventas.');
-   const key=await read.saleKey(reclamo,ot);read.assertCurrent();if(!key)throw Error('El reclamo no tiene una venta referenciada.');
+   const key=await read.saleKey(reclamo,ot);read.assertCurrent();if(!key)throw Error('No hay una venta referenciada.');
    const value=await read.financialByKey(key);read.assertCurrent();
    if(root.permisoModulo?.('detalle')!==true||root.svPuedeLeerDominio?.('ventas')!==true)throw Error('Tu rol no permite abrir ventas.');
    const view={...value,_svOwnerUid:summary(value).ownerUid};financial.set(view,financial.get(value));
-   point={actor:read.actor,record:view,reclamoKey:reclamo.fbKey,origin:route(),focus:root.document?.activeElement,scroll:root.document?.querySelector?.('.content')?.scrollTop};
-   navigating=true;let opened=false;try{opened=root.svNavegarDirecto('detalle',()=>{if(!claimsPointView('detalle'))return;root.spCerrarModal?.();root.verVenta(value.fbKey);});}catch(error){reset();throw error;}finally{navigating=false;}
+   point={actor:read.actor,record:view,reclamoKey:reclamo.fbKey,confirmedSale,origin:route(),focus:root.document?.activeElement,scroll:root.document?.querySelector?.('.content')?.scrollTop};
+   navigating=true;let opened=false;try{opened=root.svNavegarDirecto('detalle',()=>{if(!claimsPointView('detalle'))return;if(confirmedSale)root.cerrarConfirmacionVenta?.();else root.spCerrarModal?.();root.verVenta(value.fbKey);});}catch(error){reset();throw error;}finally{navigating=false;}
    if(opened!==true||!claimsPointView('detalle')){reset();return false;}const panel=root.document?.getElementById?.('venta-detalle-view');if(panel?.dataset)panel.dataset.svPostventaPoint='true';return true;
   },()=>intent===opening&&isCurrent()===true);}
-  function back(){if(!claimsPointView('detalle'))return false;const old=point;root.svNavegarDirecto(old.origin,()=>{reset();root.spAbrirModal?.(old.reclamoKey);});if(valid(old.actor,false)){const content=root.document?.querySelector?.('.content');if(content&&Number.isFinite(old.scroll))content.scrollTop=old.scroll;if(old.focus?.isConnected)old.focus.focus?.({preventScroll:true});}return true;}
+  function back(){if(!claimsPointView('detalle'))return false;const old=point;root.svNavegarDirecto(old.origin,()=>{reset();if(!old.confirmedSale)root.spAbrirModal?.(old.reclamoKey);});if(valid(old.actor,false)){const content=root.document?.querySelector?.('.content');if(content&&Number.isFinite(old.scroll))content.scrollTop=old.scroll;if(old.focus?.isConnected)old.focus.focus?.({preventScroll:true});}return true;}
   for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:permissions-changed']){root.document?.addEventListener?.(event,reset);listeners.push([event,reset]);}
   const check=()=>{if(point&&!navigating&&!claimsPointView('detalle'))reset();};for(const event of ['sisventas:page-changed','visibilitychange','sisventas:data-state-changed']){root.document?.addEventListener?.(event,check);listeners.push([event,check]);}
-  return {begin,perform,name,open,resolve,summary,claimsPointView,back,reset,dispose(){reset();for(const [event,handler]of listeners)root.document?.removeEventListener?.(event,handler);}};
+  return {begin,perform,name,open,openConfirmedSale:(key,isCurrent)=>open({ventaFbKey:key},null,isCurrent,true),resolve,summary,claimsPointView,back,reset,dispose(){reset();for(const [event,handler]of listeners)root.document?.removeEventListener?.(event,handler);}};
  }
  return {create};
 });

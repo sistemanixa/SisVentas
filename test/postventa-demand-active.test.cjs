@@ -84,3 +84,20 @@ test('garantía derivada conserva referencias de cliente sin consultar la venta'
 test('host real no arranca listado ni refresh al abrir detalle puntual de Soporte',async()=>{
  const f=fixture(),reads=[];let page='detalle';f.setPage(page);f.r._svPaginaDesdeRuta=()=>page;f.r.svNavegarDirecto=(target,cb)=>{page=target;f.setPage(target);cb?.();return true;};f.r.SVPostventaDemand=f.api;const previous=f.r.fbGet;f.r.fbGet=async p=>{reads.push(p);return p==='sv_commercial_pages_config'?{val:()=>({ready:true,schema:1,generation:1,searchReady:true,searchSchema:1})}:previous(p);};f.r.document.readyState='complete';const c={window:f.r,document:f.r.document,location:{hash:'#/detalle'}};vm.createContext(c);vm.runInContext(files.salesHost,c);await f.r.SVCommercialPagesHost.start(()=>true);assert.equal(f.r.SVCommercialPagesHost.activeRoute(),true);page='soporte';f.setPage(page);f.r.verVenta=()=>{};assert.equal(await f.api.open({fbKey:'r1',ventaFbKey:'k1'},null,()=>true),true);assert.equal(f.r.SVCommercialPagesHost.activeRoute(),false);reads.length=0;f.events.get('sisventas:page-changed')();await Promise.resolve();assert.deepEqual(reads,[]);assert.deepEqual(f.calls,[['ventas','registro/k1']]);
 });
+
+test('abrir venta confirmada por clave omite el listado y vuelve al formulario', async()=>{
+ const f=fixture();
+ f.setPage('venta');
+ let opened, closed=0, reopened=0;
+ f.r.verVenta=key=>{opened=f.api.resolve(key);};
+ f.r.cerrarConfirmacionVenta=()=>{closed++;};
+ f.r.spAbrirModal=()=>{reopened++;};
+ assert.equal(await f.api.openConfirmedSale('k1',()=>true),true);
+ assert.deepEqual(f.calls,[['ventas','registro/k1']]);
+ assert.equal(opened.id,'V-1');
+ assert.equal(f.api.summary(opened).balanceCents,7500);
+ assert.equal(closed,1);
+ assert.equal(f.api.back(),true);
+ assert.equal(reopened,0);
+ assert.equal(f.api.resolve('k1'),null);
+});
