@@ -90,3 +90,19 @@ test('delivery reversal deletes only the scoped sale and OT and restores verifie
  a.equal((await f.run()).body.committed,true);
  a.equal(f.commits.length,1);
 });
+
+test('reversal of a test delivery removes regularized units without inventing a physical return',()=>{
+ const {confirm}=require('../cotizador/ot-physical-confirmation-model');
+ const {reverseDelivery}=require('../cotizador/sale-delete-delivery-reversal');
+ for(const general of [0,1,5]){
+  const inventory={general,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
+  const delivered=confirm({kind:'delivery',inventory,productKey:'x',otKey:'ot',rowKey:'0',allocation:'s',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
+  const rows=[{index:0,row:{vendida:3,entregada:2,instalada:0,stockRegistro:delivered.receipt,stockRevision:delivered.revision}}];
+  const reversed=reverseDelivery({inventory:delivered.inventory,productKey:'x',otKey:'ot',saleKey:'s',rows});
+  a.equal(reversed.regularized,Math.max(0,2-general));
+  a.equal(reversed.released,Math.min(2,general));
+  a.equal(reversed.inventory.general,general);
+  a.equal(reversed.inventory.reservado,4);
+  a.deepEqual(reversed.inventory.asignaciones,inventory.asignaciones);
+ }
+});
