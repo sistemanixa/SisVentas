@@ -1,3 +1,17 @@
+# Publicado v3.22.14 y OT-209 eliminada · 30/11/2026
+
+Corrección funcional 099c932c93f9be64712c0a94847bb150d54431f4; fuente de publicación web 68c696e594238112b749f9bf9c1002fccc0fd1f2, rama codex/ot-auth-final-20261130 subida. El cambio final de servidor modifica sólo las cuatro llamadas de identidad de las dos rutas OT, conservando el gateway y el Guard anteriores. La sesión del titular era válida; el fallo era la lectura de identidad por la fachada working durante committing.
+
+Servidor cotizador-ot-auth-234 activo al100%. Imagen fa5dc13b552495fde69b9609d949169ff5f5bbe12b615f6a4e0276be32ddee5f sobre233,135capas; una capa sólo index.js, SHA7c15faa0842ee7cde3b0a4e96ec65d3a76571ce84ce46ac0fded1b14b457304c. Dos hunks, reversaRAW completa y configuración/recursos/etiquetas previas preservados, sin Rules, IAM ni permisos nuevos. Preparada al0% y comprobadas negativas sin autenticación antes de activar.
+
+Hosting release sites/nixa-sisventas-seguro/versions/81d75285f751209b:747archivos,6cargas,7activos nuevos/cambiados y740conservadosRAW. Manifest2df39ac1cf8dd188db7f5046fef59951cd6a95cdd8cfebee37e4f8cabf04c9d2.18activos del dominio real comprobados por bytes/SHA/cabeceras, después aviso oficial v3.22.14-firebase confirmado. Los cambios concurrentes ajenos de postventa/dashboard no se incluyeron; se conservan en la otra copia de trabajo.
+
+RESULTADO REAL: con la confirmación expresa del titular se recargó su misma pestaña local8766, se conservó la sesión administrador y se ejecutó una vez el borrado209 después de activar234. El servidor avanzó desde preparar a eliminar y confirmó OT eliminada. Se volvió a recargar:209ausente y208presente, con técnico y fecha conservados. No se pidió otro ingreso, no se cambió contraseña y no se envió entrega ni movimiento de stock. El borrado fue la operación real solicitada, no una prueba incidental. No afirmar captura comparativa de todos los stocks: conservación física protegida por el verificador nativo y las pruebas ficticias, sin escaneo real adicional. La pestaña quedó en el listado OT y marcada para conservarla; Chrome externo no se manipuló.
+
+Validación y límites exactos en la sección siguiente:59focales,8nativos y puerta completa12.305casos con único fallo de fixtureUTC corregido1/1 sin cambiar producto ni aserciones. No se presenta esa primera puerta como exit0. Los intentos anteriores interrumpidos no se suman como aprobados. Ningún pendiente del borrado209; el análisis separado de apertura de Ventas se coordinó con el otro chat sin publicar su WIP.
+
+---
+
 # Validación final de identidad OT y sesión · 30/11/2026
 
 Fuente funcional 099c932c93f9be64712c0a94847bb150d54431f4, rama aislada codex/ot-auth-final-20261130. Se separó de la copia que sirve8766 para no incluir cambios concurrentes de Ventas del otro chat. Esos cambios ajenos se conservaron intactos y no forman parte de esta publicación.
