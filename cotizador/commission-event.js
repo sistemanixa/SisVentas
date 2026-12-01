@@ -1,5 +1,5 @@
 'use strict';
-const crypto=require('node:crypto');
+const crypto=require('node:crypto'),Matcher=require('./payment-membership-matcher');
 const {runCommissionTransaction:transaction}=require('./commission-generation');
 const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const fault=(statusCode,message)=>Object.assign(Error(message),{statusCode});
@@ -48,7 +48,7 @@ function createCommissionEvent({db,commissions,verifyToken,audience,caller,insta
     const payment=(await db.ref('sisventas/pagos/'+saleKey).get()).val();
     if(!payment)return {status:'ignored',reason:'payment_removed'};
     // Preserve durable review of ambiguous historical references below.
-    saleKey=key(payment.ventaFbKey)?payment.ventaFbKey:null;
+    const refs=Matcher.paymentReferences(payment);saleKey=refs.hasTechnicalRefs&&refs.technical.length===1&&key(refs.technical[0])?refs.technical[0]:null;
    }
    if(saleKey){
     const sale=(await db.ref('sisventas/ventas/'+saleKey).get()).val();
@@ -85,8 +85,8 @@ function createCommissionEvent({db,commissions,verifyToken,audience,caller,insta
     const payment=(await db.ref('sisventas/pagos/'+match[2]).get()).val();
     if(!payment){await finish({state:'completed',reason:'payment_removed'});return {status:'ignored'};}
     // Old aliases require a separate reconciliation, never a broad sales scan.
-    if(!key(payment.ventaFbKey)){await finish({state:'review',reason:'payment_identity'});logger({event:'commission_event_review',eventHash:digest,reason:'payment_identity'});return {status:'review'};}
-    saleKey=payment.ventaFbKey;
+    const refs=Matcher.paymentReferences(payment);if(!refs.hasTechnicalRefs||refs.technical.length!==1||!key(refs.technical[0])){await finish({state:'review',reason:'payment_identity'});logger({event:'commission_event_review',eventHash:digest,reason:'payment_identity'});return {status:'review'};}
+    saleKey=refs.technical[0];
    }
    const sale=(await db.ref('sisventas/ventas/'+saleKey).get()).val();
    const job=sale?.comisionesGeneradas===true?(await db.ref('sv_commission_generation/'+saleKey).get()).val():null;

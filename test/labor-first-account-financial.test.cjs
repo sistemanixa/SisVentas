@@ -15,7 +15,7 @@ async function fixture(){
 }
 const actor={uid:'sv-labor-service',mode:'server',operation:'first-account'};
 test('real commission generation creates first account with financial delta in one coordinated commit',async()=>{
- const f=await fixture(),service=createCommissionGeneration({db:f.db,commercial:{assertRecord:async()=>{}},enabled:true,now:()=>200000});
+ const f=await fixture(),service=createCommissionGeneration({db:f.db,commercial:{assertRecord:async()=>{}},enabled:true,now:()=>200000,beforeCommit:fn=>f.guard.current().beforeCommit(fn)});
  await f.guard.run(actor,async()=>{assert.equal(f.get('sisventas/ctaemp/e'),null);const result=await service.generate({uid:'u'},{ventaFbKey:'s'});assert.equal(result.status,'generada');return result;});
  assert.equal(f.commits.length,1);assert.equal(Object.keys(f.get('sisventas/ctaemp/e')).length,1);assert.equal((await f.evidence()).dependencies.length,4);assert.deepEqual(f.raw,[]);
  assert(!Object.hasOwn(f.commits[0],'sisventas/ctaemp/e'));assert(f.commits[0][Financial.ROOT+'/coverage']);

@@ -20,7 +20,7 @@ test('create, consult, collect, commission, account and report share one coordin
  const raw={ref:(p='')=>({...memoryDB(f.state).ref(p),key:p.split('/').at(-1)||null,toString:()=> 'https://fixture.invalid/'+p,orderByChild(field){return{equalTo(value){return{get:async()=>({val:()=>Object.fromEntries(Object.entries(f.get(p)||{}).filter(([,r])=>r[field]===value))})};}};}})};
  const db=createLaborDb({db:raw,guard:f.guard});
  const commercial=createCommercialOwnership({db,auth:{verifyIdToken:async()=>({uid:'u'})},enabled:true});
- const commission=createCommissionGeneration({db,commercial,enabled:true,from:1,now:()=>1792530001000});
+ const commission=createCommissionGeneration({db,commercial,enabled:true,from:1,now:()=>1792530001000,beforeCommit:fn=>f.guard.current().beforeCommit(fn)});
  const payments=createPaymentCommands({authorize:f.gateway.authorize,db:raw,guard:f.guard,store:f.store,enabled:true,now:()=>1792530000000});
  const sale={id:'CHAIN-FICTICIA',responsableUid:'u',clienteFbKey:'c',fecha:'2026-10-20',empleadoFbKey:'e',empleado:'Comisionado ficticio',comisionHabilitada:true,items:[{cod:'P-FICTICIO',qty:1,punit:100,sub:100,costoUnitarioCompra:20,costoUnitarioPresupuestado:20,costoTotalCompra:20,costoVersion:1}],subtotal:100,total:100,iva:0,conIva:false,descuento:0,descuentoGeneral:0,totalPagado:0,estadoPago:'pendiente_pago'};
  const creation={id:'chain-create-fictional',kind:'set',path:'sisventas/ventas/chain',value:sale};

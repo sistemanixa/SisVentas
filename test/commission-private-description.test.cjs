@@ -4,9 +4,10 @@ const {memoryDB}=require('./helpers/private-finance-fixtures.cjs'),{createCommis
 function generationFixture(create=createCommissionGeneration){
  const sale={id:'V-FICTICIA',cliente:'Cliente ficticio',responsableUid:'actor',empleadoFbKey:'e',comisionHabilitada:true,estadoPago:'pago_total',items:[{cod:'P-FICTICIO',qty:2,punit:100,sub:200,costoUnitarioPresupuestado:40}],subtotal:200,total:200,iva:0,conIva:false};
  const db=memoryDB({sisventas:{ventas:{sale},pagos:{p:{ventaFbKey:'sale',ventaId:sale.id,monto:200,ts:2000}},empleados:{e:{nombre:'Persona ficticia',activo:true}},config:{maxComisionPct:25,comisionesEmpleados:{e:{pct:25}}},gastos:{unrelated:{tipo:'Variable',monto:42,descripcion:'Histórico intacto'}},ctaemp:{other:{old:{tipo:'comision',monto:10,pct:5,gananciaBase:200,descripcion:'Comisión antigua · 5% sobre ganancia $200'}}},comisiones_generacion:{}}});
+ require('./helpers/labor-ui-flow.cjs').apply(db.root,require('../cotizador/payment-membership-index').buildIndex(db.root.sisventas.pagos,{generation:'fiction-membership',ready:true}).patch);const checks=[];
  const raw=db.ref.bind(db);db.ref=p=>{const ref=raw(p);return {...ref,orderByChild:field=>({equalTo:value=>({get:async()=>{const rows=(await ref.get()).val()||{};return {val:()=>Object.fromEntries(Object.entries(rows).filter(([,row])=>row[field]===value))};}})})};};
  const commercial={authorize:async()=>({uid:'actor',role:'vendedor',name:'Persona ficticia'}),assertRecord:async()=>{}};
- return {db,service:create({db,commercial,enabled:true,from:1000,now:()=>10000}),actor:{uid:'actor',role:'vendedor',name:'Persona ficticia'}};
+ return {db,service:create({db,commercial,enabled:true,from:1000,now:()=>10000,beforeCommit:fn=>checks.push(fn)}),actor:{uid:'actor',role:'vendedor',name:'Persona ficticia'}};
 }
 test('generation keeps internal plan/base/percent/amount and every historical record while neutralizing only future description',async()=>{
  const f=generationFixture(),old=JSON.stringify(f.db.root.sisventas.ctaemp.other),unrelated=JSON.stringify(f.db.root.sisventas.gastos.unrelated),p=await f.service.inspect(f.actor,'sale');
