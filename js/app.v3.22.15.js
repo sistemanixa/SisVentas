@@ -35045,7 +35045,18 @@ async function eliminarVenta(fbKey) {
   var confirmado = false;
   try {
     if (!window.SVFinancialCommands?.deleteSale) throw Error('Actualizá SisVentas para eliminar la venta con protección.');
-    var resultado = await window.SVFinancialCommands.deleteSale(fbKey, v);
+    var resultado;
+    try {
+      resultado = await window.SVFinancialCommands.deleteSale(fbKey, v);
+    } catch (rechazo) {
+      if (rechazo?.code !== 'SV_SALE_DELETE_OT_PHYSICAL' || rechazo.statusCode !== 409 || rechazo.svFinancialRejected !== true) throw rechazo;
+      procesoEliminacion.finalizar();
+      if (!contextoInicial()) return;
+      var deshacerRegistro = await svConfirm('La OT registra una entrega.\n\nContinuá únicamente si fue una carga de prueba o un error y los materiales NO se entregaron físicamente al técnico. Se deshará ese registro de stock.\n\nSi los materiales sí se entregaron, cancelá y registrá su devolución desde la OT.', { titulo:'Deshacer entrega no realizada', textoAceptar:'Confirmo que NO se entregaron', textoCancelar:'Cancelar' });
+      if (!deshacerRegistro || !contextoInicial()) return;
+      procesoEliminacion = _ventaMostrarProcesoPantalla('Deshaciendo el registro y eliminando ' + (v.id || 'la venta') + '…');
+      resultado = await window.SVFinancialCommands.deleteSale(fbKey, v, { undoUnperformedDelivery:true });
+    }
     if (!resultado) throw Error('La eliminación protegida aún no está habilitada. La venta se conserva.');
     confirmado = true;
     if (contextoInicial() && own && own.isWriteContext(contexto)) {

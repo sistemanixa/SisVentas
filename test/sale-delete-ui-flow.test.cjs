@@ -47,3 +47,22 @@ test('real coordinated cascade retires account members and all three history sou
 
 test('double click while original is loading starts one confirmation and command',async()=>{const f=await fixture(),get=f.root.fbGet;let release;const held=new Promise(resolve=>release=resolve);let calls=0,confirmations=0;f.root.fbGet=async path=>{calls++;await held;return get(path);};f.root.svConfirm=async()=>{confirmations++;return true;};const first=f.root.eliminarVenta('s'),second=f.root.eliminarVenta('s');release();await Promise.all([first,second]);assert.equal(calls,1);assert.equal(confirmations,1);assert.equal(f.backend.commits.length,1);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
 test('leaving the sales route during original lookup never starts a destructive command',async()=>{const f=await fixture(),get=f.root.fbGet;f.root.location={hash:'#/detalle'};f.root.fbGet=async path=>{const value=await get(path);f.root.location.hash='#/clientes';return value;};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,0);assert.equal(f.calls.length,0);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
+
+for(const approveUndo of [false,true])test('physical rejection needs a separate explicit no-delivery confirmation '+approveUndo,async()=>{
+ const f=await fixture(),attempts=[],confirmations=[];
+ f.root.svConfirm=async(message,options)=>{confirmations.push({message,options});return confirmations.length===1||approveUndo;};
+ f.root.SVFinancialCommands.deleteSale=async(key,record,options)=>{attempts.push({key,options});if(attempts.length===1)throw Object.assign(Error('Physical activity'),{code:'SV_SALE_DELETE_OT_PHYSICAL',statusCode:409,svFinancialRejected:true});return {ventaKey:key};};
+ await f.root.eliminarVenta('s');
+ assert.equal(confirmations.length,2);assert.match(confirmations[1].message,/NO.*entreg|no.*entreg/i);assert.match(confirmations[1].options.textoAceptar,/NO.*entreg|no.*entreg/i);
+ assert.equal(attempts.length,approveUndo?2:1);assert.equal(attempts[0].options,undefined);
+ if(approveUndo){assert.equal(attempts[1].options.undoUnperformedDelivery,true);assert(f.ui.includes('deleted'));}else assert(!f.ui.includes('deleted'));
+ assert.equal(f.backend.commits.length,0);
+});
+for(const code of ['SV_LABOR_COMMIT_UNKNOWN','SV_SALE_DELETE_ACTIVITY','SV_SALE_DELETE_AUTH'])test('another rejection never offers physical undo '+code,async()=>{
+ const f=await fixture();let confirmations=0,attempts=0;f.root.svConfirm=async()=>{confirmations++;return true;};f.root.SVFinancialCommands.deleteSale=async()=>{attempts++;throw Object.assign(Error('Rejected'),{code,statusCode:409});};
+ await f.root.eliminarVenta('s');assert.equal(confirmations,1);assert.equal(attempts,1);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);
+});
+test('session change in the explicit physical confirmation never sends an undo',async()=>{
+ const f=await fixture();let confirmations=0,attempts=0;f.root.svConfirm=async()=>{if(++confirmations===2)f.root.currentUserUid='other';return true;};f.root.SVFinancialCommands.deleteSale=async()=>{attempts++;throw Object.assign(Error('Physical activity'),{code:'SV_SALE_DELETE_OT_PHYSICAL',statusCode:409,svFinancialRejected:true});};
+ await f.root.eliminarVenta('s');assert.equal(confirmations,2);assert.equal(attempts,1);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);
+});
