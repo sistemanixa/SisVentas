@@ -1,3 +1,11 @@
+# Local v3.22.14: renovación de sesión del comando · 30/11/2026
+
+El titular rechazó tener que iniciar sesión otra vez estando dentro y pidió corregir el circuito. FinancialCommands obtenía headers ANTES de esperar foreground y no renovaba ante401. Ahora los obtiene inmediatamente antes del envío, permite una sola getIdToken(true) tras401 explícito, repite exactamente URL/body/ID y conserva contextcheck antes/después. No reintenta403, errores de red ni ACK incierto. El rechazo401/403 sin código ya no recibe el código COMMIT_UNCONFIRMED que dejaba Recovery pendiente. Consultaroperación también renueva una vez y conserva id/digest, sin reenviar negocio. No Auth servidor/Rules/permisos cambiados. Toast muestra sólo209 como pidió el titular; confirmación conserva alcance exacto.
+
+68/68focales de autenticación/FinancialCommands/Recovery PASS con ServiceAuth real y tokens ficticios: header despuésforeground,401→refresh→uncommit,401persistente,403,usuario distinto durante renovación,redincierta sin resend yconsulta sólolectura. Primera prueba detectó clasificación401comoCommitUnknown y se corrigió antes devalidar. No afirmar todavía causa remota certificada ni borrado real completado. Appinmutable14 ymarcadores coherentes,13intacta. Producción continúa13/revisión233. Próximos pasos: pruebas nativas/puerta yverificación local; ningún nuevo borrado incidental.
+
+---
+
 # Publicado v3.22.13: corrección de borrado OT · 30/11/2026
 
 Fuente funcional610304cdfb52fe707cbe7f536c24f2352397ee00 subida en codex/ot-delete-direct-20261130. Hosting746archivos/6cargas,7actualizados y739conservadosRAW; release sites/nixa-sisventas-seguro/versions/c9d6f9c404c6cd44. Manifest0f68658ea1bbc53661b79d5695c4177d2da8d691cd324ced8e6b39a5a2cd7e1d.17activos del dominio real exactos en bytes/hash/cabeceras; aviso oficial confirmado v3.22.13-firebase. Servidor cotizador-ot-delete-233 al100%, imagen69b7b96015379e1f27bf570c4845f32ed05542fa2f318d2a0fa6c2d2d22a37ab sobre232dce5:una sola capa134 con ot-duplicate-relink.js65e4eeac...; reversaRAW completa y configuración/recursos/tags preservados. No Rules/DNS/pins/permisos cambiados.

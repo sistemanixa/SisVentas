@@ -105,10 +105,14 @@
    checking=true;emit();
    try{
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Error('Servicio no disponible');
-    const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});
-    if(uid()!==current||root.fbAuth.currentUser!==user)throw fail('SV_LABOR_SESSION','La sesión cambió.');
-    const response=await root.fetch(base+'/laboral/operacion',{method:'POST',headers,body:JSON.stringify({id:attempt.id,digest:attempt.digest}),cache:'no-store',signal:AbortSignal.timeout(20000)});
-    const data=await response.json();if(uid()!==current||root.fbAuth.currentUser!==user)throw fail('SV_LABOR_SESSION','La sesión cambió.');
+    const valid=root.svCapturarContextoOperacion?.(),assertCurrent=()=>{if(uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
+    const body=JSON.stringify({id:attempt.id,digest:attempt.digest});let response;
+    for(let refresh=0;refresh<2;refresh++){
+     assertCurrent();const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);assertCurrent();
+     response=await root.fetch(base+'/laboral/operacion',{method:'POST',headers,body,cache:'no-store',signal:AbortSignal.timeout(20000)});assertCurrent();
+     if(response.status===401&&refresh===0){await response.body?.cancel?.();continue;}break;
+    }
+    const data=await response.json();assertCurrent();
     if(!response.ok||data.ok!==true)throw Error(data.mensaje||'No se pudo comprobar el guardado.');
     if(data.status==='confirmed'){finish(attempt,{ok:true,committed:true,recovered:true});if(!attempt.resolve)root.notify?.('Guardado confirmado.');}
     else if(data.status==='rejected'){finish(attempt,null,attempt.rejectionError||fail('SV_LABOR_REJECTED',data.mensaje||'El intento no se guardó. Podés volver a intentarlo.'));if(!attempt.resolve)root.notify?.('El intento no se guardó. Podés volver a intentarlo.');}

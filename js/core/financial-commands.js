@@ -29,15 +29,22 @@
     session.check();const purchase=orderDelete||['/compras/ordenes/eliminar','/compras/ordenes/anular'].includes(path),base=String((purchase?root.SISVENTAS_FUNCTIONS?.comprasRevisadas:null)||root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
     if(!base||typeof root.fetch!=='function'||typeof root.SVServiceAuth?.headers!=='function')throw fail('SV_FINANCIAL_SERVICE','No se pudo conectar con el guardado seguro.',503);
     const serialized=JSON.stringify(body);if(new TextEncoder().encode(serialized).byteLength>16*1024*1024)throw fail('SV_LABOR_SIZE','El guardado supera el tamaño permitido.',400);
-    const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});session.check();
     const {response,data}=await network(async()=>{
-     attempted=!capability;
-     const response=await root.fetch(base+path,{method:'POST',headers,body:serialized,cache:'no-store',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(capability?20000:90000)}:{})});
-     if(capability&&[404,405].includes(response.status)){await response.body?.cancel?.();return {response,data:null};}
-     return {response,data:await response.json().catch(()=>null)};
+     // Acquire after foreground waiting; an earlier token can expire while hidden.
+     for(let refresh=0;refresh<2;refresh++){
+      const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);session.check();
+      attempted=!capability;
+      const response=await root.fetch(base+path,{method:'POST',headers,body:serialized,cache:'no-store',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(capability?20000:90000)}:{})});
+      session.check();
+      // Authentication rejects before business execution. Retry only that explicit
+      // rejection, once, with the identical command body/ID; never retry lost ACKs.
+      if(response.status===401&&refresh===0){await response.body?.cancel?.();attempted=false;continue;}
+      if(capability&&[404,405].includes(response.status)){await response.body?.cancel?.();return {response,data:null};}
+      return {response,data:await response.json().catch(()=>null)};
+     }
     },session.check);session.check();
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
-    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true)throw fail(data?.code||'SV_LABOR_COMMIT_UNCONFIRMED',data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
+    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true)throw fail(data?.code||([401,403].includes(response.status)?'SV_AUTH_REJECTED':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
     return data;
    }catch(error){if(error&&typeof error==='object')error.svLaborAttempted=attempted;throw error;}
   }
