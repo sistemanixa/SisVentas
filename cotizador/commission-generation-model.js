@@ -1,14 +1,14 @@
 'use strict';
 const Money=require('./commercial-models/commercial-money');
 const crypto=require('node:crypto');
-const Sales=require('./commercial-models/sales-read-model');
+const Sales=require('./commercial-models/sales-read-model'),Matcher=require('./payment-membership-matcher');
 const validNumber=v=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0;
 const round=v=>Money.amount(v);
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(stable(v))).digest('hex');
 const key=(prefix,parts)=>prefix+'_'+parts.map(v=>String(v??'').replace(/[^A-Za-z0-9_-]/g,'_')).join('_');
 const businessId=v=>String(v||'').replace(/^#/,'').trim().toUpperCase();
-function linked(r,sale){return !!r&&(r.ventaFbKey?String(r.ventaFbKey)===sale.fbKey:[r.ventaId,r.venta].some(v=>v&&businessId(v)===businessId(sale.id)));}
+function linked(r,sale){return Matcher.belongsToSale(r,sale);}
 function originalCost(item){
  if(item.comisionCostoHistoricoPendiente===true)return null;
  for(const k of ['costoUnitarioAntesPreparacion','costoUnitarioPresupuestado'])if(validNumber(item[k]))return Number(item[k]);

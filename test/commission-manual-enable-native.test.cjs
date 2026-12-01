@@ -39,7 +39,7 @@ for(const width of [390,1280])test('admin manual confirmation enables, approves 
   const {memoryDB}=require('./helpers/private-finance-fixtures.cjs'),{createLaborDb}=require('../cotizador/labor-db');
   const raw={ref:(path='')=>({...memoryDB(f.backend.state).ref(path),key:path.split('/').at(-1)||null,toString:()=> 'https://fixture.invalid/'+path,orderByChild(field){return {equalTo(value){return {get:async()=>({val:()=>Object.fromEntries(Object.entries(f.backend.get(path)||{}).filter(([,record])=>record[field]===value))})};}};}})};
   f.backend.store.query=async(path,field,value)=>{assert(['sisventas/pagos','sisventas/gastos','sisventas/comisiones_generacion','sisventas/ctaemp/e'].includes(path));return Object.fromEntries(Object.entries(f.backend.get(path)||{}).filter(([,record])=>record[field]===value));};
-  const db=createLaborDb({db:raw,guard:f.backend.guard}),service=require('../cotizador/commission-generation').createCommissionGeneration({db,enabled:true,from:1});
+  const db=createLaborDb({db:raw,guard:f.backend.guard}),service=require('../cotizador/commission-generation').createCommissionGeneration({db,enabled:true,from:1,beforeCommit:fn=>f.backend.guard.current().beforeCommit(fn)});
   const existing=structuredClone(f.backend.state.sisventas),result=await f.backend.guard.run({uid:'sv-labor-service',mode:'server',operation:'commission-after-manual'},()=>service.systemGenerate('sale'));
   assert.equal(result.status,'existente');assert.deepEqual(f.backend.state.sisventas,existing,'automatic event after manual enable cannot generate or rewrite another commission');
 

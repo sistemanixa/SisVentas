@@ -12,7 +12,7 @@ async function fixture(missing){
  backend.store.query=async(path,field,value)=>Object.fromEntries(Object.entries(backend.get(path)||{}).filter(([,record])=>record[field]===value));
  const raw={ref:(path='')=>({...memoryDB(backend.state).ref(path),key:path.split('/').at(-1)||null,toString:()=> 'https://fixture.invalid/'+path,orderByChild(field){return {equalTo(value){return {get:async()=>({val:()=>Object.fromEntries(Object.entries(backend.get(path)||{}).filter(([,record])=>record[field]===value))})};}};}})};
  const db=createLaborDb({db:raw,guard:backend.guard}),commercial=createCommercialOwnership({db,auth:{verifyIdToken:async()=>({uid:'u'})},enabled:true});
- const service=createCommissionGeneration({db,commercial,enabled:true,from:1,now:()=>1792530001000});
+ const service=createCommissionGeneration({db,commercial,enabled:true,from:1,now:()=>1792530001000,beforeCommit:fn=>backend.guard.current().beforeCommit(fn)});
  const payments=createPaymentCommands({authorize:backend.gateway.authorize,db:raw,guard:backend.guard,store:backend.store,enabled:true,now:()=>1792530000000});
  const command=(id,amount)=>({id,kind:'registrar',opciones:{grupoPago:'group-'+id,solicitudes:[{ventaFbKey:'v',pagoKey:'payment-'+id,monto:amount,pago:{fecha:'2026-10-20',usuario:'Cobrador distinto ficticio',ts:1792530000000}}],montoTotal:amount}});
  const generate=()=>backend.guard.run({uid:'sv-labor-service',mode:'server',operation:'commission-crossflow'},()=>service.systemGenerate('v'));

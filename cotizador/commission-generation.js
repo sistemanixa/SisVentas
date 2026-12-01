@@ -1,7 +1,8 @@
 'use strict';
 const crypto=require('node:crypto'),M=require('./commission-generation-model');
 const {description:commissionDescription}=require('./commission-public-response');
-const CollectionProof=require('./commission-collection-proof');
+const CollectionProof=require('./commission-collection-proof'),PaymentIndex=require('./payment-membership-index'),Matcher=require('./payment-membership-matcher'),{pool}=require('./payment-snapshot');
+const MAX_PAYMENT_CANDIDATES=10000,MAX_PAYMENT_BYTES=16*1024*1024,MAX_PAYMENT_TOTAL_BYTES=64*1024*1024;
 const fail=(statusCode,message)=>Object.assign(Error(message),{statusCode});
 const validKey=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const leaseMs=120000;
@@ -22,6 +23,28 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   return Object.fromEntries(records.filter(([,value])=>value));
  }
  async function authorize(req){if(!enabled)throw fail(503,'Generación de comisiones pendiente de habilitación');return commercial.authorize(req,'ventas');}
+ async function readPayments(sale){
+  // The maintained membership index enumerates candidates; original payments
+  // remain authoritative. This internal reader does not invent user claims or
+  // widen a browser's access. Each load owns its evidence and bounded workers.
+  const observed=new Map(),cache=new Map(),readOne=path=>{if(!cache.has(path))cache.set(path,Promise.resolve().then(()=>read(path)).then(value=>{observed.set(path,M.hash(value));return value;}));return cache.get(path);};
+  const coverage=PaymentIndex.validateCoverage(await readOne(PaymentIndex.COVERAGE_PATH)),paths=PaymentIndex.queryPaths(sale),members=new Map();
+  await pool(paths,async path=>{const bucket=await readOne(path);if(bucket===null)return;if(!bucket||typeof bucket!=='object')throw fail(409,'El índice de cobros requiere revisión.');for(const [id,present]of Object.entries(bucket)){if(Array.isArray(bucket)&&present===null)continue;PaymentIndex.recordKey(id);if(present!==true)throw fail(409,'El índice de cobros requiere revisión.');if(!members.has(id))members.set(id,new Set());members.get(id).add(path);if(members.size>MAX_PAYMENT_CANDIDATES)throw fail(413,'La venta tiene demasiados cobros candidatos; requiere una revisión específica.');}},6);
+  let bytes=0;const technical=new Set(Matcher.saleReferences(sale).technical),payments=await pool([...members].sort(([a],[b])=>a<b?-1:a>b?1:0),async([id,observedPaths])=>{
+   const payment=await readOne('sisventas/pagos/'+id);
+   if(!payment||typeof payment!=='object'||Array.isArray(payment)||payment._svListSummary||payment._svPagedSummary||payment.fbKey!=null&&payment.fbKey!==id)throw fail(409,'Un cobro del índice cambió o no está disponible.');
+   const size=Buffer.byteLength(JSON.stringify(payment));bytes+=size;if(size>MAX_PAYMENT_BYTES||bytes>MAX_PAYMENT_TOTAL_BYTES)throw fail(413,'El historial de cobros requiere una revisión específica por su tamaño.');
+   const entries=PaymentIndex.indexEntries(id,payment),expected=paths.filter(path=>Object.hasOwn(entries,path+'/'+id));if(!expected.length||expected.length!==observedPaths.size||expected.some(path=>!observedPaths.has(path)))throw fail(409,'La pertenencia de un cobro cambió; revisá el historial.');
+   const refs=Matcher.paymentReferences(payment);if(refs.hasTechnicalRefs&&refs.technical.some(ref=>!technical.has(ref)))throw fail(409,'Un cobro tiene referencias técnicas contradictorias; requiere revisión.');
+   return {...payment,fbKey:id};
+  },6);
+  const after=PaymentIndex.validateCoverage(await read(PaymentIndex.COVERAGE_PATH));if(M.hash(after)!==M.hash(coverage))throw fail(409,'El historial de cobros cambió durante la revisión.');
+  return {payments:payments.filter(payment=>Matcher.belongsToSale(payment,sale)),observed};
+ }
+ function verifyPayments(evidence){
+  if(typeof beforeCommit!=='function')throw fail(503,'Falta la verificación final del historial de cobros.');
+  beforeCommit(async({readFresh})=>{if(typeof readFresh!=='function')throw fail(503,'Falta la lectura fresca del historial de cobros.');const expected=evidence.observed.get(PaymentIndex.COVERAGE_PATH),before=PaymentIndex.validateCoverage(await readFresh(PaymentIndex.COVERAGE_PATH));if(M.hash(before)!==expected)throw fail(409,'La cobertura de cobros cambió antes de confirmar.');await pool([...evidence.observed],async([path,hash])=>{if(M.hash(await readFresh(path))!==hash)throw fail(409,'Un cobro o su pertenencia cambió antes de confirmar.');},6);if(M.hash(PaymentIndex.validateCoverage(await readFresh(PaymentIndex.COVERAGE_PATH)))!==expected)throw fail(409,'La cobertura de cobros cambió antes de confirmar.');});
+ }
  async function load(id,ownJob){
   if(!validKey(id))throw fail(400,'Venta inválida');
   const stored=await read('sisventas/ventas/'+id);if(!stored)throw fail(404,'Venta no disponible');const sale={...stored,fbKey:id};
@@ -29,13 +52,13 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   const config={comisiones,comisionesEmpleados,maxComisionPct:maxComisionPct??10,cargos};
   const queries=async(node,field,value)=>(await db.ref('sisventas/'+node).orderByChild(field).equalTo(value).get()).val()||{};
   const aliases=[...new Set([sale.id,String(sale.id||'').replace(/^#/,''),'#'+String(sale.id||'').replace(/^#/,'')].filter(Boolean))];
-  const pay=Object.assign({},await queries('pagos','ventaFbKey',id));
+  const paymentEvidence=await readPayments(sale);
   const expenses=Object.assign({},await queries('gastos','ventaFbKey',id));
-  for(const alias of aliases){Object.assign(pay,await queries('pagos','ventaId',alias),await queries('pagos','venta',alias));Object.assign(expenses,await queries('gastos','ventaId',alias),await queries('gastos','venta',alias));}
-  const payments=Object.entries(pay).map(([fbKey,p])=>({...p,fbKey})).filter(p=>M.linked(p,sale));
+  for(const alias of aliases){Object.assign(expenses,await queries('gastos','ventaId',alias),await queries('gastos','venta',alias));}
+  const payments=paymentEvidence.payments;
   const existing=Object.entries(expenses).filter(([,g])=>M.linked(g,sale)&&['tipoPagable','origen','tipo'].some(k=>/comisi/i.test(g[k]||''))&&(!ownJob||g.generacionServidorId!==ownJob)).map(([key,g])=>({key,empleadoFbKey:g.empleadoFbKey||g.empleadoId||String(g.legacyKey||'').split('/')[1]||'sin-identidad'}));
   for(const emp of M.employeesFor(sale,employees)||[]){const moves=await read('sisventas/ctaemp/'+emp.fbKey)||{};for(const [key,m]of Object.entries(moves))if(m.tipo==='comision'&&M.linked(m,sale)&&(!ownJob||m.generacionServidorId!==ownJob))existing.push({key,empleadoFbKey:emp.fbKey});for(const saleKey of new Set([id,...aliases])){const control=await read('sisventas/comisiones_generacion/'+M.key('comision',[saleKey,emp.fbKey]));if(control&&(!ownJob||control.generacionServidorId!==ownJob))existing.push({key:'control',empleadoFbKey:emp.fbKey});}}
-  const data={sale,payments,employees:employees||{},config:config||{},existing};return {data,preview:M.preview(data)};
+  const data={sale,payments,employees:employees||{},config:config||{},existing};return {data,preview:M.preview(data),paymentEvidence};
  }
  async function inspect(actor,id){await commercial.assertRecord(actor,'ventas',id);const job=await read('sv_commission_generation/'+id);const p=(await load(id,job?.estado!=='completada'?job?.generacionServidorId:undefined)).preview;return job&&job.estado!=='completada'?{...p,status:'revision',motivo:job.estado==='revision'?'La generación incompleta requiere conciliación':'La generación está en curso o pendiente de reintento'}:p;}
  async function readCollectionProof(reader,actor,body){
@@ -64,6 +87,7 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   // El observador nunca hace un backfill de comisiones históricas al activarse.
   if(system&&!known?.plan&&!initial.data.payments.some(v=>Number(v.ts)>=from))return {status:'historica',motivo:'Fuera del corte automático'};
   if(p.status!=='lista')return p;
+  if(typeof beforeCommit!=='function')throw fail(503,'Falta la verificación final del historial de cobros.');
   if(body.digest&&body.digest!==p.digest)throw fail(409,'La venta o su configuración cambiaron. Revisá el cálculo otra vez');
   const token=crypto.randomUUID(),stamp=now();let conflict;
   const locked=await tx(ref,current=>{
@@ -81,6 +105,7 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   async function ensure(path,record){let collision=false;const target=db.ref(path);const result=await tx(target,current=>{collision=false;if(current){if(current.generacionServidorId!==job.generacionServidorId||Number(current.monto)!==record.monto||Number(current.pct)!==record.pct)collision=true;return;}return record;});if(!result.committed&&collision)throw fail(409,'Ya existe un registro en el destino. No se sobrescribió');}
   try{
    const fresh=await load(id,job.generacionServidorId);if(fresh.preview.status!=='lista'||fresh.preview.digest!==plan.digest)throw fail(409,'La base de la comisión cambió. No se continuará automáticamente');
+   verifyPayments(fresh.paymentEvidence);
    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(job.creadoEn));
    // Reservar también el control compatible con la carga manual ANTES de crear
    // importes. Así un alta manual concurrente no puede pisar los mismos destinos.
