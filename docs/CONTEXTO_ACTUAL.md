@@ -1,3 +1,8 @@
+# Verificación web del lector PDF y fuente subida · 01/12/2026
+
+Por autorización del titular se subió 79b79a32 a origin/codex/mp-local-pdf-20261201. La comprobación pública del dominio ventas.sistemanixa.com confirmó HTTP200 y text/javascript para PDF.js y su worker. Los cuatro activos lector, worker, core PDF e interfaz financiera coinciden RAW SHA256 con la copia local probada. La causa corregida era exclusiva del operador local: no se realizó un despliegue Hosting innecesario ni se cambió la versión publicada. No se volvió a importar, guardar ni modificar el resumen existente. El push es conservación de fuente, no se presenta como un nuevo despliegue web.
+
+---
 # Lector PDF corregido sólo en local · 01/12/2026
 
 Rama codex/mp-local-pdf-20261201 sobre 1e220727. El servidor local8766 entregaba los módulos .mjs como application/octet-stream: PDF.js y su worker quedaban bloqueados, faltaba evidencia local para la conciliación y fallaba el visor. Se añadió scripts/lib/local-static-content-type.cjs y el operador privado local lo usa con application/javascript. No cambió la lógica financiera, los importes ni las validaciones del guardado. El espejo público15 y8765 siguen intactos; no hubo publicación ni cambios de infraestructura remota.
