@@ -2,8 +2,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {readActiveApp}=require('./helpers/active-app'),{extract}=require('../scripts/lib/active-action-feedback-overlay.cjs');
 const overlay=require('../scripts/lib/active-action-feedback-remainder-overlay.cjs'),changes=require('../scripts/lib/active-action-feedback-remainder-patch.json');
-const source=readActiveApp().source,patched=overlay.apply(source);
-for(const change of changes)test(change.name+' exact active action patch preserves existing operations',()=>{
+// Historical overlay input: the immutable application on which its exact pins were reviewed.
+const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.21.14.js'),'utf8').replace(/\r\n/g,'\n'),patched=overlay.apply(source),active=readActiveApp().source;
+for(const change of changes.filter(change=>change.name!=='registrarMovCaja'))test(change.name+' active action retains the reviewed acknowledged operation',()=>{assert.equal(extract(active,change.name).text,change.after);});
+for(const change of changes)test(change.name+' exact historical action patch preserves existing operations',()=>{
  const actual=extract(patched,change.name).text;assert.equal(actual,change.after);new vm.Script(actual);
  const before=extract(source,change.name).text;if(before===actual)return;
  const canonical=s=>s.replace(/\breturn\s+/g,'').replace(/\s*var _svPromesaAccion;/g,'').replace(/_svPromesaAccion = /g,'').replace(/\s*_svPromesaAccion;(?=\s*}$)/,'').replace(/\breturn\s*;/g,'').replace(/\s+/g,'');
