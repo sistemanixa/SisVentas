@@ -31,3 +31,5 @@ test('another identity cannot confirm or resend an unresolved cash attempt',asyn
 test('cash operations and a completed retry initiate no polling in idle turns',async()=>{const f=fixture();await f.c.registrarMovCaja();const reads=f.reads.length,writes=f.writes.length;await new Promise(setImmediate);await new Promise(setImmediate);assert.equal(f.reads.length,reads);assert.equal(f.writes.length,writes);});
 
 test('the immutable active source declares each changed entry point exactly once',()=>{for(const name of ['cerrarCaja','registrarMovCaja','asegurarOTVentaConPago','_svMensajeConfirmacionOT'])assert.equal([...source.matchAll(new RegExp('^(?:async )?function '+name+'\\(','gm'))].length,1,name);});
+
+test('the existing Retiro option remains an expense with its original type',async()=>{const f=fixture();f.fields['cm-tipo'].value='Retiro';await f.c.registrarMovCaja();assert.equal(f.writes.length,1);assert.equal(f.state.Ficticio.egresos,10.20);assert.equal(Object.values(f.state.Ficticio_movs)[0].tipo,'Retiro');});
