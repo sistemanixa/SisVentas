@@ -1,3 +1,13 @@
+# Publicado v3.22.13: corrección de borrado OT · 30/11/2026
+
+Fuente funcional610304cdfb52fe707cbe7f536c24f2352397ee00 subida en codex/ot-delete-direct-20261130. Hosting746archivos/6cargas,7actualizados y739conservadosRAW; release sites/nixa-sisventas-seguro/versions/c9d6f9c404c6cd44. Manifest0f68658ea1bbc53661b79d5695c4177d2da8d691cd324ced8e6b39a5a2cd7e1d.17activos del dominio real exactos en bytes/hash/cabeceras; aviso oficial confirmado v3.22.13-firebase. Servidor cotizador-ot-delete-233 al100%, imagen69b7b96015379e1f27bf570c4845f32ed05542fa2f318d2a0fa6c2d2d22a37ab sobre232dce5:una sola capa134 con ot-duplicate-relink.js65e4eeac...; reversaRAW completa y configuración/recursos/tags preservados. No Rules/DNS/pins/permisos cambiados.
+
+Puerta completa12283casos/12138PASS/145skip/0FAIL/0cancel exit0 sobre1125. Después sólo atributos/foco/cancelación:24focalesPASS yChrome390/1280doscasosPASS con Cancelar+Escape+reapertura,0escrituras ficticias. Reasociación→DELETE realcliente/Recovery/HTTP/Guard/verifier con firma ficticia ya88focalesPASS. No declarar ese ensayo como eliminación real.
+
+El titular confirmó borrar únicamente209 conservando208 ystock. Chrome productivo no pudo ser controlado (debugger no asociado; acceso nativo no aprobado); no afirmar recarga allí. A pedido explícito se recargó REALMENTE IAB8766 a13 y sesiónAdministrador; OT209identificada+confirmación exacta209/keep208. Se confirmó una vez. Entró Recovery por falta de respuesta, Consultaroperación terminó mensaje La sesión venció; volvé a ingresar. OT209seguía presente, no se repitió el comando ni se extrajeron credenciales. Borrado real NOconfirmado; falta renovar ingreso y consultar/reintentar mediante Recovery antes de acción nueva. No afirmar stock verificado posterior ni208modificada: ninguna operación completada acreditada. La aclaración208eneltoast le resulta innecesaria al titular; simplificar copy en siguiente bloque sin alterar plan. Publicación ya hecha; no relanzarla para ocultar fallo de sesión.
+
+---
+
 # Corrección preparada v3.22.13: borrado OT seleccionada · 30/11/2026
 
 Se reprodujeron dos defectos posteriores a12. El servidor comparaba clienteId históricos pese a coincidir las tres claves técnicas del cliente; lectura puntual autorizada confirmó exactamente esa condición en208/209. El cliente conservaba el intento exitoso de reasociación sobre el mismo objeto y bloqueaba el DELETE posterior antes de HTTP con SV_PAYMENT_ATTEMPT_CHANGED. Ambos corregidos sin cambiar permisos, stock, históricos ni el verificador nativo. La confirmación identifica209 y conserva208; se retiró el preflight de disponibilidad. El foco al cancelar vuelve al control visible de la misma fila, sin scroll ni reabrir menús.
