@@ -11,10 +11,10 @@ function createPaymentHistoryHandler(backend){
  const reader=require('../../cotizador/commercial-sale-payments').create({ownership,store:backend.store});
  return async(req,res)=>{
   const url=new URL(req.url,'http://fixture'),match=url.pathname.match(/^\/comerciales\/ventas\/registro\/([^/]+)$/);
-  if(req.method!=='GET'||!match||url.searchParams.get('para')!=='pagos')return false;
+  if(req.method!=='GET'||!match||url.search&&url.searchParams.get('para')!=='pagos')return false;
   res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Authorization, Origin');res.setHeader('Content-Type','application/json');
   try{const actor=await ownership.authorize(req,'ventas',url.searchParams.get('verComo'));if(actor.viewing)throw Object.assign(Error('Sin acceso al historial de pagos'),{statusCode:403});
-   const key=decodeURIComponent(match[1]),record=(await ownership.readAuthorizedRecordsByIds(actor,'ventas',[key]))[key];if(!record)throw Object.assign(Error('Registro no disponible'),{statusCode:404});
+   const key=decodeURIComponent(match[1]);if(!url.search){const records=await ownership.visibleRecordsByIds(actor,'ventas',[key]);if(!records[key])throw Object.assign(Error('Registro no disponible'),{statusCode:404});res.writeHead(200);res.end(JSON.stringify({ok:true,record:{...records[key],fbKey:key}}));return true;}const record=(await ownership.readAuthorizedRecordsByIds(actor,'ventas',[key]))[key];if(!record)throw Object.assign(Error('Registro no disponible'),{statusCode:404});
    const detail=await reader.load({req,actor,saleKey:key,record});res.writeHead(200);res.end(JSON.stringify({ok:true,...detail,record:{...detail.record,fbKey:key}}));
   }catch(error){res.writeHead(error.statusCode||503);res.end(JSON.stringify({ok:false,mensaje:error.message}));}return true;
  };
