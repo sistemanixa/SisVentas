@@ -1,3 +1,14 @@
+# Local15 visible; publicación todavía pendiente · 01/12/2026
+
+Producto congelado08ab773c en rama codex/circuit-integral-local-20261130. El puerto8766 ahora sirve únicamente748activos públicos desde tmp/circuit15-public-local-08ab773c; se conservó el checkout anterior con sus dos cambios ajenos,8765 y la pestaña web de precios. Se recargó efectivamente la misma pestaña local: versión15, administrador sincronizado y rutaordentrabajo conservada. No se guardó ni eliminó ningún registro real.
+
+Puerta completa de esa fuente:12.372casos=12.214PASS/13FAIL/145skip/0cancel, exit1. NOdeclarar esa puerta verde. Se están cerrando los archivos afectados con focos sin quitar aserciones económicas. Compras1280 tuvo diferencia de scroll en ese lote; el archivo entero aislado pasó3/3 sin cambios, causa no certificada. Los fallos de rutas puntuales y helpers de avisos exponen contratos omitidos en las fixtures antiguas. La prueba nueva fría de alta→ficha ya pasó3/3 sobre15 (390/1280 y retiro de sesión), sin consultar listados Ventas/Cobros. Nueve casos nativos de apertura y cuatro del circuito físico también pasaron sobre la integración.
+
+El borrado normal NOrevierte entregas físicas. Para deshacer un registro de entrega nunca realizada, el comando exige undoUnperformedDelivery:true ligado al digest y verificado en ambas fases/protocolo; la UI sólo lo ofrece tras409tipado definitivo y una confirmación adicional inequívoca. Errores inciertos no disparan esa opción ni otro ID.63focales de composición y79finales de bloques pasaron; no sumar como casos únicos. Se integró aparte prueba nativaCaja2/2.
+
+Rules remotas leídas sin datos de negocio: RAW584d70837301c3cdb768bae2d041fa39006e5fa8051abde8c64a00378c2cd9eb, idénticas al snapshot usado por el otro chat. Candidata82d74b45aa3105b240a4590572ce4fbc0316476635693a1fbc6923006fbbea03 modifica sólo inventario_operativo/$record/.write; NOaplicada. En emulador propio, la composición de servidor y esa candidata pasaron el caso exacto de cascada/stock, rechazando otroproducto y repetición; proceso y datos ficticios se limpiaron. Producción continúa web14/servidor234/Rules anteriores. Falta ensamblar y verificar el artefacto nativo efectivo y cerrar los focos de fixtures antes de publicar.
+
+---
 # Integración integral en local · 30/11/2026
 
 Rama codex/circuit-integral-local-20261130 en copia aislada ot-auth-final-20261130. Producción sigue en14/servidor234; los cambios siguientes no están publicados. Coordinación única con el chat Abrir SisVentas, sin modificar registros reales ni detener8766/8765.
