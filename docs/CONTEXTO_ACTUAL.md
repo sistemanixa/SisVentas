@@ -1,3 +1,14 @@
+# Integración15 validada; corte coordinado en preparación · 01/12/2026
+
+Fuente funcional congelada08ab773c, rama codex/circuit-integral-local-20261130. Puerta original12.372=12.214PASS/13FAIL/145skip/0cancel,exit1 conservado. Se completaron las fixtures de lectura puntual, helper de aviso OT, índice/callback genuinos de eventos y económicos de comisiones; no se quitaron aserciones ni se cambiaron importes esperados. El parche histórico de acciones se prueba sobre su fuente histórica y sigue comprobando las acciones activas no cambiadas; Caja queda cubierta por sus pruebas actuales. Archivo Compras pasó3/3 aislado sin cambios. Tanda FINAL conjunta de los diez archivos afectados, incluida Caja nativa:132/132PASS/0skip/0fail sobre la composición15 actual. No se vuelve a etiquetar como verde la puerta original ni se suman pruebas repetidas como únicas.
+
+Validación adicional: alta fría→ficha puntual3/3 móvil/escritorio/retiro de sesión; apertura puntual9/9; circuito físico4/4; coherencia local15 y sintaxis de55archivosJS/CJS modificados, diffcheck correctos. Local8766 efectivamente recargada15/sincronizado/OT preservadas, sin escrituras reales. Las dos referencias históricas y los registros reales de prueba del otro chat siguen sin modificarse.
+
+Artefacto servidor previsto: una capa con exactamente10JS,93.429bytesRAW,9derivados mediante hunks únicos y reversaRAW completa desde los archivos efectivos de234; un módulo de reversión literal de Git. Index/Guard/runtime y configuración quedan fuera del payload. Auditoría offline independiente confirmó hashes/pares/alcance; no se afirma haber inventariado toda la imagen ni probado la ausencia histórica del nombre nuevo. Reversión operacional disponible mediante imagen234 completa. Falta subir/preparar235al0%, verificarlo y activar de forma coordinada; todavía NOse publicó.
+
+Rulesactuales584d70837301c3cdb768bae2d041fa39006e5fa8051abde8c64a00378c2cd9eb; candidata82d74b45aa3105b240a4590572ce4fbc0316476635693a1fbc6923006fbbea03 sóloinventoryrecord.write, probada en emulador propio. No aplicada todavía. Hosting y aviso oficial siguen14; servidor234al100%. El siguiente registro debe informar resultados reales del corte, no inferirlos desde Git.
+
+---
 # Local15 visible; publicación todavía pendiente · 01/12/2026
 
 Producto congelado08ab773c en rama codex/circuit-integral-local-20261130. El puerto8766 ahora sirve únicamente748activos públicos desde tmp/circuit15-public-local-08ab773c; se conservó el checkout anterior con sus dos cambios ajenos,8765 y la pestaña web de precios. Se recargó efectivamente la misma pestaña local: versión15, administrador sincronizado y rutaordentrabajo conservada. No se guardó ni eliminó ningún registro real.
