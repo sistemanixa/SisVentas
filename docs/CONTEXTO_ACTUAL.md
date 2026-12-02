@@ -1,3 +1,14 @@
+# Publicación conjunta17 verificada · 02/12/2026
+
+PUBLICADO en ventas.sistemanixa.com: v3.22.17-firebase. Fuente funcional limpia 2b8f84f9dfa578cd739f4b5c28b37ce67f4a9349; Hosting sites/nixa-sisventas-seguro/versions/bd9463469446e99c. Paquete752 activos:6 nuevos/cambiados y746 RAW idénticos a16;5 cargas deduplicadas. Contrato RAW SHA256 50d69e9b2dd33afc137bc289e4000d44382d537dc98bf5c6a377e0f75a4944e5. Evidencias privadas en tmp/joint17-web-publish-20261202; no datos de negocio ni credenciales versionados.
+
+Alcance conjunto: cierre impreso del extracto correcto para movimientos descendentes y Haberes/Aguinaldos registrados visibles como Pendiente de pago. Se conservaron bonificaciones, adelantos, aprobaciones explícitas, importes, escrituras y checklist16. No migraciones ni modificaciones de movimientos/pagos/comisiones reales. Backend236 y Rules del checklist se verificaron iguales antes de publicar y no se redesplegaron.
+
+Puerta final congelada:12470 casos =12325 PASS +145 omitidos,0FAIL/0cancel; proceso exit0. Log privado tmp/joint17-final-gate-20261202.private.log. Focales127/127 PASS, incluidos Chrome390/1280 y paridad exacta de helpers salvo cambio autorizado. Local8766 efectivamente recargado al paquete conjunto y extracto real solicitado verificado por interfaz; permanece abierto con sesión/contexto, sin escribir finanzas.8765 intacto. No se afirma impresión física ni PDF generado.
+
+Tras desplegar se comprobaron20 activos web por bytes/SHA256, MIME y cabeceras. Operador oficial confirmó web, marcadores, Service Worker y Firebase sincronizados en17. GitHub sigue pendiente de aprobación explícita del destino requerida por revisión automática anterior; fuente y evidencia conservadas en commits locales, no afirmar push. Incidencias históricas ajenas no se declaran corregidas; en esta puerta no reaparecieron.
+
+---
 # Integración conjunta de Haberes y extractos · 02/12/2026
 
 Por pedido del titular se prepara una sola publicación17 con la corrección del cierre del extracto (71f911b0) y los cambios de Haberes/Aguinaldos probados en8765 por el titular. Fuente del otro chat:cafa0bc321473ce81adbdf689371e7fa9cfe44ba sobre base pública16. Se tomaron ÚNICAMENTE las funciones _ctaEmpEstadoDesdeGasto y renderMovsEmp por comparación exacta contra16; no se cherry-pickeó su paquete17 ni sus diagnósticos. Se conserva todo el circuito de checklist16 y la corrección de extractos.
