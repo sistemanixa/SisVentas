@@ -12,6 +12,26 @@ function quantity(value){
  return value;
 }
 
+// Commercial descriptors are not physical activity. Inspect their complete
+// shape before projecting them out of the temporary pristine-state proof.
+// Originals are never normalized or rewritten by this check.
+const commercialFields=new Set(['costoCapturadoEn','costoOrigen','costoTotalCompra','costoUnitarioCompra','costoUnitarioPresupuestado','costoVersion','disc','esManoDeObra','garantiaConfig','garantiaLinea','imagenUrl','orden','pid','productoFbKey','punit','qty','sub']);
+function commercialValue(value,depth=0){
+ if(depth>8)return false;
+ if(value==null||typeof value==='string'||typeof value==='boolean')return true;
+ if(typeof value==='number')return Number.isFinite(value);
+ if(typeof value!=='object')return false;
+ if(!Array.isArray(value)&&![Object.prototype,null].includes(Object.getPrototypeOf(value)))return false;
+ return Object.entries(value).every(([field,entry])=>!/(?:material|custodia|stock|rendicion|remito|inventar|entreg|instal|devol|devuelt|consum|reserv|recibid|recepci|danad|faltante|enTecnico|delivery|physical|fisic|receipt|return|ledger|movement)/i.test(field.normalize('NFD').replace(/[\u0300-\u036f]/g,''))&&commercialValue(entry,depth+1));
+}
+function projectCommercialDescriptors(row){
+ for(const field of commercialFields){
+  if(!Object.hasOwn(row,field))continue;
+  if(!commercialValue(row[field])||field==='qty'&&(typeof row.qty!=='number'||row.qty!==row.vendida)||field==='productoFbKey'&&row.productoFbKey!==row.productoKey)throw fail();
+  delete row[field];
+ }
+}
+
 // Undo only a delivery receipt that has not been installed, returned or
 // adjusted. The caller must prove that this is the sole OT for the allocation
 // and commit the original inventory comparison with the sale deletion.
@@ -107,6 +127,8 @@ async function prepare({read,saleKey,orders,assertPristine}){
  });
  if(deliveryAudit.size!==operations.size)throw fail();
  for(const [index,row] of order.materiales.entries()){
+  const clean=stripped.materiales[index];
+  projectCommercialDescriptors(clean);
   const delivered=quantity(row.entregada);
   if(delivered!==(byRow.get(index)||0))throw fail();
   if(!delivered)continue;
@@ -115,7 +137,6 @@ async function prepare({read,saleKey,orders,assertPristine}){
   const rows=groups.get(row.productoKey)||[];
   rows.push({index,row});
   groups.set(row.productoKey,rows);
-  const clean=stripped.materiales[index];
   for(const field of ['stockRegistro','stockRevision','stockPendiente','entregadoEn','entregadoPor','entregadoA'])delete clean[field];
   clean.entregada=0;
   clean.custodiaActiva=false;

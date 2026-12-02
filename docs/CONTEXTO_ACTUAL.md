@@ -1,3 +1,16 @@
+# V910221: rechazo real diagnosticado; corrección backend preparada · 02/12/2026
+
+El titular confirmó en el momento del borrado la eliminación de V910221 yOT211 con reversión de2entregadas. Desde8766/app18 se recargó, seleccionó el original y confirmó. Servidor respondió409SV_SALE_DELETE_OT_PHYSICAL expresamente sin modificar registros; venta/OT/stock permanecen. No repetir a ciegas ni marcar eliminado. Inspección de imagen activa e112/cotizador-checklist-236 mostró5módulos exactosLF alcheckout (command/adapter/activity/reversal/protocol); no era código faltante en producción, hipótesis inicial descartada.
+
+Lectura autorizada puntual (clavesDOM) de venta,OT e inventario sólo enRAM: el proof temporal limpio tenía todoslosceros/custodiafalse, pero fila real incluía17campos comerciales legítimos (costos/precios/qty/descuento/garantía/imagen/orden/identificadores). plannedRows estricto los rechazaba. La prueba anterior sólo tenía fila mínima y omitió esta estructura: ahora se incorpora completa ficticia.
+
+CambioONLYsale-delete-delivery-reversal.js: antes deassertPristine se validan/proyectan esos descriptores fuera de la COPIA temporal, sin normalizar originales ni cambiar importes o reglas de stock. qty debe coincidir vendida, productoFbKey productoKey; metadata recursiva acotada ysin campos físicos; unknownFields/actividadinstalada/devuelta siguen vetados. No se cambia sale-delete-activity ni sus negativos. Diagnóstico readonly de la OT real trascorrección prepara1inventory sinerror; no ejecutaPATCH.
+
+65/65 focales UI/Adapter/Guard/stock/recovery PASS con materiales completos,restauración0/1/5 ynegativos de identidad/qty/metadatafísica/unknown/instalado/devuelto.1/1 nativaJava+WebSocket genuina con RulesACTUALES126cde53 (descarga fresca verificadaSHA) PASS: EXACTfullPATCH aceptado, tokenotroproducto yreplay rechazados, originalesajenos intactos; emulador cerrado. No Rules remotas modificadas. Testnative admite snapshotexplicito+SHA paraestaprueba, conserva baselineshistóricosdefault.
+
+Candidata única capa sobreimagenremota e112,1archivo/137→138layers:470a3bb30600e27f51062364cf9bd6e85f103389f87441df46e8435a3c9d201e. Hasharchivoab928452aca93587d14d1a1d7ad6aeb6276e2a67eb9cb901b056fa8caa31e77e. Reversa textual íntegra de proyección recupera baseline RAWnormalizado yrestocapas/configexactos. Artefactosprivados tmp/sale221-commercial-server-20261202. Suitevigente corriendo logtmp/sale221-commercial-final-gate-20261202.private.log. Pendientes: cierreGate,activaciónpuntualserverconconfig/tagsconservados yreintentoautorizado. Hosting18sigueLOCAL,no publicarwebporimplicación. DatosrealesnoseguardaronenGit/logs; únicamente esquemas/tipos y cantidades necesarias salieron del diagnóstico.
+
+---
 # Cierre verificado del paquete local18 · 02/12/2026
 
 Fuente funcional694f77c9bb96db39b8820e2acaf411ad4313e4aa, árbol limpio al congelar. Puerta conjunta definitiva12483casos =12338PASS+145skip,0FAIL/0cancel,exit0. Log privado tmp/ot18-admin-delete-final-gate-20261202.private.log. Incluye los dos nuevos Chrome390/1280 y los casos adminUI→FinancialCommands→Adapter→Guard con stock inicial0/1/5. Pin histórico revisado y espera de visibilidad corregidos sin relajar las aserciones; scrollCompras ajeno no reapareció, no se afirma reparado por este bloque.

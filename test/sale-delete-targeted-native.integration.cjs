@@ -119,12 +119,13 @@ test('genuine ordinary sale writer maintains source and targeted metadata in one
 
 test('current native rules allow an exact sale cascade with delivery stock reversal',async()=>{
  const nativeRules=JSON.parse(fs.readFileSync('C:/SisVentas/tmp/ot12-current-rules-20261130.private.json','utf8').replace(/^\uFEFF/,''));
- const rules=require('../scripts/lib/sale-delete-stock-reversal-rules.cjs').build(nativeRules);
+ const rules=process.env.SV_SALE_DELETE_NATIVE_RULES?JSON.parse(fs.readFileSync(process.env.SV_SALE_DELETE_NATIVE_RULES,'utf8')):require('../scripts/lib/sale-delete-stock-reversal-rules.cjs').build(nativeRules);
+ if(process.env.SV_SALE_DELETE_NATIVE_RULES)assert.equal(crypto.createHash('sha256').update(fs.readFileSync(process.env.SV_SALE_DELETE_NATIVE_RULES)).digest('hex'),process.env.SV_SALE_DELETE_NATIVE_RULES_SHA256);
  const compiled=await request('.settings/rules','PUT',rules);assert.equal(compiled.status,200);await compiled.body?.cancel();
  const Physical=load('cotizador/ot-physical-confirmation-model');
  const stock=Physical.confirm({kind:'delivery',inventory:{general:5,reservado:0,consumido:0,asignaciones:{}},productKey:'x',otKey:'ot',rowKey:'0',allocation:'sale',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
  const ot={id:'OT-LAB-1',ventaFbKey:'sale',clienteFbKey:'client',responsableUid:'u',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Ficticio',
-  materiales:[{productoKey:'x',cod:'P-X',desc:'Ficticio',vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:stock.receipt,stockRevision:stock.revision,entregadoEn:1}],
+  materiales:[{productoKey:'x',productoFbKey:'x',pid:'P-X',cod:'P-X',desc:'Ficticio',qty:3,punit:12,sub:36,disc:0,costoCapturadoEn:1,costoOrigen:'original',costoTotalCompra:21,costoUnitarioCompra:7,costoUnitarioPresupuestado:7,costoVersion:1,esManoDeObra:false,garantiaConfig:{tipo:'proveedor',meses:12},garantiaLinea:'proveedor',imagenUrl:'https://fixture.invalid/product.png',orden:0,vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:stock.receipt,stockRevision:stock.revision,entregadoEn:1}],
   remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-LAB-1',items:[{index:0,productoKey:'x',ventaFbKey:'sale',cantidad:2}]}},
   audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
  const lab=await load('test/helpers/sale-delete-native-http-lab.cjs').create({sourceRoot:ROOT,mode:'targeted',input:{ordenes_trabajo:{ot},inventario_operativo:{x:stock.inventory}}});
