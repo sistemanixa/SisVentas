@@ -13,7 +13,7 @@ test('both plans overlap collection reads with maximum six and preserve every ro
  const f=await create({sourceRoot});let active=0,maximum=0;const seen={};
  try{f.control.beforeRead=async p=>{if(roots.has(p)){seen[p]=(seen[p]||0)+1;maximum=Math.max(maximum,++active);await turn();active--;}};
   const r=await f.request(f.body());a.equal(r.status,200,JSON.stringify(r));a.equal(maximum,6);a.equal(active,0);a.equal(Object.keys(seen).length,12);a(Object.values(seen).every(count=>count===2));
-  const metrics=f.metrics();a.equal(metrics.collectionReads,24);a.equal(metrics.storeGets,148);a.equal(metrics.pointGets,124);a.equal(metrics.businessCommits,1);a.equal(f.commits.length,1);a(f.commits[0].patch['sv_labor_receipts/'+r.body.operationId]);
+  const metrics=f.metrics();a.equal(metrics.collectionReads,24);a.equal(metrics.storeGets,149);a.equal(metrics.pointGets,125);a.equal(f.calls.filter(c=>c.method==='GET'&&c.path==='sv_ot_checklists/ot').length,1);a.equal(metrics.businessCommits,1);a.equal(f.commits.length,1);a(f.commits[0].patch['sv_labor_receipts/'+r.body.operationId]);
  }finally{await f.close();}
 });
 test('first-root failure drains an already pending worker before answering, with no next batch or business commit', {timeout:15000},async()=>{

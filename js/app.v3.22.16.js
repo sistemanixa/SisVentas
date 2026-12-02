@@ -50486,7 +50486,7 @@ async function verOT(id) {
   try {
   if (!vigenteApertura()) return;
   var checklistOriginal = ot;
-  var checklistTask = window.SVOTChecklist ? window.SVOTChecklist.load(ot).then(function(value){ return {value:value}; },function(error){ return {error:error}; }) : null;
+  var checklistTask = window.SVOTChecklist ? window.SVOTChecklist.load(ot,{retainIdentity:true}).then(function(value){ return {value:value}; },function(error){ return {error:error}; }) : null;
   var checklistReconstruido = normalizarChecklistOT(ot);
   if (window.SVOTSaleOrigin && (ot.ventaId || ot.ventaFbKey || ot.ventaKey || ot.idVenta || ot.venta)) {
     await window.SVOTSaleOrigin.open(ot);
