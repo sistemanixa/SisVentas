@@ -11621,10 +11621,10 @@ const APP_CONFIG = Object.freeze({
   DEMO_MODE: false,
   VERSION: 'v3.22.17-firebase',
   READ_MODELS_REQUIRED: true,
-  RELEASE_NOTES: Object.freeze(['Los controles del checklist se guardan directamente en Firebase.','Cada cambio conserva su historial sin volver a guardar toda la OT.']),
-  RELEASE_FEATURE: Object.freeze({page:'ordentrabajo',actionLabel:'Ver órdenes de trabajo'}),
+  RELEASE_NOTES: Object.freeze(['El saldo al cierre del extracto coincide con el último movimiento del período.','Los haberes y aguinaldos registrados se identifican como pendientes de pago.']),
+  RELEASE_FEATURE: Object.freeze({page:'cuentacorriente',actionLabel:'Ver cuentas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.22.17',date:'02/12/2026',title:'Saldo de cierre del extracto',notes:Object.freeze(['El extracto muestra el saldo del último movimiento del período, conservando el orden de la lista.']),feature:Object.freeze({page:'cuentacorriente',actionLabel:'Ver cuentas'})}),
+ Object.freeze({version:'v3.22.17',date:'02/12/2026',title:'Extractos y Haberes',notes:Object.freeze(['El extracto muestra el saldo del último movimiento del período, conservando el orden de la lista.','Haberes y aguinaldos registrados se muestran pendientes de pago hasta registrar su pago.']),feature:Object.freeze({page:'cuentacorriente',actionLabel:'Ver cuentas'})}),
  Object.freeze({version:'v3.22.16',date:'01/12/2026',title:'Checklist de OT directo',notes:Object.freeze(['Guardado directo de cada control o etapa, sin reenviar la OT completa.','El progreso se confirma después del guardado y conserva el historial.']),feature:Object.freeze({page:'ordentrabajo',actionLabel:'Ver órdenes de trabajo'})}),
  Object.freeze({version:'v3.22.15',date:'30/11/2026',title:'Caja con confirmación y centavos',notes:Object.freeze(['Los movimientos de Caja se confirman antes de mostrar el resultado y conservan sus centavos.','Cada movimiento nuevo tiene su propia referencia; un reintento consulta la operación pendiente.','El arqueo usa el saldo registrado del día y espera la confirmación del guardado.']),feature:Object.freeze({page:'caja',actionLabel:'Abrir Caja'})}),
  Object.freeze({version:'v3.22.14',date:'30/11/2026',title:'Continuidad de sesión al guardar',notes:Object.freeze(['La sesión abierta renueva su acceso cuando el servidor lo requiere, sin repetir la operación.','El estado de una operación se consulta con la sesión actual sin volver a enviar el borrado.']),feature:Object.freeze({page:'ordentrabajo',actionLabel:'Ver órdenes de trabajo'})}),
@@ -33548,7 +33548,9 @@ function _ctaEmpEstadoDesdeGasto(g) {
     if (est === 'aprobado' || g.aprobadoTs || g.fechaAprobacion || g.aprobadoPor) return 'aprobado';
     return 'pendiente';
   }
-  return normalizarEstadoGasto(g);
+  var estadoGasto = normalizarEstadoGasto(g);
+  if ((tipo === 'sueldo' || tipo === 'aguinaldo') && estadoGasto === 'pendiente_pago') return 'aprobado';
+  return estadoGasto;
 }
 
 function _ctaEmpEsSueldoMovimiento(m) {
@@ -34265,7 +34267,8 @@ function renderMovsEmp() {
       var esEgreso  = _ctaEmpEsCargo(m);
       var montoColor = esEgreso ? 'var(--red)' : 'var(--green)';
       var estadoCalc = _movEmpEstadoCalculado(m);
-      var estBadge  = {pendiente:'<span class="badge b-amber">Pendiente</span>',aprobado:'<span class="badge b-blue">Aprobado</span>',pagado_parcial:'<span class="badge b-amber">Pago parcial</span>',pagado:'<span class="badge b-green">Pagado</span>',rechazado:'<span class="badge b-red">Rechazado</span>',anulado:'<span class="badge b-red">Anulado</span>'}[estadoCalc]||('<span class="badge">'+estadoCalc+'</span>');
+      var estadoHaberPorPagar = estadoCalc === 'aprobado' && (m.tipo === 'sueldo' || m.tipo === 'aguinaldo');
+      var estBadge  = estadoHaberPorPagar ? '<span class="badge b-blue">Pendiente de pago</span>' : {pendiente:'<span class="badge b-amber">Pendiente</span>',aprobado:'<span class="badge b-blue">Aprobado</span>',pagado_parcial:'<span class="badge b-amber">Pago parcial</span>',pagado:'<span class="badge b-green">Pagado</span>',rechazado:'<span class="badge b-red">Rechazado</span>',anulado:'<span class="badge b-red">Anulado</span>'}[estadoCalc]||('<span class="badge">'+estadoCalc+'</span>');
       var fotoBtn   = m.fotoUrl ? '<button type="button" data-documento="'+escapeHTML(m.fotoUrl)+'" onclick="abrirVisorComprobanteSistema({data:this.dataset.documento},\'Comprobante\')" class="btn btn-sm btn-icon" title="Ver comprobante"><i class="ti ti-paperclip"></i></button>' : '<span style="color:var(--text3);font-size:11px">—</span>';
       var fechaRaw = _movEmpFechaVisual(m);
       var fecha = fechaRaw ? fechaRaw.split('-').reverse().join('/') : '—';

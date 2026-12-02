@@ -1,3 +1,15 @@
+# Integración conjunta de Haberes y extractos · 02/12/2026
+
+Por pedido del titular se prepara una sola publicación17 con la corrección del cierre del extracto (71f911b0) y los cambios de Haberes/Aguinaldos probados en8765 por el titular. Fuente del otro chat:cafa0bc321473ce81adbdf689371e7fa9cfe44ba sobre base pública16. Se tomaron ÚNICAMENTE las funciones _ctaEmpEstadoDesdeGasto y renderMovsEmp por comparación exacta contra16; no se cherry-pickeó su paquete17 ni sus diagnósticos. Se conserva todo el circuito de checklist16 y la corrección de extractos.
+
+Haberes: sueldo/aguinaldo en pendiente_pago se proyectan como aprobados para su visibilidad y se rotulan Pendiente de pago. Bonificaciones, adelantos, aprobaciones explícitas, pago parcial/completo, importes y escrituras no se alteran. Es presentación cliente: no recalcula ni guarda movimientos. Tests de paridad de Dashboard/cuenta conservan comparación literal de todos los helpers, contemplando sólo la sustitución exacta autorizada de _ctaEmpEstadoDesdeGasto. Se incorporó la regresión del otro chat desdea36901c5, sin sus cambios ajenos.
+
+Validación preliminar conjunta127/127PASS: Dashboard/privacidad/cuentas/estados/extracto y acciones, incluido Chrome390/1280. Sintaxis de app17/diffcheck yValidarLocal17PASS. Suite vigente completa en ejecución con fuente congelada, log privado tmp/joint17-final-gate-20261202.private.log; actualizar resultado al terminar. Espejo8766 completo17 preparado en tmp/account-statement17-local-20261202 con6activos nuevos/cambiados; misma raíz/servidor38384, sin tocar8765. No se modificaron backend, Rules, perfiles, pagos ni datos reales.
+
+Publicación Hosting conjunta autorizada por el titular y coordinada con el otro chat; pendiente del cierre de verificación y paqueteRAW exacto. Producción sigue16 al escribir esta sección. No activar aviso17 antes de verificar web. Incidencias anteriores ajenas de Compras/Cobros/categorías no forman parte de estas correcciones ni se eliminarán pruebas para ocultarlas. Respaldos GitHub pendientes de autorización explícita del destino según rechazo automático anterior; commits locales conservados.
+
+---
+
 # Extracto de cuenta corriente: saldo al cierre corregido sólo en local · 02/12/2026
 
 Rama codex/account-statement-closing-20261202 desde8388d421, mismo checkout aislado ot-checklist-direct-20261201. Reproducción en la cuenta solicitada mediante la interfaz autorizada: la lista y saldo actual coincidían; la vista previa tomaba el saldo del movimiento más antiguo. No se exportaron ni guardaron datos reales en el repositorio. Causa: el host paginado entrega filasDESC, pero _ccVistaExtractoFiltrada asumía filasASC y tomaba la última del array para cierre/apertura.

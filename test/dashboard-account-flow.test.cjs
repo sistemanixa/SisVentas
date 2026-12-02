@@ -99,7 +99,7 @@ test('SDK failure latches across incidental renders and only its native retry op
  for(let i=0;i<3;i++)f.c.renderDashMiCuenta();assert.equal(f.requests.length,1);f.c.svReintentarCuentaDashboard();f.c.svReintentarCuentaDashboard();await flush();assert.equal(f.requests.length,2);await f.deliver({},1);assert.equal(f.c._dashAvisosCTA.status,'ready');assert.deepEqual(f.writes,[]);
 });
 test('financial helpers retain canonical source bytes from15; integration does not change their arithmetic',()=>{
- for(const name of financialNames)assert.equal(extract(source,name),extract(baseline,name).replaceAll('pagado >= monto - 0.01','Math.round(pagado * 100) >= Math.round(monto * 100)'),name);
+ for(const name of financialNames)assert.equal(extract(source,name),extract(baseline,name).replaceAll('pagado >= monto - 0.01','Math.round(pagado * 100) >= Math.round(monto * 100)').replace(name === '_ctaEmpEstadoDesdeGasto' ? '  return normalizarEstadoGasto(g);' : '__NO_CHANGE__',name === '_ctaEmpEstadoDesdeGasto' ? "  var estadoGasto = normalizarEstadoGasto(g);\n  if ((tipo === 'sueldo' || tipo === 'aguinaldo') && estadoGasto === 'pendiente_pago') return 'aprobado';\n  return estadoGasto;" : '__NO_CHANGE__'),name);
 });
 for(const scenario of ['empty','rich','array','admin'])test('Dashboard keeps history, selection and IEEE payment primitives from15 for '+scenario,async()=>{
  const r=rich(),input=scenario==='empty'?{}:scenario==='array'?Object.values(r.cta):r.cta,outputs=[];
@@ -154,3 +154,18 @@ test('no own-account read precedes startup permissions; completion can resume th
 
 test('directory arrival can bind an already complete authorized own Gastos source without transport',async()=>{const f=fixture();f.c._ctaEmpGastosSnapshot={origin:{employeeId:'e'},valid:()=>false,data:f.c.gastosData};f.c._ctaEmpGastosOrigen={employeeId:'e',valid:()=>true};f.c._gastosUnsubscribe=()=>assert.fail('The existing source is reused');f.c.renderDashMiCuenta();await f.deliver({bonus:{tipo:'bonificacion',monto:123.45,estado:'aprobado',fecha:'2026-10-01'}});assert.equal(f.elements.get('dash-mc-total').textContent,'$123,45');assert.equal(f.requests.length,1);assert.equal(f.c.svGastosCuentaDashboardVigentes('e'),true);assert.deepEqual(f.writes,[]);});
 for(const kind of ['foreign','error','revoked','global-denied'])test('snapshot rebinding cannot substitute '+kind+' Gastos as complete',async()=>{const f=fixture();f.c._ctaEmpGastosSnapshot=null;f.c._ctaEmpGastosOrigen={employeeId:kind==='foreign'?'other':kind==='global-denied'?null:'e',valid:()=>kind!=='revoked'};f.c._gastosUnsubscribe=()=>{};if(kind==='error')f.c._gastosCargaError='Fictitious outage';f.c.renderDashMiCuenta();await f.deliver({});assert.equal(f.elements.get('dash-mc-total').textContent,'—');assert.equal(f.requests.length,1);assert.deepEqual(f.writes,[]);});
+
+test('registered salary is visible without approval and explicit approval rules survive',()=>{
+ const {c}=fixture();
+ const salary={tipoPagable:'sueldo',categoria:'Personal',descripcion:'Haber del empleado ficticio',estado:'pendiente_pago',requiereAprobacion:false,monto:100};
+ const project=g=>({tipo:g.tipoPagable,estado:c._ctaEmpEstadoDesdeGasto(g),monto:g.monto,montoPagado:g.montoPagado});
+ assert.equal(c._movEmpEstadoCalculado(project(salary)),'aprobado');
+ assert.equal(c._ctaEmpMovVisibleParaRol(project(salary)),true);
+ assert.equal(c._ctaEmpMovVisibleParaRol(project({...salary,estado:'pendiente_aprobacion',requiereAprobacion:true})),false);
+ assert.equal(c._ctaEmpEstadoDesdeGasto({...salary,montoPagado:40}),'pagado_parcial');
+ assert.equal(c._ctaEmpEstadoDesdeGasto({...salary,montoPagado:100}),'pagado');
+ const bonus={...salary,tipoPagable:'bonificacion'};
+ assert.equal(c._ctaEmpEstadoDesdeGasto(bonus),'pendiente');
+ assert.equal(c._ctaEmpEstadoDesdeGasto({...bonus,aprobadoTs:1}),'aprobado');
+ assert.equal(c._ctaEmpMovVisibleParaRol({tipo:'adelanto',estado:'pendiente',monto:100}),true);
+});
