@@ -208,6 +208,7 @@
     window._otWizardStep=step;
     ensureWizard();
     clasificar();
+    if(step==='reclamo' && typeof window.otRenderReclamoActual==='function') window.otRenderReclamoActual(findOT());
     cards().forEach(function(card){
       var s=card.getAttribute('data-ot-wstep')||'cliente';
       var mostrar=s===step;

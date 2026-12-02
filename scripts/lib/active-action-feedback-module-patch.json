@@ -1,9 +1,9 @@
 [
   {
     "file": "js/modules/ot-workflow.js",
-    "beforeHash": "b9595487bb0478a1fc3126a7779ad1b53f3890a46a859966e9220eb9253ae697",
+    "beforeHash": "ba39b261f750f8c16f8ef9e5a6b14dea17bb963631a02e2137306c82c13824d1",
     "before": "    prom.then(function(){ if(typeof notify==='function') notify('✓ OT iniciada');",
     "after": "    return prom.then(function(){ if(typeof notify==='function') notify('✓ OT iniciada');",
-    "afterHash": "fcdba4e2f57a1f91c18aefc83f32168b8ae68d9bb355fb75f80ca2ef63786810"
+    "afterHash": "66bbe473b754a79586f858033a0370aec7c6b7461f212f27a88544914131e2dd"
   }
 ]
