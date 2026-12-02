@@ -77,7 +77,7 @@
         if (typeof instalarPasosOT === 'function') instalarPasosOT();
       }, 250);
   });
-  ['actualizarOT','actualizarOTFecha','otAgregarNota','otAgregarFoto','toggleCheckOT'].forEach(function(fn){
+  ['actualizarOT','actualizarOTFecha','otAgregarNota','otAgregarFoto'].forEach(function(fn){
     var old = window[fn];
     if (typeof old === 'function') {
       window[fn] = function(){

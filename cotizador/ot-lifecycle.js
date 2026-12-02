@@ -45,7 +45,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    const tracked=new Map(),pendingReads=new Map(),queries=[],pendingQueries=new Map();
    const track=async path=>{if(!pendingReads.has(path))pendingReads.set(path,(async()=>{const value=await scope.get(path);tracked.set(path,value);return value;})());return pendingReads.get(path);};
    const query=async(path,field,value)=>{const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);};
-   const first=await Promise.allSettled([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid),scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid)]),firstFailure=first.find(r=>r.status==='rejected');if(firstFailure)throw firstFailure.reason;const [ot,reset,sale,index,directory]=first.map(r=>r.value);if(digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
+   const first=await Promise.allSettled([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid),scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid),body.kind==='close'?track('sv_ot_checklists/'+body.otKey):Promise.resolve(null)]),firstFailure=first.find(r=>r.status==='rejected');if(firstFailure)throw firstFailure.reason;const [ot,reset,sale,index,directory]=first.map(r=>r.value);if(digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
    if(identity.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==identity.claims.svAccessVersion)throw fail(403,'Actualizá tu acceso y volvé a ingresar.');
    if(['tecnico','tecnico_vendedor'].includes(context.role)){
     const binding=await track('sv_empleado_uid/'+identity.uid),account=key(binding?.perfilFbKey)?await track('sv_usuarios/'+binding.perfilFbKey):null;
@@ -172,7 +172,12 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     });validations.push(...resolved.filter(Boolean));
     await batch(validations,entry=>State.verifyReceipt({ot,otKey:body.otKey,transition:entry.transition,productKey:entry.productKey,read:async path=>inventoryChanges.has(path)?inventoryChanges.get(path):track(path),stockExceptionContext:body.kind==='custody'?{actor,lease:scope.lease,query,group:validations.filter(v=>v.productKey===entry.productKey),readOriginal:track}:undefined}));
    }
-   const plan=Model.plan({before:ot,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
+   // Checklist writes use the authenticated Firebase SDK, independently of OT
+   // record/index writes. Close still consumes the authoritative current data
+   // under this lease; tracked reads are checked again before committing.
+   const checklist=body.kind==='close'?await track('sv_ot_checklists/'+body.otKey):null;
+   const effectiveOT=checklist===null?ot:require('./ot-checklist-model').effective(ot,checklist);
+   const plan=Model.plan({before:effectiveOT,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
    scope.beforeCommit(async({readFresh,readFreshAsUser})=>{
     const [freshProfile,freshPermissions,freshOT,freshSale,freshIndex]=await Promise.all([readFresh('sv_chat_roles/'+identity.uid),readFresh('sv_permisos/'+context.role),readFreshAsUser(otPath),readFresh(salePath),readFresh(Index.index+'/ordenes_trabajo')]);Policy.validate(actor,freshProfile,freshPermissions);
     const [freshActivation,freshReset]=await Promise.all([activation(readFresh),readFresh('sv_access_resets/'+identity.uid)]);

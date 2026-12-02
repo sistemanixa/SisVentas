@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.22.15';
+const CACHE = 'sisventas-v3.22.16';
 const SHELL = [
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -176,7 +176,9 @@ const SHELL = [
   './js/core/session-assets.js?v=3.22.3',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
-  './js/app.v3.22.15.js',
+  './js/core/ot-checklist-model.js?v=3.22.16',
+  './js/modules/ot-checklist-direct.js?v=3.22.16',
+  './js/app.v3.22.16.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -186,7 +188,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.22.15.js',
+  './js/core/version.v3.22.16.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -195,7 +197,7 @@ const SHELL = [
   './js/core/bonus-payment-model.v1.js?v=3.18.4',
   './js/core/bonus-payment.v1.js?v=3.18.4',
   './js/core/financial-commands.js?v=3.22.15',
-  './js/core/firebase.js?v=3.17.12',
+  './js/core/firebase.js?v=3.22.16',
   './js/modules/item-row-order.js?v=perf-3105',
   './js/core/data-query.js?v=3.14.18',
   './js/modules/notifications.js?v=3.12.20',
@@ -230,7 +232,7 @@ const SHELL = [
   './js/core/error-monitor.js?v=3.12.0-text',
   './js/core/relation-compatibility.js?v=2.0.154',
   './js/modules/treasury.js?v=3.14.20',
-  './js/modules/ot-data-sync.js?v=3.13.3-context',
+  './js/modules/ot-data-sync.js?v=3.22.16',
   './js/modules/finance-details.js?v=3.14.20',
   './js/modules/ot-workflow.js?v=3.21.15',
   './js/modules/dashboard-permissions.js?v=3.22.15',
@@ -241,7 +243,7 @@ const SHELL = [
   './js/modules/image-paste-drop.js?v=2',
   './js/modules/quantity-wheel.js?v=2',
   './js/core/metrics-cache.js?v=perf-31010',
-  './js/modules/ot-admin.js?v=3.22.13',
+  './js/modules/ot-admin.js?v=3.22.16',
   './js/modules/dashboard-filters.js?v=3.17.12',
   './js/modules/activity-history.js?v=3.3.17',
   './js/core/payroll-source-snapshot.js?v=3.14.7',
