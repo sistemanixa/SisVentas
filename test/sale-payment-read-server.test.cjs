@@ -79,3 +79,11 @@ test('reader entry does not load runtime, main server, browser or Admin SDK eage
  for(const suffix of ['/cotizador/index.js','/cotizador/labor-runtime.js','/cotizador/navegador-compartido.js'])a.equal(loaded.some(p=>p.endsWith(suffix)),false,suffix);
  a.equal(loaded.some(p=>p.includes('/node_modules/firebase-admin/')),false);
 });
+
+for(const localOrigin of ['http://127.0.0.1:8765','http://localhost:8765','http://127.0.0.1:8766','http://localhost:8766'])test('known local origin retains authentication and readonly access '+localOrigin,async t=>{
+ const f=await setup(t);let r=await f.request(route,{method:'OPTIONS',headers:{origin:localOrigin,'access-control-request-method':'GET'}});a.equal(r.status,204);a.equal(r.headers.get('access-control-allow-origin'),localOrigin);a.equal(f.calls.length,0);
+ r=await f.request(route,{headers:{origin:localOrigin,authorization:''}});a.equal(r.status,401);a.equal(f.calls.length,0);
+ const before=structuredClone(f.root);r=await f.request(route,{headers:{origin:localOrigin}});a.equal(r.status,200);a.equal(r.headers.get('access-control-allow-origin'),localOrigin);a.deepEqual(f.root,before);
+ f.control.revoked=true;r=await f.request(route,{headers:{origin:localOrigin}});a.equal(r.status,401);
+});
+for(const foreign of ['http://127.0.0.1:8767','http://127.0.0.1:8766.evil.invalid','https://localhost:8766','null'])test('rejects unlisted local-like origin '+foreign,async t=>{const f=await setup(t),r=await f.request(route,{headers:{origin:foreign}});a.equal(r.status,403);a.equal(r.headers.get('access-control-allow-origin'),null);a.equal(f.calls.length,0);a.equal(f.tokens.length,0);});

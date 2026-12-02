@@ -1,3 +1,12 @@
+# Reparación del acceso local al historial de pagos · 02/12/2026
+
+Diagnóstico real readonly en8766: abrir venta desde Cuenta corriente terminó en Failed to fetch. Preflight sin credenciales al lector regional devolvió403 sin Access-Control-Allow-Origin para8766 y204 para la web. El servidor comercial principal aceptaba ambos. Fuente regional comprobada: sv-sale-payment-read-00001-6r6, imagen82a81b0394a3dcae17ef73df627accf9f9dd942ab4974b58fa93a43fdcf54a33.
+
+Cambio acotado en sale-payment-read-server.js: además del origen configurado, admitir únicamente http loopback127.0.0.1/localhost en8765/8766 y responder con el origen exacto validado; Vary Authorization,Origin conservado. No comodines, proxy, fallback, nueva autorización de datos ni rutas adicionales. Auth revocación, Ownership, historial/DTO y operaciones readonly intactos.23/23 focales HTTP ficticios PASS: preflight local, consulta autorizada sin escrituras,401 sin sesión/revocada y403 para orígenes ajenos o parecidos. Primer intento restringido falló EACCES de loopback; mismo archivo pasó al habilitar transporte local, sin modificar expectativas.
+
+Candidata única capa sobre imagen remota exacta:1cbf8af3fd1bd4edc38a63128102cba462840ef64ef3b603c67c7418f7b81389. Se verificó lector previo RAW extraído de capa remota contra baseline y sólo se reemplaza ese archivo;126→127capas, resto/config preservados. Artefactos privados tmp/payment-local-cors-20261202. Suite vigente en curso en tmp/payment-local-final-gate-20261202.private.log. Activación y comprobación real pendientes; no afirmar reparación desplegada todavía.
+
+---
 # Publicación conjunta17 verificada · 02/12/2026
 
 PUBLICADO en ventas.sistemanixa.com: v3.22.17-firebase. Fuente funcional limpia 2b8f84f9dfa578cd739f4b5c28b37ce67f4a9349; Hosting sites/nixa-sisventas-seguro/versions/bd9463469446e99c. Paquete752 activos:6 nuevos/cambiados y746 RAW idénticos a16;5 cargas deduplicadas. Contrato RAW SHA256 50d69e9b2dd33afc137bc289e4000d44382d537dc98bf5c6a377e0f75a4944e5. Evidencias privadas en tmp/joint17-web-publish-20261202; no datos de negocio ni credenciales versionados.
