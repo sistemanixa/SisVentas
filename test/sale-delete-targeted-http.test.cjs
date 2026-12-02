@@ -5,9 +5,36 @@ const {test}=require('node:test'),a=require('node:assert/strict'),path=require('
 const {create}=require('./helpers/sale-delete-native-http-lab.cjs');
 const sourceRoot=path.resolve(process.env.SV_SALE_DELETE_TARGET_SOURCE_ROOT||path.join(__dirname,'..')),at=createRequire(path.join(sourceRoot,'cotizador/index.js'));
 const absent=['sv_client_history','sv_client_history_config','sv_sale_financial_dependencies'];
-const target=options=>create({sourceRoot,mode:'targeted',...options});
+async function target(options){
+ const fixture=await create({sourceRoot,mode:'targeted',...options});
+ const query=fixture.runtime.store.query;
+ fixture.queryFilters=[];
+ fixture.runtime.store.query=async(...args)=>{
+  fixture.queryFilters.push(args.slice(0,3));
+  return query.apply(fixture.runtime.store,args);
+ };
+ return fixture;
+}
 const pointReads=f=>f.calls.filter(c=>c.method==='GET');
-function assertPointBounded(f){const roots=new Set(f.TargetIndex.roots);a.equal(pointReads(f).filter(c=>roots.has(c.path)).length,0,'No complete original collection is read by a delete');a.equal(pointReads(f).filter(c=>c.query).length,0,'No collection query substitutes the target index');a(pointReads(f).length<=450,'Point reads remain bounded for the three linked records');}
+const agendaFields=['otKey','otFbKey','otId','otNumero','ordenTrabajoId','ordenTrabajoKey','ordenTrabajoFbKey'];
+const exactAgendaFilters=['ot','OT-LAB-1'].flatMap(value=>agendaFields.map(field=>JSON.stringify(['sisventas/agenda',field,value]))).sort();
+function assertPointBounded(f,{completed=false}={}){
+ const reads=pointReads(f), roots=new Set(f.TargetIndex.roots);
+ a.equal(reads.filter(c=>!c.query&&roots.has(c.path)).length,0,'No complete original collection is read by a delete');
+ a.equal(reads.filter(c=>c.query).length,f.queryFilters.length,'Every HTTP query has an observed exact equality filter');
+ const counts=new Map();
+ for(const query of f.queryFilters){
+  const key=JSON.stringify(query);
+  a(exactAgendaFilters.includes(key),'Only Agenda queries for the linked OT are allowed: '+key);
+  counts.set(key,(counts.get(key)||0)+1);
+ }
+ a([...counts.values()].every(count=>count<=2),'Each filter runs at most once per initial/fresh phase');
+ if(completed){
+  a.deepEqual([...counts.keys()].sort(),exactAgendaFilters);
+  a([...counts.values()].every(count=>count===2));
+ }
+ a(reads.length<=450,'Point reads and indexed Agenda queries remain bounded for the linked records');
+}
 
 for(const kind of ['revoked','reset','role','permission'])test('targeted authorization rejects '+kind+' before reading business records or index',async()=>{
  const f=await target();try{if(kind==='revoked')f.control.revoked=true;if(kind==='reset')f.set('sv_access_resets/u/required',true);if(kind==='role')f.set('sv_chat_roles/u/activo',false);if(kind==='permission')f.set('sv_permisos/admin/acciones/ventas/eliminar',false);
@@ -17,7 +44,7 @@ for(const kind of ['revoked','reset','role','permission'])test('targeted authori
 
 test('targeted cascade reads only the sale and indexed links and maintains index/CC/Pages in its one commit',async()=>{
  const f=await target();try{const before={stock:f.get('sisventas/stock'),commissions:f.get('sisventas/comisiones'),fiscal:f.get('sisventas/comprobantesVenta'),budget:f.get('sisventas/presupuestos/budget')},coverage=f.get(f.TargetIndex.ROOT+'/coverage');
-  const idle=f.metrics();await new Promise(setImmediate);a.deepEqual(f.metrics(),idle);const result=await f.request(f.body());a.equal(result.status,200,JSON.stringify(result));a.equal(f.commits.length,1);assertPointBounded(f);
+  const idle=f.metrics();await new Promise(setImmediate);a.deepEqual(f.metrics(),idle);const result=await f.request(f.body());a.equal(result.status,200,JSON.stringify(result));a.equal(f.commits.length,1);assertPointBounded(f,{completed:true});
   const commit=f.commits[0];a.equal(commit.override.token.svClientHistoryWriterVersion,0);a.equal(commit.override.token.svSaleFinancialWriterVersion,0);a(Object.keys(commit.patch).some(p=>p.startsWith(f.TargetIndex.ROOT+'/')));a(f.get(f.TargetIndex.ROOT+'/coverage/revision')>coverage.revision);
   console.log('SALE_DELETE_TARGETED_METRICS '+JSON.stringify({...f.metrics(),originalRootReads:0}));
   for(const p of ['sisventas/ventas/sale','sisventas/pagos/payment','sisventas/ordenes_trabajo/ot']){a.equal(f.get(p),null);a.equal(f.get(f.TargetIndex.recordPath(p)),null);}
@@ -26,9 +53,10 @@ test('targeted cascade reads only the sale and indexed links and maintains index
 });
 
 test('unrelated original records and attachments do not change delete read paths or transferred JSON',async()=>{
- const runs=[];for(const extra of [false,true]){const f=await target();try{if(extra){const sales={...f.get('sisventas/ventas')},expenses={...f.get('sisventas/gastos')};for(let i=0;i<300;i++){sales['other-'+i]={id:'V-OTHER-'+i,total:11,responsableUid:'u',adjunto:'ficticio'.repeat(500)};expenses['other-'+i]={descripcion:'Gasto operativo ficticio',monto:3,adjunto:'ficticio'.repeat(500)};}f.set('sisventas/ventas',sales);f.set('sisventas/gastos',expenses);await f.prepareTargetIndex();}
-   const result=await f.request(f.body());a.equal(result.status,200,JSON.stringify(result));assertPointBounded(f);runs.push({paths:pointReads(f).map(c=>c.path).sort(),bytes:pointReads(f).reduce((sum,c)=>sum+c.responseBytes,0)});
+ const runs=[];for(const extra of [false,true]){const f=await target();try{if(extra){const sales={...f.get('sisventas/ventas')},expenses={...f.get('sisventas/gastos')},agenda={...f.get('sisventas/agenda')};for(let i=0;i<300;i++){sales['other-'+i]={id:'V-OTHER-'+i,total:11,responsableUid:'u',adjunto:'ficticio'.repeat(500)};expenses['other-'+i]={descripcion:'Gasto operativo ficticio',monto:3,adjunto:'ficticio'.repeat(500)};agenda['other-'+i]={otKey:'other-ot-'+i,origen:'ot',tipo:'ot',adjunto:'ficticio'.repeat(500)};}f.set('sisventas/ventas',sales);f.set('sisventas/gastos',expenses);f.set('sisventas/agenda',agenda);await f.prepareTargetIndex();}
+   const result=await f.request(f.body());a.equal(result.status,200,JSON.stringify(result));assertPointBounded(f,{completed:true});runs.push({filters:f.queryFilters.map(filter=>JSON.stringify(filter)).sort(),paths:pointReads(f).map(c=>c.path).sort(),bytes:pointReads(f).reduce((sum,c)=>sum+c.responseBytes,0)});
   }finally{await f.close();}}
+ a.deepEqual(runs[1].filters,runs[0].filters,'Unrelated events do not add equality queries');
  a.deepEqual(runs[1].paths,runs[0].paths,'The number and identity of reads depend on the target links, not all sales/expenses');
  // The global technical coverage accumulator/count grows by a few characters;
  // unrelated original bodies/attachments must never be transferred.
@@ -39,11 +67,11 @@ test('ordinary gateway writer maintains source, inverse metadata and summaries i
  const f=await target();try{const actor=await f.gateway.authorize({method:'POST',url:'/laboral/escritura',headers:{authorization:'Bearer FICTITIOUS_DELETE_LAB'}}),p='sisventas/reclamos/new-claim';
   const result=await f.gateway.write(actor,{id:'targeted-writer-operation',kind:'set',path:p,value:{id:'CLAIM-FICTICIO',ventaFbKey:'sale',descripcion:'Ficticio'}});a.equal(result.committed,true);a.equal(f.commits.length,1);const patch=f.commits[0].patch;
   a(Object.hasOwn(patch,p));a(Object.hasOwn(patch,f.TargetIndex.recordPath(p)));a(Object.hasOwn(patch,f.TargetIndex.ROOT+'/coverage'));a(Object.hasOwn(patch,'sisventas/listados_resumen/reclamos/new-claim'));f.TargetIndex.validateRecord(p,f.get(p),f.get(f.TargetIndex.recordPath(p)));
-  const before=f.get('sisventas'),rejected=await f.request(f.body());a.equal(rejected.status,409);a.equal(f.commits.length,1);a.deepEqual(f.get('sisventas'),before);assertPointBounded(f);
+  const before=f.get('sisventas'),rejected=await f.request(f.body());a.equal(rejected.status,409);a.equal(rejected.body.code,'SV_SALE_DELETE_PARENT_CLAIM');a.equal(f.commits.length,1);a.deepEqual(f.get('sisventas'),before);assertPointBounded(f);
  }finally{await f.close();}
 });
 
-test('lost delete ACK and same-id replay preserve exactly one atomic effect',async()=>{const f=await target();try{const body=f.body();f.control.loseAck=true;a.equal((await f.request(body)).status,503);a.equal(f.commits.length,1);const result=await f.request(body);a.equal(result.status,200,JSON.stringify(result));a.equal(result.body.operationId,body.id);a.equal(f.commits.length,1);assertPointBounded(f);}finally{await f.close();}});
+test('lost delete ACK and same-id replay preserve exactly one atomic effect',async()=>{const f=await target();try{const body=f.body();f.control.loseAck=true;a.equal((await f.request(body)).status,503);a.equal(f.commits.length,1);const result=await f.request(body);a.equal(result.status,200,JSON.stringify(result));a.equal(result.body.operationId,body.id);a.equal(f.commits.length,1);assertPointBounded(f,{completed:true});}finally{await f.close();}});
 
 for(const kind of ['financial','ambiguous','physical','fiscal'])test('targeted command retains '+kind+' veto with zero partial write',async()=>{
  const f=await target();try{
