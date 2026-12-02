@@ -1,3 +1,12 @@
+# Acceso local de pagos reparado y verificado · 02/12/2026
+
+ACTIVO: sv-sale-payment-read-00002-htg,100% tráfico. Imagen1cbf8af3fd1bd4edc38a63128102cba462840ef64ef3b603c67c7418f7b81389, única capa/archivo sobre82a81b0. Comparación fresh contra snapshot previo y configuración de ejecución posterior exacta salvo imagen: misma identidad, variables, CPU/memoria/concurrencia/escala/comando. No actualización de Hosting17, Rules ni servidor comercial principal. Fuente funcional ce43c930; sin push GitHub por bloqueo de destino pendiente previo.
+
+Puerta completa12478=12333PASS+145skip,0FAIL/0cancel,exit0; log privado tmp/payment-local-final-gate-20261202.private.log.23focalesHTTP PASS. HTTPS remoto:5orígenes exactos (web/loopback8765/8766) OPTIONS204 y GETsinAuth401 con cabecera exacta;2orígenes ajenos403 sin cabecera. No datos de negocio leídos en esas pruebas de transporte. Configuración/postdeploy en tmp/payment-local-cors-20261202, fuera deGit.
+
+Comprobación real por interfaz autorizada: misma pestaña8766, Volver desde fallo restauró detalle de cuenta solicitada; Ver venta abrió la ficha esperada con historial de10pagos y saldo coincidente, sin error. Ficha quedó abierta y marcada para el titular. No se guardaron/registraron/modificaron ventas, pagos ni importes; no se archivaron datos privados en repositorio.8765 intacto. Mensaje genérico anterior no se rediseñó: la causa CORS está resuelta, no atribuir cambio UI a esta entrega.
+
+---
 # Reparación del acceso local al historial de pagos · 02/12/2026
 
 Diagnóstico real readonly en8766: abrir venta desde Cuenta corriente terminó en Failed to fetch. Preflight sin credenciales al lector regional devolvió403 sin Access-Control-Allow-Origin para8766 y204 para la web. El servidor comercial principal aceptaba ambos. Fuente regional comprobada: sv-sale-payment-read-00001-6r6, imagen82a81b0394a3dcae17ef73df627accf9f9dd942ab4974b58fa93a43fdcf54a33.
