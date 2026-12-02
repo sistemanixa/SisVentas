@@ -1,3 +1,17 @@
+# Extracto de cuenta corriente: saldo al cierre corregido sólo en local · 02/12/2026
+
+Rama codex/account-statement-closing-20261202 desde8388d421, mismo checkout aislado ot-checklist-direct-20261201. Reproducción en la cuenta solicitada mediante la interfaz autorizada: la lista y saldo actual coincidían; la vista previa tomaba el saldo del movimiento más antiguo. No se exportaron ni guardaron datos reales en el repositorio. Causa: el host paginado entrega filasDESC, pero _ccVistaExtractoFiltrada asumía filasASC y tomaba la última del array para cierre/apertura.
+
+Corrección cliente17: el host identifica ordenMovimientos:'desc' sólo en la copia temporal para imprimir. La vista calcula apertura en orden cronológico y cierre con el movimiento más reciente del período, conservando presentaciónDESC. Respeta empates del mismo día, filtros de fechas y períodos vacíos; no cambia importes, cálculos de movimientos, pagos ni orden del lector. No añade solicitudes: reutiliza la misma lectura paginada completa/revisión que ya hacía Imprimir. Aplicación16 publicada inalterada; copia inmutable17, marcadores/index/SW y consulta del host coherentes.
+
+Validación:21/21PASS (9casos de orden/filtros/saldos en modeloUI,2Chrome con índice completo390/1280 y10acciones/pagos existentes), escrituras de negocio0 y originales ficticios íntegros. Capturas ficticias de ambos anchos inspeccionadas; sintaxis/app17/host ydiffcheckverdes, operador oficial -ValidarLocal17aprobado. No se ejecutó otra puerta global para esta revisión local; corresponde antes de publicación si se autoriza. No se afirman PDF físico generado ni impresión en papel: se verificó el HTML exacto que consume Imprimir/guardarPDF.
+
+LOCAL REAL:8766 restaurado con Node38384 y operador oculto tmp/account-statement17-local-server.private.cjs, espejo exclusivamente público tmp/account-statement17-local-20261202 (752archivos, sólo6activos nuevos/cambiados frente al espejo16). La misma pestaña se recargó a17, sesión conservada; se reabrió la cuenta solicitada y el extracto mostró saldo al cierre igual al saldo vigente de la cuenta, manteniendo los movimientos más recientes arriba. Vista previa dejada abierta para el titular; ningún pago/movimiento/cliente real editado.8765 y producción16 intactos. No CloudRun/Rules/avisoFirebase ni Hosting modificados.
+
+Pendiente: aprobación del titular antes de publicar17; después continuar otras acciones OT una por una. La mejora del checklist16 sigue publicada y conservada. GitHub sigue sujeto a la autorización específica pendiente del destino; conservar commits locales sin intentar el envío por otro canal.
+
+---
+
 # Publicado y verificado checklist v3.22.16 · 02/12/2026
 
 Aprobación explícita del titular tras probar el guardado real en8766. Fuente pública revisada f1e9b5c7a1cd4c486908cccb719af1039ce89b45, rama codex/ot-checklist-direct-20261201, árbol limpio al publicar. Hosting efectivo sites/nixa-sisventas-seguro/versions/65a470ff10283677:751activos públicos,10nuevos/cambiados y741RAW idénticos a la publicación15,9cargas por deduplicación. Contrato906072ec54a5ea9065549022e1d43449d52c5635d7a49930e8ecfdfe447c014c; paquete/evidencias privados tmp/checklist16-web-publish-20261202.
