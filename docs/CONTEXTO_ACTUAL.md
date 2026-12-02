@@ -1,3 +1,15 @@
+# Investigación OT217 y reclamo de origen · 02/12/2026
+
+Bloque SOLO LECTURA solicitado por titular. Local8766 OT217 abierta, sin borrar ni guardar. Original puntual: pendiente/progreso0,0materiales/notas/fotos y assertNoActivity aprobado; no referencias directas a reclamo, origen venta. Venta SP39674 conserva referencia exacta a un reclamo cuyo original devuelve null. La venta apunta a OT218; consulta indexada por ventaFbKey devuelve217 y218,218pendiente con1material. No atribuir al reclamo ausente una causa de borrado sin auditoría: no hay evidencia de quién/cuándo lo retiró.
+
+Índice específico revisado por inversas OT217 y originales candidatos: ningún candidato inverso, config/coverage válidas y cobertura sin cambio. Alcance: no demuestra ausencia de escrituras Admin fuera de índice. Agenda actual deriva eventos de cada OT con fecha, por lo que retirar217 retira esa aparición sin borrar un evento ajeno ni la218. No inventar que la217 sólo tiene Agenda: conserva venta de origen.
+
+Código vigente spEliminarReclamo conserva OT/venta y quita referencias de la OT mediante una operación separada antes de fbRemove del reclamo. No existe cascada completa/atómica reclamo→OT→venta en ese handler; texto actual anuncia conservación. Tampoco limpia la referencia al reclamo de la venta en ese handler. No inferir que este handler causó el caso histórico. Política OT bloquea referencias directas a reclamo; Linked.plan permite borrar una OT inactiva cuya venta ya apunta a otra, conservando la venta sin cambios. Reproducción ficticia de esa estructura devuelve único path OT seleccionada=null;64focales existentes OTCommand/relink/vínculosPASS. No prueba de borrado real ni modificación de Rules/backend en este bloque.
+
+Resultado preparado: eliminar exclusivamente OT217/resumen y su aparición derivada de Agenda; conservar SP39674,OT218 y stock. Confirmación irreversible del titular pendiente para ejecutar. El circuito de cascada de reclamo necesita diseño/implementación posterior si se solicita; no está resuelto por esta investigación.
+
+---
+
 # V910221 eliminada y servidor nativo corregido · 02/12/2026
 
 Confirmación explícita del titular ejecutada desde8766/app18: UI mostró «Venta eliminada y vínculos verificados» y filtro910221 quedó sin coincidencias. Lectura independiente posterior: original venta ausente,0OT por ventaFbKey exacta, asignación de inventario de esa venta ausente. Producto puntual identificado por codigo canónico: general12/reservado0/consumido1. No se modificaron pagos ni se volvió a crear la venta.
