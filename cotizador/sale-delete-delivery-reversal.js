@@ -152,4 +152,4 @@ async function prepare({read,saleKey,orders,assertPristine}){
  }
  return {verified:new Set([otKey]),inventory,patch};
 }
-module.exports={reverseDelivery,prepare};
+module.exports={reverseDelivery,prepare,projectCommercialDescriptors};

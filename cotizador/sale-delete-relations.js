@@ -27,7 +27,16 @@ function resolve(collections,saleKey){
   const direct=[row.ventaKey,row.ventaFbKey,row.ventaId].map(text).filter(Boolean).some(ref=>[saleKey,sale.ventaKey,sale.ventaFbKey,sale.id,sale.idOriginal,sale.numero,sale.ventaId].map(text).includes(ref));
   const exact=[sale.reclamoKey,sale.reclamoFbKey,sale.reclamoFBKey,sale.reclamoId].map(text).filter(Boolean).some(ref=>[id,row.id,row.numero].map(text).includes(ref));
   const indirect=Object.entries(result.ordenes_trabajo).some(([otKey,ot])=>[row.otKey,row.otId,row.otNumero].map(text).filter(Boolean).some(ref=>[otKey,ot.id,ot.otId,ot.numero].map(text).includes(ref)));
-  if(direct||exact||indirect)throw fail('Repará o cerrá primero el vínculo desde Reclamos.');
+  if(direct||exact||indirect){
+   const saleNames=[saleKey,sale.id,sale.numero].map(budgetText).filter(Boolean);
+   const declared=[row.ventaKey,row.ventaFbKey,row.ventaId].map(budgetText).filter(Boolean);
+   if(declared.some(ref=>!saleNames.includes(ref)))throw fail('El reclamo apunta a otra venta. Revisá sus referencias antes de eliminar.');
+   const owners=sales.filter(candidate=>[row.ventaKey,row.ventaFbKey,row.ventaId].map(text).filter(Boolean).some(ref=>[candidate.fbKey,candidate.id,candidate.numero].map(text).includes(ref))||[candidate.reclamoKey,candidate.reclamoFbKey,candidate.reclamoFBKey,candidate.reclamoId].map(text).filter(Boolean).some(ref=>[id,row.id,row.numero].map(text).includes(ref)));
+   if(owners.some(owner=>owner.fbKey!==saleKey))throw fail('El reclamo tiene más de una venta vinculada. Revisá sus referencias antes de eliminar.');
+   const otReferences=[row.otKey,row.otFbKey,row.otId,row.otNumero].map(text).filter(Boolean);
+   for(const [otherKey,otherOT]of Object.entries(collections.ordenes_trabajo||{}))if(otReferences.some(ref=>[otherKey,otherOT.id,otherOT.numero].map(text).includes(ref))&&!result.ordenes_trabajo[otherKey])throw fail('El reclamo apunta a una OT de otro circuito.');
+   result.reclamos[id]=row;
+  }
  }
  return result;
 }

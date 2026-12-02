@@ -2583,6 +2583,20 @@
       ],
       "decision": "admin-exact-pair-relink-before-pristine-duplicate-delete",
       "runtimeStatus": "source-inspected; local validation pending; no production assertion"
+    },
+    {
+      "service": "cotizador",
+      "route": "/comerciales/reclamos/eliminar",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "commercial",
+      "sourceLine": 2098,
+      "callers": [
+        "spEliminarReclamo → SVFinancialCommands.deleteClaim"
+      ],
+      "decision": "keep-server-coordinated",
+      "runtimeStatus": "source-inspected; local candidate; not deployed"
     }
   ],
   "otherServices": [

@@ -76,6 +76,7 @@ const laborWriteGateway=require('./labor-write-gateway').createLaborWriteGateway
 laborRuntime.store.saleDeleteFenceReady=process.env.SALE_DELETE_FENCE_READY==='true';
 const saleDeleteAuthorize=require('./sale-delete-authorization').create({auth:firebaseAuth,db:admin.database(),enabled:laborScopedEnabled});
 const saleDeleteService=require('./sale-delete-http-adapter').createSaleDeleteHttpAdapter({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'});
+const claimDeleteService=require('./claim-delete-http-adapter').create({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'});
 const saleDeletePreparation=require('./sale-delete-target-preparation-http').create({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_RELATIONS_ENABLED==='true'});
 const purchaseDeleteReview=require('./purchase-order-delete-review').create({env:process.env,runtime:()=>({
  ...laborRuntime.capabilities(),operationalSummaries:process.env.OPERATIONAL_SUMMARIES_ENABLED==='true'
@@ -2103,6 +2104,11 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');
     try{const result=await saleDeletePreparation.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar la preparación. Consultá la operación antes de repetirla.',...(error.code?{code:error.code}:{})});}return;
+  }
+  if(pathname==='/comerciales/reclamos/eliminar'){
+    res.setHeader('Cache-Control','private, no-store');
+    try{const result=await claimDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
+    catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el borrado. Consultá la operación antes de repetirla.',...(error.code?{code:error.code}:{})});}return;
   }
   if(pathname==='/comerciales/ventas/eliminar'){
     res.setHeader('Cache-Control','private, no-store');

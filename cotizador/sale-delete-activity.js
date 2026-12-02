@@ -9,9 +9,13 @@ const physicalField=name=>/material|custodia|stock|rendicion|remito|inventar|ent
 // Never run those normalizers here: their display defaults cannot prove zero.
 const zeroQuantities=['entregada','instalada','devueltaPendiente','devuelta','enTecnico','danada','faltante'];
 const plannedFields=new Set(['productoKey','cod','desc','vendida','unidad','cantidadInstalada','adicionalOT','destinoVenta','custodiaActiva','custodiaClasificada',...zeroQuantities]);
-function plannedRow(row){
+function plannedRow(original){
+ if(!original||typeof original!=='object'||Array.isArray(original))return false;
+ const service=original.esManoDeObra===true&&!Object.hasOwn(original,'productoKey')&&!Object.hasOwn(original,'productoFbKey');
+ const row=structuredClone(original);
+ try{require('./sale-delete-delivery-reversal').projectCommercialDescriptors(row);}catch(_){return false;}
  return row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).every(field=>plannedFields.has(field))&&
-  typeof row.productoKey==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(row.productoKey)&&!['__proto__','constructor','prototype'].includes(row.productoKey)&&
+  (service||typeof row.productoKey==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(row.productoKey)&&!['__proto__','constructor','prototype'].includes(row.productoKey))&&
   typeof row.cod==='string'&&row.cod.trim()!==''&&typeof row.desc==='string'&&typeof row.vendida==='number'&&Number.isFinite(row.vendida)&&row.vendida>0&&
   zeroQuantities.every(field=>Object.hasOwn(row,field)&&row[field]===0)&&row.custodiaActiva===false&&row.custodiaClasificada===false&&
   (!Object.hasOwn(row,'cantidadInstalada')||row.cantidadInstalada===0)&&(!Object.hasOwn(row,'unidad')||typeof row.unidad==='string')&&
@@ -43,13 +47,14 @@ function assertNoPhysicalOT(value){
  visit(value,true);
  try{OTDelete.assertNoActivity(value);}catch(error){throw Object.assign(error,{statusCode:409});}
 }
-async function validate(read,sale,otRecords,verified=new Set()){
+async function validate(read,sale,otRecords,verified=new Set(),cascadingAgenda=new Set()){
  for(const [id,record] of Object.entries(otRecords))if(!verified.has(id))assertNoPhysicalOT(record);
  const values=await pool(domains,domain=>read('sisventas/'+domain));
  const snapshot={};
  for(const [index,domain]of domains.entries()){
   const rows=values[index]||{};snapshot[domain]=rows;
-  for(const row of Object.values(rows)){
+  for(const [rowKey,row] of Object.entries(rows)){
+   if(domain==='agenda'&&cascadingAgenda.has(rowKey))continue;
    if(Matcher.belongsToSale(row,sale))throw fail(domain);
    const otRefs=[row.otKey,row.otId,row.otNumero,row.ordenTrabajoId,row.ordenTrabajoFbKey].filter(Boolean).map(String);
    if(Object.entries(otRecords).some(([id,ot])=>otRefs.some(ref=>[id,ot.id,ot.numero,ot.otId].filter(Boolean).map(String).includes(ref))))throw fail(domain);

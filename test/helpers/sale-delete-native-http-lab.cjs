@@ -2,7 +2,7 @@
 // Full HTTP / native BusinessAuth / gateway / Guard / RESTStore. Memory is only
 // the RTDB/Auth transport boundary; this is not a Rules or writer-closure proof.
 const http=require('node:http'),path=require('node:path'),{createRequire}=require('node:module'),a=require('node:assert/strict');
-async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode='indexed'}={}){
+async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode='indexed',claimDelete=false}={}){
  if(!['indexed','live-originals','targeted'].includes(mode))throw TypeError('Unknown sale-delete lab mode');
  const live=mode==='live-originals',targeted=mode==='targeted',withoutHistory=live||targeted;
  const at=createRequire(path.join(sourceRoot,'cotizador/index.js')),Guard=at('./labor-guard'),Financial=at('./sale-financial-dependencies-model');
@@ -40,7 +40,7 @@ async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode=
  // Explicit lab preparation declarations; not evidence of deployed Rules/closure.
  runtime.store.saleDeleteFenceReady=true;
  const gateway=at('./labor-write-gateway').createLaborWriteGateway({auth:businessAuth,db,guard:runtime.guard,store:runtime.store,enabled:true});
- const Adapter=at('./sale-delete-http-adapter'),adapter=Adapter.createSaleDeleteHttpAdapter({authorize:gateway.authorize,guard:runtime.guard,store:runtime.store,enabled:true});
+ const Adapter=at(claimDelete?'./claim-delete-http-adapter':'./sale-delete-http-adapter'),adapter=(claimDelete?Adapter.create:Adapter.createSaleDeleteHttpAdapter)({authorize:gateway.authorize,guard:runtime.guard,store:runtime.store,enabled:true});
  const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname!==Adapter.PATH){res.writeHead(404);res.end('{}');return;}let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>2048)throw Object.assign(Error('Fixture body limit'),{statusCode:413});}const body=JSON.parse(raw);httpCalls.push({method:req.method,path:url.pathname,body:structuredClone(body)});const reply=await adapter.handle(req,body);if(control.loseAck){control.loseAck=false;res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:false,code:'FIXTURE_POSTCOMMIT_ACK_LOST'}));return;}res.writeHead(reply.statusCode,reply.headers);res.end(JSON.stringify(reply.body));}catch(error){res.writeHead(error.statusCode||503,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:false,code:error.code||'LAB_FAILURE'}));}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
  const body=()=>{const sale=get('sisventas/ventas/sale');delete sale.fbKey;return{id:'delete-http-lab-operation',ventaKey:'sale',expectedHash:Guard.digest(sale)};};

@@ -27,7 +27,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(profile?.activo!==true||profile.rol!=='admin'||permissions?.indiceVersion!==2||permissions.indiceModulos?.venta!==true||permissions.acciones?.ventas?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('venta'))throw fail('Se requiere administrador con permiso ventas.eliminar.');
   return {profile,permissions};
  }
- async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery){
+ async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null){
   const salePath='sisventas/ventas/'+saleKey,sale=await read(salePath);
   if(!sale)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
   const original=structuredClone(sale);delete original.fbKey;
@@ -43,6 +43,8 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   const collections=Object.fromEntries(collectionDomains.map((domain,index)=>[domain,collectionRows[index]||{}]));
   snapshot.collections=collections;
   const complete=Relations.resolve(collections,saleKey);
+  const claimKeys=Object.keys(complete.reclamos);
+  if(claimKeys.length&&(!cascadeClaimKey||claimKeys.length!==1||claimKeys[0]!==cascadeClaimKey))throw Object.assign(Error('Esta venta está vinculada a un reclamo existente. Eliminá primero ese reclamo para retirar el conjunto.'),{statusCode:409,code:'SV_SALE_DELETE_PARENT_CLAIM'});
   if(Object.keys(complete.ordenes_trabajo).length){
    if(permissions?.indiceModulos?.ordentrabajo!==true||permissions.acciones?.ot?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('ordentrabajo'))throw Object.assign(Error('La cascada requiere permiso para eliminar la OT vinculada.'),{statusCode:403,code:'SV_SALE_DELETE_OT_PERMISSION'});
    for(const ot of Object.values(complete.ordenes_trabajo))if(ot.ventaFbKey!==saleKey||['ventaKey','ventaGeneradaFbKey','ventaOrigenFbKey'].some(field=>Object.hasOwn(ot,field)&&ot[field]!==saleKey))throw Object.assign(Error('El vínculo técnico de la OT requiere revisión antes de eliminar la venta.'),{statusCode:409,code:'SV_SALE_DELETE_RELATION_REVIEW'});
@@ -52,22 +54,46 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    :{verified:new Set(),inventory:{},patch:{}};
   snapshot.inventory=reversal.inventory;
   Object.assign(patch,reversal.patch);
-  snapshot.activity=await Activity.validate(targeted?async path=>targeted.collections[path.replace('sisventas/','')]??null:read,{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified);
+  const cascadingAgenda=new Set();
+  const agendaRows={...(targeted?targeted.collections.agenda:await read('sisventas/agenda'))};
+  const otKeys=new Set(Object.entries(complete.ordenes_trabajo).flatMap(([id,ot])=>[id,ot.id,ot.numero].filter(Boolean)));
+  if(targeted){
+   const requests=[...otKeys].flatMap(value=>['otKey','otFbKey','otId','otNumero','ordenTrabajoId','ordenTrabajoKey','ordenTrabajoFbKey'].map(field=>({field,value})));
+   const records=await pool(requests,async({field,value})=>{const rows=await query('sisventas/agenda',field,value);if(rows!==null&&(!rows||typeof rows!=='object'||Array.isArray(rows))||Object.keys(rows||{}).length>64)throw fail('Los eventos de Agenda requieren revisión.');for(const row of Object.values(rows||{}))if(row?.[field]!==value)throw fail('Una referencia de Agenda cambió.');return rows||{};},6);
+   const discovered=Object.assign({},...records);snapshot.agendaQueries=discovered;
+   for(const [id,event]of Object.entries(discovered)){const path='sisventas/agenda/'+key(id),M=require('./sale-delete-target-index');M.validateRecord(path,event,await read(M.recordPath(path)));agendaRows[id]=event;}
+  }
+  for(const [id,event]of Object.entries(agendaRows||{})){
+   const refs=[event.otKey,event.otFbKey,event.otId,event.otNumero,event.ordenTrabajoId,event.ordenTrabajoKey,event.ordenTrabajoFbKey].filter(Boolean);
+   if(!refs.length)continue;
+   if(!refs.every(ref=>otKeys.has(ref)))throw fail('Un evento de Agenda conserva referencias a otra OT.');
+   if(!['reclamo','ot','venta'].includes(event.origen)||!['reclamo','instalacion','ot'].includes(event.tipo))throw fail('Un evento de Agenda vinculado requiere revisar su origen.');
+   const saleRefs=[event.ventaKey,event.ventaFbKey,event.ventaId].filter(Boolean);
+   if(saleRefs.some(ref=>![saleKey,sale.id,sale.numero].includes(ref)))throw fail('Un evento de Agenda apunta a otra venta.');
+   const allowedClaims=[cascadeClaimKey,sale.reclamoKey,sale.reclamoFbKey,sale.reclamoFBKey,sale.reclamoId,...Object.keys(complete.reclamos)].filter(Boolean);
+   if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
+   cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
+  }
+  snapshot.activity=await Activity.validate(targeted?async path=>targeted.collections[path.replace('sisventas/','')]??null:read,{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda);
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;
    for(const [id,row]of Object.entries(rows)){
-    if(domain==='reclamos')throw fail('Repará o cerrá primero el vínculo desde Reclamos.');
+
     patch['sisventas/'+domain+'/'+key(id)]=null;
     if(domain==='ordenes_trabajo'){
      for(const value of [id,row.id,row.otId,row.numero].filter(Boolean))for(const field of ['otKey','otId','otNumero']){
       const claims=await query('sisventas/reclamos',field,value)||{};snapshot['claim/'+id+'/'+field+'/'+value]=claims;
-      if(Object.keys(claims).length)throw fail('Repará o cerrá primero el reclamo vinculado a la OT.');
+      if(Object.keys(claims).some(claimKey=>!complete.reclamos[claimKey]))throw fail('El reclamo vinculado cambió durante la revisión.');
      }
     }
    }
   }
-  for(const field of ['reclamoKey','reclamoFbKey','reclamoFBKey','reclamoId'])if(sale[field])throw fail('Repará o cerrá primero el vínculo desde Reclamos.');
+  if(Object.keys(complete.reclamos).length&&(permissions.indiceModulos?.soporte!==true||permissions.acciones?.soporte?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('soporte')))throw Object.assign(Error('La cascada requiere permiso para eliminar reclamos.'),{statusCode:403,code:'SV_SALE_DELETE_CLAIM_PERMISSION'});
+  for(const field of ['reclamoKey','reclamoFbKey','reclamoFBKey','reclamoId'])if(sale[field]&&!Object.entries(complete.reclamos).some(([id,c])=>[id,c.id,c.numero].map(String).includes(String(sale[field])))){
+   const path='sisventas/reclamos/'+key(sale[field]),claim=await read(path);snapshot['missingClaim/'+field]=claim;
+   if(claim!==null)throw fail('El vínculo al reclamo requiere una revisión actual.');
+  }
   const reverse=complete.presupuestos;
   snapshot.budgets=reverse;
   const budgets={...reverse};
@@ -120,6 +146,6 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(!Targeted.isProvider(store.saleDeleteTargetedEvidence)&&digest(await access(path=>store.read(path),actor))!==digest(captured))throw fail('Los permisos cambiaron. Consultá la operación antes de repetirla.');
   return result;
  }
- return {execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
+ return {prepareCascade:plan,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
 }
 module.exports={createSaleDeleteCommand};

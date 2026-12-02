@@ -16,13 +16,13 @@ function create({store,maxRecords=2048}={}){
   const checkedRead=async path=>{const value=await read(path);observed.set(path,F.digest(value));return value;};
   const coverage=M.validateCoverage(await checkedRead(M.ROOT+'/coverage'));
   const config=M.validateConfig(await checkedRead(M.CONFIG),coverage);
-  async function load(path){
+  async function load(path,{allowMissing=false}={}){
    M.classify(path);
    if(!recordPromises.has(path)){
     if(recordPromises.size>=maxRecords)throw M.fail('La venta tiene demasiados vínculos para eliminarla en una operación.');
     recordPromises.set(path,(async()=>{
      const [row,metadata]=await Promise.all([checkedRead(path),checkedRead(M.recordPath(path))]);
-     const image=M.validateRecord(path,row,metadata);if(!image)throw M.fail('Un vínculo apunta a un original inexistente.');
+     const image=M.validateRecord(path,row,metadata);if(!image){if(allowMissing&&row===null)return {row:null,image:null};throw M.fail('Un vínculo apunta a un original inexistente.');}
      if(collections[image.domain]&&image.domain!=='ctaemp')collections[image.domain][image.key]=row;
      return {row,image};
     })());
@@ -53,12 +53,18 @@ function create({store,maxRecords=2048}={}){
   const sale=(await load('sisventas/ventas/'+saleKey)).row;
   await candidates(M.bucketPathsForSale({...sale,fbKey:saleKey}));
   async function owners(){
-   const images=await Promise.all(recordPromises.values()),paths=images.flatMap(value=>M.saleOwnerBucketPaths(value.image));
+   const images=await Promise.all(recordPromises.values()),paths=images.filter(value=>value.image).flatMap(value=>M.saleOwnerBucketPaths(value.image));
    const unique=[...new Set(paths)],values=await pool(unique,bucket),origins=new Map();
    values.forEach((rows,index)=>{for(const key of Object.keys(rows)){if(!origins.has(key))origins.set(key,new Set());origins.get(key).add(unique[index].slice((M.ROOT+'/saleAliases/').length));}});
    if(origins.size>maxRecords)throw M.fail('Las referencias comerciales requieren revisión.');
    await pool([...origins],async([key,tokens])=>{const value=await load('sisventas/ventas/'+key);if([...tokens].some(token=>!value.image.aliases?.includes(token)))throw M.fail('El alias no corresponde a la venta original.');});
   }
+  await owners();
+  for(const ref of [...new Set([sale.reclamoKey,sale.reclamoFbKey,sale.reclamoFBKey,sale.reclamoId].filter(Boolean))]){
+   if(Object.entries(collections.reclamos).some(([id,c])=>[id,c.id,c.numero].map(String).includes(String(ref))))continue;
+   await load('sisventas/reclamos/'+M.classify('sisventas/reclamos/'+ref).key,{allowMissing:true});
+  }
+  for(const claim of Object.values(collections.reclamos))for(const ref of [...new Set([claim.otKey,claim.otFbKey].filter(Boolean))])await load('sisventas/ordenes_trabajo/'+M.classify('sisventas/ordenes_trabajo/'+ref).key,{allowMissing:true});
   await owners();
   const related=Relations.resolve(collections,saleKey);
   await candidates(M.bucketPathsForOTs(related.ordenes_trabajo));
