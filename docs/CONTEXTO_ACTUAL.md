@@ -1,3 +1,9 @@
+# OT217 eliminada por el titular; Agenda comprobada · 02/12/2026
+
+El titular realizó el borrado en8766 y confirmó éxito; el agente no ejecutó ese borrado ni cambió código durante el intento. Verificación posterior puntual readonly: OT original ausente, resumen de listado ausente,0referencias inversas OT217/clave a Agenda ni otros dominios, cobertura válida/sin cambios durante lectura. La visita de Agenda se deriva de la OT y ya no tiene fuente. No se borraron eventos adicionales. Preferencia visual del titular añadida a AGENTS: indicador giratorio en botón pulsado/fila y acción bloqueada; evitar carteles rutinarios de eliminando. No publicación en este bloque.
+
+---
+
 # Investigación OT217 y reclamo de origen · 02/12/2026
 
 Bloque SOLO LECTURA solicitado por titular. Local8766 OT217 abierta, sin borrar ni guardar. Original puntual: pendiente/progreso0,0materiales/notas/fotos y assertNoActivity aprobado; no referencias directas a reclamo, origen venta. Venta SP39674 conserva referencia exacta a un reclamo cuyo original devuelve null. La venta apunta a OT218; consulta indexada por ventaFbKey devuelve217 y218,218pendiente con1material. No atribuir al reclamo ausente una causa de borrado sin auditoría: no hay evidencia de quién/cuándo lo retiró.
