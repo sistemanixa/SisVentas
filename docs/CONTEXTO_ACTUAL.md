@@ -1,3 +1,17 @@
+# V910221 eliminada y servidor nativo corregido · 02/12/2026
+
+Confirmación explícita del titular ejecutada desde8766/app18: UI mostró «Venta eliminada y vínculos verificados» y filtro910221 quedó sin coincidencias. Lectura independiente posterior: original venta ausente,0OT por ventaFbKey exacta, asignación de inventario de esa venta ausente. Producto puntual identificado por codigo canónico: general12/reservado0/consumido1. No se modificaron pagos ni se volvió a crear la venta.
+
+Después del primer falso veto comercial corregido en13268728, el segundo intento fue rechazado en PATCH por Store nativo: su llamada al protocolo de entrega estaba limitada a actor.otLifecycle y omitía sale-delete. Recuperación consultada antes de otro intento; venta seguía existente. No fue falta de sesión ni plazo. Cambio puntual nativo: añadir operación sale-delete a esa condición; resto de bytes exactos, sin copiar el Store Git completo. Builder estricto scripts/lib/sale-delete-native-store-proof.cjs exige SHA y reversa RAW.3unit PASS; emulador con Store RAW extraído de producción y Rules actuales: RED permission_denied antes, GREEN1/1 después con mismo caso completo, producto equivocado y replay rechazados. Resto de módulos del laboratorio es fuente Git: no afirmar prueba de imagen completa.
+
+Servidor cotizador-sale-proof-238 al100%, imagen39e8e9d0dbe7f3bc0f0d23b73260cc729dbbef68942323936ea165dbf9021fa0 sobre470a,138→139capas; único archivo labor-rtdb-store.js RAW e669da7dc4bbefcb7a7bcbef7bf6aaae10122b0d33490d932d0b87f1fbd32a21. Configuración/SA/env/escalado/tags previos preservados, probe401, Rules intactas. Artefactos privados tmp/sale221-native-store-server-20261202. No Hosting18 publicado; web permanece17.
+
+Límite de comprobación: observer enRAM de comparación RAW terminó POSTCHECK_NOT_MATCHED; no se presenta como comparación íntegra aprobada. Verificación puntual posterior confirmó ausencia y eliminación de asignación; RTDB omite mapas vacíos confirmacionesOT/regularizacionesOT que el plan conserva como{}. No persistimos originales y ya no queda el before enRAM, por lo que no atribuir equivalencia completa a ese observer. La prueba exacta de reversión sí se exige en protocolo del commit y Rules y pasó con Store nativo corregido. No hubo segundo ajuste manual de inventario.
+
+Puerta global anterior al último builder:12493=12346PASS/2FAIL/145skip (Compras scroll768 y aperturaOT1280), ambos archivos aislados7/7PASS sin cambios de código/plazo/aserciones. No rotular global verde. Builder/3unit syntax ydiffPASS. GitHub no actualizado por restricción de destino previa. Pendiente bloque coordinado extractos por período3b106d80 del otrochat: integrar puntualmente endpoint/flag/permisos/host/frontend sobre esta imagen238, probar antes de publicación conjunta; no despliegue paralelo.
+
+---
+
 # V910221: rechazo real diagnosticado; corrección backend preparada · 02/12/2026
 
 El titular confirmó en el momento del borrado la eliminación de V910221 yOT211 con reversión de2entregadas. Desde8766/app18 se recargó, seleccionó el original y confirmó. Servidor respondió409SV_SALE_DELETE_OT_PHYSICAL expresamente sin modificar registros; venta/OT/stock permanecen. No repetir a ciegas ni marcar eliminado. Inspección de imagen activa e112/cotizador-checklist-236 mostró5módulos exactosLF alcheckout (command/adapter/activity/reversal/protocol); no era código faltante en producción, hipótesis inicial descartada.
