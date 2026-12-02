@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{chromium
 const {start}=require('./fixtures/commercial-full-app.cjs'),{install}=require('./helpers/sale-payment-history-http-fixture.cjs');
 async function fixture(width,work){const local=await start();let browser;try{
  browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(5000);
- await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await install(page,local);await page.goto(local.url);await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===50);
+ await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await install(page,local);await page.goto(local.url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===50);
  await page.locator('#ventas-tbody tr').first().click();await page.waitForFunction(()=>window._ventaDetalleActual?.fbKey==='fixture0'&&document.querySelectorAll('#venta-detalle-view tr[data-venta-item-index]').length===16);
  const original=structuredClone(local.backend.state.sisventas);await work(page,local);assert.equal(local.backend.commands.length,0);assert.equal(local.backend.commits.length,0);assert.deepEqual(local.backend.state.sisventas,original);
  }finally{await browser?.close();await new Promise(resolve=>local.server.close(resolve));}}
