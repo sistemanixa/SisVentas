@@ -1,3 +1,11 @@
+# Prueba interactiva local del checklist · 02/12/2026
+
+Se preparó scripts/preview-ot-checklist.cjs y una página local checklist-local.html en el espejo público del8766. Esta página abre app16 con una OT-PRUEBA ficticia, sin registros productivos, y un enlace de regreso al SisVentas habitual15 conservando su sesión. El checklist usa el SDK Firebase10.12.0 contra un emulador RTDB Java propio en loopback con la candidata de reglas instalada exclusivamente allí. Las demás operaciones están bloqueadas en esta vista. No se publicó web, servicio ni reglas productivas.
+
+Validación interactiva: Chrome aislado abrió el índice/app16 real, marcó y desmarcó un check, obtuvo Guardado y confirmó persistencia por SDK/emulador. Captura oscura1280 inspeccionada. Las pruebas previas390/1280 y reglas siguen descritas en la sección siguiente; esta comprobación no es la puerta global ni acredita activación en producción. El servidor8766 estable no se reemplazó. La vista ficticia es para revisar comportamiento; faltan cierre de integración/lease, puerta general y autorización de publicación antes de usar el nuevo esquema con órdenes reales.
+
+---
+
 # Reanudación y checkpoint del checklist directo · 02/12/2026
 
 ESTADO: trabajo pendiente, NO publicado ni activado. Checkout aislado C:/SisVentas/.local/ot-checklist-direct-20261201, rama codex/ot-checklist-direct-20261201, base f6e8d6ff. El código quedó sin commit al interrumpirse la sesión anterior; este checkpoint lo conserva. La candidata local16 separa el checklist en sv_ot_checklists, con una actualización SDK y lectura de confirmación, historial inmutable y concurrencia con reintento acotado. No llama al servicio de OT por cada check ni serializa materiales/adjuntos. El cierre de OT consume el checklist autoritativo y el guard evita descartarlo mediante escritura antigua o borrado. Los módulos firmados de eliminación OT se conservan; no se modificaron pins ni firmas.
