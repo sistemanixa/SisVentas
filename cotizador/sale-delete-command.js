@@ -65,7 +65,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   }
   for(const [id,event]of Object.entries(agendaRows||{})){
    const refs=[event.otKey,event.otFbKey,event.otId,event.otNumero,event.ordenTrabajoId,event.ordenTrabajoKey,event.ordenTrabajoFbKey].filter(Boolean);
-   if(!refs.length)continue;
+   if(!refs.some(ref=>otKeys.has(ref)))continue;
    if(!refs.every(ref=>otKeys.has(ref)))throw fail('Un evento de Agenda conserva referencias a otra OT.');
    if(!['reclamo','ot','venta'].includes(event.origen)||!['reclamo','instalacion','ot'].includes(event.tipo))throw fail('Un evento de Agenda vinculado requiere revisar su origen.');
    const saleRefs=[event.ventaKey,event.ventaFbKey,event.ventaId].filter(Boolean);
@@ -74,7 +74,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
    cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
   }
-  snapshot.activity=await Activity.validate(targeted?async path=>targeted.collections[path.replace('sisventas/','')]??null:read,{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda);
+  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda);
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;
