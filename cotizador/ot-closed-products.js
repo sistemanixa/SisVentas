@@ -1,5 +1,6 @@
 'use strict';
 const Rows=require('./ot-material-rows-model'),{closed}=require('./ot-lifecycle-model');
+const Corrections=require('./ot-closed-commercial-extras');
 const fields=['qty','vendida','cantidad','cant','productoKey','productoFbKey','productKey','punit','precio','precioUnitario','sub','subtotal','disc','descuento','costoUnitarioCompra','costoUnitario','costo','destinoVenta','ventaDestinoFbKey','ventaDestinoId','origen','adicionalOT'];
 function signature(ot,canonical){return Rows.view(ot).map(row=>{const out={code:String(row.cod||row.codigo||row.sku||'').trim().toUpperCase(),description:String(row.desc||row.descripcion||row.nombre||''),quantity:Rows.quantity(row)};for(const k of fields)if(row[k]!=null)out[k]=row[k];return canonical(out);}).sort();}
 async function validate({actor,lease,patch,raw,get,canonical,beforeCommit}){
@@ -15,6 +16,10 @@ async function validate({actor,lease,patch,raw,get,canonical,beforeCommit}){
    }
   }
   if(before&&path.startsWith('sisventas/ordenes_trabajo/')&&(after===null||canonical(before.checks??null)!==canonical(after?.checks??null))&&await raw('sv_ot_checklists/'+path.split('/').at(-1))!==null)throw Object.assign(Error(after===null?'La OT tiene controles registrados. Conservá su historial.':'El checklist se guarda por separado. Recargá la OT antes de continuar.'),{statusCode:409,code:after===null?'SV_OT_CHECKLIST_ACTIVITY':'SV_OT_CHECKLIST_SEPARATE'});
-  if(!closed(before))continue;if(canonical(signature(before,canonical))!==canonical(signature(after,canonical)))throw Object.assign(Error('La OT está cerrada. Creá una nueva OT para agregar o cambiar productos.'),{statusCode:409,code:'SV_OT_CLOSED_PRODUCTS'});beforeCommit(async({readFresh})=>{if(canonical(await readFresh(path))!==canonical(before))throw Object.assign(Error('La OT cambió. Volvé a abrirla.'),{statusCode:409,code:'SV_CAS_CONFLICT'});});}
+  if(!closed(before))continue;
+  if(canonical(signature(before,canonical))!==canonical(signature(after,canonical))||Corrections.differs(before,after,canonical)){
+   await Corrections.validate({actor,patch,raw,get,canonical,beforeCommit,path,before,after});continue;
+  }
+  beforeCommit(async({readFresh})=>{if(canonical(await readFresh(path))!==canonical(before))throw Object.assign(Error('La OT cambió. Volvé a abrirla.'),{statusCode:409,code:'SV_CAS_CONFLICT'});});}
 }
 module.exports={validate,signature};
