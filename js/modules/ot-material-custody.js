@@ -345,7 +345,8 @@
         '<td class="tr">' + (material.custodiaActiva ? material.entregada : '—') + '</td>' +
         '<td><div style="display:flex;gap:5px;flex-wrap:wrap">' + (state.problems.some(function(m){return m._indice===view._indice;}) ? '<span class="badge b-amber">Revisar registro</span>' : stateBadge(material)) + '</div></td><td class="tr"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">' +
         itemAction(ot, material, view, index) + (window.SVOTOfficeCount?.button(ot, material, index) || '') +
-        (!view._recuperado && typeof window.otPuedeCorregirProductos === 'function' && window.otPuedeCorregirProductos() ? '<button type="button" class="btn btn-sm btn-icon" title="Quitar producto y actualizar venta" aria-label="Quitar producto" onclick="otEliminarProductoMaterial(' + index + ')" style="color:var(--red)">×</button>' : '') + '</div></td>' +
+        (!view._recuperado && typeof window.otEsCorreccionProductoEditable === 'function' && window.otEsCorreccionProductoEditable(ot, view) && typeof window.otEstaCerrada === 'function' && window.otEstaCerrada(ot) ? '<button type="button" class="btn btn-sm btn-icon" title="Corregir cantidad o precio" aria-label="Corregir producto" onclick="otCorregirProductoMaterial(' + index + ')"><i class="ti ti-pencil"></i></button>' : '') +
+        (!view._recuperado && typeof window.otPuedeCorregirProductos === 'function' && window.otPuedeCorregirProductos(ot) && (typeof window.otEsCorreccionProductoEditable !== 'function' || window.otEsCorreccionProductoEditable(ot,view)) ? '<button type="button" class="btn btn-sm btn-icon" title="Quitar producto y actualizar venta" aria-label="Quitar producto" onclick="otEliminarProductoMaterial(' + index + ')" style="color:var(--red)">×</button>' : '') + '</div></td>' +
       '</tr>';
     }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:12px">Sin materiales controlables</td></tr>';
 
@@ -382,7 +383,7 @@
       correction = document.createElement('button');
       correction.id = 'ot-corregir-materiales';
       correction.className = 'btn btn-sm';
-      correction.textContent = 'Corregir materiales';
+      correction.textContent = 'Corregir rendición';
       correction.onclick = async function () {
         if (!await window.svConfirm('Se habilitará la corrección de rendición de esta OT cerrada. Cada operación quedará en el historial. No se modificarán los cobros.')) return;
         correctionKey = String(ot.fbKey || ot.id);
