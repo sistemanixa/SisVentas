@@ -51078,7 +51078,7 @@ function otMaterialesConAdicionales(ot, destino, ventaDestino) {
   if (otEstaCerrada(ot)) {
     _otCarritoAdicional.forEach(function(item){
       if (!item.correccionMaterialId) item.correccionMaterialId = 'mfix_' + crypto.randomUUID().replace(/-/g,'');
-      materiales.push({cod:item.codigo || '',desc:item.nombre || '',productoKey:item.pid,qty:Number(item.cantidad),vendida:Number(item.cantidad),cantidad:Number(item.cantidad),punit:Number(item.precio),sub:_redondearPrecioActual(Number(item.cantidad)*Number(item.precio)),correccionMaterialId:item.correccionMaterialId,correccionMaterialOTKey:ot.fbKey,entregada:0,instalada:0,devueltaPendiente:0,devuelta:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:false,custodiaClasificada:false,adicionalOT:true,origen:'adicional_ot',destinoVenta:'original',ventaDestinoFbKey:ventaKey,ventaDestinoId:ventaId});
+      materiales.push({cod:item.codigo || '',desc:item.nombre || '',productoKey:item.pid,qty:Number(item.cantidad),vendida:Number(item.cantidad),cantidad:Number(item.cantidad),punit:Number(item.precio),sub:_redondearPrecioActual(Number(item.cantidad)*Number(item.precio)),correccionMaterialId:item.correccionMaterialId,correccionMaterialOTKey:ot.fbKey,entregada:0,instalada:0,devueltaPendiente:0,devuelta:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:false,custodiaClasificada:false,adicionalOT:true,origen:'adicional_ot',destinoVenta:'original',ventaDestinoFbKey:ventaKey,ventaDestinoId:ventaId,agregadoEn:fecha,agregadoPor:currentUser || ''});
     });
     return materiales;
   }

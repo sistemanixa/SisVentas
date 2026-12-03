@@ -1,3 +1,11 @@
+# OT23.2 · Servidor activado, interfaz lista · 03/12/2026
+
+Servidor247100% verificado, imagen2cfd67c8, reglas remotasdb49 sin cambios; configuración y tags preservados, CORSweb/8766 204 y operaciones sin sesión401.0escrituras de negocio. Evidencia tmp/ot232-closed-products-20261203/activated.private.json. Hosting23.2 todavía pendiente al escribir este punto.
+
+QA final del formulario completo:2/2 Chrome390/1280 con modeloChecklist yHistory genuinos, HTTPWriterSHAexacto,16rengloneshistóricos/instalado/stock/checklist/cierre/custodia RAWintactos,1OT/1venta y2commits sóloficticios,0SDKdirectos. Integrada regresión8dcfa99c. Capturas oscuras revisadas (sinfranja/overflow, accionesderecha/cardmóvil); íconosexternos bloqueados enfixture no son resultado real. Último ajuste persiste agregadoEn/Por del adicional, para no mostrar usuario/fecha desconocidos. Recontrol EXACTO final8unit+2saveUI=10/10PASS,6.37s, Node22; servidor sin nuevas modificaciones después de nativa fuente/RAW2/2. Los tiemposACK100–157ms son del fixture local, no SLAproductivo.
+
+Alcance final: admin agrega renglones independientes en OT completada y corrige cantidad/precio de nuevos renglones sin entrega. Conserva cierre y materiales físicos, no crea otraOT ni mueve stock automáticamente. No permite reemplazar un producto ya instalado, ni alterar venta con cobros/factura/comisiones o históricos económicos inconsistentes. La consulta opcional sobre sustitución física quedó sin respuesta; ese circuito no está implementado ni se presenta como probado. No borrar nada real: SP49739/OT202 yOT207 intocadas por nuestras pruebas. Publicación del titular autorizada al terminar; próxima acción HostingdesdeSHAlimpio+verificaciónRAW+avisooficial, luego recargar8766 manteniendo contexto.
+
 # OT23.2 · Composición final en verificación · 03/12/2026
 
 Backend247 etiquetado0% listo, imagen2cfd67c8 (145capas;144previas245 intactas), configuración comparada con243 y tráfico243100%; Rulesdb49 intactas. RAWActivity d9c30883, closed-products92cee9ea, helperb3b66676. Nativa compuesta sobre6c30:2/2 (fuente/RAW) con Documento/Comisión/Warranty/Costs/Writer/LaborWrites reales→Gateway/Guard/Store→Rules1e994, costos y garantías de dos correcciones mismoSKU preservados, replayvetado, sin cambios físicos/checklist. No certifica todas las operaciones de la imagen.
