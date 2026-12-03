@@ -156,3 +156,69 @@ for(const standalone of [false,true])test('current native Rules commit a claim-r
  const input=standalone?{ventas:{},pagos:{},presupuestos:{},ordenes_trabajo:{},reclamos:{claim:{id:'R-FAKE',estado:'nuevo'}},agenda:{}}:{ventas:{sale:{id:'SP-FAKE',total:100,origen:'reclamo',reclamoKey:'claim',otId:'ot',responsableUid:'u',clienteFbKey:'client',items:[]}},reclamos:{claim:{id:'R-FAKE',ventaKey:'sale',otKey:'ot'}},ordenes_trabajo:{ot:{id:'OT-FAKE',origen:'reclamo',reclamoKey:'claim',ventaFbKey:'sale',clienteFbKey:'client',materiales:[service]}},agenda:{event:{origen:'reclamo',tipo:'reclamo',reclamoKey:'claim',otKey:'ot',ventaFbKey:'sale',fecha:'2026-12-02'}}};
  const f=await load('test/helpers/sale-delete-native-http-lab.cjs').create({sourceRoot:ROOT,mode:'targeted',claimDelete:true,input});f.set('sv_permisos/admin/indiceModulos/soporte',true);f.set('sv_permisos/admin/acciones/soporte/eliminar',true);const body={id:'native-claim-cascade-fictitious',reclamoKey:'claim',expectedHash:load('cotizador/labor-guard').digest(f.get('sisventas/reclamos/claim'))};let reply;try{reply=await f.request(body);}finally{await f.close();}assert.equal(reply.status,200,JSON.stringify(reply));assert.equal(f.commits.length,1);const write=f.commits[0];fs.writeFileSync(process.env.SV_SALE_DELETE_OUT+'/claim-'+(standalone?'standalone':'generated')+'-fictitious.private.json',JSON.stringify(write));await put('',write.before);if(!standalone){const bad=structuredClone(write);bad.before.sisventas.agenda.foreign={origen:'reclamo',tipo:'reclamo',otKey:'foreign',ventaFbKey:'foreign'};bad.patch['sisventas/agenda/foreign']=null;await put('',bad.before);assert.equal((await nativeMerge(bad.patch,bad.override.uid,bad.override.token)).status,401,'An unrelated calendar event is never part of the cascade');await put('',write.before);const revoked=structuredClone(write.before);revoked.sv_permisos.admin.acciones.ot.eliminar=false;await put('',revoked);assert.equal((await nativeMerge(write.patch,write.override.uid,write.override.token)).status,401,'Revoked OT permission vetoes the whole native cascade');await put('',write.before);}const merged=await nativeMerge(write.patch,write.override.uid,write.override.token);assert.equal(merged.status,200,JSON.stringify(merged));assert.equal(await read('sisventas/reclamos/claim'),null);if(!standalone){assert.equal(await read('sisventas/ventas/sale'),null);assert.equal(await read('sisventas/ordenes_trabajo/ot'),null);assert.equal(await read('sisventas/agenda/event'),null);}assert.equal((await nativeMerge(write.patch,write.override.uid,write.override.token)).status,401);
 },{timeout:120000});
+
+test('active native Rules retain the unresolved claim and retire generated derivatives',async()=>{
+ const raw=fs.readFileSync(process.env.SV_CLAIM_CLOSE_ACTIVE_RULES);
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),'6daa405687b7cf382f18ae24922850ed761736bb0388fffd28bfd76a03740b80');
+ const rulesReply=await request('.settings/rules','PUT',JSON.parse(raw));
+ assert.equal(rulesReply.status,200);await rulesReply.body?.cancel();
+ const original={id:'R-FAKE',estado:'cerrado',resolucion:'sin_resolver',cerradoEn:100,ventaKey:'sale',otKey:'ot',historial:[{texto:'Alta'},{texto:'Cierre original'}]};
+ const input={ventas:{sale:{id:'SP-FAKE',total:100,origen:'reclamo',reclamoKey:'claim',otId:'ot',responsableUid:'u',clienteFbKey:'client'}},
+  reclamos:{claim:original},pagos:{},presupuestos:{},
+  ordenes_trabajo:{ot:{id:'OT-FAKE',origen:'reclamo',reclamoKey:'claim',ventaFbKey:'sale',clienteFbKey:'client'}},
+  agenda:{event:{origen:'reclamo',tipo:'reclamo',reclamoKey:'claim',otFbKey:'ot',ventaFbKey:'sale',fecha:'2026-12-02'}}};
+ const f=await load('test/helpers/sale-delete-native-http-lab.cjs').create({sourceRoot:ROOT,mode:'targeted',claimDelete:true,input});
+ try{
+  f.set('sv_permisos/admin/indiceModulos/soporte',true);f.set('sv_permisos/admin/acciones/soporte/eliminar',true);
+  const body={id:'native-close-unresolved-fictitious',mode:'close-unresolved',reclamoKey:'claim',expectedHash:load('cotizador/labor-guard').digest(f.get('sisventas/reclamos/claim'))};
+  const reply=await f.request(body);assert.equal(reply.status,200,JSON.stringify(reply));assert.equal(f.commits.length,1);
+  const write=f.commits[0];await put('',write.before);
+  const merged=await nativeMerge(write.patch,write.override.uid,write.override.token);assert.equal(merged.status,200,JSON.stringify(merged));
+  const retained=await read('sisventas/reclamos/claim');
+  assert.equal(retained.cerradoEn,100);assert.equal(retained.resolucion,'sin_resolver');assert.equal(retained.otKey,undefined);assert.equal(retained.ventaKey,undefined);
+  assert.deepEqual(retained.historial.slice(0,2),original.historial);
+  for(const target of ['ventas/sale','ordenes_trabajo/ot','agenda/event'])assert.equal(await read('sisventas/'+target),null);
+  assert.equal((await nativeMerge(write.patch,write.override.uid,write.override.token)).status,401);
+ }finally{await f.close();}
+},{timeout:120000,skip:!process.env.SV_CLAIM_CLOSE_ACTIVE_RULES});
+
+test('independent generated-record removal commits with native Rules and protects retained records',async()=>{
+ const raw=JSON.parse(fs.readFileSync(process.env.SV_CLAIM_CLOSE_ACTIVE_RULES,'utf8'));
+ const candidate=load('scripts/lib/claim-child-detach-rules.cjs').build(raw);
+ const digest=load('cotizador/labor-guard').digest;
+ const input={ventas:{sale:{id:'SP-FAKE',total:100,origen:'reclamo',reclamoKey:'claim',otId:'ot',responsableUid:'u',clienteFbKey:'client'}},
+  reclamos:{claim:{id:'R-FAKE',estado:'ot_activa',ventaKey:'sale',otKey:'ot',historial:[{texto:'Alta'}]}},pagos:{},presupuestos:{},
+  ordenes_trabajo:{ot:{id:'OT-FAKE',origen:'reclamo',reclamoKey:'claim',ventaFbKey:'sale',clienteFbKey:'client'}},
+  agenda:{event:{origen:'reclamo',tipo:'reclamo',reclamoKey:'claim',otFbKey:'ot',ventaFbKey:'sale'}}};
+ const f=await load('test/helpers/sale-delete-native-http-lab.cjs').create({sourceRoot:ROOT,mode:'targeted',claimDelete:true,input});
+ const install=async rules=>{const response=await request('.settings/rules','PUT',rules);assert.equal(response.status,200,await response.text());};
+ const merge=write=>nativeMerge(write.patch,write.override.uid,write.override.token);
+ try{
+  f.set('sv_permisos/admin/indiceModulos/soporte',true);
+  for(const [kind,target,domain] of [['ot','ot','ordenes_trabajo'],['sale','sale','ventas']]){
+   const body={id:'native-detach-'+kind+'-fictitious',mode:'detach-'+kind,reclamoKey:'claim',targetKey:target,
+    expectedHash:digest(f.get('sisventas/reclamos/claim')),targetHash:digest(f.get('sisventas/'+domain+'/'+target))};
+   const reply=await f.request(body);assert.equal(reply.status,200,JSON.stringify(reply));
+   const write=f.commits.at(-1);assert.equal(write.patch['sisventas/'+domain+'/'+target],null);
+   if(kind==='ot'){
+    await install(raw);await put('',write.before);
+    assert.equal((await merge(write)).status,401,'Current production leaf requires the sale to disappear before Agenda is removed');
+   }
+   await install(candidate);await put('',write.before);
+   const result=await merge(write);assert.equal(result.status,200,JSON.stringify(result));
+   assert.equal(await read('sisventas/'+domain+'/'+target),null);
+   const claim=await read('sisventas/reclamos/claim');assert.equal(claim.id,'R-FAKE');assert.equal(claim.otKey,undefined);
+   const sale=await read('sisventas/ventas/sale');
+   if(kind==='ot'){
+    assert.equal(sale.total,100);assert.equal(sale.otId,undefined);assert.equal(claim.ventaKey,'sale');
+    assert.equal(await read('sisventas/agenda/event'),null);
+    const bad=structuredClone(write);bad.before.sisventas.agenda.foreign={...input.agenda.event,reclamoKey:'foreign'};
+    bad.patch['sisventas/agenda/foreign']=null;
+    await put('',bad.before);assert.equal((await merge(bad)).status,401);
+   }else{
+    assert.equal(sale,null);assert.equal(claim.ventaKey,undefined);assert.equal(claim.historial.length,3);
+    assert.equal((await merge(write)).status,401);
+   }
+  }
+ }finally{await f.close();}
+},{timeout:120000,skip:!process.env.SV_CLAIM_CLOSE_ACTIVE_RULES});

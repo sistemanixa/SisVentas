@@ -9,7 +9,7 @@ async function fixture({lost=false}={}){
  const result=await handler.handle({method:'POST',url:'/operaciones/ot/eliminar'},JSON.parse(init.body));if(lost){lost=false;throw Error('ACK perdido');}return Response.json(result);
  }};
  const storage=new Map();root.sessionStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};root.SVLaborWriteRecovery=require('../../js/core/labor-write-recovery').create(root);root.SVFinancialCommands=require('../../js/core/financial-commands').create(root);
- let active=true,returned=0;const context={window:root,Set,otData:[{...original,fbKey:'OT1'}],FB_PATHS:{ordenesTrabajo:'sisventas/ordenes_trabajo'},tienePermiso:root.tienePermiso,notify:message=>notices.push(message),svCapturarContextoOperacion:()=>()=>active,svConfirm:async()=>true,volverListaOT:()=>returned++};vm.createContext(context);vm.runInContext(functionSource('eliminarOT'),context);
+ let active=true,returned=0;const context={window:root,Set,otData:[{...original,fbKey:'OT1'}],FB_PATHS:{ordenesTrabajo:'sisventas/ordenes_trabajo'},tienePermiso:root.tienePermiso,notify:message=>notices.push(message),svCapturarContextoOperacion:()=>()=>active,svConfirm:async()=>true,volverListaOT:()=>returned++};vm.createContext(context);vm.runInContext(functionSource('eliminarOT')+'\n'+require('./app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),context);
  return {backend,root,context,notices,run:()=>context.eliminarOT('OT1'),retire:()=>{active=false;root.currentUserUid='other';},returned:()=>returned};
 }
 module.exports={fixture};

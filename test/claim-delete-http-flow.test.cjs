@@ -3,6 +3,35 @@ const row=()=>({cod:'SERVICE-FAKE',desc:'Ficticio',vendida:1,qty:1,esManoDeObra:
 const input=()=>({ventas:{sale:{id:'SP-FICTICIO',origen:'reclamo',reclamoKey:'claim',otId:'ot',total:100,responsableUid:'u',clienteFbKey:'client',items:[]}},reclamos:{claim:{id:'R-FICTICIO',ventaKey:'sale',otKey:'ot',descripcion:'Ficticio'}},ordenes_trabajo:{ot:{id:'OT-FICTICIA',origen:'reclamo',reclamoKey:'claim',ventaFbKey:'sale',clienteFbKey:'client',materiales:[row()],fecha:'2026-12-02'}},agenda:{event:{origen:'reclamo',tipo:'reclamo',reclamoKey:'claim',otKey:'ot',ventaFbKey:'sale',fecha:'2026-12-02',descripcion:'Ficticio'}}});
 async function fixture(i=input()){const f=await require('./helpers/sale-delete-native-http-lab.cjs').create({mode:'targeted',input:i,claimDelete:true});f.set('sv_permisos/admin/indiceModulos/soporte',true);f.set('sv_permisos/admin/acciones/soporte/eliminar',true);const original=f.get('sisventas/reclamos/claim');return{...f,claimBody:()=>({id:'delete-claim-fictitious',reclamoKey:'claim',expectedHash:G.digest(original)})};}
 test('genuine claim HTTP/Guard/Store deletes generated claim, sale, OT and owned calendar event atomically',async()=>{const f=await fixture();try{const other={inventario:f.get('sisventas/inventario_operativo'),stock:f.get('sisventas/stock'),comisiones:f.get('sisventas/comisiones')},r=await f.request(f.claimBody());a.equal(r.status,200,JSON.stringify(r));for(const p of ['reclamos/claim','ventas/sale','ordenes_trabajo/ot','agenda/event'])a.equal(f.get('sisventas/'+p),null,p);a.equal(f.commits.length,1);a.deepEqual({inventario:f.get('sisventas/inventario_operativo'),stock:f.get('sisventas/stock'),comisiones:f.get('sisventas/comisiones')},other);a.equal((await f.request(f.claimBody())).status,200);a.equal(f.commits.length,1);}finally{await f.close();}});
+test('closed unresolved repair keeps the original claim and confirms one atomic removal and replay',async()=>{
+ const i=input();
+ i.reclamos.claim={...i.reclamos.claim,estado:'cerrado',resolucion:'sin_resolver',cerradoEn:100,
+  historial:[{texto:'Alta ficticia'},{texto:'Reclamo cerrado sin resolver'}]};
+ i.pagos={};i.presupuestos={};
+ const f=await fixture(i);
+ try{
+  const body={...f.claimBody(),mode:'close-unresolved'},r=await f.request(body);
+  a.equal(r.status,200,JSON.stringify(r));a.equal(r.body.closedUnresolved,true);
+  const claim=f.get('sisventas/reclamos/claim');a.equal(claim.estado,'cerrado');a.equal(claim.cerradoEn,100);
+  a.equal(claim.descripcion,'Ficticio');a.equal(claim.otKey,undefined);a.equal(claim.ventaKey,undefined);
+  a.deepEqual(claim.historial.slice(0,2),i.reclamos.claim.historial);
+  for(const path of ['ventas/sale','ordenes_trabajo/ot','agenda/event'])a.equal(f.get('sisventas/'+path),null);
+  a.equal(f.commits.length,1);
+  a.deepEqual(await f.request(body),r);a.equal(f.commits.length,1);
+  a.equal((await f.request(f.claimBody())).status,409);a.equal(f.commits.length,1);
+ }finally{await f.close();}
+});
+test('unresolved close never removes a recorded payment or a material delivery',async()=>{
+ for(const physical of [false,true]){
+  const i=input();i.presupuestos={};
+  if(physical){i.pagos={};i.ordenes_trabajo.ot.materiales[0].entregada=1;}
+  const f=await fixture(i);
+  try{
+   const before=f.get('sisventas'),r=await f.request({...f.claimBody(),mode:'close-unresolved'});
+   a.equal(r.status,409,JSON.stringify(r));a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);
+  }finally{await f.close();}
+ }
+});
 test('a genuinely standalone claim uses one guarded commit without invented sales or OTs',async()=>{const f=await fixture({ventas:{},ordenes_trabajo:{},reclamos:{claim:{id:'R-FICTICIO',estado:'nuevo'}},agenda:{},pagos:{},presupuestos:{}});try{const r=await f.request(f.claimBody());a.equal(r.status,200,JSON.stringify(r));a.equal(f.get('sisventas/reclamos/claim'),null);a.equal(r.body.ventaKey,null);a.equal(f.commits.length,1);}finally{await f.close();}});
 for(const [name,mutate] of [['foreign claim',s=>s.ordenes_trabajo.ot.reclamoKey='foreign'],['foreign sale',s=>s.ordenes_trabajo.ot.ventaKey='foreign'],['manual calendar',s=>s.agenda.event.origen='manual'],['installed work',s=>s.ordenes_trabajo.ot.materiales[0].instalada=1],['missing reciprocal origin',s=>delete s.ventas.sale.reclamoKey]])test('claim cascade refuses '+name+' without changing any original',async()=>{const i=input();mutate(i);const f=await fixture(i);try{const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false,JSON.stringify(r));a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});
 test('a second OT found by the sale plan cannot escape the proven claim-root child set',async()=>{const i=input();i.ordenes_trabajo.extra={id:'OT-OTHER',ventaFbKey:'sale',materiales:[]};const f=await fixture(i);try{const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false);a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});
@@ -10,3 +39,62 @@ test('a legacy Agenda technical-key alias is discovered, proved and included onc
 test('revocation during the last user-visible recheck prevents the entire commit',async()=>{const f=await fixture();try{const read=f.runtime.store.readAsUser;let calls=0;f.runtime.store.readAsUser=async(...args)=>{const value=await read(...args);if(++calls===4)f.set('sv_permisos/admin/acciones/soporte/eliminar',false);return value;};const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false);a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});
 test('a denied inverse query never becomes an empty cascade',async()=>{const f=await fixture();try{f.control.beforeRead=async path=>{if(path==='sisventas/ordenes_trabajo')throw Object.assign(Error('Fictitious denied query'),{code:'permission-denied',statusCode:403});};const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false);a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});
 test('inverse queries shared by claim and sale plans run once per fresh phase, never across operations',async()=>{const f=await fixture();try{const original=f.runtime.store.query,counts=new Map();f.runtime.store.query=async(...args)=>{const k=JSON.stringify(args);counts.set(k,(counts.get(k)||0)+1);return original(...args);};const r=await f.request(f.claimBody());a.equal(r.status,200,JSON.stringify(r));a(counts.size>0);a([...counts.values()].every(n=>n===2),JSON.stringify([...counts.values()]));const before=[...counts];a.equal((await f.request(f.claimBody())).status,200);a.deepEqual([...counts],before);a.equal(f.commits.length,1);}finally{await f.close();}});
+
+test('admin may remove the OT first and then the sale, keeping the claim and its history',async()=>{
+ const i=input();i.reclamos.claim.estado='ot_activa';i.reclamos.claim.historial=[{texto:'Alta'}];i.pagos={};i.presupuestos={};
+ const f=await fixture(i);
+ try{
+  const selected=(kind,id)=>({...f.claimBody(),id:'detached-claim-'+kind,mode:'detach-'+kind,targetKey:id,
+    expectedHash:G.digest(f.get('sisventas/reclamos/claim')),
+    targetHash:G.digest(f.get('sisventas/'+(kind==='ot'?'ordenes_trabajo':'ventas')+'/'+id))});
+  const otBody=selected('ot','ot');
+  const reply=await f.request(otBody);
+  a.equal(reply.status,200,JSON.stringify(reply));a.equal(reply.body.detachedKind,'ot');
+  a.equal(f.get('sisventas/ordenes_trabajo/ot'),null);a.equal(f.get('sisventas/agenda/event'),null);
+  const sale=f.get('sisventas/ventas/sale');a.equal(sale.total,100);a.equal(sale.otId,undefined);
+  const claim=f.get('sisventas/reclamos/claim');a.equal(claim.ventaKey,'sale');a.equal(claim.otKey,undefined);a.equal(claim.estado,'visita');
+  a.deepEqual(await f.request(otBody),reply);a.equal(f.commits.length,1);
+  const removed=await f.request(selected('sale','sale'));
+  a.equal(removed.status,200,JSON.stringify(removed));a.equal(removed.body.detachedKind,'sale');
+  a.equal(f.get('sisventas/ventas/sale'),null);a.equal(f.get('sisventas/reclamos/claim').ventaKey,undefined);
+  a.equal(f.get('sisventas/reclamos/claim').historial.length,3);a.equal(f.commits.length,2);
+ }finally{await f.close();}
+});
+
+test('admin may remove a linked sale first and the generated OT and Agenda follow, with the claim retained',async()=>{
+ const i=input();i.pagos={};i.presupuestos={};const f=await fixture(i);
+ try{
+  const body={...f.claimBody(),mode:'detach-sale',targetKey:'sale',targetHash:G.digest(i.ventas.sale)};
+  const r=await f.request(body);a.equal(r.status,200,JSON.stringify(r));
+  for(const path of ['ventas/sale','ordenes_trabajo/ot','agenda/event'])a.equal(f.get('sisventas/'+path),null);
+  a.equal(f.get('sisventas/reclamos/claim').descripcion,'Ficticio');a.equal(f.commits.length,1);
+ }finally{await f.close();}
+});
+
+for(const hard of ['wrong-target','recorded-work','permission','foreign-agenda'])test('individual OT removal protects '+hard,async()=>{
+ const i=input();i.pagos={};i.presupuestos={};
+ if(hard==='recorded-work')i.ordenes_trabajo.ot.materiales[0].instalada=1;
+ if(hard==='foreign-agenda')i.agenda.event.origen='manual';
+ const f=await fixture(i);
+ try{
+  if(hard==='permission')f.set('sv_permisos/admin/acciones/ot/eliminar',false);
+  const before=f.get('sisventas');
+  const r=await f.request({...f.claimBody(),mode:'detach-ot',targetKey:hard==='wrong-target'?'other':'ot',targetHash:G.digest(i.ordenes_trabajo.ot)});
+  a.notEqual(r.status,200);a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);
+ }finally{await f.close();}
+});
+
+test('removing an OT preserves a recorded payment and prevents the later deletion of its sale',async()=>{
+ const i=input();i.pagos={paid:{ventaFbKey:'sale',monto:35,fecha:'2026-12-02'}};i.presupuestos={};
+ const f=await fixture(i);
+ try{
+  const initialPayment=f.get('sisventas/pagos/paid');
+  const ot=await f.request({...f.claimBody(),mode:'detach-ot',targetKey:'ot',targetHash:G.digest(i.ordenes_trabajo.ot)});
+  a.equal(ot.status,200,JSON.stringify(ot));a.deepEqual(f.get('sisventas/pagos/paid'),initialPayment);
+  const sale=f.get('sisventas/ventas/sale');a.equal(sale.total,100);
+  const before=f.get('sisventas');
+  const removed=await f.request({id:'detach-sale-with-existing-payment',reclamoKey:'claim',mode:'detach-sale',targetKey:'sale',
+    expectedHash:G.digest(f.get('sisventas/reclamos/claim')),targetHash:G.digest(sale)});
+  a.equal(removed.status,409,JSON.stringify(removed));a.deepEqual(f.get('sisventas'),before);a.equal(f.commits.length,1);
+ }finally{await f.close();}
+});

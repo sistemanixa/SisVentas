@@ -96,6 +96,15 @@ function assertClaimCascade({claimKey, claim, saleKey, sale, orders, agenda}) {
     return;
   }
 
+  if (saleKey !== null && !orderKeys.length && !agendaKeys.length && !hints.otKey &&
+      !claim.otId && !claim.otNumero) {
+    requireKey(saleKey);
+    assertOriginal(sale, saleKey);
+    assertReference(claim, saleFields, saleKey);
+    assertReference(sale, claimFields, claimKey);
+    if (sale.origen === 'reclamo' && !readReference(sale, otFields) && !sale.otId && !sale.otNumero) return;
+  }
+
   if (orderKeys.length !== 1) {
     reject('SV_CLAIM_DELETE_LINK', 'La OT generada por el reclamo falta o hay más de una posible referencia.');
   }
@@ -120,4 +129,92 @@ function assertClaimCascade({claimKey, claim, saleKey, sale, orders, agenda}) {
   }
 }
 
-module.exports = {assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade};
+const formerLinks = [
+  ...saleFields, ...otFields, 'venta', 'ventaId', 'ventaNumero', 'otId', 'otNumero',
+  'generacionOTPendiente', 'generacionOTError', 'generacionOTFalloEn'
+];
+
+
+const detachedOTFields = [
+  ...otFields, 'otId', 'otNumero', 'ot', 'ordenTrabajoId', 'ordenTrabajoKey', 'ordenTrabajoFbKey',
+  'generacionOTPendiente', 'generacionOTError', 'generacionOTFalloEn'
+];
+
+function afterDetach(record, fields) {
+  const next = structuredClone(record);
+  delete next.fbKey;
+  for (const field of fields) delete next[field];
+  return next;
+}
+
+function detachClaimChild(graph, kind, {uid, name, at}) {
+  assertClaimCascade(graph);
+  const {claimKey, claim, saleKey, sale, orders} = graph;
+  if (!saleKey || !['ot','sale'].includes(kind) || kind === 'ot' && Object.keys(orders).length !== 1) {
+    reject('SV_CLAIM_DELETE_LINK', 'El vínculo del registro seleccionado cambió.');
+  }
+  const retained = afterDetach(claim, kind === 'ot' ? detachedOTFields : [...formerLinks, ...detachedOTFields]);
+  if (retained.estado === 'ot_activa') retained.estado = 'visita';
+  appendClaimHistory(retained, {
+    texto: kind === 'ot' ? 'OT retirada del reclamo' : 'Venta y vínculos retirados del reclamo',
+    autor: name || 'Administrador', actorUid: uid, ts: at
+  });
+  const patch = {['sisventas/reclamos/' + claimKey]:retained};
+  if (kind === 'ot') patch['sisventas/ventas/' + saleKey] = afterDetach(sale, detachedOTFields);
+  return patch;
+}
+
+function preserveUnresolvedClaim(graph, deletionPatch, {uid, name, at} = {}) {
+  assertClaimCascade(graph);
+  const {claim, claimKey, saleKey, orders, agenda} = graph;
+  if (claim.resuelto === true || (claim.estado === 'cerrado' && claim.resolucion !== 'sin_resolver')) {
+    reject('SV_CLAIM_CLOSE_STATE', 'El reclamo ya tiene otra resolución registrada.');
+  }
+  if (typeof uid !== 'string' || !uid || !Number.isSafeInteger(at) || at <= 0) {
+    reject('SV_CLAIM_CLOSE_SOURCE', 'Falta verificar la autoría o fecha del cierre.');
+  }
+  const claimPath = 'sisventas/reclamos/' + claimKey;
+  const allowed = new Set([claimPath,
+    ...(saleKey === null ? [] : ['sisventas/ventas/' + saleKey]),
+    ...Object.keys(orders).map(key => 'sisventas/ordenes_trabajo/' + key),
+    ...Object.keys(agenda).map(key => 'sisventas/agenda/' + key)
+  ]);
+  if (!deletionPatch || typeof deletionPatch !== 'object' || Array.isArray(deletionPatch) ||
+      Object.keys(deletionPatch).length !== allowed.size ||
+      Object.entries(deletionPatch).some(([path, value]) => !allowed.has(path) || value !== null)) {
+    reject('SV_CLAIM_CLOSE_SCOPE', 'Los derivados tienen otros movimientos o vínculos. No se modificó el reclamo.');
+  }
+
+  const retained = structuredClone(claim);
+  // The technical key comes from the path and is not part of the persisted row.
+  delete retained.fbKey;
+  for (const field of formerLinks) delete retained[field];
+  const wasClosed = retained.estado === 'cerrado';
+  Object.assign(retained, {estado:'cerrado', resolucion:'sin_resolver', resuelto:false});
+  if (!wasClosed || !retained.cerradoEn) retained.cerradoEn = at;
+
+  const event = {
+    texto: saleKey !== null
+      ? (wasClosed ? 'Venta y OT retiradas del reclamo cerrado sin resolver' : 'Reclamo cerrado sin resolver. Se retiraron la venta y la OT generadas.')
+      : 'Reclamo cerrado sin resolver',
+    autor: typeof name === 'string' && name.trim() ? name.trim() : 'Administrador',
+    actorUid: uid,
+    ts: at
+  };
+  appendClaimHistory(retained, event);
+  return {...deletionPatch, [claimPath]:retained};
+}
+
+function appendClaimHistory(retained, event) {
+  const history = retained.historial ?? [];
+  if (Array.isArray(history)) retained.historial = [...history, event];
+  else {
+    const keys = typeof history === 'object' ? Object.keys(history) : [];
+    if (!keys.length || keys.some(key => !/^(0|[1-9][0-9]{0,8})$/.test(key))) {
+      reject('SV_CLAIM_CLOSE_HISTORY', 'El historial del reclamo requiere revisión antes de cerrar.');
+    }
+    retained.historial = {...history, [Math.max(...keys.map(Number)) + 1]:event};
+  }
+}
+
+module.exports = {assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim, detachClaimChild};

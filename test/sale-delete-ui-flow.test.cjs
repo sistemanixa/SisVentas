@@ -31,7 +31,7 @@ async function fixture({enabled=true,loseAck=false,changeSession=false}={}){
    return Response.json(result);
   }
  };
- root.window=root;root.SVLaborWriteRecovery=Recovery.create(root);root.SVFinancialCommands=Financial.create(root);vm.createContext(root);vm.runInContext(source.slice(start,end),root);
+ root.window=root;root.SVLaborWriteRecovery=Recovery.create(root);root.SVFinancialCommands=Financial.create(root);vm.createContext(root);vm.runInContext(source.slice(start,end)+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),root);
  return {root,backend,calls,messages,ui};
 }
 async function until(check){for(let attempt=0;attempt<200;attempt++){if(check())return;await new Promise(resolve=>setTimeout(resolve,2));}assert.fail('fixture did not reach recovery');}
@@ -66,4 +66,19 @@ for(const general of [0,1,5])test('one admin confirmation restores delivered sto
  const order={id:'OT-FICTICIA',ventaFbKey:'s',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Técnico',materiales:[{productoKey:'x',productoFbKey:'x',pid:'P-X',cod:'P-X',desc:'Ficticio',qty:3,punit:12,sub:36,disc:0,costoCapturadoEn:1,costoOrigen:'original',costoTotalCompra:21,costoUnitarioCompra:7,costoUnitarioPresupuestado:7,costoVersion:1,esManoDeObra:false,garantiaConfig:{tipo:'proveedor',meses:12},garantiaLinea:'proveedor',imagenUrl:'https://fixture.invalid/product.png',orden:0,vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:delivered.receipt,stockRevision:delivered.revision,entregadoEn:1}],remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-FICTICIA',items:[{index:0,productoKey:'x',ventaFbKey:'s',cantidad:2}]}},audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
  apply(f.backend.state,{'sisventas/ordenes_trabajo/ot':order,'sisventas/inventario_operativo/x':delivered.inventory});let confirmations=0;f.root.svConfirm=async()=>{confirmations++;return true;};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,1,JSON.stringify(f.messages));assert.equal(confirmations,1);const stock=f.backend.get('sisventas/inventario_operativo/x');assert.equal(stock.general,original.general);assert.equal(stock.reservado,original.reservado);assert.deepEqual(stock.asignaciones,original.asignaciones);assert.equal(f.backend.get('sisventas/ventas/s'),null);assert.equal(f.backend.get('sisventas/ordenes_trabajo/ot'),null);const posts=f.calls.filter(c=>c.url.endsWith('/comerciales/ventas/eliminar'));assert.equal(posts.length,1);assert.equal(posts[0].body.undoUnperformedDelivery,true);
 });
-for(const existing of [true,false])test('sale UI checks parent original; only a confirmed missing claim can continue '+existing,async()=>{const f=await fixture(),sale=f.backend.get('sisventas/ventas/s');sale.reclamoKey='claim';sale.reclamoFbKey='claim';apply(f.backend.state,{'sisventas/ventas/s':sale,'sisventas/reclamos/claim':existing?{id:'R-FICTICIO'}:null});let confirms=0;f.root.svConfirm=async()=>{confirms++;return true;};const before=f.backend.get('sisventas');await f.root.eliminarVenta('s');assert.equal(confirms,existing?0:1);assert.equal(f.backend.commits.length,existing?0:1);if(existing){assert.deepEqual(f.backend.get('sisventas'),before);assert.match(f.messages.at(-1),/Eliminá primero ese reclamo/);}else assert.equal(f.backend.get('sisventas/ventas/s'),null);});
+
+for(const existing of [true,false])test('sale checks the original claim and chooses its corresponding protected command '+existing,async()=>{
+ const f=await fixture(),sale=f.backend.get('sisventas/ventas/s');sale.reclamoKey='claim';sale.reclamoFbKey='claim';
+ apply(f.backend.state,{'sisventas/ventas/s':sale,'sisventas/reclamos/claim':existing?{id:'R-FICTICIO'}:null});
+ const confirmations=[],detaches=[];
+ f.root.svConfirm=async message=>{confirmations.push(message);return true;};
+ f.root.SVFinancialCommands.detachClaimChild=async(...args)=>{detaches.push(args);return {detachedKind:'sale'};};
+ const before=f.backend.get('sisventas');await f.root.eliminarVenta('s');
+ assert.equal(confirmations.length,1);assert.equal(f.backend.commits.length,existing?0:1);
+ if(existing){
+  assert.deepEqual(f.backend.get('sisventas'),before);
+  assert.match(confirmations[0],/reclamo y su historial se conservarán/);
+  assert.equal(detaches.length,1);assert.equal(detaches[0][0].fbKey,'claim');
+  assert.equal(detaches[0][1].fbKey,'s');assert.equal(detaches[0][2],'sale');
+ }else assert.equal(f.backend.get('sisventas/ventas/s'),null);
+});

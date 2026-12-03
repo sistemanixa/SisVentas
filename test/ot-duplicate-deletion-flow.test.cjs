@@ -17,7 +17,7 @@ async function fixture(options={}){
  }};
  root.SVOTDuplicateDeletion=at('../js/modules/ot-duplicate-deletion').create(root);
  context={window:root,Set,FB_PATHS:{ordenesTrabajo:'sisventas/ordenes_trabajo'},otData:root.otData,tienePermiso:()=>true,svCapturarContextoOperacion:()=>()=>active,notify:message=>messages.push(message),svConfirm:async message=>{confirmations.push(message);await options.onConfirm?.(root,context);return options.confirm!==false;},volverListaOT:()=>returned++};
- vm.createContext(context);vm.runInContext(at('../test/helpers/app-functions.cjs').functionSource('eliminarOT'),context);
+ vm.createContext(context);vm.runInContext(at('../test/helpers/app-functions.cjs').functionSource('eliminarOT')+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),context);
  return{root,context,backend,calls,messages,confirmations,reads,run:()=>context.eliminarOT('remove'),retire:()=>{active=false;},plan:()=>deletePlan,returned:()=>returned};
 }
 const preserved=f=>structuredClone({keep:f.backend.get('sisventas/ordenes_trabajo/keep'),stock:f.backend.get('sisventas/stock'),inventory:f.backend.get('sisventas/inventario_operativo')});

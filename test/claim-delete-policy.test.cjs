@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade} = require('../cotizador/claim-delete-policy');
+const {assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim} = require('../cotizador/claim-delete-policy');
 
 const admin = {uid:'admin', role:'admin', active:true};
 const creator = {uid:'creator', role:'administrativo', active:true};
@@ -109,4 +109,53 @@ test('an original with its own conflicting technical key cannot be deleted throu
     {orders:{ot:{...graph.ot,fbKey:'another-ot'}}},
     {agenda:{event:{fbKey:'other-event',origen:'reclamo',tipo:'reclamo',reclamoKey:'claim',otFbKey:'ot'}}}
   ]) assert.throws(() => assertClaimCascade({...complete,...overrides}), {code:'SV_CLAIM_DELETE_SOURCE'});
+});
+
+const closeActor = {uid:'admin',name:'Admin ficticio',at:1000};
+const derivedRemoval = {
+  'sisventas/reclamos/claim':null,'sisventas/ventas/sale':null,'sisventas/ordenes_trabajo/ot':null
+};
+
+test('unresolved close keeps the claim and history and atomically removes the derived records', () => {
+  const graph = {...complete, claim:{...claim,estado:'ot_activa',descripcion:'Evidencia ficticia',
+    historial:[{texto:'Alta'}],ventaId:'V-1',otId:'OT-1',generacionOTPendiente:false}};
+  const result = preserveUnresolvedClaim(graph,derivedRemoval,closeActor);
+  const retained = result['sisventas/reclamos/claim'];
+  assert.deepEqual(retained,{creadorUid:'creator',usuario:'nombre anterior',estado:'cerrado',
+    resolucion:'sin_resolver',resuelto:false,cerradoEn:1000,descripcion:'Evidencia ficticia',
+    historial:[{texto:'Alta'},{texto:'Reclamo cerrado sin resolver. Se retiraron la venta y la OT generadas.',
+      autor:'Admin ficticio',actorUid:'admin',ts:1000}]});
+  assert.equal(result['sisventas/ventas/sale'],null);
+  assert.equal(result['sisventas/ordenes_trabajo/ot'],null);
+  assert.equal(derivedRemoval['sisventas/reclamos/claim'],null);
+  assert.deepEqual(graph.claim.historial,[{texto:'Alta'}]);
+});
+
+test('repair retains the original closure date and sparse history and removes proven Agenda', () => {
+  const event = {origen:'reclamo',tipo:'reclamo',reclamoFbKey:'claim',otKey:'ot'};
+  const graph = {...complete, claim:{...claim,estado:'cerrado',resolucion:'sin_resolver',cerradoEn:500,
+    historial:{0:{texto:'Alta'},4:{texto:'Cierre'}}},agenda:{auto:event}};
+  const result = preserveUnresolvedClaim(graph,{...derivedRemoval,'sisventas/agenda/auto':null},closeActor);
+  assert.equal(result['sisventas/agenda/auto'],null);
+  const retained = result['sisventas/reclamos/claim'];
+  assert.equal(retained.cerradoEn,500);
+  assert.deepEqual(retained.historial[4],{texto:'Cierre'});
+  assert.match(retained.historial[5].texto,/retiradas/);
+});
+
+test('unresolved close refuses extra writes, financial history, missing descendants or a resolved claim', () => {
+  for (const extra of [
+    'sisventas/pagos/paid','inventario_operativo/product','sisventas/agenda/manual',
+    'sisventas/presupuestos/quote','sisventas/ordenes_trabajo/other'
+  ]) assert.throws(() => preserveUnresolvedClaim(complete,{...derivedRemoval,[extra]:null},closeActor), {code:'SV_CLAIM_CLOSE_SCOPE'});
+  assert.throws(() => preserveUnresolvedClaim(complete,{'sisventas/reclamos/claim':null},closeActor), {code:'SV_CLAIM_CLOSE_SCOPE'});
+  assert.throws(() => preserveUnresolvedClaim({...complete,claim:{...claim,estado:'cerrado',resolucion:'remota'}},
+    derivedRemoval,closeActor), {code:'SV_CLAIM_CLOSE_STATE'});
+});
+
+test('closing a genuine claim without derivatives still records the unresolved outcome', () => {
+  const root = {...complete,claim:{estado:'nuevo'},saleKey:null,sale:null,orders:{},agenda:{}};
+  const patch = preserveUnresolvedClaim(root,{'sisventas/reclamos/claim':null},closeActor);
+  assert.deepEqual(Object.keys(patch),['sisventas/reclamos/claim']);
+  assert.equal(patch['sisventas/reclamos/claim'].resolucion,'sin_resolver');
 });
