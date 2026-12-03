@@ -15,6 +15,8 @@
  function preserveCosts(record,base){
   if(!Array.isArray(record.items)||!Array.isArray(base?.items))return record;
   const used=new Set();return {...record,items:record.items.map(item=>{
+   // Marked OT corrections use the ID-aware cost matcher in SaleCosts.
+   if(/^mfix_[a-f0-9]{32}$/.test(item.correccionMaterialId||'')&&item.correccionMaterialOTKey)return item;
    const identity=i=>i.productoFbKey||i.pid||i.cod||i.codigo||i.desc||i.descripcion;
    const index=base.items.findIndex((old,i)=>!used.has(i)&&identity(old)&&identity(old)===identity(item));
    if(index<0)return item;used.add(index);const old=base.items[index],out={...item};

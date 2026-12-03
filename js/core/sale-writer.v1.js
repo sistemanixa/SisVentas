@@ -10,6 +10,15 @@
    if(record._svPagedSummary||record._svPagedCollectionRecord||record._svPageRow||baseline?._svPagedSummary||baseline?._svPagedCollectionRecord)throw Error('Abrí la ficha completa antes de guardar una venta.');
    if(!root.SVSaleCosts)throw Error('Recargá la aplicación antes de guardar la venta.');
    let next=clone(record);
+   // Commercial OT corrections retain unchanged historical rows byte-for-byte.
+   // This is presentation/cost preservation, never authority: the gateway still
+   // checks both originals, economics and the closed-OT delta independently.
+   const marked=row=>/^mfix_[a-f0-9]{32}$/.test(row?.correccionMaterialId||'')&&typeof row.correccionMaterialOTKey==='string';
+   const retained=new Map();
+   if(baseline&&[...Object.values(record.items||{}),...Object.values(baseline.items||{})].some(marked)){
+    const old=Object.values(baseline.items||{}),used=new Set();
+    for(const [key,row]of Object.entries(record.items||{})){const index=old.findIndex((prior,i)=>!used.has(i)&&JSON.stringify(prior)===JSON.stringify(row));if(index>=0){used.add(index);retained.set(key,clone(old[index]));}}
+   }
    if(!baseline){
     next={moneda:'ARS',monedaOperativa:'ARS',pagos:[],totalPagado:0,estadoPago:'pendiente_pago',...next};
     const normalize=item=>{
@@ -36,6 +45,7 @@
    if(Object.hasOwn(next,'items')&&(!baseline||economics({...baseline,...next})!==economics(baseline)))next=calculate(next,baseline);
    if(!baseline){next.ventaFormatoVersion=1;if(!next.creadorOriginalUid&&!next.creadorOriginalNombre&&root.SVCommercialOwnership?.stamp)next=root.SVCommercialOwnership.stamp(next);}
    root.garantiaSnapshotVenta?.(next);
+   for(const [key,row]of retained)if(next.items&&Object.hasOwn(next.items,key))next.items[key]=row;
    return next;
   }
   function session(){const uid=root.currentUserUid,role=root.currentRole,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;const check=()=>{if(!uid||!role||root._impersonacionOriginal||auth&&(!user||user.uid!==uid)||uid!==root.currentUserUid||role!==root.currentRole||auth!==root.fbAuth||user!==root.fbAuth?.currentUser||db!==root.fbDB||revision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||epoch!==root._svOperacionesSesionEpoch)throw Error('La sesión cambió o se modificó el contexto. Volvé a abrir la venta.');};check();return check;}
@@ -53,6 +63,8 @@
    const updates=clone(related);
    for(const p of Object.keys(updates))if(p===path||p.startsWith(path+'/')||path.startsWith(p+'/'))throw Error('La venta no puede escribirse dos veces en la misma operación.');
    const data=clone(next);delete data.fbKey;
+   const correction=partial&&baseline&&Object.entries(relatedBaselines||{}).some(([p,ot])=>/^sisventas\/ordenes_trabajo\/[^/]+$/.test(p)&&Object.hasOwn(related,p+'/materiales')&&['completada','completado','finalizada','finalizado','con_observaciones','cerrada','cerrado','terminada','terminado'].includes(String(ot?.estado||'').toLowerCase()))&&[...Object.values(record.items||{}),...Object.values(baseline.items||{})].some(row=>/^mfix_[a-f0-9]{32}$/.test(row?.correccionMaterialId||''));
+   if(correction){const allowed=new Set(['items','subtotal','iva','total','descuento','audit']);for(const field of Object.keys(data))if(!allowed.has(field)){if(JSON.stringify(data[field])!==JSON.stringify(baseline[field]))throw Error('La corrección no puede cambiar otros datos de la venta.');delete data[field];}}
    if(partial){for(const [field,value]of Object.entries(data))updates[path+'/'+field]=value;}
    else updates[path]=data;
    if(typeof root.SVLaborWrites?.atomic!=='function')throw Error('No está listo el guardado protegido de la venta.');
