@@ -22,33 +22,43 @@ function plannedRow(original){
   (!Object.hasOwn(row,'adicionalOT')||row.adicionalOT===false)&&(!Object.hasOwn(row,'destinoVenta')||row.destinoVenta==='original');
 }
 function plannedRows(value){return Array.isArray(value)&&Object.keys(value).length===value.length&&Object.keys(value).every((key,index)=>key===String(index))&&value.every(plannedRow);}
-function plannedChecks(value){
+function plannedChecks(value,documentary=false){
  const phases=['preparacion','instalacion','verificacion'];
  return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===phases.length&&phases.every(phase=>{
   if(!Object.hasOwn(value,phase)||!Array.isArray(value[phase]))return false;
-  const rows=value[phase];return Object.keys(rows).length===rows.length&&Object.keys(rows).every((key,index)=>key===String(index)&&rows[index]===false);
+  const rows=value[phase];return (!documentary||rows.length===({preparacion:5,instalacion:3,verificacion:6})[phase])&&Object.keys(rows).length===rows.length&&Object.keys(rows).every((key,index)=>key===String(index)&&(documentary?typeof rows[index]==='boolean':rows[index]===false));
  });
 }
-function assertNoPhysicalOT(value){
+function assertNoPhysicalOT(value,{allowDocumentary=false}={}){
  if(!value||typeof value!=='object'||Array.isArray(value))throw fail('OT con custodia desconocida');
  function visit(record,top=false){
   for(const [field,entry]of Object.entries(record)){
    if(top&&field==='checks'){
-    if(plannedChecks(entry))continue;
+    if(plannedChecks(entry,allowDocumentary===true))continue;
     throw Object.assign(Error('El checklist de la OT no acredita un plan sin actividad. Revisalo antes de eliminar.'),{statusCode:409,code:'SV_SALE_DELETE_OT_PHYSICAL'});
    }
    // Inspect both RAW sources independently, never a merged presentation view.
    if(top&&['materiales','items'].includes(field)&&plannedRows(entry))continue;
-   if(top&&['custodiaIniciada','custodiaRendida'].includes(field)&&entry===false&&['materiales','items'].some(source=>value[source]?.length>0&&plannedRows(value[source])))continue;
+   if(top&&['custodiaIniciada','custodiaRendida'].includes(field)&&entry===false&&(['materiales','items'].some(source=>value[source]?.length>0&&plannedRows(value[source]))||allowDocumentary===true&&['materiales','items'].every(source=>!Object.hasOwn(value,source)||plannedRows(value[source]))))continue;
    if(field==='items'||physicalField(field))throw Object.assign(Error('La OT conserva materiales o trazas físicas. Revisá su custodia antes de eliminar; no se modificó ningún registro.'),{statusCode:409,code:'SV_SALE_DELETE_OT_PHYSICAL'});
    if(entry&&typeof entry==='object')visit(entry);
   }
  }
  visit(value,true);
- try{OTDelete.assertNoActivity(value);}catch(error){throw Object.assign(error,{statusCode:409});}
+ let inspected=value;
+ if(allowDocumentary===true){
+  if(value.progreso!=null&&(typeof value.progreso!=='number'||!Number.isFinite(value.progreso)||value.progreso<0||value.progreso>100)||value.estado!=null&&typeof value.estado!=='string')throw fail('OT con datos de cierre inválidos');
+  for(const field of ['cerrada','finalizada','cierreConObservaciones'])if(Object.hasOwn(value,field)&&typeof value[field]!=='boolean')throw fail('OT con datos de cierre inválidos');
+  // Only the authenticated claim-child removal uses this view. Every RAW
+  // field above was still inspected for physical traces, including nested
+  // notes/photos. No original is changed or sent back with unchecked controls.
+  inspected=structuredClone(value);
+  for(const field of ['checks','progreso','estado','cerrada','finalizada','cierreConObservaciones','fechaCierre','cerradaEn','finalizadaEn','fechaCompletada','notasTecnico','intervenciones','firma','firmaTecnico','fotos','fotosTecnico','fotosVisita','evidenciasFotos','evidencias','imagenes','adjuntos','archivos','firmaClienteUrl','firmada','fechaFirma','conformidadCliente','conformidad','nombreConformidad','observacionesCierre','actaObservaciones','obsTecnico','firmaUrl','firmaURL','firmaBase64','firmaCliente','firmaNombreCliente','nombreClienteFirma'])delete inspected[field];
+ }
+ try{OTDelete.assertNoActivity(inspected);}catch(error){throw Object.assign(error,{statusCode:409});}
 }
-async function validate(read,sale,otRecords,verified=new Set(),cascadingAgenda=new Set()){
- for(const [id,record] of Object.entries(otRecords))if(!verified.has(id))assertNoPhysicalOT(record);
+async function validate(read,sale,otRecords,verified=new Set(),cascadingAgenda=new Set(),options={}){
+ for(const [id,record] of Object.entries(otRecords))if(!verified.has(id))assertNoPhysicalOT(record,options);
  const values=await pool(domains,domain=>read('sisventas/'+domain));
  const snapshot={};
  for(const [index,domain]of domains.entries()){

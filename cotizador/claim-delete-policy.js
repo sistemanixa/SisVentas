@@ -147,7 +147,7 @@ function afterDetach(record, fields) {
   return next;
 }
 
-function detachClaimChild(graph, kind, {uid, name, at}) {
+function detachClaimChild(graph, kind, {uid, name, at, evidenciaOTRetirada}) {
   assertClaimCascade(graph);
   const {claimKey, claim, saleKey, sale, orders} = graph;
   if (!saleKey || !['ot','sale'].includes(kind) || kind === 'ot' && Object.keys(orders).length !== 1) {
@@ -157,7 +157,8 @@ function detachClaimChild(graph, kind, {uid, name, at}) {
   if (retained.estado === 'ot_activa') retained.estado = 'visita';
   appendClaimHistory(retained, {
     texto: kind === 'ot' ? 'OT retirada del reclamo' : 'Venta y vínculos retirados del reclamo',
-    autor: name || 'Administrador', actorUid: uid, ts: at
+    autor: name || 'Administrador', actorUid: uid, ts: at,
+    ...(evidenciaOTRetirada?{evidenciaOTRetirada}:{} )
   });
   const patch = {['sisventas/reclamos/' + claimKey]:retained};
   if (kind === 'ot') patch['sisventas/ventas/' + saleKey] = afterDetach(sale, detachedOTFields);

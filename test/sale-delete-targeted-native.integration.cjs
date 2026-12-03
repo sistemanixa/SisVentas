@@ -19,6 +19,24 @@ before(async()=>{assert.equal(process.env.SV_SALE_DELETE_EMULATOR,'1');const out
 after(async()=>{try{if(base&&java?.exitCode===null)await put('',null);}finally{if(java&&java.exitCode===null){java.kill();await exited;}if(fd!==undefined)fs.closeSync(fd);console.log('OWN_SALE_DELETE_EMULATOR_CLEANED_AND_STOPPED');}});
 const ROOT=process.env.SV_SALE_DELETE_TARGET_SOURCE||path.resolve(__dirname,'..'),load=p=>require(ROOT+'/'+p),Builder=require('../scripts/lib/sale-delete-targeted-current-rules.cjs');
 let f,capture,commandBody,preparationCapture;
+
+test('native documentary retirement keeps checklist evidence unchanged and private after OT removal',async()=>{
+ const ruleBytes=fs.readFileSync(process.env.SV_CLAIM_CLOSE_ACTIVE_RULES);assert.equal(crypto.createHash('sha256').update(ruleBytes).digest('hex'),'1e99471e785476ec1313fa4437ab1a38c014b64e41365d594653f072fdde99e0');const install=await request('.settings/rules','PUT',JSON.parse(ruleBytes));assert.equal(install.status,200);await install.body?.cancel();
+ for(const kind of ['sale','ot']){
+  const order={id:'OT-DOCUMENTARY',origen:'reclamo',reclamoKey:'claim',ventaFbKey:'sale',clienteFbKey:'client',estado:'completada',progreso:100,cerrada:true,fechaCierre:'2026-12-02',firmaClienteUrl:'data:image/png;base64,FICTITIOUS',fotos:{photo:{url:'https://example.invalid/fictitious.jpg'}},notasTecnico:{n:{texto:'Trabajo ficticio'}},checks:{preparacion:Array(5).fill(true),instalacion:Array(3).fill(true),verificacion:Array(6).fill(true)},materiales:[]};
+  const input={ventas:{sale:{id:'SP-DOCUMENTARY',total:100,origen:'reclamo',reclamoKey:'claim',otId:'ot',responsableUid:'u',clienteFbKey:'client'}},reclamos:{claim:{id:'R-DOCUMENTARY',estado:'ot_activa',ventaKey:'sale',otKey:'ot',historial:[{texto:'Alta ficticia'}]}},ordenes_trabajo:{ot:order},pagos:{},presupuestos:{},agenda:{}};
+  const f=await load('test/helpers/sale-delete-native-http-lab.cjs').create({sourceRoot:ROOT,mode:'targeted',claimDelete:true,input});
+  try{
+   f.set('sv_permisos/admin/indiceModulos/soporte',true);f.set('sv_permisos/admin/acciones/soporte/eliminar',true);
+   const planned=load('cotizador/ot-checklist-model').plan(null,order,{phase:'preparacion',index:0,value:true,id:'native-documentary-check',uid:'u',at:1});await put('sv_ot_checklists/ot',planned);const state=await read('sv_ot_checklists/ot');f.set('sv_ot_checklists/ot',state);
+   const digest=load('cotizador/labor-guard').digest,targetKey=kind==='sale'?'sale':'ot',domain=kind==='sale'?'ventas':'ordenes_trabajo',body={id:'native-documentary-'+kind,mode:'detach-'+kind,reclamoKey:'claim',targetKey,expectedHash:digest(f.get('sisventas/reclamos/claim')),targetHash:digest(f.get('sisventas/'+domain+'/'+targetKey))};
+   const reply=await f.request(body);assert.equal(reply.status,200,JSON.stringify(reply));const write=f.commits[0];assert(!Object.keys(write.patch).some(p=>p.startsWith('sv_ot_checklists')));assert(!Object.keys(write.patch).some(p=>p.startsWith('sisventas/inventario_operativo/')||p.startsWith('sisventas/pagos/')));
+   await put('',write.before);const caller={sub:write.override.uid,user_id:write.override.uid,...(write.override.token.svAccessVersion?{svAccessVersion:write.override.token.svAccessVersion}:{})};const before=await request('sv_ot_checklists/ot','GET',undefined,caller);assert.equal(before.status,200,await before.text());
+   const result=await nativeMerge(write.patch,write.override.uid,write.override.token);assert.equal(result.status,200,JSON.stringify(result));assert.equal(await read('sisventas/ordenes_trabajo/ot'),null);assert.deepEqual(await read('sv_ot_checklists/ot'),state);assert((await read('sisventas/reclamos/claim')).historial.some(row=>row?.evidenciaOTRetirada?.[0]?.checklist?.sha256===digest(state)));assert.equal((await read('sv_labor_receipts/'+body.id+'/result')).evidenciaOTRetirada[0].checklist.sha256,digest(state),'The immutable receipt retains the reference independently of later claim removal');
+   const denied=await request('sv_ot_checklists/ot','GET',undefined,caller);assert.equal(denied.ok,false,'Retired checklist is internal evidence, never an expanded client read grant');await denied.body?.cancel();assert.equal((await nativeMerge(write.patch,write.override.uid,write.override.token)).status,401);
+  }finally{await f.close();}
+ }
+},{timeout:120000,skip:!process.env.SV_CLAIM_CLOSE_ACTIVE_RULES});
 test('full HTTP genuine delete capture commits complete native cascade and replays one receipt, preserving unrelated originals',async()=>{
  const candidate=Builder.prepare(fs.readFileSync(BASELINE),{expectedBaselineSha256:SHA});
  const compiled=await request('.settings/rules','PUT',candidate.rules);assert.equal(compiled.status,200);await compiled.body?.cancel();

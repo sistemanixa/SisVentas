@@ -86,4 +86,4 @@ COPY client-history-access.js client-history-query.js client-history-http-adapte
 
 COPY sale-economics-validation.js sale-financial-dependencies-model.js sale-financial-dependencies-delta.js sale-financial-dependencies-projections.js sale-financial-dependencies-provider.js sale-financial-dependencies-protocol.js client-account-writer-protocol.js ./
 
-COPY claim-delete-links.js claim-delete-command.js claim-delete-http-adapter.js claim-delete-policy.js ./
+COPY claim-delete-links.js claim-delete-command.js claim-delete-http-adapter.js claim-delete-policy.js claim-child-documentary-removal.js ./

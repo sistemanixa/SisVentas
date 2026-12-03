@@ -27,7 +27,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(profile?.activo!==true||profile.rol!=='admin'||permissions?.indiceVersion!==2||permissions.indiceModulos?.venta!==true||permissions.acciones?.ventas?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('venta'))throw fail('Se requiere administrador con permiso ventas.eliminar.');
   return {profile,permissions};
  }
- async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null){
+ async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false){
   const salePath='sisventas/ventas/'+saleKey,sale=await read(salePath);
   if(!sale)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
   const original=structuredClone(sale);delete original.fbKey;
@@ -74,7 +74,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
    cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
   }
-  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda);
+  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true});
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;
