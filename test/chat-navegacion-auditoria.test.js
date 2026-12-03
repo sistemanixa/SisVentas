@@ -34,3 +34,28 @@ test('buscar sin coincidencias conserva la lista original', () => {
   assert.match(messages.innerHTML,/No hay mensajes que coincidan/);
   assert.equal(context._chatListaVisible,list);
 });
+
+test('el fondo del chat cierra sólo al tocar el fondo y no es una acción global', () => {
+  const index = fs.readFileSync('index.html', 'utf8');
+  const backdrop = index.match(/<div\b[^>]*\bid="chat-modal"[^>]*>/)?.[0];
+  assert.ok(backdrop);
+  assert.doesNotMatch(backdrop, /\bonclick=/i);
+  const modal = {}, message = {};
+  let closed = 0;
+  const ctx = {
+    document: {
+      getElementById: id => id === 'chat-modal' ? modal : null,
+      addEventListener(){}
+    },
+    chatAplicarAccesos(){}, aplicarVisibilidadBotonesFlotantes(){},
+    setTimeout(){}, chatSolicitarPermiso(){}, chatPrepararSonido(){}, chatEscucharDirectos(){},
+    chatCerrar(){ closed++; }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(app.slice(app.indexOf('function chatInicializar('), app.indexOf('function chatEscucharDirectos(')), ctx);
+  ctx.chatInicializar();
+  modal.onclick({target:message});
+  assert.equal(closed, 0);
+  modal.onclick({target:modal});
+  assert.equal(closed, 1);
+});

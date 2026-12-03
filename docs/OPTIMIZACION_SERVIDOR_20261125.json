@@ -1389,6 +1389,17 @@
     },
     {
       "service": "cotizador",
+      "route": "/cuentas/extracto",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "GET",
+      "group": "accounts",
+      "callers": [{"file":"js/modules/client-account-host.v1.js","line":95,"evidence":"literal"}],
+      "decision": "keep-server-verify",
+      "runtimeStatus": "source-inspected; activation requires CLIENT_ACCOUNT_STATEMENTS_ENABLED"
+    },
+    {
+      "service": "cotizador",
       "route": "/cuentas/preparar",
       "source": "cotizador/index.js",
       "kind": "literal",

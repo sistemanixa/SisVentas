@@ -108,6 +108,7 @@
 
     'ventas.verDashboard':       { modulo:'detalle', admin:true },
     'ventas.ver':                { modulo:'detalle' },
+    'cuentacorriente.verHistorialCompleto': { modulo:'cuentacorriente', label:'Ver historial completo de Cuenta corriente', admin:true },
     'ventas.verTodas':           { modulo:'detalle', admin:true },
     'ventas.corregirCosto': { modulo:'detalle', label:'Corregir costo de compra de una venta', roles:['admin'] },
     'ventas.verMargen':          { modulo:'detalle', roles:['admin'] },

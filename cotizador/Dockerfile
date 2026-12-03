@@ -15,7 +15,7 @@ COPY dashboard-budget-writer-proposal.js dashboard-budget-read-view-augment-prop
 COPY dashboard-commercial-activity-proposal.js dashboard-commercial-activity-reader-proposal.js ./
 COPY dashboard-rtdb-read-db.js ./
 COPY client-history-model.js client-history-delta.js client-history-projections.js ./
-COPY client-account-directory.js client-account-projection.js client-account-projections.js client-account-ledger.js ./
+COPY client-account-directory.js client-account-projection.js client-account-projections.js client-account-ledger.js client-account-statement.js ./
 COPY client-account-embedded.js client-account-documents.js client-account-owner-evidence.js client-account-scope.js client-account-scope-plan.js ./
 COPY commercial-collection-reader.js ./
 COPY commission-event.js ./

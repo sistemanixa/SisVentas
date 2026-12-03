@@ -58,6 +58,7 @@ const chatOperations = require('./chat-operations').createChatOperations({auth:b
 const distributorDocuments=require('./distributor-documents').createDistributorDocuments({auth:businessAuth,db,enabled:process.env.DISTRIBUTOR_DOCUMENTS_ENABLED==='true'});
 const clientAccountScope=require('./client-account-scope').create({auth:firebaseAuth,db,guard:laborRuntime.guard,queryReader:laborRuntime.store.query,enabled:process.env.CLIENT_ACCOUNTS_ENABLED==='true'});
 const clientAccountDocuments=require('./client-account-documents').create({auth:businessAuth,db,enabled:process.env.CLIENT_ACCOUNTS_ENABLED==='true'});
+const clientAccountStatement=require('./client-account-statement').create({auth:businessAuth,db,enabled:process.env.CLIENT_ACCOUNT_STATEMENTS_ENABLED==='true'});
 const clientHistoryAccess=require('./client-history-access').create({auth:businessAuth,db,readAsUser:laborRuntime.store.readAsUser});
 const clientHistoryClient=require('./client-history-client').create({access:clientHistoryAccess,read:laborRuntime.store.read,readClientAsUser:clientHistoryAccess.readClient,queryClientMembers:async(group,limit)=>(await db.ref('sv_client_accounts/v1/directory/index').orderByChild('clienteKey').equalTo(group).limitToFirst(limit).get()).val()||{}});
 const clientHistoryService=require('./client-history-http-adapter').create({access:clientHistoryAccess,read:laborRuntime.store.read,resolveClient:clientHistoryClient.resolve,query:async(path,{after,limit})=>{let ref=db.ref(path).orderByKey();if(after)ref=ref.startAt(after+'\u0000');return (await ref.limitToFirst(limit).get()).val();},enabled:laborRuntime.capabilities().clientHistory&&process.env.CLIENT_HISTORY_READ_ENABLED==='true'});
@@ -2160,6 +2161,13 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Authorization, Origin');res.setHeader('X-Content-Type-Options','nosniff');
     try{if(req.method!=='POST'){send(res,405,{ok:false,mensaje:'Método no permitido'});return;}const reply=await clientHistoryService.handle(req,await readBody(req,2048));send(res,reply.statusCode,reply.body);}
     catch(error){send(res,error.statusCode||503,{ok:false,code:error.code,mensaje:error.statusCode?error.message:'No se pudo verificar el historial. Volvé a actualizar.'});}return;
+  }
+
+  if(pathname==='/cuentas/extracto'){
+    res.setHeader('Cache-Control','private, no-store');
+    try{const result=await clientAccountStatement.load(req,Object.fromEntries(requestUrl.searchParams));send(res,200,{ok:true,...result});}
+    catch(e){send(res,e.statusCode||503,{ok:false,code:e.code,mensaje:e.statusCode?e.message:'No se pudo consultar el extracto.'});}
+    return;
   }
 
   if(pathname==='/cuentas/preparar'){

@@ -1,4 +1,10 @@
-# Jerarquía de eliminación en preparación LOCAL19 · 02/12/2026
+# Composición v3.22.20 para publicación conjunta · 02/12/2026
+
+Titular pidió corregir Cobranzas sin modificar pagos y publicar todos los cambios terminados. Árbol de composición parte de a97dfd68, conserva las aplicaciones históricas17/18/19 y crea20. Incluye lector Cobranzas (saldo opcional ausente de RTDB se presenta como desconocido/null, no cero; rechazo de importes/tipos corruptos intacto), regresión RED→GREEN página/búsqueda/selección/caché y Chrome390/1280 con reentrada/refresh sin reload/0writes. El registro real observado falló nativeRow; recarga recuperó50cobros y no se guardaron originales ni se modificaron pagos. La inspección readonly del primer lote actual no halló corrupción; no atribuir con certeza retrospectiva el incidente a una fila concreta.
+
+Se integran puntualmente3funciones de extracto/nombre PDF, host y permiso de Cuenta corriente y endpoint protegido de3b106d80; no reemplazar núcleos nativos completos. Mensajes de c41b0146: fondo sin onclick inline y handler sólo de clic directo, prueba de selección conservada. Cobranzas23focales PASS; composición34focales inclChrome extractos y cobros PASS (solapan). Nodo local20 coherente; falta puerta general20, endpoint/flag remoto de extractos, recarga real8766, commit/push y Hosting verificadas. Cerrar sin resolver es desarrollo abierto del otro chat y NO entra en esta publicación, sin modificaciones a su reclamo ni OT182/SP00174. Ninguna prueba de este bloque escribió datos reales.
+
+# Jerarquía de eliminación LOCAL19 · 02/12/2026
 
 ACTIVADO TRAS APROBACIÓN EXPLÍCITA DEL TITULAR (02/12/2026): el «sí» posterior autorizó las Rules exactas y activar servidor, sin borrar registros ni publicar Hosting. Operador comparó baseline remoto126cde y aplicó candidatoRAW6daa405687b7cf382f18ae24922850ed761736bb0388fffd28bfd76a03740b80; relectura canónica coincide af5e4c2fdb6d31ff392cff006e94dfa982f0423f5d29257545c200fde3b71b61, grants de lectura y padres conservados. cotizador-claim-cascade-239 activo100%, imagenfac60a40; configuración/spec y etiquetas previas conservadas, etiqueta temporal retirada. Evidencia sólo privada en tmp/claim-cascade19-rules-20261202/applied.private.json y claim-cascade19-server-20261202/activated.private.json.
 
