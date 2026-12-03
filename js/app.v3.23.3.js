@@ -51077,8 +51077,8 @@ async function otCorregirProductoOriginal(indice) {
     var nextOT=snapshots[0].val(),nextSale=snapshots[1].val();
     if(!nextOT || !nextSale)throw Error('La corrección se guardó. Volvé a abrir la OT para ver los cambios.');
     var orderAt=otData.findIndex(function(o){return o.fbKey===ot.fbKey;});if(orderAt>=0)otData[orderAt]=Object.assign({},nextOT,{fbKey:ot.fbKey});
-    var saleAt=(ventasData || []).findIndex(function(v){return v.fbKey===venta.fbKey;});if(saleAt>=0)ventasData[saleAt]=Object.assign({},nextSale,{fbKey:venta.fbKey});
-    if(visible()){verOT(ot.fbKey);if(typeof window.otWizardIr==='function')window.otWizardIr('materiales');notify('Producto corregido en la OT, la venta y el stock');}
+    var saleAt=(ventasList || []).findIndex(function(v){return v.fbKey===venta.fbKey;});if(saleAt>=0)ventasList[saleAt]=Object.assign({},nextSale,{fbKey:venta.fbKey});
+    if(visible()){await verOT(ot.fbKey);if(visible()){if(typeof window.otWizardIr==='function')window.otWizardIr('materiales');notify('Producto corregido en la OT, la venta y el stock');}}
   } catch(error){if(session())notify(error.message);}
 }
 
