@@ -325,6 +325,21 @@
     return deliveryAction + '<button type="button" class="btn btn-sm" data-material-index="' + index + '" onclick="otCustodiaInstalarItem(' + index + ')" ' + ((done || available === 0) ? 'disabled' : '') + '>' + label + '</button>';
   }
 
+  // Presentation only: a newly added commercial row is not a missing historical delivery.
+  // Read its persisted zero-custody form rather than the display normalizer's defaults.
+  function pendingCommercialCorrection(ot, view) {
+    if (view._recuperado || !/^mfix_[a-f0-9]{32}$/.test(String(view.correccionMaterialId || ''))) return false;
+    var matching = (ot.materiales || []).filter(function(m){return m && m.correccionMaterialId === view.correccionMaterialId && m.correccionMaterialOTKey === ot.fbKey;});
+    if (matching.length !== 1) return false;
+    var row = matching[0];
+    if (row.adicionalOT !== true || row.origen !== 'adicional_ot' || row.destinoVenta !== 'original' || typeof ot.ventaFbKey !== 'string' || !ot.ventaFbKey || row.ventaDestinoFbKey !== ot.ventaFbKey || typeof row.productoKey !== 'string' || !row.productoKey || !(row.qty > 0) || row.qty !== row.vendida || row.qty !== row.cantidad) return false;
+    var zero = ['entregada','instalada','devueltaPendiente','devuelta','enTecnico','danada','faltante'];
+    var flags = ['custodiaActiva','custodiaClasificada'];
+    if (!zero.every(function(k){return row[k] === 0;}) || !flags.every(function(k){return row[k] === false;})) return false;
+    var allowed = ['correccionMaterialId','correccionMaterialOTKey','adicionalOT','origen','destinoVenta','ventaDestinoFbKey','ventaDestinoId','productoKey','cod','desc','qty','vendida','cantidad','punit','sub','disc','agregadoEn','agregadoPor','esManoDeObra'].concat(zero, flags);
+    return Object.keys(row).every(function(k){return allowed.indexOf(k) >= 0 || ['cantidadInstalada','stockBaseInstalada'].indexOf(k) >= 0 && row[k] === 0 || k === 'stockPendiente' && row[k] === false;});
+  }
+
   function render(ot, visibleMaterials) {
     var state = materialState(ot), verified = state.verified;
     if(!state.review&&lastReviewNotice){var notice=document.getElementById('notif');if(notice?.textContent.trim()===lastReviewNotice)notice.classList.remove('show');lastReviewNotice='';}
@@ -392,14 +407,18 @@
       status.parentNode.insertBefore(correction, status.nextSibling);
     }
     if (status) {
-      status.textContent = state.review ? state.message : isClosed && eligible.length && !deliveryStarted
-        ? 'Atención histórica: esta OT se completó con ' + eligible.length + ' producto' + (eligible.length === 1 ? '' : 's') + ' sin entrega ni rendición registradas'
-        : !deliveryStarted ? 'El administrativo todavía no registró una entrega' :
+      var newPending = isClosed ? state.pending.filter(function(m){return pendingCommercialCorrection(ot,m);}).length : 0;
+      var historicalEligible = eligible.filter(function(m){return !pendingCommercialCorrection(ot,m);});
+      var historicalWarning = isClosed && historicalEligible.length > 0 && !deliveryStarted;
+      var pendingText = 'Adicionales pendientes de entrega: ' + newPending;
+      status.textContent = state.review ? state.message : historicalWarning
+        ? 'Atención histórica: esta OT se completó con ' + historicalEligible.length + ' producto' + (historicalEligible.length === 1 ? '' : 's') + ' sin entrega ni rendición registradas' + (newPending ? '. ' + pendingText : '')
+        : newPending ? pendingText : !deliveryStarted ? 'El administrativo todavía no registró una entrega' :
         (!renditionDone ? 'Material bajo responsabilidad de ' + (ot.custodiaTecnico || ot.tecnico || 'técnico') + ' · falta rendición' :
           (totals.devolucionPendiente ? 'Rendición realizada · falta confirmar la devolución en depósito' :
             (totals.enTecnico || totals.danados || totals.faltantes ? 'Rendición realizada con materiales pendientes' : 'Rendición completa')));
-      status.style.color = state.review ? 'var(--amber)' : isClosed && eligible.length && !deliveryStarted ? 'var(--red)' : '';
-      status.style.fontWeight = state.review ? '600' : isClosed && eligible.length && !deliveryStarted ? '700' : '';
+      status.style.color = state.review ? 'var(--amber)' : historicalWarning ? 'var(--red)' : '';
+      status.style.fontWeight = state.review ? '600' : historicalWarning ? '700' : '';
     }
     var box = document.getElementById('ot-custodia-resumen');
     if (box) {
