@@ -20,7 +20,7 @@ test('abrir otra cuenta no muestra nombre ni movimientos del cliente anterior mi
   const accounts=await page.locator('#cc-tbody [data-account]').evaluateAll(nodes=>nodes.slice(0,2).map(n=>n.dataset.account));
   await page.locator('[data-account="'+accounts[0]+'"]').click();await page.locator('#cc-native-ledger-pages-status').getByText('Página 1',{exact:true}).waitFor();const previous=await page.locator('#cc-nombre').textContent();
   await page.locator('#cc-detail button[onclick="volverListaCuentaCorriente()"]').click();let seen;const began=new Promise(r=>seen=r),held=new Promise(r=>release=r);
-  await page.route('**/read?*',async route=>{const spec=JSON.parse(new URL(route.request().url()).searchParams.get('spec'));if(spec.path.includes('/ledgers/')){seen();await held;}return route.continue();});
+  await page.route('**/cuentas/extracto?*',async route=>{seen();await held;return route.continue();});
   await page.locator('[data-account="'+accounts[1]+'"]').click();await began;
   assert.notEqual(await page.locator('#cc-nombre').textContent(),previous);assert.equal(await page.locator('#cc-movimientos tbody tr').first().isVisible(),false);
   release();release=null;await page.locator('#cc-native-ledger-pages-status').getByText('Página 1',{exact:true}).waitFor();assert.notEqual(await page.locator('#cc-nombre').textContent(),previous);assert.equal(local.backend.commits.length,0);
@@ -31,7 +31,7 @@ test('una respuesta de período anterior no reemplaza el último filtro de cuent
  const local=await start({consolidate:true});let browser,release;
  try{browser=await chromium.launch({headless:true,executablePath});const page=await browser.newPage();await page.goto(local.url);await page.locator('#cc-tbody [data-account]').first().click();await page.locator('#cc-native-ledger-pages').getByText('Página 1',{exact:true}).waitFor();
  let seen;const began=new Promise(r=>seen=r),held=new Promise(r=>release=r);
- await page.route('**/read?*',async route=>{const spec=JSON.parse(new URL(route.request().url()).searchParams.get('spec'));if(spec.path.endsWith('/rows')&&spec.from==='20261001_'){seen();await held;}return route.continue();});
+ await page.route('**/cuentas/extracto?*',async route=>{if(new URL(route.request().url()).searchParams.get('from')==='2026-10-01'){seen();await held;}return route.continue();});
  await page.evaluate(()=>{document.getElementById('cc-extracto-desde').value='2026-10-01';void aplicarFiltroExtractoCuentaCorriente();});await began;
  await page.evaluate(()=>{document.getElementById('cc-extracto-desde').value='2026-11-01';void aplicarFiltroExtractoCuentaCorriente();});
  await page.waitForFunction(()=>document.getElementById('cc-native-ledger-pages-status').textContent==='Página 1'&&document.getElementById('cc-movimientos').style.visibility!=='hidden');
