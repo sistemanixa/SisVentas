@@ -6,8 +6,8 @@ const number=value=>typeof value==='number'&&Number.isFinite(value);
 function sold(row){return row?.vendida??row?.qty??row?.cantidad;}
 function physicalRow(row){
  if(!row||typeof row!=='object'||row._recuperado||row.esManoDeObra===true||typeof (row.cod||row.codigo)!=='string'||!(row.cod||row.codigo).trim())return false;
- const q=sold(row);
- return number(q)&&q>0&&row.entregada===q&&(row.instalada??row.cantidadInstalada)===q&&row.custodiaActiva===true&&row.stockPendiente!==true&&['devueltaPendiente','devuelta','recibida','enTecnico','danada','faltante'].every(field=>row[field]===undefined||row[field]===0);
+ const q=sold(row),installed=row.instalada??row.cantidadInstalada;
+ return number(q)&&q>0&&row.entregada===q&&number(installed)&&(installed===0||installed===q)&&row.custodiaActiva===true&&row.stockPendiente!==true&&['devueltaPendiente','devuelta','recibida','danada','faltante'].every(field=>row[field]===undefined||row[field]===0)&&(row.enTecnico===undefined||row.enTecnico===0||installed===0&&row.enTecnico===q);
 }
 function quantity(text){
  const normalized=String(text).trim().replace(',','.');
