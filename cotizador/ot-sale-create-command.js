@@ -6,7 +6,6 @@ const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>v==null?'':String(v).trim();
 const INDEX=Index.index+'/ordenes_trabajo';
 const creations=new WeakMap();
-const claim=o=>text(o?.origen).toLowerCase()==='reclamo'||['reclamoKey','reclamoFbKey','reclamoId'].some(k=>text(o?.[k]));
 const technical=o=>[o?.ventaFbKey,o?.ventaKey].map(text).filter(Boolean);
 const address=o=>['direccion','domicilio','dir','direccionInstalacion','direccion_instalacion','direccionObra','direccion_obra','ubicacion','localidadDireccion','address'].map(k=>text(o?.[k])).find(Boolean)||'';
 async function pool(values,work){const out=[];for(let i=0;i<values.length;i+=6){const batch=await Promise.allSettled(values.slice(i,i+6).map(work)),failed=batch.find(r=>r.status==='rejected');if(failed)throw failed.reason;out.push(...batch.map(r=>r.value));}return out;}
@@ -73,7 +72,10 @@ function create({store,guard,verifyActor,reserveNumber,enabled=false,now=Date.no
     if(refs.includes(body.saleKey)||direct||legacy&&!refs.length)candidates.push([id,row]);
    }
    const originals=await pool(candidates,async([id,summary])=>{const row=await userRead('sisventas/ordenes_trabajo/'+id);if(!row||summaryDigest(Index.summary('ordenes_trabajo',row))!==summaryDigest(summary))throw fail(409,'El original y el resumen de una OT no coinciden.');return [id,row];});
-   const primary=originals.filter(([,row])=>!claim(row));
+   // A payment does not start a new visit. An order belonging to this sale
+   // remains its order after completion, including orders born from a claim.
+   // All candidates still require the exact technical sale reference below.
+   const primary=originals;
    if(primary.some(([,row])=>{const refs=technical(row);return !refs.length||refs.some(k=>k!==body.saleKey);})||primary.length>1)throw fail(409,'La venta tiene más de una OT o un vínculo ambiguo. Revisá las órdenes existentes; no se creó otra.');
    if(pointers.some(pointer=>!primary.some(([id,row])=>[id,row.id,row.numero,row.otId].map(text).includes(pointer))))throw fail(409,'La referencia principal de la venta requiere revisión. No se creó otra OT.');
    const stamp=now();if(!Number.isSafeInteger(stamp))throw fail(503,'No se pudo fechar la nueva OT.');
