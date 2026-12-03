@@ -10,14 +10,14 @@
  return function create(root){
   let capabilities=null,remembered=new WeakMap();const pending=new Map();
   function capture(){
-   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0,view=root._impersonacionOriginal,valid=root.svCapturarContextoOperacion?.();
+   const uid=root.currentUserUid,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0,view=root._impersonacionOriginal,valid=root.svCapturarContextoOperacion?.();
    function check(){
     if(view||root._impersonacionOriginal)throw fail('SV_LABOR_PREVIEW','Volvé a tu cuenta para guardar.',403);
-    if(!uid||!user||user.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.PERMISOS_ROLES?.[role]?.indiceRevision!==revision||(root._svOperacionesSesionEpoch||0)!==epoch||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió. Revisá el estado antes de reintentar.',403);
+    if(!uid||!user||user.uid!==uid||root.currentUserUid!==uid||root.fbAuth!==auth||root.fbDB!==db||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.PERMISOS_ROLES?.[role]?.indiceRevision!==revision||(root._svOperacionesSesionEpoch||0)!==epoch||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió. Revisá el estado antes de reintentar.',403);
    }
-   check();return {uid,user,role,revision,epoch,check};
+   check();return {uid,auth,user,db,role,revision,epoch,check};
   }
-  function same(a,b){return a.uid===b.uid&&a.user===b.user&&a.role===b.role&&a.revision===b.revision&&a.epoch===b.epoch;}
+  function same(a,b){return a.uid===b.uid&&a.auth===b.auth&&a.db===b.db&&a.user===b.user&&a.role===b.role&&a.revision===b.revision&&a.epoch===b.epoch;}
   async function network(task,check){
    if(root.SVForegroundSession?.waitVisible)await root.SVForegroundSession.waitVisible();check();
    if(root.navigator?.onLine===false)throw fail('SV_FINANCIAL_OFFLINE','Sin conexión. Reintentá cuando vuelva Internet.',503);
@@ -45,7 +45,12 @@
      }
     },session.check);session.check();
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
-    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true)throw fail(data?.code||'SV_LABOR_COMMIT_UNCONFIRMED',data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
+    if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true){
+     const correction=path==='/operaciones/ot/corregir-producto-instalado',error=fail(data?.code||(correction&&response.status===404?'SV_OT_INSTALLED_PRODUCT_UNAVAILABLE':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
+     if(correction){error.svOTProductCorrection=true;const denied=['SV_OT_INSTALLED_PRODUCT_REVIEW','SV_OT_INSTALLED_PRODUCT_QUOTE','SV_OT_PRODUCT_QUOTE_UNAVAILABLE','SV_OT_MATERIAL_CORRECTION_STOCK','SV_OT_MATERIAL_REVIEW','SV_OT_INSTALLED_PRODUCT_CONFLICT'];
+      if(error.code!=='SV_LABOR_COMMIT_UNCONFIRMED'&&data?.committed!==true&&(response.status===404||response.status===409&&denied.includes(error.code)||response.status===503&&error.code==='SV_OT_INSTALLED_PRODUCT_DISABLED'))error.svOTProductCorrectionRejected=true;
+     }throw error;
+    }
     return data;
    }catch(error){if(error&&typeof error==='object')error.svLaborAttempted=attempted;throw error;}
   }
@@ -80,8 +85,9 @@
     if(!same(attempt.session,session)||attempt.signature!==signature)throw fail('SV_PAYMENT_ATTEMPT_CHANGED','Hay un intento anterior de guardado. Confirmalo antes de cambiar sus datos.',409);
     if(attempt.promise)return attempt.promise;
    }
-   const available=await flags(session,feature);session.check();
-   if(!available[feature].enabled){if(['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}
+   if(feature===null){if(path!=='/operaciones/ot/corregir-producto-instalado')throw fail('SV_FINANCIAL_SERVICE','La operación no es válida.',400);session.check();}
+   else{const available=await flags(session,feature);session.check();
+    if(!available[feature].enabled){if(['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
    // Otro clic pudo completar la consulta de capacidades mientras esperábamos.
    attempt=attempt||(reference&&typeof reference==='object'?rememberedAttempt(reference):null)||pending.get(key);
    if(attempt){attempt.session.check();if(!same(attempt.session,session)||attempt.signature!==signature)throw fail('SV_PAYMENT_ATTEMPT_CHANGED','Hay un intento anterior de guardado. Confirmalo antes de cambiar sus datos.',409);if(attempt.promise)return attempt.promise;}
@@ -177,8 +183,31 @@
    return result;
   }
   async function createOTFromSale(sale,reference=sale){if(!sale||typeof sale.fbKey!=='string'||!sale.fbKey)throw fail('SV_OT_CREATE_SOURCE','Volvé a abrir la venta antes de crear su OT.',409);const result=await command('otCreate','create-ot-sale:'+sale.fbKey,{saleKey:sale.fbKey},reference,'/operaciones/ot/crear-desde-venta',data=>{if(typeof data?.key!=='string'||!data.key||!data.record||data.record.fbKey!==data.key||typeof data.created!=='boolean')throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la OT confirmada. Revisá la venta antes de reintentar.',503);return {key:data.key,id:data.record.id,record:data.record,created:data.created};});if(!result)throw fail('SV_OT_CREATE_UNAVAILABLE','La creación de OT todavía no está disponible. Recargá la aplicación.',503);if(reference&&typeof reference==='object')remembered.delete(reference);return result;}
+  async function correctOTProduct({ot,sale,product,rowIndex,quantity,expectedUnitPrice,reference}={}){
+   const session=capture(),validKey=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value)&&!['__proto__','constructor','prototype'].includes(value);
+   const allowed=()=>session.role==='admin'&&typeof root.tienePermiso==='function'&&root.tienePermiso('ot.corregirMateriales')===true&&root.tienePermiso('ventas.editar')===true&&typeof root.permisoModulo==='function'&&root.permisoModulo('ordentrabajo')===true&&root.permisoModulo('venta')===true;
+   if(!allowed())throw fail('SV_OT_CORRECTION_FORBIDDEN','No tenés permiso para corregir productos de la OT.',403);
+   if(!validKey(ot?.fbKey)||!validKey(sale?.fbKey)||ot.ventaFbKey!==sale.fbKey||!Number.isSafeInteger(rowIndex)||rowIndex<0||!Array.isArray(ot.materiales)||!ot.materiales[rowIndex]||typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<=0||[ot,sale].some(row=>row._svListSummary||row._svPagedSummary||row._svPagedCollectionRecord))throw fail('SV_OT_CORRECTION_SOURCE','Volvé a abrir la OT y su venta original antes de corregir.',409);
+   const productKey=product?.fbKey,originalProductKey=reference?.originalProductKey||ot.materiales[rowIndex].productoKey;
+   if(!validKey(productKey)||!validKey(originalProductKey))throw fail('SV_OT_CORRECTION_PRODUCT','Elegí un producto registrado para la corrección.',400);
+   const raw=row=>{const out=clone(row);delete out.fbKey;return out;};
+   const [expectedOTHash,expectedSaleHash]=await Promise.all([hash(raw(ot)),hash(raw(sale))]);session.check();
+   const payload={otKey:ot.fbKey,rowIndex,expectedOTHash,expectedSaleHash,productKey,quantity};
+   if(productKey!==originalProductKey){
+    if(typeof expectedUnitPrice!=='number'||!Number.isFinite(expectedUnitPrice)||expectedUnitPrice<0||typeof root.fbGet!=='function'||typeof root.fbRef!=='function')throw fail('SV_OT_CORRECTION_PRICE','No se pudo comprobar el precio del producto seleccionado.',409);
+    const snapshot=await root.fbGet(root.fbRef(root.fbDB,'sisventas/productos/'+productKey));session.check();const fresh=snapshot.val();
+    if(!fresh||fresh._svListSummary||fresh._svPagedSummary)throw fail('SV_OT_CORRECTION_PRODUCT','El producto ya no está disponible. Volvé a elegirlo.',409);
+    payload.expectedProductHash=await hash(raw(fresh));payload.expectedUnitPrice=expectedUnitPrice;
+   }
+   session.check();if(!allowed())throw fail('SV_OT_CORRECTION_FORBIDDEN','Los permisos cambiaron. Volvé a abrir la corrección.',403);
+   const owner=reference||ot,result=await command(null,'correct-ot-product:'+ot.fbKey+':'+rowIndex,payload,owner,'/operaciones/ot/corregir-producto-instalado',data=>{
+    if(data?.committed!==true||data.otKey!==ot.fbKey||data.ventaKey!==sale.fbKey||data.rowIndex!==rowIndex||data.operationId!==rememberedAttempt(owner)?.body?.id)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la corrección. Consultá su estado antes de reintentar.',503),{svLaborAttempted:true});
+    return {ok:true,committed:true,operationId:data.operationId,otKey:data.otKey,ventaKey:data.ventaKey,rowIndex:data.rowIndex};
+   });
+   if(owner&&typeof owner==='object')remembered.delete(owner);return result;
+  }
   function prepareSaleDeletion(){return command('saleDelete','prepare-sale-deletion',{},null,'/comerciales/ventas/eliminacion/preparar',data=>{if(data?.prepared!==true)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de los vínculos.',503);return {prepared:true};});}
   async function cancelOrder(order,reference=order){const session=capture();if(!order||typeof order.fbKey!=='string'||!order.fbKey||order._svListSummary||order._svPagedSummary)throw fail('SV_PURCHASE_DELETE_SOURCE','Volvé a abrir la orden original antes de anularla.',409);const original=clone(order);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('orderDelete','cancel-order:'+order.fbKey,{orderKey:order.fbKey,expectedHash,operation:'cancel'},reference,'/compras/ordenes/anular',data=>{if(data?.orderKey!==order.fbKey||data?.cancelled!==true)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la anulación.',503),{svLaborAttempted:true});return {orderKey:data.orderKey,cancelled:true};});}
-  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,relinkDuplicateOT,createOTFromSale,prepareSaleDeletion};
+  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
  };
 });

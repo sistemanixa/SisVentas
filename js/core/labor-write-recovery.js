@@ -80,6 +80,8 @@
    if(error)attempt.reject(error);else attempt.resolve(result);
   }
   function uncertain(error){
+   if(error?.svOTProductCorrectionRejected===true)return false;
+   if(error?.svOTProductCorrection===true&&error?.code==='SV_CAS_CONFLICT')return true;
    if(error?.statusCode===409&&error?.code==='SV_SALE_DELETE_OT_PHYSICAL')return false;
    if(error?.statusCode===409&&['SV_BONUS_BATCH_CONFLICT','SV_BONUS_EMPLOYEE_UNAVAILABLE'].includes(error?.code))return false;
    if(['SV_LABOR_BUSY','SV_LABOR_AUTH_CHANGED','SV_LABOR_COMMISSION_LIMIT','SV_LABOR_LEASE_EXPIRED','SV_LABOR_READ_ONLY','SV_PAYMENTS_NOT_ENABLED','SV_PAYMENT_INDEX_INVALID','SV_PAYMENT_INDEX_INPUT','SV_PAYMENT_SCOPE_SIZE','SV_PAYMENT_SALE_MISSING','SV_PAYMENT_BALANCE_CHANGED','SV_PAYMENT_GROUP_EXISTS','SV_PAYMENT_KEY_EXISTS','SV_PAYMENT_WRITER_VERSION','SV_PAYMENT_RELATION_MAINTENANCE_REQUIRED','SV_BONUS_PAYMENT_DISABLED','SV_ADMIN_EXPENSE_DISABLED','SV_GASTO_INDEX_UNREADY','SV_GASTO_INDEX_INVALID','SV_GASTO_DUPLICATE'].includes(error?.code))return false;

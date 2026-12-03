@@ -2277,7 +2277,7 @@ const server = http.createServer(async (req, res) => {
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el vínculo. No se eliminó ninguna OT.',...(error.code?{code:error.code}:{})});}return;
   }
   if(pathname===installedProductCorrectionModule.PATH){
-    try{const actor=await laborWriteGateway.authorize(req),body=await readBody(req,4096);send(res,200,await installedProductCorrection.execute(actor,body));}
+    try{if(req.method!=='POST'||requestUrl.search)throw Object.assign(Error('Solicitud de corrección inválida.'),{statusCode:400,code:'SV_OT_INSTALLED_PRODUCT_INPUT'});const actor=await laborWriteGateway.authorize(req),body=await readBody(req,4096);send(res,200,await installedProductCorrection.execute(actor,body));}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar la corrección. Revisá su estado antes de reintentar.',...(error.code?{code:error.code}:{}),...(error.svLaborAttempted===false?{svLaborAttempted:false}:{})});}return;
   }
   if(pathname==='/operaciones/ot/crear-desde-venta'){
