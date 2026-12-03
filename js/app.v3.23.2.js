@@ -51158,7 +51158,7 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   if (!venta) throw new Error('No se encontró la venta vinculada.');
   if (spVentaTieneDefinicionComercial(Object.assign({},venta,{fbKey:ventaLocal.fbKey})) || venta.factura) throw new Error('La venta tiene cobros o una definición comercial. Revisá su corrección comercial antes de cambiar productos.');
   var cerrada = otEstaCerrada(ot);
-  var items = cerrada ? otItemsCorreccionCerrada(venta,actual,materiales) : (venta.items || []).map(function(i){return Object.assign({},i);});
+  var items = cerrada ? otItemsCorreccionCerrada(venta,Object.assign({},actual,{fbKey:ot.fbKey}),materiales) : (venta.items || []).map(function(i){return Object.assign({},i);});
   if (eliminado && !cerrada) {
     var cod = String(eliminado.cod || eliminado.codigo || '');
     var restantesOT = materiales.filter(function(m){return String(m.cod || m.codigo || '') === cod;}).reduce(function(n,m){return n + Number(m.qty ?? m.vendida ?? m.cantidad ?? 0);},0);
