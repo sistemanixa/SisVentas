@@ -64,6 +64,7 @@ ENV NODE_ENV=production
 CMD ["npm", "start"]
 
 COPY ot-office-count.js ot-office-count-model.js ot-stock-consumption-model.js ./
+COPY ot-installed-product-command.js ot-installed-product-policy.js ot-material-correction-stock-model.js ./
 COPY ot-summary-digest.js ot-closed-products.js ot-closed-commercial-extras.js ot-lifecycle.js ot-delivery.js ot-delivery-model.js ot-lifecycle-model.js ot-lifecycle-policy.js ot-material-rows-model.js ot-personal-scope.js ./
 COPY ot-checklist-model.js ./
 

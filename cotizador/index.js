@@ -91,6 +91,13 @@ const otSaleCreateEnabled=laborScopedEnabled&&process.env.OT_LIFECYCLE_ENABLED==
 const otSaleCreateOptions={store:laborRuntime.store,guard:laborRuntime.guard,enabled:otSaleCreateEnabled,reserveNumber:async minimum=>{const result=await admin.database().ref('sisventas/contadores/ordenTrabajo').transaction(value=>{if(value!==null&&(!Number.isSafeInteger(value)||value<0))return;const next=Math.max(value||0,minimum)+1;return Number.isSafeInteger(next)?next:undefined;});if(!result.committed)throw Object.assign(Error('No se pudo reservar el número de OT.'),{statusCode:409});return result.snapshot.val();}};
 const officeStock=require('./office-stock').create({authorize:laborWriteGateway.authorize,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OFFICE_STOCK_ENABLED==='true'&&process.env.OPERATIONAL_SUMMARIES_ENABLED==='true',queryPage:async(path,o)=>{let ref=db.ref(path);ref=o.orderBy?ref.orderByChild(o.orderBy):ref.orderByKey();if(Object.hasOwn(o,'equalTo'))ref=ref.equalTo(o.equalTo);else if(Object.hasOwn(o,'startAt'))ref=o.after?ref.startAt(o.startAt,o.after):ref.startAt(o.startAt);else if(o.after)ref=ref.startAt(o.after+'\u0000');return (await (o.last?ref.limitToLast(o.limit):ref.limitToFirst(o.limit)).get()).val();}});
 const otOfficeCount=require('./ot-office-count').createOTOfficeCount({db,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OT_OFFICE_COUNT_ENABLED==='true'});
+const installedProductCorrectionModule=require('./ot-installed-product-command');
+const installedProductCorrection=installedProductCorrectionModule.create({
+  guard:laborRuntime.guard,store:laborRuntime.store,
+  enabled:laborScopedEnabled&&!laborRuntime.capabilities().readOnly&&process.env.OT_INSTALLED_PRODUCT_CORRECTION_ENABLED==='true',
+  stockPlan:args=>require('./ot-material-correction-stock-model').plan(args),
+  quoteProduct:(product,options)=>require('./commercial-models/ot-product-quote.v1').quoteProduct(product,options)
+});
 const otLifecycle=require('./ot-lifecycle').createOTLifecycle({db,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OT_LIFECYCLE_ENABLED==='true',commercialPages:process.env.COMMERCIAL_PAGES_ENABLED==='true'});
 const expenseReimbursement=require('./bonus-payment').createBonusPayment({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled,reimbursement:true});
 const expensePaymentAdjustment=require('./expense-payment-adjustment').createExpensePaymentAdjustment({authorize:laborWriteGateway.authorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled});
@@ -2268,6 +2275,10 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');
     try{if(req.method!=='POST'||requestUrl.search)throw Object.assign(Error('Solicitud de vínculo OT inválida.'),{statusCode:400});const body=await readBody(req,2048),actor=await otDeleteAuthority.authorize(req);const verifyActor=async expected=>{const fresh=await otDeleteAuthority.authorize(req);if(fresh.uid!==expected.uid||fresh.claims?.uid!==expected.uid)throw Object.assign(Error('La sesión cambió.'),{statusCode:403});};const result=await require('./ot-duplicate-relink').create({store:laborRuntime.store,guard:laborRuntime.guard,verifyActor,enabled:laborScopedEnabled&&process.env.OT_DELETE_OPERATIONAL_READY==='true'}).execute(actor,body);send(res,200,{...result,committed:true});}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el vínculo. No se eliminó ninguna OT.',...(error.code?{code:error.code}:{})});}return;
+  }
+  if(pathname===installedProductCorrectionModule.PATH){
+    try{const actor=await laborWriteGateway.authorize(req),body=await readBody(req,4096);send(res,200,await installedProductCorrection.execute(actor,body));}
+    catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar la corrección. Revisá su estado antes de reintentar.',...(error.code?{code:error.code}:{}),...(error.svLaborAttempted===false?{svLaborAttempted:false}:{})});}return;
   }
   if(pathname==='/operaciones/ot/crear-desde-venta'){
     res.setHeader('Cache-Control','private, no-store');

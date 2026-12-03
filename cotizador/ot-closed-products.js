@@ -17,6 +17,7 @@ async function validate({actor,lease,patch,raw,get,canonical,beforeCommit}){
   }
   if(before&&path.startsWith('sisventas/ordenes_trabajo/')&&(after===null||canonical(before.checks??null)!==canonical(after?.checks??null))&&await raw('sv_ot_checklists/'+path.split('/').at(-1))!==null)throw Object.assign(Error(after===null?'La OT tiene controles registrados. Conservá su historial.':'El checklist se guarda por separado. Recargá la OT antes de continuar.'),{statusCode:409,code:after===null?'SV_OT_CHECKLIST_ACTIVITY':'SV_OT_CHECKLIST_SEPARATE'});
   if(!closed(before))continue;
+  if(require('./ot-installed-product-policy').correctedOT({actor,lease,patch,path,before}))continue;
   if(canonical(signature(before,canonical))!==canonical(signature(after,canonical))||Corrections.differs(before,after,canonical)){
    await Corrections.validate({actor,patch,raw,get,canonical,beforeCommit,path,before,after});continue;
   }

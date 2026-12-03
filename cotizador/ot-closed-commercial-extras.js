@@ -211,4 +211,4 @@ async function validate({ actor, patch, raw, get, canonical, beforeCommit, path,
   });
 }
 
-module.exports = { differs, validate };
+module.exports = { differs, noFinancialActivity, validate };
