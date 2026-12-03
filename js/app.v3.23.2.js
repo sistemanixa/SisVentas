@@ -11629,7 +11629,8 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Materiales y controles de OT',notes:Object.freeze(['Agregar materiales verifica juntas la venta y su OT.','El borrado individual del administrador distingue controles e historial de movimientos físicos.'])}),
+ Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
+ Object.freeze({version:'v3.23.1',date:'03/12/2026',title:'Materiales y controles de OT',notes:Object.freeze(['Agregar materiales verifica juntas la venta y su OT.','El borrado individual del administrador distingue controles e historial de movimientos físicos.'])}),
  Object.freeze({version:'v3.23.0',date:'03/12/2026',title:'Órdenes y reclamos',notes:Object.freeze(['El borrado individual conserva el reclamo y actualiza sus vínculos.','Cobrar una venta conserva su OT existente, también cuando nació de un reclamo.'])}),
  Object.freeze({version:'v3.22.20',date:'02/12/2026',title:'Cobranzas, extractos y vínculos',notes:Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),feature:Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'})}),
  Object.freeze({version:'v3.22.19',date:'02/12/2026',title:'Eliminación de registros vinculados',notes:Object.freeze(['Una OT vinculada indica la venta desde la que se elimina el conjunto.','Los borrados verifican originales y conservan una única confirmación.']),feature:Object.freeze({page:'ordentrabajo',actionLabel:'Ver órdenes'})}),
@@ -51016,6 +51017,7 @@ function otEsCorreccionProductoEditable(ot, material) {
   if (!otPuedeCorregirProductos(ot) || !material) return false;
   if (!otEstaCerrada(ot)) return true;
   if (!/^mfix_[a-f0-9]{32}$/.test(String(material.correccionMaterialId || '')) || material.correccionMaterialOTKey !== ot.fbKey || material.adicionalOT !== true || material.origen !== 'adicional_ot' || material.destinoVenta !== 'original') return false;
+  if (['stockRegistro','stockMovimientos','movimientoStock','remito','remitos','entregas','devoluciones','instalaciones','custodiaHistorial','historialCustodia','stockAcciones'].some(function(k){return Object.prototype.hasOwnProperty.call(material,k);})) return false;
   return ['entregada','instalada','cantidadInstalada','devueltaPendiente','devuelta','recibida','danada','faltante','enTecnico','stockBaseInstalada'].every(function(k){return material[k] === undefined || material[k] === 0;}) && ['stockPendiente','custodiaActiva','custodiaClasificada'].every(function(k){return material[k] === undefined || material[k] === false;}) && !material.estadoCustodia;
 }
 
@@ -51230,7 +51232,7 @@ async function _svCargaOperacion_otConfirmarProductosAdicionales() {
     if (typeof registrarActividad === 'function') registrarActividad('Materiales OT a venta original', (ot.id || ot.fbKey) + ' · ' + detalleAgregados);
     otFinalizarCargaAdicional(ot, '✓ Productos agregados a la OT y a la venta original');
   } catch (error) {
-    var sugerencia = /cobros|definición comercial|factura/i.test(String(error && error.message || '')) ? ' Creá una venta nueva para no alterar sus movimientos.' : '';
+    var sugerencia = !otEstaCerrada(ot) && /cobros|definición comercial|factura/i.test(String(error && error.message || '')) ? ' Creá una venta nueva para no alterar sus movimientos.' : '';
     notify('No se pudo actualizar la venta original: ' + error.message + sugerencia);
   } finally {
     _otGuardandoDestinoAdicional = false;
