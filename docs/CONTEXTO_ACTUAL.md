@@ -1,3 +1,11 @@
+# Candidata conjunta v3.23.6 · Compras y Gastos personales · 04/12/2026
+
+Autorización expresa del titular: publicar todo junto. Se toman únicamente los hunks de Compras conjuntas del checkout product-provider-paraguay-20261203 (sin commit) y los tres archivos funcionales/test de 5531213c de Gastos personales. Base pública 31a590f8 / v3.23.5 conservada; backend 254 y Rules 26f3 sin cambios. Se actualizan las referencias de caché y Novedades.
+
+Compras: selector incluye preparaciones sin proveedor exterior aplicado; excluye venta ausente, instalada o con garantía, más bloqueos previos. El mismo predicado se reevalúa dentro del transform sobre listas frescas de OperationalWrites. Estado de venta sigue siendo la vista autorizada en memoria; no se agrega una garantía atómica remota nueva sobre instalación. 202 focales conjuntos y 4 pruebas Chrome 390/1280 pasan, incluyendo cambio a instalada entre seleccionar/confirmar (0 commits) y resumen mensual/pago preseleccionado/ayuda sin escritura. Capturas ficticias inspeccionadas, sin desbordes. Los rojos iniciales de QA eran fecha fija del generador y selector de label del arnés; se corrigió sólo el test. Puerta general pendiente.
+
+Gastos personales: resumen por vencimiento del mes y panorama separado, miniaturas por emisor/marca, carga desde Resumen y omisión de PDF por SHA en cola o ya asociado. No tocar 8765: conserva tres resultados sin guardar. Problemas del lector reportados por el otro chat (Mastercard Provincia La Caja, saldo anterior/ajuste USD Amex Santander, continuidad de póliza Santander Visa) siguen pendientes y fuera de este paquete; no guardar ni reprocesar esos resultados. No repetir las listas reales ya creadas para Victoria ni Bianca; no aplicar compras, órdenes, stock ni pagos como prueba.
+
 # PUBLICADO v3.23.5 · OT, Agenda, Paraguay y Haberes · 04/12/2026
 
 Fuente publicada e14205c994ced9b51220b3c86004e4596c5a96a7, avance normal de origin/main y codex/ot-fields-agenda-20261203. Hosting nixa-sisventas-seguro release dbfacd0ecb7fd38e:766activos/15cargas; contratoRAW8ed17a4ef7f30c3a961f0729418ebc9897cebd61c5c0889a581b0560bacbefe7. Dominio ventas.sistemanixa.com:766/766bytes/SHA y cabeceras exactos, raíz=index; script oficial sincronizó web/SW/nodoFirebase v3.23.5-firebase DESPUÉS de verificar. No DNS ni escrituras de negocio.

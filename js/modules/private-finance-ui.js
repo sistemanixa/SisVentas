@@ -25,7 +25,14 @@ const sum=a=>a.reduce((t,v)=>t+v,0),uid=p=>p+'-'+Date.now().toString(36)+'-'+Mat
 const amount=M.amount;
 const raw=n=>n==null?'':(n/100).toFixed(2),latest=id=>M.latest(state,id),card=id=>state.cards.find(c=>c.id===id),cname=id=>{const c=card(id);return c?c.bank+' '+c.brand:'Sin tarjeta'},sname=s=>cname(s.card)+' · '+month(s.period),paid=(s,c='ARS')=>M.paid(state,s,c),adjustments=(s,c='ARS')=>sum(state.movements.filter(m=>m.statement===s.id&&m.postClose&&m.currency===c).map(m=>m.amount)),balance=(s,c='ARS')=>M.balance(state,s,c),totalDebt=()=>M.totalDebt(state),usdDebt=()=>M.totalDebt(state,'USD');
 const tag=(t,c='')=>`<span class="pill ${c}">${esc(t)}</span>`,button=(text,action,extra='',cls='',ico='')=>`<button class="btn ${cls}" data-action="${action}" ${extra}>${ico?icon(ico):''}${text}</button>`;
-const bankLabel=id=>{let c=card(id);return `<span class="bankmark" style="color:${c.color}">${c.bank==='Mercado Pago'?'MP':c.bank==='Banco Provincia'?'BP':c.bank==='Santander'?'S':'G'}</span><span class="bankname">${esc(c.bank)}<small>${esc(c.brand)}</small></span>`};
+function bankLabel(id){
+ const c=card(id);
+ const issuer=[[/provincia/i,'Provincia','#176348'],[/mercado\s*pago/i,'Mercado Pago','#202125'],[/galicia/i,'Galicia','#a24219'],[/santander/i,'Santander','#a3212d']]
+  .find(([pattern])=>pattern.test(c.bank));
+ const [,name,background]=issuer||[null,'',c.color];
+ const brand=c.brand.replace(/\s+(Gold|Black|Platinum|Signature)$/i,'');
+ return `<span class="bankmark" aria-hidden="true" style="display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:space-between;box-sizing:border-box;width:63px;height:40px;padding:4px 5px;border:1px solid #ffffff42;border-radius:6px;background:${esc(background)};color:#fff;vertical-align:middle;font-size:7px;line-height:1.1;white-space:nowrap"><span>${esc(name)}</span><span style="width:10px;height:7px;border-radius:2px;background:#ead596"></span><span style="align-self:flex-end;font-weight:750">${esc(brand.length<=16?brand:'')}</span></span><span class="bankname">${esc(c.bank)}<small>${esc(c.brand)}</small></span>`;
+}
 const empty=(title,desc,action='')=>`<div class="empty">${icon('layers')}<h2>${title}</h2><p>${desc}</p>${action}</div>`;
 const notice=(text,cls='')=>`<div class="notice ${cls}">${icon('info')}<div>${text}</div></div>`;
 function toast(t){clearTimeout(toastTimer);document.getElementById('toast').textContent=t;toastTimer=setTimeout(()=>document.getElementById('toast').textContent='',6500)}
@@ -36,9 +43,9 @@ const moneyfield=(label,name,n,extra='')=>field(label,name,n==null?'':raw(n),'te
 const select=(label,name,opts)=>`<label class="field">${label}<select name="${name}">${opts}</select></label>`;
 const notes=(value='',name='note')=>`<label class="field full">${name==='reconciliation'?'Motivo de conciliación (si corresponde)':name==='reason'?'Motivo de la anulación':'Observaciones'}<textarea name="${name}">${esc(value)}</textarea></label>`;
 function head(title,sub,actions='',eyebrow='GASTOS PERSONALES'){return `<div class="pagehead"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="subtitle">${sub}</p></div><div class="actions">${actions}</div></div>`}
-function metric(label,value,note,ico='cards',cls=''){return `<article class="metric ${cls}"><div class="mlabel">${label}${icon(ico)}</div><div class="value">${value}</div><small>${note}</small></article>`}
+function metric(label,value,note,ico='cards',cls='',help=''){return `<article class="metric ${cls}"><div class="mlabel">${label}${help||icon(ico)}</div><div class="value">${value}</div><small>${note}</small></article>`}
 const panel=(title,body,extra='',sub='')=>`<section class="panel"><div class="panelhead"><div><h2>${title}</h2>${sub?`<small>${sub}</small>`:''}</div>${extra}</div>${body}</section>`;
-const routes=[['overview','Resumen','home'],['cards','Tarjetas y deudas','cards'],['imports','Importar resúmenes','upload'],['insurance','Seguros','shield'],['installments','Compras en cuotas','layers'],['taxes','Impuestos e intereses','chart'],['expenses','Gastos externos','wallet'],['plan','Plan de cancelación','chart'],['history','Historial','history']];
+const routes=[['overview','Resumen','home'],['panorama','Panorama financiero','chart'],['cards','Tarjetas y deudas','cards'],['imports','Importar resúmenes','upload'],['insurance','Seguros','shield'],['installments','Compras en cuotas','layers'],['taxes','Impuestos e intereses','chart'],['expenses','Gastos externos','wallet'],['plan','Plan de cancelación','chart'],['history','Historial','history']];
 
 function cycleStatus(value,kind){const days=M.daysUntil(value);if(days===null)return 'Sin dato';return days===0?'Hoy':days>0?'En '+days+' día'+(days===1?'':'s'):kind==='close'?'Cerró hace '+(-days)+' día'+(days===-1?'':'s'):'Fecha pasada · hace '+(-days)+' día'+(days===-1?'':'s');}
 function cycleSummary(s,editable=false){return `<div class="cycle-dates"><div><span>Próximo cierre</span><strong>${date(s.nextClose)}</strong><small data-cycle-date="${s.nextClose||''}" data-cycle-kind="close">${cycleStatus(s.nextClose,'close')}</small></div><div><span>Vencimiento próximo ciclo</span><strong>${date(s.nextDue)}</strong><small data-cycle-date="${s.nextDue||''}" data-cycle-kind="due">${cycleStatus(s.nextDue,'due')}</small></div>${editable?button('Fechas','cycledit',`data-id="${s.id}"`,'small ghost'):''}</div>`;}
@@ -253,7 +260,7 @@ async function viewPDF(bytes,name,documentId){
 function storageBadge(){const identity=bridge?.identity?.(),name=String(identity?.name||'Usuario');const label=document.getElementById('personalUserName'),initials=document.getElementById('personalUserInitials');if(label){label.textContent=name;label.title=name;}if(initials)initials.textContent=name.trim().slice(0,2).toUpperCase()||'US';}
 function render(){
  if(dead)return;document.getElementById('nav').innerHTML=routes.filter(x=>x[0]!=='help').map(([id,title,ico])=>`<button data-action="go" data-page="${id}" class="${(page===id||page==='statement'&&id==='imports')?'active':''}">${icon(ico)}${esc(title)}</button>`).join('');
- const pages={overview:overviewPage,cards:cardsPage,imports:importsPage,insurance:insurancePage,installments:installmentsPage,taxes:taxesPage,expenses:expensesPage,plan:planPage,history:historyPage,help:helpPage,statement:statementPage};
+ const pages={overview:overviewPage,panorama:panoramaPage,cards:cardsPage,imports:importsPage,insurance:insurancePage,installments:installmentsPage,taxes:taxesPage,expenses:expensesPage,plan:planPage,history:historyPage,help:helpPage,statement:statementPage};
  document.getElementById('app').innerHTML=(pages[page]||overviewPage)();storageBadge();if(page==='plan'&&state.statements.length)recalcPlan();if(scanContext)renderScan();
 }
 function setNavigation(open){const mobile=matchMedia('(max-width:700px)').matches,side=document.getElementById('sidebar'),layout=document.querySelector('.layout'),toggle=document.querySelector('[data-action="menu"]');side.classList.toggle('open',mobile&&open);layout.classList.toggle('nav-hidden',!mobile&&!open);side.inert=!open;document.body.classList.toggle('nav-open',mobile&&open);document.querySelector('.main').inert=mobile&&open;toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Ocultar navegación':'Mostrar navegación');document.getElementById('navBackdrop').hidden=!mobile||!open;if(!open)toggle.focus();else if(mobile)side.querySelector('[data-action="navclose"]').focus();}
@@ -268,15 +275,48 @@ async function mutate(type,data){
  try{const result=await bridge.request('/guardar',pendingCommand);if(dead)return;state=M.hydrate(result.state,result.state.ownerUid);pendingCommand=null;baseUpdated=false;return result;}
  catch(e){if(e.status===400||e.status===403||e.status===404||e.status===409||e.status===413)pendingCommand=null;throw e;}
 }
+function currentMonthStatements(period,statements){
+ const rows=statements.map(s=>{
+  const ars=paid(s),usd=paid(s,'USD');
+  const payment=ars||usd?[ars?money(ars):'',usd?money(usd,'USD'):''].filter(Boolean).join(' + '):'Sin abonos registrados';
+  const action=button('Registrar pago','payment',`data-id="${esc(s.id)}" aria-label="Registrar pago de ${esc(cname(s.card))}"`,'small ghost');
+  return `<tr><td>${bankLabel(s.card)}</td><td>${date(s.due)}</td><td class="money">${money(s.total)}${s.usd?`<small>+ ${money(s.usd,'USD')}</small>`:''}</td><td class="money ${ars||usd?'green-text':''}">${payment}</td><td>${action}</td></tr>`;
+ }).join('');
+ const body=rows?`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th>Vencimiento</th><th class="money">Saldo del resumen</th><th class="money">Abonado</th><th>Acción</th></tr></thead><tbody>${rows}</tbody></table></div>`:
+  '<div class="panelbody dim">Todavía no hay liquidaciones cargadas con vencimiento este mes.</div>';
+ return panel(`Liquidaciones con vencimiento en ${month(period)}`,body);
+}
+
 function overviewPage(){
- const st=state.cards.map(c=>latest(c.id)).filter(Boolean),unknown=state.cards.filter(c=>!latest(c.id)).length;
+ const period=today().slice(0,7);
+ const statements=state.statements.filter(s=>s.due?.slice(0,7)===period)
+  .sort((a,b)=>a.due.localeCompare(b.due)||cname(a.card).localeCompare(cname(b.card),'es-AR'));
+ const total=statements.some(s=>s.total==null)?null:sum(statements.map(s=>s.total));
+ const totalUSD=sum(statements.map(s=>s.usd||0));
+ const paidARS=sum(statements.map(s=>paid(s)));
+ const paidUSD=sum(statements.map(s=>paid(s,'USD')));
+ const unpaid=statements.filter(s=>!paid(s)&&!paid(s,'USD')).length;
+ return head('Resumen','Liquidaciones del mes según su fecha de vencimiento.')+
+  `<div class="metrics">${metric('TOTAL DE LIQUIDACIONES',money(total),money(totalUSD,'USD'),'file','mainmetric')}${metric('ABONADO A LA FECHA',money(paidARS),money(paidUSD,'USD'),'check')}${metric('LIQUIDACIONES CARGADAS',statements.length,'','cards')}${metric('SIN ABONOS REGISTRADOS',unpaid,'','wallet')}</div>`+
+  currentMonthStatements(period,statements)+overviewImportArea(!state.cards.length);
+}
+
+function debtEstimateHelp(){
+ const unknown=state.cards.filter(c=>!latest(c.id)).length;
+ return 'Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. '+
+  (unknown?`${unknown} tarjeta(s) sin resumen: saldo desconocido, fuera del total. `:'')+
+  'ARS y USD se mantienen separados.';
+}
+
+function panoramaPage(){
+ const st=state.cards.map(c=>latest(c.id)).filter(Boolean);
  const totals=(items,c)=>sum(items.filter(x=>(x.currency||'ARS')===c).map(x=>x.amount));
  const insurance=insuranceMonthMovements(state,today().slice(0,7)).filter(x=>x.confirmed).map(x=>x.movement),nextMonth=shift(today().slice(0,7),1),minimumFor=c=>{const list=st.filter(s=>s.minimumCurrency===c);return list.some(s=>s.minimum==null)?null:sum(list.map(s=>s.minimum));},releaseFor=c=>sum(state.installments.filter(q=>q.status!=='Anulada'&&q.currency===c&&M.quota(q).release===nextMonth).map(q=>q.amount));
- return head('Tu panorama financiero','Tarjetas, compromisos y decisiones, en un espacio separado de la empresa.',button('Registrar pago','payment','','','plus'))+
- notice(`<strong>Saldo estimado, pendiente de conciliación.</strong> Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. ${unknown?`${unknown} tarjeta(s) sin resumen: saldo desconocido, fuera del total.`:''} ARS y USD se mantienen separados.`,'info')+
- `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric')}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
- panel('Cómo se distribuye tu deuda',`<div class="panelbody bars">${st.map(s=>{const value=balance(s);const max=Math.max(1,...st.map(x=>balance(x)||0));return `<div class="barrow"><div>${esc(cname(s.card))}</div><div class="bartrack"><div class="barfill" style="width:${value==null?0:Math.max(0,value)/max*100}%;background:${card(s.card).color}"></div></div><div class="money">${money(value)}</div></div>`;}).join('')||''}${overviewImportArea(!state.cards.length)}</div>`)+
- panel('Tu próxima acción',`<div class="panelbody"><div class="task"><div class="taskicon">${icon('file')}</div><div><h3>Revisar los resúmenes</h3><p>Conservá el original y completá solo los datos que puedas confirmar.</p>${button('Importar o revisar','go','data-page="imports"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('shield')}</div><div><h3>Decidir sobre cada seguro</h3><p>Una decisión no ejecuta una baja ni produce ahorro realizado.</p>${button('Ver seguros','go','data-page="insurance"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('chart')}</div><div><h3>Comparar escenarios</h3><p>Simulá con tasas y aportes explícitos.</p>${button('Abrir simulador','go','data-page="plan"','small ghost')}</div></div></div>`)+`</div>`+
+ const debtEstimateInfo=`<button type="button" class="btn small ghost" data-action="debt-estimate-help" aria-label="Cómo se calcula la deuda estimada" title="Saldo estimado, pendiente de conciliación. ${esc(debtEstimateHelp())}">ⓘ</button>`;
+ return head('Panorama financiero','Deuda estimada, mínimos, seguros y próximos vencimientos.',button('Registrar pago','payment','','','plus'))+
+ `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric',debtEstimateInfo)}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
+ panel('Cómo se distribuye tu deuda',`<div class="panelbody bars">${st.map(s=>{const value=balance(s);const max=Math.max(1,...st.map(x=>balance(x)||0));return `<div class="barrow"><div>${esc(cname(s.card))}</div><div class="bartrack"><div class="barfill" style="width:${value==null?0:Math.max(0,value)/max*100}%;background:${card(s.card).color}"></div></div><div class="money">${money(value)}</div></div>`;}).join('')||''}</div>`)+
+ panel('Tu próxima acción',`<div class="panelbody"><div class="task"><div class="taskicon">${icon('shield')}</div><div><h3>Decidir sobre cada seguro</h3><p>Una decisión no ejecuta una baja ni produce ahorro realizado.</p>${button('Ver seguros','go','data-page="insurance"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('chart')}</div><div><h3>Comparar escenarios</h3><p>Simulá con tasas y aportes explícitos.</p>${button('Abrir simulador','go','data-page="plan"','small ghost')}</div></div></div>`)+`</div>`+
  panel('Tarjetas bajo control',`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th class="money">Saldo PDF ARS</th><th class="money">Pagos ARS</th><th class="money">Estimado ARS</th><th>Fechas</th><th>Política</th><th>Acciones</th></tr></thead><tbody>${debtRows()}</tbody></table></div>`);
 }
 function cardsPage(){return head('Tarjetas y deudas','El saldo proviene del último resumen pertinente. Los anteriores siguen disponibles.',button('Agregar tarjeta','cardedit','','primary','plus'))+`<div class="cardgrid">${state.cards.map(c=>{const s=latest(c.id);return `<article class="credit"><div class="row"><div style="color:${c.color}">${icon('cards')}</div>${tag(s?'Estimado':'Sin resumen')}</div><h2>${esc(c.bank)}</h2><span class="dim">${esc(c.brand)} ${esc(c.masked||'')}</span><div class="value">${s?money(balance(s)):'Saldo desconocido'}</div><span class="helptext">${s?money(balance(s,'USD'),'USD')+' · cierre '+date(s.close):'No incluido en la deuda'}</span>${s?cycleSummary(s,true):''}<div class="statline"><span>Mínimo ${s?.minimumCurrency||'ARS'}</span><b>${s?money(s.minimum,s.minimumCurrency):'—'}</b></div><div class="statline"><span>TEM ARS</span><b>${s?.tem==null?'No identificada':s.tem+' %'}</b></div><p>${esc(c.policy)}</p><div class="actions">${button('Editar','cardedit',`data-id="${c.id}"`,'small ghost')}${s?button('Detalle','detail',`data-id="${c.id}"`,'small')+button('Pago','payment',`data-id="${s.id}"`,'small ghost'):button('Cargar resumen','upload','','small')}</div></article>`;}).join('')||empty('Todavía no hay tarjetas','Agregá una tarjeta; el saldo permanecerá desconocido hasta cargar su resumen.')}</div>`;}
@@ -416,18 +456,19 @@ function renderScan(){
 
 }
 function queuePanel(){
- if(!importQueue.entries.length)return panel('Así de simple','<div class="panelbody pdf-import-guide"><p><b>1. Subí tus PDF</b></p><p><b>2. Esperá el escaneo</b></p><p><b>3. Abrí cada resultado y guardá</b></p></div>');
+ const entries=importQueue.entries.filter(e=>!e.result?.ignoredDuplicate);
+ if(!entries.length)return panel('Así de simple','<div class="panelbody pdf-import-guide"><p><b>1. Subí tus PDF</b></p><p><b>2. Esperá el escaneo</b></p><p><b>3. Abrí cada resultado y guardá</b></p></div>');
  const labels={waiting:'En espera',reading:'Leyendo…',ready:'Listo para guardar',error:'No se pudo leer',cancelled:'Cancelado'};
- const rows=importQueue.entries.map(e=>{
+ const rows=entries.map(e=>{
   const ready=e.status==='ready'&&e.result,saved=ready&&e.result.saved,reason=ready&&!saved?resultBlockReason(e.result):'',active=saving&&e.result===stage;
   const attrs='data-id="'+e.id+'"'+(saving?' disabled':'');
   let actions=ready?button(reason?'Revisar':'Abrir','queue-open',attrs,'small'):['error','cancelled'].includes(e.status)?button('Reintentar','queue-retry',attrs,'small'):button('Cancelar','queue-cancel',attrs,'small ghost');
   if(ready&&!saved&&!reason)actions+=button(active?'Guardando…':e.result?.saveError?'Reintentar':'Guardar','queue-save',attrs+(active?' aria-busy="true"':''),'small primary');
   if(['ready','error','cancelled'].includes(e.status))actions+=button('Quitar','queue-remove',attrs,'small ghost');
-  const hint=active?'Guardando…':saved?'Guardado':e.result?.saveError?'No se pudo guardar':reason?'Necesita revisión':e.duplicate?'Lectura reutilizada':labels[e.status];
+  const hint=active?'Guardando…':saved?'Guardado':e.result?.saveError?'No se pudo guardar':reason?'Necesita revisión':labels[e.status];
   return '<article class="pdf-queue-item is-'+e.status+'"><div class="pdf-queue-symbol" aria-hidden="true">'+(active||e.status==='reading'?'<span class="pdf-queue-spinner"></span>':e.status==='ready'?icon('check'):icon('file'))+'</div><div class="pdf-queue-copy"><b>'+esc(e.name)+'</b><small>'+esc(hint)+'</small>'+(reason?'<small class="error">'+esc(reason)+'</small>':'')+((e.result?.saveError||e.status==='error')?'<small class="error">'+esc(e.result?.saveError||e.error)+'</small>':'')+'</div><div class="pdf-queue-actions">'+actions+'</div></article>';
  }).join('');
- return panel('Tus archivos','<div class="panelbody pdf-queue" aria-label="Cola de PDF"><p class="helptext">'+importQueue.entries.filter(e=>e.status==='ready').length+' de '+importQueue.entries.length+' listos · cada archivo se guarda por separado</p>'+rows+'</div>');
+ return panel('Tus archivos','<div class="panelbody pdf-queue" aria-label="Cola de PDF"><p class="helptext">'+entries.filter(e=>e.status==='ready').length+' de '+entries.length+' listos · cada archivo se guarda por separado</p>'+rows+'</div>');
 }
 function queueChanged(){
  const reading=importQueue.entries.find(e=>e.status==='reading');scanContext=reading?{id:reading.id,name:reading.name}:null;
@@ -440,7 +481,16 @@ function cancelScan(){
 }
 async function processFiles(files){
  if(dead||!files.length)return;if(document.getElementById('dialog').open){toast('Cerrá el formulario antes de agregar archivos.');return;}
- const switching=page!=='imports';page='imports';try{const done=importQueue.add(files);if(switching)window.scrollTo?.(0,0);await done;}catch(e){toast(e.message);}if(!dead&&page==='imports')render();
+ const switching=page!=='imports';page='imports';
+ try{
+  const done=importQueue.add(files);if(switching)window.scrollTo?.(0,0);
+  const completed=await done;if(dead)return;
+  const duplicates=completed.filter(e=>e.result?.ignoredDuplicate);
+  for(const entry of duplicates)importQueue.remove(entry.id);
+  if(duplicates.length===1)toast('PDF omitido porque '+(duplicates[0].result.ignoredDuplicate==='saved'?'ya está guardado.':'ya está en la cola.'));
+  if(duplicates.length>1)toast(`Se omitieron ${duplicates.length} PDF duplicados.`);
+ }catch(e){toast(e.message);}
+ if(!dead&&page==='imports')render();
 }
 async function readQueuedFile(entry,signal){
  const f=entry.file;ensureReading(signal);
@@ -449,10 +499,10 @@ async function readQueuedFile(entry,signal){
  if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('El archivo no es un PDF válido.');
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');ensureReading(signal);
  const duplicate=!entry.rescan&&importQueue.entries.find(e=>e!==entry&&e.status==='ready'&&e.result?.hash===hash);
- if(duplicate){entry.duplicate=true;return duplicate.result;}
+ if(duplicate)return {ignoredDuplicate:'queued'};
  const existingDocument=state.documents.find(d=>d.sha256===hash),existingStatement=existingDocument&&state.statements.find(s=>s.file===existingDocument.id||Object.values(s.files||{}).includes(existingDocument.id));
- if(existingStatement&&!entry.rescan)return {hash,statement:structuredClone(existingStatement),saved:true,movements:structuredClone(state.movements.filter(m=>m.statement===existingStatement.id&&!m.postClose))};
- entry.rescan=false;entry.duplicate=false;
+ if(existingStatement&&!entry.rescan)return {ignoredDuplicate:'saved'};
+ entry.rescan=false;
  const target=entry.result||{statement:{id:crypto.randomUUID(),card:'',period:'',close:'',due:'',previous:null,total:null,usd:null,minimum:null,tem:null,file:null,source:'PDF + revisión manual',extracted:{}},movements:[]};
  target.hash=hash;target.newFile={name:f.name,bytes,hash};target.uploaded=existingDocument?.id||null;
  await analyzePDFTarget(target,bytes,signal);return target;
@@ -491,7 +541,7 @@ async function analyzeStagePDF(){
 function base64(bytes){let value='';const array=new Uint8Array(bytes);for(let i=0;i<array.length;i+=8192)value+=String.fromCharCode(...array.subarray(i,i+8192));return btoa(value);}
 async function downloadOriginal(id){if(!id){toast('Este resumen no tiene original vinculado');return;}const blob=await bridge.request('/documentos/'+id,undefined,true);if(dead)return;const url=URL.createObjectURL(blob);urls.add(url);const a=document.createElement('a');a.href=url;a.download=state.documents.find(d=>d.id===id)?.name||'resumen.pdf';a.click();setTimeout(()=>{URL.revokeObjectURL(url);urls.delete(url);},60000);}
 function paymentTable(ps){return `<div class="tablewrap"><table><thead><tr><th>Fecha / estado</th><th>Tipo / origen</th><th class="money">Importe</th><th>Nota</th><th>Acciones</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${date(p.date)}<small>${esc(p.status)}</small></td><td>${esc(p.type)}<small>${esc(p.origin)}</small></td><td class="money">${money(p.bankReversal?.grossAmount??p.amount,p.currency)}${p.bankReversal?`<small>Reversión bancaria · ${date(p.bankReversal.date)} · ${money(p.bankReversal.amount,p.currency)}</small>`:''}</td><td>${esc(p.note)}</td><td>${p.status==='Anulado'?'Anulación conservada':(p.initial?button('Completar','editpay',`data-id="${p.id}"`,'small'):'')+button('Anular','voidpay',`data-id="${p.id}"`,'small danger')}</td></tr>`).join('')||'<tr><td colspan="5">Sin pagos registrados.</td></tr>'}</tbody></table></div>`;}
-function paymentModal(sid){const s=state.statements.find(s=>s.id===sid)||state.statements[0];if(!s){toast('Cargá primero un resumen.');return;}dialogContext={entity:crypto.randomUUID()};modal('Registrar pago',notice('Registra un pago; no envía dinero. No cargues pagos que ya forman parte del saldo al cierre.','info')+`<div class="formgrid">${select('Resumen','statement',options(state.statements.map(x=>[x.id,sname(x)]),s.id))}${select('Tipo','type',options(['Mínimo','Parcial','Extraordinario','Total'].map(x=>[x,x]),'Parcial'))}${field('Fecha real','date',today(),'date')}${select('Moneda','currency',options([['ARS','ARS'],['USD','USD']],'ARS'))}${moneyfield('Importe','amount',null,'required')}${select('Procedencia','declared',options([['no','Pago informado con fecha'],['yes','Mínimo inicial declarado sin fecha']],'no'))}${notes()}${notes('','reconciliation')}<details class="full"><summary>Registrar reversión bancaria</summary><div class="formgrid">${field('Fecha de la reversión','reversalDate','','date')}${moneyfield('Importe revertido','reversalAmount')}</div></details><div class="full" id="paymentHint"></div></div>`,`<button type="submit" class="btn primary">Guardar pago</button>`,'payment');paymentHint();}
+function paymentModal(sid){const s=state.statements.find(s=>s.id===sid)||state.statements[0];if(!s){toast('Cargá primero un resumen.');return;}dialogContext={entity:crypto.randomUUID()};modal('Registrar pago',notice('Registra un pago; no envía dinero. No cargues pagos que ya forman parte del saldo al cierre.','info')+`<div class="formgrid">${select('Resumen','statement',options(state.statements.map(x=>[x.id,x.due?cname(x.card)+' · vence '+date(x.due):sname(x)]),s.id))}${select('Tipo','type',options(['Mínimo','Parcial','Extraordinario','Total'].map(x=>[x,x]),'Parcial'))}${field('Fecha real','date',today(),'date')}${select('Moneda','currency',options([['ARS','ARS'],['USD','USD']],'ARS'))}${moneyfield('Importe','amount',null,'required')}${select('Procedencia','declared',options([['no','Pago informado con fecha'],['yes','Mínimo inicial declarado sin fecha']],'no'))}${notes()}${notes('','reconciliation')}<details class="full"><summary>Registrar reversión bancaria</summary><div class="formgrid">${field('Fecha de la reversión','reversalDate','','date')}${moneyfield('Importe revertido','reversalAmount')}</div></details><div class="full" id="paymentHint"></div></div>`,`<button type="submit" class="btn primary">Guardar pago</button>`,'payment');paymentHint();}
 function expenseStats(){const ex=state.expenses.filter(e=>!e.linkedMovement),sumFor=(c,status)=>sum(ex.filter(e=>e.currency===c&&(!status||e.status===status)).map(e=>e.amount));return `<div class="metrics">${metric('EXTERNOS ARS',money(sumFor('ARS')),'Sin incluir vínculos a tarjetas','wallet')}${metric('EXTERNOS USD',money(sumFor('USD'),'USD'),'Sin pesificar','wallet')}${metric('PENDIENTES ARS',money(sumFor('ARS','Pendiente')),'Pagarlos no reduce una tarjeta','calendar')}${metric('VINCULADOS',String(state.expenses.filter(e=>e.linkedMovement).length),'Excluidos para evitar duplicación','layers')}</div>`;}
 function planPage(){const available=state.cards.filter(c=>latest(c.id)&&balance(latest(c.id))!=null);if(!available.length)return head('Plan de cancelación','Simulaciones independientes de pagos reales.')+empty('Primero necesitás un resumen con saldo conocido','La tasa y el aporte mensual se completan de forma explícita.');return head('Plan de cancelación','Guardá versiones sin modificar pagos ni saldos.',tag('SIMULACIÓN','gold'))+notice('Proyección parcial ARS: otras tarjetas constantes. No determina capital amortizado ni predice tasas, impuestos o nuevos consumos.','info')+`<div class="grid2">`+panel('Armá tu escenario',`<div class="panelbody"><form id="planForm"><div class="formgrid">${select('Tarjeta objetivo','card',options(available.map(c=>[c.id,cname(c.id)]),available[0].id))}${moneyfield('Extraordinario ARS','extra',0,'required')}${field('TEM mensual (%)','rate','','text','inputmode="decimal"')}${field('TEA de financiación del resumen (%)','annualRate','','text','inputmode="decimal" placeholder="Opcional, para calcular la TEM"')}${field('Aporte mensual total ARS (incluye mínimo)','monthly','','text','inputmode="decimal" placeholder="Opcional"')}${select('Prioridad','strategy',options([['accessible','Menor saldo, luego mayor TEM'],['rate','Mayor TEM, luego menor saldo']],'accessible'))}${field('Nombre de esta versión','name','','text','maxlength="100"')}</div><div id="rateSource" class="editnote"></div><button class="btn primary" type="submit">Guardar escenario</button><div id="planError" class="error"></div></form></div>`)+panel('Resultado del extraordinario','<div class="panelbody" id="planResults"></div>')+`</div>`+panel('Evolución simulada','<div class="panelbody" id="planChart"></div>')+panel('Versiones guardadas',`<div class="panelbody">${state.strategies.map(x=>`<div class="lineitem"><div><b>${esc(x.name)}</b><small>${esc(cname(x.card))} · base ${money(x.base)} · TEM ${x.rate==null?'desconocida':x.rate+' %'}</small><small>${esc(x.assumptions)}</small></div><div>${money(x.extra)}${button('Cargar con base actual','loadplan',`data-id="${x.id}"`,'small')}</div></div>`).join('')||'<p class="dim">Sin escenarios guardados.</p>'}</div>`);}
 function updateRateSource(origin){const f=document.getElementById('planForm'),note=document.getElementById('rateSource');if(!f||!note)return;if(origin)f.dataset.rateOrigin=origin;const value=f.elements.rate.value.trim();if(!value){note.textContent='Tasa desconocida: no la reemplazamos por cero.';return;}try{M.rate(value);}catch(_){note.textContent='Revisá la TEM ingresada para este escenario.';return;}note.textContent=f.dataset.rateOrigin==='tea'?'TEM calculada desde la TEA de financiación del resumen · solo para esta simulación.':f.dataset.rateOrigin==='statement'?'TEM del resumen; podés cambiarla para este escenario.':'Tasa ingresada para este escenario; no modifica el resumen';}
@@ -566,6 +616,7 @@ document.addEventListener('submit',async e=>{
 });
 const asyncButtonActions=new Set(['correctcalendar','queue-save','queue-retry','saveresult','analyzepdf','original','resume-document','previeworiginal','backup','confirmvoid']);
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled||saving)return;const a=b.dataset.action,id=b.dataset.id;const execute=async()=>{try{
+ if(a==='debt-estimate-help'){modal('Saldo estimado, pendiente de conciliación',`<p>${esc(debtEstimateHelp())}</p>`);return;}
  if(a==='quota-list'){quotaList=id;applyFilters();document.querySelector('[data-action="quota-list"][aria-pressed="true"]')?.focus({preventScroll:true});return;}
  if(a==='correctcalendar'){await correctSavedCalendar();return;}
  if(a==='readingcorrection'){readingCorrectionModal(id);return;}
