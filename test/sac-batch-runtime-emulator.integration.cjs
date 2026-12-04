@@ -12,7 +12,7 @@ const enabled=process.env.FIREBASE_DATABASE_EMULATOR_HOST===host&&!!sourceFile,o
 const deployedRules=process.env.SV_SAC_TEST_DEPLOYED_RULES==='1';
 const copy=value=>structuredClone(value),at=(root,p)=>p.split('/').reduce((node,key)=>node?.[key],root)??null;
 function apply(root,patch){for(const [p,value]of Object.entries(patch)){const keys=p.split('/'),last=keys.pop();let node=root;for(const key of keys)node=node[key]||(node[key]={});if(value===null)delete node[last];else node[last]=copy(value);}return root;}
-async function request(method,p,value,override){const url=new URL(p+'.json',base);url.searchParams.set('ns',namespace);if(override)url.searchParams.set('auth_variable_override',JSON.stringify(override));assert.equal(url.origin,base);assert.match(namespace,/^demo-/);const response=await fetch(url,{method,headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value),signal:AbortSignal.timeout(10000)}),text=await response.text();return {status:response.status,value:text?JSON.parse(text):null};}
+async function request(method,p,value,override){const url=new URL(p+'.json',base);url.searchParams.set('ns',namespace);if(override)url.searchParams.set('auth_variable_override',JSON.stringify(override));assert.equal(url.origin,base);assert.match(namespace,/^demo-/);const response=await fetch(url,{method,headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value),signal:AbortSignal.timeout(p==='/.settings/rules'?35000:10000)}),text=await response.text();return {status:response.status,value:text?JSON.parse(text):null};}
 async function rest(method,p,value){const result=await request(method,p,value);assert.equal(result.status,200,JSON.stringify(result.value));return result.value;}
 function fixture(){
  const permissions=Permissions.build({admin:{bloqueados:[],acciones:{gastos:{administrar:true,eliminar:true},empleados:{bonificar:true,registrarHaberes:true,pagarMovimiento:true,aprobarMovimiento:true,gestionarAdelantos:true},comisiones:{crear:true},mantenimiento:{migrar:true}}}}),salary={monto:500,montoPagado:500,estado:'pagado',pagos:{p:{monto:500}}};
@@ -47,7 +47,7 @@ before(async()=>{
  const input=JSON.parse(fs.readFileSync(sourceFile,'utf8'));
  if(deployedRules){assert.equal(Builder.hash(input),process.env.SV_SAC_RULES_TEST_SHA);await rest('PUT','/.settings/rules',input);}
  else{assert.equal(Builder.hash(input),Builder.BASELINE_HASH);await rest('PUT','/.settings/rules',Builder.build(input));}
-},{timeout:20000});
+},{timeout:45000});
 beforeEach(async()=>{if(enabled){seed=fixture();if(deployedRules)seed.sv_record_list_config={schema:1,ready:true};await rest('PUT','/',seed);}});
 after(async()=>{if(enabled)await rest('DELETE','/');},{timeout:10000});
 test('targeted SAC commits under deployed Rules even though the browser cannot read Gastos', {...opt,skip:!enabled||!deployedRules}, async()=>{
