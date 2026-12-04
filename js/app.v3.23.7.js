@@ -52241,9 +52241,10 @@ function otRenderNotas(ot) {
   lista.innerHTML = notas.length ? notas.map(function(n, idx) {
     var rolActual = String(currentRole||'').toLowerCase();
     var esGestion = rolActual === 'admin' || rolActual === 'administrativo';
-    var esAutor = String(n.autor||'').trim().toLocaleLowerCase('es-AR') === String(currentUser||'').trim().toLocaleLowerCase('es-AR');
+    var esAutor = n._svDirectNote===1 ? n.autorUid===window.currentUserUid : String(n.autor||'').trim().toLocaleLowerCase('es-AR') === String(currentUser||'').trim().toLocaleLowerCase('es-AR');
     var esPropia = esAutor || esGestion;
     var puedeEliminar = !n._fotoLegacy && (esGestion || esAutor);
+    var editarFoto=!!n.fotoUrl&&n._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
     var operacionNota=_otNotasEnCurso[ot.fbKey||ot.id],activa=operacionNota&&operacionNota.iniciada&&String(operacionNota.path)===String(n._firebaseKey!=null?n._firebaseKey:n._arrayIndex),eliminando=activa&&operacionNota.kind!=='edit',editando=activa&&operacionNota.kind==='edit';
     var esAdmin  = ['admin','administrativo'].includes((n.rol||n.autor||'').toLowerCase()) || (n.autor||'') !== (currentUser||'');
     return '<div style="background:var(--bg3);border-radius:var(--radius);padding:10px 12px;border-left:3px solid '+(esPropia?'var(--blue)':'var(--border2)')+'">' +
@@ -52252,7 +52253,7 @@ function otRenderNotas(ot) {
         '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0">' +
           (esPropia && rolActual !== 'admin' && esAdmin ? '' :
            esPropia ? '' : '<span title="Nota del administrador — solo lectura" style="font-size:11px;color:var(--text3)">🔒</span>') +
-          (puedeEliminar&&!n.fotoUrl ? '<button type="button" class="btn btn-sm btn-icon" onclick="otEditarNota('+idx+',this)" title="Editar nota" aria-label="Editar nota" '+(operacionNota&&operacionNota.iniciada?'disabled ':'')+(editando?'aria-busy="true"':'')+'>'+(editando?'<i class="ti ti-loader-2 ti-spin"></i> Guardando…':'<i class="ti ti-pencil" style="font-size:13px"></i>')+'</button>' : '') +
+          (puedeEliminar&&(!n.fotoUrl||editarFoto) ? '<button type="button" class="btn btn-sm btn-icon" onclick="otEditarNota('+idx+',this)" title="Editar nota" aria-label="Editar nota" '+(operacionNota&&operacionNota.iniciada?'disabled ':'')+(editando?'aria-busy="true"':'')+'>'+(editando?'<i class="ti ti-loader-2 ti-spin"></i> Guardando…':'<i class="ti ti-pencil" style="font-size:13px"></i>')+'</button>' : '') +
           (puedeEliminar ? '<button type="button" class="btn btn-sm btn-icon" onclick="otEliminarNota('+idx+',this)" title="Eliminar nota" aria-label="Eliminar nota" '+(operacionNota?'disabled ':'')+(eliminando?'aria-busy="true"':'')+'>'+(eliminando?'<i class="ti ti-loader-2 ti-spin"></i> Eliminando…':'<i class="ti ti-trash" style="font-size:13px;color:var(--red)"></i>')+'</button>' : '') +
         '</div>' +
       '</div>' +
@@ -52304,6 +52305,9 @@ async function otPersistirNota(ot,noteKey,before,after,attempt) {
   if(before===null&&after&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
     return window.SVOTFields.addWorkNote(ot,after).then(function(confirmed){Object.assign(after,confirmed);});
   }
+  if(before?._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
+    return window.SVOTFields.changeWorkNote(ot,noteKey,before,after,attempt);
+  }
   var writer=window.SVLaborWrites;
   if(writer&&typeof writer.writeOTNote==='function'&&ot.id!=null){
     if(!attempt.transportId)attempt.transportId=window.crypto.randomUUID();
@@ -52333,14 +52337,17 @@ async function otEditarNota(indice,boton) {
   var ot=otData.find(function(o){return o.id===otActualId||o.fbKey===otActualId;});if(!ot||!window.fbDB)return false;
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var n=otNotasNormalizadas(ot)[indice],rol=String(currentRole||'').toLowerCase();
-  if(!n||n._fotoLegacy||otFotoUrlDeNota(n)){notify('Sólo se editan notas de texto');return false;}
-  if(!['admin','administrativo'].includes(rol)&&String(n.autor||'').trim().toLocaleLowerCase('es-AR')!==String(currentUser||'').trim().toLocaleLowerCase('es-AR')){notify('Solo podés editar tus propias notas');return false;}
+  var editarFoto=!!otFotoUrlDeNota(n)&&n?._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
+  if(!n||n._fotoLegacy||otFotoUrlDeNota(n)&&!editarFoto){notify('Sólo se editan notas de texto y descripciones de fotos nuevas');return false;}
+  var esAutor=n._svDirectNote===1?n.autorUid===window.currentUserUid:String(n.autor||'').trim().toLocaleLowerCase('es-AR')===String(currentUser||'').trim().toLocaleLowerCase('es-AR');
+  if(!['admin','administrativo'].includes(rol)&&!esAutor){notify('Solo podés editar tus propias notas');return false;}
   var path=Array.isArray(ot.notasTecnico)&&n._arrayIndex!=null?String(n._arrayIndex):String(n._firebaseKey||''),before=ot.notasTecnico&&ot.notasTecnico[path];
   if(!path||/[.#$\[\]\/]/.test(path)||!before||typeof before!=='object')return false;
   before=JSON.parse(JSON.stringify(before));var stamp=JSON.stringify(before),uid=window.currentUserUid||'',draftKey=key+'/'+path,vigente=otContextoOperacionNota(ot),op={kind:'edit'};_otNotasEnCurso[key]=op;
   op.promesa=Promise.resolve().then(async function(){
     var pending=_otNotasEdiciones[draftKey],same=pending&&pending.uid===uid&&pending.role===currentRole&&pending.stamp===stamp;
-    var text=await svPrompt('Editar nota',same?pending.texto:String(before.texto||''),{titulo:'Editar nota',multilinea:true,textoAceptar:'Guardar',filas:4});
+    var titulo=editarFoto?'Editar descripción de foto':'Editar nota';
+    var text=await svPrompt(titulo,same?pending.texto:String(before.texto||''),{titulo:titulo,multilinea:true,textoAceptar:'Guardar',filas:4});
     if(text===null||text===undefined||!vigente(true))return false;text=String(text).trim();
     if(!text){notify('La nota no puede quedar vacía');return false;}if(text===String(before.texto||''))return true;
     if(JSON.stringify(otNotasRegistroActual(ot).notasTecnico&&otNotasRegistroActual(ot).notasTecnico[path])!==stamp){notify('La nota cambió. Actualizá la OT antes de editar.');return false;}
@@ -52362,7 +52369,7 @@ async function otEliminarNota(indice,boton) {
   if(!ot||!window.fbDB){notify('No se encontró la OT');return;}
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var notas=otNotasNormalizadas(ot).slice(),nota=notas[indice];if(!nota||nota._fotoLegacy){notify('La nota ya no está disponible para eliminar');return;}
-  var rol=String(currentRole||'').toLowerCase(),gestion=rol==='admin'||rol==='administrativo',autor=String(nota.autor||'').trim().toLocaleLowerCase('es-AR')===String(currentUser||'').trim().toLocaleLowerCase('es-AR');
+  var rol=String(currentRole||'').toLowerCase(),gestion=rol==='admin'||rol==='administrativo',autor=nota._svDirectNote===1?nota.autorUid===window.currentUserUid:String(nota.autor||'').trim().toLocaleLowerCase('es-AR')===String(currentUser||'').trim().toLocaleLowerCase('es-AR');
   if(!gestion&&!autor){notify('Solo podés eliminar tus propias notas');return;}
   var path=Array.isArray(ot.notasTecnico)&&nota._arrayIndex!=null?String(nota._arrayIndex):(nota._firebaseKey!=null?String(nota._firebaseKey):'');
   var identidad=function(n){return n?JSON.stringify([n.texto,n.ts,n.autor,otFotoUrlDeNota(n)]):'';},original=identidad(ot.notasTecnico&&ot.notasTecnico[path]);

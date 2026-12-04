@@ -32,7 +32,20 @@ function planNote(row,draft,command){
  }
  return p;
 }
+function planNoteChange(row,noteKey,before,after,command){
+ var current=row?.notasTecnico?.[noteKey];
+ if(!key(noteKey)||!/^[A-Za-z_-]/.test(noteKey)||current?._svDirectNote!==1||!plain(before)||before._svDirectNote!==1||current.ts!==before.ts||current.autorUid!==before.autorUid||current.texto!==before.texto||(current.fotoUrl||'')!==(before.fotoUrl||''))fail('La nota cambió. Revisala antes de guardar.');
+ if(!['admin','administrativo'].includes(command.role)&&current.autorUid!==command.uid)fail('Sólo podés modificar tus propias notas.');
+ var p=plan(row,'notaTrabajo',{},command);
+ p.change.values={noteKey:noteKey,action:after===null?'delete':'edit',expectedText:current.texto,expectedAt:current.ts};
+ p.noteKey=noteKey;
+ if(after===null){p.note=null;return p;}
+ var text=typeof after?.texto==='string'?after.texto.trim():'';
+ if(!text||text.length>10000||embedded(text)||text===current.texto)fail('Ingresá un texto distinto para la nota o la foto.');
+ p.note={...current,texto:text};p.change.values.texto=text;
+ return p;
+}
 function plan(row,group,values,command){if(!plain(row)||!key(command?.id)||!key(command?.uid)||!Number.isSafeInteger(command.at)||command.at<0)fail();validateValues(group,values);if(group==='acta'&&!closedForActa(row))fail('La OT ya no está cerrada. Volvé a abrirla.');var revision=row._svOTFieldsRevision??0,listRevision=row._svListRevision??0;if(!Number.isSafeInteger(revision)||revision<0||!Number.isSafeInteger(listRevision)||listRevision<0)fail();var base=own(row,'_svOTFieldsBase')?clone(validateBase(row._svOTFieldsBase)):{schema:1,values:{},listRevision:snapshot(row,'_svListRevision'),listOperation:snapshot(row,'_svListOperation')};base.values||={};for(var field of groups[group])if(!own(base.values,field))base.values[field]=snapshot(row,field);var change={schema:1,id:command.id,uid:command.uid,at:command.at,group:group,revision:revision+1,values:clone(values),...(group==='acta'?{previous:Object.fromEntries(groups.acta.map(function(field){return [field,row[field]??''];}))}:{})};return {values:clone(values),base:base,revision:revision+1,listRevision:listRevision+1,operation:command.id,change:change,...(['obsTecnico','acta'].includes(group)?{documental:Lists.documental({...row,...values})}:{})};}
-function wire(otKey,p){if(!key(otKey))fail();var original='sisventas/ordenes_trabajo/'+otKey,summary='sisventas/listados_resumen/ordenes_trabajo/'+otKey,out={};if(p.documental)out[summary+'/_svListDocumental']=clone(p.documental);for(var prefix of [original,summary]){for(var entry of Object.entries(p.values))out[prefix+'/'+entry[0]]=entry[1];out[prefix+'/_svOTFieldsBase']=clone(p.base);out[prefix+'/_svOTFieldsRevision']=p.revision;out[prefix+'/_svOTFieldsOperation']=p.operation;out[prefix+'/_svListRevision']=p.listRevision;out[prefix+'/_svListOperation']=p.operation;}if(p.note)out[original+'/notasTecnico/'+p.note._firebaseKey]=clone(p.note);out['sv_ot_fields_audit/'+otKey+'/'+p.operation]=clone(p.change);return out;}
-return Object.freeze({groups:groups,fields:fields,markers:markers,listFields:listFields,key:key,validateBase:validateBase,closedForActa:closedForActa,validateValues:validateValues,sourceOT:sourceOT,plan:plan,planNote:planNote,wire:wire});
+function wire(otKey,p){if(!key(otKey))fail();var original='sisventas/ordenes_trabajo/'+otKey,summary='sisventas/listados_resumen/ordenes_trabajo/'+otKey,out={};if(p.documental)out[summary+'/_svListDocumental']=clone(p.documental);for(var prefix of [original,summary]){for(var entry of Object.entries(p.values))out[prefix+'/'+entry[0]]=entry[1];out[prefix+'/_svOTFieldsBase']=clone(p.base);out[prefix+'/_svOTFieldsRevision']=p.revision;out[prefix+'/_svOTFieldsOperation']=p.operation;out[prefix+'/_svListRevision']=p.listRevision;out[prefix+'/_svListOperation']=p.operation;}if(p.noteKey)out[original+'/notasTecnico/'+p.noteKey]=clone(p.note);else if(p.note)out[original+'/notasTecnico/'+p.note._firebaseKey]=clone(p.note);out['sv_ot_fields_audit/'+otKey+'/'+p.operation]=clone(p.change);return out;}
+return Object.freeze({groups:groups,fields:fields,markers:markers,listFields:listFields,key:key,validateBase:validateBase,closedForActa:closedForActa,validateValues:validateValues,sourceOT:sourceOT,plan:plan,planNote:planNote,planNoteChange:planNoteChange,wire:wire});
 });

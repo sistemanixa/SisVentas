@@ -7,7 +7,7 @@ async function read(key,c){var result=await sdk.get(sdk.ref(c.db,'sisventas/orde
 async function load(row){var c=context();if(!sdk||!M.key(row?.fbKey))throw Error('No está listo el guardado de la ficha.');var key=row.fbKey,result=await read(key,c);employeeKey=null;if(['tecnico','tecnico_vendedor'].includes(c.role)){var binding=(await sdk.get(sdk.ref(c.db,'sv_empleado_uid/'+c.uid))).val();c.check();if(M.key(binding?.perfilFbKey)){var account=(await sdk.get(sdk.ref(c.db,'sv_usuarios/'+binding.perfilFbKey))).val();c.check();if(account?.uid===c.uid&&account.activo!==false&&M.key(account.empleadoFbKey))employeeKey=account.empleadoFbKey;}}return {...clone(result),fbKey:key};}
 function valuesOf(row,group){return Object.fromEntries(M.groups[group].map(function(field){return [field,Object.prototype.hasOwnProperty.call(row,field)?row[field]:undefined];}));}
 function remember(key,id){var ids=confirmed.get(key)||[];ids.push(id);confirmed.set(key,ids.slice(-32));}
-function applyPlan(row,p){var next={...clone(row),...p.values,_svOTFieldsBase:clone(p.base),_svOTFieldsRevision:p.revision,_svOTFieldsOperation:p.operation,_svListRevision:p.listRevision,_svListOperation:p.operation};if(p.note)next.notasTecnico={...next.notasTecnico,[p.note._firebaseKey]:clone(p.note)};return next;}
+function applyPlan(row,p){var next={...clone(row),...p.values,_svOTFieldsBase:clone(p.base),_svOTFieldsRevision:p.revision,_svOTFieldsOperation:p.operation,_svListRevision:p.listRevision,_svListOperation:p.operation};if(p.noteKey){next.notasTecnico={...next.notasTecnico};if(p.note===null)delete next.notasTecnico[p.noteKey];else next.notasTecnico[p.noteKey]=clone(p.note);}else if(p.note)next.notasTecnico={...next.notasTecnico,[p.note._firebaseKey]:clone(p.note)};return next;}
 async function once(key,group,values,c,baseRevision){c.check();var entry=records.get(key);if(!entry)throw Error('Volvé a abrir la OT antes de cambiar sus datos.');entry.check();if(baseRevision!==undefined&&(entry.row._svListRevision??0)!==baseRevision)throw Error('La OT cambió. Volvé a abrirla antes de guardar.');if(!allowed(entry.row,group))throw Error('No tenés permiso para modificar este campo.');M.validateValues(group,values);if(equal(valuesOf(entry.row,group),values))return {...clone(entry.row),fbKey:key};var id=root.crypto.randomUUID(),before=clone(entry.row),expected=valuesOf(before,group),attempt=0;pending.set(key,id);
  try{while(true){c.check();if(!allowed(before,group))throw Error('Los permisos cambiaron.');var p=M.plan(before,group,values,{id:id,uid:c.uid,at:Date.now()}),patch=M.wire(key,p);patch['sv_ot_fields_audit/'+key+'/'+id].at=sdk.serverTimestamp();
   try{await sdk.update(sdk.ref(c.db),patch);c.check();var next=applyPlan(before,p);records.set(key,{row:next,check:c.check});remember(key,id);var events=historyCache.get(key)||[];events.push(p.change);historyCache.set(key,events.slice(-50));return {...clone(next),fbKey:key};}
@@ -44,6 +44,29 @@ async function addWorkNote(row,draft){
  var events=historyCache.get(key)||[];events.push({...p.change,at:saved.ts});historyCache.set(key,events.slice(-50));
  remember(key,p.operation);return clone(saved);
 }
+async function changeWorkNote(row,noteKey,before,after,attempt){
+ var c=context(),key=row?.fbKey;if(!sdk||!M.key(key))throw Error('Volvé a abrir la OT.');
+ await (queues.get(key)?.promise||Promise.resolve());c.check();
+ var entry=records.get(key);entry?.check();
+ if(!allowed(entry?.row,'notaTrabajo'))throw Error('No tenés permiso para modificar notas en esta OT.');
+ var expectedGroup='notaTrabajo',id=attempt.directNoteId||root.crypto.randomUUID();attempt.directNoteId=id;
+ var auditPath='sv_ot_fields_audit/'+key+'/'+id;
+ var corresponds=function(receipt){var data=receipt?.values;return receipt?.id===id&&receipt.uid===c.uid&&receipt.group===expectedGroup&&data?.noteKey===noteKey&&data.action===(after===null?'delete':'edit')&&data.expectedText===before.texto&&data.expectedAt===before.ts&&(after===null||data.texto===after.texto.trim());};
+ var checkReceipt=async function(){var receipt=(await sdk.get(sdk.ref(c.db,auditPath))).val();c.check();return receipt;};
+ if(attempt.directNoteSent&&corresponds(await checkReceipt())){await read(key,c);remember(key,id);return;}
+ var p=M.planNoteChange(entry.row,noteKey,before,after,{id:id,uid:c.uid,role:c.role,at:Date.now()}),patch=M.wire(key,p);
+ patch[auditPath].at=sdk.serverTimestamp();pending.set(key,id);attempt.directNoteSent=true;
+ try{
+  await sdk.update(sdk.ref(c.db),patch);c.check();
+  if(records.get(key)===entry)records.set(key,{row:applyPlan(entry.row,p),check:c.check});
+  var events=historyCache.get(key)||[];events.push(p.change);historyCache.set(key,events.slice(-50));
+ }catch(error){
+  c.check();var receipt=await checkReceipt();
+  if(!corresponds(receipt)){await read(key,c);throw error;}
+  await read(key,c);
+ }finally{if(pending.get(key)===id)pending.delete(key);}
+ remember(key,id);
+}
 function save(key,group,values,baseRevision){var c;try{c=context();}catch(error){return Promise.reject(error);}if(!sdk||!M.key(key)||!M.groups[group])return Promise.reject(Error('Volvé a abrir la OT.'));var queueKey=key+':'+group,existing=queues.get(queueKey);if(existing){if(baseRevision!==undefined)return Promise.reject(Error('El acta ya se está guardando.'));existing.values=clone(values);return existing.promise;}var entry={values:clone(values),promise:null};queues.set(queueKey,entry);var previous=queues.get(key)?.promise||Promise.resolve();entry.promise=previous.catch(function(){}).then(async function(){var result;while(true){var desired=entry.values;result=await once(key,group,desired,c,baseRevision);if(desired===entry.values)return result;}}).finally(function(){if(queues.get(queueKey)===entry)queues.delete(queueKey);if(queues.get(key)===entry)queues.delete(key);});queues.set(key,entry);return entry.promise;}
 function snapshotStatus(row){var key=row?.fbKey,id=row?._svOTFieldsOperation;if(!key||!id||row._svListOperation!==id)return null;return pending.get(key)===id?'pending':(confirmed.get(key)||[]).includes(id)?'confirmed':null;}
 async function loadHistory(row){var c=context();if(!sdk||!M.key(row?.fbKey))return [];var ref=sdk.query(sdk.ref(c.db,'sv_ot_fields_audit/'+row.fbKey),sdk.orderByChild('revision'),sdk.limitToLast(50)),snap=await sdk.get(ref);c.check();var merged=new Map();for(var event of (historyCache.get(row.fbKey)||[]).concat(Object.values(snap.val()||{})))if(event&&event.id)merged.set(event.id,event);historyCache.set(row.fbKey,[...merged.values()].sort(function(a,b){return a.revision-b.revision;}).slice(-50));return history(row);}
@@ -51,5 +74,5 @@ function history(row){return (historyCache.get(row.fbKey)||[]).slice().sort(func
 function watchAgenda(start,end,receive,failed){var c=context();if(!sdk||root.permisoModulo?.('agenda')!==true||root.svPuedeLeerDominio?.('agenda')!==true)throw Error('No se pudo consultar Agenda.');var live=true,ref=sdk.query(sdk.ref(c.db,'sisventas/agenda'),sdk.orderByChild('fecha'),sdk.startAt(start),sdk.endAt(end)),unsubscribe=sdk.onValue(ref,function(snap){if(!live)return;try{c.check();receive(Object.entries(snap.val()||{}).map(function(pair){return {...pair[1],fbKey:pair[0]};}));}catch(error){stop();failed(error);}},function(error){if(live){stop();failed(error);}});function stop(){if(!live)return;live=false;unsubscribe?.();agendaStops.delete(stop);}if(live)agendaStops.add(stop);else unsubscribe?.();return stop;}
 function clear(){for(var stop of [...agendaStops])stop();records.clear();confirmed.clear();historyCache.clear();employeeKey=null;}
 for(var event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,clear);
-return Object.freeze({install:function(value){if(sdk)throw Error('Guardado de ficha ya instalado.');sdk=value;},load:load,save:save,addWorkNote:addWorkNote,current:function(key){var entry=records.get(key);if(!entry)throw Error('Volvé a abrir la OT.');entry.check();return {...clone(entry.row),fbKey:key};},watchAgenda:watchAgenda,ready:function(row){try{var entry=records.get(row?.fbKey);entry?.check();return !!entry;}catch(_){return false;}},idle:function(key){return queues.get(key)?.promise||Promise.resolve();},allowed:allowed,snapshotStatus:snapshotStatus,loadHistory:loadHistory,history:history});
+return Object.freeze({install:function(value){if(sdk)throw Error('Guardado de ficha ya instalado.');sdk=value;},load:load,save:save,addWorkNote:addWorkNote,changeWorkNote:changeWorkNote,current:function(key){var entry=records.get(key);if(!entry)throw Error('Volvé a abrir la OT.');entry.check();return {...clone(entry.row),fbKey:key};},watchAgenda:watchAgenda,ready:function(row){try{var entry=records.get(row?.fbKey);entry?.check();return !!entry;}catch(_){return false;}},idle:function(key){return queues.get(key)?.promise||Promise.resolve();},allowed:allowed,snapshotStatus:snapshotStatus,loadHistory:loadHistory,history:history});
 });

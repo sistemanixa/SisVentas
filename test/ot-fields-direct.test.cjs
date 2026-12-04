@@ -48,3 +48,21 @@ test('new work note uses one direct atomic write and only the point acknowledgem
  a.equal((await f.api.addWorkNote({fbKey:'ot'},{texto:'Texto de prueba',_firebaseKey:'nota_ficticia'})).ts,saved.ts);
  a.equal(f.writes.length,1);a.equal(f.writes[0][key+'/materiales'],undefined);
 });
+
+test('direct work-note edit and removal recover a lost response with one event per change',async()=>{
+ const f=fixture(),key='sisventas/ordenes_trabajo/ot';
+ f.put(key+'/estado','en_curso');
+ await f.api.load({fbKey:'ot'});
+ const old=await f.api.addWorkNote({fbKey:'ot'},{texto:'Antes',_firebaseKey:'notatest'});
+ f.setHook(async(_patch,apply)=>{apply();throw Error('ACK perdido');});
+ const edit={};
+ await f.api.changeWorkNote({fbKey:'ot'},'notatest',old,{texto:'Después'},edit);
+ a.equal(f.get(key+'/notasTecnico/notatest/texto'),'Después');
+ await f.api.changeWorkNote({fbKey:'ot'},'notatest',old,{texto:'Después'},edit);
+ const edited=f.get(key+'/notasTecnico/notatest');
+ const remove={};
+ await f.api.changeWorkNote({fbKey:'ot'},'notatest',edited,null,remove);
+ await f.api.changeWorkNote({fbKey:'ot'},'notatest',edited,null,remove);
+ a.equal(f.get(key+'/notasTecnico/notatest'),null);
+ a.equal(f.writes.length,3);
+});

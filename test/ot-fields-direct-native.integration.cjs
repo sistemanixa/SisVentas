@@ -104,4 +104,50 @@ test('open OT appends a native work note with one revision and verified author',
  const deny=await req('','PATCH',{...photoWrite,[photoPath]:{...photoWrite[photoPath],fotoUrl:otherUrl}},'tech');a.equal(deny.status,401,await deny.text());a.deepEqual(await read(''),after);
  const photoSaved=await req('','PATCH',photoWrite,'tech');a.equal(photoSaved.status,200,await photoSaved.text());
  const final=await read('sisventas/ordenes_trabajo/ot');a.equal(final.notasTecnico.photo_fixture.fotoStoragePath,draft.fotoStoragePath);a.equal(F.sourceDigest(M.sourceOT(final)),F.sourceDigest(row));
+ const editPlan=M.planNoteChange(final,'note_fixture',final.notasTecnico.note_fixture,{texto:'Texto corregido'},{id:'edit_note',uid:'tech',role:'tecnico',at:Date.now()});
+ const edit=M.wire('ot',editPlan),editEvent='sv_ot_fields_audit/ot/edit_note';edit[editEvent].at={'.sv':'timestamp'};
+ const beforeEdit=await read('');
+ for(const invalid of [{...edit,[note]:{...edit[note],autor:'Falsificado'}},{...edit,[editEvent]:{...edit[editEvent],values:{...edit[editEvent].values,expectedText:'Otra versión'}}}]){
+  const rejected=await req('','PATCH',invalid,'tech');a.equal(rejected.status,401,await rejected.text());a.deepEqual(await read(''),beforeEdit);
+ }
+ const edited=await req('','PATCH',edit,'tech');a.equal(edited.status,200,await edited.text());
+ const afterEdit=await read('sisventas/ordenes_trabajo/ot');
+ a.deepEqual(afterEdit.notasTecnico.note_fixture,{...final.notasTecnico.note_fixture,texto:'Texto corregido'});
+
+ const caption=M.planNoteChange(afterEdit,'photo_fixture',afterEdit.notasTecnico.photo_fixture,{texto:'Descripción actualizada'},{id:'caption_photo',uid:'tech',role:'tecnico',at:Date.now()});
+ const cp=M.wire('ot',caption);cp['sv_ot_fields_audit/ot/caption_photo'].at={'.sv':'timestamp'};
+ const forgedCaption=await req('','PATCH',{...cp,[photoPath]:{...cp[photoPath],fotoUrl:otherUrl}},'tech');
+ a.equal(forgedCaption.status,401,await forgedCaption.text());
+ const captionSaved=await req('','PATCH',cp,'tech');a.equal(captionSaved.status,200,await captionSaved.text());
+ const afterCaption=await read('sisventas/ordenes_trabajo/ot');
+ a.deepEqual(afterCaption.notasTecnico.photo_fixture,{...afterEdit.notasTecnico.photo_fixture,texto:'Descripción actualizada'});
+ const deletion=M.planNoteChange(afterCaption,'photo_fixture',afterCaption.notasTecnico.photo_fixture,null,{id:'delete_photo',uid:'tech',role:'tecnico',at:Date.now()});
+ const d=M.wire('ot',deletion);d['sv_ot_fields_audit/ot/delete_photo'].at={'.sv':'timestamp'};
+ const removed=await req('','PATCH',d,'tech');a.equal(removed.status,200,await removed.text());
+ const afterDelete=await read('sisventas/ordenes_trabajo/ot');
+ a.equal(afterDelete.notasTecnico.photo_fixture,undefined);
+ a.deepEqual(afterDelete.notasTecnico['0'],row.notasTecnico[0]);
+ a.equal(F.sourceDigest(M.sourceOT(afterDelete)),F.sourceDigest(row));
+ const duplicate=await req('','PATCH',d,'tech');a.equal(duplicate.status,401,await duplicate.text());
+ a.deepEqual(await read('sisventas/ordenes_trabajo/ot'),afterDelete);
+},{timeout:30000});
+
+test('browser cannot partially commit final OT, linked sale or physical stock in the candidate',async()=>{
+ const sample=state(),ot=sample.sisventas.ordenes_trabajo.ot;
+ Object.assign(ot,{ventaFbKey:'sale',ventaId:'SALE-FICTICIA'});
+ sample.sisventas.ventas={sale:{id:'SALE-FICTICIA',otId:'ot',estadoInst:'en_instalacion'}};
+ sample.sisventas.listados_resumen.ordenes_trabajo.ot=Index.summary('ordenes_trabajo',ot);
+ await owner('',sample);
+ const before=await read('');
+ const protectedPaths={
+  'sisventas/ordenes_trabajo/ot/estado':'completada',
+  'sisventas/listados_resumen/ordenes_trabajo/ot/estado':'completada',
+  'sisventas/ventas/sale/estadoInst':'instalado',
+  'sisventas/ordenes_trabajo/ot/materiales/0/instalada':1,
+  'sisventas/inventario_operativo/p/consumido':1
+ };
+ for(const p of [protectedPaths,{'sisventas/ventas/sale/estadoInst':'instalado'}]){
+  const denied=await req('','PATCH',p,'person');a.equal(denied.status,401,await denied.text());
+  a.deepEqual(await read(''),before);
+ }
 },{timeout:30000});

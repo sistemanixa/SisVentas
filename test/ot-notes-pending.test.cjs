@@ -50,3 +50,19 @@ test('actual evidence saver uses direct Firebase for the uploaded photo metadata
  await c.otGuardarEvidenciaTrabajo({fbKey:'ot-fic'},note);
  assert.deepEqual(calls,[['ot-fic',note.fotoStoragePath]]);assert.equal(note.autorUid,'u');
 });
+
+test('native photo caption uses only the note adapter and confirms before Storage removal',async()=>{
+ const photo={texto:'Anterior',autor:'Nombre histórico',autorUid:'u',ts:1,_svDirectNote:1,fotoUrl:'https://example.invalid/photo',fotoStoragePath:'sisventas/ots/fic/fotos/test.jpg'};
+ const f=fixture({photo}),steps=[];
+ f.c.SVLaborWrites={writeOTNote:async()=>{throw Error('Ruta HTTP inesperada');}};
+ f.c.SVOTFields={ready:()=>true,allowed:()=>true,changeWorkNote:async(_ot,key,before,after)=>{assert.equal(key,'photo');assert.equal(before.fotoUrl,photo.fotoUrl);steps.push(after===null?'confirmar eliminación':'confirmar edición');}};
+ f.c.svPrompt=async()=> 'Descripción nueva';
+ f.c.fbStorage={};f.c.fbStorageRef=(_db,path)=>path;
+ f.c.fbDeleteObject=async path=>{assert.equal(path,photo.fotoStoragePath);steps.push('eliminar archivo');};
+ assert.equal(await f.c.otEditarNota(0,f.save),true);
+ assert.equal(f.ot.notasTecnico.photo.texto,'Descripción nueva');
+ assert.equal(f.ot.notasTecnico.photo.fotoUrl,photo.fotoUrl);
+ assert.equal(await f.c.otEliminarNota(0,f.del),true);
+ assert.deepEqual(steps,['confirmar edición','confirmar eliminación','eliminar archivo']);
+ assert.equal(f.ot.notasTecnico.photo,undefined);
+});
