@@ -6,6 +6,8 @@ Prueba de escritorio y ancho 390 en `http://127.0.0.1:8765/qa-paraguay/`: la fic
 
 Rama aislada sobre 83ab804f. La numeración 3.23.4 es local y se coordina con OT para integrar sólo estos cambios si comparten próxima publicación. No incluye backend, secretos, Rules ni Hosting.
 
+Puerta completa con Node 22 y navegador: 12.722 casos, 12.577 aprobados, 145 omitidos y ningún fallo. Inventario local de Hosting: 761 archivos públicos, con la aplicación activa y los marcadores de caché revisados. El flujo de publicación todavía requiere autorización.
+
 # PUBLICADO Omkar para el actualizador de Mercado Libre · 03/12/2026
 
 El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.
