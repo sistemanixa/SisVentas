@@ -1,3 +1,9 @@
+# Corte conjunto3.23.5 verificado · 04/12/2026
+
+Fuente funcional6ffd9763. Puerta oficial Node22 en cinco lotes:12815casos=12669PASS/1FAIL/145skip,0cancel; único rojo en medición de scroll de Compras768(527 frente250). Recheck inicial reprodujo el rojo. Diagnóstico ficticio instrumentado conservó250 antes/durante clic; se estabilizan dos rAF ANTESbaseline y se agrega aserción explícita baseline250, sin cambiar aserciones de identidad/columnas/filas/scroll al abrir/cerrar. Archivo final390/768/1280:3/3PASS. Cambio posterior a la puerta sólo test+documentación; no afirmar puerta global cero. OT/Agenda completo390/1280, Historialtrasrecarga y Haberes/SAC pasaron dentro de la puerta. Sintaxis/diff y coherencia de versión3.23.5 comprobadas.
+
+Servidor SAC coordinado ACTIVO:cotizador-sac-point-254, imagen2185357e95ab6875d0f1f1b50003c4cdab89322fd20c0cf836777d9d5cf381d6. Conserva149capas de253+una capa con labor-guard/labor-sac-batch/labor-write-gateway; bytes descargados exactos y nativa3/3 con Rules26f3. CORSweb/8765/8766204 y sinAuth401; configuración/tags/referenciaOmkar intactos. Sin nueva Rules ni datos reales. No restaurar253. Evidencia privada tmp/omkar-favorite-links-20261204/sac-package. Hosting3.23.5 aún pendiente de corte y verificación integral RAW; web sigue3.23.4 hasta ese paso.
+
 # Composición de publicación3.23.5 · 04/12/2026
 
 Se incorporan por hunks Haberes/SAC de732df8f2+8b01ad5e: aviso de sueldo propio completamente pagado y confirmación SAC con empleado+seis sueldos del semestre, duplicados por igualdad en servidor. Preservados OT/Agenda/Paraguay y versión3.23.5.162 focales compuestos PASS; se requiere activar tres hojas SAC sobre253 antesHosting, coordinado con el otro chat; sin Rules nuevas ni datos reales. Se ejecuta nueva puerta completa sobre esta composición.
