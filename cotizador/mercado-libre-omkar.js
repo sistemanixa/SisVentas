@@ -1,9 +1,21 @@
 'use strict';
 
+const { setTimeout: esperar } = require('node:timers/promises');
 const endpoint = 'https://mercado-libre-scraper.omkar.cloud/products/details';
 
-function productoSolicitado(urlExacta, { itemId, productoId }) {
-  const url = new URL(urlExacta);
+function referenciaDeBusqueda(url, { itemId, productoId }) {
+  if (!itemId || !productoId || !/\/u?p\/MLA[A-Z]*-?\d{6,}\/?$/i.test(url.pathname)) return false;
+  const fragmento = new URLSearchParams(url.hash.slice(1));
+  if (url.searchParams.has('wid') || url.searchParams.has('item_id') ||
+      fragmento.has('item_id') || ['pdp_filters', 'filters', 'filter'].some(nombre =>
+        /item_id\s*[:=]/i.test(url.searchParams.get(nombre) || '') ||
+        /item_id\s*[:=]/i.test(fragmento.get(nombre) || ''))) return false;
+  return fragmento.get('sid') === 'search' && Boolean(fragmento.get('polycard_client')) &&
+    Boolean(fragmento.get('tracking_id')) && fragmento.getAll('wid').length === 1 &&
+    fragmento.get('wid')?.toUpperCase().replace(/-/g, '') === itemId;
+}
+
+function productoSolicitado(url, { itemId, productoId }) {
   if (url.protocol !== 'https:' || url.username || url.password || url.port) {
     throw new Error('El enlace de Mercado Libre debe usar HTTPS.');
   }
@@ -15,21 +27,47 @@ function productoSolicitado(urlExacta, { itemId, productoId }) {
   throw new Error('El enlace debe identificar un producto de Mercado Libre Argentina.');
 }
 
-async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request = fetch) {
-  const url = new URL(endpoint);
-  url.searchParams.set('product', productoSolicitado(urlExacta, ids));
-  let response;
+function esImagenMercadoLibre(enlace) {
+  if (typeof enlace !== 'string') return false;
   try {
-    response = await request(url, {
-      headers: { 'API-Key': apiKey, Accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(12000)
-    });
+    const imagen = new URL(enlace);
+    return imagen.protocol === 'https:' && !imagen.username && !imagen.password && !imagen.port &&
+      /(^|\.)mlstatic\.com$/i.test(imagen.hostname);
   } catch (_) {
-    throw new Error('No se pudo conectar con el servicio de precios de Mercado Libre.');
+    return false;
+  }
+}
+
+async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request = fetch) {
+  const publicacion = new URL(urlExacta);
+  // El wid de un resultado de búsqueda describe la tarjeta desde la que se navegó.
+  // Un enlace fijado a una oferta conserva su item y su validación exacta.
+  const vieneDeBusqueda = referenciaDeBusqueda(publicacion, ids);
+  const referencia = vieneDeBusqueda ? { productoId: ids.productoId } : ids;
+  const url = new URL(endpoint);
+  url.searchParams.set('product', productoSolicitado(publicacion, referencia));
+  async function solicitar() {
+    try {
+      return await request(url, {
+        headers: { 'API-Key': apiKey, Accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (_) {
+      throw new Error('No se pudo conectar con el servicio de precios de Mercado Libre.');
+    }
+  }
+  let response = await solicitar();
+  if (response.status === 429) {
+    const limite = await response.json().catch(() => null);
+    const segundos = Number(response.headers.get('Retry-After') ?? limite?.retry_after_seconds ?? 1);
+    if (limite?.code === 'rate_limited' && Number.isFinite(segundos) && segundos >= 0 && segundos <= 5) {
+      await esperar(Math.max(1000, Math.ceil(segundos * 1000)));
+      response = await solicitar();
+    }
   }
   if (!response.ok) {
-    await response.body?.cancel();
+    if (!response.bodyUsed) await response.body?.cancel();
     if (response.status === 429) throw new Error('Se alcanzó el límite de consultas de precios de Mercado Libre.');
     if (response.status === 401 || response.status === 403) {
       throw new Error('El servicio de precios de Mercado Libre rechazó la credencial.');
@@ -38,12 +76,14 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
   }
 
   const detalle = await response.json().catch(() => null);
-  const productoDevuelto = ids.productoId?.startsWith('MLAU')
-    ? detalle?.user_product_id === ids.productoId
-    : [detalle?.product_id, detalle?.parent_product_id].includes(ids.productoId);
+  const productoDevuelto = referencia.productoId?.startsWith('MLAU')
+    ? detalle?.user_product_id === referencia.productoId
+    : detalle?.product_id === referencia.productoId ||
+      (!vieneDeBusqueda && detalle?.parent_product_id === referencia.productoId);
   if (detalle?.site !== 'MLA' || !/^MLA\d{6,}$/.test(detalle.id) ||
-      (ids.itemId && detalle.id !== ids.itemId) || (ids.productoId && !productoDevuelto) ||
-      !String(detalle.title || '').trim()) {
+      (referencia.itemId && detalle.id !== referencia.itemId) ||
+      (referencia.productoId && !productoDevuelto) ||
+      typeof detalle.title !== 'string' || !detalle.title.trim()) {
     throw new Error('El servicio de precios devolvió una publicación distinta.');
   }
 
@@ -56,8 +96,15 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
     ? anterior.amount : actual.amount;
   const disponibilidad = detalle.availability === 'InStock' ? 'disponible'
     : detalle.availability === 'OutOfStock' ? 'sin_stock' : 'no_verificada';
+  const imagen = Array.isArray(detalle.images) ? detalle.images.find(item => esImagenMercadoLibre(item?.link)) : null;
   return {
     titulo: detalle.title.trim(),
+    ficha: {
+      nombre: detalle.title.trim(),
+      detalle: detalle.description,
+      imagenUrl: imagen?.link || '',
+      fuente: 'mercado_libre_omkar'
+    },
     precioArs: actual.amount,
     precioActualArs: actual.amount,
     precioOriginalArs,

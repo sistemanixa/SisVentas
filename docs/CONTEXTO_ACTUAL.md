@@ -1,3 +1,11 @@
+# Mercado Libre · favoritos y enlaces de búsqueda · 04/12/2026
+
+La revisión 250 ya consultaba Omkar cuando el lote pedía sólo el precio. El circuito que pedía también ficha, usado por proveedores favoritos, omitía Omkar y todavía pasaba por el lector anterior. La lectura puntual posterior a la corrida confirmó `mercado_libre_omkar` en el precio del proveedor de P-62927, mientras las filas rechazadas de la muestra conservaron su origen oficial anterior. El contador de vigentes corresponde al estado del catálogo, no al contador de solicitudes de Omkar.
+
+La corrección conserva la consulta de ficha usando el título, la descripción y la primera imagen HTTPS de Mercado Libre disponibles en la misma respuesta validada de Omkar. Usa el identificador del catálogo cuando el enlace trae el fragmento propio de una búsqueda, y sigue verificando que la respuesta corresponda a ese catálogo. El límite temporal explícito de frecuencia permite un reintento corto de esa misma consulta. El límite de cuota se devuelve sin reintentar. Los importes y la revisión de identidad conservan sus controles.
+
+En el 8765 se comprobó la revisión 252 etiquetada sin tráfico general con cuatro enlaces reales de solo lectura. P-3, P-2222, P-3333 y P-2542 devolvieron precios ARS con fuente Omkar y con ficha en los casos solicitados. No se guardó ni lanzó un lote sobre el catálogo real como prueba. Composición nativa derivada de la imagen 250, dos archivos modificados y 147 capas de base preservadas. Pasaron 17 pruebas focales, la composición nativa del lote y `node --check`. La página normal del 8765 se comprobó idéntica y el 8766 queda en su operador.
+
 # PUBLICADO v3.23.4 · Compras Paraguay desde la fila del proveedor · 03/12/2026
 
 La importación superior ya consultaba la API pública desde el navegador. Cotizar online y Actualizar este proveedor enviaban el enlace al cotizador remoto, que respondió 403. Ambos accesos del editor reutilizan ahora el lector público y sus comprobaciones de país, enlace, publicación, tienda, precio y disponibilidad. La respuesta conserva USD y cotización de SisVentas, y mantiene el envío separado del precio publicado. La otra fila y la ruta de otros proveedores se conservan.
