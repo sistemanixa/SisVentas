@@ -456,18 +456,19 @@ function renderScan(){
 
 }
 function queuePanel(){
- if(!importQueue.entries.length)return panel('Así de simple','<div class="panelbody pdf-import-guide"><p><b>1. Subí tus PDF</b></p><p><b>2. Esperá el escaneo</b></p><p><b>3. Abrí cada resultado y guardá</b></p></div>');
+ const entries=importQueue.entries.filter(e=>!e.result?.ignoredDuplicate);
+ if(!entries.length)return panel('Así de simple','<div class="panelbody pdf-import-guide"><p><b>1. Subí tus PDF</b></p><p><b>2. Esperá el escaneo</b></p><p><b>3. Abrí cada resultado y guardá</b></p></div>');
  const labels={waiting:'En espera',reading:'Leyendo…',ready:'Listo para guardar',error:'No se pudo leer',cancelled:'Cancelado'};
- const rows=importQueue.entries.map(e=>{
+ const rows=entries.map(e=>{
   const ready=e.status==='ready'&&e.result,saved=ready&&e.result.saved,reason=ready&&!saved?resultBlockReason(e.result):'',active=saving&&e.result===stage;
   const attrs='data-id="'+e.id+'"'+(saving?' disabled':'');
   let actions=ready?button(reason?'Revisar':'Abrir','queue-open',attrs,'small'):['error','cancelled'].includes(e.status)?button('Reintentar','queue-retry',attrs,'small'):button('Cancelar','queue-cancel',attrs,'small ghost');
   if(ready&&!saved&&!reason)actions+=button(active?'Guardando…':e.result?.saveError?'Reintentar':'Guardar','queue-save',attrs+(active?' aria-busy="true"':''),'small primary');
   if(['ready','error','cancelled'].includes(e.status))actions+=button('Quitar','queue-remove',attrs,'small ghost');
-  const hint=active?'Guardando…':saved?'Guardado':e.result?.saveError?'No se pudo guardar':reason?'Necesita revisión':e.duplicate?'Lectura reutilizada':labels[e.status];
+  const hint=active?'Guardando…':saved?'Guardado':e.result?.saveError?'No se pudo guardar':reason?'Necesita revisión':labels[e.status];
   return '<article class="pdf-queue-item is-'+e.status+'"><div class="pdf-queue-symbol" aria-hidden="true">'+(active||e.status==='reading'?'<span class="pdf-queue-spinner"></span>':e.status==='ready'?icon('check'):icon('file'))+'</div><div class="pdf-queue-copy"><b>'+esc(e.name)+'</b><small>'+esc(hint)+'</small>'+(reason?'<small class="error">'+esc(reason)+'</small>':'')+((e.result?.saveError||e.status==='error')?'<small class="error">'+esc(e.result?.saveError||e.error)+'</small>':'')+'</div><div class="pdf-queue-actions">'+actions+'</div></article>';
  }).join('');
- return panel('Tus archivos','<div class="panelbody pdf-queue" aria-label="Cola de PDF"><p class="helptext">'+importQueue.entries.filter(e=>e.status==='ready').length+' de '+importQueue.entries.length+' listos · cada archivo se guarda por separado</p>'+rows+'</div>');
+ return panel('Tus archivos','<div class="panelbody pdf-queue" aria-label="Cola de PDF"><p class="helptext">'+entries.filter(e=>e.status==='ready').length+' de '+entries.length+' listos · cada archivo se guarda por separado</p>'+rows+'</div>');
 }
 function queueChanged(){
  const reading=importQueue.entries.find(e=>e.status==='reading');scanContext=reading?{id:reading.id,name:reading.name}:null;
@@ -480,7 +481,16 @@ function cancelScan(){
 }
 async function processFiles(files){
  if(dead||!files.length)return;if(document.getElementById('dialog').open){toast('Cerrá el formulario antes de agregar archivos.');return;}
- const switching=page!=='imports';page='imports';try{const done=importQueue.add(files);if(switching)window.scrollTo?.(0,0);await done;}catch(e){toast(e.message);}if(!dead&&page==='imports')render();
+ const switching=page!=='imports';page='imports';
+ try{
+  const done=importQueue.add(files);if(switching)window.scrollTo?.(0,0);
+  const completed=await done;if(dead)return;
+  const duplicates=completed.filter(e=>e.result?.ignoredDuplicate);
+  for(const entry of duplicates)importQueue.remove(entry.id);
+  if(duplicates.length===1)toast('PDF omitido porque '+(duplicates[0].result.ignoredDuplicate==='saved'?'ya está guardado.':'ya está en la cola.'));
+  if(duplicates.length>1)toast(`Se omitieron ${duplicates.length} PDF duplicados.`);
+ }catch(e){toast(e.message);}
+ if(!dead&&page==='imports')render();
 }
 async function readQueuedFile(entry,signal){
  const f=entry.file;ensureReading(signal);
@@ -489,10 +499,10 @@ async function readQueuedFile(entry,signal){
  if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('El archivo no es un PDF válido.');
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');ensureReading(signal);
  const duplicate=!entry.rescan&&importQueue.entries.find(e=>e!==entry&&e.status==='ready'&&e.result?.hash===hash);
- if(duplicate){entry.duplicate=true;return duplicate.result;}
+ if(duplicate)return {ignoredDuplicate:'queued'};
  const existingDocument=state.documents.find(d=>d.sha256===hash),existingStatement=existingDocument&&state.statements.find(s=>s.file===existingDocument.id||Object.values(s.files||{}).includes(existingDocument.id));
- if(existingStatement&&!entry.rescan)return {hash,statement:structuredClone(existingStatement),saved:true,movements:structuredClone(state.movements.filter(m=>m.statement===existingStatement.id&&!m.postClose))};
- entry.rescan=false;entry.duplicate=false;
+ if(existingStatement&&!entry.rescan)return {ignoredDuplicate:'saved'};
+ entry.rescan=false;
  const target=entry.result||{statement:{id:crypto.randomUUID(),card:'',period:'',close:'',due:'',previous:null,total:null,usd:null,minimum:null,tem:null,file:null,source:'PDF + revisión manual',extracted:{}},movements:[]};
  target.hash=hash;target.newFile={name:f.name,bytes,hash};target.uploaded=existingDocument?.id||null;
  await analyzePDFTarget(target,bytes,signal);return target;

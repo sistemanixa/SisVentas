@@ -28,8 +28,28 @@ test('fallo en un PDF no frena el siguiente y reintentar conserva los otros resu
 test('cancelar pendientes conserva listos y descarta respuesta tardía',async()=>{const f=fixture(),task=f.context.processFiles([f.file('a.pdf'),f.file('b.pdf'),f.file('c.pdf')]);await settle();f.resolve();await settle();f.context.cancelScan();await task;assert.deepEqual(f.context.importQueue.entries.map(e=>e.status),['ready','cancelled','cancelled']);f.resolve(f.result,1);await settle();assert.equal(f.context.importQueue.entries[1].result,null);assert.equal(f.counts.calls,2);});
 test('cancelar mientras se lee el archivo evita enviar ese PDF',async()=>{const f=fixture();let finish;const task=f.context.processFiles([{...f.file(),arrayBuffer:()=>new Promise(r=>finish=r)}]);await settle();f.context.cancelScan();finish(new TextEncoder().encode('%PDF-test').buffer);await task;assert.equal(f.counts.calls,0);});
 test('archivo inválido se marca con error y el próximo PDF sigue leyendo',async()=>{const f=fixture(),task=f.context.processFiles([{...f.file('no.pdf'),arrayBuffer:async()=>new TextEncoder().encode('no es PDF').buffer},f.file('si.pdf')]);await settle();assert.equal(f.context.importQueue.entries[0].status,'error');assert.equal(f.counts.calls,1);f.resolve();await task;assert.equal(f.context.importQueue.entries[1].status,'ready');});
-test('el mismo contenido en la tanda reutiliza lectura y no llama de nuevo a IA',async()=>{const f=fixture(),task=f.context.processFiles([f.file(),f.file()]);await settle();f.resolve();await task;assert.equal(f.counts.calls,1);assert.equal(f.context.importQueue.entries[1].duplicate,true);assert.equal(f.context.importQueue.entries[0].result,f.context.importQueue.entries[1].result);});
-test('un PDF ya guardado no se vuelve a analizar ni duplicar',async()=>{const f=fixture(),bytes=await f.file().arrayBuffer(),hash=Buffer.from(await webcrypto.subtle.digest('SHA-256',bytes)).toString('hex');f.context.state.documents=[{id:'doc',sha256:hash}];f.context.state.statements=[{id:'existing',file:'doc',total:12345}];await f.context.processFiles([f.file()]);assert.equal(f.counts.calls,0);assert.equal(f.context.importQueue.entries[0].result.saved,true);assert.equal(f.context.importQueue.entries[0].result.statement.id,'existing');});
+test('mismo PDF con otro nombre se omite durante la tanda y al volver a subirlo',async()=>{
+ const f=fixture(),original=f.file(),copy={...original,name:'otro-nombre.pdf'},messages=[];
+ f.context.toast=message=>messages.push(message);
+ const task=f.context.processFiles([original,copy]);await waitFor(()=>f.counts.calls===1);f.resolve();await task;
+ const [entry]=f.context.importQueue.entries;
+ await f.context.processFiles([copy]);
+ assert.equal(f.counts.calls,1);
+ assert.deepEqual(f.context.importQueue.entries,[entry]);
+ assert.equal(entry.name,original.name);
+ assert.deepEqual(messages,Array(2).fill('PDF omitido porque ya está en la cola.'));
+});
+test('PDF asociado a un resumen guardado no se analiza ni queda pendiente',async()=>{
+ const f=fixture(),bytes=await f.file().arrayBuffer(),hash=Buffer.from(await webcrypto.subtle.digest('SHA-256',bytes)).toString('hex'),messages=[];
+ f.context.toast=message=>messages.push(message);
+ f.context.state.documents=[{id:'doc',sha256:hash}];
+ f.context.state.statements=[{id:'existing',file:'doc',total:12345}];
+ await f.context.processFiles([f.file()]);
+ assert.equal(f.counts.calls,0);
+ assert.equal(f.context.importQueue.entries.length,0);
+ assert.equal(f.context.state.statements[0].id,'existing');
+ assert.deepEqual(messages,['PDF omitido porque ya está guardado.']);
+});
 test('relectura reclasifica débito con evidencia sin duplicar el consumo anterior',async()=>{const f=fixture(),P=require('../js/core/private-finance-pdf'),m={...f.result.movements[0],page:1};f.result.movements=[m];f.context.window.SVPrivateFinancePDF={extract:async()=>({automaticDebits:[{date:m.date,description:m.concept,amount:m.amount,page:1}]}),classifyAutomaticDebits:P.classifyAutomaticDebits};f.context.stage={statement:{id:'s'},newFile:{bytes:new Uint8Array([1]).buffer},movements:[{...m,id:'original',ref:'vinculo'}]};const task=f.context.analyzeStagePDF();await settle();f.resolve();await task;assert.equal(f.context.stage.movements.length,1);assert.equal(f.context.stage.movements[0].kind,'Débito a confirmar');assert.equal(f.context.stage.movements[0].id,'original');assert.equal(f.context.stage.movements[0].ref,'vinculo');});
 test('PDF reconoce banco y marca sin guardar la tarjeta',async()=>{const f=fixture();f.context.state.cards=[{id:'master',bank:'Banco Ejemplo',brand:'Master'}];f.result.fields.bank={value:'Ejemplo'};f.result.fields.brand={value:'Mastercard Gold'};const task=f.context.processFiles([f.file()]);await settle();f.resolve();await task;assert.equal(f.context.importQueue.entries[0].result.statement.card,'master');assert.equal(f.context.state.cards.length,1);});
 test('relectura sin guardar reemplaza errores previos del lector sin acumular cargos; conserva manuales y revisados',async()=>{for(const reviewed of [false,true]){const f=fixture();f.context.stage={saved:reviewed,statement:{id:'reread',reviewed},newFile:{bytes:new Uint8Array([1]).buffer},movements:[{...f.result.movements[0],id:'old',origin:'PDF',amount:999},{...f.result.movements[0],id:'manual',origin:'Manual',amount:7}]};const task=f.context.analyzeStagePDF();await settle();f.resolve();await task;assert.equal(f.context.stage.movements.length,reviewed?3:2);assert.ok(f.context.stage.movements.some(m=>m.id==='manual'));assert.equal(f.context.stage.movements.some(m=>m.id==='old'),reviewed);}});
