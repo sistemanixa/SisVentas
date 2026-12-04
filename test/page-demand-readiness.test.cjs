@@ -180,6 +180,22 @@ test('la recuperación general usa Sincronizar ahora y sólo recarga si no exist
  delete e.root.fbSincronizarAhora;e.retry().onclick();assert.deepEqual(e.calls,['sync','reload']);
 });
 
+test('Usuarios vuelve a abrir su fuente cuando el botón de reintento encuentra la anterior retirada',()=>{
+ const e=renderedEnvironment('usuarios'),old=e.api.beginSource('usuarios');
+ old.error();old.cancel();e.flush();
+ assert.equal(e.box().classList.contains('sv-data-error'),true);
+ assert.equal(e.api.requirementsFor('usuarios')[0],'usuarios');
+ e.root.fbSincronizarAhora=()=>e.calls.push('sync');
+ let next;
+ e.root.svCargarDatosDePaginaActual=page=>{e.calls.push(page);next=e.api.beginSource('usuarios');};
+ e.retry().onclick();e.flush();
+ assert.deepEqual(e.calls,['usuarios']);
+ old.ready();e.flush();assert.ok(e.box());
+ next.ready();e.flush();
+ assert.equal(e.box(),null);
+ assert.equal(e.page.classList.contains('sv-data-pending'),false);
+});
+
 test('un fallo inesperado al recuperar no pierde el borrador ni deja un rechazo sin manejar',async()=>{
  const e=renderedEnvironment();e.api.beginSource('informes').error();e.flush();
  e.root.svCargarDatosDePaginaActual=async()=>{throw Error('Fallo ficticio de recuperación');};

@@ -264,6 +264,9 @@
         if(['detalle','dashboard'].includes(name)&&global.SVCommercialPagesHost?.activeRoute?.()){
           Promise.resolve(global.SVCommercialPagesHost.ensure(true)).catch(report);
         }
+        else if(name==='usuarios'&&typeof global.svCargarDatosDePaginaActual==='function'){
+          Promise.resolve(global.svCargarDatosDePaginaActual(name)).catch(report);
+        }
         else if(demandPages.includes(name)&&typeof global.svReintentarDatosDePagina==='function'){
           var errors=status(requirements(name)).errors;
           var timedOut=errors.filter(function(key){return states[key]?.timeout;});

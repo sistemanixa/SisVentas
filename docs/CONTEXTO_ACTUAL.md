@@ -1,3 +1,9 @@
+# Usuarios · reintento sin recargar la página · candidata local · 04/12/2026
+
+En la web, Reintentar carga volvió a dejar Usuarios pendiente. Recargar el documento reconstruyó el listado y mostró seis filas activas. La ruta anterior enviaba el botón de Usuarios a Sincronizar ahora, que puede refrescar sólo suscripciones existentes. Con una fuente retirada, el botón ahora vuelve a ejecutar la carga de Usuarios por su entrada habitual, conservando la sesión y el control de permisos del módulo.
+
+La regresión falló antes del cambio y pasa con la nueva ruta. Chrome local con datos ficticios a 390 y 1280 px confirmó un fallo seguido de recuperación en el mismo documento, con dos consultas de prueba y el aviso retirado. 67 pruebas focales aprobadas, 6 omitidas, sin fallos. Se actualizó la referencia del activo compartido en el índice y el Service Worker. Sin publicación de Hosting, cambios de permisos ni datos reales.
+
 # PUBLICADO Mercado Libre · favoritos y enlaces de búsqueda · 04/12/2026
 
 La revisión 250 ya consultaba Omkar cuando el lote pedía sólo el precio. El circuito que pedía también ficha, usado por proveedores favoritos, omitía Omkar y todavía pasaba por el lector anterior. La lectura puntual posterior a la corrida confirmó `mercado_libre_omkar` en el precio del proveedor de P-62927, mientras las filas rechazadas de la muestra conservaron su origen oficial anterior. El contador de vigentes corresponde al estado del catálogo, no al contador de solicitudes de Omkar.
