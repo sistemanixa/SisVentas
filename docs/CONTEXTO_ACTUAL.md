@@ -1,3 +1,8 @@
+# Cancelación pura y cotización local candidata · 04/12/2026
+
+Nueva entrega aislada purchase-preparation-cancel-plan.js+pricing generado/snapshot canónico+45testsPASS. Semánticaactual: cancela y recotizaaLOCALactual, NOrestauraciónhistórica. Recordsventas/listas+preconditionsescalars, noIO/noauthority/noStock/noCatálogo. ContextorequiereconsultaORDERScompletaenFence+coverageRevisionactual paraCASphantoms; prices/proveedores/metraje/IVA/favorito extraídosdeappactiva, generadorcheckPASS. Preservebeforecost0confirmado/FXenvíos/auditkeys/garantías/precioIVAowner/pagos/comisiones. Ver COMPRAS_CANCELACION_MODELO_CANDIDATO.md.
+
+NOwiring nibusinessnative deesteplan aún; sin límitesv3/dominos metadataadmitidos no activar. LegacycancelacionExteriorPendiente sevetasinborrarysinotrointento: recuperacióndedicadapendiente. Empleado1continúarequest/issue/project yUI; pipelineGitrealmodelo4nativePASS propio(sinRAW/Google); falta composiciónRAW259+hunksrevisados yprueba integral. Nootraspuertas/Chrome/Java propiosactivos. Producciónyventanasreales intactas.
 # Validación general/visual y admisión comercial v2 · 04/12/2026
 
 Gate709383ff final EXIT0:12990tests/12845PASS/0FAIL/145SKIP,5lotes; logoriginal tmp/compras-stock-general-709383ff.private.log. Posterior: CSS1línea corrige superposición móvil Volver/Resumen, UI7/7PASS390/1280 módulosreales+SDKficticio/redbloqueada, capturas inspeccionadas. No se tocó8765/8766 ni su espejo/contexto.
