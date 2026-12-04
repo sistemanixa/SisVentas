@@ -203,6 +203,7 @@
         disponible: !unavailable,
         estado: statusText,
         url: pv.url || '',
+        codigoProveedor: String(pv.codigoProveedor||pv.codigoProductoProveedor||pv.skuProveedor||pv.codigo||pv.sku||'').trim(),
         actualizado: pv.actualizado || '',
         exterior: typeof window.origenProveedorProducto==='function' ? !!window.origenProveedorProducto(Object.assign({},master||{},pv)).exterior : /paraguay|flytec|nissei/i.test(name),
         activo: !master || master.activo!==false,
@@ -1471,6 +1472,7 @@
   function balanceTieneCompraExterior(list) {
     if(list.cancelacionExteriorPendiente)return true;
     if(list.exteriorCanceladoEn)return false;
+    if(list.origen==='conjunta'&&!list.desagrupada&&['preparacion','borrador'].includes(list.estado))return true;
     const sim=list.simuladorParaguay;
     // Legacy preparations predate the explicit Apply action. Preserve real priced
     // selections without treating empty simulations as applied purchases.
