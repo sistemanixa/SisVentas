@@ -1,0 +1,33 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const P=require('../cotizador/ot-additional-products-policy'),{digest}=require('../cotizador/labor-guard');
+const {fixture}=require('./helpers/ot-additional-products-fixture.cjs');
+for(const role of ['admin','administrativo'])test('capacidad exacta '+role+' conserva históricos y revalida antes de commit',async()=>{
+ const f=fixture(role),issued=await P.issue(f),checks=[],scope={get:f.read,beforeCommit:fn=>checks.push(fn)};
+ const result=await P.verify({...f,...issued,scope});assert.equal(result.salePath,f.salePath);assert.equal(checks.length,1);await checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser});assert(!f.reads.includes(f.salePath));
+ await assert.rejects(P.verify({...f,...issued,scope}));
+});
+for(const [name,change]of Object.entries({
+ historical:f=>{f.body.value[f.salePath+'/items'][0]={...f.body.value[f.salePath+'/items'][0],costoUnitarioCompra:99};},
+ payment:f=>{f.rows[f.salePath].totalPagado=1;},
+ closed:f=>{f.rows[f.otPath].estado='finalizada';},
+ role:f=>{f.rows['sv_chat_roles/u'].rol='vendedor';},
+ reset:f=>{f.rows['sv_access_resets/u'].required=true;},
+ claim:f=>{f.rows[f.claimPath].otKey='OTHER';},
+ quantity:f=>{f.body.value[f.salePath+'/items'][1].qty=9;},
+ unrelated:f=>{f.body.value['sisventas/inventario_operativo/P']={stock:1};},
+ missingCost:f=>{delete f.body.value[f.salePath+'/items'][1].costoUnitarioCompra;},
+ unknownItem:f=>{f.body.value[f.salePath+'/items'][1].arbitrary='bad';},
+ total:f=>{f.body.value[f.salePath+'/total']=0;},
+ delivered:f=>{f.body.value[f.otPath+'/materiales'][0].entregada=0;}
+}))test('rechaza '+name,async()=>{const f=fixture();change(f);await assert.rejects(P.issue(f));});
+test('revocación al final falla y no hay escritura en política',async()=>{const f=fixture(),issued=await P.issue(f),checks=[];await P.verify({...f,...issued,scope:{get:f.read,beforeCommit:fn=>checks.push(fn)}});f.rows['sv_permisos/administrativo'].acciones.ot.corregirMateriales=false;await assert.rejects(checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser}));});
+test('capacidad fabricada no permite la lectura privilegiada',async()=>{const f=fixture();let reads=0;await assert.rejects(P.verify({...f,proof:{},scope:{get:()=>{reads++;}}}));assert.equal(reads,0);});
+test('gateway limita bypass CAS a la venta probada, mantiene modo command y OT/reclamo como usuario',async()=>{
+ const f=fixture(),{createLaborWriteGateway}=require('../cotizador/labor-write-gateway'),checks=[];let commits=0,observed;
+ const store={read:f.read,readAsUser:f.readAsUser};
+ const guard={run:async(actor,work)=>{observed=actor;const scope={assertActive(){},get:f.read,getAsUser:()=>{throw Error('No disponible en command');},beforeCommit:fn=>checks.push(fn),update:async patch=>{assert.deepEqual({...patch},f.body.value);}};const result=await work(scope);for(const check of checks)await check({readFresh:f.read,readFreshAsUser:f.readAsUser});commits++;return result;}};
+ const db={ref:path=>({get:async()=>({val:()=>structuredClone(f.rows[path]??null)})})};
+ const gateway=createLaborWriteGateway({guard,store,db,enabled:true});
+ assert.deepEqual(await gateway.write(f.actor,f.body),{ok:true,committed:true});assert.equal(commits,1);assert.equal(observed.uid,'u');assert.equal(observed.mode,'command');assert.equal(observed.role,'administrativo');assert.equal(observed.recoverReceipt,true);assert(!f.reads.includes(f.salePath));
+});

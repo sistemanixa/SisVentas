@@ -1,3 +1,9 @@
+# Revisión OT solicitada por Empleado1: candidata bloqueada por protocolo físico · 04/12/2026
+
+Policy ot-additional-products + Gateway preparados aisladamente para propósito tipado: prueba privada de uso único, perfil/permisos/reset frescos, sólo OT abierta de reclamo con vínculos recíprocos, lecturas OT/reclamo como usuario, venta exacta como servidor sin exponerla y CAS de ambos originales. Conserva renglones viejos RAW, valida apéndices y Economics, impide inventario/pagos/historial ajenos y candidatos de cobro por índice de pertenencia vigente. El carril conservador también deja fuera pagos anulados/candidatos ambiguos.32unit/gateway existentes PASS.
+
+Nativa con Rules8c0b + Graph/Pages/Accounts genuinos confirmó ventaGET403/OTGET200 para Administrativo y llegó hasta Store.commit. Resultado NO PASS: SV_OT_DELIVERY_PROTOCOL, cero PATCH de negocio. El protocolo vigente requiere capacidad lifecycle delivery/custody para nuevas entregadas/custodiaActiva, incompatible con tratar el cambio como simple metadato. No saltar el protocolo, no declarar unchanged ni fabricar lifecycle. Falta contrato físico/fence/Rules acotado y pruebas negativas antes de integración; se informó a Empleado1, que coordina protocolo/Rules/remoto. Test nativo conserva el fallo para continuar y no se ofrece como puerta verde. No se modificó Guard/Store/protocolo, checkout del otro chat ni remoto.
+
 # Continuación Firebase: candidata no activada y entrega coordinada · 04/12/2026
 
 Repositorio de trabajo aislado: rama codex/compras-firebase-circuito-20261204; UI terminada hasta7cc478a4. Cambios posteriores implementan list-edit candidato (nombre/simulador/comprobantes), SDK explícito, reglas offline por hoja, proyección sólo Graph y recuperación del mismo intento. NO copiar estos JS a8765 ni incluir este bloque en publicación: Rules8c0b no admiten list-edit.12nativasPASS,48focalesPASS,18flujos previosPASS. Sin puerta global ejecutada sobre esta candidata.
