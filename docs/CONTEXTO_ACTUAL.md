@@ -1,6 +1,6 @@
 # Preparación de Vicky actualizada sólo en local · 04/12/2026
 
-La ventana8765 se recargó y quedó abierta en la compra real existente, con16tarjetas agrupadas, cruces para excluir/reincluir y códigos de proveedor en azul (referencias fiables). Total superior incluye exterior+local. Sin guardar ni confirmar compras por nuestra cuenta; Hosting siguev3.23.5. Detalle,123pruebas focales y pendientes de migración al final de este documento, sección Preparación de Vicky.
+La ventana8765 se recargó y quedó abierta en la compra real existente, con16tarjetas agrupadas, cruces para excluir/reincluir y códigos de proveedor en azul (referencias fiables). Por pedido posterior, el encabezado separa Exterior y Local, cada uno con ARS/USD/USDT; el código está arriba del selector a la derecha de Proveedor.126focalesPASS, incluidos390/1280 y conversiones independientes/sin cotización/exclusiones. CUA confirmó posición y ambos totales separados. Sin guardar ni confirmar compras por nuestra cuenta; Hosting siguev3.23.5. Detalle y pendientes de migración al final de este documento, sección Preparación de Vicky; la descripción anterior del total combinado queda sustituida por este ajuste.
 
 # Compras conjuntas · receptor y Rules activados para prueba local · 04/12/2026
 
