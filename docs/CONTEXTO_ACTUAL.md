@@ -1,3 +1,11 @@
+# Omkar para el actualizador de Mercado Libre · 03/12/2026
+
+El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.
+
+Pasaron 38 pruebas específicas. La composición local derivada de la imagen 249 que atiende producción conserva byte a byte el cotizador nativo al revertir las dos sustituciones de index.js. Añade sólo el lector y ese índice. El verificador del lote efectivo confirmó dos precios principales, un rechazo por cuota, tres solicitudes exactamente y ninguna en reposo. Todo con pruebas ficticias, sin escritura real. Paquete privado en `C:/SisVentas/tmp/omkar-8765-20261203/package`.
+
+La credencial `OMKAR_MERCADO_LIBRE_API_KEY` se usó únicamente en memoria durante la prueba local. La inspección de Cloud Run confirmó revisión 249 al 100% con la imagen base esperada y todavía sin esa variable. Queda pendiente su configuración como secreto de producción y la activación autorizada de la revisión. No requiere cambios en Hosting ni en reglas de Firebase.
+
 # PUBLICADO v3.23.3 · 03/12/2026
 
 Fuente funcional170b608debdd4c9101cc2730b13f83c17baf8ccb enorigin/main y rama codex/ot-original-product-correction-20261203, avance atómico sinforce. Hosting sites/nixa-sisventas-seguro/versions/bc77e1ab7345acf7:760activos/8cargas,760/760SHA RAW porHTTPS ycabeceras de seguridad exactos. Contrato fdfc8e785d5911faf038b0484e10aa7cf51d0c2a0920ccc18a9ff1ae8c9d2a26, evidencia privada tmp/ot233-hosting-20261203. Script oficial confirmó web, marcador, SW y nodoFirebasev3.23.3-firebase después de verificarHosting. DNS sin cambios.
