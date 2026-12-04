@@ -1,5 +1,7 @@
 # Admisión de costos por Firebase: prueba local v2
 
+Extensión separada para el próximo contrato: `purchase-commercial-source-pause-rules.cjs` se compone **al final** de los builders y restringe cada grant de ventas, órdenes, listas e inventario, incluidos ancestros. No concede permisos ni modifica el freeze v2. Una prueba nativa con SDK real confirma el diferencial: el carril anterior de inventario permite editar con marcador comercial activo; con el protector rechaza sin alterar original/resumen; sin marcador vuelve a permitir la misma operación. Prueba aislada 1/1, dos pruebas estructurales adicionales para ancestros y ausencia de grants. No se aplicó a producción.
+
 Estado: candidata sin activar. Este bloque prueba la confirmación SDK de una aprobación previamente emitida; **no implementa ni acredita el emisor, los eventos, la proyección comercial ni todo el circuito de Compras**. Las reglas de emisión de aprobaciones y de limpieza comercial siguen cerradas. La ausencia de `sv_purchase_protocol/config` habilitado también desactiva el carril.
 
 `scripts/lib/purchase-approved-direct-rules.cjs` extiende offline la base 8c0b e incluye las candidatas list-edit y stock-create. El alcance comercial inicial es una venta existente, administrador con permisos vigentes y propósito `purchase-costs`. Los grants se limitan a hojas explícitas de costos y metadatos de compra; no incluyen producto, cantidad, precio público, IVA, total comercial, responsable, pagos ni comisiones. Las demás rutas y sus autoridades existentes se conservan.

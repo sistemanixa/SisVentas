@@ -1,3 +1,7 @@
+# Pausa comercial de fuentes, candidata aislada · 04/12/2026
+
+Helper nuevo purchase-commercial-source-pause-rules.protect: compose LAST, estrecha todos los grants ancestros/descendientes de ventas/órdenes/listas/inventario mientras active exista, sin grants nuevos. Nativa SDK1/1PASS17s: control legado permite inventario durante active, protector DENY sin cambios, marker ausente PASS. Java cerrado. Dos pruebas estructurales verifican ancestros, descendientes, no mutación/no grants y fuentes requeridas. No integrado al builder v2 congelado; será parte de v3 acordada. Empleado1 mantiene ownership Guard/Store/eventos/service-rules y confirmó pipeline Git4/4; falta RAW/submitrequest/volumen y circuito completo. Sin remoto, sin ventanas reales ni datos reales.
+
 # Cancelación pura y cotización local candidata · 04/12/2026
 
 Nueva entrega aislada purchase-preparation-cancel-plan.js+pricing generado/snapshot canónico+45testsPASS. Semánticaactual: cancela y recotizaaLOCALactual, NOrestauraciónhistórica. Recordsventas/listas+preconditionsescalars, noIO/noauthority/noStock/noCatálogo. ContextorequiereconsultaORDERScompletaenFence+coverageRevisionactual paraCASphantoms; prices/proveedores/metraje/IVA/favorito extraídosdeappactiva, generadorcheckPASS. Preservebeforecost0confirmado/FXenvíos/auditkeys/garantías/precioIVAowner/pagos/comisiones. Ver COMPRAS_CANCELACION_MODELO_CANDIDATO.md.
