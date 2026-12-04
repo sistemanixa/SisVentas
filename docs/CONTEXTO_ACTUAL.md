@@ -1,3 +1,10 @@
+# Modelos aislados de separación y preparación · 04/12/2026
+
+Copia compras-ordenes-recepciones-20261204 desde709383ff, nombre histórico: ownership de este chat sigue split/preparación, NO órdenes/costos. Empleado1 tomó implementación órdenes/recepciones/costos/venta/eliminaciones en compras-costos-firebase-20261204. No superponer shared OperationalWrites/Projector/Rules sin contrato.
+
+Modelos nuevos purchase-split-model y purchase-preparation-model + server purchase-split-reference-guard:58pruebas purasPASS. Referencia tipada a conjunta histórica/revisión exacta; preserva líneas/SKU/fracciones/precio0, no duplica gastos, materialización explícita pendiente. Constructor inicial verifica snapshot/línea y sólo propone metadataFK deventa, NO autorización/cobertura de materiales/catálogo. Ver COMPRAS_SEPARACION_CONTRATO_CANDIDATO.md.
+
+NO wiring ni SDK grant de separación, no operación comercial ni activación. ProtectorRules y ensayoGateway nativo preparados aparte, aún noejecutados por puerta709 activa; visualstock preparada para después. Gate congelado709 primerlote2913/2902PASS/0FAIL/11SKIP; resto ENCURSO, no resultado final todavía. Ninguna ventana real tocada desdeestechat.
 # Candidata independiente stock-create · 04/12/2026
 
 Copia compras-stock-preparacion-20261204 desde6ef, conserva fixes de07ba en Rules/fixture. Alta SDK exclusivamente de preparación vacía para stock, admin+balancecompra, intención stock-create y descriptor sessionStorage porUID; mismoID/clave anteACKincierto o recarga, sinfallbackHTTP. No activa productos/costos/órdenes/movimientos. Projector sóloGraph.
