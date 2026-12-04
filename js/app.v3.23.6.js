@@ -50979,18 +50979,31 @@ function otAbrirSelectorProductos() {
   otFiltrarSelectorProductos('');
   otRenderCarritoAdicional();
   otActualizarAccionesDestinoAdicional();
+  otCargarVentaDestinoAdicional(actual);
   setTimeout(function(){ var inp = document.getElementById('ot-sel-prod-buscar'); if(inp) inp.focus(); }, 100);
+}
+
+function otCargarVentaDestinoAdicional(ot) {
+  if (!ot || !window.SVOTSaleOrigin) return;
+  var id = ot.fbKey || ot.id;
+  return window.SVOTSaleOrigin.open(ot).then(function() {
+    var modal = document.getElementById('ot-selector-prod-modal');
+    if (String(otActualId) === String(id) && modal && modal.style.display !== 'none') otActualizarAccionesDestinoAdicional();
+  });
 }
 
 function otActualizarAccionesDestinoAdicional() {
   var ot = (otData || []).find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
   var ventaOrigen = ot ? (otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot)) : null;
+  var estadoOrigen = ot && window.SVOTSaleOrigin ? window.SVOTSaleOrigin.state(ot) : null;
   var botonOriginal = document.getElementById('ot-btn-venta-original');
   var botonNueva = document.getElementById('ot-btn-venta-nueva');
   if (botonOriginal) {
     botonOriginal.disabled = _otGuardandoDestinoAdicional || !ventaOrigen;
     botonOriginal.title = ventaOrigen
       ? 'Agregar los productos a ' + String(ventaOrigen.id || ventaOrigen.numero || 'la venta original')
+      : estadoOrigen && ['unrequested','loading'].includes(estadoOrigen.status) ? 'Comprobando la venta original…'
+      : estadoOrigen && ['error','restricted','ambiguous'].includes(estadoOrigen.status) ? 'No se pudo comprobar la venta original. Cerrá y volvé a abrir este formulario.'
       : 'Esta OT no tiene una venta original vinculada';
   }
   if (botonNueva) { botonNueva.disabled = _otGuardandoDestinoAdicional; botonNueva.style.display = ot && otEstaCerrada(ot) ? 'none' : ''; }
