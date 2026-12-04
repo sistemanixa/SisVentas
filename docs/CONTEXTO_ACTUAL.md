@@ -4,6 +4,8 @@ El lector de precios se integró sobre la publicación v3.23.3. El botón y las 
 
 Pasaron 38 pruebas específicas. La composición local derivada de la imagen 249 que atiende producción conserva byte a byte el cotizador nativo al revertir las dos sustituciones de index.js. Añade sólo el lector y ese índice. El verificador del lote efectivo confirmó dos precios principales, un rechazo por cuota, tres solicitudes exactamente y ninguna en reposo. Todo con pruebas ficticias, sin escritura real. Paquete privado en `C:/SisVentas/tmp/omkar-8765-20261203/package`.
 
+Puerta completa con Node 22 y navegador: 12.720 casos, 12.573 pasaron, 145 omitidos y 2 fallos de scroll en Compras a 390 y 1280 píxeles. La repetición aislada del mismo archivo pasó 3/3 en 390, 768 y 1280 sin cambios, y el código de Compras, la app, los activos de arranque y esa prueba son idénticos a la base publicada.
+
 La credencial `OMKAR_MERCADO_LIBRE_API_KEY` se usó únicamente en memoria durante la prueba local. La inspección de Cloud Run confirmó revisión 249 al 100% con la imagen base esperada y todavía sin esa variable. Queda pendiente su configuración como secreto de producción y la activación autorizada de la revisión. No requiere cambios en Hosting ni en reglas de Firebase.
 
 # PUBLICADO v3.23.3 · 03/12/2026
