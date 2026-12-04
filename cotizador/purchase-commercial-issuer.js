@@ -3,17 +3,17 @@ const crypto=require('node:crypto'),Authority=require('./purchase-commercial-aut
 const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-approve';
 const fail=()=>Object.assign(Error('No se pudo verificar la aprobación de compra.'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY',statusCode:403});
 const opId=id=>'purchase_approval_'+crypto.createHash('sha256').update(id).digest('hex');
-function allowedPath(path,id){return path==='sv_purchase_approvals/'+id||path==='sv_purchase_approval_sources/'+id;}
+function allowedPath(path,id,resolutionTarget){return path==='sv_purchase_approvals/'+id||path==='sv_purchase_approval_sources/'+id||typeof resolutionTarget==='string'&&(path==='sv_purchase_receipts/'+resolutionTarget||path==='sv_purchase_approval_sources/'+resolutionTarget);}
 function consume(plan,scope){
  const value=plans.get(plan);if(!value||value.scope!==scope)throw fail();plans.delete(plan);
- const commitProof={};commits.set(commitProof,{operationId:value.operationId,actorUid:scope.actor.uid,fence:scope.lease.fence,opId:scope.lease.opId,digest:scope.lease.digest,patch:structuredClone(value.patch)});
- return{operationId:value.operationId,patch:structuredClone(value.patch),commitProof};
+ const commitProof={};commits.set(commitProof,{operationId:value.operationId,resolutionTarget:value.resolutionTarget,actorUid:scope.actor.uid,fence:scope.lease.fence,opId:scope.lease.opId,digest:scope.lease.digest,patch:structuredClone(value.patch)});
+ return{operationId:value.operationId,resolutionTarget:value.resolutionTarget,patch:structuredClone(value.patch),commitProof};
 }
 function commitClaims(proof,actor,lease,patch){
  const value=commits.get(proof);if(!value||actor.operation!==OPERATION||actor.mode!=='command'||actor.uid!==value.actorUid||lease.actorUid!==value.actorUid||lease.opId!==opId(value.operationId)||value.fence!==lease.fence||value.opId!==lease.opId||value.digest!==lease.digest)throw fail();
  const meaningful=Object.fromEntries(Object.entries(patch).filter(([path])=>path!=='sv_labor_guard'&&path!=='sv_labor_receipts/'+lease.opId));
- if(Object.keys(meaningful).some(path=>!allowedPath(path,value.operationId))||F.digest(meaningful)!==F.digest(value.patch))throw fail();commits.delete(proof);
- return{svPurchaseCommercialApprovalOperationId:value.operationId};
+ if(Object.keys(meaningful).some(path=>!allowedPath(path,value.operationId,value.resolutionTarget))||F.digest(meaningful)!==F.digest(value.patch))throw fail();commits.delete(proof);
+ return{svPurchaseCommercialApprovalOperationId:value.operationId,...(value.resolutionTarget?{svPurchaseCommercialResolutionOperationId:value.resolutionTarget}:{})};
 }
 function create({guard,store,planner,enabled=false,now=Date.now}){
  if(!guard||typeof guard.run!=='function'||!store||typeof store.read!=='function'||typeof planner!=='function')throw fail();
@@ -24,18 +24,32 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
-   const snapshots=new Map();async function read(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await scope.get(path)));return structuredClone(snapshots.get(path));}
+   const snapshots=new Map(),queries=new Map();async function read(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await scope.get(path)));return structuredClone(snapshots.get(path));}
+   async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!queries.has(id))queries.set(id,{path,field,value,rows:structuredClone(await scope.query(path,field,value))});return structuredClone(queries.get(id).rows);}
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
-   const protocol=await read('sv_purchase_protocol/config');if(protocol?.schema!==1||protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
-   const records=await planner({request:structuredClone(request),read,actor:actor.uid,stamp:now()});
-   const result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp:now()});
-   const patch={['sv_purchase_approvals/'+operationId]:result.approval,['sv_purchase_approval_sources/'+operationId]:result.privateSource};
+   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
+   const stamp=now(),base={schema:1,operationId,actorUid:actor.uid,role:fresh.role,permissionRevision:fresh.permissionRevision,accessVersion:fresh.accessVersion,createdAt:stamp,expiresAt:stamp+60000};
+   let result,patch,resolutionTarget;
+   if(resolving){
+    resolutionTarget=request.input?.targetOperationId;
+    if(typeof resolutionTarget!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(resolutionTarget)||resolutionTarget===operationId)throw fail();
+    const original=await read('sv_purchase_requests/'+resolutionTarget),receipt=await read('sv_purchase_receipts/'+resolutionTarget);
+    if(original?.actorUid!==actor.uid||original.operationId!==resolutionTarget||original.kind==='resolve'||receipt&&(receipt.actorUid!==actor.uid||receipt.operationId!==resolutionTarget))throw fail();
+    if(!receipt&&(await read('sv_purchase_pending/'+resolutionTarget)!==null||await read('sv_purchase_commercial_active')===resolutionTarget))throw fail();
+    result={approval:{...base,status:'resolved',targetOperationId:resolutionTarget,committed:receipt?.committed===true}};patch={['sv_purchase_approvals/'+operationId]:result.approval};
+    if(!receipt){patch['sv_purchase_receipts/'+resolutionTarget]={schema:1,operationId:resolutionTarget,actorUid:actor.uid,approvalId:resolutionTarget,committed:false,rejected:true,message:'El guardado no se realizó. Podés volver a guardar.'};patch['sv_purchase_approval_sources/'+resolutionTarget]=null;}
+   }else{
+    try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1});}
+    catch(error){if(!/^SV_PURCHASE_/.test(error?.code||'')||![400,403,409].includes(error.statusCode))throw error;result={approval:{...base,status:'rejected',message:'La compra cambió o requiere revisar sus materiales y stock. Volvé a abrirla antes de guardar.'}};}
+    patch={['sv_purchase_approvals/'+operationId]:result.approval,...(result.privateSource?{['sv_purchase_approval_sources/'+operationId]:result.privateSource}:{})};
+   }
    const privateSnapshots=structuredClone(snapshots);
-   scope.beforeCommit(async({readFresh})=>{for(const [path,before]of privateSnapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();});
-   const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,patch:structuredClone(patch)});
+   const privateQueries=structuredClone(queries);
+   scope.beforeCommit(async({readFresh,queryFresh})=>{for(const [path,before]of privateSnapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
+   const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,resolutionTarget,patch:structuredClone(patch)});
    try{scope.issuePurchaseApproval(ticket);if(plans.has(ticket))throw fail();}finally{plans.delete(ticket);}
-   return{approved:true,operationId};
+   return{approved:true,operationId,...(result.approval.status?{status:result.approval.status}:{})};
   });
  }});
 }

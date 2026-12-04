@@ -2,20 +2,28 @@
 const test=require('node:test'),assert=require('node:assert/strict'),create=require('../js/core/purchase-approved-writes');
 function fixture(){
  const f={listeners:new Map(),writes:[],descriptors:new Map(),session:{uid:'actor',role:'admin',permissionRevision:1,accessVersion:null,authorityRevision:1},http:0};
- const sdk={ref:(_db,path='')=>path,onValue:(path,fn)=>{f.listeners.set(path,fn);return()=>f.listeners.delete(path);},update:async(_ref,patch)=>{f.writes.push(structuredClone(patch));if(f.failCommit&&f.writes.length===2)throw Error('lost ACK');}};
+ const sdk={ref:(_db,path='')=>path,onValue:(path,fn)=>{f.listeners.set(path,fn);return()=>f.listeners.delete(path);},get:async(path)=>({val:()=>f.remote?.[path]??null}),update:async(_ref,patch)=>{f.writes.push(structuredClone(patch));if(f.failCommit&&f.writes.length===2)throw Error('lost ACK');}};
  f.api=create({sdk,db:{},session:()=>f.session,descriptor:{get:u=>f.descriptors.get(u),set:(u,d)=>f.descriptors.set(u,structuredClone(d)),remove:u=>f.descriptors.delete(u)},makeId:()=> 'operation1',timeoutMs:50});
- f.emit=(path,value)=>f.listeners.get(path)?.({val:()=>value});f.approval={schema:1,operationId:'operation1',actorUid:'actor',patch:{'sisventas/ventas/sale/costoTotal':10}};return f;
+ f.emit=(path,value)=>f.listeners.get(path)?.({val:()=>value});f.approval=require('./helpers/purchase-approved-protocol-fixture.cjs')({operationId:'operation1',uid:'actor'}).approval;return f;
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('request and approved commit use SDK only, wait for exact receipt and clean listeners',async()=>{
- const f=fixture(),promise=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();assert.equal(f.writes.length,2);assert.equal(f.descriptors.size,1);f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await promise;assert.equal(f.listeners.size,0);assert.equal(f.descriptors.size,0);
+ const f=fixture(),promise=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();assert.equal(f.writes.length,2);assert.equal(f.descriptors.size,1);f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await tick();f.emit('sv_purchase_pending/operation1',null);await promise;assert.equal(f.listeners.size,0);assert.equal(f.descriptors.size,0);
 });
 test('lost commit ACK retains operation and retry only listens, never sends another source update',async()=>{
  const f=fixture();f.failCommit=true;
  const first=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await assert.rejects(first,{code:'SV_PURCHASE_APPROVAL_PENDING'});assert.equal(f.writes.length,2);
- const second=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await second;assert.equal(f.writes.length,2);
+ const second=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await tick();f.emit('sv_purchase_pending/operation1',null);await second;assert.equal(f.writes.length,2);
 });
 test('different action cannot replace an unresolved operation, session switch sends no commit',async()=>{
  const f=fixture(),first=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.session={uid:'other',authorityRevision:1};f.emit('sv_purchase_approvals/operation1',f.approval);await assert.rejects(first,{code:'SV_PURCHASE_SESSION'});assert.equal(f.writes.length,1);
  f.session={uid:'actor',role:'admin',permissionRevision:1,accessVersion:null,authorityRevision:1};await assert.rejects(()=>f.api.execute({kind:'receipt',input:{orderKey:'different'}}),{code:'SV_PURCHASE_UNRESOLVED'});
+});
+
+test('committed receipt keeps descriptor until projection and rejects unauthenticated terminal approval',async()=>{
+ const f=fixture(),promise=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await tick();assert.equal(f.descriptors.get('actor').phase,'projecting');f.emit('sv_purchase_pending/operation1',true);assert.equal(f.descriptors.size,1);f.emit('sv_purchase_pending/operation1',null);await promise;
+ const g=fixture(),rejected=g.api.execute({kind:'receipt',input:{}});await tick();g.emit('sv_purchase_approvals/operation1',{schema:1,operationId:'operation1',actorUid:'foreign',status:'rejected'});await assert.rejects(rejected,{code:'SV_PURCHASE_APPROVAL_INVALID'});assert.equal(g.descriptors.size,1);
+});
+test('explicit resolution uses a separate technical request and only authoritative negative receipt permits another purchase',async()=>{
+ const f=fixture();f.descriptors.set('actor',{operationId:'original1',kind:'receipt',input:{orderKey:'order'},phase:'committing'});const promise=f.api.resolvePending();await tick();assert.equal(f.writes[0]['sv_purchase_requests/operation1'].kind,'resolve');assert.equal(f.writes[0]['sv_purchase_requests/operation1'].input.targetOperationId,'original1');f.emit('sv_purchase_approvals/operation1',{operationId:'operation1',actorUid:'actor',status:'resolved',targetOperationId:'original1',committed:false});await tick();f.emit('sv_purchase_receipts/original1',{operationId:'original1',actorUid:'actor',committed:false,rejected:true});assert.deepEqual(await promise,{pending:false,committed:false});assert.equal(f.descriptors.size,0);assert.equal(f.writes.length,1);
 });

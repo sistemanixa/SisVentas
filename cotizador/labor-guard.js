@@ -161,7 +161,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
    working();if(staged.size||purchaseProjectionOperationId||purchaseCommercialOperationId||purchaseApprovalOperationId||actor.mode!=='command'||actor.operation!=='purchase-commercial-approve')throw failure(403,'La aprobación requiere su validador interno.');
    const issuer=require('./purchase-commercial-issuer'),prepared=issuer.consume(plan,scope);
    if(opId!==issuer.opId(prepared.operationId))throw failure(403,'La aprobación no coincide con la operación.');
-   for(const [path,value]of Object.entries(prepared.patch)){if(!issuer.allowedPath(path,prepared.operationId))throw failure(400,'La aprobación no modifica originales.');jsonValue(value,parts(path).length);staged.set(path,copy(value));}
+   for(const [path,value]of Object.entries(prepared.patch)){if(!issuer.allowedPath(path,prepared.operationId,prepared.resolutionTarget))throw failure(400,'La aprobación no modifica originales.');jsonValue(value,parts(path).length);staged.set(path,copy(value));}
    purchaseApprovalOperationId=prepared.operationId;purchaseApprovalProof=prepared.commitProof;
   }});
   Object.freeze(scope);

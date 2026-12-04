@@ -19,15 +19,16 @@ async function prepare({operationId,read}){
  if(Object.keys(pending).length!==1||pending[operationId]!==true)throw fail();
  if(await capture('sv_purchase_commercial_active')!==operationId)throw fail();
  const approval=await capture('sv_purchase_approvals/'+operationId),privateSource=await capture('sv_purchase_approval_sources/'+operationId),receipt=await capture('sv_purchase_receipts/'+operationId);
- if(approval?.operationId!==operationId||approval.schema!==1||!validId(approval.actorUid)||!Array.isArray(approval.records)||!approval.records.length||approval.records.length>21||privateSource?.operationId!==operationId||privateSource.actorUid!==approval.actorUid||receipt?.operationId!==operationId||receipt.actorUid!==approval.actorUid||receipt.approvalId!==operationId||receipt.committed!==true)throw fail();
+ if(approval?.operationId!==operationId||![1,2].includes(approval.schema)||!validId(approval.actorUid)||!Array.isArray(approval.records)||!approval.records.length||approval.records.length>(approval.schema===2?64:21)||privateSource?.operationId!==operationId||privateSource.actorUid!==approval.actorUid||receipt?.operationId!==operationId||receipt.actorUid!==approval.actorUid||receipt.approvalId!==operationId||receipt.committed!==true)throw fail();
  for(const path of CONFIGS){const config=await capture(path);if(config?.ready!==false)throw fail();}
  const pageConfig=await capture(CONFIGS[1]),accountConfig=await capture(CONFIGS[2]),pageCoverage=await capture('sv_commercial_pages/v1/coverage'),accountCoverage=await capture('sv_client_accounts/v1/coverage/all');
  if(pageConfig.schema!==1||accountConfig.schema!==1||pageCoverage?.ready!==true||accountCoverage?.ready!==true||pageCoverage.schema!==1||accountCoverage.schema!==1||pageCoverage.generation!==pageConfig.generation||accountCoverage.generation!==accountConfig.generation||pageCoverage.sales!==accountCoverage.salesRecords||pageCoverage.payments!==accountCoverage.paymentRecords)throw fail();
  const before=new Map(),after=new Map(),patch={};
- for(const record of approval.records){
-  if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||before.has(record.path)||!Object.hasOwn(privateSource.originals||{},record.path))throw fail();
-  const previous=privateSource.originals[record.path],current=await capture(record.path),inventory=record.path.startsWith('sisventas/inventario_operativo/');
-  if(inventory){if(record.graphKey!==null)throw fail();}
+ for(const [index,record]of approval.records.entries()){
+  const privateRecord=privateSource.originals?.[index];
+  if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||before.has(record.path)||privateRecord?.path!==record.path||typeof privateRecord.present!=='boolean'||privateRecord.present&&(!privateRecord.value||typeof privateRecord.value!=='object'))throw fail();
+  const previous=privateRecord.present?privateRecord.value:null,current=await capture(record.path),inventory=record.path.startsWith('sisventas/inventario_operativo/');
+  if(inventory){if((record.graphKey??null)!==null)throw fail();}
   else if(Graph.recordPath(record.path).split('/').at(-1)!==record.graphKey||!same(await capture(Graph.recordPath(record.path)),Graph.image(record.path,previous)))throw fail();
   if((previous===null?null:Financial.sourceDigest(previous))!==(record.beforeSourceHash??null)||(current===null?null:Financial.sourceDigest(current))!==(record.afterSourceHash??null)||record.beforePresent!==(previous!==null))throw fail();
   before.set(record.path,structuredClone(previous));after.set(record.path,current);patch[record.path]=current;

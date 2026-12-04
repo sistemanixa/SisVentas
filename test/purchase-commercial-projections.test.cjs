@@ -9,7 +9,7 @@ async function fixture(saleMode=false){
  for(const config of ['sv_commercial_pages_config','sv_client_accounts_config'])put(state,config,{schema:1,generation:'fixture-generation-1',ready:false,nativeCollectionsReady:true,nativeCollectionsSchema:1});put(state,'sv_sale_delete_relations/config/ready',false);
  put(state,path,after);put(state,'sv_purchase_pending',{operation1:true});put(state,'sv_purchase_commercial_active','operation1');
  put(state,'sv_purchase_approvals/operation1',{schema:1,operationId:'operation1',actorUid:'actor',records:[{path,graphKey:Graph.recordPath(path).split('/').at(-1),beforePresent:true,beforeSourceHash:F.sourceDigest(before),afterSourceHash:F.sourceDigest(after)}]});
- put(state,'sv_purchase_approval_sources/operation1',{operationId:'operation1',actorUid:'actor',originals:{[path]:before}});
+ put(state,'sv_purchase_approval_sources/operation1',{operationId:'operation1',actorUid:'actor',originals:[{path,present:true,value:before}]});
  put(state,'sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',approvalId:'operation1',committed:true});
  return{state,before,after,path,read:async p=>structuredClone(p.split('/').reduce((v,k)=>v?.[k],state)??null)};
 }

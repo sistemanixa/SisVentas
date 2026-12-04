@@ -128,7 +128,13 @@ const commissionEvent=require('./commission-event').createCommissionEvent({db,co
 const purchaseProjectionEventsEnabled=process.env.PURCHASE_PROJECTION_EVENT_ENABLED==='true';
 const purchaseProjector=purchaseProjectionEventsEnabled?require('./purchase-relations-projector').create({guard:laborRuntime.guard,store:laborRuntime.store,stageProjection:({scope,plan})=>scope.projectPurchaseRelations(plan),actor:operationId=>({uid:'sv-labor-service',mode:'server',operation:'purchase-relations-project',opId:'purchase_projection_'+operationId,input:{operationId}})}):null;
 let purchaseProjectionOidc;
-const purchaseProjectionEvent=require('./purchase-projection-event').create({observe:meta=>console.warn('[PurchaseProjection]',meta),enabled:purchaseProjectionEventsEnabled,projector:purchaseProjector,audience:process.env.PURCHASE_PROJECTION_EVENT_AUDIENCE,caller:process.env.PURCHASE_PROJECTION_EVENT_CALLER,instance:process.env.PURCHASE_PROJECTION_EVENT_INSTANCE,source:process.env.PURCHASE_PROJECTION_EVENT_SOURCE,readEventBody:(req,limit)=>readBody(req,limit),verifyToken:async(token,audience)=>{purchaseProjectionOidc ||= new (require('google-auth-library').OAuth2Client)();return (await purchaseProjectionOidc.verifyIdToken({idToken:token,audience})).getPayload();}});
+const purchaseProjectionEvent=require('./purchase-projection-event').create({observe:meta=>console.warn('[PurchaseProjection]',meta),enabled:purchaseProjectionEventsEnabled,contract:process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true'?'purchase-changes':'joint',projector:{process:operationId=>purchaseChangeDispatcher.process(operationId)},audience:process.env.PURCHASE_PROJECTION_EVENT_AUDIENCE,caller:process.env.PURCHASE_PROJECTION_EVENT_CALLER,instance:process.env.PURCHASE_PROJECTION_EVENT_INSTANCE,source:process.env.PURCHASE_PROJECTION_EVENT_SOURCE,readEventBody:(req,limit)=>readBody(req,limit),verifyToken:async(token,audience)=>{purchaseProjectionOidc ||= new (require('google-auth-library').OAuth2Client)();return (await purchaseProjectionOidc.verifyIdToken({idToken:token,audience})).getPayload();}});
+const purchaseCommercialEventsEnabled=process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true';
+const purchaseCommercialIssuer=purchaseCommercialEventsEnabled?require('./purchase-commercial-issuer').create({guard:laborRuntime.guard,store:laborRuntime.store,planner:require('./purchase-business-planner').plan,enabled:true}):null;
+const purchaseCommercialProjector=purchaseCommercialEventsEnabled?require('./purchase-commercial-projector').create({guard:laborRuntime.guard,store:laborRuntime.store,enabled:true}):null;
+const purchaseChangeDispatcher=purchaseProjectionEventsEnabled?require('./purchase-change-dispatcher').create({store:laborRuntime.store,joint:purchaseProjector,commercial:purchaseCommercialProjector,enabled:purchaseCommercialEventsEnabled}):null;
+function purchaseCommercialEvent(contract,projector){return require('./purchase-projection-event').create({enabled:purchaseCommercialEventsEnabled,contract,projector,audience:process.env.PURCHASE_COMMERCIAL_EVENT_AUDIENCE||process.env.PURCHASE_PROJECTION_EVENT_AUDIENCE,caller:process.env.PURCHASE_COMMERCIAL_EVENT_CALLER||process.env.PURCHASE_PROJECTION_EVENT_CALLER,instance:process.env.PURCHASE_PROJECTION_EVENT_INSTANCE,source:process.env.PURCHASE_PROJECTION_EVENT_SOURCE,readEventBody:(req,limit)=>readBody(req,limit),verifyToken:async(token,audience)=>{purchaseProjectionOidc ||= new (require('google-auth-library').OAuth2Client)();return (await purchaseProjectionOidc.verifyIdToken({idToken:token,audience})).getPayload();}});}
+const purchaseCommercialApprovalEvent=purchaseCommercialEvent('commercial-request',purchaseCommercialIssuer),purchaseCommercialProjectionEvent=purchaseCommercialEvent('commercial-commit',purchaseCommercialProjector);
 const catalogRequests = require('./catalog-request').createCatalogRequest({db,periodsAPI:require('./catalog-promotions')});
 const { consultarAutomatico, firmaAcceso, aplicarCondicionComercial } = require('./proveedor-automatico');
 const { esProveedorPublicoComprasParaguay } = require('./compras-paraguay');
@@ -2097,6 +2103,11 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');
     try{const result=await purchaseProjectionEvent.handle(req);send(res,200,{ok:true,...result});}
     catch(error){send(res,error.statusCode||503,{ok:false,code:error.code||'SV_PURCHASE_EVENT',mensaje:error.statusCode?error.message:'No se pudo completar la proyección.'});}return;
+  }
+  if(pathname==='/internal/purchase-commercial-approval-event'||pathname==='/internal/purchase-commercial-projection-event'){
+    res.setHeader('Cache-Control','private, no-store');
+    try{const handler=pathname==='/internal/purchase-commercial-approval-event'?purchaseCommercialApprovalEvent:purchaseCommercialProjectionEvent;send(res,200,await handler.handle(req));}
+    catch(error){send(res,error.statusCode||503,{ok:false,code:error.code||'SV_PURCHASE_EVENT',mensaje:error.statusCode?error.message:'No se pudo completar el evento de compra.'});}return;
   }
 
   if(commercialAdmissionPaused&&((req.method==='POST'&&!commercialAdmission.allowsPausedRead(pathname))||(req.method==='GET'&&pathname==='/proyectos'&&requestUrl.searchParams.get('resumen')==='1'))){

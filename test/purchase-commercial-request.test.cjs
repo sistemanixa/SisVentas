@@ -23,3 +23,8 @@ test('full draft deletion reuses canonical reversal and returns every affected o
  const result=await Request.plan(f.input),stock=result.records.find(r=>r.path.includes('inventario_operativo'));
  assert.equal(stock.after.enCompra,0);assert.equal(result.records.find(r=>r.path==='sisventas/ordenes/order').after,null);assert.ok(result.targets.some(t=>t.path==='sisventas/ordenes/order/estado'&&t.present===false));
 });
+
+test('last receipt completes only a fully queried list; another pending order keeps it open',async()=>{
+ for(const remaining of ['borrador','recibida','cancelada']){const f=fixture();const order=f.data['sisventas/ordenes/order'];order.listaMaterialesId='list';f.data['sisventas/listas_materiales/list']={estado:'ordenada'};f.input.request.lines[0].quantity=2;f.input.query=async(path,field,value)=>{assert.deepEqual([path,field,value],['sisventas/ordenes','listaMaterialesId','list']);return{order:structuredClone(order),other:{estado:remaining,listaMaterialesId:'list'}};};const result=await Request.plan(f.input),list=result.records.find(r=>r.path==='sisventas/listas_materiales/list');assert.equal(!!list,remaining!=='borrador');if(list){assert.equal(list.after.estado,'recibida');assert.equal(list.after.recibidaEn,100);}assert.ok(result.dependencies.includes('sv_sale_delete_relations/v1/coverage/revision'));}
+ const f=fixture();f.data['sisventas/ordenes/order'].listaMaterialesId='list';f.data['sisventas/listas_materiales/list']={estado:'ordenada'};f.input.request.lines[0].quantity=2;f.input.query=async()=>({});await assert.rejects(()=>Request.plan(f.input));
+});

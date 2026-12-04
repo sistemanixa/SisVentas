@@ -1,0 +1,5 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),Dispatcher=require('../cotizador/purchase-change-dispatcher');
+test('changes dispatcher rereads immutable source and cannot route a fabricated event payload',async()=>{
+ const commercial={schema:3,kind:'commercial-commit',operationId:'operation1',actorUid:'actor',at:100,records:[{kind:'graph',path:'sisventas/ventas/sale',beforePresent:true}]};let fresh=commercial,calls=[];const d=Dispatcher.create({store:{read:async()=>fresh},joint:{process:async()=>calls.push('joint')},commercial:{process:async()=>calls.push('commercial')},enabled:true});await d.process('operation1');assert.deepEqual(calls,['commercial']);fresh={...commercial,schema:99};await assert.rejects(()=>d.process('operation1'));assert.equal(calls.length,1);const off=Dispatcher.create({store:{read:async()=>commercial},joint:{process:async()=>{}},commercial:{process:async()=>calls.push('bad')},enabled:false});await assert.rejects(()=>off.process('operation1'));assert.equal(calls.length,1);
+});

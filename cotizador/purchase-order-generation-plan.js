@@ -7,6 +7,7 @@ function plan(list,sim,{stamp,date,actor}={}){
  function safeKey(value){return String(value||'sin_referencia').replace(/[.#$\[\]\/]/g,'_').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120);}
  sim=structuredClone(sim);
  if(!sim)throw Error('Falta la simulación de compra.');
+ if([...(sim.rows||[]),...(sim.extras||[])].some(row=>row.purchaseExcluded===true&&(row.include===true||Number(row.qty)>0||Number(row.existing)>0)))throw Error('La selección cambió. Guardá la preparación para recalcular los gastos antes de confirmar.');
  sim.rows=(sim.rows||[]).filter(row=>row.purchaseExcluded!==true);
  sim.extras=(sim.extras||[]).filter(row=>row.purchaseExcluded!==true);
  const providerKeys=new Map();

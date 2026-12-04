@@ -1,3 +1,9 @@
+# Estado actualizado de la candidata · 04/12/2026
+
+121 focales y49 verificaciones de sintaxis aprobadas. Pipeline nativo Git anterior6/6 (issuer/SDK/proyección/resolución), requests presembrados ficticios; no entrega Google ni requestSDK probado. V2 conserva21/512; V3 opt-in approvalSchema2 admite64/4096 y agrega records encadenados/lastRecordSlot/proofs.records e intención schema3. Fixture derivada de recepción real del modelo abarca venta/orden/lista/inventario y preserva originales. Wire de navegador/servidor byte idéntico.
+
+No listo para activar: admisión V3 y request SDK en otro chat; falta UI, cancelación integrada, históricos pendientes, preparación/split y prueba general completa/RAW. V2 tuvo bypass real de hoja de inventario ajena en primer commit mixto descubierto por el peer: todo grant legacy debe estrecharse por OLD y NEW commercial_active antes de agregar grants aprobados; pausa de originales al final. No promover builderV2 solo. Sin modificaciones externas o ventanas del usuario.
+
 # Escrituras comerciales de Compras — candidata local
 
 Estado: módulos aislados, sin instalación en Firebase ni interfaz. No es una autorización de producción. No publicar, activar reglas o conectar esta candidata al Firebase real todavía.
@@ -8,7 +14,7 @@ Reparto: este chat implementa órdenes, recepción, costos y eliminación/cancel
 
 Solicitud inmutable por SDK → validador confiable con originales puntuales → aprobación inmutable de hojas escalares y CAS → SDK confirma fuentes, resumen/revisión, recibo e intención pendiente en un update → evento deriva únicamente índices. No HTTP del botón, no sondeo, no negocio en el proyector.
 
-Namespaces candidatos: sv_purchase_requests, sv_purchase_approvals, sv_purchase_receipts. Intención comercial schema2 en sv_purchase_changes; pendiente en sv_purchase_pending. El dispatcher debe discriminar schema2 antes de llamar al proyector joint schema1. Ese dispatcher NO está implementado ni activado.
+Namespaces candidatos: sv_purchase_requests, sv_purchase_approvals, sv_purchase_receipts. Intención comercial schema2 en sv_purchase_changes; pendiente en sv_purchase_pending. El dispatcher debe discriminar schema2 antes de llamar al proyector joint schema1. El dispatcher candidato relee la intención y conserva un único receptor de cambios; no está activado.
 
 Cada original vivo afectado recibe _svPurchaseOperation=operationId. Grants únicamente en hojas admitidas; la aprobación guarda lookup jerárquico por ruta (targetsByPath) y lista de slots (targets). El marcador global sv_purchase_commercial_active NUEVO identifica la operación, también para eliminaciones. No hay búsqueda por hash ni claims de servicio en el cliente. La admisión se serializa contra cualquier pending existente; mientras el marcador comercial está activo no se admiten nuevas operaciones SDK de los otros kinds.
 
@@ -18,7 +24,7 @@ El recibo exige todas las hojas de todos los slots aplicadas en el estado nuevo 
 
 El update pone Graph, Pages y Accounts no listos y crea pendiente. Las tres fuentes deben restaurarse en el mismo commit de proyección, sólo después de cubrir las imágenes frescas verificadas y cuando no quedan otros pendientes. History/Financial independientes permanecen apagados según259. No se deben inventar imágenes anteriores desde el estado posterior: aprobación/proyector conservarán las imágenes verificadas de índices y las contrastarán bajo fence.
 
-Ya existen hooks candidatos opt-in en Guard/Store para emitir sólo aprobación+fuente privada y para proyectar sólo índices. Ambas rutas consumen capabilities privadas ligadas a operación, scope, fence, digest y patch exacto. Los prefijos reservados se descartan de claims cliente. No están conectados a eventos, Runtime o UI; los flags quedan apagados por defecto. La candidata rechaza History/Financial independientes y DashboardProjectors activos, porque aún no los acredita. Una prueba de Guard en memoria no demuestra Rules, imagen desplegada ni Firebase real.
+Ya existen hooks candidatos opt-in en Guard/Store para emitir sólo aprobación+fuente privada y para proyectar sólo índices. Ambas rutas consumen capabilities privadas ligadas a operación, scope, fence, digest y patch exacto. Los prefijos reservados se descartan de claims cliente. Están conectados a eventos y Runtime candidatos, aún sin instalación/UI completa; los flags quedan apagados por defecto. La candidata rechaza History/Financial independientes y DashboardProjectors activos, porque aún no los acredita. Una prueba de Guard en memoria no demuestra Rules, imagen desplegada ni Firebase real.
 
 El contrato v2 usa cadenas de proofs para targets y preconditions. previousSlot se genera sólo en el servidor; el primer slot no tiene precedente. Un recibo NUEVO requiere los extremos y cada hijo prueba la hoja y su precedente. La admisión nativa de Rules sigue a cargo del otro chat. Los límites actuales de512 hojas y21 originales NO alcanzan todavía todas las compras grandes; no fragmentar una recepción sin su contrato durable.
 

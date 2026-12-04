@@ -7,16 +7,25 @@ async function fixture(){
  const built=await Graph.prepare(Object.fromEntries(Graph.roots.map(path=>[path,path==='sisventas/ventas'?{sale:before}:null])),{generation:'fixture-generation'});for(const [path,value]of Object.entries(built.patch))set(path,value);
  const f={state,set,commits:0,mutate:false};
  const store={read:async path=>structuredClone(child(state,parts(path))),exists:async path=>child(state,parts(path))!==null,query:async()=>({}),acquire:async lease=>set('sv_labor_guard',lease),abort:async()=>set('sv_labor_guard',null),commit:async(patch,lease,actor)=>{
-  const claims=Issuer.commitClaims(actor.purchaseApprovalProof,actor,lease,patch);assert.equal(claims.svPurchaseCommercialApprovalOperationId,'operation1');assert.equal(Object.keys(patch).some(path=>path.startsWith('sisventas/')),false);f.commits++;for(const [path,value]of Object.entries(patch))set(path,value);
+  const claims=Issuer.commitClaims(actor.purchaseApprovalProof,actor,lease,patch);assert.equal(claims.svPurchaseCommercialApprovalOperationId,actor.input.operationId);assert.equal(Object.keys(patch).some(path=>path.startsWith('sisventas/')),false);f.commits++;for(const [path,value]of Object.entries(patch))set(path,value);
  }};
  const guard=createLaborGuard({store,now:()=>1000,uuid:()=> 'fence-approval-1',commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,purchaseCommercialWrites:true});
- const planner=async({read})=>{const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
+ const planner=async({read})=>{if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
  f.issuer=Issuer.create({guard,store,planner,enabled:true,now:()=>1000});return f;
 }
 test('real Guard approval issuer emits only immutable authority and private snapshots, never the business write',async()=>{
- const f=await fixture(),before=structuredClone(f.state.sisventas);const result=await f.issuer.process('operation1');assert.equal(result.approved,true);assert.equal(f.commits,1);assert.deepEqual(f.state.sisventas,before);assert.equal(f.state.sv_purchase_approvals.operation1.actorUid,'admin');assert.equal(f.state.sv_purchase_approvals.operation1.patch['sisventas/ventas/sale/costoTotal'],24);assert.equal((await f.issuer.process('operation1')).approved,true);assert.equal(f.commits,1);
+ const f=await fixture(),before=structuredClone(f.state.sisventas);const result=await f.issuer.process('operation1');assert.equal(result.approved,true);assert.equal(f.commits,1);assert.deepEqual(f.state.sisventas,before);assert.equal(f.state.sv_purchase_approvals.operation1.actorUid,'admin');assert.equal(require('../cotizador/commercial-models/purchase-approved-wire.v1').buildPatch(f.state.sv_purchase_approvals.operation1)['sisventas/ventas/sale/costoTotal'],24);assert.equal(Object.hasOwn(f.state.sv_purchase_approvals.operation1,'patch'),false);assert.equal((await f.issuer.process('operation1')).approved,true);assert.equal(f.commits,1);
  assert.throws(()=>Issuer.consume({operationId:'operation1'},{}));assert.throws(()=>Issuer.commitClaims({}, {}, {}, {}));
 });
 test('revoked permission, reset and concurrent authority change produce no approval',async()=>{
  for(const change of [f=>f.set('sv_permisos/admin/acciones/ventas/corregirCosto',false),f=>f.set('sv_access_resets/admin',{required:true,version:2}),f=>f.mutate=true]){const f=await fixture();change(f);await assert.rejects(()=>f.issuer.process('operation1'));assert.equal(f.commits,0);assert.equal(f.state.sv_purchase_approvals,undefined);}
+});
+test('deterministic business rejection is terminal metadata with no source write and no private error disclosure',async()=>{const f=await fixture(),before=structuredClone(f.state.sisventas);f.reject=true;const result=await f.issuer.process('operation1');assert.equal(result.status,'rejected');assert.equal(f.state.sv_purchase_approvals.operation1.status,'rejected');assert.equal(f.state.sv_purchase_approvals.operation1.targets,undefined);assert.equal(JSON.stringify(f.state.sv_purchase_approvals).includes('PRIVATE'),false);assert.deepEqual(f.state.sisventas,before);});
+test('explicit resolution atomically seals an uncommitted original attempt and never rolls back a committed receipt',async()=>{
+ for(const committed of [false,true]){
+  const f=await fixture();await f.issuer.process('operation1');const before=structuredClone(f.state.sisventas);
+  if(committed){f.set('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'admin',committed:true});f.set('sv_purchase_pending/operation1',true);}
+  f.set('sv_purchase_requests/resolve0001',{schema:1,operationId:'resolve0001',actorUid:'admin',role:'admin',permissionRevision:1,kind:'resolve',input:{targetOperationId:'operation1'}});
+  const result=await f.issuer.process('resolve0001');assert.equal(result.status,'resolved');assert.equal(f.state.sv_purchase_receipts.operation1.committed,committed);assert.equal(f.state.sv_purchase_approvals.resolve0001.committed,committed);assert.deepEqual(f.state.sisventas,before);
+ }
 });

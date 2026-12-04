@@ -1,0 +1,19 @@
+'use strict';
+const Graph=require('../../cotizador/sale-delete-target-index'),Operational=require('../../cotizador/operational-read-model'),Pages=require('../../cotizador/commercial-pages-projections'),Accounts=require('../../cotizador/client-account-projections'),Materializer=require('../../cotizador/purchase-approval-materializer'),Receipt=require('../../cotizador/purchase-receipt-plan'),Wire=require('../../js/core/purchase-approved-wire.v1');
+function put(root,path,value){let node=root;const parts=path.split('/');for(const k of parts.slice(0,-1))node=node[k]??={};node[parts.at(-1)]=structuredClone(value);}
+module.exports=async function fixture({stamp=Date.now(),operationId='purchase_receipt_v3_0001',uid='fixture_admin'}={}){
+ const sale={id:'V-fixture',responsableUid:uid,total:121,subtotal:100,iva:21,items:[{cod:'P1',productoKey:'product',qty:2,punit:50,sub:100,costoUnitarioCompra:10,costoTotalCompra:20}],costoTotal:20};
+ const raw={ 'sisventas/ventas/sale':sale,'sisventas/ordenes/order':{numero:'OC-10001',estado:'borrador',ventaFbKey:'sale',ventaId:'V-fixture',listaMaterialesId:'list',items:[{codigo:'P1',productoKey:'product',cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:10,sourceLine:0,sourceSaleQty:2,sourceOriginalUnit:10}]},'sisventas/listas_materiales/list':{nombre:'Preparación ficticia',estado:'ordenada',ventaFbKey:'sale',ventaId:'V-fixture',items:[{codigo:'P1',productoKey:'product',cantidad:2}]},'sisventas/inventario_operativo/product':{general:1,reservado:0,enCompra:2}};
+ const state={sv_operational_read_config:{schema:1,ready:true},sv_purchase_protocol:{config:{schema:1,ready:true,approvalSchema:2}}};
+ for(const [path,value]of Object.entries(raw)){if(Operational.domains.includes(path.split('/')[1]))for(const [p,v]of Object.entries(Operational.plan(path,null,value,'fixture-seed')))put(state,p,v);else put(state,path,value);}
+ const read=async path=>structuredClone(path.split('/').reduce((v,k)=>v?.[k],state)??null);
+ const pages=await Pages.prepare({sales:{sale},payments:{},owner:()=>uid,generation:'fixture-pages',nativeCollections:true}),accounts=await Accounts.prepare({sales:{sale},payments:{},customers:{clients:{},structures:{},index:{}},owner:()=>uid,generation:'fixture-accounts'});
+ for(const [p,v]of Object.entries({...pages.patch,...accounts.patch,...require('../../cotizador/payment-membership-index').buildIndex({},{generation:'fixture-membership',ready:true}).patch}))put(state,p,v);
+ put(state,'sv_commercial_pages_config',{schema:1,ready:true,generation:'fixture-pages',nativeCollectionsReady:true,nativeCollectionsSchema:1});put(state,'sv_client_accounts_config',{schema:1,ready:true,generation:'fixture-accounts'});
+ const graph=await Graph.prepare(Object.fromEntries(await Promise.all(Graph.roots.map(async path=>[path,await read(path)]))),{generation:'fixture-graph'});for(const [p,v]of Object.entries(graph.patch))put(state,p,v);
+ const order=await read('sisventas/ordenes/order'),stock=await read('sisventas/inventario_operativo/product'),list=await read('sisventas/listas_materiales/list');
+ const receipt=Receipt.plan({operationId,orderKey:'order',order,sale,inventory:{product:stock},lines:[{index:0,expectedItem:order.items[0],quantity:2,unitCost:12,provider:'Proveedor ficticio',providerKey:'provider'}],stamp,actor:uid});
+ const afterRecords={'sisventas/ventas/sale':receipt.sale,'sisventas/ordenes/order':receipt.order,'sisventas/listas_materiales/list':{...list,estado:'recibida'},'sisventas/inventario_operativo/product':receipt.inventory.product};
+ const result=await Materializer.prepare({operationId,actorUid:uid,authority:{role:'admin',permissionRevision:1,accessVersion:null},purpose:'purchase-receipt',records:await Promise.all(Object.entries(afterRecords).map(async([path,after])=>({path,before:await read(path),after}))),read,stamp,approvalSchema:2});
+ return{state,...result,patch:Wire.buildPatch(result.approval),afterRecords};
+};

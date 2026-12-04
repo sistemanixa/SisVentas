@@ -25,7 +25,7 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
     group.quantity=Money.quantitySum([group.quantity,line.quantity]);group.cost=Money.sum([group.cost,Money.product(line.quantity,line.unitCost)]);grouped.set(product,group);
     const previousQty=before.cantidadCostoReal??received,previousCost=before.costoRealAcumulado??0;
     if(!nonnegative(previousQty)||!nonnegative(previousCost))throw fail();
-    Object.assign(item,{cantidadRecibida:Money.quantitySum([received,line.quantity]),cantidadCostoReal:Money.quantitySum([previousQty,line.quantity]),costoRealAcumulado:Money.sum([previousCost,Money.product(line.quantity,line.unitCost)]),ultimoCostoReal:line.unitCost,proveedorFinal:line.provider,proveedorFinalKey:line.providerKey});
+    Object.assign(item,{costoUnitarioPresupuestado:before.costoUnitarioPresupuestado??before.costoUnitario,cantidadRecibida:Money.quantitySum([received,line.quantity]),cantidadCostoReal:Money.quantitySum([previousQty,line.quantity]),costoRealAcumulado:Money.sum([previousCost,Money.product(line.quantity,line.unitCost)]),ultimoCostoReal:line.unitCost,proveedorFinal:line.provider,proveedorFinalKey:line.providerKey});
     item.costoUnitarioReal=item.costoRealAcumulado/item.cantidadCostoReal;
     if(linked){
       const index=Costs.resolve(nextSale.items,before);if(saleRows.has(index))throw fail();saleRows.add(index);
@@ -48,11 +48,15 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
   }
   const complete=nextOrder.items.every(item=>item.cantidadRecibida>=(item.cantidadOrdenada??item.cantidad));
   nextOrder.estado=complete?'recibida':'recepcion_parcial';nextOrder.recibidoEn=stamp;
+  const receivedRows=nextOrder.items.filter(item=>Number(item.cantidadRecibida)>0);
+  if(receivedRows.some(item=>!nonnegative(item.costoRealAcumulado)||!nonnegative(item.costoUnitarioPresupuestado??item.costoUnitario)))throw fail();
+  nextOrder.totalRealRecibido=Money.sum(receivedRows.map(item=>item.costoRealAcumulado));nextOrder.totalPresupuestadoRecibido=Money.sum(receivedRows.map(item=>Money.product(item.cantidadRecibida,item.costoUnitarioPresupuestado??item.costoUnitario)));nextOrder.diferenciaCompra=Money.sum([nextOrder.totalPresupuestadoRecibido,-nextOrder.totalRealRecibido]);nextOrder.proveedorFinalResumen=[...new Set(receivedRows.map(item=>item.proveedorFinal||nextOrder.proveedor).filter(Boolean))].join(' · ');
   nextOrder.recepciones=[...(order.recepciones||[]),{id:operationId,ts:stamp,usuario:actor,items:lines.map(l=>({index:l.index,cantidad:l.quantity,costoUnitarioReal:l.unitCost,proveedor:l.provider,proveedorKey:l.providerKey}))}];
   if(nextSale){
     if(nextSale.recepcionesAplicadas?.[operationId])throw fail();
     nextSale.recepcionesAplicadas={...nextSale.recepcionesAplicadas,[operationId]:stamp};
     nextSale.costoTotal=Money.sum(nextSale.items.map(item=>item.costoTotalCompra??Money.product(Costs.original(item),Costs.quantity(item))));
+    const base=Number(nextSale.subtotal)>0?Number(nextSale.subtotal):Math.max(0,Number(nextSale.total??nextSale.totalVenta??0)-(nextSale.conIva===false?0:Number(nextSale.iva||0)));if(!Number.isFinite(base))throw fail();nextSale.margenPct=base>0?(base-nextSale.costoTotal)/base*100:0;nextSale.conciliacionCompraActualizadaEn=stamp;nextSale.conciliacionCompraActualizadaPor=actor;
     nextSale.compraEstado=complete?'recibida_parcial_o_total':'recepcion_parcial';
   }
   return {order:nextOrder,sale:nextSale,inventory:stocks,complete};

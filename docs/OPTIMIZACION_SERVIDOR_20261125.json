@@ -317,6 +317,21 @@
       "writes": "Only relationship projections, own pending and guarded receipt; no commercial or stock operation",
       "atomicity": "Guard/Store snapshot comparison, immutable intent and idempotent receipt",
       "decision": "keep-server-projection-only"
+    },
+    "purchaseCommercialCandidates": {
+      "modules": [
+        "cotizador/purchase-commercial-issuer.js",
+        "cotizador/purchase-commercial-projector.js",
+        "cotizador/purchase-projection-event.js"
+      ],
+      "callers": [
+        "Eventarc RTDB created; candidate only, no browser HTTP writer"
+      ],
+      "auth": "Exact Google OIDC caller/audience/source and fresh issuer authority; private Guard/Store capabilities",
+      "reads": "Point requests, selected originals and protected indexes",
+      "writes": "Issuer: immutable approval/private snapshot only. Projector: indexes/readiness/pending/private snapshot cleanup only. SDK commits business sources.",
+      "atomicity": "Separate immutable approval and SDK receipt; fenced metadata projection",
+      "decision": "candidate-direct-firebase-with-technical-validation"
     }
   },
   "routes": [
@@ -2646,6 +2661,38 @@
       ],
       "decision": "keep-server-coordinated",
       "runtimeStatus": "source-inspected; local candidate; not deployed"
+    },
+    {
+      "service": "cotizador",
+      "route": "/internal/purchase-commercial-approval-event",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "purchaseCommercialCandidates",
+      "callers": [
+        {
+          "file": "docs/COMPRAS_APROBACION_FIREBASE_CANDIDATA.md",
+          "evidence": "Offline candidate Eventarc contract; not activated"
+        }
+      ],
+      "decision": "candidate-only-no-browser-http",
+      "runtimeStatus": "source-inspected; disabled by default; no remote deployment"
+    },
+    {
+      "service": "cotizador",
+      "route": "/internal/purchase-commercial-projection-event",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "purchaseCommercialCandidates",
+      "callers": [
+        {
+          "file": "docs/COMPRAS_APROBACION_FIREBASE_CANDIDATA.md",
+          "evidence": "Offline candidate Eventarc contract; not activated"
+        }
+      ],
+      "decision": "candidate-only-no-browser-http",
+      "runtimeStatus": "source-inspected; disabled by default; no remote deployment"
     }
   ],
   "otherServices": [

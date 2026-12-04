@@ -20,7 +20,7 @@ function plan({operationId,listKey,list,children={},sales={},inventory={},orders
  const planned=Generate.plan({...list,fbKey:listKey},list.simuladorParaguay,{stamp,date,actor});
  if(planned.some(order=>!Object.hasOwn(orders,order.fbKey)||orders[order.fbKey]!==null))throw fail();
  function stock(product){
-  if(!key(product))throw fail();if(stocks[product])return stocks[product];const current=inventory[product];
+  if(!key(product)||!Object.hasOwn(inventory,product))throw fail();if(stocks[product])return stocks[product];const current=inventory[product]===null?{general:0,reservado:0,enCompra:0,consumido:0}:inventory[product];
   if(!current||!['general','reservado','enCompra'].every(field=>nonnegative(current[field]))||current.operaciones?.[operationId])throw fail();
   return stocks[product]=structuredClone(current);
  }

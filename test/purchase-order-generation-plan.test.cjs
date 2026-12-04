@@ -18,8 +18,12 @@ test('fractional quantities and separate lines of the same product retain their 
  const original=structuredClone(f.list.items[0]),row=structuredClone(f.sim.rows[0]);original.linea=1;row.key='product|1|provider';row.sourceLine=1;f.list.items.push(original);f.sim.rows.push(row);f.sim.result.remoteAllocation=[10,20];
  const order=Model.plan(f.list,f.sim,f.context)[0];assert.deepEqual(order.items.map(i=>i.sourceLine),[0,1]);assert.deepEqual(order.items.map(i=>i.cantidadOrdenada),[.5,.5]);assert.deepEqual(order.items.map(i=>i.costoUnitario),[10020,10040]);
 });
-test('excluded purchases never reappear in generated orders and provider key collisions are rejected',()=>{
+test('stale exclusions require a new saved calculation and provider key collisions are rejected',()=>{
  const f=fixture();f.sim.extras=[{productKey:'extra',code:'P2',description:'Extra',provider:'Provider',providerKey:'provider',qty:1,usd:2,unitCostARS:2000,purchaseExcluded:true}];
- assert.equal(Model.plan(f.list,f.sim,f.context).length,1);
+ assert.throws(()=>Model.plan(f.list,f.sim,f.context),/recalcular/);f.sim.extras[0].qty=0;assert.equal(Model.plan(f.list,f.sim,f.context).length,1);
  f.sim.extras[0].purchaseExcluded=false;f.sim.rows[0].providerKey='provider.one';f.sim.extras[0].providerKey='provider/one';assert.throws(()=>Model.plan(f.list,f.sim,f.context));
+});
+test('excluding the first row cannot shift another row logistics allocation from900 to100',()=>{
+ const f=fixture(),item={...f.list.items[0],productoKey:'second',linea:1},row={...f.sim.rows[0],key:'second|1|provider',productKey:'second',sourceLine:1};f.list.items.push(item);f.sim.rows.push(row);f.sim.result.remoteAllocation=[100,900];f.sim.rows[0].purchaseExcluded=true;
+ assert.throws(()=>Model.plan(f.list,f.sim,f.context),/recalcular/);
 });

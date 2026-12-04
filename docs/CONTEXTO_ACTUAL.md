@@ -1,3 +1,11 @@
+# Compras candidata ampliada — continuidad local · 04/12/2026
+
+En copia compras-costos-firebase se amplió la candidata: órdenes manuales/estado/recepción/conciliación, modelo puro de cancelación importado de2f6ef, aprobación schema2 (64 originales/4096 hojas) conservandoV2, Wire compartido y dispatcher de eventos único. Cliente conserva descriptor hasta pending=null y permite resolución técnica de un intento incierto, sin reenviar negocio. Nuevos campos de recepción incluyen resumen de costos y margen, preservando venta comercial.
+
+121 pruebas focales PASS y49 archivos con sintaxis verificada. Nativa anterior del pipeline Git:6/6 PASS con emulador/Rules candidatas, request ficticio presembrado, issuer+SDK+proyección, revocación/replay/CAS y resolución positiva/negativa; no acredita requestSDK, interfaz, Google/IAM ni imagen productiva. Fixture V3 genera cuatro dominios con Receipt/Operational/Graph/Pages/Accounts reales, aún sin nativa de sus Rules en este checkout.
+
+NO listo para prueba del titular: faltan admisiónV3/requestSDK (peer), ensamblado cancelación, recuperación journals históricos, resto split/preparación (peer), UI e integración, puerta general y clausuraRAW. Toda infraestructura y los locales del usuario siguen259/Rules8c0b/Hosting3.23.6. Sin publicación, activaciones o datos reales. Los cambios posteriores al checkpoint29f permanecen candidatos y no se deben promover por el solo resultado focal.
+
 # Compras comerciales directo Firebase — candidata local aislada · 04/12/2026
 
 Copia compras-costos-firebase-20261204, rama codex/compras-costos-firebase-20261204 desde709383ff. Ownership: órdenes/recepciones/costos/ventas/eliminaciones. Compras Paraguay conserva list-edit/stock-create/split/preparación y builder nuevo de admisión. No publicar ni activar esta candidata.
