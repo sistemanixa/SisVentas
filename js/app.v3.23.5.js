@@ -50936,7 +50936,7 @@ async function verOT(id) {
   aplicarVistaTecnicoOT();
   window.SVOTFieldsUI?.bind(ot);
   var auditEl = document.getElementById('ot-audit');
-  if (auditEl) auditEl.innerHTML = [...(ot.audit||[]),...(window.SVOTChecklist?.history(ot)||[]),...(window.SVOTFields?.history(ot)||[])].reverse().map(function(e) {
+  if (auditEl) auditEl.innerHTML = [...(ot.audit||[]),...(window.SVOTChecklist?.history(ot)||[])].reverse().map(function(e) {
     return '<div style="display:flex;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--border)">' +
       '<div style="width:28px;height:28px;border-radius:50%;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0"><i class="ti ti-history" style="font-size:12px;color:var(--text3)"></i></div>' +
       '<div><div style="font-size:13px">'+escapeHTML(e.accion||'')+'</div><div style="font-size:11px;color:var(--text3);margin-top:2px">'+escapeHTML(e.usuario||'')+' · '+escapeHTML(e.fecha||'')+'</div></div>' +

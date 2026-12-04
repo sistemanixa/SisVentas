@@ -1,3 +1,7 @@
+# Publicación3.23.5 autorizada · 04/12/2026
+
+El titular aprobó publicar la revisión local. Se cerró el pendiente de Historial: consulta nativa acotada a las últimas50revisiones al entrar en su solapa, conservando auditoría anterior y sin duplicados. Merge de cache preserva un ACK nuevo ante respuesta histórica tardía; no sondeo ni carga en reposo.19focalesSDK PASS; pantalla completa con recarga y lectura protegida real en emulador390/1280:2PASS(83.2s), sin escrituras de negocio reales. Se congela para puerta general, sintaxis/diff/version y contrato RAW antesHosting. Backend253 y Rules26f3 se conservan; no otro corte de servidor ni datos reales.
+
 # LOCAL REAL3.23.5 listo en8766 · 04/12/2026
 
 El titular autorizó habilitar los permisos acotados y compatibilidad para cargar la revisión en8766, sin Hosting ni modificarOT207. Preparación completada. Misma pestaña y sesión efectivamente recargadas:3.23.5/Admin/Sincronizado, OT207→Cliente restaurada. Se recorrió VerAgenda→evento09–11(2h)→mismoOT207; panel muestra Tiempoestimadodetrabajo y Horarioestimado. Avisoamarillo4crucesreal visible. No se editaron campos ni se actualizaron precios reales ni se pulsaron acciones financieras, de stock o borrado. La web conserva3.23.4 y no se actualizó nodo público de versión.
