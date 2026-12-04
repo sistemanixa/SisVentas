@@ -258,3 +258,82 @@ test('valid 2 of 3 stock and receipt changes still require the coordinator under
  a.deepEqual(after,before);
  a.equal(after.sisventas.ordenes_trabajo.ot.remitosEntrega,undefined);
 },{timeout:60000});
+
+
+test('Firebase SDK directly commits 2 + 1, one installation and a linked close, with safe replay',async()=>{
+ const {build:lab,paths}=require('../scripts/lib/ot-linked-direct-lab-rules.cjs');
+ const {connect}=require('./helpers/ot-linked-direct-lab.cjs');
+ const deps=require('node:module').createRequire(path.join(process.env.SV_SECURITY_TOOLS||'C:/SisVentas/tmp/firebase-security-tools','package.json'));
+ const sdk=deps('firebase/database'),{initializeTestEnvironment}=deps('@firebase/rules-unit-testing');
+ let install=await req('.settings/rules','PUT',lab());
+ a.equal(install.status,200,await install.text());
+ const current={id:'OT-FICTICIA',ventaFbKey:'sale',estado:'en_progreso',progreso:0,conformidadCliente:'',
+  _svListRevision:1,_svListOperation:'opening_0001',materiales:[{productoKey:'p',vendida:3,entregada:0,instalada:0,devuelta:0,custodiaActiva:false}]};
+ const check=require('../js/core/ot-checklist-model');
+ const checks=Object.fromEntries(Object.entries(check.counts).map(([k,n])=>[k,Array(n).fill(true)]));
+ const stock={general:8,reservado:7,consumido:2,_svReadRevision:5,_svReadOperation:'stock_opening',
+  asignaciones:{sale:{reservado:3,consumido:0},foreign:{reservado:4,consumido:2}}};
+ await owner('',{sisventas:{ordenes_trabajo:{ot:current},listados_resumen:{ordenes_trabajo:{ot:structuredClone(current)}},
+  inventario_operativo:{p:stock},ventas:{sale:{id:'SALE-FICTICIA',otId:'ot',estadoInst:'en_instalacion',total:1234}}},
+  sv_commercial_pages:{v1:{records:{sales:{sale:{installation:'en_instalacion',totalCents:123400}}}}},
+  sv_chat_roles:{person:{rol:'admin',activo:true}},
+  sv_permisos:{admin:{indiceVersion:2,indiceRevision:12,indiceModulos:{ordentrabajo:true},acciones:{ot:{editar:true,entregarMateriales:true,rendirMateriales:true}}}},
+  sv_ot_checklists:{ot:{checks}},sv_ot_direct_lab:{ot:{authorized:true}}});
+ const port=Number(new URL(base).port);
+ const env=await initializeTestEnvironment({projectId:ns,database:{host:'127.0.0.1',port}});
+ try{
+  const db=env.authenticatedContext('person').database();
+  let writes=0,lost=false;
+  const client=connect({uid:'person',permissionRevision:12,db,sdk:{...sdk,update:async(ref,patch)=>{
+   writes++;await sdk.update(ref,patch);
+   if(lost){lost=false;throw Error('Respuesta ficticia perdida después del commit');}
+  }}});
+  const untouched=await read(''),first={id:'delivery_0001',kind:'delivery',qty:2};
+  const over=await client.plan({...first,qty:4});
+  const ref=sdk.ref(db);
+  await a.rejects(sdk.update(ref,over),/permission/i);
+  const altered={...await client.plan(first),[paths.stock+'/consumido']:99};
+  await a.rejects(sdk.update(ref,altered),/permission/i);
+  const partial=await client.plan(first);delete partial[paths.summary+'/materiales/0/entregada'];
+  await a.rejects(sdk.update(ref,partial),/permission/i);
+  const wrongReserve={...await client.plan(first),[paths.stock+'/asignaciones/foreign/reservado']:0};
+  await a.rejects(sdk.update(ref,wrongReserve),/permission/i);
+  a.deepEqual(await read(''),untouched);
+  const planned=await client.plan(first);
+  await owner('sv_permisos/admin/acciones/ot/entregarMateriales',false);
+  await a.rejects(sdk.update(ref,planned),/permission/i);
+  await owner('sv_permisos/admin/acciones/ot/entregarMateriales',true);
+  a.deepEqual(await read(''),untouched);
+  async function commitAndRepeat(command){
+   const previous=writes;lost=true;
+   a.deepEqual(await client.execute(command),{confirmed:true,replayed:true});
+   const after=await read('');
+   a.equal(writes,previous+1);
+   a.deepEqual(await client.execute(command),{confirmed:true,replayed:true});
+   a.equal(writes,previous+1);
+   a.deepEqual(await read(''),after);
+  }
+  await commitAndRepeat(first);
+  await a.rejects(client.execute({...first,qty:1}),/otro resultado/);
+  let row=await read(paths.ot);a.equal(row.materiales[0].entregada,2);a.equal(Object.keys(row.remitosEntrega).length,1);
+  const early=await client.plan({id:'too_early_01',kind:'close',qty:0});
+  await a.rejects(sdk.update(ref,early),/permission/i);
+  await commitAndRepeat({id:'delivery_0002',kind:'delivery',qty:1});
+  a.deepEqual(await read(paths.stock),stock,'Delivery records custody and does not consume inventory.');
+  await commitAndRepeat({id:'installed_001',kind:'installation',qty:3});
+  await commitAndRepeat({id:'close_000001',kind:'close',qty:0});
+  row=await read(paths.ot);
+  const end=await read(paths.stock),sale=await read(paths.sale);
+  a.equal(row.estado,'completada');a.equal(row.materiales[0].instalada,3);
+  a.deepEqual(Object.values(row.remitosEntrega).map(r=>r.items[0].cantidad),[2,1]);
+  a.equal(end.consumido,5);a.equal(end.reservado,4);a.equal(end.general,8);
+  a.deepEqual(end.asignaciones.foreign,stock.asignaciones.foreign);
+  a.equal(sale.estadoInst,'instalado');a.equal(sale.total,1234);
+  a.equal((await read(paths.saleView)).installation,'instalado');
+  a.equal(writes,4);
+ }finally{
+  await env.cleanup();
+  install=await req('.settings/rules','PUT',build(baselineRules));
+  a.equal(install.status,200,await install.text());
+ }
+},{timeout:90000});
