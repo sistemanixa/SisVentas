@@ -11625,12 +11625,12 @@ function applyRole() {
 // la API debe validar sesión, rol y permisos antes de devolver o guardar datos.
 const APP_CONFIG = Object.freeze({
   DEMO_MODE: false,
-  VERSION: 'v3.23.4-firebase',
+  VERSION: 'v3.23.5-firebase',
   READ_MODELS_REQUIRED: true,
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Ficha OT y horarios de Agenda',notes:Object.freeze(['Los cambios de la ficha se guardan por campo directamente en Firebase.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.'])}),
+ Object.freeze({version:'v3.23.5',date:'03/12/2026',title:'Ficha OT y horarios de Agenda',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.'])}),
  Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
  Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
  Object.freeze({version:'v3.23.1',date:'03/12/2026',title:'Materiales y controles de OT',notes:Object.freeze(['Agregar materiales verifica juntas la venta y su OT.','El borrado individual del administrador distingue controles e historial de movimientos físicos.'])}),
