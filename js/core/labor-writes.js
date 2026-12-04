@@ -198,7 +198,11 @@
      const flat=flattenPatch('',changes),prepared=Object.create(null);
      if(!Object.keys(flat).length)throw fail('SV_LABOR_ATOMIC','El guardado no tiene cambios.');
      for(const [path,value]of Object.entries(flat)){
-      if(purpose||intersectsPath(path)){requireScoped(path);if(!selected.some(before=>path===before||path.startsWith(before+'/')))throw fail('SV_LABOR_ATOMIC','Falta verificar un registro del guardado.');}
+      if(purpose||intersectsPath(path)){
+       requireScoped(path);
+       const servidorVerificaSAC=purpose==='employee-sac-batch'&&/^sisventas\/gastos\/aguinaldo_[^/]+$/.test(path);
+       if(!servidorVerificaSAC&&!selected.some(before=>path===before||path.startsWith(before+'/')))throw fail('SV_LABOR_ATOMIC','Falta verificar un registro del guardado.');
+      }
       prepared[path]=prepareValue(value);
      }
      check();try{const id=uuid();await send({id,kind:'atomic',path:'',value:prepared,expectedHashes,...(purpose?{purpose}:{})},check);return {committed:true,value:copy(prepared),operationId:id};}

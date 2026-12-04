@@ -16,13 +16,13 @@
  function needsCargo(salaries){let best=0;for(const salary of salaries)if(salary&&salary>best)best=salary;return best===0;}
  function child(value,parts){for(const part of parts){if(value===null||typeof value!=='object'||!own(value,part))return null;value=value[part];}return value??null;}
  function pathsFor(ids,months,cargoIds,scope){
-  const paths=[GASTOS];
+  const paths=scope.targeted?[]:[GASTOS];
   if(scope.haberes==='all')paths.push(HABERES);else for(const id of ids){if(scope.haberes==='employee')paths.push(HABERES+'/'+id);else for(const month of months)paths.push(HABERES+'/'+id+'/'+month+'/sueldo');}
   if(scope.employees==='all')paths.push(EMPLOYEES);else for(const id of ids)paths.push(EMPLOYEES+'/'+id);
   if(scope.cargos==='all')paths.push(CARGOS);else if(scope.cargos==='selected')for(const id of cargoIds)paths.push(CARGOS+'/'+id);
   return paths;
  }
- function plan({employeeIds,employees,haberes,year,half,budget=MAX_PATHS}={}){
+ function plan({employeeIds,employees,haberes,year,half,budget=MAX_PATHS,targeted=false}={}){
   if(!Number.isInteger(year)||year<1000||year>9999||![1,2].includes(half)||!Number.isInteger(budget)||budget<3||budget>MAX_PATHS)throw failure('No se pudo identificar el semestre o el límite de fuentes.');
   if(!Array.isArray(employeeIds)||!employeeIds.length)throw failure('Seleccioná al menos un empleado.');
   const ids=employeeIds.map(id=>key(id,'empleado'));if(new Set(ids).size!==ids.length)throw failure('Hay un empleado repetido en la selección.');
@@ -32,12 +32,13 @@
    if(!own(haberes,id))throw failure('Falta comprobar el semestre de un empleado.');
    const salaries=months.map(month=>child(haberes[id],[month,'sueldo']));if(needsCargo(salaries)){const cargo=cargoId(employee);if(cargo)fallback.add(cargo);}
   }
-  const fallbackCargoIds=[...fallback].sort();let strategy='employee-history',scope={haberes:'employee',employees:'selected',cargos:fallbackCargoIds.length?'selected':'none'},paths=pathsFor(ids,months,fallbackCargoIds,scope);
-  if(paths.length>budget){strategy='adaptive-parents';for(const domain of ['cargos','employees','haberes']){
+  const fallbackCargoIds=[...fallback].sort();
+  let strategy=targeted?'semester-leaves':'employee-history',scope={haberes:targeted?'months':'employee',employees:'selected',cargos:fallbackCargoIds.length?'selected':'none',...(targeted?{targeted:true}:{})},paths=pathsFor(ids,months,fallbackCargoIds,scope);
+  if(paths.length>budget&&!targeted){strategy='adaptive-parents';for(const domain of ['cargos','employees','haberes']){
    if(domain==='cargos'&&fallbackCargoIds.length<2)continue;if(domain==='employees'&&ids.length<2)continue;
    scope={...scope,[domain]:'all'};paths=pathsFor(ids,months,fallbackCargoIds,scope);if(paths.length<=budget)break;
   }}
-  if(paths.length>budget)throw failure('El lote no cabe en una confirmación atómica con las fuentes necesarias.');
+  if(paths.length>budget)throw failure(targeted?'Seleccioná menos empleados para confirmar el aguinaldo del semestre.':'El lote no cabe en una confirmación atómica con las fuentes necesarias.');
   return freeze({schema:1,ids:[...ids],year,half,months,paths,scope,strategy,fallbackCargoIds,profiles,readScope:{sourceCount:paths.length,employeeHistoryAtConfirmation:scope.haberes!=='months',globalHaberesAtConfirmation:scope.haberes==='all',globalEmployeesAtConfirmation:scope.employees==='all',allCargosAtConfirmation:scope.cargos==='all'}});
  }
  function materialize(description,values){

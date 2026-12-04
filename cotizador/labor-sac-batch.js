@@ -21,7 +21,8 @@ function expectedPaths(body){
 }
 function sourcePath(path){const p=path.split('/');return p[0]==='sisventas'&&(p[1]==='gastos'&&p.length===2||['haberes','empleados'].includes(p[1])&&(p.length===2||p.length===3&&safe(p[2]))||p[1]==='haberes'&&p.length===5&&safe(p[2])&&/^\d{4}_(0[1-9]|1[0-2])$/.test(p[3])&&p[4]==='sueldo'||p[1]==='config'&&p[2]==='cargos'&&(p.length===3||p.length===4&&safe(p[3])));}
 function describe(body){
- const paths=expectedPaths(body);if(body.purpose!==PURPOSE||!paths.includes('sisventas/gastos')||paths.some(path=>!sourcePath(path)))throw fail('El SAC requiere comprobar Gastos y las fuentes usadas para calcularlo.');
+ const paths=expectedPaths(body),targeted=!paths.includes('sisventas/gastos');
+ if(body.purpose!==PURPOSE||paths.some(path=>!sourcePath(path)))throw fail('El SAC requiere comprobar las fuentes usadas para calcularlo.');
  const rows=[];let period=null,date=null,suffix=null;
  for(const [path,value]of Object.entries(body.value)){
   const p=path.split('/');if(p.length!==3||p[0]!=='sisventas'||p[1]!=='gastos'||!safe(p[2])||!object(value)||!sac(value))throw fail('El lote de SAC sólo puede crear gastos completos.');
@@ -35,7 +36,16 @@ function describe(body){
   period=sem;date=value.fecha;suffix=tail;rows.push({path,key:p[2],employee,value,months});
  }
  if(!rows.length||new Set(rows.map(row=>row.employee)).size!==rows.length)throw fail('El lote no identifica una única liquidación por empleado.');
- return {paths,rows};
+ const employees=new Set(paths.filter(path=>/^sisventas\/empleados\/[^/]+$/.test(path)).map(path=>path.split('/')[2]));
+ const months=new Set(rows[0].months);
+ if(targeted&&paths.some(path=>{
+  if(/^sisventas\/(empleados|config\/cargos)\/[^/]+$/.test(path))return false;
+  const [,domain,employee,month]=path.split('/');
+  return domain!=='haberes'||!employees.has(employee)||!months.has(month)||path!=='sisventas/haberes/'+employee+'/'+month+'/sueldo';
+ })){
+  throw fail('El registro de SAC sólo puede comprobar los sueldos del semestre y los empleados elegidos.');
+ }
+ return {paths,rows,targeted,duplicate:suffix!==''};
 }
 function describeMigration(body){
  const paths=expectedPaths(body);if(body.purpose!==MIGRATION_PURPOSE||!paths.includes('sisventas/gastos'))throw fail('La migración necesita comprobar Gastos y sus orígenes.');
@@ -77,7 +87,7 @@ async function forbidFabricatedSources({actor,raw,get,patch,migration}){
   if(historical(after)&&!historical(before))throw fail('La aplicación ya registra SAC en Gastos. Una nueva marca histórica necesita revisión explícita.','SV_SAC_MIGRATION_REVIEW_REQUIRED',403);
  }
 }
-async function validateSACWrites({actor,raw,get,changes=[],patch={},digest}){
+async function validateSACWrites({actor,raw,get,query,changes=[],patch={},digest}){
  const purpose=actor?.input?.purpose,grant=purpose===PURPOSE,migration=purpose===MIGRATION_PURPOSE;
  let approved=null;
  if(grant||migration){
@@ -89,7 +99,11 @@ async function validateSACWrites({actor,raw,get,changes=[],patch={},digest}){
   for(const path of approved.paths)if(digest(values[path])!==actor.input.expectedHashes[path])throw fail('Una fuente del SAC cambió. Volvé a comprobar el semestre.','SV_CAS_CONFLICT',409);
   if(grant){
    for(const row of approved.rows){
-    if(current(values,row.path)!==null)throw fail('Ese SAC ya existe. Se conservaron sus importes y pagos.','SV_SAC_BATCH_CONFLICT',409);
+    const before=approved.targeted?await raw(row.path):current(values,row.path);
+    if(before!==null){
+     const ownSAC=sac(before)&&before.semestre===row.value.semestre&&String(before.empleadoFbKey||before.empleadoId)===row.employee;
+     throw fail('Ese SAC ya existe. Se conservaron sus importes y pagos.',approved.targeted&&ownSAC?'SV_SAC_ALREADY_REGISTERED':'SV_SAC_BATCH_CONFLICT',409);
+    }
     const employee=current(values,'sisventas/empleados/'+row.employee);
     if(!object(employee)||employee.activo===false||employee.fbKey&&employee.fbKey!==row.employee)throw fail('Uno de los empleados ya no está disponible.','SV_SAC_EMPLOYEE_UNAVAILABLE',409);
     canonicalNew(row.value,employee,row);
@@ -104,6 +118,16 @@ async function validateSACWrites({actor,raw,get,changes=[],patch={},digest}){
     const monthsWorked=employee.fechaIngreso?row.months.filter(month=>month.replace('_','-')>=String(employee.fechaIngreso).slice(0,7)).length:6;
     const total=Money.quotient(Money.rawProduct(best,monthsWorked),12);
     if(!same(row.value.mejorSueldo??null,best||null)||!Number.isFinite(total)||row.value.monto>total)throw fail('El importe o mejor sueldo del SAC no coincide con sus fuentes actuales.');
+   }
+   if(approved.targeted){
+    const existing=await require('./payment-snapshot').pool(approved.rows,async row=>{
+     const numeric=Number(row.employee),ids=Number.isSafeInteger(numeric)&&String(numeric)===row.employee?[row.employee,numeric]:[row.employee];
+     const matches=await Promise.all(['empleadoFbKey','empleadoId'].flatMap(field=>ids.map(id=>query('sisventas/gastos',field,id))));
+     const exists=matches.some(rows=>Object.values(rows||{}).some(record=>sac(record)&&record.semestre===row.value.semestre));
+     if(!approved.duplicate&&exists)throw fail('Ya hay un aguinaldo de este semestre para uno de los empleados. No se registró el lote.','SV_SAC_ALREADY_REGISTERED',409);
+     return exists;
+    },3);
+    if(approved.duplicate&&!existing.some(Boolean))throw fail('Ya no hay un aguinaldo previo para repetir. Volvé a revisar el semestre.','SV_SAC_BATCH_CONFLICT',409);
    }
   }else{
    const expenses=values['sisventas/gastos']||{},entries=[];

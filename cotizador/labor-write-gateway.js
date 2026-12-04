@@ -55,7 +55,10 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false}){
   if(body.kind==='atomic'){
    if(!expected||typeof expected!=='object'||Array.isArray(expected)||!Object.keys(expected).length||Object.keys(expected).length>128)throw fail(400,'Comparación de registros inválida');
    for(const [path,hash]of Object.entries(expected)){specific(path);if(!/^[a-f0-9]{64}$/.test(hash)||normalization&&!normalizationSource(path))throw fail(400,'Comparación de registros inválida');}
-   for(const path of Object.keys(patch))if((normalization||affectedPath(path))&&!Object.keys(expected).some(base=>path===base||path.startsWith(base+'/')))throw fail(400,'Falta verificar un registro del guardado');
+   for(const path of Object.keys(patch)){
+    const targetedSAC=sac&&!Object.hasOwn(expected,'sisventas/gastos')&&/^sisventas\/gastos\/aguinaldo_[^/]+$/.test(path);
+    if(!targetedSAC&&(normalization||affectedPath(path))&&!Object.keys(expected).some(base=>path===base||path.startsWith(base+'/')))throw fail(400,'Falta verificar un registro del guardado');
+   }
   }
   const saleReturnPlan=saleReturn?SaleReturn.describe({...body,value:patch}):null;
   if(commissionParticipant)CommissionParticipant.describe(body);
