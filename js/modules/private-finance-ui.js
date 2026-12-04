@@ -36,7 +36,7 @@ const moneyfield=(label,name,n,extra='')=>field(label,name,n==null?'':raw(n),'te
 const select=(label,name,opts)=>`<label class="field">${label}<select name="${name}">${opts}</select></label>`;
 const notes=(value='',name='note')=>`<label class="field full">${name==='reconciliation'?'Motivo de conciliación (si corresponde)':name==='reason'?'Motivo de la anulación':'Observaciones'}<textarea name="${name}">${esc(value)}</textarea></label>`;
 function head(title,sub,actions='',eyebrow='GASTOS PERSONALES'){return `<div class="pagehead"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="subtitle">${sub}</p></div><div class="actions">${actions}</div></div>`}
-function metric(label,value,note,ico='cards',cls=''){return `<article class="metric ${cls}"><div class="mlabel">${label}${icon(ico)}</div><div class="value">${value}</div><small>${note}</small></article>`}
+function metric(label,value,note,ico='cards',cls='',help=''){return `<article class="metric ${cls}"><div class="mlabel">${label}${help||icon(ico)}</div><div class="value">${value}</div><small>${note}</small></article>`}
 const panel=(title,body,extra='',sub='')=>`<section class="panel"><div class="panelhead"><div><h2>${title}</h2>${sub?`<small>${sub}</small>`:''}</div>${extra}</div>${body}</section>`;
 const routes=[['overview','Resumen','home'],['cards','Tarjetas y deudas','cards'],['imports','Importar resúmenes','upload'],['insurance','Seguros','shield'],['installments','Compras en cuotas','layers'],['taxes','Impuestos e intereses','chart'],['expenses','Gastos externos','wallet'],['plan','Plan de cancelación','chart'],['history','Historial','history']];
 
@@ -282,14 +282,21 @@ function currentMonthStatements(){
  return panel(`Liquidaciones con vencimiento en ${month(period)}`,body);
 }
 
+function debtEstimateHelp(){
+ const unknown=state.cards.filter(c=>!latest(c.id)).length;
+ return 'Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. '+
+  (unknown?`${unknown} tarjeta(s) sin resumen: saldo desconocido, fuera del total. `:'')+
+  'ARS y USD se mantienen separados.';
+}
+
 function overviewPage(){
- const st=state.cards.map(c=>latest(c.id)).filter(Boolean),unknown=state.cards.filter(c=>!latest(c.id)).length;
+ const st=state.cards.map(c=>latest(c.id)).filter(Boolean);
  const totals=(items,c)=>sum(items.filter(x=>(x.currency||'ARS')===c).map(x=>x.amount));
  const insurance=insuranceMonthMovements(state,today().slice(0,7)).filter(x=>x.confirmed).map(x=>x.movement),nextMonth=shift(today().slice(0,7),1),minimumFor=c=>{const list=st.filter(s=>s.minimumCurrency===c);return list.some(s=>s.minimum==null)?null:sum(list.map(s=>s.minimum));},releaseFor=c=>sum(state.installments.filter(q=>q.status!=='Anulada'&&q.currency===c&&M.quota(q).release===nextMonth).map(q=>q.amount));
+ const debtEstimateInfo=`<button type="button" class="btn small ghost" data-action="debt-estimate-help" aria-label="Cómo se calcula la deuda estimada" title="Saldo estimado, pendiente de conciliación. ${esc(debtEstimateHelp())}">ⓘ</button>`;
  return head('Tu panorama financiero','Tarjetas, compromisos y decisiones, en un espacio separado de la empresa.',button('Registrar pago','payment','','','plus'))+
  currentMonthStatements()+
- notice(`<strong>Saldo estimado, pendiente de conciliación.</strong> Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. ${unknown?`${unknown} tarjeta(s) sin resumen: saldo desconocido, fuera del total.`:''} ARS y USD se mantienen separados.`,'info')+
- `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric')}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
+ `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric',debtEstimateInfo)}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
  panel('Cómo se distribuye tu deuda',`<div class="panelbody bars">${st.map(s=>{const value=balance(s);const max=Math.max(1,...st.map(x=>balance(x)||0));return `<div class="barrow"><div>${esc(cname(s.card))}</div><div class="bartrack"><div class="barfill" style="width:${value==null?0:Math.max(0,value)/max*100}%;background:${card(s.card).color}"></div></div><div class="money">${money(value)}</div></div>`;}).join('')||''}${overviewImportArea(!state.cards.length)}</div>`)+
  panel('Tu próxima acción',`<div class="panelbody"><div class="task"><div class="taskicon">${icon('file')}</div><div><h3>Revisar los resúmenes</h3><p>Conservá el original y completá solo los datos que puedas confirmar.</p>${button('Importar o revisar','go','data-page="imports"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('shield')}</div><div><h3>Decidir sobre cada seguro</h3><p>Una decisión no ejecuta una baja ni produce ahorro realizado.</p>${button('Ver seguros','go','data-page="insurance"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('chart')}</div><div><h3>Comparar escenarios</h3><p>Simulá con tasas y aportes explícitos.</p>${button('Abrir simulador','go','data-page="plan"','small ghost')}</div></div></div>`)+`</div>`+
  panel('Tarjetas bajo control',`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th class="money">Saldo PDF ARS</th><th class="money">Pagos ARS</th><th class="money">Estimado ARS</th><th>Fechas</th><th>Política</th><th>Acciones</th></tr></thead><tbody>${debtRows()}</tbody></table></div>`);
@@ -581,6 +588,7 @@ document.addEventListener('submit',async e=>{
 });
 const asyncButtonActions=new Set(['correctcalendar','queue-save','queue-retry','saveresult','analyzepdf','original','resume-document','previeworiginal','backup','confirmvoid']);
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled||saving)return;const a=b.dataset.action,id=b.dataset.id;const execute=async()=>{try{
+ if(a==='debt-estimate-help'){modal('Saldo estimado, pendiente de conciliación',`<p>${esc(debtEstimateHelp())}</p>`);return;}
  if(a==='quota-list'){quotaList=id;applyFilters();document.querySelector('[data-action="quota-list"][aria-pressed="true"]')?.focus({preventScroll:true});return;}
  if(a==='correctcalendar'){await correctSavedCalendar();return;}
  if(a==='readingcorrection'){readingCorrectionModal(id);return;}
