@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.23.3';
+const CACHE = 'sisventas-v3.23.4';
 const SHELL = [
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -178,17 +178,17 @@ const SHELL = [
   './js/core/sale-payment-history.v1.js?v=3.22.0',
   './js/core/ot-checklist-model.js?v=3.22.16',
   './js/modules/ot-checklist-direct.js?v=3.22.16',
-  './js/app.v3.23.3.js',
+  './js/app.v3.23.4.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
-  './js/modules/product-url-import.js?v=3.10.29-shipping-usd',
+  './js/modules/product-url-import.js?v=3.23.4',
   './js/modules/keyboard-actions.js?v=3.14.3-sale-keyboard',
   './js/modules/sidebar-search.js?v=3.8.20',
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.23.3.js',
+  './js/core/version.v3.23.4.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',

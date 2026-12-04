@@ -1,3 +1,11 @@
+# Compras Paraguay desde la fila del proveedor · candidata local 3.23.4
+
+La importación superior ya consultaba la API pública desde el navegador. Cotizar online y Actualizar este proveedor enviaban el enlace al cotizador remoto, que respondió 403. Ambos accesos del editor reutilizan ahora el lector público y sus comprobaciones de país, enlace, publicación, tienda, precio y disponibilidad. La respuesta conserva USD y cotización de SisVentas, y mantiene el envío separado del precio publicado. La otra fila y la ruta de otros proveedores se conservan.
+
+Prueba de escritorio y ancho 390 en `http://127.0.0.1:8765/qa-paraguay/`: la ficha ficticia leyó una oferta real de SSD Kingston por USD 254 y ARS 417.830. El envío ficticio USD 5 se sumó una vez al costo, ARS 426.055. Pasaron el botón de fila y Cotizar online. El registro P-54799 no tenía guardado el enlace completo que aparece truncado en la captura. No hubo escrituras en el catálogo real. Pasaron 20 pruebas focales y la validación local de marcadores 3.23.4.
+
+Rama aislada sobre 83ab804f. La numeración 3.23.4 es local y se coordina con OT para integrar sólo estos cambios si comparten próxima publicación. No incluye backend, secretos, Rules ni Hosting.
+
 # PUBLICADO Omkar para el actualizador de Mercado Libre · 03/12/2026
 
 El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.
