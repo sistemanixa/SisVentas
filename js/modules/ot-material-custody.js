@@ -762,6 +762,34 @@
   }
 
   var additionalBusy = false;
+  async function registerAdditionalInstallation(ot, targets) {
+    if(additionalBusy||deliveryBusy||renditionBusy)throw Error('Ya se están registrando materiales.');
+    if(!isAdministration()||!mayRend(ot)||!window.SVOTLifecycle)throw Error('No tenés permiso para entregar y rendir estos materiales.');
+    if(!ot?.fbKey||!Array.isArray(targets)||!targets.length||new Set(targets.map(t=>t.index)).size!==targets.length)throw Error('Falta identificar los adicionales guardados.');
+    var identity=function(row){return JSON.stringify(['cod','productoKey','qty','vendida','cantidad','punit','sub','desc','agregadoEn','agregadoPor','ventaDestinoFbKey','ventaDestinoId','destinoVenta','origen','adicionalOT'].map(k=>row?.[k]));};
+    var view=confirmedView(ot,'ot.rendirMateriales'),key=ot.fbKey;
+    var valid=function(){if(!view.session()||!window.tienePermiso?.('ot.entregarMateriales'))throw Error('La sesión o los permisos cambiaron.');};
+    additionalBusy=true;
+    try {
+      valid();var fresh=(await window.fbGet(window.fbRef(window.fbDB,'sisventas/ordenes_trabajo/'+key))).val();valid();
+      if(!fresh||fresh.id!==ot.id)throw Error('La OT cambió. Volvé a abrir los materiales.');
+      var current=Object.assign({},fresh,{fbKey:key});
+      var selected=targets.filter(function(t){var m=current.materiales?.[t.index];if(!t.baseline||identity(m)!==identity(t.baseline)||!Number.isSafeInteger(t.index)||t.index<0||!Number.isFinite(t.quantity)||t.quantity<=0||!m||m.adicionalOT!==true||m.destinoVenta!=='original'||m.ventaDestinoFbKey!==current.ventaFbKey||String(m.cod)!==String(t.cod)||quantity(m)!==t.quantity)throw Error('Un adicional cambió. Revisá los materiales guardados.');if(['devuelta','devueltaPendiente','danada','faltante'].some(k=>n(m[k])>0)||m.stockPendiente===true||n(m.entregada)>t.quantity||n(m.instalada)>n(m.entregada))throw Error('El adicional tiene una rendición que necesita revisión.');return controllable(m);});
+      if(!selected.length)return current;
+      var entregas=selected.map(function(t){return {index:t.index,cantidad:quantitySum([t.quantity,-n(current.materiales[t.index].entregada)])};}).filter(t=>t.cantidad>0);
+      if(entregas.length){var delivery=await window.SVOTLifecycle.prepare(current,{kind:'delivery'});valid();if(delivery?.atomicStock!==true)throw Error('La entrega segura no está disponible.');var delivered=await window.SVOTLifecycle.save(current,{entregas:entregas},{kind:'delivery',action:'Entrega de adicionales confirmados como instalados',prepared:delivery});valid();current=delivered.ot;Object.assign(ot,current);reconcileConfirmed(current,view);}
+      if(selected.some(t=>n(current.materiales[t.index].instalada)<t.quantity)){
+        if(selected.some(t=>identity(current.materiales?.[t.index])!==identity(t.baseline)))throw Error('Un adicional cambió. Revisá los materiales guardados.');
+        var draft=JSON.parse(JSON.stringify(current));
+        selected.forEach(function(t){var m=Object.assign({},draft.materiales[t.index]);if(n(m.entregada)!==t.quantity)throw Error('Falta confirmar la entrega de un adicional.');m.instalada=t.quantity;m.enTecnico=0;m.custodiaActiva=true;m.custodiaClasificada=true;m.estadoCustodia='instalado';draft.materiales[t.index]=m;});
+        draft.custodiaIniciada=true;draft.custodiaRendida=draft.materiales.filter(controllable).every(m=>m.custodiaActiva===true&&n(m.entregada)>=quantity(m)&&classified(m)>=n(m.entregada));draft.custodiaRendidaEn=Date.now();draft.custodiaRendidaPor=window.currentUser||current.tecnico||'Técnico';
+        var custody=await window.SVOTLifecycle.prepare(current,{kind:'custody'});valid();if(custody?.atomicStock!==true)throw Error('La rendición segura no está disponible.');var installed=await window.SVOTLifecycle.save(current,draft,{kind:'custody',action:'Instalación confirmada de los adicionales agregados',prepared:custody});valid();current=installed.ot;Object.assign(ot,current);reconcileConfirmed(current,view);
+      }
+      return current;
+    } finally {additionalBusy=false;}
+  }
+  window.otCustodiaRegistrarAdicionalesInstalados=registerAdditionalInstallation;
+
   async function completeAdditionalStock(ot) {
     if (additionalBusy || deliveryBusy) throw Error('Ya se está registrando el stock.');
     if (!window.tienePermiso?.('ot.corregirMateriales')) throw Error('No tenés permiso para corregir materiales.');

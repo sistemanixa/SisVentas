@@ -62,22 +62,28 @@ function create({guard,store,stageProjection,actor}={}){
   if(typeof guard?.run!=='function'||typeof store?.read!=='function'||typeof stageProjection!=='function'||typeof actor!=='function')throw fail('El proyector de compras no está conectado.');
   async function process(operationId){
     if(!validKey(operationId))throw fail('La operación de compra no es válida.');
+    let phase='pending';
+    try{
     // Creation and its pending marker commit atomically. An absent marker
     // means there is no projection left to perform, including a repeated event.
     // Avoid acquiring a write fence or creating a receipt for that no-op.
     if(await store.read(PENDING+'/'+operationId)===null)return {projected:false,alreadyProcessed:true};
-    return guard.run(await actor(operationId),async scope=>{
+    phase='guard';
+    return await guard.run(await actor(operationId),async scope=>{
+      phase='prepare';
       const plan=await prepare({operationId,read:path=>scope.get(path)});
       if(plan.missing)return {projected:false,alreadyProcessed:true};
       const snapshots=structuredClone(plan.snapshots);
       scope.beforeCommit(async({readFresh})=>{await Promise.all([...snapshots].map(async([path,before])=>{if(Financial.digest(await readFresh(path))!==Financial.digest(before))throw fail('Las fuentes cambiaron antes de confirmar las relaciones.');}));});
       capabilities.set(plan,{scope,operationId,patch:structuredClone(plan.patch)});
       try{
+        phase='stage';
         await stageProjection({scope,plan});
         if(capabilities.has(plan))throw fail('El guardado no confirmó el contrato del proyector.');
       }finally{capabilities.delete(plan);}
-      return {projected:true,operationId};
+      phase='commit';return {projected:true,operationId};
     });
+    }catch(error){const value=error&&typeof error==='object'&&Object.isExtensible(error)?error:fail('No se pudo confirmar la actualización de vínculos.');value.svPurchaseProjectionPhase=phase;throw value;}
   }
   return Object.freeze({process});
 }

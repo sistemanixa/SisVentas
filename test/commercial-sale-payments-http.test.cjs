@@ -20,7 +20,7 @@ async function fixture(){
   const value=structuredClone(get(p));if(identity&&p==='sisventas/pagos/p')control.change?.();return {ok:true,status:200,json:async()=>value};
  }});
  f.api=nativeRequire('./commercial-ownership').createCommercialOwnership({db:f.db,auth:{verifyIdToken:async uid=>({uid})},enabled:true,readAsUser:(path,actor)=>store.readAsUser(path,actor)});f.auth=(uid,domain='ventas',view)=>f.api.authorize({headers:{authorization:'Bearer '+uid}},domain,view);
- const handler=vm.runInNewContext(sender+'\n(async function(req,res){const pathname=new URL(req.url,"http://localhost").pathname;\n'+branch+'\n})',{URL,require:nativeRequire,commercialOwnership:f.api,laborRuntime:{store}});
+ const handler=vm.runInNewContext(sender+'\n(async function(req,res){const requestUrl=new URL(req.url,"http://localhost"),pathname=requestUrl.pathname;\n'+branch+'\n})',{URL,require:nativeRequire,commercialOwnership:f.api,laborRuntime:{store}});
  async function request(url,uid='a'){
   const headers={},res={statusCode:null,text:null,setHeader(k,v){headers[k.toLowerCase()]=v;},writeHead(status,fields){this.statusCode=status;for(const [k,v]of Object.entries(fields))headers[k.toLowerCase()]=v;},end(text){a.equal(this.text,null,'Exactly one response');this.text=text;}};
   await handler({method:'GET',url,headers:uid?{authorization:'Bearer '+uid}:{}},res);a.notEqual(res.statusCode,null);return {status:res.statusCode,headers,body:JSON.parse(res.text)};

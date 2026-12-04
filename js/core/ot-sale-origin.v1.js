@@ -11,7 +11,7 @@
   entry.task=(async()=>{let saleKey=ot.ventaFbKey||ot.ventaKey;if(!saleKey){const reference=String(ot.ventaId||ot.idVenta||ot.venta||'');if(!reference){entry.status='missing';return entry;}const digest=await r.crypto.subtle.digest('SHA-256',new TextEncoder().encode(reference)),hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''),bucket=r.currentRole==='admin'?'all':'u_'+r.currentUserUid,lookup=await read('sv_commercial_pages/v1/lookup/'+bucket+'/'+hash,valid),ids=Object.keys(lookup||{}).filter(k=>lookup[k]===true);if(ids.length!==1){entry.status=ids.length?'ambiguous':'missing';return entry;}saleKey=ids[0];}
    if(!key(saleKey))throw Error('La referencia de venta no es válida.');
    const path='sisventas/ventas/'+saleKey,scoped=r.currentRole!=='admin',watchPath=scoped?'sv_commercial_pages/v1/coverage':path;
-   const readSale=async()=>{if(!scoped)return read(path,valid);if(!valid()||r.navigator?.onLine===false||r.SVConnectionMonitor?.canSync?.()===false)throw Error('No se puede confirmar la venta de origen.');if(!r.SVCommercialOwnership?.request)throw Error('El acceso comercial no está disponible.');const result=await r.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(saleKey));if(!valid())throw Object.assign(Error('La sesión cambió.'),{name:'AbortError'});if(!result?.record||result.record.fbKey&&result.record.fbKey!==saleKey)throw Error('La venta de origen requiere revisión.');return result.record;};
+   const readSale=async()=>{if(!scoped)return read(path,valid);if(!valid()||r.navigator?.onLine===false||r.SVConnectionMonitor?.canSync?.()===false)throw Error('No se puede confirmar la venta de origen.');if(!r.SVCommercialOwnership?.request)throw Error('El acceso comercial no está disponible.');const materialAccess=r.currentRole==='administrativo'&&r.tienePermiso?.('ot.corregirMateriales')===true&&r.tienePermiso?.('ventas.editar')===true&&key(ot.fbKey);const result=await r.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(saleKey)+(materialAccess?'?para=materiales-ot&ot='+encodeURIComponent(ot.fbKey):''));if(materialAccess&&result?.projection!=='ot-material-origin-v1')throw Error('No se pudo verificar el acceso a los materiales de esta OT.');if(!valid())throw Object.assign(Error('La sesión cambió.'),{name:'AbortError'});if(!result?.record||result.record.fbKey&&result.record.fbKey!==saleKey)throw Error('La venta de origen requiere revisión.');return result.record;};
    const stamp=value=>JSON.stringify(scoped?[value?.generation,value?.revision]:value),before=scoped?await read(watchPath,valid):null;
    const apply=record=>{entry.record=record?{...record,fbKey:saleKey}:null;entry.signature=JSON.stringify(record);entry.status=record?'ready':'missing';};
    apply(await readSale());let observed=scoped?stamp(before):entry.signature,sequence=0;
@@ -21,6 +21,7 @@
    },failed);return entry;
   })().catch(error=>{entry.record=null;entry.status=error.name==='AbortError'?'unrequested':[403,404].includes(error.status)?'restricted':'error';entry.message='No se pudo comprobar la venta de origen. Volvé a abrir la OT para reintentar.';return entry;}).finally(()=>{if(valid()&&entries.get(id)===entry&&String(r.otActualId||'')===String(ot.fbKey||ot.id))r.actualizarPanelIntegridadOT?.();});return entry.task;
  }
+ function refresh(ot){const id=signature(ot),entry=entries.get(id);entry?.stop?.();entries.delete(id);return open(ot);}
  function reset(){epoch++;for(const entry of entries.values())entry.stop?.();entries.clear();}
  function open(ot){const id=signature(ot);for(const [other,entry]of entries)if(other!==id){entry.stop?.();entries.delete(other);}const entry=entries.get(id);if(entry?.status==='error'){entry.stop?.();entries.delete(id);}return ensure(ot);}
  for(const name of ['sisventas:session-ended','sisventas:role-changed','sisventas:commercial-write-confirmed','sisventas:ot-closed'])r.document?.addEventListener?.(name,reset);
@@ -28,5 +29,5 @@
  r.document?.addEventListener?.('visibilitychange',()=>{if(r.document.hidden)reset();else if(r.document?.getElementById?.('page-ordentrabajo')?.classList.contains('active'))r.actualizarPanelIntegridadOT?.();});
  r.document?.addEventListener?.('sisventas:page-changed',()=>{if(!r.document?.getElementById?.('page-ordentrabajo')?.classList.contains('active'))reset();});
  r.addEventListener?.('sisventas:connection-lost',reset);r.addEventListener?.('offline',reset);
- return Object.freeze({state,ensure,open,reset});
+ return Object.freeze({state,ensure,open,refresh,reset});
 };});

@@ -3,6 +3,13 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const Events=require('../cotizador/purchase-projection-event');
 const stamp=Date.parse('2026-12-04T12:00:00Z');
+test('observación conserva sólo fase, código conocido y estado, sin cuerpo ni error privado',async()=>{
+ const {req,options}=fixture(),records=[];options.observe=value=>records.push(value);options.projector.process=async()=>{throw Object.assign(Error('PRIVATE token user payload'),{code:'SV_LABOR_COMMIT_UNCONFIRMED',statusCode:409,svPurchaseProjectionPhase:'commit',secret:'PRIVATE'});};
+ await assert.rejects(Events.create(options).handle(req),error=>error.statusCode===503&&error.code==='SV_PURCHASE_EVENT_RETRY'&&!JSON.stringify(error).includes('PRIVATE')&&!error.message.includes('PRIVATE'));
+ assert.deepEqual(records,[{phase:'commit',code:'SV_LABOR_COMMIT_UNCONFIRMED',statusCode:409}]);assert(Object.isFrozen(records[0]));
+ records.length=0;options.projector.process=async()=>{throw {code:'PRIVATE',statusCode:'PRIVATE',svPurchaseProjectionPhase:'PRIVATE'};};await assert.rejects(Events.create(options).handle(req));assert.deepEqual(records,[{phase:'projection',code:'UNKNOWN',statusCode:503}]);
+ options.observe=()=>{throw Error('broken logger');};await assert.rejects(Events.create(options).handle(req),{code:'SV_PURCHASE_EVENT_RETRY'});
+});
 function fixture(){
   const calls=[],audience='https://receiver.example.invalid',caller='purchase-events@fixture-project.iam.gserviceaccount.com',instance='demo-purchases',source='//firebasedatabase.googleapis.com/projects/_/locations/us-central1/instances/'+instance;
   const claims={email:caller,email_verified:true,iss:'https://accounts.google.com',aud:audience,sub:'123456789',iat:stamp/1000-30,exp:stamp/1000+3600};
@@ -42,4 +49,16 @@ test('verificador utiliza audiencia explícita y validación criptográfica de l
   let received;const verify=Events.googleVerifier({verifyIdToken:async input=>{received=input;return {getPayload:()=>({fixture:true})};}});
   assert.deepEqual(await verify('fixture-oidc','https://receiver.example.invalid'),{fixture:true});assert.deepEqual(received,{idToken:'fixture-oidc',audience:'https://receiver.example.invalid'});
   assert.throws(()=>Events.googleVerifier({}),{statusCode:503});
+});
+test('audiencia con ruta es exacta: no acepta raíz, otra ruta ni barra final',async()=>{
+  const path='/internal/purchase-projection-event';
+  for(const configuredPath of ['',path]){
+    for(const claimedPath of ['',path,path+'/', '/internal/other']){
+      const {req,options,claims,calls}=fixture();
+      options.audience+=configuredPath;claims.aud='https://receiver.example.invalid'+claimedPath;
+      options.verifyToken=async(token,audience)=>{assert.equal(token,'fixture-oidc');assert.equal(audience,options.audience);return claims;};
+      if(configuredPath===claimedPath){await Events.create(options).handle(req);assert.equal(calls.length,1);}
+      else {await assert.rejects(Events.create(options).handle(req),{statusCode:403});assert.deepEqual(calls,[]);}
+    }
+  }
 });

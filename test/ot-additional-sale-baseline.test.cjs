@@ -22,32 +22,32 @@ function appFunction(name) {
   return next < 0 ? rest : rest.slice(0, next + 1);
 }
 
-async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBaseline = false } = {}) {
+async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBaseline = false, saleOwner = 'u', pointOrigin = false, originDenied = false, claimScope = false } = {}) {
   const sale = {
-    id: 'SP-FICTICIA', responsableUid: 'u', clienteFbKey: 'client',
-    subtotal: 0, iva: 0, total: 0, items: []
+    id: 'SP-FICTICIA', responsableUid: saleOwner, clienteFbKey: 'client',
+    subtotal: 0, iva: 0, total: 0, items: [], ...(claimScope?{reclamoKey:'claim',conIva:false,audit:[]}: {})
   };
   const ot = {
     id: 'OT-FICTICIA', origen: 'venta', ventaFbKey: 'sale', ventaId: sale.id,
-    clienteFbKey: 'client', estado: 'pendiente', materiales: [], audit: []
+    clienteFbKey: 'client', estado: 'pendiente', materiales: [], audit: [], ...(claimScope?{origen:'reclamo',reclamoKey:'claim'}:{})
   };
   const lab = await createLab({
     sourceRoot, mode: 'targeted',
-    input: { ventas: { sale }, ordenes_trabajo: { ot }, pagos: {}, presupuestos: {} }
+    input: { ventas: { sale }, ordenes_trabajo: { ot }, pagos: {}, presupuestos: {}, reclamos:claimScope?{claim:{otKey:'ot',ventaFbKey:'sale'}}:{} }
   });
   try {
     const grants = {
-      indiceVersion: 2, indiceRevision: 1, indiceModulos: { ordentrabajo: true, venta: true },
+      indiceVersion: 2, indiceRevision: 1, indiceModulos: { ordentrabajo: true, venta: true, soporte:true },
       acciones: { ot: { corregirMateriales: permit }, ventas: { editar: true } }
     };
     lab.set('sv_chat_roles/u/rol', 'administrativo');
     lab.set('sv_usuarios/profile/rol', 'administrativo');
     lab.set('sv_permisos/administrativo', grants);
-    const requests = [];
+    const requests = [];let saleReads=0;
     const forbidden = () => assert.fail('El guardado debe usar el gateway');
     const sdk = {
       ref: (_, key) => key,
-      get: async key => ({ val: () => lab.get(key) }),
+      get: async key => { if(pointOrigin && key===salePath){assert.fail('La venta ajena usa sólo consulta puntual autorizada');}return { val: () => lab.get(key) }; },
       set: forbidden, update: forbidden, remove: forbidden, push: forbidden, runTransaction: forbidden
     };
     const ctx = {
@@ -55,7 +55,7 @@ async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBas
       PERMISOS_ROLES: { administrativo: grants },
       fbAuth: { currentUser: { uid: 'u' } }, fbDB: {}, fbRef: sdk.ref, fbGet: sdk.get,
       FB_PATHS: { ordenesTrabajo: 'sisventas/ordenes_trabajo', ventas: 'sisventas/ventas' },
-      otEstaCerrada: () => false,
+      otEstaCerrada: () => false, otResolverOrigen:order=>order.origen,
       otBuscarVentaOrigen: () => ({ ...sale, fbKey: 'sale' }),
       spVentaTieneDefinicionComercial: () => false,
       tienePermiso: action => grants.acciones.ot[action.split('.')[1]] === true,
@@ -91,6 +91,8 @@ async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBas
         }
       }
     };
+    if(pointOrigin)ctx.SVOTSaleOrigin={refresh:async actual=>{assert.equal(actual.ventaFbKey,'sale');assert.equal(actual.fbKey,'ot');return originDenied?{status:'restricted',record:null}:{status:'ready',record:{...lab.get(salePath),fbKey:'sale'}};}};
+    if(claimScope){ctx.spIntegrarMaterialesOT=vm.runInNewContext('('+appFunction('spIntegrarMaterialesOT')+')',{_redondearPrecioActual:ctx._redondearPrecioActual});ctx.SVSaleCosts=require('../js/core/sale-costs.v1.js').create({obtenerProductoPorCodigoVenta:()=>({compraARS:1800}),obtenerCostoUnitarioVenta:()=>1800});ctx.garantiaSnapshotVenta=r=>r.items?.forEach(i=>{i.garantiaConfig={tipo:'nueva'};i.garantiaLinea={meses:12};});}
     ctx.window = ctx;
     ctx.SVLaborWrites = LaborWrites.create(ctx);
     ctx.SVLaborWrites.install({ sdk });
@@ -108,10 +110,10 @@ async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBas
 
     const row = {
       cod: 'FICTICIO', desc: 'Fuente ficticia', productoKey: 'fixture',
-      qty: 1, vendida: 1, punit: 5000, sub: 5000
+      qty: 1, vendida: 1, punit: 5000, sub: 5000, ...(claimScope?{cantidad:1,entregada:0,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:false,custodiaClasificada:false,adicionalOT:true,origen:'adicional_ot',destinoVenta:'original',ventaDestinoFbKey:'sale',ventaDestinoId:sale.id,agregadoEn:'2026-12-04',agregadoPor:'Fixture'}:{})
     };
     const result = await ctx._svCargaOperacion_otGuardarCorreccionProductos(
-      { ...ot, fbKey: 'ot' }, [row], 'Adicional ficticio'
+      { ...ot, fbKey: 'ot' }, [row], 'Adicional ficticio', undefined, claimScope?{adicional:true}:undefined
     ).then(() => null, error => error);
     return {
       error: result,
@@ -164,3 +166,10 @@ test('una edición concurrente de la OT impide actualizar la venta y conserva la
   assert.equal(result.savedOT.observaciones, 'Edición concurrente');
   assertNoAdditional(result);
 });
+
+test('Administrativo no reasigna al agregar un material a una OT de venta ajena',async()=>{const r=await saveAdditional({saleOwner:'another'});assert.ifError(r.error);assert.equal(r.savedSale.responsableUid,'another');assert.equal(r.commits,1);});
+
+test('Administrativo usa origen puntual fresco para todas las relecturas CAS',async()=>{const r=await saveAdditional({saleOwner:'another',pointOrigin:true});assert.ifError(r.error);assert.equal(r.commits,1);assert.equal(r.savedSale.responsableUid,'another');});
+test('Origen puntual denegado conserva venta y OT sin escritura',async()=>{const r=await saveAdditional({pointOrigin:true,originDenied:true});assert.match(r.error.message,/verificar la venta/);assertNoAdditional(r);});
+
+test('reclamo ajeno usa propósito acotado desde caller y costos reales sin garantías nuevas ni lectura SDK de venta',async()=>{const r=await saveAdditional({saleOwner:'another',pointOrigin:true,claimScope:true});assert.ifError(r.error);assert.equal(r.commits,1);assert.equal(r.savedSale.total,5000);assert.equal(r.savedSale.responsableUid,'another');assert.equal(r.savedSale.items.length,1);assert.equal(r.savedSale.items[0].costoUnitarioCompra,1800);assert.equal(r.savedSale.items[0].garantiaConfig,undefined);assert.equal(r.savedOT.materiales[0].entregada,0);assert.equal(r.savedOT.materiales[0].instalada,0);});

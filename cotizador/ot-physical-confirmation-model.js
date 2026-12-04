@@ -35,7 +35,9 @@ function confirm(command) {
   const receipt = c.receipt || hash(identity);
   if (!/^[a-f0-9]{64}$/.test(receipt)) throw Error('Recibo de stock inválido');
   const inv = clone(c.inventory ?? { general:0, reservado:0, consumido:0, asignaciones:{} });
-  for (const field of ['general','reservado','consumido']) inv[field] = qty(inv[field]);
+  // Legacy inventory can contain only general stock. Absent counters are zero;
+  // explicit malformed values and incompatible receipts still fail below.
+  for (const field of ['general','reservado','consumido']) inv[field] = qty(Object.hasOwn(inv,field)?inv[field]:0);
   inv.asignaciones ??= {};
   if (!inv.asignaciones || typeof inv.asignaciones !== 'object' || Array.isArray(inv.asignaciones)) throw Error('Reservas inválidas');
   let totalReserved = 0, totalConsumed = 0;

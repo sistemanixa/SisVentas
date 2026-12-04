@@ -1,3 +1,9 @@
+# Corrección de audiencia y recuperación · 04/12/2026
+
+La entrega técnica inicial HTTP200 no acreditaba una proyección comercial. El primer pending real quedó sin procesar por discordancia entre audience OIDC de la suscripción (URL con ruta) y el receptor (URL raíz). El titular autorizó corregir sólo receptor de prueba y una entrega técnica; estado exacto en CONTEXTO_ACTUAL. Conservar igualdad literal de audiencia y firma Google; no aceptar JWT decodificado sin verificar. Antes de activar o modificar Eventarc comparar pushConfig.oidcToken.audience REAL con PURCHASE_PROJECTION_EVENT_AUDIENCE, incluido path y barra final. Google documenta que audience identifica el destinatario y que por defecto se utiliza el endpoint: https://docs.cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions#OidcToken .
+
+El pendiente existente se recuperó por su mismo ID mediante Guard/Store, sin ejecutar de nuevo la compra, y un test persistente cubre la recuperación seguida de guardar presupuesto y quitar IVA. No usar ready:true manual para destrabar un error ni borrar pending sin proyección confirmada. Los apartados históricos siguientes son evidencia previa, no estado externo actual.
+
 # Receptor candidato de proyección de compras
 
 Actualización 04/12/2026: el titular autorizó el corte para probar en local. Receptor255 y Rules8c0b están activos; trigger de la instancia real con entrega única, OIDC real y registro técnico retirado verificados. Hosting sigue sin publicar. Los apartados siguientes conservan el diseño y evidencia de la candidata previa; estado externo y límites actuales en CONTEXTO_ACTUAL.

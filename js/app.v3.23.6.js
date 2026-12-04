@@ -11630,7 +11630,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.6',date:'04/12/2026',title:'Compras conjuntas y Gastos personales',notes:Object.freeze(['Compras conjuntas incluye las preparaciones elegibles y excluye las ventas instaladas.','Gastos personales muestra las liquidaciones por vencimiento del mes y separa el panorama financiero.','Los PDF duplicados se omiten por su contenido, aunque cambie el nombre.'])}),
+ Object.freeze({version:'v3.23.6',date:'04/12/2026',title:'Materiales de OT, Compras y Gastos personales',notes:Object.freeze(['Administrativo y Admin pueden agregar materiales a la venta original desde la OT, sin reasignar la venta ni crear otra orden.','Compras separa los totales locales y del exterior, agrupa productos compatibles y permite quitar o reincluir ítems sin borrar la venta.','Compras conjuntas incluye las preparaciones elegibles y excluye las ventas instaladas.','Gastos personales muestra las liquidaciones por vencimiento del mes y separa el panorama financiero.','Los PDF duplicados se omiten por su contenido, aunque cambie el nombre.'])}),
  Object.freeze({version:'v3.23.5',date:'04/12/2026',title:'Ficha OT, Agenda y cotización de proveedores',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.','Compras Paraguay se puede actualizar también desde el botón de la ficha guardada.','Mi cuenta avisa cuando el haber está pagado por completo.','Registrar aguinaldo comprueba sólo el semestre y los empleados elegidos.'])}),
  Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Cotizar Compras Paraguay desde proveedores',notes:Object.freeze(['Ahora podés consultar el precio de Compras Paraguay desde su fila o con Cotizar online. Conserva el importe publicado en USD y muestra su equivalente en pesos.'])}),
  Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
@@ -50974,6 +50974,7 @@ function otAbrirSelectorProductos() {
   if (actual && otEstaCerrada(actual) && !otPuedeCorregirProductos(actual)) { notify('Sólo el administrador puede corregir productos de una OT completada.'); return; }
   if ((actual && actual.materiales || []).some(function(m){return m.stockPendiente === true;})) { notify('Completá primero el stock del adicional pendiente en Materiales.'); return; }
   _otCarritoAdicional = [];
+  var instalado = document.getElementById('ot-adicional-instalado');if(instalado)instalado.checked=false;
   var modal = document.getElementById('ot-selector-prod-modal');
   if (modal) modal.style.display = 'flex';
   otFiltrarSelectorProductos('');
@@ -50996,6 +50997,9 @@ function otActualizarAccionesDestinoAdicional() {
   var ot = (otData || []).find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
   var ventaOrigen = ot ? (otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot)) : null;
   var estadoOrigen = ot && window.SVOTSaleOrigin ? window.SVOTSaleOrigin.state(ot) : null;
+  var opcionInstalado=document.getElementById('ot-adicional-instalado-opcion'),checkInstalado=document.getElementById('ot-adicional-instalado');
+  if(opcionInstalado)opcionInstalado.style.display=ot&&otEstaCerrada(ot)?'none':'flex';
+  if(checkInstalado){checkInstalado.disabled=_otGuardandoDestinoAdicional||!window.tienePermiso?.('ot.entregarMateriales')||!window.tienePermiso?.('ot.rendirMateriales');checkInstalado.title=checkInstalado.disabled?'Requiere permiso para entregar y rendir materiales.':'';}
   var botonOriginal = document.getElementById('ot-btn-venta-original');
   var botonNueva = document.getElementById('ot-btn-venta-nueva');
   if (botonOriginal) {
@@ -51206,6 +51210,14 @@ function otMaterialesConAdicionales(ot, destino, ventaDestino) {
     });
     return materiales;
   }
+  if (destino === 'original') {
+    _otCarritoAdicional.forEach(function(item){
+      var qty=Number(item.cantidad),row={cod:item.codigo||'',desc:item.nombre||'',vendida:qty,qty:qty,cantidad:qty,entregada:0,instalada:0,devueltaPendiente:0,devuelta:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:false,custodiaClasificada:false,punit:Number(item.precio),sub:_redondearPrecioActual(qty*Number(item.precio)),adicionalOT:true,origen:'adicional_ot',destinoVenta:'original',ventaDestinoFbKey:ventaKey,ventaDestinoId:ventaId,agregadoEn:fecha,agregadoPor:currentUser||''};
+      if(item.pid)row.productoKey=String(item.pid);
+      materiales.push(row);
+    });
+    return materiales;
+  }
   _otCarritoAdicional.forEach(function(item) {
     var existente = materiales.find(function(material) {
       if (!material || material.adicionalOT !== true) return false;
@@ -51263,7 +51275,8 @@ async function otGuardarCorreccionProductos(ot, materiales, accion, eliminado) {
   finally { cerrarCarga(); }
 }
 
-async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, accion, eliminado) {
+async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, accion, eliminado, opciones) {
+  var adicionalAcotado = opciones?.adicional === true && !otEstaCerrada(ot) && otResolverOrigen(ot) === 'reclamo';
   if (!otPuedeCorregirProductos(ot)) throw new Error('No tenés permiso para corregir productos de la OT.');
   var actualSnap = await window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + ot.fbKey));
   var actual = actualSnap.val();
@@ -51277,8 +51290,15 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   updates[baseOT + '/audit'] = audit;
   var ventaLocal = otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot);
   if (!ventaLocal || !ventaLocal.fbKey) throw new Error('No se encontró la venta vinculada. Revisá el vínculo antes de corregir materiales.');
-  var ventaSnap = await window.fbGet(window.fbRef(window.fbDB,'sisventas/ventas/' + ventaLocal.fbKey));
-  var venta = ventaSnap.val();
+  var venta;
+  if (currentRole === 'administrativo' && window.SVOTSaleOrigin?.refresh) {
+    var origenFresco = await window.SVOTSaleOrigin.refresh(Object.assign({},actual,{fbKey:ot.fbKey}));
+    if (origenFresco.status !== 'ready' || origenFresco.record?.fbKey !== ventaLocal.fbKey) throw new Error('No se pudo verificar la venta original para agregar materiales.');
+    venta = Object.assign({}, origenFresco.record); delete venta.fbKey;
+  } else {
+    var ventaSnap = await window.fbGet(window.fbRef(window.fbDB,'sisventas/ventas/' + ventaLocal.fbKey));
+    venta = ventaSnap.val();
+  }
   if (!venta) throw new Error('No se encontró la venta vinculada.');
   if (spVentaTieneDefinicionComercial(Object.assign({},venta,{fbKey:ventaLocal.fbKey})) || venta.factura) throw new Error('La venta tiene cobros o una definición comercial. Revisá su corrección comercial antes de cambiar productos.');
   var cerrada = otEstaCerrada(ot);
@@ -51299,7 +51319,7 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   var materialesVentaOriginal = materiales.filter(function(material){ return material && material.destinoVenta !== 'nueva'; });
   if (!cerrada) {
     items = spIntegrarMaterialesOT(Object.assign({},venta,{items:items}),Object.assign({},ot,{materiales:materialesVentaOriginal}));
-    items=window.SVSaleWriter.prepare({items:items},venta).items;
+    items=window.SVSaleWriter.prepare({items:items},venta,undefined,{preserveOriginalItems:adicionalAcotado}).items;
   }
   var bruto = _redondearPrecioActual(items.reduce(function(n,i){return n+Number(i.qty)*Number(i.punit);},0));
   var neto = _redondearPrecioActual(items.reduce(function(n,i){return n+Number(i.sub);},0));
@@ -51308,7 +51328,10 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   var tasa = Number(venta.subtotal)>0 ? Number(venta.iva || 0)/Number(venta.subtotal) : (venta.conIva?0.21:0);
   var iva = _redondearPrecioActual(subtotal*tasa);
   var ventaUpdate = {items:items,subtotal:subtotal,iva:iva,total:_redondearPrecioActual(subtotal+iva),descuento:_redondearPrecioActual(bruto-subtotal),audit:(venta.audit || []).concat([{fecha:svFechaLocalISO(),usuario:currentUser||'Sistema',accion:accion+' desde '+ot.id}])};
-  await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaLocal.fbKey,related:updates,relatedBaselines:{[baseOT]:actual},partial:true});
+  await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaLocal.fbKey,related:updates,relatedBaselines:{[baseOT]:actual},partial:true,purpose:adicionalAcotado?'ot-additional-products':undefined,readOriginal:currentRole==='administrativo'&&window.SVOTSaleOrigin?.refresh?async function(path){
+    if(path==='sisventas/ventas/'+ventaLocal.fbKey){var fresh=await window.SVOTSaleOrigin.refresh(Object.assign({},actual,{fbKey:ot.fbKey}));if(fresh.status!=='ready'||fresh.record?.fbKey!==ventaLocal.fbKey)throw new Error('No se pudo verificar la venta original.');var record=Object.assign({},fresh.record);delete record.fbKey;return record;}
+    if(path!==baseOT)throw new Error('Referencia fuera de esta corrección de materiales.');return (await window.fbGet(window.fbRef(window.fbDB,path))).val();
+  }:undefined});
   Object.assign(ot,{materiales:materiales,audit:audit});
   Object.assign(ventaLocal,ventaUpdate);
 }
@@ -51343,16 +51366,19 @@ async function _svCargaOperacion_otConfirmarProductosAdicionales() {
   if (!otPuedeCorregirProductos(ot)) { notify('No tenés permiso para corregir productos.'); return; }
   var ventaOrigen = otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot);
   if (!ventaOrigen || !ventaOrigen.fbKey) { notify('Esta OT no tiene una venta original vinculada. Usá Crear venta nueva.'); return; }
+  var yaInstalados=!otEstaCerrada(ot)&&document.getElementById('ot-adicional-instalado')?.checked===true;
+  if(yaInstalados&&(!window.tienePermiso?.('ot.entregarMateriales')||!window.tienePermiso?.('ot.rendirMateriales'))){notify('No tenés permiso para registrar entrega e instalación.');return;}
+  var primerAdicional=(ot.materiales||[]).length;
   var materiales = otMaterialesConAdicionales(ot, 'original', ventaOrigen);
   var detalleAgregados = otDetalleCarritoAdicional();
   _otGuardandoDestinoAdicional = true;
   otActualizarAccionesDestinoAdicional();
   try {
-    await otGuardarCorreccionProductos(ot, materiales, 'Adicionales agregados a la venta original: ' + detalleAgregados);
+    await otGuardarCorreccionProductos(ot, materiales, 'Adicionales agregados a la venta original: ' + detalleAgregados, undefined, {adicional:true});
     ot.materiales = materiales;
     _otCarritoAdicional = [];
-    try { if (!otEstaCerrada(ot)) await window.otCustodiaCompletarStock(ot); }
-    catch (errorStock) { otFinalizarCargaAdicional(ot, 'Adicional instalado guardado. Falta completar stock: ' + errorStock.message); return; }
+    try { if(yaInstalados){if(typeof window.otCustodiaRegistrarAdicionalesInstalados!=='function')throw new Error('No está listo el registro de entrega.');await window.otCustodiaRegistrarAdicionalesInstalados(ot,materiales.slice(primerAdicional).map(function(m,i){return {index:primerAdicional+i,cod:m.cod,quantity:Number(m.qty),baseline:JSON.parse(JSON.stringify(m))};}));} }
+    catch (errorStock) { otFinalizarCargaAdicional(ot, 'Productos guardados en la OT y la venta. Falta completar entrega o instalación desde Materiales: ' + errorStock.message); return; }
     if (typeof registrarActividad === 'function') registrarActividad('Materiales OT a venta original', (ot.id || ot.fbKey) + ' · ' + detalleAgregados);
     otFinalizarCargaAdicional(ot, '✓ Productos agregados a la OT y a la venta original');
   } catch (error) {

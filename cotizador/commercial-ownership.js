@@ -246,6 +246,25 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   if(actor.role!=='admin'&&recordOwner(record,domain,c,budgets)!==actor.uid)throw fail(404,'Registro no disponible');
   return record;
  }
+ async function otMaterialRecord(actor,id,otKey){
+  const seal=requestBindings.get(actor);requestBindings.delete(actor);requestContexts.delete(actor);
+  if(!seal||actorBinding(actor)!==seal||actor.domain!=='ventas'||actor.viewing||actor.realUid!==actor.uid||!['admin','administrativo'].includes(actor.role)||!recordKey(id)||!recordKey(otKey)||typeof readAsUser!=='function')throw fail(403,'Sin acceso a los materiales de esta OT');
+  const hash=value=>require('./labor-guard').digest(value),c=await context(actor.uid),cfg=c.permissions[actor.role]||{};
+  const action=(group,name)=>typeof cfg.acciones?.[group]?.[name]==='boolean'?cfg.acciones[group][name]:actor.role==='admin';
+  if(c.identities[actor.uid]?.activo!==true||c.identities[actor.uid]?.rol!==actor.role||hash(cfg)!==actor.permissionDigest||!moduleAllowed(actor.role,'ordentrabajo',c.permissions)||!moduleAllowed(actor.role,'venta',c.permissions)||!action('ot','corregirMateriales')||!action('ventas','editar'))throw fail(403,'No tenés permiso para agregar materiales a esta OT');
+  const otPath='sisventas/ordenes_trabajo/'+otKey,ot=await readAsUser(otPath,actor),sale=await read('sisventas/ventas/'+id);
+  if(!ot||!sale||sale.fbKey&&sale.fbKey!==id||ot.fbKey&&ot.fbKey!==otKey||ot.ventaFbKey!==id||ot.ventaKey&&ot.ventaKey!==id||ot.ventaId&&ot.ventaId!==sale.id)throw fail(409,'El vínculo entre la OT y la venta requiere revisión');
+  if(actor.role!=='admin'&&['completada','completado','finalizada','finalizado','con_observaciones','cerrada','cerrado','terminada','terminado'].includes(String(ot.estado||'').toLowerCase()))throw fail(403,'Sólo el administrador puede corregir una OT completada');
+  const claimKey=ot.reclamoKey||ot.reclamoFbKey;let claim=null;
+  if(ot.origen==='reclamo'||claimKey){
+   if(!recordKey(claimKey))throw fail(409,'Falta verificar el reclamo de origen');
+   claim=await readAsUser('sisventas/reclamos/'+claimKey,actor);
+   if(!claim||claim.fbKey&&claim.fbKey!==claimKey||[ot.reclamoKey,ot.reclamoFbKey,sale.reclamoKey,sale.reclamoFbKey].filter(v=>v!==undefined&&v!==null&&v!=='').some(v=>v!==claimKey)||[claim.ventaFbKey,claim.ventaKey].filter(v=>v!==undefined&&v!==null&&v!=='').some(v=>v!==id)||(claim.ventaFbKey||claim.ventaKey)!==id||claim.otKey!==otKey||claim.otFbKey&&claim.otFbKey!==otKey||(sale.reclamoKey||sale.reclamoFbKey)!==claimKey)throw fail(409,'Los vínculos del reclamo requieren revisión');
+  }else if((sale.otKey||sale.otFbKey)!==otKey)throw fail(409,'La venta no acredita esta OT');
+  const [freshOT,freshSale,freshCfg,freshProfile,freshClaim]=await Promise.all([readAsUser(otPath,actor),read('sisventas/ventas/'+id),read('sv_permisos/'+actor.role),read('sv_chat_roles/'+actor.uid),claimKey?readAsUser('sisventas/reclamos/'+claimKey,actor):null]);
+  if(hash(freshOT)!==hash(ot)||hash(freshSale)!==hash(sale)||hash(freshCfg||{})!==hash(cfg)||freshProfile?.activo!==true||freshProfile.rol!==actor.role||hash(freshClaim)!==hash(claim))throw fail(409,'La OT, la venta o tus permisos cambiaron. Volvé a abrir el formulario');
+  return {record:{...sale,fbKey:id},projection:'ot-material-origin-v1'};
+ }
  async function assertRecord(actor,domain,id){
   if(!['ventas','presupuestos'].includes(domain)||!recordKey(id))throw fail(404,'Registro no disponible');
   // Comprobar una ficha no necesita construir todo el listado comercial.
@@ -292,6 +311,6 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   return {path:'sisventas/'+domain+'/'+id,record:structuredClone(record)};
  }
 
- return {authorize,list,options,assign:(a,b)=>mutate(a,b,true),prepare:(a,b)=>mutate(a,b,false),visibleRecords,assertRecord,visibleRecordsByIds,readAuthorizedRecordsByIds,consumeAuthorizedRecordRead};
+ return {authorize,list,options,otMaterialRecord,assign:(a,b)=>mutate(a,b,true),prepare:(a,b)=>mutate(a,b,false),visibleRecords,assertRecord,visibleRecordsByIds,readAuthorizedRecordsByIds,consumeAuthorizedRecordRead};
 }
 module.exports={createCommercialOwnership,moduleAllowed,eligible,profiles,owner,ownerSource,recordOwner,linkedBudgetKey,originalAuthor,validateCommercialActor};
