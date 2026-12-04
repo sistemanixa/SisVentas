@@ -23,9 +23,10 @@ test('aplicación acotada mantiene historial antiguo y rechaza preparación obso
 
 test('aplicar exterior permite guardar sin cambios y sin confirmar órdenes',async()=>{
  const text=fs.readFileSync('js/modules/exterior-preparation.js','utf8'),start=text.indexOf('    async function save(confirm');
- let saved,confirmed=false;const ctx={busy:false,frozen:false,dirty:false,status:'',owner:'u',cleanState:'same',editState:()=> 'same',render:()=>({rows:[{method:'exterior',qty:1,providerKey:'P',agreed:10}],parameters:{usd:1000},complete:false}),d:{saved:{}},root:{currentUserUid:'u',currentUser:'Prueba'},ctx:{save:async s=>{saved=s},confirm:async()=>{confirmed=true}},num:v=>Number(v)||0,copy:structuredClone,el:{isConnected:true},Date,Object,Error};
+ let saved,confirmed=false;const ctx={projectionPending:false,projectionError:false,closed:false,refreshSaveState:()=>{},busy:false,frozen:false,dirty:false,status:'',owner:'u',cleanState:'same',editState:()=> 'same',render:()=>({rows:[{method:'exterior',qty:1,providerKey:'P',agreed:10}],parameters:{usd:1000},complete:false}),d:{saved:{}},root:{currentUserUid:'u',currentUser:'Prueba'},ctx:{save:async s=>{saved=s},confirm:async()=>{confirmed=true}},num:v=>Number(v)||0,copy:structuredClone,el:{isConnected:true},Date,Object,Error};
  vm.createContext(ctx);vm.runInContext(text.slice(start,text.indexOf('    function close(',start)),ctx);await ctx.save(false,true);
  assert.ok(saved.exteriorAppliedAt);assert.equal(saved.exteriorAppliedBy,'u');assert.equal(confirmed,false);assert.match(ctx.status,/aplicada/);
+ saved=null;ctx.projectionPending=true;await ctx.save(false,true);assert.equal(saved,null);ctx.projectionPending=false;ctx.projectionError=true;await ctx.save(true);assert.equal(saved,null);assert.equal(confirmed,false);
 });
 
 test('compras de exterior incluye ventas pagadas y pendientes, sin cerrar por pago',()=>{

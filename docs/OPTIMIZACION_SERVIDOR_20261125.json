@@ -3,8 +3,8 @@
   "sourceCommit": "9cbe59dd76a1d1e5aa0caaeb0ccab3427832d4a2",
   "sourceApp": "app.v3.21.12.js",
   "scope": "static source inventory, not an assertion of current deployed flags or grants",
-  "mainRouteCount": 90,
-  "mainMethodActionCount": 91,
+  "mainRouteCount": 96,
+  "mainMethodActionCount": 97,
   "groups": {
     "media": {
       "modules": [
@@ -302,6 +302,21 @@
       "writes": "Editar/eliminar/reacción de mensaje y cabecera",
       "atomicity": "Texto esperado/propiedad histórica; no permite editar mensaje ajeno",
       "decision": "keep-server-verify"
+    },
+    "purchaseProjections": {
+      "modules": [
+        "cotizador/purchase-projection-event.js",
+        "cotizador/purchase-relations-projector.js",
+        "cotizador/labor-guard.js"
+      ],
+      "callers": [
+        "Eventarc RTDB created (candidate; not deployed)"
+      ],
+      "auth": "OIDC invoker and exact audience; server-only scoped capability",
+      "reads": "Fresh selected preparation records, durable intent, pending and relationship index",
+      "writes": "Only relationship projections, own pending and guarded receipt; no commercial or stock operation",
+      "atomicity": "Guard/Store snapshot comparison, immutable intent and idempotent receipt",
+      "decision": "keep-server-projection-only"
     }
   },
   "routes": [
@@ -1394,7 +1409,13 @@
       "kind": "literal",
       "method": "GET",
       "group": "accounts",
-      "callers": [{"file":"js/modules/client-account-host.v1.js","line":95,"evidence":"literal"}],
+      "callers": [
+        {
+          "file": "js/modules/client-account-host.v1.js",
+          "line": 95,
+          "evidence": "literal"
+        }
+      ],
       "decision": "keep-server-verify",
       "runtimeStatus": "source-inspected; activation requires CLIENT_ACCOUNT_STATEMENTS_ENABLED"
     },
@@ -1564,6 +1585,23 @@
       ],
       "decision": "keep-server-coordinated",
       "runtimeStatus": "source-inspected; deployed composition/config not read in this audit"
+    },
+    {
+      "service": "cotizador",
+      "route": "/internal/purchase-projection-event",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "purchaseProjections",
+      "sourceLine": 2096,
+      "callers": [
+        {
+          "file": "docs/COMPRAS_EVENTO_CANDIDATO.md",
+          "evidence": "candidate Eventarc RTDB immutable-intent created; no browser caller or deployed trigger"
+        }
+      ],
+      "decision": "keep-server-projection-only",
+      "runtimeStatus": "source-inspected; local candidate disabled by default; no remote deployment"
     },
     {
       "service": "cotizador",
