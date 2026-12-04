@@ -1,3 +1,11 @@
+# PUBLICADO v3.23.5 · OT, Agenda, Paraguay y Haberes · 04/12/2026
+
+Fuente publicada e14205c994ced9b51220b3c86004e4596c5a96a7, avance normal de origin/main y codex/ot-fields-agenda-20261203. Hosting nixa-sisventas-seguro release dbfacd0ecb7fd38e:766activos/15cargas; contratoRAW8ed17a4ef7f30c3a961f0729418ebc9897cebd61c5c0889a581b0560bacbefe7. Dominio ventas.sistemanixa.com:766/766bytes/SHA y cabeceras exactos, raíz=index; script oficial sincronizó web/SW/nodoFirebase v3.23.5-firebase DESPUÉS de verificar. No DNS ni escrituras de negocio.
+
+Publicado: guardado SDK parcial de fichaOT con auditoría recuperada alrecargar, aviso amarillo de cualquier cruce y retornoAgenda; bloquesAgenda por duración/rango y detalle; botón circular Paraguay en ficha con moneda/envío/tienda/CAS; aviso haber propio pagado y confirmaciónSAC acotada. Backend254 y Rules26f3 siguen vigentes. No restaurar253 ni Rules previas.
+
+Mismo espejo público actualizado766activos y pestaña8766 efectivamente recargada,3.23.5/Admin/Sincronizado. Se restauró Agenda→Día→miércoles2/12; eventos completos09–11y09–13visibles.8765 intacto. Sin editarOT207, SP49739/OT202, productos/precios, stock, pagos ni otros registros reales. La validación completa y recheck test-only de scroll se declaran abajo; no se transforma la puerta de1rojo en cero.
+
 # Corte conjunto3.23.5 verificado · 04/12/2026
 
 Fuente funcional6ffd9763. Puerta oficial Node22 en cinco lotes:12815casos=12669PASS/1FAIL/145skip,0cancel; único rojo en medición de scroll de Compras768(527 frente250). Recheck inicial reprodujo el rojo. Diagnóstico ficticio instrumentado conservó250 antes/durante clic; se estabilizan dos rAF ANTESbaseline y se agrega aserción explícita baseline250, sin cambiar aserciones de identidad/columnas/filas/scroll al abrir/cerrar. Archivo final390/768/1280:3/3PASS. Cambio posterior a la puerta sólo test+documentación; no afirmar puerta global cero. OT/Agenda completo390/1280, Historialtrasrecarga y Haberes/SAC pasaron dentro de la puerta. Sintaxis/diff y coherencia de versión3.23.5 comprobadas.
