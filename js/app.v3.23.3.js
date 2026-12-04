@@ -11629,7 +11629,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.'])}),
+ Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
  Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
  Object.freeze({version:'v3.23.1',date:'03/12/2026',title:'Materiales y controles de OT',notes:Object.freeze(['Agregar materiales verifica juntas la venta y su OT.','El borrado individual del administrador distingue controles e historial de movimientos físicos.'])}),
  Object.freeze({version:'v3.23.0',date:'03/12/2026',title:'Órdenes y reclamos',notes:Object.freeze(['El borrado individual conserva el reclamo y actualiza sus vínculos.','Cobrar una venta conserva su OT existente, también cuando nació de un reclamo.'])}),
@@ -50568,11 +50568,11 @@ function actualizarPanelIntegridadOT() {
   return auditoria;
 }
 
-function otRenderProductosAdicionales(materiales) {
+function otRenderProductosAdicionales(materiales, indicesMostrados) {
   var box = document.getElementById('ot-productos-adicionales-box');
   var cuerpo = document.getElementById('ot-materiales-adicionales');
   if (!box || !cuerpo) return;
-  var adicionales = (materiales || []).filter(function(material) { return material && material.adicionalOT === true; });
+  var adicionales = (materiales || []).filter(function(material, indice) { return material && material.adicionalOT === true && !(indicesMostrados || []).includes(indice); });
   box.style.display = adicionales.length ? '' : 'none';
   if (!adicionales.length) { cuerpo.innerHTML = ''; return; }
   cuerpo.innerHTML = adicionales.map(function(material) {
@@ -50861,15 +50861,16 @@ async function verOT(id) {
       if (cat.includes('MANO DE OBRA') || cat.includes('INSTALACION') || cat.includes('CONFIGURACION')) return false;
       return true;
     });
+    var indicesMostrados = materialesFiltrados.map(function(material){return material._indice;});
     if (typeof window.otCustodiaRenderMateriales === 'function') {
-      window.otCustodiaRenderMateriales(ot, materialesFiltrados);
+      indicesMostrados = window.otCustodiaRenderMateriales(ot, materialesFiltrados) || [];
     } else {
       mat.innerHTML = materialesFiltrados.length ? materialesFiltrados.map(function(m) {
         var instalado = m.instalada >= m.vendida;
         return '<tr><td style="font-size:12px;color:var(--text3)">'+escapeHTML(m.cod||'')+'</td><td>'+escapeHTML(m.desc||'')+'</td><td class="tr">'+m.vendida+'</td><td class="tr">—</td><td class="tr">'+(instalado?'Instalado':'Pendiente')+'</td></tr>';
       }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:12px">Sin materiales</td></tr>';
     }
-    otRenderProductosAdicionales(materiales);
+    otRenderProductosAdicionales(materiales, indicesMostrados);
   }
 
   aplicarVistaTecnicoOT();

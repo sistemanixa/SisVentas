@@ -1,3 +1,9 @@
+# Publicación OT23.3 autorizada, composición final · 03/12/2026
+
+El titular autorizó publicar y pidió antes eliminar la repetición visual de adicionales. Se conserva una sola fila de material; Adicional en rojo en esa fila y origen/autor/fecha accesibles sin repetir producto. Se excluyen de la tabla inferior únicamente índices ya mostrados, no códigos/SKU: renglones distintos con mismo producto no se fusionan y los adicionales no controlables se conservan. Cambio sólo de presentación, sin reescritura de cantidades/stock.57focales y2E2EChrome390/1280 PASS con nueva aserción una fila/ninguna repetición y etiqueta roja; original, venta y stockficticios siguen comprobados. Sintaxis/diff/coherencia23.3 PASS. Puerta completa previa y rechecks conservan límites registrados abajo; no se declara una puerta completa cero fallos.
+
+Fuente limpia a congelar para publicación, servidor249/Rules3edf ya probados y pendientes de promoción general. No ejecutar correcciones/borrados reales como prueba y preservar8765. 8766 conserva la revisión local; se actualizará sólo la presentación tras verificar publicación. Destino Hosting nixa-sisventas-seguro, sin DNS ni nuevas reglas por esta publicación.
+
 # OT 23.3 · Revisión real 8766 lista, sin publicación general · 03/12/2026
 
 Autorización explícita del titular recibida para subir al registro privado, preparar revisión conectada a Firebase real y aplicar únicamente las reglas de esta operación. Se completó la preparación. No se corrigió, eliminó ni guardó la OT-207 ni ninguna venta/pago/inventario como prueba real. Orden NO ELIMINAR SP-49739/OT-202 preservada. 8765 intacto.

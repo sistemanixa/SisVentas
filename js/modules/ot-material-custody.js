@@ -340,6 +340,12 @@
     return Object.keys(row).every(function(k){return allowed.indexOf(k) >= 0 || ['cantidadInstalada','stockBaseInstalada'].indexOf(k) >= 0 && row[k] === 0 || k === 'stockPendiente' && row[k] === false;});
   }
 
+  function materialOrigin(material, view) {
+    if (!isAdditional(material)) return '<div style="font-size:10px;color:var(--text3)">Original' + (view._recuperado ? ' · registro anterior' : '') + '</div>';
+    var destination = material.destinoVenta === 'nueva' ? 'Venta nueva ' + String(material.ventaDestinoId || '').trim() : material.destinoVenta === 'original' ? 'Venta original' : 'Destino anterior sin registrar';
+    return '<details style="font-size:11px;color:var(--text3);margin-top:4px"><summary style="cursor:pointer;color:var(--red)">Adicional' + (view._recuperado ? ' · registro anterior' : '') + '</summary><div style="margin-top:4px">Agregado por ' + esc(material.agregadoPor || 'usuario no registrado') + ' · ' + esc(material.agregadoEn || 'fecha no registrada') + ' · ' + esc(destination) + '</div></details>';
+  }
+
   function render(ot, visibleMaterials) {
     var state = materialState(ot), verified = state.verified;
     if(!state.review&&lastReviewNotice){var notice=document.getElementById('notif');if(notice?.textContent.trim()===lastReviewNotice)notice.classList.remove('show');lastReviewNotice='';}
@@ -355,7 +361,7 @@
       var material = normalizeMaterial(view);
       return '<tr>' +
         '<td style="font-size:12px;color:var(--text3)">' + esc(material.cod || material.codigo || '') + '</td>' +
-        '<td>' + esc(material.desc || material.descripcion || '') + '<div style="font-size:10px;color:var(--text3)">' + (isAdditional(material) ? 'Adicional' : 'Original') + (view._recuperado ? ' · registro anterior' : '') + '</div></td>' +
+        '<td>' + esc(material.desc || material.descripcion || '') + materialOrigin(material, view) + '</td>' +
         '<td class="tr">' + n(material.vendida) + '</td>' +
         '<td class="tr">' + (material.custodiaActiva ? material.entregada : '—') + '</td>' +
         '<td><div style="display:flex;gap:5px;flex-wrap:wrap">' + (state.problems.some(function(m){return m._indice===view._indice;}) ? '<span class="badge b-amber">Revisar registro</span>' : stateBadge(material)) + '</div></td><td class="tr"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">' +
@@ -434,6 +440,7 @@
       '</div>';
     }
     lastRenderSignature = renderSignature(ot);
+    return materials.map(function(view){return typeof view._indice === 'number' ? view._indice : (ot.materiales || []).indexOf(view);}).filter(function(index){return Number.isSafeInteger(index) && index >= 0;});
   }
 
   var lastRenderSignature='';

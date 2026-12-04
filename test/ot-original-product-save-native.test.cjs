@@ -74,8 +74,12 @@ async function choose(page,code,quantity){
 }
 async function acknowledgedView(page,count,quantity){
   await page.waitForFunction(expected=>__moduleAudit.notes.filter(note=>note==='Producto corregido en la OT, la venta y el stock').length>=expected,count);
-  await page.waitForFunction(expected=>{const row=document.querySelector('#ot-materiales-adicionales tr'),cells=row?.querySelectorAll('td');return cells?.[0]?.textContent.trim()==='P-17'&&cells?.[2]?.textContent.trim()===String(expected);},quantity);
+  await page.waitForFunction(expected=>{const row=document.querySelector('#ot-materiales tr'),cells=row?.querySelectorAll('td');return cells?.[0]?.textContent.trim()==='P-17'&&cells?.[2]?.textContent.trim()===String(expected);},quantity);
   assert.equal(await page.evaluate(()=>__moduleAudit.notes.some(note=>/not defined|ReferenceError|TypeError/.test(note))),false);
+  assert.equal(await page.locator('#ot-productos-adicionales-box').isVisible(),false);
+  assert.equal(await page.locator('#ot-materiales tr').count(),1);
+  assert.match(await page.locator('#ot-materiales details').textContent(),/Adicional.*Agregado por.*Venta original/);
+  assert.equal(await page.locator('#ot-materiales details summary').evaluate(node=>node.style.color),'var(--red)');
 }
 
 for(const width of [390,1280])test('admin corrects original installed OT product and quantity with the real command '+width,{timeout:45000},async t=>{
