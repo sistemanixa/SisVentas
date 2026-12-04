@@ -1,0 +1,35 @@
+# Receptor candidato de proyección de compras
+
+Estado: receptor y bootstrap integrados en la candidata local, deshabilitados por defecto. No se creó un trigger ni se cambió IAM, reglas o configuración remota. La ruta no está desplegada.
+
+## Contrato del evento
+
+La intención durable nace en `sv_purchase_changes/{operationId}`. El filtro futuro debe limitarse a esa referencia, una instancia explícita y `google.firebase.database.ref.v1.created`. Eventarc entrega estos eventos RTDB por HTTP con CloudEvents y JSON; admite configurar instancia y patrón de referencia. [Documentación oficial de Eventarc](https://docs.cloud.google.com/eventarc/standard/docs/run/route-trigger-firebase-realtime-database).
+
+El receptor acepta el formato binario: headers `ce-specversion`, `ce-type`, `ce-instance`, `ce-source`, `ce-id`, `ce-time` y `ce-ref`; el cuerpo contiene `delta` con la intención creada y `data` ausente o null. El SDK oficial Firebase Functions v2 toma `event.data.delta` para eventos de creación. No se acepta el sobre estructurado `application/cloudevents+json` ni una instrucción arbitraria `{operationId:...}`. [Implementación oficial de Firebase Functions](https://github.com/firebase/firebase-functions/blob/master/src/v2/providers/database.ts).
+
+`cotizador/purchase-projection-event.js` comprueba cuenta OIDC invocadora y audiencia exactas, issuer Google, email verificado, sujeto y vigencia. La firma se verifica mediante `OAuth2Client.verifyIdToken`, nunca decodificando solamente el JWT. No acepta el token Firebase del navegador como identidad del servicio. [Autenticación oficial entre servicios](https://docs.cloud.google.com/run/docs/authenticating/service-to-service), [biblioteca oficial Google Auth](https://github.com/googleapis/google-auth-library-nodejs).
+
+Sólo se pasa al proyector el identificador que coincide entre `ce-ref` y `delta.operationId`. Los originales y pendientes se vuelven a leer desde el almacenamiento configurado; importes, rutas, host o cambios propuestos en el evento no son autoridad. El cuerpo está limitado a 64 KiB. Un fallo no se confirma como éxito: retorna error recuperable sin exponer el detalle privado y deja el pendiente para la entrega concreta del evento. No hay sondeos por reloj.
+
+## Integración local y activación pendiente
+
+El bootstrap futuro necesita configurar explícitamente estos nombres, sin valores secretos en Git:
+
+- `PURCHASE_PROJECTION_EVENT_ENABLED`: sólo el valor textual `true` habilita el receptor.
+- `PURCHASE_PROJECTION_EVENT_AUDIENCE`: audiencia HTTPS exacta del destino.
+- `PURCHASE_PROJECTION_EVENT_CALLER`: única cuenta de servicio invocadora permitida.
+- `PURCHASE_PROJECTION_EVENT_INSTANCE`: instancia RTDB única.
+- `PURCHASE_PROJECTION_EVENT_SOURCE`: origen CloudEvents exacto, incluida ubicación e instancia.
+
+La ruta candidata es `/internal/purchase-projection-event`. El índice construye el proyector bajo Guard/Store sólo con bandera activa, verifica mediante `OAuth2Client.verifyIdToken` y limita `readBody(req,limit)` antes de parsear. Tres pruebas ejecutan el inicializador y router exactos: deshabilitado sin leer el cuerpo, evento autenticado durante pausa comercial y error recuperable sin filtrar información interna. No equivalen a arrancar toda la imagen ni a verificar una entrega de Google.
+
+El trigger sólo despierta el proyector tras crear una intención; el botón de Compras escribe con SDK a Firebase y no llama esa ruta. El proyector mantiene índices y pendientes; no repite agrupaciones ni movimientos comerciales. La cuenta invocadora, el destino y sus permisos deben revisarse antes de cualquier activación. No se presupone que Eventarc ni esta ruta estén desplegados.
+
+## Evidencia y límites
+
+Veintidós pruebas del adaptador y once del proyector aprobadas: deshabilitado, caller/audience/issuer/vigencia, referencia y tipo de evento, tamaño, formato, identidad de operación, reintento, recibo repetido, consumo de capacidad y cambios concurrentes. Verificación criptográfica real contra Google y entrega real de Eventarc no ejecutadas; las pruebas inyectan un verificador ficticio y verifican cómo se invoca la biblioteca. La prueba nativa integrada de reglas/proyector pertenece al paquete de Empleado 1. No declarar habilitadas las ventas reales por estos resultados.
+
+La integración nativa local posterior pasó 18 casos con SDK Web real, índice genuino, Guard/Store y reglas candidatas en emulador: agrupación, proyección y replay sin repetir, más 17 negativos. Fuente del ensayo: `test/purchase-joint-direct.native.cjs`, opt-in con snapshot revisado. Ninguna escritura remota.
+
+Antes de activar: verificar soporte regional y condición preview de Eventarc para RTDB, cuenta invocadora y audiencia; preparar un corte recuperable y comprobar entrega autenticada con una intención ficticia acotada. Revisar costo por evento y transferencia bajo el control mensual vigente antes de crear infraestructura. No hay polling ni infraestructura nueva activa; no se promete un costo exacto ni un límite por alertas.

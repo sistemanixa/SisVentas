@@ -32,13 +32,14 @@ function validateFinancialContext(actor,profile,permissions){
  if(Object.values(cfg.bloqueados||{}).includes(module)||permissions&&(cfg.indiceVersion!==2||cfg.indiceModulos?.[module]!==true)||(typeof override==='boolean'?!override:!defaults.includes(profile.rol)))throw failure(403,'El permiso de la operación ya no está habilitado');
  if((cfg.indiceRevision??null)!==(actor.permissionRevision??null)||digest(cfg)!==actor.permissionDigest)throw failure(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
 }
-function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=30000,readOnly=false,operationalSummaries=false,commercialPages=false,dashboardBudgets=false,dashboardActivity=false,clientAccounts=false,clientHistory=false,saleFinancialDependencies=false,saleDeleteActivity=false,saleDeleteRelations=false,otDeleteOperational=false,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
+function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=30000,readOnly=false,operationalSummaries=false,commercialPages=false,dashboardBudgets=false,dashboardActivity=false,clientAccounts=false,clientHistory=false,saleFinancialDependencies=false,saleDeleteActivity=false,saleDeleteRelations=false,purchaseProjections=false,otDeleteOperational=false,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
  if(!store||!Number.isFinite(leaseMs)||leaseMs<1000||leaseMs>60000)throw Error('Configuración de coordinación inválida');
  if(dashboardBudgets&&(dashboardBudgets.enabled!==true||typeof dashboardBudgets.augment!=='function'||typeof dashboardBudgets.affects!=='function'))throw Error('El proyector de Presupuestos debe habilitarse explícitamente.');
  if(dashboardActivity&&(!commercialPages||typeof dashboardActivity.augment!=='function'))throw Error('La actividad requiere Pages coordinado y un proyector explícito.');
  if(typeof saleDeleteActivity!=='boolean'||saleDeleteActivity&&(!clientAccounts||!commercialPages))throw Error('El cierre de actividad requiere proyecciones coordinadas completas.');
  if(typeof otDeleteOperational!=='boolean')throw Error('La coordinación OT debe habilitarse explícitamente.');
  if(typeof saleDeleteRelations!=='boolean'||saleDeleteRelations&&(!clientAccounts||!commercialPages))throw Error('Los vínculos requieren el guardado comercial coordinado.');
+ if(typeof purchaseProjections!=='boolean'||purchaseProjections&&!saleDeleteRelations)throw Error('Compras requiere el índice de relaciones coordinado.');
  const context=new AsyncLocalStorage();let tail=Promise.resolve();
  function operation(actor){
   if(!actor||typeof actor.uid!=='string'||!actor.uid||!['command','user','server','bootstrap'].includes(actor.mode))throw failure(403,'Operación no autorizada');
@@ -46,7 +47,8 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
   const opId=actor.opId||uuid();if(!/^[A-Za-z0-9_-]{8,160}$/.test(opId))throw failure(400,'Identificador de operación inválido');
   const requestDigest=(actor.mode==='user'||actor.mode==='command'&&actor.recoverReceipt===true)&&actor.transportDigest!==undefined?actor.transportDigest:digest({uid:actor.uid,mode:actor.mode,operation:actor.operation||'',input:actor.input??null});
   if(!/^[a-f0-9]{64}$/.test(requestDigest))throw failure(400,'Identificador de comprobación inválido');
-  return {opId,requestDigest,recover:(actor.mode==='user'||actor.mode==='command'&&actor.recoverReceipt===true)&&!!actor.opId};
+  const projectionReplay=actor.mode==='server'&&actor.uid==='sv-labor-service'&&actor.operation==='purchase-relations-project'&&opId==='purchase_projection_'+actor.input?.operationId;
+  return {opId,requestDigest,recover:(actor.mode==='user'||actor.mode==='command'&&actor.recoverReceipt===true||projectionReplay)&&!!actor.opId};
  }
  async function confirmed(actor,op){
   if(!op.recover)return null;
@@ -71,7 +73,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     if(error.statusCode!==423||attempt>=4)throw error;await delay(100*2**attempt);
    }
   }
-  let financialInstalled=false,financialCoverage=null,relationsPrepared=false;
+  let financialInstalled=false,financialCoverage=null,relationsPrepared=false,purchaseProjectionOperationId=null;
   const staged=new Map(),reads=new Map(),authReads=new Map(),authorizedSnapshots=new Map(),readTree={children:new Map(),path:null};let completed=false,phase='working';
   const authenticatedActor=actor.mode==='user'&&actor.claims?.uid===actor.uid?{uid:actor.uid,claims:copy(actor.claims)}:null;
   function live(){if(phase==='closed')throw failure(409,'Este guardado ya terminó.','SV_LABOR_SCOPE_CLOSED');if(now()>=lease.expiresAt)throw failure(409,'El plazo del guardado terminó. Revisá el estado antes de reintentar.','SV_LABOR_LEASE_EXPIRED');}
@@ -137,6 +139,16 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     if(await store.exists('sv_sale_delete_relations')!==false||await readFresh(model.CONFIG)!==null)throw model.fail('La preparación cambió antes de confirmar.');assertActive();
    });
   }});
+  if(purchaseProjections)Object.defineProperty(scope,'projectPurchaseRelations',{value:plan=>{
+   working();if(staged.size||purchaseProjectionOperationId||actor.uid!=='sv-labor-service'||actor.mode!=='server'||actor.operation!=='purchase-relations-project')throw failure(403,'La proyección de compras requiere su operación interna.');
+   const prepared=require('./purchase-relations-projector').consume(plan,scope);
+   if(opId!=='purchase_projection_'+prepared.operationId)throw failure(403,'La proyección no coincide con la operación.');
+   for(const[path,value]of Object.entries(prepared.patch)){
+    if(!(path.startsWith('sv_sale_delete_relations/v1/')||path==='sv_sale_delete_relations/config/ready'&&value===true||path==='sv_purchase_pending/'+prepared.operationId&&value===null))throw failure(400,'La proyección sólo puede actualizar sus relaciones.');
+    jsonValue(value,parts(path).length);staged.set(path,copy(value));
+   }
+   purchaseProjectionOperationId=prepared.operationId;
+  }});
   Object.freeze(scope);
   try{
    return await context.run(scope,async()=>{
@@ -160,6 +172,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     }
     const changes=[];for(const record of records){const slash=record.indexOf('/'),domain=record.slice(0,slash),key=record.slice(slash+1),path='sisventas/'+record;changes.push({domain,key,before:await raw(path),after:await get(path)});}
     const patch=Object.fromEntries(staged);
+    if(purchaseProjectionOperationId&&Object.keys(patch).some(path=>!(path.startsWith('sv_sale_delete_relations/v1/')||path==='sv_sale_delete_relations/config/ready'&&patch[path]===true||path==='sv_purchase_pending/'+purchaseProjectionOperationId&&patch[path]===null)))throw failure(400,'La proyección no puede modificar registros de negocio.');
     const queryRaw=async(path,field,value)=>{parts(path);parts(field);live();const rows=await store.query(path,field,value);live();return copy(rows);};
     await require('./ot-sale-create-command').validateWrites({actor,patch,raw,get});await require('./sale-economics-validation').validate({patch,raw,get});await require('./ot-closed-products').validate({actor,lease,patch,raw,get,canonical,beforeCommit:fn=>finalChecks.push(fn)});await require('./sale-return-to-budget').validate({actor,patch,raw,query:queryRaw,beforeCommit:fn=>finalChecks.push(fn),digest});await require('./sale-cost-correction').validateChangedCosts({actor,patch,raw,get,digest,beforeCommit:fn=>finalChecks.push(fn)});await validateExpenseRemovals({actor,raw,changes,patch});await validateSACWrites({actor,raw,get,query:queryRaw,changes,patch,digest});await validateBonusBatch({actor,raw,get,changes,patch,digest});
     if(relationsPrepared&&Object.keys(patch).some(path=>!path.startsWith('sv_sale_delete_relations/')))throw failure(400,'La preparación no modifica registros de negocio.');
@@ -205,8 +218,8 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     if(clientAccounts){await require('./client-account-projections').augment({patch,raw,get});await require('./client-account-scope-plan').augment({actor,patch,raw});}
     if(clientHistory){if(!clientAccounts||!commercialPages)throw failure(503,'El historial requiere las fuentes financieras coordinadas.','SV_CLIENT_HISTORY_INCOMPLETE');await require('./client-history-projections').augment({patch,raw,get,enabled:true});}
     const financialMaintenance=saleFinancialDependencies?await require('./sale-financial-dependencies-projections').augment({patch,raw,get,exists:async()=>financialInstalled}):{maintained:false};
-    const relationsMaintenance=relationsPrepared?{maintained:true}:saleDeleteRelations?await require('./sale-delete-target-projections').augment({patch,raw,get,exists:path=>store.exists(path)}):{maintained:false};
-    const receiptResult=['admin-expense-create','admin-expense-edit'].includes(actor.operation)?{ok:true,committed:true,key:result.key}:['user','bootstrap'].includes(actor.mode)?copy(result):{ok:true,committed:true};
+    const relationsMaintenance=relationsPrepared||purchaseProjectionOperationId?{maintained:true}:saleDeleteRelations?await require('./sale-delete-target-projections').augment({patch,raw,get,exists:path=>store.exists(path)}):{maintained:false};
+    const receiptResult=['admin-expense-create','admin-expense-edit'].includes(actor.operation)?{ok:true,committed:true,key:result.key}:purchaseProjectionOperationId||['user','bootstrap'].includes(actor.mode)?copy(result):{ok:true,committed:true};
     patch['sv_labor_receipts/'+opId]={fence:lease.fence,digest:requestDigest,actorUid:actor.uid,result:receiptResult,confirmedAt:now()};patch.sv_labor_guard=null;
     if((actor.mode==='user'||actor.mode==='command')&&actor.financialAction&&actor.financialAction!=='ventas.eliminar'){
      const checked=await Promise.allSettled([store.read('sv_chat_roles/'+actor.uid),store.read('sv_permisos/'+actor.role)]),failed=checked.find(value=>value.status==='rejected');live();
@@ -218,7 +231,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
      const checked=await Promise.allSettled([store.read('sv_chat_roles/'+actor.uid),store.read('sv_permisos/'+actor.role)]),failed=checked.find(value=>value.status==='rejected');live();
      if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value);
     }
-    live();await store.commit(patch,lease,{...actor,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
+    live();await store.commit(patch,lease,{...actor,purchaseProjectionOperationId,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
    });
   }finally{phase='closed';if(!completed)await store.abort(lease).catch(()=>{});}
  }

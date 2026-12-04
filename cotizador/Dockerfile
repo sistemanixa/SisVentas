@@ -6,6 +6,8 @@ COPY package*.json ./
 RUN npm install --omit=dev
 
 COPY index.js ./
+COPY purchase-relations-projector.js purchase-projection-event.js ./
+
 COPY commercial-admission.js ./
 COPY commercial-response.js ./
 COPY commercial-pages-model.js commercial-pages-projections.js commercial-creator-latest.js native-payment-summary.js ot-installation-display-delta.js ./

@@ -687,6 +687,18 @@
     });
   }
 
+  function watchMaterialProjection(list,callback){
+    var operation=String(list.purchaseOperationId||'');
+    if(!operation){callback({pending:false,error:false});return function(){};}
+    var user=window.fbAuth?.currentUser,uid=window.currentUserUid,role=window.currentRole,active=true,stop=function(){};
+    function current(){return active&&state.activeList===list&&user===window.fbAuth?.currentUser&&uid===window.currentUserUid&&role===window.currentRole&&!window._impersonacionOriginal&&window.permisoModulo?.('balancecompra');}
+    function retire(){if(!active)return;active=false;stop();}
+    if(!/^[A-Za-z0-9_-]{8,160}$/.test(operation)||!window.fbOnValue||!user||user.uid!==uid){callback({pending:true,error:true});return retire;}
+    try{stop=window.fbOnValue(window.fbRef(window.fbDB,'sv_purchase_pending/'+operation),function(snap){if(!current())return retire();callback({pending:snap.val()===true,error:false});},function(){if(current())callback({pending:true,error:true});else retire();});if(!active)stop();}
+    catch(e){if(current())callback({pending:true,error:true});}
+    return retire;
+  }
+
   window.ocAbrirSimuladorParaguay = async function () {
     if (!window.permisoModulo || !window.permisoModulo('balancecompra')) return;
     if (!state.activeList) return;
@@ -700,7 +712,7 @@
     if(!simulatorCurrent())return;
     loadMaterialQuote();
     if((!materialListLocked(list)&&!list.compraConfirmacion||list.simuladorParaguay&&list.simuladorParaguay.version>=6)&&!window.SVExteriorPreparation){
-      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.17.3';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.23.6';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
       catch(e){window.notify('No se pudo cargar la preparación de compra. Reintentá.');return;}
     }
     if(!simulatorCurrent())return;
@@ -716,7 +728,7 @@
     });
     if(!window.SVPurchasePDF){try{if(window.SVSessionAssets)await window.SVSessionAssets.load('purchasePDF');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/purchase-pdf-import.js?v=3.7.18';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}catch(e){if(window.notify)window.notify('No se pudo cargar la importación PDF. Reintentá.');return;}}
     if(!simulatorCurrent())return;
-    (useLegacyPlanner?window.SVParaguayPlanner:window.SVExteriorPreparation).open({localSavings:purchaseLocalSavings,previousExpenses:window.SVExteriorPreparation?.previousExpenses?.(list,state.lists),rates:materialRates,openOrders:function(){window.showPage('ordenes');showOrdersTab('orders');},customer:balancePurchaseTitle(list),available:function(row){return Number((state.inventory[row.productKey||row.code]||{}).general)||0;},providers:(window.proveedoresData||[]).filter(function(p){return p.activo!==false;}).map(function(p){return {proveedorKey:String(p.fbKey||p.id||''),nombre:p.nombre,web:p.web||p.url||p.portal||p.sitio||'',activo:p.activo,exterior:typeof window.origenProveedorProducto==='function'?!!window.origenProveedorProducto(p).exterior:/paraguay|flytec|nissei/i.test(p.nombre||'')};}),saleId:list.ventaId||list.numero,stockOnly:list.origen==='stock_paraguay',rows:rows,saved:list.simuladorParaguay,closed:materialListLocked(list)||!!list.compraConfirmacion,isClosed:function(){return materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list);},
+    (useLegacyPlanner?window.SVParaguayPlanner:window.SVExteriorPreparation).open({projectionOperationId:list.purchaseOperationId||'',watchProjection:function(callback){return watchMaterialProjection(list,callback);},localSavings:purchaseLocalSavings,previousExpenses:window.SVExteriorPreparation?.previousExpenses?.(list,state.lists),rates:materialRates,openOrders:function(){window.showPage('ordenes');showOrdersTab('orders');},customer:balancePurchaseTitle(list),available:function(row){return Number((state.inventory[row.productKey||row.code]||{}).general)||0;},providers:(window.proveedoresData||[]).filter(function(p){return p.activo!==false;}).map(function(p){return {proveedorKey:String(p.fbKey||p.id||''),nombre:p.nombre,web:p.web||p.url||p.portal||p.sitio||'',activo:p.activo,exterior:typeof window.origenProveedorProducto==='function'?!!window.origenProveedorProducto(p).exterior:/paraguay|flytec|nissei/i.test(p.nombre||'')};}),saleId:list.ventaId||list.numero,stockOnly:list.origen==='stock_paraguay',rows:rows,saved:list.simuladorParaguay,closed:materialListLocked(list)||!!list.compraConfirmacion,isClosed:function(){return materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list);},
       catalog:productList().filter(function(p){return !isLabor(p);}).map(function(p){return {key:String(p.fbKey||p.codigo),code:p.codigo||'',description:p.nombre||'',detail:p.descripcion||'',stock:typeof window.stockOperativoProducto==='function'?Number(window.stockOperativoProducto(p).general)||0:0,providers:providersFor(p).map(function(v){var raw=(typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(p):p.proveedores||[]).find(function(x){return x.proveedorKey===v.proveedorKey||String(x.nombre||x.proveedor)===v.nombre;})||{};var units=typeof window.metrosPorPresentacionProducto==='function'?Number(window.metrosPorPresentacionProducto(p))||1:1;return Object.assign({},v,{costo:v.costo/units,usd:v.usd/units});})};}),
       confirm:function(snapshot){return confirmPlannedPurchase(list,snapshot);},
       closePurchase:function(){return reconcilePlannedPurchase(list);},
@@ -1616,14 +1628,14 @@
     modal.style.display='flex';
     body.querySelector('[data-joint-create]').onclick=async function(){var button=this;button.disabled=true;try{var ids=Array.from(body.querySelectorAll('[data-joint]:checked')).map(function(el){return candidates[Number(el.dataset.joint)].fbKey;});if(ids.length<2)throw Error('Elegí al menos dos ventas para reunir.');var key='CJ_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),error='';
       var claim=await window.SVOperationalWrites.multi('listas_materiales',ids.concat(key),function(all){var selected=ids.map(function(id){return all[id];});if(selected.some(function(l){return !jointEligible(l);})||new Set(selected.map(function(l){return l&&l.ventaFbKey;})).size!==selected.length){error='Una preparación cambió, fue agrupada o su venta ya está instalada. Reabrí la selección.';return;}
-        var sources=[],items=[],savedRows=[],extras=[],documents={};selected.forEach(function(l,index){var id=ids[index],sale=saleRef(l.ventaFbKey)||{};syncListItemsWithSale(l,sale);var source={listId:id,ventaId:l.ventaId||'',ventaFbKey:l.ventaFbKey,cliente:l.cliente||'',revenue:Number(window._rentIngresoNetoVenta(sale))||0,baseline:Number(window._rentCostoVenta(sale))||0,saleFingerprint:jointSaleFingerprint(sale)};sources.push(source);
+        var sources=[],items=[],savedRows=[],extras=[],documents={};selected.forEach(function(l,index){l=JSON.parse(JSON.stringify(l));var id=ids[index],sale=saleRef(l.ventaFbKey)||{};syncListItemsWithSale(l,sale);var source={listId:id,ventaId:l.ventaId||'',ventaFbKey:l.ventaFbKey,cliente:l.cliente||'',revenue:Number(window._rentIngresoNetoVenta(sale))||0,baseline:Number(window._rentCostoVenta(sale))||0,saleFingerprint:jointSaleFingerprint(sale)};sources.push(source);
           (l.items||[]).forEach(function(item){var copy=JSON.parse(JSON.stringify(item)),oldKey=[item.productoKey||item.codigo,item.linea,item.proveedorKey||item.proveedor].join('|');copy.linea=id+':'+item.linea;copy.sourceListId=id;copy.saleLabel=source.ventaId+' · '+source.cliente;items.push(copy);var saved=(l.simuladorParaguay&&l.simuladorParaguay.rows||[]).find(function(r){return r.key===oldKey;});if(saved)savedRows.push(Object.assign({},saved,{key:[copy.productoKey||copy.codigo,copy.linea,copy.proveedorKey||copy.proveedor].join('|'),sourceListId:id,saleLabel:copy.saleLabel}));});
           extras=extras.concat(l.simuladorParaguay&&l.simuladorParaguay.extras||[]);Object.assign(documents,l.comprobantesCompra||{});
         });
         all[key]={numero:key,origen:'conjunta',cliente:sources.length+' ventas',estado:'preparacion',sources:sources,items:items,ordenesIds:[],fecha:today(),ts:Date.now(),usuario:window.currentUser||'Sistema',comprobantesCompra:documents,simuladorParaguay:{version:5,rows:savedRows,extras:extras,parameters:{revenue:sources.reduce(function(a,x){return a+x.revenue;},0),baseline:sources.reduce(function(a,x){return a+x.baseline;},0),retained:''},complete:false}};
         ids.forEach(function(id){all[id].compraConjuntaId=key;});return all;
-      });if(!claim.committed)throw Error(error||'No se pudo reunir las ventas.');var all=claim.snapshot.val();ids.forEach(function(id){var l=state.lists.find(function(x){return x.fbKey===id;});if(l)l.compraConjuntaId=key;});var joint=Object.assign({fbKey:key},all[key]);if(!state.lists.some(function(l){return l.fbKey===key;}))state.lists.push(joint);modal.style.display='none';renderBalanceCompra();await openMaterialList(joint);
-    }catch(e){body.querySelector('[data-joint-status]').textContent=e.message;}finally{button.disabled=false;}};
+      },{purchaseChange:{kind:'joint-create',jointKey:key}});if(!claim.committed)throw Error(error||'No se pudo reunir las ventas.');var all=claim.snapshot.val();ids.forEach(function(id){var l=state.lists.find(function(x){return x.fbKey===id;});if(l)l.compraConjuntaId=key;});var joint=Object.assign({fbKey:key},all[key]);if(!state.lists.some(function(l){return l.fbKey===key;}))state.lists.push(joint);modal.style.display='none';renderBalanceCompra();await openMaterialList(joint);
+    }catch(e){var message=e.svOperationalPhase==='read'?'No se pudo consultar una preparación. Revisá tu acceso a Compras.':e.svOperationalPhase==='verification'?'No se pudo confirmar el resultado. Conservá la selección y volvé a comprobar antes de crear otra compra.':e.svOperationalPhase==='write'&&e.svOperationalOutcome==='rejected'?'Firebase rechazó reunir las preparaciones. No se guardaron cambios; conservá la selección y reintentá.':e.message;body.querySelector('[data-joint-status]').textContent=message;}finally{button.disabled=false;}};
   };
   async function ungroupJointPurchase(list){
     if(!window.permisoModulo('balancecompra'))throw Error('Sin permiso');
