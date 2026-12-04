@@ -56,12 +56,16 @@ function otFotoUrlDeNota(nota) {
   ).trim();
 }
 
+function legacyWorkNoteHidden(ot,key,note){
+  var marker=ot?._svOTLegacyNoteText?.[key];
+  return !!(marker?.retired===true&&note&&note._svDirectNote!==1&&marker.autor===note.autor&&marker.ts===note.ts);
+}
 function otNotasNormalizadas(ot) {
   var origen = ot && ot.notasTecnico;
   var notas = [];
   if (Array.isArray(origen)) {
     notas = origen.map(function(nota, indice) {
-      if (!nota) return null;
+      if (!nota || legacyWorkNoteHidden(ot,indice,nota)) return null;
       return typeof nota === 'object'
         ? Object.assign({ _arrayIndex:indice }, nota)
         : { _arrayIndex:indice, texto:String(nota || '') };
@@ -72,7 +76,7 @@ function otNotasNormalizadas(ot) {
       return (parseInt(notaA.ts, 10) || 0) - (parseInt(notaB.ts, 10) || 0);
     }).map(function(key) {
       var nota = origen[key];
-      if (!nota) return null;
+      if (!nota || legacyWorkNoteHidden(ot,key,nota)) return null;
       return typeof nota === 'object'
         ? Object.assign({ _firebaseKey:key }, nota)
         : { _firebaseKey:key, texto:String(nota || '') };
@@ -182,5 +186,5 @@ function otResumenDocumental(ot) {
  function recordPath(v){const p=path(v).split('/');return p[0]==='sisventas'&&domains.includes(p[1])&&key(p[2])?p.slice(0,3).join('/'):null;}
  function plan(source,before,after,id){const p=recordPath(source);if(p!==path(source))throw Error('Seleccioná un registro concreto.');const domain=p.split('/')[1],target=index+'/'+domain+'/'+p.split('/')[2];if(after===null)return {[p]:null,[target]:null,...(domain==='gastos'?{[employeeIndex+'/'+p.split('/')[2]]:null}:{})};requireComplete(after);const old=before?.[revision]??0;if(!Number.isSafeInteger(old)||old<0||old>=Number.MAX_SAFE_INTEGER)throw Error('Revisión de listado inválida');if(after[revision]!=null&&after[revision]!==old)throw Error('El registro cambió. Volvé a abrir el detalle antes de guardar.');const value=clone(after);if(!Object.hasOwn(before||{},'fbKey'))delete value.fbKey;delete value._svListSummary;delete value._svListAttachments;delete value._svListDocumental;value[revision]=old+1;value[operation]=id||'fixture-'+(old+1);return {[p]:value,[target]:summary(domain,value),...(domain==='gastos'?{[employeeIndex+'/'+p.split('/')[2]]:publicExpense(value)}:{})};}
  function parseIndex(domain,value){if(!domains.includes(domain))throw Error('Dominio de listado inválido');const meta=value?._svCoverage;if(meta?.schema!==1||meta.ready!==true||!Number.isSafeInteger(meta.baselineCount)||meta.baselineCount<0||!/^[a-f0-9]{64}$/.test(meta.sourceHash||''))throw Error('El listado todavía no está preparado.');const out={};for(const [id,row]of Object.entries(value))if(id!=='_svCoverage'){if(!key(id)||!row||!Number.isSafeInteger(row[revision])||row[revision]<0||row._svListSummary!==true)throw Error('Resumen incompleto');out[id]=clone(row);}return out;}
- return Object.freeze({domains,index,employeeIndex,publicFields,paymentFields,publicExpense,isCommission,revision,operation,media,omitted,key,path,recordPath,clone,summary,complete,requireComplete,plan,parseIndex,documental});
+ return Object.freeze({domains,index,employeeIndex,publicFields,paymentFields,publicExpense,isCommission,revision,operation,media,omitted,key,path,recordPath,clone,summary,complete,requireComplete,plan,parseIndex,documental,legacyWorkNoteHidden});
 });

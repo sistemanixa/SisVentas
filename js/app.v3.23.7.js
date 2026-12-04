@@ -52175,7 +52175,7 @@ function otNotasNormalizadas(ot) {
   var notas = [];
   if (Array.isArray(origen)) {
     notas = origen.map(function(nota, indice) {
-      if (!nota) return null;
+      if (!nota || window.SVRecordListModel?.legacyWorkNoteHidden(ot,indice,nota)) return null;
       return typeof nota === 'object'
         ? Object.assign({}, nota, { _arrayIndex:indice })
         : { _arrayIndex:indice, texto:String(nota || '') };
@@ -52186,7 +52186,7 @@ function otNotasNormalizadas(ot) {
       return (parseInt(notaA.ts, 10) || 0) - (parseInt(notaB.ts, 10) || 0);
     }).map(function(key) {
       var nota = origen[key];
-      if (!nota) return null;
+      if (!nota || window.SVRecordListModel?.legacyWorkNoteHidden(ot,key,nota)) return null;
       return typeof nota === 'object'
         ? Object.assign({}, nota, { _firebaseKey:key })
         : { _firebaseKey:key, texto:String(nota || '') };
@@ -52305,7 +52305,7 @@ async function otPersistirNota(ot,noteKey,before,after,attempt) {
   if(before===null&&after&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
     return window.SVOTFields.addWorkNote(ot,after).then(function(confirmed){Object.assign(after,confirmed);});
   }
-  var edicionHistorica=before&&before._svDirectNote!==1&&after&&typeof before.texto==='string'&&typeof before.autor==='string'&&Number.isSafeInteger(before.ts)&&before.ts>0&&['admin','administrativo'].includes(String(currentRole||'').toLowerCase());
+  var edicionHistorica=before&&before._svDirectNote!==1&&typeof before.texto==='string'&&typeof before.autor==='string'&&Number.isSafeInteger(before.ts)&&before.ts>0&&['admin','administrativo'].includes(String(currentRole||'').toLowerCase());
   if((before?._svDirectNote===1||edicionHistorica)&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
     return window.SVOTFields.changeWorkNote(ot,noteKey,before,after,attempt);
   }
@@ -52388,7 +52388,10 @@ async function otEliminarNota(indice,boton) {
         var actual=otNotasRegistroActual(ot);if(actual.notasTecnico&&identidad(actual.notasTecnico[path])===original)delete actual.notasTecnico[path];
         window._otDetalleHuella=otHuellaDetalle(otNotasRegistroActual(ot));
       }
-      if(vigente(false)&&nota.fotoStoragePath&&window.fbDeleteObject&&window.fbStorageRef&&window.fbStorage)window.fbDeleteObject(window.fbStorageRef(window.fbStorage,nota.fotoStoragePath)).catch(function(error){console.warn('No se pudo limpiar el archivo de la nota eliminada:',error);});
+      var fotoPath=nota.fotoStoragePath,prefijoFoto='sisventas/ots/'+key+'/fotos/';
+      var propia=fotoPath&&fotoPath.startsWith(prefijoFoto)&&/^[A-Za-z0-9._-]+$/.test(fotoPath.slice(prefijoFoto.length));
+      var sigueVinculada=propia&&otNotasNormalizadas(otNotasRegistroActual(ot)).some(function(n){return n.fotoStoragePath===fotoPath||(nota.fotoUrl&&n.fotoUrl===nota.fotoUrl);});
+      if(vigente(false)&&propia&&!sigueVinculada&&window.fbDeleteObject&&window.fbStorageRef&&window.fbStorage)window.fbDeleteObject(window.fbStorageRef(window.fbStorage,fotoPath)).catch(function(error){console.warn('No se pudo limpiar el archivo de la nota eliminada:',error);});
       if(vigente(true))notify('✓ Nota eliminada');return true;
     }catch(e){if(vigente(true))notify('No se pudo confirmar la eliminación: '+e.message);return false;}
     finally{cerrar();}
@@ -53199,6 +53202,11 @@ async function completarOT() {
   // segunda escritura de venta que pueda fallar después de guardar el cierre.
   var cierreVinculado = !!(ot.ventaId || ot.ventaFbKey || ot.venta);
   function guardarCierreCoherente() {
+    if (!cierreVinculado && window.SVOTFields?.ready(ot) && window.SVOTFields.allowed(ot,'cierreManual')) {
+      var observa=conf!=='conforme';
+      var valores={estado:observa?'con_observaciones':'completada',progreso:100,cierreConObservaciones:observa,conformidadCliente:conf,nombreConformidad:nombreConformidadCierre,observacionesCierre:observacionesCierre,fechaCierre:otCierre.fechaCierre,fechaCompletada:otCierre.fechaCompletada};
+      return window.SVOTFields.save(ot.fbKey,'cierreManual',valores,ot._svListRevision||0).then(function(saved){otCierre=saved;});
+    }
     if (!cierreVinculado) return fbGuardarOT(otCierre);
     if (!window.SVOTLifecycle) return Promise.reject(new Error('Recargá la aplicación para guardar el cierre de forma segura.'));
     return window.SVOTLifecycle.prepare(ot, {kind:'close'})

@@ -66,3 +66,14 @@ test('direct work-note edit and removal recover a lost response with one event p
  a.equal(f.get(key+'/notasTecnico/notatest'),null);
  a.equal(f.writes.length,3);
 });
+
+test('lost acknowledgement of a direct manual close is resolved by its Firebase audit record',async()=>{
+ const f=fixture(),path='sisventas/ordenes_trabajo/ot';f.put(path+'/estado','en_progreso');f.put(path+'/origen','manual');f.put(path+'/materiales',null);
+ await f.api.load({fbKey:'ot'});
+ f.setHook(async(_patch,apply)=>{apply();throw Error('ACK perdido');});
+ const values={estado:'completada',progreso:100,cierreConObservaciones:false,conformidadCliente:'conforme',nombreConformidad:'Cliente',observacionesCierre:'Revisión realizada',fechaCierre:'2026-12-04',fechaCompletada:'2026-12-04'};
+ const saved=await f.api.save('ot','cierreManual',values,1);
+ a.equal(saved.estado,'completada');a.equal(f.writes.length,1);
+ a(f.reads.some(path=>path.startsWith('sv_ot_fields_audit/ot/')));
+ a(!Object.keys(f.writes[0]).some(path=>/inventario|\/ventas\/|remitos/.test(path)));
+});

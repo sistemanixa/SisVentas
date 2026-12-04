@@ -6,3 +6,18 @@ test('finalizar OT vinculada usa sólo cierre conjunto y conserva firma y materi
 test('fallo conjunto no guarda OT ni ejecuta segunda escritura de venta',async()=>{const f=setup({fail:true}),before=JSON.stringify(f.ot);await f.context.completarOT();assert.equal(JSON.stringify(f.ot),before);assert.equal(f.calls.length,1);assert.match(f.notices.at(-1),/Denegación ficticia/);});
 test('OT sin venta conserva su circuito de guardado',async()=>{const f=setup({linked:false});await f.context.completarOT();assert.equal(f.calls.length,1);assert.equal(f.calls[0].kind,'unlinked');});
 test('una etiqueta local no disimula un cierre con observaciones persistido',()=>{const start=source.indexOf('function otEstadoParaMostrar('),end=source.indexOf('window.otEstadoParaMostrar',start),c={otEstadoNormalizado:o=>o.estado,otEstaCerrada:()=>true,window:{otCustodiaResumen:()=>({controlados:1,sinClasificar:0,conObservaciones:false})}};vm.createContext(c);vm.runInContext(source.slice(start,end),c);assert.equal(c.otEstadoParaMostrar({estado:'con_observaciones',cierreConObservaciones:true,custodiaRendida:true}),'con_observaciones');});
+
+test('manual closure uses only the direct Firebase adapter and never falls back after denial',async()=>{
+ for(const fail of [false,true]){
+  const f=setup({linked:false}),before=JSON.stringify(f.ot);
+  f.context.SVOTFields={ready:()=>true,allowed:(_ot,group)=>group==='cierreManual',save:async(key,group,values,revision)=>{
+   assert.equal(key,'ot');assert.equal(group,'cierreManual');assert.equal(revision,0);f.calls.push({kind:group});
+   if(fail)throw Error('Denegación directa');
+   return {...f.ot,...values};
+  }};
+  await f.context.completarOT();
+  assert.deepEqual(f.calls,[{kind:'cierreManual'}]);
+  if(fail){assert.equal(JSON.stringify(f.ot),before);assert.match(f.notices.at(-1),/Denegación directa/);}
+  else assert.equal(f.ot.estado,'completada');
+ }
+});

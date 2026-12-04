@@ -77,3 +77,15 @@ test('administration edits a historical photo caption via Firebase without invok
  assert.deepEqual(calls,['fic','photo',photo.fotoStoragePath,'Descripción histórica corregida']);
  assert.equal(f.ot.notasTecnico.photo.fotoUrl,photo.fotoUrl);
 });
+
+
+test('a reloaded historical photo retirement is hidden and its stable identity stays protected',()=>{
+ const f=fixture(),List=require('../js/core/record-list-model');
+ const photo={texto:'Histórica',autor:'Anterior',ts:5,fotoUrl:'https://example.invalid/photo'};
+ f.c.SVRecordListModel=List;
+ f.ot.notasTecnico={old:photo};
+ f.ot._svOTLegacyNoteText={old:{texto:'Histórica',autor:'Anterior',ts:5,retired:true}};
+ assert.equal(f.c.otNotasNormalizadas(f.ot).length,0);
+ f.ot.notasTecnico.old={...photo,ts:6};
+ assert.equal(f.c.otNotasNormalizadas(f.ot).length,1);
+});

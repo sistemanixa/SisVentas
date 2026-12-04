@@ -178,3 +178,83 @@ test('historical note and photo text are edited directly with their original dat
  const saved=await read(root);
  a.equal(saved._svOTLegacyNoteText['0'].texto,'Histórica');
 },{timeout:60000});
+
+test('authorized staff remove a historical note and photo from the active OT list with immutable audit',async()=>{
+ const f=state(),ot=f.sisventas.ordenes_trabajo.ot;
+ ot.notasTecnico=[{texto:'Nota histórica',autor:'Operador',ts:100},{texto:'Foto histórica',autor:'Operador',ts:200,fotoUrl:'https://example.invalid/p',fotoStoragePath:'sisventas/ots/ot/fotos/old.jpg'}];
+ await owner('',f);
+ const base='sisventas/ordenes_trabajo/ot',original=await read(base),F=require('../cotizador/sale-financial-dependencies-model');
+ for(const noteKey of ['0','1']){
+  const prior=await read(base);
+  const p=M.planLegacyNoteEdit(prior,noteKey,prior.notasTecnico[noteKey],null,{id:'remove_legacy_'+noteKey,uid:'office',role:'administrativo',at:Date.now()});
+  const write=M.wire('ot',p),audit='sv_ot_fields_audit/ot/'+p.operation;
+  write[audit].at={'.sv':'timestamp'};
+  let result=await req('','PATCH',{...write,[base+'/notasTecnico/'+noteKey]:null},'office');
+  a.equal(result.status,401,await result.text());a.deepEqual(await read(base),prior);
+  result=await req('','PATCH',write,'office');a.equal(result.status,200,await result.text());
+  const resultRow=await read(base);
+  a.equal(Index.legacyWorkNoteHidden(resultRow,noteKey,resultRow.notasTecnico[noteKey]),true);
+  a.equal(F.sourceDigest(M.sourceOT(resultRow)),F.sourceDigest(original));
+  a.deepEqual(resultRow.notasTecnico,original.notasTecnico);
+  const replay=await req('','PATCH',write,'office');a.equal(replay.status,401,await replay.text());
+  a.deepEqual(await read(base),resultRow);
+ }
+ const visibleClosed=Index.documental({...await read(base),estado:'completada'});
+ a.equal(visibleClosed.fotos,0);
+},{timeout:60000});
+
+test('manual OT without linked stock closes once directly under fresh Firebase checklist',async()=>{
+ const f=state(),ot=f.sisventas.ordenes_trabajo.ot,base='sisventas/ordenes_trabajo/ot';
+ Object.assign(ot,{origen:'manual',cliente:'Cliente ficticio',estado:'en_progreso'});
+ delete ot.materiales;delete ot.firmaClienteUrl;
+ f.sisventas.listados_resumen.ordenes_trabajo.ot=Index.summary('ordenes_trabajo',ot);
+ const checks=Object.fromEntries(Object.entries(require('../js/core/ot-checklist-model').counts).map(([phase,n])=>[phase,Array(n).fill(true)]));
+ f.sv_ot_checklists.ot.checks=checks;
+ await owner('',f);
+ const added=M.planNote(ot,{_firebaseKey:'fixture_note',texto:'Trabajo verificado'},{id:'manual_note_one',uid:'tech',name:'Usuario',role:'tecnico',at:Date.now()});
+ const notePath=base+'/notasTecnico/fixture_note',addedWire=M.wire('ot',added);
+ addedWire['sv_ot_fields_audit/ot/manual_note_one'].at={'.sv':'timestamp'};
+ addedWire[notePath].ts={'.sv':'timestamp'};
+ const accepted=await req('','PATCH',addedWire,'tech');a.equal(accepted.status,200,await accepted.text());
+ const withNote=await read(base);
+ const remove=M.planNoteChange(withNote,'fixture_note',withNote.notasTecnico.fixture_note,null,{id:'manual_note_two',uid:'tech',role:'tecnico',at:Date.now()});
+ const removed=M.wire('ot',remove);removed['sv_ot_fields_audit/ot/manual_note_two'].at={'.sv':'timestamp'};
+ const confirmed=await req('','PATCH',removed,'tech');a.equal(confirmed.status,200,await confirmed.text());
+ const before=await read(''),row=before.sisventas.ordenes_trabajo.ot;
+ const values={estado:'completada',progreso:100,cierreConObservaciones:false,conformidadCliente:'conforme',nombreConformidad:'Cliente ficticio',observacionesCierre:'Verificado',fechaCierre:'2026-12-04',fechaCompletada:'2026-12-04'};
+ const p=patch(row,'cierreManual',values,'tech'),event=Object.keys(p).find(k=>k.startsWith('sv_ot_fields_audit/'));
+ await owner('sv_ot_checklists/ot/checks/preparacion/0',false);
+ let r=await req('','PATCH',p,'tech');a.equal(r.status,401,await r.text());
+ a.deepEqual(await read(base),row);
+ await owner('sv_ot_checklists/ot/checks/preparacion/0',true);
+ await owner(base+'/ventaFbKey','sale');
+ r=await req('','PATCH',p,'tech');a.equal(r.status,401,await r.text());
+ await owner(base+'/ventaFbKey',null);
+ r=await req('','PATCH',p,'tech');a.equal(r.status,200,await r.text());
+ const closed=await read(''),after=closed.sisventas.ordenes_trabajo.ot;
+ a.equal(after.estado,'completada');
+ a.equal(closed.sisventas.listados_resumen.ordenes_trabajo.ot.estado,'completada');
+ a.deepEqual(M.sourceOT(after),M.sourceOT(row));
+ a.deepEqual(closed.sisventas.inventario_operativo,before.sisventas.inventario_operativo);
+ const receipt=await req(event,'GET',undefined,'tech');a.equal(receipt.status,200,await receipt.clone().text());
+ a.equal((await receipt.json()).group,'cierreManual');
+ r=await req('','PATCH',p,'tech');a.equal(r.status,401,await r.text());
+ a.deepEqual(await read(''),closed);
+},{timeout:60000});
+
+test('valid 2 of 3 stock and receipt changes still require the coordinator under Firebase rules',async()=>{
+ const {fixture}=require('./helpers/ot-material-state-fixture.cjs');
+ const f=await fixture({singleOT:true}),initial=structuredClone(f.state),command=f.body();
+ await f.api.execute(f.identity,command);
+ a.equal(f.commits.length,1);
+ const valid=f.commits[0],raw=valid['sisventas/ordenes_trabajo/ot'];
+ a.equal(raw.materiales[0].entregada,2);
+ a.equal(Object.keys(raw.remitosEntrega).length,1);
+ a(valid['sisventas/inventario_operativo/p']);
+ await owner('',initial);
+ const before=await read('');
+ const result=await req('','PATCH',valid,'u');a.equal(result.status,401,await result.text());
+ const after=await read('');
+ a.deepEqual(after,before);
+ a.equal(after.sisventas.ordenes_trabajo.ot.remitosEntrega,undefined);
+},{timeout:60000});
