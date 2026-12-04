@@ -25,7 +25,14 @@ const sum=a=>a.reduce((t,v)=>t+v,0),uid=p=>p+'-'+Date.now().toString(36)+'-'+Mat
 const amount=M.amount;
 const raw=n=>n==null?'':(n/100).toFixed(2),latest=id=>M.latest(state,id),card=id=>state.cards.find(c=>c.id===id),cname=id=>{const c=card(id);return c?c.bank+' '+c.brand:'Sin tarjeta'},sname=s=>cname(s.card)+' · '+month(s.period),paid=(s,c='ARS')=>M.paid(state,s,c),adjustments=(s,c='ARS')=>sum(state.movements.filter(m=>m.statement===s.id&&m.postClose&&m.currency===c).map(m=>m.amount)),balance=(s,c='ARS')=>M.balance(state,s,c),totalDebt=()=>M.totalDebt(state),usdDebt=()=>M.totalDebt(state,'USD');
 const tag=(t,c='')=>`<span class="pill ${c}">${esc(t)}</span>`,button=(text,action,extra='',cls='',ico='')=>`<button class="btn ${cls}" data-action="${action}" ${extra}>${ico?icon(ico):''}${text}</button>`;
-const bankLabel=id=>{let c=card(id);return `<span class="bankmark" style="color:${c.color}">${c.bank==='Mercado Pago'?'MP':c.bank==='Banco Provincia'?'BP':c.bank==='Santander'?'S':'G'}</span><span class="bankname">${esc(c.bank)}<small>${esc(c.brand)}</small></span>`};
+function bankLabel(id){
+ const c=card(id);
+ const issuer=[[/provincia/i,'Provincia','#176348'],[/mercado\s*pago/i,'Mercado Pago','#202125'],[/galicia/i,'Galicia','#a24219'],[/santander/i,'Santander','#a3212d']]
+  .find(([pattern])=>pattern.test(c.bank));
+ const [,name,background]=issuer||[null,'',c.color];
+ const brand=c.brand.replace(/\s+(Gold|Black|Platinum|Signature)$/i,'');
+ return `<span class="bankmark" aria-hidden="true" style="display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:space-between;box-sizing:border-box;width:63px;height:40px;padding:4px 5px;border:1px solid #ffffff42;border-radius:6px;background:${esc(background)};color:#fff;vertical-align:middle;font-size:7px;line-height:1.1;white-space:nowrap"><span>${esc(name)}</span><span style="width:10px;height:7px;border-radius:2px;background:#ead596"></span><span style="align-self:flex-end;font-weight:750">${esc(brand.length<=16?brand:'')}</span></span><span class="bankname">${esc(c.bank)}<small>${esc(c.brand)}</small></span>`;
+}
 const empty=(title,desc,action='')=>`<div class="empty">${icon('layers')}<h2>${title}</h2><p>${desc}</p>${action}</div>`;
 const notice=(text,cls='')=>`<div class="notice ${cls}">${icon('info')}<div>${text}</div></div>`;
 function toast(t){clearTimeout(toastTimer);document.getElementById('toast').textContent=t;toastTimer=setTimeout(()=>document.getElementById('toast').textContent='',6500)}
