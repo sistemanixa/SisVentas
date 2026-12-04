@@ -1,3 +1,19 @@
+# OT por Firebase directo · primera etapa local de Trabajo, Repuestos y Finalizar · 04/12/2026
+
+Base publicada 31a590f8 / v3.23.5. Rama aislada codex/ot-tabs-direct-20261204. La ventana web de la OT y ambos puertos locales quedaron intactos. Sin modificación de reglas remotas, Hosting, cotizador ni datos reales.
+
+Finalizar: Corregir acta de una OT cerrada llama al mismo SDK y protocolo atómico de Ficha OT. Escribe sólo nombre del firmante, observaciones, revisión, resumen documental y un evento con valores anteriores y nuevos. Conserva firmas, checklist, cierre, stock y venta. La auditoría se lee en Historial de la OT. Rules candidatas en el generador ot-fields-direct-rules, sólo rol admin vigente, campos exactos, OT cerrada y revisión coherente. Se conserva la identidad del índice de relaciones restaurando únicamente los dos escalares del acta en la huella de origen. Las decisiones de negocio siguen usando el original fresco. El modelo backend que interpreta esa huella, las Rules candidatas y los activos versionados deben componer una sola entrega antes de habilitar el botón en un entorno real.
+
+Pendientes del recorrido completo y límites comprobados en la fuente:
+
+| Solapa | Camino actual | Contrato pendiente de llevar a Firebase directo |
+| --- | --- | --- |
+| Trabajo | El alta de credenciales usa RTDB y los archivos se suben a Firebase Storage. Crear, editar o borrar notas y asociar sus fotos usa el guardado protegido de OT en la composición coordinada. | Validar por nota permisos, autor, versión y evidencia en Firebase, conservar el resumen documental y confirmar antes de borrar el archivo. Las funciones del Asistente IA usan su servicio de inferencia. |
+| Repuestos | Entrega, instalación, devolución y rendición usan /ot/ciclo o su autoridad de custodia. Altas y correcciones comerciales pueden escribir también la venta o crear una adicional. | Validar por renglón y producto la cantidad, reserva, recibo y estado anterior, y cambiar juntos stock, OT, remito y venta que correspondan. El protocolo vigente de entregas usa evidencia emitida por el servidor. No se puede conservar ese contrato eliminando sólo el POST. |
+| Finalizar | El acta corregida tiene candidata SDK. El vínculo de las firmas usa persistencia protegida aunque el archivo esté en Firebase Storage. El cierre de una OT con venta usa el comando que deriva y guarda su estado de instalación. | Restringir asociaciones de firmas a la OT y firma correctas. Cierre con checklist y custodia frescos, revisión y permiso vigentes, OT y estado de venta en una sola escritura confirmada. Probar también OT manual, reclamo, garantías y cierre con observaciones. |
+
+Verificación de la etapa Acta: 51 pruebas focales de modelo, reglas y SDK; formulario ficticio 390, 768 y 1280 pasó 3/3. Emulador 8 pruebas previas pasaron al correr el archivo completo. Sólo la prueba nueva falló primero porque RTDB omite la lista vacía de faltantes; el recontrol de esa prueba confirmó guardado, denegación por rol/OT abierta, rechazo de cambios fuera del acta y replay. Sin puerta general ni prueba de las tres solapas completas.
+
 # PUBLICADO v3.23.5 · OT, Agenda, Paraguay y Haberes · 04/12/2026
 
 Fuente publicada e14205c994ced9b51220b3c86004e4596c5a96a7, avance normal de origin/main y codex/ot-fields-agenda-20261203. Hosting nixa-sisventas-seguro release dbfacd0ecb7fd38e:766activos/15cargas; contratoRAW8ed17a4ef7f30c3a961f0729418ebc9897cebd61c5c0889a581b0560bacbefe7. Dominio ventas.sistemanixa.com:766/766bytes/SHA y cabeceras exactos, raíz=index; script oficial sincronizó web/SW/nodoFirebase v3.23.5-firebase DESPUÉS de verificar. No DNS ni escrituras de negocio.

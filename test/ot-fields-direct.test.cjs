@@ -17,3 +17,24 @@ test('an unrelated later write is not classified as an own field acknowledgement
 
 test('field audit history reads only the latest 50 revisions of the selected OT',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});await f.api.save('ot','obs',{obs:'Nota'});const rows=await f.api.loadHistory({fbKey:'ot'});a.deepEqual(f.queries,[{path:'sv_ot_fields_audit/ot',field:'revision',last:50}]);a.equal(rows.length,1);a.match(rows[0].accion,/notas administrativas/);a.equal(f.writes.length,1);});
 test('a delayed history response retains a newer acknowledged change',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});await f.api.save('ot','obs',{obs:'Nota'});const old=clone(f.get('sv_ot_fields_audit/ot'));let release;f.setReadHook(async()=>{await new Promise(r=>release=r);return{val:()=>old};});const history=f.api.loadHistory({fbKey:'ot'});await f.api.save('ot','prioridad',{prioridad:true});release();const rows=await history;a.equal(rows.length,2);a(rows.some(r=>r.accion.includes('prioridad')));a.equal(f.writes.length,2);});
+
+test('acta saves via one SDK update and reconciles a lost acknowledgement without touching evidence',async()=>{
+ const f=fixture(),key='sisventas/ordenes_trabajo/ot';
+ f.put(key+'/firmaClienteUrl','firma ficticia');f.put(key+'/nombreConformidad','Anterior');
+ await f.api.load({fbKey:'ot'});
+ f.setHook(async(_patch,apply)=>{apply();throw Error('ACK perdido');});
+ const saved=await f.api.save('ot','acta',{nombreConformidad:'Corregido',observacionesCierre:'Observación'},1);
+ a.equal(f.writes.length,1);a.equal(saved.nombreConformidad,'Corregido');
+ a.equal(saved.firmaClienteUrl,'firma ficticia');
+ a(!Object.keys(f.writes[0]).some(path=>/firmaClienteUrl|materiales|inventario|sisventas\/ventas/.test(path)));
+ const event=Object.values(f.get('sv_ot_fields_audit/ot'))[0];
+ a.equal(event.previous.nombreConformidad,'Anterior');
+});
+
+test('acta rejects a stale revision without retrying an overwrite',async()=>{
+ const f=fixture(),key='sisventas/ordenes_trabajo/ot';
+ await f.api.load({fbKey:'ot'});
+ f.setHook(async()=>{f.put(key+'/_svListRevision',2);f.put(key+'/nombreConformidad','Cambio paralelo');throw Error('conflicto');});
+ await a.rejects(f.api.save('ot','acta',{nombreConformidad:'Otra',observacionesCierre:'Observación'},1),/cambió/);
+ a.equal(f.writes.length,1);a.equal(f.get(key+'/nombreConformidad'),'Cambio paralelo');
+});

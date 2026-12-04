@@ -29,3 +29,49 @@ test('rejects unauthorized, stale, broad, forged and replay writes with no mutat
  if(['bad-date','bad-hour'].includes(kind)){group='programacion';values={fecha:'2028-02-29',hora:'09:00',horaFin:'10:00',duracion:'1 hora'};}const row=await read('sisventas/ordenes_trabajo/ot'),p=patch(row,group,values,uid),audit=Object.keys(p).find(k=>k.startsWith('sv_ot_fields_audit/'));if(kind==='missing-audit')delete p[audit];if(kind==='bad-date'){p['sisventas/ordenes_trabajo/ot/fecha']='2026-02-31';p['sisventas/listados_resumen/ordenes_trabajo/ot/fecha']='2026-02-31';p[audit].values.fecha='2026-02-31';}if(kind==='bad-hour'){p['sisventas/ordenes_trabajo/ot/hora']='25:70';p['sisventas/listados_resumen/ordenes_trabajo/ot/hora']='25:70';p[audit].values.hora='25:70';}if(kind==='empty-values'){p[audit].values={};p['sisventas/ordenes_trabajo/ot/obs']=null;p['sisventas/listados_resumen/ordenes_trabajo/ot/obs']=null;}if(kind==='audit-history-edit'){await owner('sv_ot_fields_audit/ot/old',{uid:'person',at:1});p['sv_ot_fields_audit/ot/old/uid']='office';}if(kind==='material-change')p['sisventas/ordenes_trabajo/ot/materiales/0/instalada']=100;if(kind==='material-delete')p['sisventas/ordenes_trabajo/ot/materiales']=null;if(kind==='ot-delete'){for(const k of Object.keys(p))if(k.startsWith('sisventas/ordenes_trabajo/ot/'))delete p[k];p['sisventas/ordenes_trabajo/ot']=null;}if(kind==='summary-delete'){for(const k of Object.keys(p))if(k.startsWith('sisventas/listados_resumen/ordenes_trabajo/ot/'))delete p[k];p['sisventas/listados_resumen/ordenes_trabajo/ot']=null;}if(kind==='audit-delete')p['sv_ot_fields_audit/ot/older']=null;if(kind==='stale-list')await owner('sisventas/ordenes_trabajo/ot/_svListRevision',4);if(kind==='base-second'){const ok=await req('','PATCH',p,uid);a.equal(ok.status,200,await ok.text());const next=patch(await read('sisventas/ordenes_trabajo/ot'),group,values,uid);next['sisventas/ordenes_trabajo/ot/_svOTFieldsBase'].values.obs.value='Forged';for(const k of Object.keys(p))delete p[k];Object.assign(p,next);}if(kind==='extra-stock')p['sisventas/inventario_operativo/p/general']=100;if(kind==='sale-link')p['sisventas/ordenes_trabajo/ot/ventaFbKey']='unrelated';if(kind==='wrong-summary')p['sisventas/listados_resumen/ordenes_trabajo/ot/obs']='Otra';if(kind==='wrong-revision')p['sisventas/ordenes_trabajo/ot/_svListRevision']=100;if(kind==='base-forged')p['sisventas/ordenes_trabajo/ot/_svOTFieldsBase'].values.obs.value='Inventado';if(kind==='base-extra')p['sisventas/ordenes_trabajo/ot/_svOTFieldsBase'].values.materiales={present:false};if(kind==='foreign-uid')p[audit].uid='another';if(kind==='wrong-group')p[audit].group='prioridad';if(kind==='audit-extra')p[audit].extra=true;if(kind==='date'){p[audit].at=1;}if(kind==='replay'){const ok=await req('','PATCH',p,uid);a.equal(ok.status,200,await ok.text());}const before=await read(''),r=await req('','PATCH',p,uid);a.equal(r.status,401,kind+': '+await r.text());a.deepEqual(await read(''),before,kind+' leaves RAW unchanged');}
 },{timeout:30000});
 
+
+
+test('closed acta corrects only two metadata fields and its documentary summary in one Firebase write',async()=>{
+ const f=closedState(),ot=f.sisventas.ordenes_trabajo.ot;
+ ot.nombreConformidad='Firma anterior';
+ ot.observacionesCierre='Observación anterior';
+ f.sisventas.ventas={v:{id:'VENTA-FICTICIA',estadoInst:'instalada'}};
+ ot.ventaFbKey='v';
+ f.sisventas.listados_resumen.ordenes_trabajo.ot=Index.summary('ordenes_trabajo',ot);
+ await owner('',f);
+ const before=await read(''),original=before.sisventas.ordenes_trabajo.ot;
+ const values={nombreConformidad:'Nombre corregido',observacionesCierre:'Observación corregida'};
+ const p=patch(original,'acta',values),audit=Object.keys(p).find(k=>k.startsWith('sv_ot_fields_audit/'));
+ for(const [uid,overrides] of [
+  ['office',{}],['tech',{}],['person',{[audit+'/previous/nombreConformidad']:'Nombre falso'}],
+  ['person',{'sisventas/ordenes_trabajo/ot/firmaClienteUrl':'firma ajena'}]
+ ]){
+  // Each negative gets a distinct atomic payload. Replace the entire event when testing its fields.
+  const payload=structuredClone(p);
+  payload[audit].uid=uid;
+  for(const [key,value] of Object.entries(overrides)){
+   if(key.startsWith(audit+'/previous/'))payload[audit].previous[key.split('/').at(-1)]=value;
+   else payload[key]=value;
+  }
+  const response=await req('','PATCH',payload,uid);
+  a.equal(response.status,401,await response.text());
+  a.deepEqual(await read(''),before);
+ }
+ const result=await req('','PATCH',p,'person');a.equal(result.status,200,await result.text());
+ const after=await read(''),saved=after.sisventas.ordenes_trabajo.ot;
+ a.deepEqual(M.sourceOT(saved),original);
+ a.equal(saved.nombreConformidad,values.nombreConformidad);
+ a.equal(saved.observacionesCierre,values.observacionesCierre);
+ const documentary=after.sisventas.listados_resumen.ordenes_trabajo.ot._svListDocumental;
+ a.deepEqual({...documentary,faltantes:documentary.faltantes||[]},Index.documental(saved));
+ a.equal(after.sv_ot_fields_audit.ot[p[audit].id].previous.nombreConformidad,original.nombreConformidad);
+ a.deepEqual(after.sisventas.ventas,before.sisventas.ventas);
+ a.deepEqual(after.sisventas.inventario_operativo,before.sisventas.inventario_operativo);
+ a.deepEqual(after.sv_ot_checklists,before.sv_ot_checklists);
+ const replay=await req('','PATCH',p,'person');a.equal(replay.status,401,await replay.text());
+ a.deepEqual(await read(''),after);
+ await owner('',state());
+ const open=await read('sisventas/ordenes_trabajo/ot');
+ a.throws(()=>patch(open,'acta',values),/cerrada/);
+ const forged=await req('','PATCH',p,'person');a.equal(forged.status,401,await forged.text());
+},{timeout:30000});
