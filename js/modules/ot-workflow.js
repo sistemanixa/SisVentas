@@ -216,6 +216,7 @@
       if(card.id==='ot-cred-box' && !(q('ot-cred-lista')&&q('ot-cred-lista').children.length)) mostrar=false;
       card.style.display = mostrar ? '' : 'none';
     });
+    window.SVOTFieldsUI?.refreshConflicts();
     var idx=vis.findIndex(function(p){return p.id===step;});
     if(idx<0) idx=0;
     var p=vis[idx]||vis[0];

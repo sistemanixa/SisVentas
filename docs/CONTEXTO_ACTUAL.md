@@ -1,3 +1,9 @@
+# En desarrollo local: campos de OT y duración en Agenda · 03/12/2026
+
+Rama codex/ot-fields-agenda-20261203, candidata 3.23.4. Guardado SDK parcial de programación, técnico, tipo de visita, dirección, notas y prioridad, con resumen y auditoría atómicos, permisos nativos, control concurrente y resolución de ACK perdido. El modelo normaliza sólo metadatos para conservar la imagen de relaciones; cambios físicos y de vínculos siguen alterándola. Se requiere activar compatibilidad del backend antes de habilitar escrituras reales del protocolo nuevo. Docker incluye el modelo; no hay despliegue ni reglas remotas nuevas.
+
+Agenda usa duración real/rango explícito, cruces entre cualquier actividad y retorno a la misma OT. 60 focales de modelo/cliente/intervalos pasaron; pruebas nativas de Rules pasaron en copia aislada. Verificación de pantalla completa 390/1280 pendiente al congelar esta composición; no equivale a prueba real en 8766. Reprogramación usa SDK parcial. Preservar SP-49739/OT-202 y no modificar OT-207 como prueba. 8766 sigue mostrando publicación 3.23.3, 8765 intacto. Backend general Omkar250 y Rules remotas3edf se conservan. No publicar esta candidata aún.
+
 # PUBLICADO Omkar para el actualizador de Mercado Libre · 03/12/2026
 
 El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.

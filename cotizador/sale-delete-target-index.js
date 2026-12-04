@@ -42,7 +42,7 @@ function image(path,row){
  }
  if(['reclamos','agenda','ordenes','listas_materiales','remitos','equipos','tickets','ordenesTrabajo'].includes(kind.domain))for(const value of [normalized.otKey,normalized.otId,normalized.otNumero,normalized.ordenTrabajoId,normalized.ordenTrabajoFbKey].map(txt))add(tokens,'otReference',value);
  const aliases=kind.domain==='ventas'?saleTokens({...normalized,fbKey:kind.key}):[];
- return {schema:2,path,domain:kind.domain,key:kind.key,sourceHash:F.sourceDigest(normalized),...(tokens.size?{tokens:[...tokens].sort()}:{}),...(aliases.length?{aliases}:{})};
+ return {schema:2,path,domain:kind.domain,key:kind.key,sourceHash:F.sourceDigest(kind.domain==='ordenes_trabajo'?require('./ot-fields-model').sourceOT(normalized):normalized),...(tokens.size?{tokens:[...tokens].sort()}:{}),...(aliases.length?{aliases}:{})};
 }
 function validateImage(v){
  if(!plain(v)||v.schema!==2||typeof v.path!=='string'||!hex(v.sourceHash))throw fail('Metadatos de relación inválidos.');const k=classify(v.path);

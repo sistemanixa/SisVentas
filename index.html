@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <!-- Marcador compatible con clientes anteriores que consultan index.html. -->
-<!-- VERSION: 'v3.23.3-firebase' -->
+<!-- VERSION: 'v3.23.4-firebase' -->
 <meta charset="UTF-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="./css/operation-feedback.css?v=3.21.15">
 <link rel="stylesheet" href="./css/maintenance-center.css?v=3.22.3">
 <link rel="stylesheet" href="./css/roles-help.css?v=3.10.35">
-<script src="./js/core/version.v3.23.3.js"></script>
+<script src="./js/core/version.v3.23.4.js"></script>
 
 <link rel="stylesheet" href="./css/projects.css?v=3.18.4"><link rel="stylesheet" href="./css/product-code-search.css?v=3.12.16"><link rel="stylesheet" href="./css/catalog-product-picker.css?v=3.12.3">
 <script src="./js/core/projects-model.js?v=3.18.4"></script>
@@ -83,7 +83,11 @@
   <script src="./js/core/financial-commands.js?v=3.23.3"></script>
   <script src="./js/core/ot-checklist-model.js?v=3.22.16"></script>
   <script src="./js/modules/ot-checklist-direct.js?v=3.22.16"></script>
-  <script type="module" id="firebase-init" src="./js/core/firebase.js?v=3.22.16"></script>
+  <script src="./js/core/ot-fields-model.js?v=3.23.4"></script>
+  <script src="./js/modules/ot-fields-direct.js?v=3.23.4"></script>
+  <script src="./js/modules/agenda-time-layout.v1.js?v=3.23.4"></script>
+  <script src="./js/modules/ot-fields-form.js?v=3.23.4"></script>
+  <script type="module" id="firebase-init" src="./js/core/firebase.js?v=3.23.4"></script>
 <link rel="stylesheet" href="./css/dashboard-privacy.css?v=3.14.5">
 <link rel="stylesheet" href="./css/bonus-grant.css?v=3.14.6">
 <link rel="stylesheet" href="./css/payroll.css?v=3.14.7">
@@ -1296,7 +1300,7 @@
               <div class="fg"><label>Hora</label><input type="time" id="ot-det-hora" onchange="actualizarOT()"></div>
               <div class="fg no-tecnico"><label>Duración estimada</label>
                 <select id="ot-det-duracion" onchange="actualizarOT()">
-                  <option>2 horas</option><option>4 horas</option><option>6 horas</option><option>Día completo</option>
+                  <option value="">— Sin duración indicada —</option><option>30 min</option><option>1 hora</option><option>1,5 horas</option><option>2 horas</option><option>3 horas</option><option>4 horas</option><option>6 horas</option><option>Día completo</option>
                 </select>
               </div>
               <div class="fg no-tecnico"><label>Tipo de visita</label>
@@ -1307,6 +1311,8 @@
                   <option>Reclamo post-venta</option>
                 </select>
               </div>
+              <div id="ot-programacion-aviso" class="fg full" role="status" aria-live="polite" style="display:none;padding:10px 12px;background:var(--amber-bg);color:var(--amber);border-radius:var(--radius)"><span id="ot-programacion-aviso-texto"></span> <button type="button" class="btn btn-sm" id="ot-programacion-agenda" onclick="SVOTFieldsUI.goAgenda()">Ver Agenda</button></div>
+              <div class="fg full" id="ot-fields-retry" style="display:none"><span>No se pudieron cargar los campos editables.</span> <button class="btn btn-sm" onclick="SVOTFieldsUI.retry()">Reintentar</button></div>
               <div class="fg" id="ot-det-repetida-box" style="display:none">
                 <label>Historial en esta instalación</label>
                 <div style="padding:8px 10px;background:var(--amber-bg);color:var(--amber);border-radius:var(--radius);font-size:12px;font-weight:500" id="ot-det-repetida-lbl"></div>
@@ -5776,7 +5782,7 @@
 <script src="./js/modules/commercial-report-host.v1.js?v=3.19.0"></script>
 <script data-sv-sale-payment-history src="./js/core/sale-payment-history.v1.js?v=3.22.0"></script>
 <script src="./js/modules/client-review-status.js?v=3.22.3"></script>
-<script src="./js/app.v3.23.3.js"></script>
+<script src="./js/app.v3.23.4.js"></script>
 <script src="./js/core/sales-search-model.v1.js?v=3.18.4"></script>
 <script src="./js/core/collection-search-model.v1.js?v=3.18.13"></script>
 <script src="./js/core/commercial-pages-reader.v1.js?v=3.22.20"></script>
@@ -6179,7 +6185,7 @@
 <script src="./js/modules/push-notifications.js?v=1.0.0"></script>
 <script src="./js/modules/finance-details.js?v=3.14.20"></script>
 
-<script src="./js/modules/ot-workflow.js?v=3.22.18"></script>
+<script src="./js/modules/ot-workflow.js?v=3.23.4"></script>
 
 
 <script src="./js/modules/dashboard-permissions.js?v=3.22.15"></script>
