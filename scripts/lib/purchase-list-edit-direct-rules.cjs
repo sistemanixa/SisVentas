@@ -17,9 +17,10 @@ function build(input){
   node['.write']='('+(node['.write']??'false')+') || ('+check+(shape?' && ('+shape+')':'')+')';
   if(node['.validate'])node['.validate']='('+node['.validate']+') || ('+check+')';
   if(shape)node['.validate']='('+(node['.validate']??'true')+') && (!('+check+') || ('+shape+'))';
-  if(field==='purchaseProjectionOperationId')node['.validate']='('+check+') && newData.val() === '+op(rootAt(4));
+  if(field==='purchaseProjectionOperationId')node['.validate']="(data.exists() && data.isString() && data.val().length >= 8 && data.val().length <= 160 && data.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val() === data.val()) || (("+check+') && newData.val() === '+op(rootAt(4))+')';
   row[field]=node;
  }
+ row['.validate']='('+(row['.validate']??'true')+") && (!data.child('purchaseProjectionOperationId').exists() || (newData.child('purchaseProjectionOperationId').isString() && newData.child('purchaseProjectionOperationId').val().length >= 8 && newData.child('purchaseProjectionOperationId').val().length <= 160 && newData.child('purchaseProjectionOperationId').val().matches(/^[A-Za-z0-9_-]+$/)))";
  // Every other immediate field, including unknown fields, keeps the existing authority.
  sum['.write']='('+sum['.write']+') || ('+gate(rootAt(4))+')';
  const kind="newData.child('kind').val() === 'list-edit'",post=rootAt(2),record=post+".child('sisventas/listas_materiales').child(newData.child('jointKey').val())";

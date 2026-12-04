@@ -1,6 +1,6 @@
 (function(root,factory){'use strict';const create=factory();if(typeof module==='object'&&module.exports)module.exports={create};else {root.SVOperationalWritesFactory=create;root.SVOperationalWrites=create(root);}})(typeof window==='object'?window:null,function(){
  'use strict';return function create(root,model){
-  const M=model||root.SVOperationalReadModel;let sdk,installed=false;const unresolvedPurchases=new Map(),activePurchases=new Set();
+  const M=model||root.SVOperationalReadModel;let sdk,installed=false;const unresolvedPurchases=new Map(),activePurchases=new Set(),activeStockCreates=new Set();
   const conflict=()=>Object.assign(Error('La compra o el stock cambió. Actualizá el detalle antes de reintentar.'),{code:'SV_OPERATIONAL_CONFLICT'});
   function phaseError(error,phase,outcome,cause){
    const value=error&&typeof error==='object'&&Object.isExtensible(error)?error:Object.assign(Error('No se pudo completar el guardado.'),{cause:error,code:error?.code});
@@ -13,7 +13,7 @@
   function put(value,parts,next){if(!parts.length)return M.clone(next);const out=M.clone(value)||{};let target=out;for(const key of parts.slice(0,-1)){if(!M.key(key))throw Error('Ruta inválida.');target=target[key]||(target[key]={});}const key=parts.at(-1);if(!M.key(key))throw Error('Ruta inválida.');if(next===null)delete target[key];else target[key]=M.clone(next);return out;}
   function snapshot(reference,value){const saved=M.clone(value);return {ref:reference,key:reference.key||M.path(reference).split('/').at(-1),val:()=>M.clone(saved),exists:()=>saved!==null};}
   async function records(paths,transform,extra={},options={}){
-   const check=capture();check();const operation=root.crypto.randomUUID();paths=[...new Set(paths)];if(paths.some(path=>M.recordPath(path)!==path))throw Error('Seleccioná registros concretos para guardar.');
+   const check=capture();check();const operation=options.operationId||root.crypto.randomUUID();if(options.operationId!==undefined&&(!options.purchaseChange||typeof operation!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(operation)))throw Error('Identificador de compra inválido.');paths=[...new Set(paths)];if(paths.some(path=>M.recordPath(path)!==path))throw Error('Seleccioná registros concretos para guardar.');
    const routingPaths=paths.concat(Object.keys(extra||{}));
    if(routingPaths.some(path=>path==='sisventas/ordenes_trabajo'||path.startsWith('sisventas/ordenes_trabajo/'))&&await root.SVLaborWrites?.prepareOT?.(routingPaths)){
     // The installed SDK was captured before LaborWrites. Use its one atomic
@@ -51,6 +51,13 @@
      confirmed[path].purchaseProjectionOperationId=operation;
      delete patch[path];for(const field of fields.concat(M.revision,M.operation,'purchaseProjectionOperationId'))patch[path+'/'+field]=confirmed[path][field]??null;
      patch['sv_purchase_changes/'+operation]={schema:1,kind:'list-edit',operationId:operation,actorUid:root.currentUserUid,at:{'.sv':'timestamp'},jointKey:change.jointKey,records:{[change.jointKey]:{beforeRevision:before[path][M.revision]??0,afterRevision:confirmed[path][M.revision]}}};
+     patch['sv_purchase_pending/'+operation]=true;patch.sv_purchase_head=operation;patch['sv_sale_delete_relations/config/ready']=false;
+    }else if(options.purchaseChange?.kind==='stock-create'){
+     const change=options.purchaseChange,path='sisventas/listas_materiales/'+change.jointKey,row=confirmed[path],fields=['numero','origen','cliente','estado','items','ordenesIds','fecha','ts','usuario',M.revision,M.operation];
+     if(model||paths.length!==1||paths[0]!==path||change.jointKey!=='ST_'+operation||before[path]!==null||!row||Object.keys(row).some(k=>!fields.includes(k))||row.origen!=='stock_paraguay'||row.cliente!=='Stock general'||row.estado!=='preparacion'||!/^ST-[0-9]{8}$/.test(row.numero)||!/^\d{4}-\d{2}-\d{2}$/.test(row.fecha)||typeof row.usuario!=='string'||row.usuario.length>200||!Array.isArray(row.items)||row.items.length||!Array.isArray(row.ordenesIds)||row.ordenesIds.length||!Number.isSafeInteger(row.ts)||row.ts<=0)throw Error('La preparación inicial de stock no es válida.');
+     row.purchaseOperationId=operation;row.purchaseProjectionOperationId=operation;
+     patch[path]=M.clone(row);
+     patch['sv_purchase_changes/'+operation]={schema:1,kind:'stock-create',operationId:operation,actorUid:root.currentUserUid,at:{'.sv':'timestamp'},jointKey:change.jointKey,records:{[change.jointKey]:{beforeRevision:0,afterRevision:1}}};
      patch['sv_purchase_pending/'+operation]=true;patch.sv_purchase_head=operation;patch['sv_sale_delete_relations/config/ready']=false;
     }else if(options.purchaseChange){
      const change=options.purchaseChange,joint='sisventas/listas_materiales/'+change.jointKey,sources=paths.filter(path=>path!==joint);
@@ -104,6 +111,26 @@
    check();return result;
    }catch(error){if(error?.svPurchaseOperationId&&['unknown','committed-projection-pending'].includes(error.svOperationalOutcome))unresolvedPurchases.set(path,error.svPurchaseOperationId);throw error;}finally{activePurchases.delete(path);}
   }
+  async function purchaseCreateStock({fecha,usuario}={},options={}){
+   const check=capture();check();const uid=root.currentUserUid,storageKey='sisventas:purchase-stock-create:v1:'+uid;
+   if(root.currentRole!=='admin')throw Error('No tenés permiso para crear compras.');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha||'')||typeof usuario!=='string'||usuario.length>200)throw Error('Revisá los datos de la preparación.');
+   if(activeStockCreates.has(uid))throw Object.assign(Error('Ya se está creando una preparación.'),{code:'SV_PURCHASE_BUSY'});
+   activeStockCreates.add(uid);let attempt;
+   try{
+    let storage,stored;try{storage=root.sessionStorage;if(!storage?.getItem||!storage.setItem||!storage.removeItem)throw Error();stored=storage.getItem(storageKey);attempt=stored!==null?JSON.parse(stored):null;if(stored!==null&&(!attempt||typeof attempt!=='object'||Array.isArray(attempt)))throw Error();}catch{throw Error('No se pudo conservar el intento de compra. No se inició otra preparación.');}
+    if(attempt){if(Object.keys(attempt).sort().join(',')!=='fecha,id,key,numero,uid'||attempt.uid!==uid||typeof attempt.id!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(attempt.id)||attempt.key!=='ST_'+attempt.id||!/^ST-[0-9]{8}$/.test(attempt.numero)||!/^\d{4}-\d{2}-\d{2}$/.test(attempt.fecha))throw Error('El intento anterior requiere revisión antes de crear otra compra.');}
+    else{const id=root.crypto.randomUUID();if(typeof id!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(id))throw Error('No se pudo identificar la preparación.');attempt={uid,id,key:'ST_'+id,numero:'ST-'+Date.now().toString().slice(-8),fecha};try{const value=JSON.stringify(attempt);storage.setItem(storageKey,value);if(storage.getItem(storageKey)!==value)throw Error();}catch{throw Error('No se pudo conservar el intento de compra. No se inició otra preparación.');}}
+    const path='sisventas/listas_materiales/'+attempt.key,reference=sdk.ref(root.fbDB,path),draft={numero:attempt.numero,origen:'stock_paraguay',cliente:'Stock general',estado:'preparacion',items:[],ordenesIds:[],fecha:attempt.fecha,ts:Date.now(),usuario};
+    const result=await records([path],values=>{if(values[path]!==null)return undefined;values[path]=draft;return values;},{},{operationId:attempt.id,purchaseChange:{kind:'stock-create',jointKey:attempt.key}});check();
+    if(!result.committed&&result.values[path]?.purchaseOperationId!==attempt.id)throw Error('La clave de preparación ya tiene otro registro. Revisá el intento anterior.');
+    const intent=(await sdk.get(sdk.ref(root.fbDB,'sv_purchase_changes/'+attempt.id))).val();check();
+    if(!intent||intent.kind!=='stock-create'||intent.operationId!==attempt.id||intent.actorUid!==uid||intent.jointKey!==attempt.key)throw Error('No se pudo verificar la creación anterior. Conservá este intento.');
+    await waitPurchaseProjection(attempt.id,options);check();const value=(await sdk.get(reference)).val();check();
+    if(!value||value.purchaseOperationId!==attempt.id||value.origen!=='stock_paraguay')throw Error('No se pudo abrir la preparación confirmada. Revisá la lista de compras.');
+    storage.removeItem(storageKey);return {key:attempt.key,value,snapshot:snapshot(reference,value),operationId:attempt.id};
+   }catch(error){if(attempt&&error?.svOperationalOutcome==='rejected')try{root.sessionStorage.removeItem(storageKey);}catch{}throw error;}finally{activeStockCreates.delete(uid);}
+  }
   function isCollection(path){return M.domains.some(domain=>path==='sisventas/'+domain);}
   function set(reference,value){const path=M.path(reference);if(isCollection(path))throw Error('No se reemplaza un historial completo.');return M.recordPath(path)?transaction(reference,()=>value).then(()=>{}):sdk.set(reference,value);}
   function update(reference,value){
@@ -117,6 +144,6 @@
   function push(reference,value){if(arguments.length<2)return sdk.push(reference);const base=M.path(reference);if(!isCollection(base))return sdk.push(reference,value);const child=sdk.push(reference),plain=sdk.ref(root.fbDB,base+'/'+child.key),pending=set(plain,value).then(()=>plain);child.then=pending.then.bind(pending);child.catch=pending.catch.bind(pending);child.finally=pending.finally.bind(pending);return child;}
   async function multi(domain,ids,fn,options={}){if(!M.domains.includes(domain)||new Set(ids).size!==ids.length||ids.some(id=>!M.key(id)))throw Error('Selección inválida.');const paths=ids.map(id=>'sisventas/'+domain+'/'+id),result=await records(paths,records=>{const map=Object.fromEntries(ids.map((id,i)=>[id,records[paths[i]]]));const next=fn(map);if(next===undefined)return undefined;if(!next||typeof next!=='object'||Array.isArray(next)||ids.some(id=>!Object.hasOwn(next,id)||next[id]===undefined))throw Error('Falta un registro seleccionado; no se guardaron cambios.');return Object.fromEntries(ids.map((id,i)=>[paths[i],next[id]]));},{},options);const value=Object.fromEntries(ids.map((id,i)=>[id,result.values[paths[i]]]));return {committed:result.committed,snapshot:{val:()=>M.clone(value)}};}
   function install(options){if(installed)return;sdk=options.sdk;Object.assign(root,{fbSet:set,fbUpdate:update,fbPush:push,fbRemove:reference=>set(reference,null),fbRunTransaction:(reference,fn,options)=>{const path=M.path(reference);return M.recordPath(path)||isCollection(path)?transaction(reference,fn):sdk.runTransaction(reference,fn,options);}});installed=true;}
-  return Object.freeze({install,transaction,purchaseTransaction,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
+  return Object.freeze({install,transaction,purchaseTransaction,purchaseCreateStock,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
  };
 });

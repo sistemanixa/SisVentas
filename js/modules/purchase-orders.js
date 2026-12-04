@@ -1656,7 +1656,18 @@
     if(!claim.committed)throw Error('Ya tiene órdenes: no se puede separar.');var all=claim.snapshot.val();if(all[list.fbKey+'_stock']&&!state.lists.some(function(l){return l.fbKey===list.fbKey+'_stock';}))state.lists.push(Object.assign({fbKey:list.fbKey+'_stock'},all[list.fbKey+'_stock']));state.lists.forEach(function(l){if(all[l.fbKey])Object.assign(l,all[l.fbKey]);if((list.sources||[]).some(function(x){return x.listId===l.fbKey;}))delete l.compraConjuntaId;});renderBalanceCompra();
   }
 
-  window.ocNuevaCompraStock=async function(){if(!window.permisoModulo||!window.permisoModulo('balancecompra'))return;var list={numero:'ST-'+Date.now().toString().slice(-8),origen:'stock_paraguay',cliente:'Stock general',estado:'preparacion',items:[],ordenesIds:[],fecha:today(),ts:Date.now(),usuario:window.currentUser||'Sistema'};var ref=await push(PATH_LISTS,list);list.fbKey=ref.key;if(!state.lists.some(x=>x.fbKey===list.fbKey))state.lists.push(list);renderBalanceCompra();await openMaterialList(list);};
+  window.ocNuevaCompraStock=async function(){
+    if(!window.permisoModulo||!window.permisoModulo('balancecompra'))return;
+    var uid=window.currentUserUid,role=window.currentRole,route=window.location?.hash,activeBefore=state.activeList,finish=window.SisVentas?.carga?.mostrar?.('Creando preparación…');
+    try{
+      if(!window.SVOperationalWrites?.purchaseCreateStock)throw Error('Recargá para crear la preparación de compra.');
+      var created=await window.SVOperationalWrites.purchaseCreateStock({fecha:today(),usuario:window.currentUser||'Sistema'});
+      if(uid!==window.currentUserUid||role!==window.currentRole||route!==window.location?.hash||!window.permisoModulo('balancecompra')||state.activeList!==activeBefore||document.querySelector('.modal-overlay.open, .modal-overlay[style*="display: flex"], .modal-overlay[style*="display:flex"]'))return;
+      var list=Object.assign({},created.value,{fbKey:created.key}),index=state.lists.findIndex(x=>x.fbKey===list.fbKey);if(index<0)state.lists.push(list);else state.lists[index]=list;
+      renderBalanceCompra();await openMaterialList(list);
+    }catch(error){if(uid===window.currentUserUid&&role===window.currentRole&&route===window.location?.hash)window.notify?.(window.SVGuardedWrites?.errorMessage(error)||error.message);}
+    finally{if(typeof finish==='function')finish();}
+  };
   window.renderBalanceCompra=renderBalanceCompra;
   window.abrirBalanceCompra=async function(key){
     if(!window.permisoModulo || !window.permisoModulo('balancecompra'))return;

@@ -1,4 +1,17 @@
+# Candidata independiente stock-create · 04/12/2026
+
+Copia compras-stock-preparacion-20261204 desde6ef, conserva fixes de07ba en Rules/fixture. Alta SDK exclusivamente de preparación vacía para stock, admin+balancecompra, intención stock-create y descriptor sessionStorage porUID; mismoID/clave anteACKincierto o recarga, sinfallbackHTTP. No activa productos/costos/órdenes/movimientos. Projector sóloGraph.
+
+29focales API/watchers/rename y8controladorPASS; nativa16/16PASS con SDKreal, Rules candidatas sobre8c0b y Guard/Store/Runtime RAW259 sinfallback, únicoProjector candidato. Uncommitíndices/replay0, inventario/originales intactos; negativos campos/rol/permisos/reset/esquema. Timestamp inicial numérico: el modelo de resumen rechaza el sentinel timestamp como campo del original; intención conserva timestamp servidor. No modificar modelo compartido para admitir objetos arbitrarios. Nodecheck/diffcheckPASS.
+
+Falta puerta general del nuevofreeze y visual integrada. No copiar a8765, noactivarRules/eventos/receptor niHosting. Producción259/Rules8c0b/v3.23.6 y ventanas intactas. Ver COMPRAS_STOCK_CREATE_CANDIDATO.md. Resto del circuito sigue abierto; separación requiere contrato finito verificable sin ejecutar negocio desdeProjector.
 # Continuación Compras aislada desde la publicación v3.23.6 · 04/12/2026
+
+Puerta6efbc3bf congelada finalizóexit1:12.970total/12.823PASS/2FAIL/145SKIP, logoriginal tmp/compras-firebase-v3236-20261204/current-gate.private.log conservado. Únicos fallos: dos pruebas de purchase-list-name aún conectadas al viejo restTransaction. Se conectó el handler al purchaseTransaction REAL con SDK simulado y originales reales del arnés; se conservaron las aserciones de nombre/productos/costos/CAS/concurrencia y se añadieron ceroHTTP ante ausencia y rechazo del adaptador. Recheck5/5PASS; no presentar la puerta original como0fallos.
+
+Revisión posterior corrigió sólo Rulescandidatas: purchaseProjectionOperationId intacto debe aceptarse al escribir por los otros circuitos. Excepción exige propiedad existente, string válido y mismo valor; padre conserva presencia para vetar borrado. Nuevo puntero sólo mediante intentoSDKverificado. Nativa RAW259 posterior22/22PASS: SDK/Event/Graph/replay, LegacyGateway positivo después de proyección, rechazo legacy mientras pending, cambio/borrado del puntero y creación sin intento. Originales/CAS/revisión/resumen/fence/permisos siguen validados, no otra ruta privilegiada. Este fix es posterior a6ef y tiene evidencia separada; ninguna Rule remota cambiada.
+
+Alta de preparación vacía para stock se prepara separadamente en C:/SisVentas/.local/compras-stock-preparacion-20261204 desde6ef, aún WIP y sin puerta; no mezclarla con este cierre de list-edit. Separar requiere contrato distinto: no copiar árboles arbitrarios ni hacer que el evento ejecute separación comercial. Se conserva separación vigente y se documentará su rediseño antes de implementarlo.
 
 Nueva copia C:/SisVentas/.local/compras-firebase-continuacion-v3236-20261204, rama codex/compras-firebase-continuacion-v3236-20261204 desdeorigin/main16f7044c. Se trasladó sólo la candidata list-edit y sus fixtures de64aa, preservando todos los arreglos OT y la publicación. Backend259/Rules8c0b/Hostingv3.23.6 son la base externa; no hubo activaciones nuevas desde este chat ni se tocaron8765/8766/colas. No copiar los archivos candidatos al local conectado con Rules vigentes.
 
