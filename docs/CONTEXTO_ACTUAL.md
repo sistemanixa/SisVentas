@@ -1,3 +1,9 @@
+# Compras Paraguay en la ficha guardada · candidata 04/12/2026
+
+El botón Actualizar este proveedor de la ficha guardada filtraba con el listado del actualizador masivo, que omitía Compras Paraguay público. La ficha ahora admite directamente sólo filas visibles con proveedor registrado activo y enlace exacto, y usa el mismo lector validado en el editor. El guardado existente conserva la URL y la revisión concurrente, el importe en USD, el envío separado, el comercio y las filas ajenas. Si el permiso desaparece antes del resultado, la fila de Paraguay no se guarda.
+
+Pasaron 23 pruebas focales. En `http://127.0.0.1:8765/qa-paraguay-ficha/`, escritorio y ancho 390, el botón leyó una oferta real desde una ficha ficticia y confirmó guardado en memoria: de USD 118 iniciales a USD 254, costo ARS 426.055 con el envío de USD 5 aplicado una vez. No se guardaron productos reales. El editor local anterior y la raíz del 8765 siguen disponibles. La candidata usa 3.23.5 local sólo para verificar e integrar los cambios puntuales con OT. Sigue pendiente la puerta de la composición de publicación y no se publicó este bloque.
+
 # PUBLICADO v3.23.4 · Compras Paraguay desde la fila del proveedor · 03/12/2026
 
 La importación superior ya consultaba la API pública desde el navegador. Cotizar online y Actualizar este proveedor enviaban el enlace al cotizador remoto, que respondió 403. Ambos accesos del editor reutilizan ahora el lector público y sus comprobaciones de país, enlace, publicación, tienda, precio y disponibilidad. La respuesta conserva USD y cotización de SisVentas, y mantiene el envío separado del precio publicado. La otra fila y la ruta de otros proveedores se conservan.
