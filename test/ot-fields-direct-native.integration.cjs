@@ -75,3 +75,33 @@ test('closed acta corrects only two metadata fields and its documentary summary 
  a.throws(()=>patch(open,'acta',values),/cerrada/);
  const forged=await req('','PATCH',p,'person');a.equal(forged.status,401,await forged.text());
 },{timeout:30000});
+
+test('open OT appends a native work note with one revision and verified author',async()=>{
+ const sample=state(),orig=sample.sisventas.ordenes_trabajo.ot;
+ orig.notasTecnico=[{texto:'Nota antigua ficticia',autor:'Nombre anterior'}];
+ sample.sv_chat_directorio={tech:{nombre:'Empleado ficticio'}};
+ await owner('',sample);
+ const before=await read(''),row=before.sisventas.ordenes_trabajo.ot;
+ const plan=M.planNote(row,{_firebaseKey:'note_fixture',texto:'Trabajo ficticio'},{id:'note_operation',uid:'tech',at:Date.now(),name:'Empleado ficticio',role:'tecnico'});
+ const write=M.wire('ot',plan),event='sv_ot_fields_audit/ot/'+plan.operation,note='sisventas/ordenes_trabajo/ot/notasTecnico/note_fixture';
+ write[event].at={'.sv':'timestamp'};write[note].ts={'.sv':'timestamp'};
+ for(const bad of [{...write,[note]:{...write[note],autor:'Otro'}},{...write,[note]:{...write[note],fotoUrl:'Foto ajena'}},{...write,['sisventas/ordenes_trabajo/ot/notasTecnico/otra']:write[note]}]){
+  const rejection=await req('','PATCH',bad,'tech');a.equal(rejection.status,401,await rejection.text());a.deepEqual(await read(''),before);
+ }
+ const result=await req('','PATCH',write,'tech');a.equal(result.status,200,await result.text());
+ const after=await read(''),saved=after.sisventas.ordenes_trabajo.ot;
+ a.equal(saved.notasTecnico.note_fixture.autorUid,'tech');
+ a.equal(saved.notasTecnico.note_fixture.ts,after.sv_ot_fields_audit.ot.note_operation.at);
+ const F=require('../cotizador/sale-financial-dependencies-model');
+ a.equal(F.sourceDigest(M.sourceOT(saved)),F.sourceDigest(row));
+ a.deepEqual(after.sisventas.inventario_operativo,before.sisventas.inventario_operativo);
+ const replay=await req('','PATCH',write,'tech');a.equal(replay.status,401,await replay.text());a.deepEqual(await read(''),after);
+ const draft={_firebaseKey:'photo_fixture',texto:'Foto ficticia',fotoStoragePath:'sisventas/ots/ot/fotos/fixture.jpg',fotoUrl:'https://firebasestorage.googleapis.com/v0/b/nixa-sisventas.firebasestorage.app/o/sisventas%2Fots%2Fot%2Ffotos%2Ffixture.jpg?alt=media&token=fixture-token',fotoNombre:'fixture.jpg',fotoTipo:'image/jpeg',fotoTamano:512,fotoTamanoOriginal:600,fotoOptimizada:true};
+ const photo=M.planNote(saved,draft,{id:'photo_operation',uid:'tech',name:'Empleado ficticio',role:'tecnico',otKey:'ot',at:Date.now()});
+ const photoWrite=M.wire('ot',photo),photoEvent='sv_ot_fields_audit/ot/'+photo.operation,photoPath='sisventas/ordenes_trabajo/ot/notasTecnico/photo_fixture';
+ photoWrite[photoEvent].at={'.sv':'timestamp'};photoWrite[photoPath].ts={'.sv':'timestamp'};
+ const otherUrl=draft.fotoUrl.replace('%2Fot%2F','%2Fotra%2F');
+ const deny=await req('','PATCH',{...photoWrite,[photoPath]:{...photoWrite[photoPath],fotoUrl:otherUrl}},'tech');a.equal(deny.status,401,await deny.text());a.deepEqual(await read(''),after);
+ const photoSaved=await req('','PATCH',photoWrite,'tech');a.equal(photoSaved.status,200,await photoSaved.text());
+ const final=await read('sisventas/ordenes_trabajo/ot');a.equal(final.notasTecnico.photo_fixture.fotoStoragePath,draft.fotoStoragePath);a.equal(F.sourceDigest(M.sourceOT(final)),F.sourceDigest(row));
+},{timeout:30000});

@@ -33,3 +33,20 @@ test('note changed while edit prompt is open is preserved without submitting old
 test('late save merges into the current OT snapshot instead of hiding concurrent notes',async()=>{const f=fixture(),d=deferred();f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otAgregarNota(f.save);await tick();const latest={...f.ot,notasTecnico:{concurrent:{texto:'Desde otro equipo',autor:'Otro'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.concurrent.texto,'Desde otro equipo');assert.equal(latest.notasTecnico.k1.texto,'Nota ficticia');assert.equal(f.c.otNotasRegistroActual(f.ot),latest);});
 test('late delete preserves notes delivered in a newer OT snapshot',async()=>{const f=fixture({a:{texto:'Borrar',autor:'Autor ficticio'}}),d=deferred();f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otEliminarNota(0,f.del);await tick();const latest={...f.ot,notasTecnico:{a:{texto:'Borrar',autor:'Autor ficticio'},newer:{texto:'Conservar'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.a,undefined);assert.equal(latest.notasTecnico.newer.texto,'Conservar');});
 test('late edit does not replace a newer correction already delivered by the server',async()=>{const f=fixture({a:{texto:'Original',autor:'Autor ficticio'}}),d=deferred();f.c.svPrompt=async()=> 'Mi corrección';f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otEditarNota(0,f.del);await tick();const latest={...f.ot,notasTecnico:{a:{texto:'Corrección posterior',autor:'Autor ficticio'},newer:{texto:'Conservar'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.a.texto,'Corrección posterior');assert.equal(latest.notasTecnico.newer.texto,'Conservar');});
+
+test('actual note button sends an open OT text note via the direct Firebase adapter',async()=>{
+ const f=fixture(),calls=[];
+ f.c.SVLaborWrites={writeOTNote:async()=>{throw Error('La nota no debe pasar por el cotizador')}};
+ f.c.SVOTFields={ready:()=>true,allowed:(_ot,group)=>group==='notaTrabajo',addWorkNote:async(ot,note)=>{calls.push([ot.fbKey,note.texto]);return {...note,autorUid:'fixture',_svDirectNote:1};}};
+ assert.equal(await f.c.otAgregarNota(f.save),true);
+ assert.equal(calls.length,1);assert.equal(calls[0][1],'Nota ficticia');assert.equal(f.writes.length,0);
+});
+
+test('actual evidence saver uses direct Firebase for the uploaded photo metadata',async()=>{
+ const calls=[],c={otActualId:'ot-fic',otPersistirActualizar:async()=>{throw Error('Vía antigua inesperada');}};
+ c.window=c;c.SVOTFields={ready:()=>true,allowed:(_ot,group)=>group==='notaTrabajo',addWorkNote:async(ot,note)=>{calls.push([ot.fbKey,note.fotoStoragePath]);return {...note,autorUid:'u'};}};
+ vm.createContext(c);vm.runInContext(functionSource('otGuardarEvidenciaTrabajo'),c);
+ const note={_firebaseKey:'photo-test',fotoStoragePath:'sisventas/ots/ot-fic/fotos/test.jpg'};
+ await c.otGuardarEvidenciaTrabajo({fbKey:'ot-fic'},note);
+ assert.deepEqual(calls,[['ot-fic',note.fotoStoragePath]]);assert.equal(note.autorUid,'u');
+});

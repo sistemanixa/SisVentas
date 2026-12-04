@@ -38,3 +38,13 @@ test('acta rejects a stale revision without retrying an overwrite',async()=>{
  await a.rejects(f.api.save('ot','acta',{nombreConformidad:'Otra',observacionesCierre:'Observación'},1),/cambió/);
  a.equal(f.writes.length,1);a.equal(f.get(key+'/nombreConformidad'),'Cambio paralelo');
 });
+
+test('new work note uses one direct atomic write and only the point acknowledgement',async()=>{
+ const f=fixture(),key='sisventas/ordenes_trabajo/ot';f.put(key+'/estado','en_curso');
+ await f.api.load({fbKey:'ot'});
+ const saved=await f.api.addWorkNote({fbKey:'ot'},{texto:'Texto de prueba',_firebaseKey:'nota_ficticia'});
+ a.equal(saved.autorUid,'u');a.equal(saved.texto,'Texto de prueba');a.equal(f.writes.length,1);
+ a.deepEqual(f.reads,[key,key+'/notasTecnico/nota_ficticia']);
+ a.equal((await f.api.addWorkNote({fbKey:'ot'},{texto:'Texto de prueba',_firebaseKey:'nota_ficticia'})).ts,saved.ts);
+ a.equal(f.writes.length,1);a.equal(f.writes[0][key+'/materiales'],undefined);
+});
