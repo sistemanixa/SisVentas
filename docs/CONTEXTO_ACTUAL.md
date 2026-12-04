@@ -1,3 +1,9 @@
+# Comisión al convertir presupuestos del administrador · 04/12/2026
+
+En producción se deshabilitó únicamente comisionHabilitada en V-910228 mediante escritura condicional. La lectura posterior confirmó pago total por ARS 37.818.550 y el resto de la venta idéntico. El presupuesto de origen carecía de marca de comisión y la conversión anterior la activaba por defecto.
+
+Candidata v3.23.7 en codex/comision-presupuesto-admin. La conversión requiere una ficha comisionada y, para el administrador, habilitación expresa. Pasaron 42 pruebas focales, sintaxis, diff y validación local de versión. Pendientes la integración y publicación coordinadas. No recargar 8765 mientras conserva la cola privada de PDF.
+
 # Publicado v3.23.6 — 4 de diciembre de 2026
 
 La fuente funcional publicada es bcd01c51364b9d47bba59735d6b4543f2467a840. Se verificaron por HTTPS los 767 activos y sus cabeceras, incluida la raíz. Hosting: sites/nixa-sisventas-seguro/versions/584719b5822e682a. Contrato de bytes: bd39113eb470b9835167acab848aa942cfab33bf65b1b5cb53a45d6a21518f8e. Después de esa verificación, el script oficial comprobó web, marcador y Service Worker y actualizó Firebase a v3.23.6-firebase. No se modificó DNS.
