@@ -1,3 +1,9 @@
+# Servidor de Aguinaldo activo para la publicación conjunta v3.23.5 · 04/12/2026
+
+Cloud Run sirve el 100% por cotizador-sac-point-254, imagen sha256:2185357e95ab6875d0f1f1b50003c4cdab89322fd20c0cf836777d9d5cf381d6. Conserva en orden las 149 capas de 253, la configuración y las etiquetas previas. La capa nueva contiene únicamente labor-guard.js, labor-sac-batch.js y labor-write-gateway.js; se cotejaron el contenido del registro privado y los tres archivos probados. Verificación posterior: preflight 204 para web y ambos puertos, y rechazo 401 sin sesión en la entrada laboral. Sin cambios de Rules, Hosting, puertos ni registros laborales reales en este corte.
+
+El emulador con las Rules 26f3ef7e… y el backend nativo compuesto pasó 3/3: escritura sin acceso del navegador al padre Gastos, duplicado histórico pagado y permiso revocado antes de confirmar. Evidencia fuera de Git en tmp/omkar-favorite-links-20261204/sac-package/. El servidor admite las fuentes anteriores durante la transición. Empleado 1 recibió la confirmación para integrar Haberes y SAC en la web v3.23.5; la candidata 3.23.6 descrita debajo fue sólo de trabajo.
+
 # Haberes y alta acotada de aguinaldo · candidata local v3.23.6 · 04/12/2026
 
 Mi cuenta incorpora «¡Ya cobraste tu haber!» para sueldos propios con pago total verificable. Usa la misma identidad y los mismos snapshots autorizados que los avisos existentes. Prefiere la fecha de pago comprobada para el aviso reciente y sólo la rotula como tal cuando existe. Muestra importe abonado, período y acceso al filtro Sueldo. Un parcial, un pago anulado o un «pagado» sin importe verificable no genera el aviso. La vista de ejemplo con datos ficticios en `http://127.0.0.1:8765/qa-haberes/` se verificó a 390 y 1280 px, con teclado y sin desborde. La página habitual del 8765 quedó byte a byte igual y el 8766 siguió en su operador.
