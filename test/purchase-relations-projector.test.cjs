@@ -15,8 +15,13 @@ async function fixture(){
   data[Graph.CONFIG]={...data[Graph.CONFIG],ready:false};
   data[Projector.PENDING]={operation_fixture:true};
   data['sv_purchase_changes/operation_fixture']={schema:1,kind:'joint-create',operationId:'operation_fixture',actorUid:'actor',at:1,jointKey:'joint',records:{first:{beforeRevision:1,afterRevision:2,sourceIndex:'0'},second:{beforeRevision:1,afterRevision:2,sourceIndex:'1'},joint:{beforeRevision:0,afterRevision:1}}};
-  return {data,read:async path=>clone(data[path]??null)};
+  return {data,read:async path=>clone(path.startsWith(Projector.PENDING+'/')?data[Projector.PENDING]?.[path.slice(Projector.PENDING.length+1)]??null:data[path]??null)};
 }
+
+test('evento sin pendiente sólo consulta su clave y no adquiere guard ni crea recibos',async()=>{
+ const reads=[];const p=Projector.create({store:{read:async path=>{reads.push(path);return null;}},guard:{run:async()=>{throw Error('No write fence for missing pending');}},actor:()=>{throw Error('No actor preparation needed');},stageProjection:()=>{throw Error('No projection needed');}});
+ assert.deepEqual(await p.process('probe_operation'),{projected:false,alreadyProcessed:true});assert.deepEqual(reads,[Projector.PENDING+'/probe_operation']);
+});
 test('proyecta relaciones frescas y conserva intención durable sin tocar originales',async()=>{
   const {data,read}=await fixture(),originals=clone(data);
   const plan=await Projector.prepare({operationId:'operation_fixture',read});

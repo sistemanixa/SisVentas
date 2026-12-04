@@ -1,5 +1,7 @@
 # Receptor candidato de proyección de compras
 
+Actualización 04/12/2026: el titular autorizó el corte para probar en local. Receptor255 y Rules8c0b están activos; trigger de la instancia real con entrega única, OIDC real y registro técnico retirado verificados. Hosting sigue sin publicar. Los apartados siguientes conservan el diseño y evidencia de la candidata previa; estado externo y límites actuales en CONTEXTO_ACTUAL.
+
 Estado: receptor y bootstrap integrados en la candidata local, deshabilitados por defecto. No se creó un trigger ni se cambió IAM, reglas o configuración remota. La ruta no está desplegada.
 
 ## Contrato del evento

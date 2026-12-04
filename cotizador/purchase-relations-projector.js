@@ -62,6 +62,10 @@ function create({guard,store,stageProjection,actor}={}){
   if(typeof guard?.run!=='function'||typeof store?.read!=='function'||typeof stageProjection!=='function'||typeof actor!=='function')throw fail('El proyector de compras no está conectado.');
   async function process(operationId){
     if(!validKey(operationId))throw fail('La operación de compra no es válida.');
+    // Creation and its pending marker commit atomically. An absent marker
+    // means there is no projection left to perform, including a repeated event.
+    // Avoid acquiring a write fence or creating a receipt for that no-op.
+    if(await store.read(PENDING+'/'+operationId)===null)return {projected:false,alreadyProcessed:true};
     return guard.run(await actor(operationId),async scope=>{
       const plan=await prepare({operationId,read:path=>scope.get(path)});
       if(plan.missing)return {projected:false,alreadyProcessed:true};
