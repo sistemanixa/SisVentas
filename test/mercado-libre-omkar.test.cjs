@@ -2,7 +2,10 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const { consultarPrecioMercadoLibreOmkar } = require('../cotizador/mercado-libre-omkar');
+const { normalizarFicha } = require('../cotizador/ficha-producto');
 
 const product = 'https://www.mercadolibre.com.ar/cerradura/up/MLAU2980341696';
 const ids = { productoId: 'MLAU2980341696' };
@@ -29,6 +32,76 @@ test('lee el precio principal de la publicación exacta, en ARS, con una sola co
   assert.equal(result.disponibilidad, 'disponible');
   assert.equal(result.fuente, 'mercado_libre_omkar');
 });
+
+test('el enlace copiado de búsqueda consulta la ficha de catálogo y verifica su identidad exacta', async () => {
+  const catalogo = 'MLA41654272';
+  const seleccionado = { itemId: 'MLA2265923979', productoId: catalogo };
+  const enlace = 'https://www.mercadolibre.com.ar/interruptor/p/' + catalogo
+    + '#polycard_client=search-desktop&tracking_id=ficticio&wid=MLA2265923979&sid=search';
+  const respuesta = { ...detail, id: 'MLA3575677156', product_id: catalogo };
+  const leer = body => async url => {
+    assert.equal(url.searchParams.get('product'), catalogo);
+    return Response.json(body);
+  };
+  const resultado = await consultarPrecioMercadoLibreOmkar(enlace, seleccionado, 'fake-key', leer(respuesta));
+  assert.equal(resultado.itemId, respuesta.id);
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(enlace, seleccionado, 'fake-key', leer({
+    ...respuesta, product_id: 'MLA11111111', parent_product_id: catalogo
+  })), /publicación distinta/);
+
+  for (const fijo of [
+    enlace + '&item_id=MLA2265923979',
+    enlace.replace('#', '?pdp_filters=item_id%3AMLA2265923979#'),
+    enlace.replace('#', '?wid=MLA2265923979#'),
+    enlace.replace(/#.*$/, '#wid=MLA2265923979')
+  ]) {
+    await assert.rejects(consultarPrecioMercadoLibreOmkar(fijo, seleccionado, 'fake-key', async url => {
+      assert.equal(url.searchParams.get('product'), seleccionado.itemId);
+      return Response.json(respuesta);
+    }), /publicación distinta/);
+  }
+});
+
+test('la ficha reutiliza la respuesta del precio y toma sólo una imagen HTTPS de Mercado Libre', async () => {
+  const resultado = await consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () =>
+    Response.json({
+      ...detail, description: 'Descripción del producto', images: [
+        { link: 'https://mlstatic.com.example/otra.webp' },
+        { link: 'http://http2.mlstatic.com/insegura.webp' },
+        { link: 'https://http2.mlstatic.com/producto.webp' }
+      ]
+    }));
+  assert.deepEqual(resultado.ficha, {
+    nombre: detail.title, detalle: 'Descripción del producto',
+    imagenUrl: 'https://http2.mlstatic.com/producto.webp', fuente: 'mercado_libre_omkar'
+  });
+});
+
+test('el cotizador usa Omkar también cuando el actualizador solicita la ficha del favorito', async () => {
+  const index = fs.readFileSync(require.resolve('../cotizador/index.js'), 'utf8');
+  let consultas = 0;
+  const cotizarMercadoLibre = vm.runInNewContext(
+    '(' + index.match(/^async function cotizarMercadoLibre\([\s\S]+?^\}/m)[0] + ')', {
+      process: { env: { OMKAR_MERCADO_LIBRE_API_KEY: 'fake-key' } },
+      normalizarUrl: url => url,
+      esUrlMercadoLibre: () => true,
+      idsMercadoLibreDesdeUrl: () => ids,
+      consultarPrecioMercadoLibreOmkar: (...args) => consultarPrecioMercadoLibreOmkar(...args, async () => {
+        consultas++;
+        return Response.json({ ...detail, description: 'Ficha del favorito' });
+      }),
+      extraerProductoMercadoLibreApi: () => assert.fail('La clave activa debe evitar el lector anterior'),
+      identidadAlta: () => ({ ok:true }),
+      validarIdentidadProducto: () => ({ ok:true }),
+      normalizarFicha
+    });
+  const resultado = await cotizarMercadoLibre({ proveedor: {nombre:'Mercado Libre'}, url:product, incluirFicha:true });
+  assert.equal(consultas, 1);
+  assert.equal(resultado.fuente, 'mercado_libre_omkar');
+  assert.equal(resultado.precioArs, 294058);
+  assert.equal(resultado.ficha.detalle, 'Ficha del favorito');
+});
+
 
 test('el item explícito tiene prioridad y la respuesta debe corresponder también al catálogo', async () => {
   const item = { itemId: detail.id, productoId: 'MLA40865264' };
@@ -60,4 +133,23 @@ test('informa el límite de consultas y el rechazo de la credencial sin revelar 
     new Response('private', { status: 429 })), /límite de consultas/);
   await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () =>
     new Response('private', { status: 403 })), { message: 'El servicio de precios de Mercado Libre rechazó la credencial.' });
+});
+
+test('reintenta una vez sólo ante un límite temporal de frecuencia', async () => {
+  let consultas = 0;
+  const inicio = Date.now();
+  const result = await consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () => {
+    consultas++;
+    if (consultas === 1) return Response.json({code:'rate_limited'}, {status:429, headers:{'Retry-After':'1'}});
+    assert.ok(Date.now()-inicio >= 900);
+    return Response.json(detail);
+  });
+  assert.equal(consultas, 2);
+  assert.equal(result.precioArs, 294058);
+  consultas = 0;
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () => {
+    consultas++;
+    return Response.json({code:'quota_exceeded'}, {status:429});
+  }), /límite de consultas/);
+  assert.equal(consultas, 1);
 });

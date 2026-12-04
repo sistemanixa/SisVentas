@@ -1274,7 +1274,7 @@ async function cotizarMercadoLibre({ proveedor, url, codigo, producto, debug, co
   let browser = null, context = null;
   let errorApiMercadoLibre = null;
   try {
-    const omkarKey = incluirFicha ? '' : (process.env.OMKAR_MERCADO_LIBRE_API_KEY || '').trim();
+    const omkarKey = (process.env.OMKAR_MERCADO_LIBRE_API_KEY || '').trim();
     let datos = omkarKey
       ? await consultarPrecioMercadoLibreOmkar(urlExacta, idsMercadoLibreDesdeUrl(urlExacta), omkarKey)
       : await extraerProductoMercadoLibreApi(urlExacta, trace).catch((errorApi) => {
