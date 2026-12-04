@@ -1,3 +1,15 @@
+# PUBLICADO Omkar para el actualizador de Mercado Libre · 03/12/2026
+
+El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.
+
+Pasaron 38 pruebas específicas. La composición local derivada de la imagen 249 que atiende producción conserva byte a byte el cotizador nativo al revertir las dos sustituciones de index.js. Añade sólo el lector y ese índice. El verificador del lote efectivo confirmó dos precios principales, un rechazo por cuota, tres solicitudes exactamente y ninguna en reposo. Todo con pruebas ficticias, sin escritura real. Paquete privado en `C:/SisVentas/tmp/omkar-8765-20261203/package`.
+
+Puerta completa con Node 22 y navegador: 12.720 casos, 12.573 pasaron, 145 omitidos y 2 fallos de scroll en Compras a 390 y 1280 píxeles. La repetición aislada del mismo archivo pasó 3/3 en 390, 768 y 1280 sin cambios, y el código de Compras, la app, los activos de arranque y esa prueba son idénticos a la base publicada.
+
+El titular autorizó guardar la clave y activar el cotizador. Secret Manager del proyecto SisVentas conserva la versión habilitada 1 de `omkar-mercado-libre-api-key`; la cuenta de servicio del cotizador recibió solo el rol de lectura sobre ese secreto. La variable `OMKAR_MERCADO_LIBRE_API_KEY` referencia esa versión, con el valor fuera del repositorio y de la configuración pública.
+
+Cloud Run `cotizador-omkar-250` activo al 100%, imagen `sha256:0428e9a1abb562577d79f3f0ebdb112aee958fe3d13a8ce5d393d2fb73329478`. Se conservaron las 146 capas de 249 y se sumó la capa verificada de dos archivos. Tags y configuración previa preservados. La revisión etiquetada respondió 204 para CORS web y 8765, 401 sin autorización y 200 para la consulta autorizada de P-3. La URL general, después de activar, respondió de nuevo 200 con fuente Omkar, artículo MLA1473110405 y ARS 294.058. Consulta de precio sin actualización de catálogo. Hosting y Firebase Rules no participaron en el despliegue.
+
 # PUBLICADO v3.23.3 · 03/12/2026
 
 Fuente funcional170b608debdd4c9101cc2730b13f83c17baf8ccb enorigin/main y rama codex/ot-original-product-correction-20261203, avance atómico sinforce. Hosting sites/nixa-sisventas-seguro/versions/bc77e1ab7345acf7:760activos/8cargas,760/760SHA RAW porHTTPS ycabeceras de seguridad exactos. Contrato fdfc8e785d5911faf038b0484e10aa7cf51d0c2a0920ccc18a9ff1ae8c9d2a26, evidencia privada tmp/ot233-hosting-20261203. Script oficial confirmó web, marcador, SW y nodoFirebasev3.23.3-firebase después de verificarHosting. DNS sin cambios.

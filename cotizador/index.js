@@ -7,6 +7,7 @@ const {sendCommercial}=require('./commercial-response');
 const commissionPublic=require('./commission-public-response');
 const { adquirirNavegador } = require('./navegador-compartido');
 const { crearCache, claveConsulta } = require('./consulta-cache');
+const { consultarPrecioMercadoLibreOmkar } = require('./mercado-libre-omkar');
 const cacheConsultas = crearCache();
 const admin = require('firebase-admin');
 
@@ -1273,11 +1274,14 @@ async function cotizarMercadoLibre({ proveedor, url, codigo, producto, debug, co
   let browser = null, context = null;
   let errorApiMercadoLibre = null;
   try {
-    let datos = await extraerProductoMercadoLibreApi(urlExacta, trace).catch((errorApi) => {
-      errorApiMercadoLibre = errorApi;
-      trace.push({ step:'mercado_libre_api_sin_resultado', at:new Date().toISOString(), mensaje:errorApi.message || String(errorApi) });
-      return null;
-    });
+    const omkarKey = incluirFicha ? '' : (process.env.OMKAR_MERCADO_LIBRE_API_KEY || '').trim();
+    let datos = omkarKey
+      ? await consultarPrecioMercadoLibreOmkar(urlExacta, idsMercadoLibreDesdeUrl(urlExacta), omkarKey)
+      : await extraerProductoMercadoLibreApi(urlExacta, trace).catch((errorApi) => {
+        errorApiMercadoLibre = errorApi;
+        trace.push({ step:'mercado_libre_api_sin_resultado', at:new Date().toISOString(), mensaje:errorApi.message || String(errorApi) });
+        return null;
+      });
     if (!datos) {
       datos = await extraerProductoMercadoLibreSeo(urlExacta).catch((errorSeo) => {
         trace.push({ step:'mercado_libre_respaldo_seo_sin_resultado', at:new Date().toISOString(), mensaje:errorSeo.message || String(errorSeo) });

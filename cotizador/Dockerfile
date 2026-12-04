@@ -59,6 +59,7 @@ COPY nissei.js ./
 COPY compras-paraguay.js ./
 COPY conversion-proveedor.js ./
 COPY consulta-cache.js navegador-compartido.js ./
+COPY mercado-libre-omkar.js ./
 
 ENV NODE_ENV=production
 CMD ["npm", "start"]
