@@ -44,21 +44,18 @@ function validateDelta(plan,before,patch){
  const old=before.ot.materiales||[],next=patch[plan.ot+'/materiales'],oldItems=before.sale.items||[],items=patch[plan.sale+'/items'];
  if(!Array.isArray(old)||!Array.isArray(next)||next.length<old.length||!Array.isArray(oldItems)||!Array.isArray(items)||items.length<=oldItems.length||!oldItems.every((r,i)=>equal(r,items[i]))||!appendAudit(before.ot.audit,patch[plan.ot+'/audit'])||!appendAudit(before.sale.audit,patch[plan.sale+'/audit']))throw fail();
  const deltas=new Map(),add=(row,n)=>{if(!code(row)||!(n>0)||!Number.isFinite(n)||!Number.isFinite(row.punit)||row.punit<0)throw fail();const c=code(row),prior=deltas.get(c);if(prior&&prior.price!==row.punit)throw fail();deltas.set(c,{quantity:(prior?.quantity||0)+n,price:row.punit,description:row.desc||code(row)});};
- const physical=(row,n,base)=>row.adicionalOT===true&&row.origen==='adicional_ot'&&row.destinoVenta==='original'&&row.ventaDestinoFbKey===plan.sale.split('/').at(-1)&&row.ventaDestinoId===String(before.sale.id||before.sale.numero||'')&&row.vendida===row.qty&&row.cantidad===row.qty&&row.custodiaActiva===true&&row.custodiaClasificada===true&&row.estadoCustodia==='instalado'&&row.stockPendiente===true&&row.stockBaseInstalada===base&&Number.isFinite(row.qty)&&row.qty>0&&row.sub===amount(row.qty,row.punit);
- const editable=new Set(['qty','vendida','cantidad','instalada','entregada','sub','stockBaseInstalada','stockPendiente','custodiaActiva','custodiaClasificada','estadoCustodia']);
- for(let i=0;i<old.length;i++){
-  if(equal(old[i],next[i]))continue;
-  const a=old[i],b=next[i],n=qty(b)-qty(a);
-  if(!a||!b||!physical(b,n,Number(a.instalada||0))||a.adicionalOT!==true||!(n>0)||b.instalada!==Number(a.instalada||0)+n||b.entregada!==Number(a.entregada||0)+n||Object.keys({...a,...b}).some(k=>!editable.has(k)&&!equal(a[k],b[k])))throw fail();add(b,n);
- }
- const fields=new Set(['cod','desc','vendida','qty','cantidad','instalada','entregada','custodiaActiva','custodiaClasificada','estadoCustodia','stockPendiente','stockBaseInstalada','punit','sub','adicionalOT','origen','destinoVenta','ventaDestinoFbKey','ventaDestinoId','agregadoEn','agregadoPor']);
- for(const row of next.slice(old.length)){if(!row||Object.keys(row).some(k=>!fields.has(k))||!physical(row,qty(row),0)||row.instalada!==row.qty||row.entregada!==row.qty||typeof row.agregadoEn!=='string'||typeof row.agregadoPor!=='string')throw fail();add(row,row.qty);}
+ const documentary=row=>row.adicionalOT===true&&row.origen==='adicional_ot'&&row.destinoVenta==='original'&&row.ventaDestinoFbKey===plan.sale.split('/').at(-1)&&row.ventaDestinoId===String(before.sale.id||before.sale.numero||'')&&row.vendida===row.qty&&row.cantidad===row.qty&&row.custodiaActiva===false&&row.custodiaClasificada===false&&row.entregada===0&&row.instalada===0&&Number.isFinite(row.qty)&&row.qty>0&&row.sub===amount(row.qty,row.punit);
+ if(!old.every((row,i)=>equal(row,next[i])))throw fail();
+ const fields=new Set(['cod','desc','vendida','qty','cantidad','instalada','entregada','custodiaActiva','custodiaClasificada','punit','sub','adicionalOT','origen','destinoVenta','ventaDestinoFbKey','ventaDestinoId','agregadoEn','agregadoPor']);
+ for(const row of next.slice(old.length)){if(!row||Object.keys(row).some(k=>!fields.has(k))||!documentary(row)||typeof row.agregadoEn!=='string'||typeof row.agregadoPor!=='string')throw fail();add(row,row.qty);}
  const expected=new Map();
  for(const [c,delta]of deltas){const base=next.filter(r=>code(r)===c).reduce((n,r)=>n+qty(r)-(r.adicionalOT&&r.custodiaActiva?Number(r.devuelta||0):0),0),included=oldItems.filter(r=>code(r)===c).reduce((n,r)=>n+qty(r),0),missing=Math.max(0,base-included);if(missing!==delta.quantity)throw fail();expected.set(c,{...delta,quantity:missing});}
  const seen=new Set();
  const itemFields=new Set(['cod','desc','qty','punit','disc','sub','adicionalOT','origenOTKey','imagenUrl','productoFbKey',...require('./sale-cost-correction').costFields,'comisionCostoHistoricoPendiente','costoCapturadoEn','costoOrigen','costoVersion','costoStockReferencia']);
  for(const row of items.slice(oldItems.length)){
   if(Object.keys(row).some(k=>!itemFields.has(k)))throw fail();
+  const Costs=require('./sale-cost-correction'),unit=Costs.unit(row),totalCosts=new Set(['costoTotalCompra','costoTotal','costo']);
+  if(!Number.isFinite(unit)||unit<0||Costs.costFields.some(k=>Object.hasOwn(row,k)&&(!['number','string'].includes(typeof row[k])||String(row[k]).trim()===''||!Number.isFinite(Number(row[k]))||Number(row[k])<0||Number(row[k])!==(totalCosts.has(k)?amount(row.qty,unit):unit))))throw fail();
   const c=code(row),d=expected.get(c);if(!d||seen.has(c)||row.qty!==d.quantity||row.punit!==d.price||row.sub!==amount(row.qty,row.punit)||(row.disc??0)!==0||row.adicionalOT!==true||row.origenOTKey!==plan.ot.split('/').at(-1)||row.desc!==d.description)throw fail();
   // New sales rows may contain captured costs; never physical stock movements.
   if(Object.keys(row).some(k=>/^(?:entreg|instal|devuelt|custodia|stock|inventari|recib|enTecnico|danada|faltante)/i.test(k)))throw fail();seen.add(c);

@@ -19,10 +19,33 @@ for(const [name,change]of Object.entries({
  missingCost:f=>{delete f.body.value[f.salePath+'/items'][1].costoUnitarioCompra;},
  unknownItem:f=>{f.body.value[f.salePath+'/items'][1].arbitrary='bad';},
  total:f=>{f.body.value[f.salePath+'/total']=0;},
- delivered:f=>{f.body.value[f.otPath+'/materiales'][0].entregada=0;}
+ delivered:f=>{f.body.value[f.otPath+'/materiales'][0].entregada=2;},
+ installed:f=>{f.body.value[f.otPath+'/materiales'][0].instalada=2;},
+ custody:f=>{f.body.value[f.otPath+'/materiales'][0].custodiaActiva=true;},
+ pendingStock:f=>{f.body.value[f.otPath+'/materiales'][0].stockPendiente=true;}
+ ,negativeAlias:f=>{f.body.value[f.salePath+'/items'][1].costo=-1;}
+ ,conflictingAlias:f=>{f.body.value[f.salePath+'/items'][1].costoTotalCompra=99;}
 }))test('rechaza '+name,async()=>{const f=fixture();change(f);await assert.rejects(P.issue(f));});
 test('revocación al final falla y no hay escritura en política',async()=>{const f=fixture(),issued=await P.issue(f),checks=[];await P.verify({...f,...issued,scope:{get:f.read,beforeCommit:fn=>checks.push(fn)}});f.rows['sv_permisos/administrativo'].acciones.ot.corregirMateriales=false;await assert.rejects(checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser}));});
 test('capacidad fabricada no permite la lectura privilegiada',async()=>{const f=fixture();let reads=0;await assert.rejects(P.verify({...f,proof:{},scope:{get:()=>{reads++;}}}));assert.equal(reads,0);});
+test('SKU repetido agrega renglón documental separado y conserva historia física anterior',async()=>{
+ const f=fixture(),material=f.body.value[f.otPath+'/materiales'][0],oldMaterial={...material,entregada:2,instalada:2,custodiaActiva:true,custodiaClasificada:true,estadoCustodia:'instalado'},oldItem={...f.body.value[f.salePath+'/items'][1]};
+ f.rows[f.otPath].materiales=[oldMaterial];f.rows[f.salePath].items.push(oldItem);Object.assign(f.rows[f.salePath],{subtotal:140,total:140});
+ Object.assign(material,{qty:1,vendida:1,cantidad:1,sub:20});f.body.value[f.otPath+'/materiales'].unshift(oldMaterial);
+ f.body.value[f.salePath+'/items'].splice(1,1,oldItem,{...oldItem,qty:1,sub:20,costoUnitarioCompra:6});
+ f.body.value[f.salePath+'/subtotal']=160;f.body.value[f.salePath+'/total']=160;
+ for(const p of Object.keys(f.body.expectedHashes))f.body.expectedHashes[p]=digest(f.rows[p]);await P.issue(f);
+ f.body.value[f.otPath+'/materiales'][0]={...oldMaterial,instalada:3};await assert.rejects(P.issue(f));
+});
+test('candidato de cobro no reflejado en cabecera mantiene el carril cerrado',async()=>{
+ const f=fixture(),I=require('../cotizador/payment-membership-index'),bucket=I.queryPaths({...f.rows[f.salePath],fbKey:'S'})[0];f.rows[bucket]={PAYMENT:true};await assert.rejects(P.issue(f));
+});
+test('membresía inválida o pendiente no se interpreta como ausencia de pagos',async()=>{
+ const f=fixture(),I=require('../cotizador/payment-membership-index');f.rows[I.COVERAGE_PATH].ready=false;await assert.rejects(P.issue(f));
+});
+test('cambio de cuerpo después de emitir capacidad no ejecuta lecturas privilegiadas',async()=>{
+ const f=fixture(),issued=await P.issue(f);f.body.value[f.salePath+'/items'][1].punit=30;let reads=0;await assert.rejects(P.verify({...f,...issued,scope:{get:()=>{reads++;}}}));assert.equal(reads,0);
+});
 test('gateway limita bypass CAS a la venta probada, mantiene modo command y OT/reclamo como usuario',async()=>{
  const f=fixture(),{createLaborWriteGateway}=require('../cotizador/labor-write-gateway'),checks=[];let commits=0,observed;
  const store={read:f.read,readAsUser:f.readAsUser};
