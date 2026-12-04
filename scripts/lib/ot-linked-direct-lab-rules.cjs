@@ -5,21 +5,17 @@
 // overlay. Production still needs certification/invalidation by every writer.
 const {counts}=require('../../js/core/ot-checklist-model');
 
-const paths={
- ot:'sisventas/ordenes_trabajo/ot',
- summary:'sisventas/listados_resumen/ordenes_trabajo/ot',
- stock:'sisventas/inventario_operativo/p',
- sale:'sisventas/ventas/sale',
- saleView:'sv_commercial_pages/v1/records/sales/sale',
- history:'sv_ot_direct_lab/ot/history'
-};
+const {marker,pathsFor}=require('../../js/modules/ot-linked-direct-local');
+const paths=pathsFor('ot');
 const row='materiales/0';
 const child=(x,y)=>x+".child('"+y+"')";
 const value=(x,y)=>child(x,y)+'.val()';
 const and=(...parts)=>'('+parts.flat().join(' && ')+')';
 const or=(...parts)=>'('+parts.flat().join(' || ')+')';
 
-function build(){
+function build({orders={ot:3}}={}){
+ const keys=Object.keys(orders);
+ if(!keys.length||keys.some(key=>!['ot','ot2'].includes(key)||!Number.isSafeInteger(orders[key])||orders[key]<1))throw Error('Alcance de prueba inválido.');
  const rules={'.read':false,'.write':false};
  function leaf(path,definition){
   const keys=path.split('/');
@@ -40,7 +36,11 @@ function build(){
   or('!'+child(reset,'version')+'.exists()',value(reset,'version')+' === auth.token.svAccessVersion'),
   "auth.token.svLaborService !== true");
  const can=(kind)=>value(permission,'acciones/ot/'+kind)+' === true';
- const original=child('root',paths.ot),stockBefore=child('root',paths.stock),saleBefore=child('root',paths.sale);
+ for(const key of keys){
+ const paths=pathsFor(key),original=child('root',paths.ot),stockBefore=child('root',paths.stock),saleBefore=child('root',paths.sale),others=keys.filter(k=>k!==key);
+ const otherHeld=others.map(k=>' + ('+value('root',pathsFor(k).ot+'/'+row+'/entregada')+' - '+value('root',pathsFor(k).ot+'/'+row+'/instalada')+')').join('');
+ const last=others.length?and(others.map(k=>value('root',pathsFor(k).ot+'/estado')+" === 'completada'")):'true';
+ const closedSale='('+last+" ? 'instalado' : 'en_instalacion')";
  const old=(k)=>value(original,k),oldStock=(k)=>value(stockBefore,k);
  function transaction(newRoot){
   const current=child(newRoot,paths.ot),mirror=child(newRoot,paths.summary),stock=child(newRoot,paths.stock),sale=child(newRoot,paths.sale),saleView=child(newRoot,paths.saleView);
@@ -55,24 +55,31 @@ function build(){
   const receipt=child(current,'remitosEntrega')+'.child('+currentId+')';
   const previousReceipt=child(original,'remitosEntrega')+'.child('+currentId+')';
   const checks=Object.entries(counts).flatMap(([phase,n])=>Array.from({length:n},(_,index)=>
-   value('root','sv_ot_checklists/ot/checks/'+phase+'/'+index)+' === true'));
+   value('root','sv_ot_checklists/'+key+'/checks/'+phase+'/'+index)+' === true'));
   return and(access,
-   "root.child('sv_ot_direct_lab/ot/authorized').val() === true",
+   value('root','sv_ot_direct_lab/'+key+'/authorized')+' === true',
+   value(newRoot,marker)+" === '"+key+":' + "+currentId,
    "!root.child('sv_labor_guard').exists()",
    or(delivery,install,close),e('uid')+' === auth.uid',e('id')+' === '+currentId,
    "root.child('sv_permisos').child("+role+").child('indiceRevision').val() === "+e('permissionRevision'),
    e('at')+' === now',child(entry,'qty')+'.isNumber()',qty+' % 1 === 0',
    "root.child('"+paths.history+"').child("+currentId+").exists() === false",
-   old('ventaFbKey')+" === 'sale'",value(saleBefore,'otId')+" === 'ot'",
+   old('ventaFbKey')+" === 'sale'",value(saleBefore,'otId')+" === 'ot'",value('root','sv_ot_direct_lab/'+key+'/allocation')+" === 'sale'",
    old(row+'/productoKey')+" === 'p'",old('estado')+" === 'en_progreso'",
-   old(row+'/devuelta')+' === 0',sold+' === 3',installed+' >= 0',installed+' <= '+delivered,delivered+' <= '+sold,
+   old(row+'/devuelta')+' === 0',sold+' === '+orders[key],installed+' >= 0',installed+' <= '+delivered,delivered+' <= '+sold,
    revision+' === '+old('_svListRevision')+' + 1',next('_svListRevision')+' === '+revision,
-   ...['_svListRevision','_svListOperation','estado','progreso','conformidadCliente',row+'/entregada',row+'/instalada',row+'/custodiaActiva'].map(f=>value(mirror,f)+' === '+next(f)),
+   ...['_svListRevision','_svListOperation','estado','progreso','conformidadCliente','fechaCierre','fechaCompletada','nombreConformidad','observacionesCierre',row+'/entregada',row+'/instalada',row+'/custodiaActiva',row+'/custodiaClasificada','custodiaIniciada','custodiaRendida'].map(f=>value(mirror,f)+' === '+next(f)),
+   next('custodiaIniciada')+' === ('+delivery+' ? true : '+old('custodiaIniciada')+')',
+   next('custodiaRendida')+' === ('+delivery+' ? false : ('+install+' ? ('+installed+' + '+qty+' === '+sold+') : '+old('custodiaRendida')+'))',
+   next(row+'/custodiaClasificada')+' === ('+install+' ? true : '+old(row+'/custodiaClasificada')+')',
    "("+delivery+" ? "+and(can('entregarMateriales'),qty+' > 0',delivered+' + '+qty+' <= '+sold,
-    installed+' + '+oldStock('asignaciones/sale/reservado')+' >= '+delivered+' + '+qty,
+    oldStock('asignaciones/sale/reservado')+' >= '+delivered+' - '+installed+' + '+qty+otherHeld,
     next(row+'/entregada')+' === '+delivered+' + '+qty,next(row+'/instalada')+' === '+installed,
     next(row+'/custodiaActiva')+' === true','!'+previousReceipt+'.exists()',
-    value(receipt,'id')+' === '+currentId,value(receipt,'entregadoPorUid')+' === auth.uid',value(receipt,'fecha')+' === now',
+    value(receipt,'numero')+" === 'RE-' + "+old('id')+" + '-' + "+currentId,value(receipt,'otId')+' === '+old('id'),
+    ...['tecnico','cliente'].map(f=>value(receipt,f)+' === ('+child(original,f)+'.exists() ? '+old(f)+" : '')"),
+    ...[['codigo','cod'],['descripcion','desc']].map(([to,from])=>value(receipt,'items/0/'+to)+' === ('+child(original,row+'/'+from)+'.exists() ? '+old(row+'/'+from)+" : '')"),
+    value(receipt,'items/0/unidad')+" === 'unidades'",value(receipt,'id')+' === '+currentId,value(receipt,'entregadoPorUid')+' === auth.uid',value(receipt,'fecha')+' === now',
     value(receipt,'items/0/cantidad')+' === '+qty,value(receipt,'items/0/index')+' === 0',
     value(receipt,'items/0/productoKey')+" === 'p'",value(receipt,'items/0/ventaFbKey')+" === 'sale'")
     +" : "+and(next(row+'/entregada')+' === '+delivered,next(row+'/custodiaActiva')+' === '+old(row+'/custodiaActiva'),'!'+receipt+'.exists()')+')',
@@ -86,31 +93,39 @@ function build(){
     delta('_svReadRevision',''),delta('_svReadOperation',''))+')',
    "("+close+" ? "+and(can('editar'),qty+' === 0',installed+' === '+sold,delivered+' === '+sold,checks,
     next('estado')+" === 'completada'",next('progreso')+' === 100',next('conformidadCliente')+" === 'conforme'",
-    value(sale,'estadoInst')+" === 'instalado'",value(saleView,'installation')+" === 'instalado'")
+    child(entry,'date')+'.isString()',e('date')+".matches(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/)",next('fechaCierre')+' === '+e('date'),next('fechaCompletada')+' === '+e('date'),
+    child(entry,'name')+'.isString()',e('name')+'.length <= 160',next('nombreConformidad')+' === '+e('name'),
+    child(entry,'notes')+'.isString()',e('notes')+'.length <= 4000',next('observacionesCierre')+' === '+e('notes'),
+    value(sale,'estadoInst')+' === '+closedSale,value(saleView,'installation')+' === '+closedSale)
     +" : "+and(next('estado')+' === '+old('estado'),next('progreso')+' === '+old('progreso'),
-    next('conformidadCliente')+' === '+old('conformidadCliente'),value(sale,'estadoInst')+' === '+value(saleBefore,'estadoInst'),
+    next('conformidadCliente')+' === '+old('conformidadCliente'),next('fechaCierre')+' === '+old('fechaCierre'),next('fechaCompletada')+' === '+old('fechaCompletada'),next('nombreConformidad')+' === '+old('nombreConformidad'),next('observacionesCierre')+' === '+old('observacionesCierre'),
+    ...['date','name','notes'].map(field=>'!'+child(entry,field)+'.exists()'),value(sale,'estadoInst')+' === '+value(saleBefore,'estadoInst'),
     value(saleView,'installation')+' === '+value('root',paths.saleView+'/installation'))+')');
  }
  function grant(path,part=()=>null){
   const newRoot='newData'+'.parent()'.repeat(path.split('/').length);
   const extra=part(newRoot);
   const id=value(newRoot,paths.ot+'/_svListOperation'),receipt=child(newRoot,paths.history)+'.child('+id+')';
-  leaf(path,{'.write':and('auth != null','newData.exists()',receipt+'.exists()',value(receipt,'uid')+' === auth.uid',
-   '!'+child('root',paths.history)+'.child('+id+').exists()',...(extra?[extra]:[]))});
+  const clause=and('auth != null','newData.exists()',receipt+'.exists()',value(receipt,'uid')+' === auth.uid',
+   value(newRoot,marker)+" === '"+key+":' + "+id,'!'+child('root',paths.history)+'.child('+id+').exists()',...(extra?[extra]:[]));
+  let parent=rules;for(const part of path.split('/'))parent=parent[part]??={};
+  parent['.write']=parent['.write']?or(parent['.write'],clause):clause;
  }
- for(const f of ['_svListOperation','_svListRevision','estado','progreso','conformidadCliente',row+'/entregada',row+'/instalada',row+'/custodiaActiva']){
+ for(const f of ['_svListOperation','_svListRevision','estado','progreso','conformidadCliente','fechaCierre','fechaCompletada','nombreConformidad','observacionesCierre',row+'/entregada',row+'/instalada',row+'/custodiaActiva',row+'/custodiaClasificada','custodiaIniciada','custodiaRendida']){
   grant(paths.ot+'/'+f);grant(paths.summary+'/'+f);
  }
  for(const f of ['reservado','consumido','asignaciones/sale/reservado','asignaciones/sale/consumido','_svReadRevision','_svReadOperation'])grant(paths.stock+'/'+f);
- grant(paths.sale+'/estadoInst');grant(paths.saleView+'/installation');
+ grant(paths.sale+'/estadoInst');grant(paths.saleView+'/installation');grant(marker);
  grant(paths.ot+'/remitosEntrega/$receipt',root=>and('!data.exists()',"$receipt === "+value(root,paths.ot+'/_svListOperation')));
  leaf(paths.ot+'/remitosEntrega/$receipt',$receiptRules());
  grant(paths.history+'/$operation',root=>and('!data.exists()',"$operation === "+value(root,paths.ot+'/_svListOperation')));
  const operation=exact(['id','uid','kind','qty','revision','permissionRevision','at']);
+ Object.assign(operation,{date:{},name:{},notes:{}});
  operation['.validate']=and(operation['.validate'],transaction('newData'+'.parent()'.repeat(paths.history.split('/').length+1)));
  leaf(paths.history+'/$operation',operation);
  for(const path of [paths.ot,paths.summary,paths.stock,paths.sale,paths.saleView,paths.history+'/$operation'])
   leaf(path,{'.read':access});
+ }
  return {rules};
 }
 
@@ -119,8 +134,8 @@ function exact(fields){
   ...Object.fromEntries(fields.map(k=>[k,{}])),$other:{'.validate':false}};
 }
 function $receiptRules(){
- const receipt=exact(['id','entregadoPorUid','fecha','items']);
- receipt.items={'.validate':"newData.hasChild('0')",0:exact(['cantidad','index','productoKey','ventaFbKey']),$other:{'.validate':false}};
+ const receipt=exact(['id','numero','otId','tecnico','cliente','entregadoPorUid','fecha','items']);
+ receipt.items={'.validate':"newData.hasChild('0')",0:exact(['cantidad','index','productoKey','ventaFbKey','codigo','descripcion','unidad']),$other:{'.validate':false}};
  return receipt;
 }
-module.exports={build,paths};
+module.exports={build,paths,pathsFor,marker};

@@ -21,3 +21,20 @@ test('manual closure uses only the direct Firebase adapter and never falls back 
   else assert.equal(f.ot.estado,'completada');
  }
 });
+
+
+test('local linked OT adapter stays disabled for real Firebase and regular localhost',()=>{
+ const local=require('../js/modules/ot-linked-direct-local');
+ const order={fbKey:'ot',ventaFbKey:'sale',materiales:[{productoKey:'p'}]};
+ for(const [url,projectId,active] of [
+  ['https://example.firebaseio.com/','demo-ot',false],
+  ['http://127.0.0.1:9000/?ns=nixa-sisventas','nixa-sisventas',false],
+  ['http://example.test:9000/?ns=demo-ot','demo-ot',false],
+  ['http://127.0.0.1:9000/?ns=demo-ot','demo-ot',true]
+ ]){
+  const db={app:{options:{projectId}}};
+  const root={fbDB:db},adapter=local.create(root);
+  adapter.install({ref:()=>({toString:()=>url})},db);
+  assert.equal(adapter.active(order),active);
+ }
+});

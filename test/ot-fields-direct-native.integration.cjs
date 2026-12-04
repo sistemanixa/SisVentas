@@ -262,7 +262,7 @@ test('valid 2 of 3 stock and receipt changes still require the coordinator under
 
 test('Firebase SDK directly commits 2 + 1, one installation and a linked close, with safe replay',async()=>{
  const {build:lab,paths}=require('../scripts/lib/ot-linked-direct-lab-rules.cjs');
- const {connect}=require('./helpers/ot-linked-direct-lab.cjs');
+ const {connect}=require('../js/modules/ot-linked-direct-local');
  const deps=require('node:module').createRequire(path.join(process.env.SV_SECURITY_TOOLS||'C:/SisVentas/tmp/firebase-security-tools','package.json'));
  const sdk=deps('firebase/database'),{initializeTestEnvironment}=deps('@firebase/rules-unit-testing');
  let install=await req('.settings/rules','PUT',lab());
@@ -278,7 +278,7 @@ test('Firebase SDK directly commits 2 + 1, one installation and a linked close, 
   sv_commercial_pages:{v1:{records:{sales:{sale:{installation:'en_instalacion',totalCents:123400}}}}},
   sv_chat_roles:{person:{rol:'admin',activo:true}},
   sv_permisos:{admin:{indiceVersion:2,indiceRevision:12,indiceModulos:{ordentrabajo:true},acciones:{ot:{editar:true,entregarMateriales:true,rendirMateriales:true}}}},
-  sv_ot_checklists:{ot:{checks}},sv_ot_direct_lab:{ot:{authorized:true}}});
+  sv_ot_checklists:{ot:{checks}},sv_ot_direct_lab:{ot:{authorized:true,allocation:'sale'}}});
  const port=Number(new URL(base).port);
  const env=await initializeTestEnvironment({projectId:ns,database:{host:'127.0.0.1',port}});
  try{
@@ -335,5 +335,105 @@ test('Firebase SDK directly commits 2 + 1, one installation and a linked close, 
   await env.cleanup();
   install=await req('.settings/rules','PUT',build(baselineRules));
   a.equal(install.status,200,await install.text());
+ }
+},{timeout:90000});
+
+
+test('existing OT actions use Firebase emulator directly across two OTs sharing one sale reservation',async()=>{
+ const {build:lab,pathsFor}=require('../scripts/lib/ot-linked-direct-lab-rules.cjs');
+ const local=require('../js/modules/ot-linked-direct-local'),lifecycle=require('../js/modules/ot-lifecycle');
+ const {functionSource}=require('./helpers/app-functions.cjs');
+ const vm=require('node:vm'),deps=require('node:module').createRequire(path.join(process.env.SV_SECURITY_TOOLS||'C:/SisVentas/tmp/firebase-security-tools','package.json'));
+ const sdk=deps('firebase/database'),{initializeTestEnvironment}=deps('@firebase/rules-unit-testing');
+ let rules=await req('.settings/rules','PUT',lab({orders:{ot:3,ot2:2}}));a.equal(rules.status,200,await rules.text());
+ const fixture=(key,qty)=>({id:'OT-'+key,ventaFbKey:'sale',ventaId:'SALE-FICTICIA',tecnico:'Técnico ficticio',cliente:'Cliente ficticio',
+  estado:'en_progreso',progreso:0,conformidadCliente:'',_svListRevision:1,_svListOperation:'opening_'+key,
+  custodiaIniciada:false,custodiaRendida:false,materiales:[{productoKey:'p',cod:'P',desc:'Producto ficticio',vendida:qty,entregada:0,instalada:0,devuelta:0,custodiaActiva:false,custodiaClasificada:false}]});
+ const ot=fixture('ot',3),ot2=fixture('ot2',2),rows={ot,ot2};
+ const checks=Object.fromEntries(Object.entries(require('../js/core/ot-checklist-model').counts).map(([k,n])=>[k,Array(n).fill(true)]));
+ const stock={general:8,reservado:9,consumido:2,_svReadRevision:5,_svReadOperation:'stock_opening',asignaciones:{sale:{reservado:5,consumido:0},foreign:{reservado:4,consumido:2}}};
+ await owner('',{sisventas:{ordenes_trabajo:rows,listados_resumen:{ordenes_trabajo:structuredClone(rows)},inventario_operativo:{p:stock},
+  ventas:{sale:{id:'SALE-FICTICIA',otId:'ot',otDirecCompartida:true,estadoInst:'en_instalacion',total:1234}}},
+  sv_commercial_pages:{v1:{records:{sales:{sale:{installation:'en_instalacion',totalCents:123400}}}}},
+  sv_chat_roles:{person:{rol:'admin',activo:true}},
+  sv_permisos:{admin:{indiceVersion:2,indiceRevision:12,indiceModulos:{ordentrabajo:true},acciones:{ot:{editar:true,entregarMateriales:true,rendirMateriales:true}}}},
+  sv_ot_checklists:{ot:{checks},ot2:{checks}},
+  sv_ot_direct_lab:{ot:{authorized:true,allocation:'sale'},ot2:{authorized:true,allocation:'sale'}}});
+ const env=await initializeTestEnvironment({projectId:ns,database:{host:'127.0.0.1',port:Number(new URL(base).port)}});
+ try{
+  const db=env.authenticatedContext('person').database(),user={uid:'person'},messages=[];
+  let choice,seq=0;
+  const sent=[];
+  const wrapped={...sdk,update:async(ref,patch)=>{
+   await sdk.update(ref,patch);sent.push(patch);
+   throw Error('ACK perdido después de confirmar en Firebase');
+  }};
+  const inputs={'ot-acta-conf':{value:'conforme'},'ot-acta-firma':{value:'Cliente ficticio'},'ot-acta-obs':{value:'Prueba local'}};
+  const root={fbDB:db,fbAuth:{currentUser:user},currentUserUid:'person',currentUser:'Administración ficticia',currentRole:'admin',
+   PERMISOS_ROLES:{admin:{indiceRevision:12}},crypto:{randomUUID:()=>('browser_ot_'+(++seq))},
+   document:{getElementById:id=>inputs[id]||null,documentElement:{},body:{},addEventListener(){}},
+   notify:text=>messages.push(text),scrollTo(){},requestAnimationFrame(){},
+   SVCommercialMoney:require('../js/core/commercial-money.v1.js'),SVOTDeliverySelection:{choose:async({rows})=>{
+    a(rows[0].pending>=choice);return [{index:0,cantidad:choice}];
+   }},
+   otEstaCerrada:o=>o.estado==='completada',
+   tienePermiso:()=>true,svConfirm:async()=>true,normalizarChecklistOT(){},auditarIntegridadOT:()=>({bloqueos:[]}),
+   _firmaGuardando:false,otNotasNormalizadas:()=>[],svFechaLocalISO:()=> '2026-12-04',
+   svCrearProgresoBoton:()=>({actualizar(){},finalizar(){}}),volverListaOT(){},
+   _svResolverVentaRegistro:()=>null,fbGuardarOT:()=>a.fail('Vía genérica no permitida en esta prueba'),
+   SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://example.invalid'},fetch:()=>a.fail('No debe contactar al coordinador')
+  };
+  root.window=root;root.SVOTLinkedDirectLocal=local.create(root);root.SVOTLinkedDirectLocal.install(wrapped,db);
+  root.SVOTLifecycle=lifecycle.create(root);
+  vm.createContext(root);
+  vm.runInContext(fs.readFileSync(path.join(source,'js/modules/ot-material-custody.js'),'utf8'),root);
+  vm.runInContext(functionSource('completarOT'),root);
+  const open=async key=>{
+   root.otActualId=key;
+   root.otData=[{...await read(pathsFor(key).ot),fbKey:key,checks}];
+   a.equal(root.SVOTLinkedDirectLocal.active(root.otData[0]),true,'The SDK must point to the fictitious loopback namespace.');
+  };
+  async function step(action){
+   const previous=sent.length;await action();
+   a.equal(sent.length,previous+1,messages.at(-1));
+   const before=await read('');
+   await a.rejects(sdk.update(sdk.ref(db),sent.at(-1)),/permission/i);
+   a.deepEqual(await read(''),before);
+  }
+  const ports={sdk,db,uid:'person',permissionRevision:12};
+  const aPlan=await local.connect({...ports,otKey:'ot'}).plan({id:'parallel_ot_a',kind:'delivery',qty:2});
+  const bPlan=await local.connect({...ports,otKey:'ot2'}).plan({id:'parallel_ot_b',kind:'delivery',qty:2});
+  const initial=await read('');
+  await a.rejects(sdk.update(sdk.ref(db),{...aPlan,...bPlan}),/permission/i);
+  a.deepEqual(await read(''),initial);
+  await open('ot');choice=2;await step(()=>root.otCustodiaEntregar());
+  await open('ot2');choice=2;await step(()=>root.otCustodiaEntregar());
+  await open('ot');choice=1;
+  await owner('sisventas/inventario_operativo/p/asignaciones/sale/reservado',4);
+  const beforeConflict=await read('');await root.otCustodiaEntregar();
+  a.match(messages.at(-1),/No se pudo confirmar/);a.deepEqual(await read(''),beforeConflict);
+  await owner('sisventas/inventario_operativo/p/asignaciones/sale/reservado',5);
+  await step(()=>root.otCustodiaEntregar());
+  await step(()=>root.otCustodiaInstalarItem(0));
+  await step(()=>root.completarOT());
+  a.equal((await read(pathsFor('ot').sale)).estadoInst,'en_instalacion');
+  a.equal((await read(pathsFor('ot2').ot)).estado,'en_progreso');
+  await open('ot2');await step(()=>root.otCustodiaInstalarItem(0));
+  await step(()=>root.completarOT());
+  const final=await read('');
+  a.deepEqual(Object.values(final.sisventas.ordenes_trabajo.ot.remitosEntrega).map(r=>r.items[0].cantidad),[2,1]);
+  a.deepEqual(Object.values(final.sisventas.ordenes_trabajo.ot2.remitosEntrega).map(r=>r.items[0].cantidad),[2]);
+  a.equal(final.sisventas.inventario_operativo.p.consumido,7);
+  a.equal(final.sisventas.inventario_operativo.p.reservado,4);
+  a.equal(final.sisventas.inventario_operativo.p.general,8);
+  a.deepEqual(final.sisventas.inventario_operativo.p.asignaciones.foreign,stock.asignaciones.foreign);
+  a.equal(final.sisventas.ventas.sale.estadoInst,'instalado');
+  a.equal(final.sv_commercial_pages.v1.records.sales.sale.installation,'instalado');
+  a.equal(final.sisventas.ventas.sale.total,1234);
+  a.equal(final.sisventas.ordenes_trabajo.ot.nombreConformidad,'Cliente ficticio');
+  a.equal(final.sisventas.ordenes_trabajo.ot2.observacionesCierre,'Prueba local');
+  a.equal(sent.length,7);
+ }finally{
+  await env.cleanup();rules=await req('.settings/rules','PUT',build(baselineRules));a.equal(rules.status,200,await rules.text());
  }
 },{timeout:90000});

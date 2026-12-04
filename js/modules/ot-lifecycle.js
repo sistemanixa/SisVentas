@@ -15,6 +15,12 @@ return function create(root){
  async function prepare(context,{kind='custody'}={}){
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
+  if(root.SVOTLinkedDirectLocal?.active(context)){
+   if(!['delivery','custody','close'].includes(kind))throw Error('Operación fuera de la prueba local de OT.');
+   const capability=Object.freeze({ready:true,version:1,atomicStock:true});
+   preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision:context._svListRevision??0,kind,direct:true,used:false});
+   return capability;
+  }
   const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
   if(!base||!context?.fbKey)throw Error('No está listo el registro de la OT.');
   const headers=await root.SVServiceAuth.headers();check();
@@ -32,6 +38,19 @@ return function create(root){
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};
   check();busy.add(context.fbKey);intents.set(context.fbKey,identity());
   try{
+   if(root.SVOTLinkedDirectLocal?.active(context)){
+    const p=preparations.get(prepared);
+    if(!p?.direct||p.used||!same(p)||p.otKey!==context.fbKey||p.kind!==kind||p.revision!==(context._svListRevision??0))throw Error('Volvé a preparar la OT antes de guardar.');
+    p.used=true;
+    const result=await root.SVOTLinkedDirectLocal.save(context,draft,kind,check);check();
+    rememberSnapshot(result.ot);
+    if(result.saleStatus){
+     const sale=root.obtenerVentasSisVentas?.().find(row=>row.fbKey===result.saleStatus.saleKey);
+     if(sale)sale.estadoInst=result.saleStatus.estadoInst;
+     try{root.document?.dispatchEvent?.(new root.CustomEvent('sisventas:commercial-write-confirmed'));}catch(_){}
+    }
+    return result;
+   }
    if(!root.SVLaborWrites?.hash||!root.SVLaborWriteRecovery?.execute||!root.SVServiceAuth?.headers)throw Error('No está listo el guardado del cierre. Recargá la aplicación.');
    root.SVLaborWriteRecovery.assertAvailable();
    const path='sisventas/ordenes_trabajo/'+context.fbKey;
