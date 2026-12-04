@@ -38,7 +38,7 @@ const notes=(value='',name='note')=>`<label class="field full">${name==='reconci
 function head(title,sub,actions='',eyebrow='GASTOS PERSONALES'){return `<div class="pagehead"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="subtitle">${sub}</p></div><div class="actions">${actions}</div></div>`}
 function metric(label,value,note,ico='cards',cls='',help=''){return `<article class="metric ${cls}"><div class="mlabel">${label}${help||icon(ico)}</div><div class="value">${value}</div><small>${note}</small></article>`}
 const panel=(title,body,extra='',sub='')=>`<section class="panel"><div class="panelhead"><div><h2>${title}</h2>${sub?`<small>${sub}</small>`:''}</div>${extra}</div>${body}</section>`;
-const routes=[['overview','Resumen','home'],['cards','Tarjetas y deudas','cards'],['imports','Importar resúmenes','upload'],['insurance','Seguros','shield'],['installments','Compras en cuotas','layers'],['taxes','Impuestos e intereses','chart'],['expenses','Gastos externos','wallet'],['plan','Plan de cancelación','chart'],['history','Historial','history']];
+const routes=[['overview','Resumen','home'],['panorama','Panorama financiero','chart'],['cards','Tarjetas y deudas','cards'],['imports','Importar resúmenes','upload'],['insurance','Seguros','shield'],['installments','Compras en cuotas','layers'],['taxes','Impuestos e intereses','chart'],['expenses','Gastos externos','wallet'],['plan','Plan de cancelación','chart'],['history','Historial','history']];
 
 function cycleStatus(value,kind){const days=M.daysUntil(value);if(days===null)return 'Sin dato';return days===0?'Hoy':days>0?'En '+days+' día'+(days===1?'':'s'):kind==='close'?'Cerró hace '+(-days)+' día'+(days===-1?'':'s'):'Fecha pasada · hace '+(-days)+' día'+(days===-1?'':'s');}
 function cycleSummary(s,editable=false){return `<div class="cycle-dates"><div><span>Próximo cierre</span><strong>${date(s.nextClose)}</strong><small data-cycle-date="${s.nextClose||''}" data-cycle-kind="close">${cycleStatus(s.nextClose,'close')}</small></div><div><span>Vencimiento próximo ciclo</span><strong>${date(s.nextDue)}</strong><small data-cycle-date="${s.nextDue||''}" data-cycle-kind="due">${cycleStatus(s.nextDue,'due')}</small></div>${editable?button('Fechas','cycledit',`data-id="${s.id}"`,'small ghost'):''}</div>`;}
@@ -253,7 +253,7 @@ async function viewPDF(bytes,name,documentId){
 function storageBadge(){const identity=bridge?.identity?.(),name=String(identity?.name||'Usuario');const label=document.getElementById('personalUserName'),initials=document.getElementById('personalUserInitials');if(label){label.textContent=name;label.title=name;}if(initials)initials.textContent=name.trim().slice(0,2).toUpperCase()||'US';}
 function render(){
  if(dead)return;document.getElementById('nav').innerHTML=routes.filter(x=>x[0]!=='help').map(([id,title,ico])=>`<button data-action="go" data-page="${id}" class="${(page===id||page==='statement'&&id==='imports')?'active':''}">${icon(ico)}${esc(title)}</button>`).join('');
- const pages={overview:overviewPage,cards:cardsPage,imports:importsPage,insurance:insurancePage,installments:installmentsPage,taxes:taxesPage,expenses:expensesPage,plan:planPage,history:historyPage,help:helpPage,statement:statementPage};
+ const pages={overview:overviewPage,panorama:panoramaPage,cards:cardsPage,imports:importsPage,insurance:insurancePage,installments:installmentsPage,taxes:taxesPage,expenses:expensesPage,plan:planPage,history:historyPage,help:helpPage,statement:statementPage};
  document.getElementById('app').innerHTML=(pages[page]||overviewPage)();storageBadge();if(page==='plan'&&state.statements.length)recalcPlan();if(scanContext)renderScan();
 }
 function setNavigation(open){const mobile=matchMedia('(max-width:700px)').matches,side=document.getElementById('sidebar'),layout=document.querySelector('.layout'),toggle=document.querySelector('[data-action="menu"]');side.classList.toggle('open',mobile&&open);layout.classList.toggle('nav-hidden',!mobile&&!open);side.inert=!open;document.body.classList.toggle('nav-open',mobile&&open);document.querySelector('.main').inert=mobile&&open;toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Ocultar navegación':'Mostrar navegación');document.getElementById('navBackdrop').hidden=!mobile||!open;if(!open)toggle.focus();else if(mobile)side.querySelector('[data-action="navclose"]').focus();}
@@ -268,10 +268,7 @@ async function mutate(type,data){
  try{const result=await bridge.request('/guardar',pendingCommand);if(dead)return;state=M.hydrate(result.state,result.state.ownerUid);pendingCommand=null;baseUpdated=false;return result;}
  catch(e){if(e.status===400||e.status===403||e.status===404||e.status===409||e.status===413)pendingCommand=null;throw e;}
 }
-function currentMonthStatements(){
- const period=today().slice(0,7);
- const statements=state.statements.filter(s=>s.due?.slice(0,7)===period)
-  .sort((a,b)=>a.due.localeCompare(b.due)||cname(a.card).localeCompare(cname(b.card),'es-AR'));
+function currentMonthStatements(period,statements){
  const rows=statements.map(s=>{
   const ars=paid(s),usd=paid(s,'USD');
   const payment=ars||usd?[ars?money(ars):'',usd?money(usd,'USD'):''].filter(Boolean).join(' + '):'Sin abonos registrados';
@@ -283,6 +280,20 @@ function currentMonthStatements(){
  return panel(`Liquidaciones con vencimiento en ${month(period)}`,body);
 }
 
+function overviewPage(){
+ const period=today().slice(0,7);
+ const statements=state.statements.filter(s=>s.due?.slice(0,7)===period)
+  .sort((a,b)=>a.due.localeCompare(b.due)||cname(a.card).localeCompare(cname(b.card),'es-AR'));
+ const total=statements.some(s=>s.total==null)?null:sum(statements.map(s=>s.total));
+ const totalUSD=sum(statements.map(s=>s.usd||0));
+ const paidARS=sum(statements.map(s=>paid(s)));
+ const paidUSD=sum(statements.map(s=>paid(s,'USD')));
+ const unpaid=statements.filter(s=>!paid(s)&&!paid(s,'USD')).length;
+ return head('Resumen','Liquidaciones del mes según su fecha de vencimiento.',button('Importar resumen','go','data-page="imports"','ghost','upload'))+
+  `<div class="metrics">${metric('TOTAL DE LIQUIDACIONES',money(total),money(totalUSD,'USD'),'file','mainmetric')}${metric('ABONADO A LA FECHA',money(paidARS),money(paidUSD,'USD'),'check')}${metric('LIQUIDACIONES CARGADAS',statements.length,'','cards')}${metric('SIN ABONOS REGISTRADOS',unpaid,'','wallet')}</div>`+
+  currentMonthStatements(period,statements);
+}
+
 function debtEstimateHelp(){
  const unknown=state.cards.filter(c=>!latest(c.id)).length;
  return 'Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. '+
@@ -290,13 +301,12 @@ function debtEstimateHelp(){
   'ARS y USD se mantienen separados.';
 }
 
-function overviewPage(){
+function panoramaPage(){
  const st=state.cards.map(c=>latest(c.id)).filter(Boolean);
  const totals=(items,c)=>sum(items.filter(x=>(x.currency||'ARS')===c).map(x=>x.amount));
  const insurance=insuranceMonthMovements(state,today().slice(0,7)).filter(x=>x.confirmed).map(x=>x.movement),nextMonth=shift(today().slice(0,7),1),minimumFor=c=>{const list=st.filter(s=>s.minimumCurrency===c);return list.some(s=>s.minimum==null)?null:sum(list.map(s=>s.minimum));},releaseFor=c=>sum(state.installments.filter(q=>q.status!=='Anulada'&&q.currency===c&&M.quota(q).release===nextMonth).map(q=>q.amount));
  const debtEstimateInfo=`<button type="button" class="btn small ghost" data-action="debt-estimate-help" aria-label="Cómo se calcula la deuda estimada" title="Saldo estimado, pendiente de conciliación. ${esc(debtEstimateHelp())}">ⓘ</button>`;
- return head('Tu panorama financiero','Tarjetas, compromisos y decisiones, en un espacio separado de la empresa.',button('Registrar pago','payment','','','plus'))+
- currentMonthStatements()+
+ return head('Panorama financiero','Deuda estimada, mínimos, seguros y próximos vencimientos.',button('Registrar pago','payment','','','plus'))+
  `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric',debtEstimateInfo)}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
  panel('Cómo se distribuye tu deuda',`<div class="panelbody bars">${st.map(s=>{const value=balance(s);const max=Math.max(1,...st.map(x=>balance(x)||0));return `<div class="barrow"><div>${esc(cname(s.card))}</div><div class="bartrack"><div class="barfill" style="width:${value==null?0:Math.max(0,value)/max*100}%;background:${card(s.card).color}"></div></div><div class="money">${money(value)}</div></div>`;}).join('')||''}${overviewImportArea(!state.cards.length)}</div>`)+
  panel('Tu próxima acción',`<div class="panelbody"><div class="task"><div class="taskicon">${icon('file')}</div><div><h3>Revisar los resúmenes</h3><p>Conservá el original y completá solo los datos que puedas confirmar.</p>${button('Importar o revisar','go','data-page="imports"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('shield')}</div><div><h3>Decidir sobre cada seguro</h3><p>Una decisión no ejecuta una baja ni produce ahorro realizado.</p>${button('Ver seguros','go','data-page="insurance"','small ghost')}</div></div><div class="task"><div class="taskicon">${icon('chart')}</div><div><h3>Comparar escenarios</h3><p>Simulá con tasas y aportes explícitos.</p>${button('Abrir simulador','go','data-page="plan"','small ghost')}</div></div></div>`)+`</div>`+
