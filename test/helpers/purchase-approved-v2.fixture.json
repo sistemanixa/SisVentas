@@ -1,0 +1,267 @@
+{
+  "approval": {
+    "schema": 1,
+    "operationId": "purchase_example_0001",
+    "actorUid": "fixture_admin",
+    "purpose": "purchase-costs",
+    "role": "admin",
+    "permissionRevision": 1,
+    "accessVersion": null,
+    "createdAt": 100,
+    "expiresAt": 60100,
+    "targets": [
+      {
+        "path": "sisventas/ventas/sale_fixture/items/0/costoTotalCompra",
+        "present": true,
+        "value": 24
+      },
+      {
+        "path": "sisventas/ventas/sale_fixture/costoTotal",
+        "present": true,
+        "value": 24,
+        "previousSlot": "0"
+      },
+      {
+        "path": "sisventas/ventas/sale_fixture/_svPurchaseOperation",
+        "present": true,
+        "value": "purchase_example_0001",
+        "previousSlot": "1"
+      }
+    ],
+    "lastTargetSlot": "2",
+    "preconditions": [],
+    "lastPreconditionSlot": null,
+    "records": [
+      {
+        "kind": "graph",
+        "path": "sisventas/ventas/sale_fixture",
+        "graphKey": "6622e21d7f699bac197f40cc71fd34d7d1e258ba12b2835dfe29068912367657",
+        "beforeSourceHash": "70934b777b1b6c46c4d4be2726ee520b3aa119a9f79595559aa92380f562fd22",
+        "afterSourceHash": "abe22ac30a3d01eb7bc0dae32fb3c3af52d23463e3a11611056f98d64dad1741",
+        "beforePresent": true
+      }
+    ],
+    "targetsByPath": {
+      "sisventas": {
+        "ventas": {
+          "sale_fixture": {
+            "items": {
+              "0": {
+                "costoTotalCompra": {
+                  "slot": "0",
+                  "present": true,
+                  "value": 24
+                }
+              }
+            },
+            "costoTotal": {
+              "slot": "1",
+              "present": true,
+              "value": 24
+            },
+            "_svPurchaseOperation": {
+              "slot": "2",
+              "present": true,
+              "value": "purchase_example_0001"
+            }
+          }
+        }
+      }
+    },
+    "recordsByPath": {
+      "sisventas": {
+        "ventas": {
+          "sale_fixture": {
+            "slot": "0"
+          }
+        }
+      }
+    }
+  },
+  "patch": {
+    "sisventas/ventas/sale_fixture/items/0/costoTotalCompra": 24,
+    "sisventas/ventas/sale_fixture/costoTotal": 24,
+    "sisventas/ventas/sale_fixture/_svPurchaseOperation": "purchase_example_0001",
+    "sv_purchase_receipts/purchase_example_0001": {
+      "schema": 1,
+      "operationId": "purchase_example_0001",
+      "actorUid": "fixture_admin",
+      "approvalId": "purchase_example_0001",
+      "committed": true,
+      "proofs": {
+        "targets": {
+          "0": true,
+          "1": true,
+          "2": true
+        },
+        "preconditions": {}
+      }
+    },
+    "sv_purchase_changes/purchase_example_0001": {
+      "schema": 2,
+      "kind": "commercial-commit",
+      "operationId": "purchase_example_0001",
+      "actorUid": "fixture_admin",
+      "at": {
+        ".sv": "timestamp"
+      },
+      "records": [
+        {
+          "kind": "graph",
+          "path": "sisventas/ventas/sale_fixture",
+          "graphKey": "6622e21d7f699bac197f40cc71fd34d7d1e258ba12b2835dfe29068912367657",
+          "beforeSourceHash": "70934b777b1b6c46c4d4be2726ee520b3aa119a9f79595559aa92380f562fd22",
+          "afterSourceHash": "abe22ac30a3d01eb7bc0dae32fb3c3af52d23463e3a11611056f98d64dad1741",
+          "beforePresent": true
+        }
+      ]
+    },
+    "sv_purchase_pending/purchase_example_0001": true,
+    "sv_purchase_head": "purchase_example_0001",
+    "sv_purchase_commercial_active": "purchase_example_0001",
+    "sv_sale_delete_relations/config/ready": false,
+    "sv_commercial_pages_config/ready": false,
+    "sv_client_accounts_config/ready": false
+  },
+  "receipt": {
+    "schema": 1,
+    "operationId": "purchase_example_0001",
+    "actorUid": "fixture_admin",
+    "approvalId": "purchase_example_0001",
+    "committed": true,
+    "proofs": {
+      "targets": {
+        "0": true,
+        "1": true,
+        "2": true
+      },
+      "preconditions": {}
+    }
+  },
+  "intent": {
+    "schema": 2,
+    "kind": "commercial-commit",
+    "operationId": "purchase_example_0001",
+    "actorUid": "fixture_admin",
+    "at": {
+      ".sv": "timestamp"
+    },
+    "records": [
+      {
+        "kind": "graph",
+        "path": "sisventas/ventas/sale_fixture",
+        "graphKey": "6622e21d7f699bac197f40cc71fd34d7d1e258ba12b2835dfe29068912367657",
+        "beforeSourceHash": "70934b777b1b6c46c4d4be2726ee520b3aa119a9f79595559aa92380f562fd22",
+        "afterSourceHash": "abe22ac30a3d01eb7bc0dae32fb3c3af52d23463e3a11611056f98d64dad1741",
+        "beforePresent": true
+      }
+    ]
+  },
+  "before": {
+    "id": "V-fixture",
+    "responsableUid": "fixture_admin",
+    "total": 121,
+    "subtotal": 100,
+    "iva": 21,
+    "items": [
+      {
+        "cod": "P1",
+        "qty": 1,
+        "punit": 100,
+        "sub": 100,
+        "costoTotalCompra": 20
+      }
+    ],
+    "costoTotal": 20
+  },
+  "after": {
+    "id": "V-fixture",
+    "responsableUid": "fixture_admin",
+    "total": 121,
+    "subtotal": 100,
+    "iva": 21,
+    "items": [
+      {
+        "cod": "P1",
+        "qty": 1,
+        "punit": 100,
+        "sub": 100,
+        "costoTotalCompra": 24
+      }
+    ],
+    "costoTotal": 24,
+    "_svPurchaseOperation": "purchase_example_0001"
+  },
+  "privateSource": {
+    "operationId": "purchase_example_0001",
+    "actorUid": "fixture_admin",
+    "originals": [
+      {
+        "path": "sisventas/ventas/sale_fixture",
+        "present": true,
+        "value": {
+          "id": "V-fixture",
+          "responsableUid": "fixture_admin",
+          "total": 121,
+          "subtotal": 100,
+          "iva": 21,
+          "items": [
+            {
+              "cod": "P1",
+              "qty": 1,
+              "punit": 100,
+              "sub": 100,
+              "costoTotalCompra": 20
+            }
+          ],
+          "costoTotal": 20
+        }
+      }
+    ]
+  },
+  "pointers": [
+    "sisventas/ventas/sale_fixture/_svPurchaseOperation"
+  ],
+  "envelope": {
+    "sv_purchase_receipts/purchase_example_0001": {
+      "schema": 1,
+      "operationId": "purchase_example_0001",
+      "actorUid": "fixture_admin",
+      "approvalId": "purchase_example_0001",
+      "committed": true,
+      "proofs": {
+        "targets": {
+          "0": true,
+          "1": true,
+          "2": true
+        },
+        "preconditions": {}
+      }
+    },
+    "sv_purchase_changes/purchase_example_0001": {
+      "schema": 2,
+      "kind": "commercial-commit",
+      "operationId": "purchase_example_0001",
+      "actorUid": "fixture_admin",
+      "at": {
+        ".sv": "timestamp"
+      },
+      "records": [
+        {
+          "kind": "graph",
+          "path": "sisventas/ventas/sale_fixture",
+          "graphKey": "6622e21d7f699bac197f40cc71fd34d7d1e258ba12b2835dfe29068912367657",
+          "beforeSourceHash": "70934b777b1b6c46c4d4be2726ee520b3aa119a9f79595559aa92380f562fd22",
+          "afterSourceHash": "abe22ac30a3d01eb7bc0dae32fb3c3af52d23463e3a11611056f98d64dad1741",
+          "beforePresent": true
+        }
+      ]
+    },
+    "sv_purchase_pending/purchase_example_0001": true,
+    "sv_purchase_head": "purchase_example_0001",
+    "sv_purchase_commercial_active": "purchase_example_0001",
+    "sv_sale_delete_relations/config/ready": false,
+    "sv_commercial_pages_config/ready": false,
+    "sv_client_accounts_config/ready": false
+  }
+}

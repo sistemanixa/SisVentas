@@ -1,3 +1,12 @@
+# Validación general/visual y admisión comercial v2 · 04/12/2026
+
+Gate709383ff final EXIT0:12990tests/12845PASS/0FAIL/145SKIP,5lotes; logoriginal tmp/compras-stock-general-709383ff.private.log. Posterior: CSS1línea corrige superposición móvil Volver/Resumen, UI7/7PASS390/1280 módulosreales+SDKficticio/redbloqueada, capturas inspeccionadas. No se tocó8765/8766 ni su espejo/contexto.
+
+Builder nuevo purchase-approved-direct-rules.cjs: admisión ventasexistentes/admin/purchase-costs ONLY, approvals.writefalse ysinclaimproyección/limpieza todavía. Namespaceprotocol ausente deshabilita. Proofscadena v2+lookup exacto, GraphCAS/roles/reset/TTL/Fence y3dirty+active/pending/recibo atómicos. Native39/39PASSconpayloadWireREALcorregido(sinmodificarpatchdelarnés), fixturesficticias/índicesgenuinos. SDKnoemiteapproval,noleefuenteprivada,noquita5bloqueos. Wire timestamp servidor necesario: aprobación.createdAt no equivale a now. Objetosconkeys'/' no se persistendentroapproval/privateSource; fixturefijaconpatchseparadoyarraysprivados. Ver COMPRAS_ADMISION_APROBADA_V2.md.
+
+ReferenceRules nuevo restrictivo+RAW259LegacyGateway nativo11/11PASS:9PATCHnativos401/403conbasesusadas,1positivotrasmaterializartodos; no grant SDK de separación ni wiring completo. Modelos puros58PASSdelbloque4f16 siguenisolados.
+
+Reparto coordinado: Empleado1 congeló29f48f38(másWire/eventosWIPposterior) paraaprobador/worker/planners/SDK, NOpublicable. Estechat entregaadmisiónv2 ymodelosprep/split; faltahooks/Rulesservicio/dispatchersycontratosotrosdominios+volumen21/512insuficienteparaTODOVictoria. IntegrarantesQAfull; noactivar/Hosting/datosreales. Baseexternasigue259/Rules8c0b/v3.23.6 segúncierrecompartido, noverificaciónremotanuevadesdeestaentrega.
 # Modelos aislados de separación y preparación · 04/12/2026
 
 Copia compras-ordenes-recepciones-20261204 desde709383ff, nombre histórico: ownership de este chat sigue split/preparación, NO órdenes/costos. Empleado1 tomó implementación órdenes/recepciones/costos/venta/eliminaciones en compras-costos-firebase-20261204. No superponer shared OperationalWrites/Projector/Rules sin contrato.
