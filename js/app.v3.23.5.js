@@ -11630,7 +11630,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.5',date:'03/12/2026',title:'Ficha OT y horarios de Agenda',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.'])}),
+ Object.freeze({version:'v3.23.5',date:'04/12/2026',title:'Ficha OT, Agenda y cotización de proveedores',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.','Compras Paraguay se puede actualizar también desde el botón de la ficha guardada.'])}),
  Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Cotizar Compras Paraguay desde proveedores',notes:Object.freeze(['Ahora podés consultar el precio de Compras Paraguay desde su fila o con Cotizar online. Conserva el importe publicado en USD y muestra su equivalente en pesos.'])}),
  Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
  Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
@@ -18850,6 +18850,26 @@ async function actualizarProveedoresDesdeFicha(indice) {
   finally { cerrarCarga(); }
 }
 
+function enlacesComprasParaguayDesdeFicha(producto) {
+  var cotizacion = window.SVComprasParaguayCotizacion;
+  if (!cotizacion || !productoEstaActivo(producto) || esProductoManoDeObra(producto)) return [];
+  return proveedoresVinculadosProducto(producto).flatMap(function(pv, idx) {
+    if (!pv || esProveedorReferenciaValor(pv) || !proveedorVisibleEnProducto(pv)) return [];
+    var key = String(pv.proveedorKey || pv.proveedorFbKey || '').trim();
+    var nombre = String(pv.nombre || pv.proveedor || '').trim().toLowerCase();
+    var maestros = (proveedoresData || []).filter(function(p) {
+      if (!p || p.activo === false) return false;
+      return key ? String(p.fbKey || p.key || p.id || '') === key : !!nombre && String(p.nombre || '').trim().toLowerCase() === nombre;
+    });
+    if (maestros.length !== 1) return [];
+    var maestro = maestros[0], proveedorKey = maestro.fbKey || maestro.key || maestro.id;
+    var url = String(pv.url || '').trim();
+    var web = maestro.web || maestro.url || maestro.portal || maestro.sitio || '';
+    if (!proveedorKey || !proveedorVisibleEnProducto(maestro) || !cotizacion.admite(url, {web:web})) return [];
+    return [{producto:producto,proveedor:pv,proveedorIdx:idx,proveedorKey:String(proveedorKey),url:url,tipo:'compras_paraguay'}];
+  });
+}
+
 async function _svCargaOperacion_actualizarProveedoresDesdeFicha(indice) {
   if (typeof _proveedoresEnFicha !== 'undefined' && _proveedoresEnFicha) { notify('Guardá o cancelá la edición de proveedores antes de actualizar desde la ficha'); return; }
   if (_actualizacionFichaEnCurso) return;
@@ -18858,7 +18878,7 @@ async function _svCargaOperacion_actualizarProveedoresDesdeFicha(indice) {
   if (!producto) { notify('Producto no encontrado'); return; }
   var individual = Number.isInteger(indice);
   var vistos = {};
-  var items = productosBiosegurActualizables().filter(function(item) {
+  var items = enlacesComprasParaguayDesdeFicha(producto).concat(productosBiosegurActualizables()).filter(function(item) {
     if (!item || !item.producto || String(item.producto.fbKey || '') !== String(producto.fbKey || '')) return false;
     if (individual && Number(item.proveedorIdx) !== Number(indice)) return false;
     var clave = actualizadorClaveItem(item);
@@ -18899,6 +18919,7 @@ async function _svCargaOperacion_actualizarProveedoresDesdeFicha(indice) {
     resultados = Array.isArray(resultados) ? resultados : (resultados && Array.isArray(resultados.resultados) ? resultados.resultados : []);
     var candidatos = [], fallos = [], variacionesPendientes = [];
     items.forEach(function(item, posicion) {
+      if (item.tipo === 'compras_paraguay' && (!window.tienePermiso('productos.editar') || !proveedorVisibleEnProducto(item.proveedor))) return;
       var resultado = resultados[posicion];
       var revision = evaluarIdentidadCotizacionProveedor(item.proveedor, item.url, resultado);
       var validacion = resultado && resultado.precio > 0 ? validarResultadoActualizadorProveedor(item, resultado) : {ok:false,mensaje:''};
@@ -21570,6 +21591,13 @@ function datosActualizadosProductoBiosegur(item, resultado) {
   if (resultado.precioOriginal != null) pv.precioOriginal = Number(resultado.precioOriginal) || 0;
   if (resultado.monedaOriginal) pv.monedaOriginal = String(resultado.monedaOriginal).toUpperCase();
   if (resultado.conversion) pv.conversion = resultado.conversion;
+  if (item.tipo === 'compras_paraguay' && resultado.fuente === 'compras_paraguay_api_navegador') {
+    pv.moneda = 'ARS';
+    if (resultado.tiendaOrigen) {
+      pv.tiendaOrigen = resultado.tiendaOrigen;
+      pv.urlOferta = resultado.urlOferta || item.url;
+    }
+  }
   pv.descuentoProveedorPorcentaje = Number(resultado.descuentoProveedorPorcentaje || 0);
   pv.medioPagoProveedor = String(resultado.medioPagoProveedor || '');
   if (resultado.ivaAlicuota != null && isFinite(parseFloat(resultado.ivaAlicuota))) {

@@ -1,3 +1,9 @@
+# Candidata local3.23.5 · OT, Agenda y botón de ficha Paraguay · 04/12/2026
+
+Se integraron únicamente los hunks funcionales de cffc73f2 (enlaces de ficha, candidato individual y preservación monetaria/tienda) y su regresión. 73 focales compuestos pasaron; el botón circular deja de excluir Compras Paraguay antes de la lectura. No se guardó ningún producto real ni se publicó.
+
+La primera puerta59a14 se detuvo tras detectar incompatibilidad con el overlay histórico de ot-workflow: primer lote2913/2901PASS/1FAIL/11skip; no es cierre global. Se restauró el módulo publicado byte a byte y el cambio de solapa se observa localmente desde ot-fields-form, sin sondeos. El overlay y131 focales pasaron sin cambiar expectativas. Se repetirá la pantalla y después la puerta completa final.
+
 # En desarrollo local: campos de OT y duración en Agenda · 03/12/2026
 
 Composición congelada para puerta general: 5 unit de Rules +7 nativas, 2 pantallas completas390/1280 y secuencia SDK→Guard/Store RAW250→SDK aprobadas. El cliente real de pantalla se prueba por el puerto de instalación SDK con transporte ficticio y ACK de Rules en emulador; no se atribuye a una prueba sobre la nube. Se conservaron venta/stock/materiales/checklist/firma y se comprobaron7grupos, rebase, ACK perdido, conflicto de cualquier actividad, bloque09–11 y retorno exacto. Orden de arranque Lists→modelo probado desde index activo. Reprogramación protege también la sesión y OT seleccionada (3 focales). Reglas remotas leídas sin modificar: base3edf; candidata local68c81f7dbc989740f6be88a067ad2933663b78d03a94db0cf227d3c573ed0764 (RAWfd80fdd91f54f6505bf78f2ea1b947d8792d3dca23dec97e1f310c9b92c2aed1),162 hojas acotadas a originales/resúmenes OT y auditoría propia. No aplicar ni habilitar real antes del cierre coordinado.
