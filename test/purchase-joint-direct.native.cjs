@@ -3,8 +3,9 @@
 // Never reads credentials or production records. No remote deployment.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const N=require('./helpers/ot-fields-native-rules-fixture.cjs'),M=require('../js/core/operational-read-model'),Graph=require('../cotizador/sale-delete-target-index');
-const Rules=require('../scripts/lib/purchase-joint-direct-rules.cjs'),{create}=require('../js/core/operational-writes'),Projector=require('../cotizador/purchase-relations-projector');
-const {createLaborGuard}=require('../cotizador/labor-guard'),{createLaborRtdbStore}=require('../cotizador/labor-rtdb-store');
+const backendRoot=process.env.SV_PURCHASE_BACKEND_ROOT,backend=name=>require(backendRoot?path.join(backendRoot,name):'../cotizador/'+name);
+const Rules=require('../scripts/lib/purchase-joint-direct-rules.cjs'),{create}=require('../js/core/operational-writes'),Projector=backend('purchase-relations-projector');
+const {createLaborGuard}=backend('labor-guard'),{createLaborRtdbStore}=backend('labor-rtdb-store');
 const runtime=N.prerequisites();runtime.missing=runtime.missing.filter(x=>!x.startsWith('SV_OT_FIELDS_RULES_BASE='));runtime.rulesBase=process.env.SV_PURCHASE_RULES_BASE;if(!runtime.rulesBase||!fs.existsSync(runtime.rulesBase))runtime.missing.push('SV_PURCHASE_RULES_BASE debe señalar el snapshot revisado');
 const root=path.resolve(__dirname,'..'),dep=require('node:module').createRequire(process.env.SV_SECURITY_TOOLS?path.join(process.env.SV_SECURITY_TOOLS,'package.json'):'C:/SisVentas/tmp/firebase-security-tools/package.json');
 const App=dep('firebase/app'),DB=dep('firebase/database');
@@ -18,10 +19,18 @@ async function fixture(){
   Object.entries(M.plan('sisventas/listas_materiales/'+ids[i],null,{numero:'LM'+i,estado:'preparacion',ventaFbKey:'S'+i,ventaId:'V'+i,cliente:'Cliente ficticio',audit:[{accion:'creada',fecha:1}],items},'seed-'+i)).forEach(([p,v])=>put(state,p,v));
  }
  const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,p.split('/').reduce((v,k)=>v?.[k],state)??null])),{generation:'fixture-native-purchase'});Object.entries(graph.patch).forEach(([p,v])=>put(state,p,v));
+ if(process.env.SV_PURCHASE_COORDINATED_FIXTURE==='true'){
+  const customers={clients:{C:{id:'C-FIXTURE',nombre:'Persona ficticia'}},structures:{},index:{}};
+  state.sisventas.clientes=customers.clients;for(const sale of Object.values(state.sisventas.ventas))Object.assign(sale,{responsableUid:'u',cliente:'Persona ficticia',clienteFbKey:'C'});
+  const owner=()=> 'u',pages=await backend('commercial-pages-projections').prepare({sales:state.sisventas.ventas,payments:state.sisventas.pagos,owner,generation:'fiction-pages',nativeCollections:true}),accounts=await backend('client-account-projections').prepare({sales:state.sisventas.ventas,payments:state.sisventas.pagos,customers,owner,generation:'fiction-accounts'});
+  for(const [p,v]of Object.entries({...pages.patch,...accounts.patch,...backend('payment-membership-index').buildIndex(state.sisventas.pagos,{generation:'fiction-membership',ready:true}).patch}))put(state,p,v);
+  state.sv_commercial_pages_config={schema:1,ready:true,generation:'fiction-pages',nativeCollectionsReady:true,nativeCollectionsSchema:1};state.sv_client_accounts_config={schema:1,ready:true,generation:'fiction-accounts'};
+  const refreshed=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,p.split('/').reduce((v,k)=>v?.[k],state)??null])),{generation:'fixture-native-purchase'});Object.entries(refreshed.patch).forEach(([p,v])=>put(state,p,v));
+ }
  return {state,ids};
 }
 test('joint purchase commits directly and the trusted event projects only relationships with replay protection',{timeout:90000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
- const {state,ids}=await fixture(),original=structuredClone(state),rules=Rules.build(JSON.parse(fs.readFileSync(runtime.rulesBase,'utf8'))),dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-joint-'));fs.writeFileSync(path.join(dir,'rules.private.json'),JSON.stringify(rules));
+ const {state,ids}=await fixture(),original=structuredClone(state),baseline=JSON.parse(fs.readFileSync(runtime.rulesBase,'utf8')),rules=process.env.SV_PURCHASE_RULES_EXACT==='true'?baseline:Rules.build(baseline),dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-joint-'));fs.writeFileSync(path.join(dir,'rules.private.json'),JSON.stringify(rules));
  const native=await N.create({sourceRoot:root,state,runtime:{...runtime,rulesBase:path.join(dir,'rules.private.json')},exactRules:true});
  const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'purchase-'+Date.now()),db=DB.getDatabase(app);DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:'u',user_id:'u'}});
  const user={uid:'u'},operation='joint-native-operation-1',jointKey='CJ-native-fixture',calls=[],clientReads=[],sdk={ref:DB.ref,get:async r=>{clientReads.push(r.toString());return DB.get(r);},update:async(r,p)=>{calls.push(structuredClone(p));return DB.update(r,p);}};
@@ -43,7 +52,8 @@ test('joint purchase commits directly and the trusted event projects only relati
    if(encoded){const actor=JSON.parse(encoded),encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url'),now=Math.floor(Date.now()/1000);u.searchParams.delete('auth_variable_override');u.searchParams.set('auth',encode({alg:'none',typ:'JWT'})+'.'+encode({iss:'https://securetoken.google.com/'+native.ns,aud:native.ns,sub:actor.uid,user_id:actor.uid,iat:now,exp:now+300,...actor.token,firebase:{sign_in_provider:'custom'}})+'.');headers.delete('Authorization');if(options.method==='PATCH')commits.push(JSON.parse(options.body));}
    return fetch(u,{...options,headers});
   };
-  const store=createLaborRtdbStore({databaseURL:native.base+'/?ns='+native.ns,accessToken:async()=>'owner',fetchImpl}),guard=createLaborGuard({store,commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true});
+  const runtimeOptions={db:{},databaseURL:native.base+'/?ns='+native.ns,accessToken:async()=>'owner',fetchImpl,enabled:true,commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,operationalSummaries:true};
+  const composed=backendRoot?backend('labor-runtime').createLaborRuntime(runtimeOptions):null,store=composed?.store||createLaborRtdbStore(runtimeOptions),guard=composed?.guard||createLaborGuard({...runtimeOptions,store});
   const projector=Projector.create({guard,store,stageProjection:({scope,plan})=>scope.projectPurchaseRelations(plan),actor:id=>({uid:'sv-labor-service',mode:'server',operation:'purchase-relations-project',opId:'purchase_projection_'+id,input:{operationId:id}})});
   const projected=await projector.process(operation);assert.equal(projected.projected,true);
   assert.equal(await native.get('sv_purchase_pending/'+operation),null);assert.equal(await native.get('sv_sale_delete_relations/config/ready'),true);assert.equal((await native.get('sv_purchase_changes/'+operation)).operationId,operation);

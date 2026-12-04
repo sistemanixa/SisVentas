@@ -1,3 +1,11 @@
+# Continuación Firebase: candidata no activada y entrega coordinada · 04/12/2026
+
+Repositorio de trabajo aislado: rama codex/compras-firebase-circuito-20261204; UI terminada hasta7cc478a4. Cambios posteriores implementan list-edit candidato (nombre/simulador/comprobantes), SDK explícito, reglas offline por hoja, proyección sólo Graph y recuperación del mismo intento. NO copiar estos JS a8765 ni incluir este bloque en publicación: Rules8c0b no admiten list-edit.12nativasPASS,48focalesPASS,18flujos previosPASS. Sin puerta global ejecutada sobre esta candidata.
+
+Incidente externo comunicado por Empleado1: conjunta del titular dejó Graph pendiente; recuperación del MISMO ID mediante Guard/Store real, exclusivamente índices/recibo/guard, confirmó pendingnull/readytrue. No creó otra compra. Causa localizada por GET de suscripción: audienceOIDC con ruta y receptor255 esperando raíz. Prueba nueva valida igualdad literal;41focales evento/proyectorPASS. Snapshot diagnóstico joint-only congelado en tmp/purchase-projection-observation-20261204 (privado, noGit); no incorporar projector completo de esta rama al servicio porque incluye list-edit aún no activado. Empleado1 coordina receptor256preview0% y corrección de audience; ningún remoto modificado desde este chat.
+
+El titular mantiene sinHosting en este chat. Empleado1 informó autorización independiente para publicar únicamente bloques terminados tras comprobar OT Admin/Administrativo; la candidata de continuación Compras queda expresamente excluida.8765 conserva preparación real y UI ya validada,8766 es del otro chat. Pendientes: entrega autenticada final, activar borradores sólo tras autorización concreta y migrar separación/órdenes/recepciones/costos con contratos y proyecciones correspondientes. No declarar TODOCompras terminado.
+
 # Preparación de Vicky actualizada sólo en local · 04/12/2026
 
 Último ajuste: Productos/Entrega y pago/Resumen centrados horizontalmente entre Exterior y Local, en su fila superior actual; exportar permanece a la derecha. Geometría verificada en390/1280,11focalesPASS; recarga real8765 y compra existente reabierta por CUA. Sólo presentación, sin guardar compras ni Hosting.

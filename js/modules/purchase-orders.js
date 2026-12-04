@@ -622,7 +622,8 @@
     const applyCosts=!!snapshot.exteriorAppliedAt&&snapshot.exteriorAppliedAt!==before?.exteriorAppliedAt;
     // Guardar extras o un borrador sólo modifica su lista, nunca toda la base.
     if(!applyCosts){
-      const saved=await window.SVGuardedWrites.restTransaction(window.fbRef(window.fbDB,PATH_LISTS+'/'+list.fbKey),current=>{
+      if(!window.SVOperationalWrites?.purchaseTransaction)throw Error('Recargá para guardar la preparación.');
+      const saved=await window.SVOperationalWrites.purchaseTransaction(window.fbRef(window.fbDB,PATH_LISTS+'/'+list.fbKey),current=>{
         if(uid!==window.currentUserUid)throw new Error('La sesión cambió.');
         if(!current||materialListLocked(current)||current.compraConfirmacion||current.aplicacionExteriorPendiente)throw new Error('La compra cambió o ya está confirmada. Volvé a abrirla.');
         if(!preparationSnapshotEqual(current.simuladorParaguay||null,before))throw new Error('Otro usuario cambió la preparación. Volvé a abrirla.');
@@ -1498,7 +1499,7 @@
     const value=await window.svPrompt('Nombre de la lista',balancePurchaseTitle(list));if(value===null||value===undefined)return;
     const name=String(value).trim();if(!name||name.length>160){window.notify('Ingresá un nombre de hasta 160 caracteres.');return;}
     if(owner!==window.currentUserUid||!window.permisoModulo?.('balancecompra'))return;
-    try{await window.SVGuardedWrites.restTransaction(window.fbRef(window.fbDB,PATH_LISTS+'/'+id),function(current){if(!current)throw Error('La lista ya no existe.');if(String(current.nombreLista||'')!==previous)throw Error('Otro usuario cambió el nombre. Volvé a abrir la lista.');return Object.assign({},current,{nombreLista:name});});list.nombreLista=name;renderBalanceCompra();window.notify('Nombre de la lista guardado.');}catch(e){window.notify(window.SVGuardedWrites.errorMessage(e));}
+    try{if(!window.SVOperationalWrites?.purchaseTransaction)throw Error('Recargá para guardar el nombre de la compra.');await window.SVOperationalWrites.purchaseTransaction(window.fbRef(window.fbDB,PATH_LISTS+'/'+id),function(current){if(!current)throw Error('La lista ya no existe.');if(String(current.nombreLista||'')!==previous)throw Error('Otro usuario cambió el nombre. Volvé a abrir la lista.');return Object.assign({},current,{nombreLista:name});});list.nombreLista=name;renderBalanceCompra();window.notify('Nombre de la lista guardado.');}catch(e){window.notify(window.SVGuardedWrites.errorMessage(e));}
   };
 
   function purchaseSavingsBreakdown(sim){

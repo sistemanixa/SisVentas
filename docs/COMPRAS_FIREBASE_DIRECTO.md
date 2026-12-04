@@ -1,5 +1,15 @@
 # Compras por Firebase directo: alcance local
 
+## Actualización 04/12: borrador candidato e incidente de entrega
+
+La agrupación ya fue habilitada para prueba local y el titular creó su conjunta. Los párrafos históricos siguientes que describen joint-create como no activado corresponden a la etapa anterior; el estado externo vigente está en CONTEXTO_ACTUAL.
+
+Siguiente contrato, todavía sólo candidato: `list-edit`, administrador con permiso de Compras, edición de nombre, simulador y comprobantes de una preparación existente no confirmada. SDK escribe hojas permitidas, resumen, revisiones, intención inmutable, pendiente y readiness false atómicamente. No admite ítems originales, auditorías, ventas, stock ni aplicación de costos. El cliente espera el pendiente por listener puntual, conserva el mismo ID si el ACK es incierto y obliga a revisar antes de iniciar otra operación. No se activa en8765 con las Rules actuales.
+
+Validación:12 casos nativos con SDK real y Graph genuino;48 focales de evento/proyector/escritor y18 de flujos previos. No acredita órdenes, recepción, conciliación ni costos de ventas. Se necesita contrato y mantenimiento de Pages/Accounts y financiero embebido de Graph antes de esos cambios; no abrir ventas/items genérico ni fingir preimágenes después del SDK.
+
+Incidente real: una intención conjunta quedó pendiente y bloqueó Graph. Empleado1 recuperó exclusivamente la proyección del mismo intento, sin otra compra ni cambios de originales. Identificó diferencia entre audience OIDC de la suscripción (ruta del receptor incluida) y configuración del receptor (sólo raíz). La prueba nueva exige igualdad literal de audience, rechaza raíz/ruta/barra final divergentes y nunca elimina rutas para autenticar. La reparación y comprobación de entrega real quedan coordinadas con ese chat; aquí no hubo cambios remotos.
+
 Solicitado el 04/12/2026. Publicación pausada. Este inventario no acredita una migración terminada.
 
 ## Estado de la integración local

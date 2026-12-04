@@ -4,6 +4,11 @@ const assert=require('node:assert/strict');
 const Projector=require('../cotizador/purchase-relations-projector');
 const Graph=require('../cotizador/sale-delete-target-index');
 const clone=structuredClone;
+for(const failingPhase of ['pending','guard','prepare','stage','commit'])test('diagnóstico distingue fallo de '+failingPhase+' sin confirmar pendientes',async()=>{
+ const {data,read}=await fixture();const guard={run:async(actor,work)=>{if(failingPhase==='guard')throw Error('private guard');const result=await work({get:failingPhase==='prepare'?async()=>{throw Error('private read');}:read,beforeCommit:()=>{}});if(failingPhase==='commit')throw Error('private commit');return result;}};
+ const projector=Projector.create({guard,store:{read:failingPhase==='pending'?async()=>{throw Error('private pending');}:read},actor:()=>({mode:'server'}),stageProjection:async({scope,plan})=>{if(failingPhase==='stage')throw Error('private stage');Projector.consume(plan,scope);}});
+ await assert.rejects(projector.process('operation_fixture'),error=>error.svPurchaseProjectionPhase===failingPhase);assert.equal(data[Projector.PENDING].operation_fixture,true);
+});
 async function fixture(){
   const sources=Object.fromEntries(Graph.roots.map(path=>[path,null]));
   const children={first:{ventaFbKey:'sale_first',estado:'preparacion',_svReadRevision:1,items:[{codigo:'material',cantidadComprar:1}]},second:{ventaFbKey:'sale_second',estado:'preparacion',_svReadRevision:1,items:[{codigo:'material',cantidadComprar:2}]}};
