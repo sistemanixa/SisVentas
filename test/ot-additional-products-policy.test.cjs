@@ -25,9 +25,14 @@ for(const [name,change]of Object.entries({
  pendingStock:f=>{f.body.value[f.otPath+'/materiales'][0].stockPendiente=true;}
  ,negativeAlias:f=>{f.body.value[f.salePath+'/items'][1].costo=-1;}
  ,conflictingAlias:f=>{f.body.value[f.salePath+'/items'][1].costoTotalCompra=99;}
+ ,laborType:f=>{f.body.value[f.salePath+'/items'][1].esManoDeObra='true';}
+ ,productKey:f=>{f.body.value[f.otPath+'/materiales'][0].productoKey='bad/key';}
+ ,priorReturn:f=>{f.body.value[f.otPath+'/materiales'][0].devuelta=1;}
+ ,priorTechnician:f=>{f.body.value[f.otPath+'/materiales'][0].enTecnico=1;}
 }))test('rechaza '+name,async()=>{const f=fixture();change(f);await assert.rejects(P.issue(f));});
 test('revocación al final falla y no hay escritura en política',async()=>{const f=fixture(),issued=await P.issue(f),checks=[];await P.verify({...f,...issued,scope:{get:f.read,beforeCommit:fn=>checks.push(fn)}});f.rows['sv_permisos/administrativo'].acciones.ot.corregirMateriales=false;await assert.rejects(checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser}));});
 test('capacidad fabricada no permite la lectura privilegiada',async()=>{const f=fixture();let reads=0;await assert.rejects(P.verify({...f,proof:{},scope:{get:()=>{reads++;}}}));assert.equal(reads,0);});
+for(const [domain,field]of [['otPath','fbKey'],['salePath','fbKey'],['claimPath','fbKey'],['otPath','reclamoFbKey'],['claimPath','ventaKey'],['salePath','reclamoFbKey'],['claimPath','otFbKey'],['claimPath','ordenTrabajoKey'],['salePath','otFbKey']])test('rechaza alias contradictorio '+domain+'/'+field,async()=>{const f=fixture();f.rows[f[domain]][field]='OTHER';await assert.rejects(P.issue(f));});
 test('SKU repetido agrega renglón documental separado y conserva historia física anterior',async()=>{
  const f=fixture(),material=f.body.value[f.otPath+'/materiales'][0],oldMaterial={...material,entregada:2,instalada:2,custodiaActiva:true,custodiaClasificada:true,estadoCustodia:'instalado'},oldItem={...f.body.value[f.salePath+'/items'][1]};
  f.rows[f.otPath].materiales=[oldMaterial];f.rows[f.salePath].items.push(oldItem);Object.assign(f.rows[f.salePath],{subtotal:140,total:140});

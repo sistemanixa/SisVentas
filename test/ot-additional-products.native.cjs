@@ -8,6 +8,8 @@ for(const role of process.env.SV_OT_NATIVE_ROLE?[process.env.SV_OT_NATIVE_ROLE]:
  const f=fixture(role),state={sv_labor_config:{schema:1,ready:true},sisventas:{clientes:{C:{id:'CF',nombre:'Cliente ficticio'}}}};
  for(const [p,v]of Object.entries(f.rows))put(state,p,v);
  state.sv_permisos[role].indiceModulos.soporte=true;
+ state.sv_record_list_config={schema:1,ready:true};state.sv_operational_read_config={schema:1,ready:true};
+ for(const [p,v]of Object.entries(require('../cotizador/record-list-model').plan(f.otPath,null,state.sisventas.ordenes_trabajo.O,'seed-ot')))put(state,p,v);
  Object.assign(state.sisventas.ventas.S,{responsableUid:'other',clienteFbKey:'C',cliente:'Cliente ficticio',fecha:'2026-12-04'});
  // Fresh expectedHashes must include all originals used by real projections.
  f.body.expectedHashes[f.salePath]=require('../cotizador/labor-guard').digest(state.sisventas.ventas.S);
