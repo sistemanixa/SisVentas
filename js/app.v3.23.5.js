@@ -11631,6 +11631,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
  Object.freeze({version:'v3.23.5',date:'03/12/2026',title:'Ficha OT y horarios de Agenda',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.'])}),
+ Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Cotizar Compras Paraguay desde proveedores',notes:Object.freeze(['Ahora podés consultar el precio de Compras Paraguay desde su fila o con Cotizar online. Conserva el importe publicado en USD y muestra su equivalente en pesos.'])}),
  Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
  Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
  Object.freeze({version:'v3.23.1',date:'03/12/2026',title:'Materiales y controles de OT',notes:Object.freeze(['Agregar materiales verifica juntas la venta y su OT.','El borrado individual del administrador distingue controles e historial de movimientos físicos.'])}),
@@ -22847,15 +22848,7 @@ async function cotizarPreciosProveedores(indice) {
     var hostProveedor = '';
     var nombreProveedor = String(pv.nombre || (maestro && maestro.nombre) || '').trim().toLowerCase();
     try { hostProveedor = new URL(normalizarUrlProveedorProducto(urlProveedor, nombreProveedor)).hostname.toLowerCase(); } catch (_) {}
-    var comprasParaguayPublico = false;
-    try {
-      var exacta = new URL(urlProveedor), sitio = new URL(webBase);
-      comprasParaguayPublico = nombreProveedor.replace(/[^a-z0-9]/g,'') === 'comprasparaguay'
-        && /^(?:www\.|mobile\.)?comprasparaguai\.com\.br$/.test(sitio.hostname)
-        && /^(?:www\.|mobile\.)?comprasparaguai\.com\.br$/.test(exacta.hostname)
-        && exacta.protocol === 'https:' && !exacta.username && !exacta.password && !exacta.port
-        && /^\/[^/]+__\d+\/$/.test(exacta.pathname) && !exacta.search;
-    } catch (_) {}
+    var comprasParaguayPublico = !!(maestro && maestro.activo !== false && window.SVComprasParaguayCotizacion?.admite(urlProveedor, {web:webBase}));
     var automatizable = ((/(^|\.)biosegur\.com\.ar$/.test(hostProveedor) && /biosegur/i.test(nombreProveedor))
       || (/(^|\.)free-electron\.com\.ar$/.test(hostProveedor) && /free[\s-]*electron/i.test(nombreProveedor))
       || (/(^|\.)tecnoprices\.com$/.test(hostProveedor) && /tecnoprices/i.test(nombreProveedor))
@@ -23331,7 +23324,10 @@ function procesarResultadoCotizacionProveedores(res, provCotizables, box, contex
     var puedeCorregirNombreProducto = false;
     var urlRes = String(r.url || '').trim();
     var proveedorKeyRes = String(r.proveedorKey || '').trim();
-    var match = provCotizables.find(function(pv) {
+    var match = urlRes && provCotizables.find(function(pv) {
+      return (!proveedorKeyRes || String(pv.proveedorKey || '') === proveedorKeyRes) && urlsProveedorEquivalentes(pv.url, urlRes);
+    });
+    if (!match) match = provCotizables.find(function(pv) {
       if (proveedorKeyRes && String(pv.proveedorKey || '') === proveedorKeyRes) return true;
       if (urlRes && urlsProveedorEquivalentes(pv.url, urlRes)) return true;
       if (pv.urlProducto) return false;
@@ -23408,7 +23404,8 @@ function procesarResultadoCotizacionProveedores(res, provCotizables, box, contex
         actualizadoEn: Date.now(),
         actualizadoOrigen: r.fuente || r.origen || 'scraping-url-exacta',
         precioPublicadoOriginalArs: Number(r.precioPublicadoArs || r.precioArs || r.precio || 0),
-        ...(r.conversion ? {precioOriginal:r.precioOriginal,monedaOriginal:r.monedaOriginal,conversion:r.conversion} : {}),
+        ...(r.conversion ? {moneda:'ARS',precioOriginal:r.precioOriginal,monedaOriginal:r.monedaOriginal,conversion:r.conversion} : {}),
+        ...(r.tiendaOrigen ? {tiendaOrigen:r.tiendaOrigen,urlOferta:r.urlOferta || urlRes || match.url} : {}),
         descuentoProveedorPorcentaje: Number(r.descuentoProveedorPorcentaje || 0),
         disponibilidadProveedor: r.disponibilidadProveedor || 'no_verificado',
         disponibilidadProveedorTexto: r.disponibilidadProveedorTexto || 'No verificado',
@@ -23493,7 +23490,16 @@ function cotizarProveedoresCloudRun(provCotizables, codigoProducto, nombreProduc
   return Promise.all(directos.map(async function(pv) {
     var controlador = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var corte = setTimeout(function(){ if (controlador) controlador.abort(); }, 45000);
-    return fetch(SISVENTAS_FUNCTIONS.cotizadorProveedor + '/cotizar', {
+    var maestro = (typeof proveedoresData !== 'undefined' ? proveedoresData || [] : []).find(function(p) {
+      return String(p && (p.fbKey || p.key || p.id) || '') === String(pv.proveedorKey);
+    });
+    var proveedor = {web: maestro && (maestro.web || maestro.url || maestro.portal || maestro.sitio || '')};
+    var paraguay = window.SVComprasParaguayCotizacion;
+    var consulta = maestro && maestro.activo !== false && paraguay?.admite(pv.url, proveedor)
+      ? paraguay.consultar(pv.url, proveedor, controlador?.signal).then(function(data) {
+        return {data:data};
+      })
+      : fetch(SISVENTAS_FUNCTIONS.cotizadorProveedor + '/cotizar', {
       method: 'POST',
       headers: await Promise.race([headersCotizadorProtegido(true), new Promise(function(_,reject){setTimeout(function(){reject(new Error('La autenticación del cotizador demoró más de 10 segundos'));},10000);})]),
       signal: controlador ? controlador.signal : undefined,
@@ -23514,8 +23520,8 @@ function cotizarProveedoresCloudRun(provCotizables, codigoProducto, nombreProduc
         try { data = txt ? JSON.parse(txt) : null; } catch(e) {}
         return { status: r.status, okHttp: r.ok, data: data, text: txt };
       });
-    })
-    .then(function(resp) {
+    });
+    return consulta.then(function(resp) {
       var data = resp.data;
       if (!data) {
         return {
@@ -23557,6 +23563,10 @@ function cotizarProveedoresCloudRun(provCotizables, codigoProducto, nombreProduc
         if (data.monedaOriginal) convertido.monedaOriginal = data.monedaOriginal;
         if (data.conversion) convertido.conversion = data.conversion;
         if (data.precioPublicadoArs != null) convertido.precioPublicadoArs = data.precioPublicadoArs;
+        if (data.tiendaOrigen) {
+          convertido.tiendaOrigen = data.tiendaOrigen;
+          convertido.urlOferta = data.urlOferta || pv.url;
+        }
         return convertido;
       }
       return {

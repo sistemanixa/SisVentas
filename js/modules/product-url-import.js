@@ -7,29 +7,38 @@
   function esComprasParaguay(url) {
     try { return /^(?:www\.|mobile\.)?(?:comprasparaguai\.com\.br|comprasparaguay\.com\.ar)$/.test(new URL(url).hostname); } catch (_) { return false; }
   }
+  function identidadComprasParaguay(url) {
+    var partes = url.pathname.match(/^\/[^/]+?(_{1,2})(\d+)\/$/);
+    return partes ? partes[1] + partes[2] : '';
+  }
+  function admiteCotizacionComprasParaguay(url, proveedor) {
+    if (!esComprasParaguay(url) || !esComprasParaguay(proveedor && proveedor.web)) return false;
+    var enlace = new URL(url);
+    return enlace.protocol === 'https:' && !enlace.username && !enlace.password && !enlace.port &&
+      !enlace.search && !enlace.hash && !!identidadComprasParaguay(enlace);
+  }
   function admiteEnvioProducto(url) {
     return esComprasParaguay(url) || (String((el('pf-categoria') || {}).value || '').trim().toUpperCase() === 'COMPRAS PARAGUAY' && !!url);
   }
   async function consultarComprasParaguayDirecto(url, proveedor, signal) {
+    if (!admiteCotizacionComprasParaguay(url, proveedor)) throw new Error('Compras Paraguay requiere una URL exacta y su proveedor registrado.');
     var origen = new URL(url);
-    function identidad(u) { var m=u.pathname.match(/^\/[^/]+?(_{1,2})(\d+)\/$/); return m ? m[1]+m[2] : ''; }
-    if (origen.protocol !== 'https:' || origen.username || origen.password || origen.port || origen.search || origen.hash || !identidad(origen) || !esComprasParaguay(url) || !esComprasParaguay(proveedor.web)) throw new Error('Compras Paraguay requiere una URL exacta y su proveedor registrado.');
     async function leer(api) {
       var respuesta;
       try { respuesta=await fetch(api.href,{signal:signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{Accept:'application/json'}}); }
       catch(error){if(error.name==='AbortError')throw error;throw new Error('No se pudo consultar Compras Paraguay desde este equipo. Revisá la conexión y volvé a intentar.');}
       if(!respuesta.ok || !/application\/json/i.test(respuesta.headers.get('content-type')||''))throw new Error('Compras Paraguay no permitió leer la ficha desde este equipo (HTTP '+respuesta.status+').');
       var data=await respuesta.json(),devuelta=data&&typeof data.url==='string'?new URL(data.url,api):null;
-      if(!devuelta || devuelta.origin!==api.origin || devuelta.username || devuelta.password || identidad(devuelta)!==identidad(api) || devuelta.search || devuelta.hash)throw new Error('Compras Paraguay devolvió otro producto. No se aplicaron los datos.');
+      if(!devuelta || devuelta.origin!==api.origin || devuelta.username || devuelta.password || identidadComprasParaguay(devuelta)!==identidadComprasParaguay(api) || devuelta.search || devuelta.hash)throw new Error('Compras Paraguay devolvió otro producto. No se aplicaron los datos.');
       return data;
     }
     var api=new URL(origen.pathname,'https://api.comprasparaguai.com.br'),d=await leer(api),modelo=null,ofertaUrl='';
-    if(!identidad(origen).startsWith('__')) {
+    if(!identidadComprasParaguay(origen).startsWith('__')) {
       modelo=d;
       if(d.ocultar_preco!==false || !Array.isArray(d.produtos))throw new Error('Compras Paraguay no informó ofertas públicas para este producto.');
       var ofertas=d.produtos.filter(function(p){
         if(!p || p.ocultar_preco!==false || p.disponivel===false || typeof p.preco_dolar!=='number' || !Number.isFinite(p.preco_dolar) || p.preco_dolar<=0 || !p.loja || !p.loja.nome || typeof p.url!=='string')return false;
-        try {var u=new URL(p.url,api);return u.origin===api.origin&&!u.username&&!u.password&&!u.search&&!u.hash&&identidad(u).startsWith('__');}catch(_){return false;}
+        try {var u=new URL(p.url,api);return u.origin===api.origin&&!u.username&&!u.password&&!u.search&&!u.hash&&identidadComprasParaguay(u).startsWith('__');}catch(_){return false;}
       }).sort(function(a,b){return a.preco_dolar-b.preco_dolar;});
       if(!ofertas.length)throw new Error('No hay ofertas públicas con precio para este producto.');
       var ofertaApi=new URL(ofertas[0].url,api);
@@ -315,4 +324,8 @@
     }
   };
   window.urlExactaFichaProducto = urlExacta;
+  window.SVComprasParaguayCotizacion = Object.freeze({
+    admite: admiteCotizacionComprasParaguay,
+    consultar: consultarComprasParaguayDirecto
+  });
 })();

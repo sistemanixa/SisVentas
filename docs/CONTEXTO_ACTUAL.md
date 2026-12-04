@@ -4,6 +4,16 @@ Rama codex/ot-fields-agenda-20261203, candidata 3.23.5. Guardado SDK parcial de 
 
 Agenda usa duración real/rango explícito, cruces entre cualquier actividad y retorno a la misma OT. 60 focales de modelo/cliente/intervalos pasaron; pruebas nativas de Rules pasaron en copia aislada. Verificación de pantalla completa 390/1280 pendiente al congelar esta composición; no equivale a prueba real en 8766. Reprogramación usa SDK parcial. Preservar SP-49739/OT-202 y no modificar OT-207 como prueba. 8766 sigue mostrando publicación 3.23.3, 8765 intacto. Backend general Omkar250 y Rules remotas3edf se conservan. No publicar esta candidata aún.
 
+# PUBLICADO v3.23.4 · Compras Paraguay desde la fila del proveedor · 03/12/2026
+
+La importación superior ya consultaba la API pública desde el navegador. Cotizar online y Actualizar este proveedor enviaban el enlace al cotizador remoto, que respondió 403. Ambos accesos del editor reutilizan ahora el lector público y sus comprobaciones de país, enlace, publicación, tienda, precio y disponibilidad. La respuesta conserva USD y cotización de SisVentas, y mantiene el envío separado del precio publicado. La otra fila y la ruta de otros proveedores se conservan.
+
+Prueba de escritorio y ancho 390 en `http://127.0.0.1:8765/qa-paraguay/`: la ficha ficticia leyó una oferta real de SSD Kingston por USD 254 y ARS 417.830. El envío ficticio USD 5 se sumó una vez al costo, ARS 426.055. Pasaron el botón de fila y Cotizar online. El registro P-54799 no tenía guardado el enlace completo que aparece truncado en la captura. No hubo escrituras en el catálogo real. Pasaron 20 pruebas focales y la validación local de marcadores 3.23.4.
+
+El titular autorizó publicar este cambio web. Fuente funcional `2c7ad6fca8842e87dcbde6301f9fedc74219b1db` en main y en la rama de Compras Paraguay. Hosting `sites/nixa-sisventas-seguro/versions/d27137b7ee7a33d1`, 761 activos y 5 cargas. Se conservaron 755 archivos byte a byte y se verificaron por HTTPS los 761 activos y todas las cabeceras contra el contrato RAW `21cba1818e09fe7f61022f42a963cd99e939b8bf7b6657ed100b949e4a3014d6`. El script oficial confirmó web, marcador, Service Worker y aviso Firebase `v3.23.4-firebase`. Sin despliegue de backend ni cambios de Rules o catálogo. La candidata OT queda separada para una versión posterior.
+
+Puerta completa con Node 22 y navegador: 12.722 casos, 12.577 aprobados, 145 omitidos y ningún fallo.
+
 # PUBLICADO Omkar para el actualizador de Mercado Libre · 03/12/2026
 
 El lector de precios se integró sobre la publicación v3.23.3. El botón y las 78 funciones del actualizador comparadas son idénticos a la v3.23.2 usada para la prueba del 8765. Tres enlaces reales se leyeron y guardaron en fichas ficticias, por ARS 294.058, ARS 69.500 y ARS 4.999.999. La raíz normal del 8765 conserva su servidor y el 8766 queda a cargo de su operador.

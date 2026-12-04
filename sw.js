@@ -186,7 +186,7 @@ const SHELL = [
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
-  './js/modules/product-url-import.js?v=3.10.29-shipping-usd',
+  './js/modules/product-url-import.js?v=3.23.4',
   './js/modules/keyboard-actions.js?v=3.14.3-sale-keyboard',
   './js/modules/sidebar-search.js?v=3.8.20',
   './js/modules/provider-verification.js?v=3.9.3',
