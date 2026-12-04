@@ -157,7 +157,7 @@ function otResumenDocumental(ot) {
    if(Array.isArray(value))return value.map((child,i)=>walk(child,path.concat(String(i)),depth+1)??null);
    const out={};for(const [field,child]of Object.entries(value)){
     if(!key(field))throw Error('Campo inválido');
-    if((depth===0&&field==='fbKey')||field==='_svListSummary'||field==='_svListAttachments')continue;
+    if((depth===0&&field==='fbKey')||field==='_svListSummary'||field==='_svListAttachments'||(depth===0&&domain==='ordenes_trabajo'&&field==='_svOTLegacyNoteText'))continue;
     if(media.includes(field)||(depth===0&&omitted[domain].includes(field))){if(child!==null&&child!==false&&child!=='')attachments.push(path.concat(field));continue;}
     const next=walk(child,path.concat(field),depth+1);if(next!==undefined)out[field]=next;
    }return out;

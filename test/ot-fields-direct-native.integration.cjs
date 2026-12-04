@@ -151,3 +151,30 @@ test('browser cannot partially commit final OT, linked sale or physical stock in
   a.deepEqual(await read(''),before);
  }
 },{timeout:30000});
+
+test('historical note and photo text are edited directly with their original data preserved',async()=>{
+ const input=state(),ot=input.sisventas.ordenes_trabajo.ot;
+ ot.notasTecnico=[{texto:'Histórica',autor:'Operador',ts:100},{texto:'Foto anterior',autor:'Operador',ts:200,fotoUrl:'https://example.invalid/photo',fotoStoragePath:'sisventas/ots/ot/fotos/old.jpg'}];
+ await owner('',input);
+ const original=await read('sisventas/ordenes_trabajo/ot'),root='sisventas/ordenes_trabajo/ot';
+ const F=require('../cotizador/sale-financial-dependencies-model');
+ for(const[key,text]of [['0','Nota corregida'],['1','Descripción corregida'],['0','Nota revisada']]){
+  const before=await read(''),current=before.sisventas.ordenes_trabajo.ot;
+  const p=M.planLegacyNoteEdit(current,key,current.notasTecnico[key],{texto:text},{id:'legacy_event_'+(++sequence),uid:'office',role:'administrativo',at:Date.now()});
+  const write=M.wire('ot',p),audit='sv_ot_fields_audit/ot/'+p.operation;
+  write[audit].at={'.sv':'timestamp'};
+  const baseline=root+'/_svOTLegacyNoteText/'+key;
+  const forged={...write,[baseline]:{...write[baseline],texto:'Otro original'}};
+  let response=await req('','PATCH',forged,'office');a.equal(response.status,401,await response.text());
+  const sibling={...write,[root+'/notasTecnico/'+key+'/autor']:'Otro autor'};
+  response=await req('','PATCH',sibling,'office');a.equal(response.status,401,await response.text());
+  a.deepEqual(await read(''),before);
+  response=await req('','PATCH',write,'office');a.equal(response.status,200,await response.text());
+  const updated=await read(root);
+  a.deepEqual(updated.notasTecnico[key],{...original.notasTecnico[key],texto:text});
+  a.equal(F.sourceDigest(M.sourceOT(updated)),F.sourceDigest(original));
+  a.equal(Index.summary('ordenes_trabajo',updated)._svOTLegacyNoteText,undefined);
+ }
+ const saved=await read(root);
+ a.equal(saved._svOTLegacyNoteText['0'].texto,'Histórica');
+},{timeout:60000});

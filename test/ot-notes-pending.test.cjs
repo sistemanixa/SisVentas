@@ -66,3 +66,14 @@ test('native photo caption uses only the note adapter and confirms before Storag
  assert.deepEqual(steps,['confirmar edición','confirmar eliminación','eliminar archivo']);
  assert.equal(f.ot.notasTecnico.photo,undefined);
 });
+
+test('administration edits a historical photo caption via Firebase without invoking the old writer',async()=>{
+ const photo={texto:'Texto original',autor:'Operador anterior',ts:10,fotoUrl:'https://example.invalid/photo',fotoStoragePath:'sisventas/ots/fic/fotos/legacy.jpg'};
+ const f=fixture({photo}),calls=[];
+ f.c.SVLaborWrites={writeOTNote:async()=>{throw Error('Ruta anterior inesperada');}};
+ f.c.SVOTFields={ready:()=>true,allowed:()=>true,changeWorkNote:async(ot,key,before,after)=>{calls.push(ot.fbKey,key,before.fotoStoragePath,after.texto);}};
+ f.c.svPrompt=async()=> 'Descripción histórica corregida';
+ assert.equal(await f.c.otEditarNota(0,f.save),true);
+ assert.deepEqual(calls,['fic','photo',photo.fotoStoragePath,'Descripción histórica corregida']);
+ assert.equal(f.ot.notasTecnico.photo.fotoUrl,photo.fotoUrl);
+});

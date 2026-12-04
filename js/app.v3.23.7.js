@@ -52244,7 +52244,7 @@ function otRenderNotas(ot) {
     var esAutor = n._svDirectNote===1 ? n.autorUid===window.currentUserUid : String(n.autor||'').trim().toLocaleLowerCase('es-AR') === String(currentUser||'').trim().toLocaleLowerCase('es-AR');
     var esPropia = esAutor || esGestion;
     var puedeEliminar = !n._fotoLegacy && (esGestion || esAutor);
-    var editarFoto=!!n.fotoUrl&&n._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
+    var editarFoto=!!n.fotoUrl&&(n._svDirectNote===1||esGestion&&typeof n.texto==='string'&&typeof n.autor==='string'&&Number.isSafeInteger(n.ts)&&n.ts>0)&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
     var operacionNota=_otNotasEnCurso[ot.fbKey||ot.id],activa=operacionNota&&operacionNota.iniciada&&String(operacionNota.path)===String(n._firebaseKey!=null?n._firebaseKey:n._arrayIndex),eliminando=activa&&operacionNota.kind!=='edit',editando=activa&&operacionNota.kind==='edit';
     var esAdmin  = ['admin','administrativo'].includes((n.rol||n.autor||'').toLowerCase()) || (n.autor||'') !== (currentUser||'');
     return '<div style="background:var(--bg3);border-radius:var(--radius);padding:10px 12px;border-left:3px solid '+(esPropia?'var(--blue)':'var(--border2)')+'">' +
@@ -52305,7 +52305,8 @@ async function otPersistirNota(ot,noteKey,before,after,attempt) {
   if(before===null&&after&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
     return window.SVOTFields.addWorkNote(ot,after).then(function(confirmed){Object.assign(after,confirmed);});
   }
-  if(before?._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
+  var edicionHistorica=before&&before._svDirectNote!==1&&after&&typeof before.texto==='string'&&typeof before.autor==='string'&&Number.isSafeInteger(before.ts)&&before.ts>0&&['admin','administrativo'].includes(String(currentRole||'').toLowerCase());
+  if((before?._svDirectNote===1||edicionHistorica)&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo')){
     return window.SVOTFields.changeWorkNote(ot,noteKey,before,after,attempt);
   }
   var writer=window.SVLaborWrites;
@@ -52337,8 +52338,8 @@ async function otEditarNota(indice,boton) {
   var ot=otData.find(function(o){return o.id===otActualId||o.fbKey===otActualId;});if(!ot||!window.fbDB)return false;
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var n=otNotasNormalizadas(ot)[indice],rol=String(currentRole||'').toLowerCase();
-  var editarFoto=!!otFotoUrlDeNota(n)&&n?._svDirectNote===1&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
-  if(!n||n._fotoLegacy||otFotoUrlDeNota(n)&&!editarFoto){notify('Sólo se editan notas de texto y descripciones de fotos nuevas');return false;}
+  var editarFoto=!!otFotoUrlDeNota(n)&&(n?._svDirectNote===1||['admin','administrativo'].includes(rol)&&typeof n?.texto==='string'&&typeof n.autor==='string'&&Number.isSafeInteger(n.ts)&&n.ts>0)&&window.SVOTFields?.ready(ot)&&window.SVOTFields.allowed(ot,'notaTrabajo');
+  if(!n||n._fotoLegacy||otFotoUrlDeNota(n)&&!editarFoto){notify('Sólo se editan notas de texto y descripciones de fotos compatibles');return false;}
   var esAutor=n._svDirectNote===1?n.autorUid===window.currentUserUid:String(n.autor||'').trim().toLocaleLowerCase('es-AR')===String(currentUser||'').trim().toLocaleLowerCase('es-AR');
   if(!['admin','administrativo'].includes(rol)&&!esAutor){notify('Solo podés editar tus propias notas');return false;}
   var path=Array.isArray(ot.notasTecnico)&&n._arrayIndex!=null?String(n._arrayIndex):String(n._firebaseKey||''),before=ot.notasTecnico&&ot.notasTecnico[path];
