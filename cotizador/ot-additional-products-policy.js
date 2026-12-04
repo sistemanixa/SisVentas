@@ -3,6 +3,7 @@ const {digest}=require('./labor-guard');
 const {isDeepStrictEqual:same}=require('node:util');
 const {closed}=require('./ot-lifecycle-model');
 const Money=require('./commercial-models/commercial-money');
+const Economics=require('./commercial-models/sale-economics-model.v1.js');
 const PURPOSE='ot-additional-products',issued=new WeakMap();
 const saleFields=['items','subtotal','iva','total','descuento','audit'];
 const key=x=>typeof x==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(x)&&!['constructor','prototype','__proto__'].includes(x);
@@ -42,6 +43,21 @@ const code=row=>String(row?.cod||row?.codigo||'').trim();
 const qty=row=>Number(row?.qty??row?.vendida??row?.cantidad??0);
 const amount=(q,p)=>Money.line(q,p,0)/100;
 function appendAudit(before,after){return Array.isArray(after)&&after.length===(before||[]).length+1&&(before||[]).every((r,i)=>equal(r,after[i]))&&after.at(-1)&&Object.keys(after.at(-1)).sort().join(',')==='accion,fecha,usuario'&&Object.values(after.at(-1)).every(v=>typeof v==='string'&&v.length<=2000);}
+function validateEconomics(before,after){
+ // Use the deployed Money/model closure. Older effective images do not contain
+ // the newer sale-economics-validation module from the source checkout.
+ const Costs=require('./sale-cost-correction'),numeric=v=>['number','string'].includes(typeof v)&&!(typeof v==='string'&&!v.trim())&&Number.isFinite(Number(v));
+ const rows=Object.values(after.items||{});if(!rows.length||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw fail();
+ for(const row of rows){
+  const price=row.punit??row.precio??row.precioUnitario,quantity=row.qty??row.cantidad??1,discount=row.disc??row.descuento??0;
+  if(!numeric(price)||!numeric(quantity)||Number(quantity)<=0||!numeric(discount)||Number(discount)<0||Number(discount)>100)throw fail();Money.line(quantity,price,discount);
+  const confirmed=Object.fromEntries(Costs.costFields.filter(k=>numeric(row[k])&&Number(row[k])>=0).map(k=>[k,row[k]])),unit=Costs.unit({...confirmed,qty:Number(quantity)});
+  if(row.comisionCostoHistoricoPendiente===true||!Object.keys(confirmed).length||!Number.isFinite(unit)||unit<0)throw fail();
+ }
+ const canonical=Economics.calculate(after,before),sameAmount=(a,b)=>Money.isAmount(a)&&Money.isAmount(b)&&Money.cents(Money.decimal(a))===Money.cents(Money.decimal(b));
+ for(const field of ['subtotal','iva','total','descuento'])if(!sameAmount(after[field],canonical[field]))throw fail();
+ for(const [i,row]of Object.entries(after.items))for(const field of ['sub','subtotal','totalItem','importe','total'])if((field==='sub'||Object.hasOwn(row,field))&&!sameAmount(row[field],canonical.items[i].sub))throw fail();
+}
 function validateDelta(plan,before,patch){
  const old=before.ot.materiales||[],next=patch[plan.ot+'/materiales'],oldItems=before.sale.items||[],items=patch[plan.sale+'/items'];
  if(!Array.isArray(old)||!Array.isArray(next)||next.length<old.length||!Array.isArray(oldItems)||!Array.isArray(items)||items.length<=oldItems.length||!oldItems.every((r,i)=>equal(r,items[i]))||!appendAudit(before.ot.audit,patch[plan.ot+'/audit'])||!appendAudit(before.sale.audit,patch[plan.sale+'/audit']))throw fail();
@@ -65,7 +81,7 @@ function validateDelta(plan,before,patch){
   if(Object.keys(row).some(k=>/^(?:entreg|instal|devuelt|custodia|stock|inventari|recib|enTecnico|danada|faltante)/i.test(k)))throw fail();seen.add(c);
  }
  if(seen.size!==expected.size)throw fail();
- require('./sale-economics-validation').validateSale(before.sale,{...before.sale,...Object.fromEntries(saleFields.map(f=>[f,patch[plan.sale+'/'+f]]))});
+ validateEconomics(before.sale,{...before.sale,...Object.fromEntries(saleFields.map(f=>[f,patch[plan.sale+'/'+f]]))});
 }
 async function issue({actor,body,read,readAsUser}){
  const plan=describe(body),access=await authority(read,actor),before=await linked(read,readAsUser,actor,plan);

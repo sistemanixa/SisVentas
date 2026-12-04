@@ -32,6 +32,13 @@ for(const [name,change]of Object.entries({
 }))test('rechaza '+name,async()=>{const f=fixture();change(f);await assert.rejects(P.issue(f));});
 test('revocación al final falla y no hay escritura en política',async()=>{const f=fixture(),issued=await P.issue(f),checks=[];await P.verify({...f,...issued,scope:{get:f.read,beforeCommit:fn=>checks.push(fn)}});f.rows['sv_permisos/administrativo'].acciones.ot.corregirMateriales=false;await assert.rejects(checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser}));});
 test('capacidad fabricada no permite la lectura privilegiada',async()=>{const f=fixture();let reads=0;await assert.rejects(P.verify({...f,proof:{},scope:{get:()=>{reads++;}}}));assert.equal(reads,0);});
+test('cálculo canónico conserva IVA explícito y acepta costo cero confirmado',async()=>{
+ const f=fixture();Object.assign(f.rows[f.salePath],{conIva:true,iva:21,total:121});f.body.expectedHashes[f.salePath]=digest(f.rows[f.salePath]);f.body.value[f.salePath+'/iva']=29.4;f.body.value[f.salePath+'/total']=169.4;f.body.value[f.salePath+'/items'][1].costoUnitarioCompra=0;await P.issue(f);
+ f.body.value[f.salePath+'/iva']=29.41;await assert.rejects(P.issue(f));
+});
+test('cantidades fraccionarias usan Money y no recalculan el renglón histórico',async()=>{
+ const f=fixture(),old=f.rows[f.salePath].items[0];Object.assign(old,{qty:0.5,punit:19.99,sub:10});Object.assign(f.rows[f.salePath],{subtotal:10,total:10});f.body.expectedHashes[f.salePath]=digest(f.rows[f.salePath]);f.body.value[f.salePath+'/subtotal']=50;f.body.value[f.salePath+'/total']=50;await P.issue(f);assert.equal(f.rows[f.salePath].items[0].sub,10);
+});
 for(const [domain,field]of [['otPath','fbKey'],['salePath','fbKey'],['claimPath','fbKey'],['otPath','reclamoFbKey'],['claimPath','ventaKey'],['salePath','reclamoFbKey'],['claimPath','otFbKey'],['claimPath','ordenTrabajoKey'],['salePath','otFbKey']])test('rechaza alias contradictorio '+domain+'/'+field,async()=>{const f=fixture();f.rows[f[domain]][field]='OTHER';await assert.rejects(P.issue(f));});
 test('SKU repetido agrega renglón documental separado y conserva historia física anterior',async()=>{
  const f=fixture(),material=f.body.value[f.otPath+'/materiales'][0],oldMaterial={...material,entregada:2,instalada:2,custodiaActiva:true,custodiaClasificada:true,estadoCustodia:'instalado'},oldItem={...f.body.value[f.salePath+'/items'][1]};
