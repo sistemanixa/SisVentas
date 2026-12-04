@@ -11630,7 +11630,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.5',date:'04/12/2026',title:'Ficha OT, Agenda y cotización de proveedores',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.','Compras Paraguay se puede actualizar también desde el botón de la ficha guardada.'])}),
+ Object.freeze({version:'v3.23.5',date:'04/12/2026',title:'Ficha OT, Agenda y cotización de proveedores',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.','Compras Paraguay se puede actualizar también desde el botón de la ficha guardada.','Mi cuenta avisa cuando el haber está pagado por completo.','Registrar aguinaldo comprueba sólo el semestre y los empleados elegidos.'])}),
  Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Cotizar Compras Paraguay desde proveedores',notes:Object.freeze(['Ahora podés consultar el precio de Compras Paraguay desde su fila o con Cotizar online. Conserva el importe publicado en USD y muestra su equivalente en pesos.'])}),
  Object.freeze({version:'v3.23.3',date:'03/12/2026',title:'Corregir productos entregados',notes:Object.freeze(['El administrador puede corregir el producto y la cantidad registrados en una OT completada.','La corrección actualiza la venta y los movimientos de stock sin crear otra OT.','Los adicionales aparecen una sola vez, identificados en rojo en la lista de materiales.'])}),
  Object.freeze({version:'v3.23.2',date:'03/12/2026',title:'Productos de OT completadas',notes:Object.freeze(['El administrador puede agregar productos a una OT completada sin crear otra orden.','Los adicionales sin entrega permiten corregir su cantidad o precio; las entregas e instalaciones anteriores se conservan.'])}),
@@ -53694,12 +53694,18 @@ function svAvisosCuentaRegistro(m, key, fuente, empKey) {
   if(owner && String(owner)!==empKey || m.empleadoId && m.empleadoFbKey && String(m.empleadoId)!==String(m.empleadoFbKey)) return null;
   if(fuente==='gastos' && !owner) return null;
   var tipo=fuente==='ctaemp' ? String(m.tipo || '').toLowerCase() : _ctaEmpTipoDesdeGasto(m);
-  if(tipo!=='bonificacion' && tipo!=='comision') return null;
+  if(!['sueldo','bonificacion','comision'].includes(tipo)) return null;
   // Inspect only this record's payment history; never match another payment by amount/text.
   var pagado=totalPagadoGasto(m), estadoRaw=String(m.estado || '').toLowerCase();
   var sinDesglose=estadoRaw==='pagado' && !Object.keys(m.pagos || {}).length && !(Number(m.montoPagado)>0);
   var estado=_ctaEmpEstadoDesdeGasto(Object.assign({},m,{tipoPagable:tipo}));
   if(sinDesglose) estado='pagado';
+  var fechaPago='';
+  if(tipo==='sueldo' && estado==='pagado' && !sinDesglose) {
+    var pagos=_movEmpPagosArray(m).filter(function(p){return !pagoGastoEstaAnulado(p) && Number(p.monto)>0;});
+    var fechas=pagos.map(function(p){return p.fecha || '';}).filter(function(fecha){return /^\d{4}-\d{2}-\d{2}$/.test(fecha);}).sort();
+    fechaPago=fechas.pop() || m.fechaPago || '';
+  }
   var visible=window.tienePermiso('empleados.verCuentas') || ['aprobado','pagado_parcial','pagado'].includes(estado);
   var legacy=svAvisosReferenciaCuenta(m.legacyKey,empKey),referencia=svAvisosReferenciaCuenta(m.movimientoCtaKey,empKey);
   if(legacy.invalid || referencia.invalid || legacy.key && referencia.key && legacy.key!==referencia.key || fuente==='ctaemp' && legacy.key && legacy.key!==key) estado='vinculo_invalido';
@@ -53710,7 +53716,7 @@ function svAvisosCuentaRegistro(m, key, fuente, empKey) {
     // The state has already been reconciled from this record's own payments.
     // Preserve Mi cuenta's existing visibility policy without its fuzzy lookup.
     visible:visible,
-    approvedTs:m.aprobadoTs, createdTs:m.ts, grantDate:m.fecha || '',
+    approvedTs:m.aprobadoTs, createdTs:m.ts, grantDate:m.fecha || '', paymentDate:fechaPago,
     periodoComputo:m.periodoComputo || m.mes || '',
     description:tipo==='comision'?svDescripcionMovimientoVisible(m):m.bonificacionConceptoNombre || m.motivo || m.descripcion || m.desc || '',
     saleId:tipo==='comision' && window.SVCommissionPresentation?window.SVCommissionPresentation.saleId(m):'', clientName:tipo==='comision' && window.SVCommissionPresentation?window.SVCommissionPresentation.clientName(m):'',
@@ -53764,7 +53770,7 @@ function svOrigenAvisoCuentaVigente() {
 
 function svAbrirAvisoCuentaPersonal(tipo, button) {
   var cta=_dashAvisosCTA, gastos=_dashAvisosGastosFuente;
-  if(!['bonificacion','comision'].includes(tipo) || !cta || cta.status!=='ready' || !cta.valid() || !gastos || !gastos.ready || gastos.error || !gastos.valid() || !window.tienePermiso('dashboard.miCuenta') || !permisoModulo('ctaemp')) return;
+  if(!['sueldo','bonificacion','comision'].includes(tipo) || !cta || cta.status!=='ready' || !cta.valid() || !gastos || !gastos.ready || gastos.error || !gastos.valid() || !window.tienePermiso('dashboard.miCuenta') || !permisoModulo('ctaemp')) return;
   var propio=svEmpleadoPropio();if(!propio || String(propio.fbKey)!==cta.employeeId)return;
   svCancelarRetornoAvisoCuentaPersonal();
   var scroll=document.querySelector('.content') || document.scrollingElement;

@@ -55,7 +55,7 @@ function actualFlow(input=sample(2)){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/modules/payroll.js'),'utf8'),page.context);
  page.context.SVPayrollSemester={assertConfirmation(){}};
  const capture={employees:copy(Object.values(input.employees)),haberes:copy(input.haberes),period:{year:input.year,half:input.half},maximum:''};
- return {f,page,description,async save(){return page.context.SVPayrollFinancial.save(capture,input.year+'_S'+input.half,'2026-10-22','2do semestre 2026','frozen_operation',true);}};
+ return {f,page,description,async save(){return page.context.SVPayrollFinancial.save(capture,input.year+'_S'+input.half,'2026-10-22','2do semestre 2026','frozen_operation',false);}};
 }
 test('current salary changes after the SDK read are detected by the real gateway and recalculated with the real SAC function',async()=>{
  const flow=actualFlow(sample(1));let changed=false;flow.f.setHook(()=>{if(!changed){changed=true;apply(flow.f.state,{'sisventas/haberes/e0/2026_07/sueldo':2000});}});await flow.save();assert.equal(flow.f.commands.length,2);assert.equal(flow.f.commits.length,1);const g=Object.values(flow.f.state.sisventas.gastos).find(g=>g.tipoPagable==='aguinaldo');assert.equal(g.monto,1000);assert.equal(g.mejorSueldo,2000);assert.deepEqual(flow.f.get('sisventas/haberes/e0/2026_07/pagos'),{p:{monto:77}});
@@ -70,6 +70,9 @@ test('lost acknowledgement and a later deliberate retry preserve paid SAC and al
  const flow=actualFlow(sample(2)),fetch=flow.page.context.fetch;let lost=true;flow.page.context.fetch=async(...args)=>{const result=await fetch(...args);if(lost){lost=false;throw Error('Acknowledgement lost in fictitious transport');}return result;};await assert.rejects(flow.save(),/Acknowledgement lost/);assert.equal(flow.f.commits.length,1);
  const bonuses=Object.entries(flow.f.state.sisventas.gastos).filter(([,g])=>g.tipoPagable==='aguinaldo');for(const [id,g]of bonuses)apply(flow.f.state,{['sisventas/gastos/'+id]:{...g,estado:'pagado',montoPagado:g.monto,pagos:{p:{monto:g.monto,comprobante:'FICTICIO'}}}});const before=copy(flow.f.state.sisventas);const result=await flow.save();assert.equal(result.unchanged,true);assert.equal(flow.f.commits.length,1);assert.deepEqual(flow.f.state.sisventas,before);
 });
-test('a large group keeps one atomic commit, all recipients, honest global fallback and untouched histories',async()=>{
- const flow=actualFlow(sample(135,{fallback:true}));assert.ok(flow.description.paths.length<=128);assert.equal(flow.description.readScope.globalHaberesAtConfirmation,true);await flow.save();assert.equal(flow.f.commits.length,1);assert.equal(Object.values(flow.f.state.sisventas.gastos).filter(g=>g.tipoPagable==='aguinaldo').length,135);assert.deepEqual(flow.f.get('sisventas/gastos/historical/pagos'),{paid:{monto:88}});assert.deepEqual(flow.f.get('sisventas/haberes'),sample(135,{fallback:true}).haberes);
+test('a group exceeding the point-read budget stops before reads or writes and preserves histories',async()=>{
+ const flow=actualFlow(sample(135,{fallback:true}));
+ await assert.rejects(flow.save(),{code:Model.REPLAN_CODE});
+ assert.deepEqual(flow.f.reads,[]);assert.equal(flow.f.commands.length,0);assert.equal(flow.f.commits.length,0);
+ assert.deepEqual(flow.f.get('sisventas/gastos/historical/pagos'),{paid:{monto:88}});assert.deepEqual(flow.f.get('sisventas/haberes'),sample(135,{fallback:true}).haberes);
 });

@@ -105,25 +105,25 @@ function calculateSources(empleados, habData, anio, sem, maximum, cargos) {
 
   async function saveSources(capture,semKey,fechaGasto,semLbl,operacionKey,permitirDuplicado){
     if(!window.fbDB||typeof window.SVLaborWrites?.atomic!=='function'||!window.SVPayrollSourceSnapshot)throw Object.assign(new Error('Actualizá la aplicación para registrar los haberes con sus fuentes actuales.'),{svLaborAttempted:false});
-    var sourcePlan=window.SVPayrollSourceSnapshot.plan({employeeIds:capture.employees.map(function(e){return e.fbKey;}),employees:Object.fromEntries(capture.employees.map(function(e){return [e.fbKey,e];})),haberes:capture.haberes,year:capture.period.year,half:capture.period.half,budget:128});
+    var sourcePlan=window.SVPayrollSourceSnapshot.plan({employeeIds:capture.employees.map(function(e){return e.fbKey;}),employees:Object.fromEntries(capture.employees.map(function(e){return [e.fbKey,e];})),haberes:capture.haberes,year:capture.period.year,half:capture.period.half,budget:128,targeted:true});
     var stamp=Date.now(),created=0,lastRows=[];
     var result=await window.SVLaborWrites.atomic({paths:sourcePlan.paths,purpose:'employee-sac-batch',build:function(values){
       window.SVPayrollSemester.assertConfirmation(capture);
       var actual=window.SVPayrollSourceSnapshot.materialize(sourcePlan,values);
-      var rows=calculateSources(actual.employees,actual.haberes,capture.period.year,capture.period.half,capture.maximum,actual.cargos),gastos=values['sisventas/gastos']||{},updates={};
+      var rows=calculateSources(actual.employees,actual.haberes,capture.period.year,capture.period.half,capture.maximum,actual.cargos),updates={};
       created=0;lastRows=rows;
       rows.forEach(function(row,index){
         if(!(parseFloat(row.aguinaldo)>0)||!row.e?.fbKey)return;
         var key=_claveOperacionConcurrente('aguinaldo',permitirDuplicado?[row.e.fbKey,semKey,operacionKey]:[row.e.fbKey,semKey]);
-        if(gastos[key])return;
-        var exists=Object.keys(gastos).some(function(id){var g=gastos[id]||{};return String(g.tipoPagable||'').toLowerCase()==='aguinaldo'&&String(g.empleadoFbKey||g.empleadoId||'')===String(row.e.fbKey)&&String(g.semestre||'')===String(semKey);});
-        if(exists&&!permitirDuplicado)return;
         var next=_pagableGastoBase({fecha:fechaGasto,tipo:'Fijo',tipoPagable:'aguinaldo',descripcion:'Aguinaldo '+(row.e.nombre||'')+' — '+semLbl,monto:row.aguinaldo,medio:'Transferencia',empleadoFbKey:row.e.fbKey,empleadoNombre:row.e.nombre||'',semestre:semKey,mejorSueldo:row.mejorSueldo,legacyKey:'sac/'+row.e.fbKey+'/'+semKey,ts:stamp+index});
-        gastos[key]=next;updates['sisventas/gastos/'+key]=next;created++;
+        updates['sisventas/gastos/'+key]=next;created++;
       });
       return created?updates:undefined;
-    }});
-    return {committed:true,unchanged:!result?.committed,count:result?.committed?created:0,rows:lastRows,readScope:sourcePlan.readScope};
+    }}).catch(function(error){
+      if(error?.code==='SV_SAC_ALREADY_REGISTERED')return {committed:false,existing:true};
+      throw error;
+    });
+    return {committed:true,unchanged:!result?.committed,existing:result?.existing===true,count:result?.committed?created:0,rows:lastRows,readScope:sourcePlan.readScope};
   }
   window.SVPayrollFinancial=Object.freeze({calculate:calculateSources,save:saveSources});
 
@@ -163,7 +163,7 @@ function calculateSources(empleados, habData, anio, sem, maximum, cargos) {
       if (!resultado || !resultado.committed) throw new Error('No se pudo confirmar el aguinaldo');
       if(!window.SVPayrollSemester.confirmed(captura))return;
       window.SVPayrollSemester.close(true);
-      notify(contador?'✓ Aguinaldo de ' + semLbl + ' registrado en Gastos con fecha ' + fechaGasto + ' (' + contador + ' empleados)':'No se generaron nuevos gastos: revisá los importes y los aguinaldos ya registrados.');
+      notify(contador?'✓ Aguinaldo de ' + semLbl + ' registrado en Gastos con fecha ' + fechaGasto + ' (' + contador + ' empleados)':resultado.existing?'Ya hay un aguinaldo de este semestre para uno de los empleados. Se conservaron los registros existentes.':'No se generaron nuevos gastos: revisá los importes y los aguinaldos ya registrados.');
       if (contador && typeof registrarActividad === 'function') registrarActividad('Aguinaldo registrado en Gastos', semLbl + ' — ' + contador + ' empleados');
     } catch(err) {
       if(window.SVPayrollSemester.confirmed(captura)){if(err?.code===window.SVPayrollSourceSnapshot?.REPLAN_CODE)window.SVPayrollSemester.invalidate(captura,err.message);notify('Error al registrar aguinaldo: ' + (err && err.message ? err.message : err));}

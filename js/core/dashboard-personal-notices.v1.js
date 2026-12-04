@@ -7,7 +7,7 @@
   'use strict';
 
   const DAY = 86400000;
-  const TYPES = new Set(['bonificacion', 'comision']);
+  const TYPES = new Set(['sueldo', 'bonificacion', 'comision']);
   const STATES = new Set(['aprobado', 'pagado_parcial', 'pagado', 'pendiente', 'rechazado', 'anulado']);
   const TERMINAL = new Set(['rechazado', 'anulado']);
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -143,6 +143,7 @@
         continue;
       }
       if (TERMINAL.has(records[0].status)) continue;
+      if (records[0].type === 'sueldo' && (records[0].status !== 'pagado' || records.some(record => record.paidAmountUnknown === true))) continue;
 
       const amounts = records.map(record => cents(record.amount));
       const unknown = records.map(record => record.paidAmountUnknown === true);
@@ -184,13 +185,14 @@
       // Personal notices use local calendar days for both novelty and the 30-day window.
       // Exact linked mirrors may record the same approval a few milliseconds apart.
       const approvedDates = distinct(approved.map(value => timestamp(value)?.date ?? null));
-      if (approvedDates.length > 1 || !approved.length && created.length > 1 || !approved.length && !created.length && dates.length > 1) {
+      const paymentDates = records[0].type === 'sueldo' ? distinct(records.map(record => calendar(record.paymentDate)?.date ?? null)) : [];
+      if (paymentDates.length > 1 || !paymentDates.length && (approvedDates.length > 1 || !approved.length && created.length > 1 || !approved.length && !created.length && dates.length > 1)) {
         addIssue('CONFLICTING_DATE', records, 'Las fechas del movimiento requieren revisión.');
         continue;
       }
       // Earliest stamp makes presentation deterministic without changing stored values.
       const approvalStamp = approved.length ? approved.reduce((earliest, value) => Math.min(earliest, value)) : null;
-      const event = approved.length ? timestamp(approvalStamp) : created.length ? timestamp(created[0]) : dates.length ? calendar(dates[0]) : null;
+      const event = paymentDates.length ? calendar(paymentDates[0]) : approved.length ? timestamp(approvalStamp) : created.length ? timestamp(created[0]) : dates.length ? calendar(dates[0]) : null;
       if (!event) {
         addIssue('MISSING_DATE', records, 'El movimiento no tiene una fecha verificable de novedad.');
         continue;
@@ -209,7 +211,7 @@
         paidAmount:unknown[0] ? null : payments[0] / 100,
         remaining:unknown[0] ? null : Math.max(0, amounts[0] - payments[0]) / 100,
         paidAmountUnknown:unknown[0], status:records[0].status,
-        period:metadata[0][0] || null, date:event.date,
+        period:metadata[0][0] || null, date:event.date, ...(records[0].type === 'sueldo' ? {paymentDate:paymentDates[0] || null} : {}),
         description:records[0].type === 'comision' ? (commissionPresentation ? commissionPresentation.caption(commissionRecord) : 'Comisión') : descriptions[0] || '',
         saleId:commissionId, clientName:commissionClient, quantity:metadata[1][0] ?? null,
         unitAmount:metadata[2].length ? metadata[2][0] / 100 : null,

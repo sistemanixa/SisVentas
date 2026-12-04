@@ -2,14 +2,17 @@
 // Opt-in actual gateway/guard/store on one fixed loopback demo namespace.
 // Never starts a service, reads ADC, or contacts a production/provider URL.
 const {test,before,beforeEach,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {createLaborRtdbStore}=require('../cotizador/labor-rtdb-store'),{createLaborGuard,digest}=require('../cotizador/labor-guard'),{createLaborWriteGateway}=require('../cotizador/labor-write-gateway');
+const native=name=>require(process.env.SV_SAC_NATIVE_BACKEND?
+ require('node:path').resolve(process.env.SV_SAC_NATIVE_BACKEND,name):'../cotizador/'+name);
+const {createLaborRtdbStore}=native('labor-rtdb-store'),{createLaborGuard,digest}=native('labor-guard'),{createLaborWriteGateway}=native('labor-write-gateway');
 const {normalizeRtdb}=require('../cotizador/payment-membership-index');
 const Index=require('../cotizador/labor-index'),Permissions=require('../js/core/permission-index'),Sources=require('../js/core/payroll-source-snapshot'),Migration=require('../js/core/payroll-legacy-sac-model'),Builder=require('../scripts/prepare-sac-batch-rules.cjs');
 const host='127.0.0.1:9037',base='http://'+host,namespace='demo-sac-batch-runtime-proof',sourceFile=process.env.SV_SAC_RULES_TEST_FILE;
 const enabled=process.env.FIREBASE_DATABASE_EMULATOR_HOST===host&&!!sourceFile,opt={skip:!enabled,timeout:30000};let seed,sequence=0;
+const deployedRules=process.env.SV_SAC_TEST_DEPLOYED_RULES==='1';
 const copy=value=>structuredClone(value),at=(root,p)=>p.split('/').reduce((node,key)=>node?.[key],root)??null;
 function apply(root,patch){for(const [p,value]of Object.entries(patch)){const keys=p.split('/'),last=keys.pop();let node=root;for(const key of keys)node=node[key]||(node[key]={});if(value===null)delete node[last];else node[last]=copy(value);}return root;}
-async function request(method,p,value,override){const url=new URL(p+'.json',base);url.searchParams.set('ns',namespace);if(override)url.searchParams.set('auth_variable_override',JSON.stringify(override));assert.equal(url.origin,base);assert.match(namespace,/^demo-/);const response=await fetch(url,{method,headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value),signal:AbortSignal.timeout(10000)}),text=await response.text();return {status:response.status,value:text?JSON.parse(text):null};}
+async function request(method,p,value,override){const url=new URL(p+'.json',base);url.searchParams.set('ns',namespace);if(override)url.searchParams.set('auth_variable_override',JSON.stringify(override));assert.equal(url.origin,base);assert.match(namespace,/^demo-/);const response=await fetch(url,{method,headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value),signal:AbortSignal.timeout(p==='/.settings/rules'?35000:10000)}),text=await response.text();return {status:response.status,value:text?JSON.parse(text):null};}
 async function rest(method,p,value){const result=await request(method,p,value);assert.equal(result.status,200,JSON.stringify(result.value));return result.value;}
 function fixture(){
  const permissions=Permissions.build({admin:{bloqueados:[],acciones:{gastos:{administrar:true,eliminar:true},empleados:{bonificar:true,registrarHaberes:true,pagarMovimiento:true,aprobarMovimiento:true,gestionarAdelantos:true},comisiones:{crear:true},mantenimiento:{migrar:true}}}}),salary={monto:500,montoPagado:500,estado:'pagado',pagos:{p:{monto:500}}};
@@ -25,18 +28,64 @@ function command(){
  for(const p of plan.paths)expectedHashes[p]=digest(at(seed,p));
  return {id:'sac-runtime-transport-'+(++sequence),kind:'atomic',purpose:'employee-sac-batch',path:'',value,expectedHashes};
 }
+function targetedCommand(){
+ const base=command(),ids=['e1','e2'];
+ const plan=Sources.plan({employeeIds:ids,employees:seed.sisventas.empleados,haberes:seed.sisventas.haberes,year:2026,half:2,targeted:true});
+ return {...base,expectedHashes:Object.fromEntries(plan.paths.map(p=>[p,digest(at(seed,p))]))};
+}
 function migrationCommand(paths=['sisventas/aguinaldos/e1/2024_S2','sisventas/ctaemp/e2/legacySac']){
  const entries=paths.map(sourcePath=>({sourcePath,source:at(seed,sourcePath),employeeName:seed.sisventas.empleados[Migration.describe(sourcePath).employeeId].nombre})),plan=Migration.planBatch({entries,gastos:seed.sisventas.gastos,fallbackDate:'2026-10-22',stamp:1792700000000}),expectedHashes={};
  for(const p of Migration.pathsFor(paths))expectedHashes[p]=digest(at(seed,p));
  return {id:'sac-migration-runtime-'+(++sequence),kind:'atomic',purpose:Migration.PURPOSE,path:'',value:plan.patch,expectedHashes};
 }
 function runtime(hook){
- const commits=[],requests=[],store=createLaborRtdbStore({databaseURL:base+'/?ns='+namespace,accessToken:async()=>'owner',requestMs:10000,fetchImpl:async(url,init)=>{const target=new URL(url);assert.equal(target.origin,base);assert.equal(target.searchParams.get('ns'),namespace);requests.push({method:init.method,path:decodeURIComponent(target.pathname)});if(init.method==='PATCH'){const override=JSON.parse(target.searchParams.get('auth_variable_override'));assert.equal(override.uid,'admin');commits.push({patch:JSON.parse(init.body),action:override.token.svFinancialAction});await hook?.();}return fetch(target,init);}}),guard=createLaborGuard({store}),db={ref:p=>({get:async()=>{const value=await rest('GET','/'+p);return {val:()=>value};}})},gateway=createLaborWriteGateway({auth:{},db,store,guard,enabled:true});
+ const commits=[],requests=[],store=createLaborRtdbStore({databaseURL:base+'/?ns='+namespace,accessToken:async()=>'owner',requestMs:10000,fetchImpl:async(url,init)=>{const target=new URL(url);assert.equal(target.origin,base);assert.equal(target.searchParams.get('ns'),namespace);requests.push({method:init.method,path:decodeURIComponent(target.pathname),orderBy:target.searchParams.get('orderBy'),equalTo:target.searchParams.get('equalTo')});if(init.method==='PATCH'){const override=JSON.parse(target.searchParams.get('auth_variable_override'));assert.equal(override.uid,'admin');commits.push({patch:JSON.parse(init.body),action:override.token.svFinancialAction});await hook?.();}return fetch(target,init);}}),guard=createLaborGuard({store,operationalSummaries:deployedRules}),db={ref:p=>({get:async()=>{const value=await rest('GET','/'+p);return {val:()=>value};}})},gateway=createLaborWriteGateway({auth:{},db,store,guard,enabled:true});
  return {commits,requests,write:body=>gateway.write({uid:'admin',claims:{uid:'admin',name:'Admin ficticio'}},body)};
 }
-before(async()=>{if(!enabled)return;const input=JSON.parse(fs.readFileSync(sourceFile,'utf8'));assert.equal(Builder.hash(input),Builder.BASELINE_HASH);await rest('PUT','/.settings/rules',Builder.build(input));},{timeout:20000});
-beforeEach(async()=>{if(enabled){seed=fixture();await rest('PUT','/',seed);}});
+before(async()=>{
+ if(!enabled)return;
+ const input=JSON.parse(fs.readFileSync(sourceFile,'utf8'));
+ if(deployedRules){assert.equal(Builder.hash(input),process.env.SV_SAC_RULES_TEST_SHA);await rest('PUT','/.settings/rules',input);}
+ else{assert.equal(Builder.hash(input),Builder.BASELINE_HASH);await rest('PUT','/.settings/rules',Builder.build(input));}
+},{timeout:45000});
+beforeEach(async()=>{if(enabled){seed=fixture();if(deployedRules)seed.sv_record_list_config={schema:1,ready:true};await rest('PUT','/',seed);}});
 after(async()=>{if(enabled)await rest('DELETE','/');},{timeout:10000});
+test('targeted SAC commits under deployed Rules even though the browser cannot read Gastos', {...opt,skip:!enabled||!deployedRules}, async()=>{
+ const parent=await request('GET','/sisventas/gastos',undefined,{uid:'admin',token:{}});
+ assert.ok([401,403].includes(parent.status));
+ const f=runtime(),body=targetedCommand();
+ assert.equal((await f.write(body)).committed,true);
+ assert.equal(f.commits.length,1);
+ assert.equal(f.commits[0].action,'empleados.registrarHaberes');
+ assert.deepEqual(f.requests.filter(r=>r.method==='GET'&&r.path==='/sisventas/gastos.json').map(r=>[JSON.parse(r.orderBy),JSON.parse(r.equalTo)]).sort(),
+  [['empleadoFbKey','e1'],['empleadoFbKey','e2'],['empleadoId','e1'],['empleadoId','e2']]);
+ const state=await rest('GET','/');
+ for(const [p,v]of Object.entries(body.value)){
+  const projected=require('../cotizador/record-list-model').plan(p,null,v,body.id);
+  for(const [path,value]of Object.entries(projected))assert.deepEqual(at(state,path),normalizeRtdb(value));
+ }
+ assert.deepEqual(state.sisventas.gastos.paidSac,seed.sisventas.gastos.paidSac);
+ assert.deepEqual(state.sisventas.haberes,seed.sisventas.haberes);
+ await f.write(body);assert.equal(f.commits.length,1);
+});
+test('targeted SAC finds a legacy paid duplicate through the employee index and rejects the whole lot', {...opt,skip:!enabled||!deployedRules}, async()=>{
+ const prior={...expense('e2'),fecha:'2026-11-30',estado:'pagado',montoPagado:900,pagos:{p:{monto:900}}};
+ delete prior.empleadoFbKey;
+ await rest('PUT','/sisventas/gastos/legacy-key',prior);
+ const before=await rest('GET','/sisventas'),f=runtime();
+ await assert.rejects(f.write(targetedCommand()),{code:'SV_SAC_ALREADY_REGISTERED'});
+ assert.equal(f.commits.length,0);
+ assert.deepEqual(await rest('GET','/sisventas'),before);
+});
+test('targeted SAC keeps every record intact if registrarHaberes is revoked at the final patch', {...opt,skip:!enabled||!deployedRules}, async()=>{
+ const before=await rest('GET','/sisventas');
+ const f=runtime(()=>rest('PUT','/sv_permisos/admin/acciones/empleados/registrarHaberes',false));
+ const body=targetedCommand();
+ await assert.rejects(f.write(body),{code:'SV_LABOR_COMMIT_UNCONFIRMED'});
+ assert.equal(f.commits.length,1,'El servidor llegó a la última validación de Rules');
+ assert.deepEqual(await rest('GET','/sisventas'),before);
+ assert.equal(await rest('GET','/sv_labor_receipts/'+body.id),null);
+});
 test('actual source CAS creates SAC in one PATCH with signed registrarHaberes and preserves every old payment/source',opt,async()=>{
  const f=runtime(),b=command();assert.equal((await f.write(b)).committed,true);const saved=await rest('GET','/');assert.equal(f.commits.length,1);assert.equal(f.commits[0].action,'empleados.registrarHaberes');assert.ok(saved.sv_labor_receipts[b.id]);
  for(const [p,v]of Object.entries(b.value))assert.deepEqual(at(saved,p),JSON.parse(JSON.stringify(v),(k,x)=>x===null?undefined:x));

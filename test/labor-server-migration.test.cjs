@@ -50,7 +50,9 @@ test('El módulo que se carga al final usa el guardado atómico y bloquea doble 
  await Promise.all([c.confirmarRegistroAguinaldo(),c.confirmarRegistroAguinaldo()]);
  assert.equal(backend.commands.length,1);assert.equal(backend.commits.length,1);
  assert.equal(backend.get('sisventas/gastos/aguinaldo_e_2026_S2').monto,500);
- assert.ok(Object.hasOwn(backend.commands[0].expectedHashes,'sisventas/haberes/e'));
+ const sources=Object.keys(backend.commands[0].expectedHashes);
+ assert.deepEqual(sources.sort(),['sisventas/empleados/e',...['07','08','09','10','11','12'].map(month=>'sisventas/haberes/e/2026_'+month+'/sueldo')].sort());
+ assert.ok(!backend.reads.some(([kind,path])=>kind!=='query'&&path==='sisventas/gastos'));
  assert.deepEqual(backend.direct,[]);assert.equal(c._aguinaldoGuardando,false);
 });
 

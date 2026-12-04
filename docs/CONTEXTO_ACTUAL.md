@@ -1,3 +1,9 @@
+# Composición de publicación3.23.5 · 04/12/2026
+
+Se incorporan por hunks Haberes/SAC de732df8f2+8b01ad5e: aviso de sueldo propio completamente pagado y confirmación SAC con empleado+seis sueldos del semestre, duplicados por igualdad en servidor. Preservados OT/Agenda/Paraguay y versión3.23.5.162 focales compuestos PASS; se requiere activar tres hojas SAC sobre253 antesHosting, coordinado con el otro chat; sin Rules nuevas ni datos reales. Se ejecuta nueva puerta completa sobre esta composición.
+
+La puerta anterior21481:12812=12666PASS/1FAIL/145skip; único rojo medición DOM durante redibujado Agenda. Test-only espera readiness y mide nodo conectado actual, mantiene180px; archivo completo390/1280 recheck2/2PASS44.3s. No atribuir cero a la puerta histórica.
+
 # Publicación3.23.5 autorizada · 04/12/2026
 
 El titular aprobó publicar la revisión local. Se cerró el pendiente de Historial: consulta nativa acotada a las últimas50revisiones al entrar en su solapa, conservando auditoría anterior y sin duplicados. Merge de cache preserva un ACK nuevo ante respuesta histórica tardía; no sondeo ni carga en reposo.19focalesSDK PASS; pantalla completa con recarga y lectura protegida real en emulador390/1280:2PASS(83.2s), sin escrituras de negocio reales. Se congela para puerta general, sintaxis/diff/version y contrato RAW antesHosting. Backend253 y Rules26f3 se conservan; no otro corte de servidor ni datos reales.

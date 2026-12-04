@@ -9,6 +9,7 @@
   var money = new Intl.NumberFormat('es-AR', { style:'currency', currency:'ARS', minimumFractionDigits:2, maximumFractionDigits:2 });
   var months = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var types = [
+    { key:'sueldo', title:'Tu haber', icon:'🎉', button:'Ver haberes' },
     { key:'bonificacion', title:'Tus bonificaciones', subject:'bonificación', icon:'🎉', button:'Ver bonificaciones' },
     { key:'comision', title:'Tus comisiones', subject:'comisión', icon:'🙌', button:'Ver comisiones' }
   ];
@@ -48,7 +49,7 @@
   function message(doc, container, status) {
     var texts = {
       loading:['Cargando tu cuenta…','Esperando los movimientos de tu cuenta.'],
-      error:['No se pudo cargar tu cuenta','Las bonificaciones y comisiones no pudieron confirmarse.'],
+      error:['No se pudo cargar tu cuenta','Los avisos de tu cuenta no pudieron confirmarse.'],
       incomplete:['Información incompleta','Faltan datos para confirmar los movimientos de tu cuenta.']
     };
     var copy = texts[status], box = node(doc, 'div', 'personal-notices-state personal-notices-state--' + status);
@@ -69,22 +70,30 @@
     var row = node(doc, 'li', 'personal-notices-item');
     row.setAttribute('data-personal-notice-id', String(item.id || ''));
     row.setAttribute('data-personal-notice-status', state);
-    row.append(node(doc, 'h3', 'personal-notices-title', headings[state]));
+    row.append(node(doc, 'h3', 'personal-notices-title', type.key === 'sueldo' ? '¡Ya cobraste tu haber!' : headings[state]));
     var value = amount(item.amount);
     var summary = node(doc, 'p', 'personal-notices-summary');
-    summary.append(node(doc, 'span', 'personal-notices-description', type.key === 'comision' ? (commissionPresentation ? commissionPresentation.caption(Object.assign({tipo:'comision'},item)) : 'Comisión') : item.description || 'Bonificación'),
+    var description = type.key === 'sueldo' ? 'Total abonado' : type.key === 'comision' ? (commissionPresentation ? commissionPresentation.caption(Object.assign({tipo:'comision'},item)) : 'Comisión') : item.description || 'Bonificación';
+    if (type.key === 'sueldo') value = amount(item.paidAmount);
+    summary.append(node(doc, 'span', 'personal-notices-description', description),
       node(doc, 'span', '', ' · ' + (state === 'pendiente' ? 'Importe informado · ARS ' : 'ARS ')),
       node(doc, 'strong', 'personal-notices-amount', value || 'Importe por confirmar'));
     row.append(summary);
     var details = [];
     var computed = period(item.period), granted = date(item.date);
-    details.push(computed ? 'Cómputo: ' + computed : 'Mes de cómputo sin confirmar');
-    if (granted) details.push('Fecha: ' + granted);
+    if(type.key === 'sueldo') {
+      if (computed) details.push('Período: ' + computed);
+      var paidOn = date(item.paymentDate);
+      if (paidOn) details.push('Pagado el ' + paidOn);
+    } else {
+      details.push(computed ? 'Cómputo: ' + computed : 'Mes de cómputo sin confirmar');
+      if (granted) details.push('Fecha: ' + granted);
+    }
     var unit = amount(item.unitAmount);
     if (typeof item.quantity === 'number' && Number.isFinite(item.quantity) && item.quantity > 0 && unit !== null) {
       details.push(new Intl.NumberFormat('es-AR', { maximumFractionDigits:6 }).format(item.quantity) + ' × ' + unit + ' por unidad');
     }
-    row.append(node(doc, 'p', 'personal-notices-detail', details.join(' · ')));
+    if (details.length) row.append(node(doc, 'p', 'personal-notices-detail', details.join(' · ')));
     if (state === 'pendiente') {
       row.append(node(doc, 'p', 'personal-notices-note', 'Pendiente de aprobación; el importe todavía no está autorizado.'));
     } else if (unknownPaid) {
@@ -110,8 +119,10 @@
     container.hidden = false;
     container.classList.add('personal-notices');
     container.setAttribute('aria-busy', String(status === 'loading'));
-    var items = Array.isArray(state.items) ? state.items : [];
-    var verified = items.some(function(item) { return item && ['bonificacion','comision'].includes(item.type); });
+    var items = Array.isArray(state.items) ? state.items.filter(function(item) {
+      return item && (item.type !== 'sueldo' || item.status === 'pagado' && !item.paidAmountUnknown && amount(item.paidAmount) !== null && item.paidAmount > 0);
+    }) : [];
+    var verified = items.some(function(item) { return ['sueldo','bonificacion','comision'].includes(item.type); });
     if (status === 'ready' && !verified && !(Array.isArray(state.issues) && state.issues.length)) {
       container.hidden = true;
       return true;

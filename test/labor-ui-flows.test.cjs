@@ -184,7 +184,9 @@ test('SAC conserva duplicados legacy por tipo, empleado y semestre, incluso paga
  for(const estado of ['pagado','anulado','pendiente']){
   const old={tipoPagable:'AGUINALDO',empleadoFbKey:1,semestre:'2026_S2',monto:50,estado},f=createBackend({empleados:{'1':{nombre:'Ficticio'}},haberes:{'1':{'2026_07':{sueldo:150}}},gastos:{randomLegacy:old}}),p=f.page(),before=copy(f.state.sisventas);
   installSacSources(f,p,['1']);
-  const result=await p.context._guardarAguinaldosAtomico([{e:{fbKey:'1',nombre:'Ficticio'},aguinaldo:75,mejorSueldo:150}],'2026_S2','2026-12-01','2do semestre 2026');assert.equal(result.committed,true);assert.deepEqual(f.state.sisventas,before);assert.equal(f.commands.length,0);
+  const result=await p.context._guardarAguinaldosAtomico([{e:{fbKey:'1',nombre:'Ficticio'},aguinaldo:75,mejorSueldo:150}],'2026_S2','2026-12-01','2do semestre 2026');assert.equal(result.unchanged,true);assert.equal(result.existing,true);assert.deepEqual(f.state.sisventas,before);assert.equal(f.commands.length,1);assert.equal(f.commits.length,0);
+  assert.ok(f.reads.some(([kind,path,field,value])=>kind==='query'&&path==='sisventas/gastos'&&field==='empleadoFbKey'&&value===1));
+  assert.ok(!f.reads.some(([kind,path])=>kind!=='query'&&path==='sisventas/gastos'));
  }
 });
 

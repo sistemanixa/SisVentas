@@ -54,6 +54,27 @@ function pair(overrides={}){
  return {cta:{m:{...shared,gastoFbKey:'g',legacyKey:'ctaemp/e/m'}},gastos:{g:{...shared,movimientoCtaKey:'m',legacyKey:'ctaemp/e/m'}}};
 }
 
+test('el haber propio totalmente abonado avisa una vez y abre el filtro Sueldo',async()=>{
+ const f=fixture(),today=new Date().toLocaleDateString('sv-SE');
+ const p=pair({tipo:'sueldo',tipoPagable:'sueldo',monto:125.25,fecha:'2024-11-30',ts:1732968000000,aprobadoTs:1732968000000,
+  pagos:{p:{monto:125.25,fecha:today}},bonificacionCantidad:undefined,bonificacionValorUnitario:undefined});
+ p.gastos.ajeno={...p.gastos.g,empleadoId:'other',empleadoFbKey:'other',monto:999999};
+ f.c.fbCargarGastos();f.nextGastos(p.gastos);f.c.renderDashMiCuenta();await f.resolveCTA(p.cta);
+ assert.deepEqual(f.last().items.map(row=>[row.type,row.status,row.paidAmount,row.paymentDate]),[['sueldo','pagado',125.25,today]]);
+ f.last().options.onOpen('sueldo');assert.equal(f.page.id,'page-ctaemp');
+ f.c.svAplicarFiltroAvisoCuentaPersonal(f.c.own);
+ assert.equal(f.elements.get('ctaemp-filtro-tipo').value,'sueldo');
+ assert.deepEqual(f.writes,[]);
+});
+
+test('el haber parcial o marcado como pagado sin respaldo no muestra aviso de cobro',async()=>{
+ for(const payment of [{estado:'aprobado',pagos:{p:{monto:10}}},{estado:'pagado',pagos:{}}]){
+  const f=fixture(),p=pair({tipo:'sueldo',tipoPagable:'sueldo',...payment});
+  f.c.fbCargarGastos();f.nextGastos(p.gastos);f.c.renderDashMiCuenta();await f.resolveCTA(p.cta);
+  assert.equal(f.last().items.length,0);assert.deepEqual(f.writes,[]);
+ }
+});
+
 test('el par guardado6 se presenta una sola vez usando las dos fuentes existentes, en cualquier orden',async()=>{
  for(const order of ['gastos-first','cta-first']){
   const f=fixture(),p=pair();f.c.fbCargarGastos();f.c.renderDashMiCuenta();assert.equal(f.last().status,'loading');

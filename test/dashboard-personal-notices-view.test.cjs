@@ -210,6 +210,18 @@ test('ready con issues y sin novedades conserva advertencia neutral sin fingir v
   assert.match(container.textContent, /Hay movimientos por revisar/); assert.doesNotMatch(container.textContent, /\$|Sin bonificaciones|Sin comisiones|otra-persona|detalle privado/);
 });
 
+test('el aviso de haber confirmado muestra importe, período y fecha de pago; el parcial no se anuncia', () => {
+  const {container} = fixture();
+  const paid=item({type:'sueldo',status:'pagado',amount:5000,paidAmount:5000,paidAmountUnknown:false,period:'2026-11',paymentDate:'2026-12-04'});
+  view.render(container, ready([paid]));
+  assert.match(container.textContent,/¡Ya cobraste tu haber!/);
+  assert.match(container.textContent,/Total abonado/);
+  assert.match(container.textContent,/noviembre de 2026/);
+  assert.match(container.textContent,/Pagado el 04\/12\/2026/);
+  view.render(container, ready([{...paid,status:'pagado_parcial',paidAmount:1000}]));
+  assert.equal(container.hidden,true);
+});
+
 for (const [type, subject] of [['bonificacion','bonificación'],['comision','comisión']]) {
   for (const [status, unknown, expected] of [
     ['aprobado',false,'¡Tenés una nueva ' + subject + ' aprobada!'],

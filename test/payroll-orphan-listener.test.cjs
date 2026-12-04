@@ -236,6 +236,10 @@ function financialUntouched(backend) {
   return { haberes: backend.get('sisventas/haberes'), ctaemp: backend.get('sisventas/ctaemp'),
     aguinaldos: backend.get('sisventas/aguinaldos'), ventas: backend.get('sisventas/ventas') };
 }
+function semesterSources(...employees) {
+  return employees.flatMap(id=>['sisventas/empleados/'+id,
+    ...['07','08','09','10','11','12'].map(month=>'sisventas/haberes/'+id+'/2026_'+month+'/sueldo')]).sort();
+}
 
 test('SAC por acción humana usa haberes del semestre, genera un solo commit y no duplica por doble clic/replay', async () => {
   const { backend, env } = financialPage(), untouched = financialUntouched(backend);
@@ -244,8 +248,7 @@ test('SAC por acción humana usa haberes del semestre, genera un solo commit y n
   assert.equal(env.commands.length, 1); assert.equal(backend.commits.length, 1);
   assert.equal(env.confirmations.length, 0, 'Las marcas SAC de otra colección no son duplicados pagables');
   assert.deepEqual(env.reads, [], 'Confirmar no vuelve a descargar la raíz de Haberes');
-  assert.ok(env.commands[0].paths.includes('sisventas/haberes/e1'));
-  assert.ok(env.commands[0].paths.includes('sisventas/empleados/e2'));
+  assert.deepEqual([...env.commands[0].paths].sort(), semesterSources('e1','e2'));
   assert.equal(backend.get('sisventas/gastos/aguinaldo_e1_2026_S2').mejorSueldo, 1200);
   assert.equal(backend.get('sisventas/gastos/aguinaldo_e2_2026_S2').mejorSueldo, 1800);
   const result = backend.get('sisventas/gastos');
@@ -272,8 +275,7 @@ test('SAC lee el sueldo fresco, respeta empleados seleccionados y aplica el tope
   const saved = backend.get('sisventas/gastos/aguinaldo_e1_2026_S2');
   assert.equal(saved.monto, 700); assert.equal(saved.mejorSueldo, 2400);
   assert.deepEqual(env.reads, []);
-  assert.ok(env.commands[0].paths.includes('sisventas/haberes/e1'));
-  assert.ok(!env.commands[0].paths.some(p => p === 'sisventas/haberes/e2' || p.startsWith('sisventas/haberes/e2/')));
+  assert.deepEqual([...env.commands[0].paths].sort(), semesterSources('e1'));
 });
 
 test('Duplicado pagado exige confirmación; Cancelar o perder permiso antes de guardar no consulta ni escribe', async () => {
