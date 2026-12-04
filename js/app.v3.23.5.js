@@ -39607,6 +39607,7 @@ function agReprogramar(key) {
 }
 async function agGuardarReprogramacion() {
   if(!window.tienePermiso('agenda.reprogramar'))return;
+  var actorUid=window.currentUserUid,valid=typeof svCapturarContextoOperacion==='function'?svCapturarContextoOperacion():function(){return actorUid===window.currentUserUid;},selectedKey=AG_REPROGRAMAR;
   var ot=(otData||[]).find(function(o){return String(o.fbKey||o.id)===String(AG_REPROGRAMAR);});
   if(!ot || otEstaCerrada(ot))return;
   var fecha=document.getElementById('ag-r-fecha').value,inicio=document.getElementById('ag-r-inicio').value,fin=document.getElementById('ag-r-fin').value;
@@ -39614,11 +39615,15 @@ async function agGuardarReprogramacion() {
   var proposed={fecha:fecha,hora:inicio,horaFin:fin,duracion:''};
   var conflicto=agGetTodosEventos(true).some(function(e){return String(e.fbKey)!==String(ot.fbKey)&&window.SVAgendaTimeLayout.overlaps(proposed,e);});
   if(conflicto&&!await svConfirm('Ya existe una actividad en ese horario. ¿Guardar de todos modos?'))return;
+  if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
   try{
     await svConsultarDisponibilidadVacaciones(fecha);
+    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
     if(ot.tecnico&&periodoVacacionesPara(ot.tecnico,fecha))throw Error('El técnico está de vacaciones en esa fecha.');
     await window.SVOTFields.load(ot);
+    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
     var saved=await window.SVOTFields.save(ot.fbKey,'programacion',proposed);
+    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
     for(var field of window.SVOTFieldsModel.groups.programacion.concat(window.SVOTFieldsModel.markers,window.SVOTFieldsModel.listFields))if(Object.prototype.hasOwnProperty.call(saved,field))ot[field]=saved[field];
     notify('Horario actualizado');_hide('ag-panel-evento');fbCargarAgenda();
   }catch(e){notify('No se pudo guardar el horario. Revisá los datos y volvé a intentarlo.');}
