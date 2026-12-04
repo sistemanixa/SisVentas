@@ -9,6 +9,7 @@ function build(input){
  for(const p of [['sisventas'],['sisventas','ordenes_trabajo'],['sisventas','listados_resumen'],['sisventas','listados_resumen','ordenes_trabajo']]){let node=r;for(const k of p)node=node?.[k];if(node&&!closed(node['.write']))throw Error('Una autoridad de ancestro impediría acotar las hojas.');}
  const original=r.sisventas?.ordenes_trabajo?.$record,summary=r.sisventas?.listados_resumen?.ordenes_trabajo?.$record;
  if(!original||!summary)throw Error('Se necesitan las reglas canónicas de OT y resumen.');
+ const agenda=r.sisventas.agenda||={},agendaIndexes=agenda['.indexOn'];if(agendaIndexes!==undefined&&!Array.isArray(agendaIndexes)&&typeof agendaIndexes!=='string')throw Error('Revisar índices existentes de Agenda.');const indexes=Array.isArray(agendaIndexes)?agendaIndexes:agendaIndexes?[agendaIndexes]:[];agenda['.indexOn']=indexes.includes('fecha')?indexes:[...indexes,'fecha'];
  const old="root.child('sisventas/ordenes_trabajo').child($record)",profile="root.child('sv_chat_roles').child(auth.uid)",role=val(profile,'rol'),cfg="root.child('sv_permisos').child("+role+")",reset="root.child('sv_access_resets').child(auth.uid)";
  const idle="(!root.child('sv_labor_guard').exists() || (root.child('sv_labor_guard/expiresAt').isNumber() && root.child('sv_labor_guard/expiresAt').val() <= now))";
  const action=k=>val(cfg,'acciones/ot/'+k)+' === true';
