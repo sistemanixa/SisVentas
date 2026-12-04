@@ -14,6 +14,13 @@ test('gateway conserva UID/claims originales y no acepta valores suplantados par
  await f.store.commit({},lease,actor);const override=JSON.parse(f.calls[0].url.searchParams.get('auth_variable_override'));assert.equal(override.uid,'user');assert.equal(override.token.svAccessVersion,'version');assert.equal(override.token.svLaborService,true);assert.equal(override.token.mode,'commit');assert.equal(override.token.actorUid,'user');
  await f.store.readAsUser('sisventas/gastos/g',actor);const read=JSON.parse(f.calls[1].url.searchParams.get('auth_variable_override'));assert.equal(read.uid,'user');assert.equal(read.token.mode,'fake');assert.equal(read.token.svLaborService,false);
 });
+test('commercial purchase claims cannot arrive from a client and fabricated internal proof cannot reach PATCH',async()=>{
+ const f=setup();await f.store.commit({},lease,{uid:'user',mode:'user',claims:{uid:'user',svPurchaseCommercialProjectionOperationId:'fake',svPurchaseCommercialApprovalOperationId:'fake'}});
+ const token=JSON.parse(f.calls[0].url.searchParams.get('auth_variable_override')).token;assert.equal(token.svPurchaseCommercialProjectionOperationId,undefined);assert.equal(token.svPurchaseCommercialApprovalOperationId,undefined);
+ const before=f.calls.filter(c=>c.options.method==='PATCH').length;
+ await assert.rejects(()=>f.store.commit({},lease,{uid:'user',mode:'command',operation:'purchase-commercial-approve',purchaseApprovalProof:{},role:'admin'}));
+ assert.equal(f.calls.filter(c=>c.options.method==='PATCH').length,before);
+});
 test('sólo lecturas exactas y consultas indexadas separadas; error de commit nunca confirma ni expone credenciales',async()=>{
  const f=setup([{ok:true,value:{monto:1}},{ok:true,value:{}},{ok:false,status:403}]);await f.store.read('sisventas/gastos/g');await f.store.query('sisventas/pagos','ventaFbKey','s');
  assert.equal(f.calls[0].url.pathname,'/sisventas/gastos/g.json');assert.equal(f.calls[1].url.searchParams.get('orderBy'),'"ventaFbKey"');assert.equal(f.calls[1].url.searchParams.get('equalTo'),'"s"');

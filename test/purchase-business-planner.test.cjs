@@ -1,0 +1,16 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),Model=require('../cotizador/purchase-business-planner');
+function fixture(kind='apply-costs'){
+ const list={numero:'LM1',estado:'preparacion',ventaFbKey:'sale',ventaId:'V1',items:[{productoKey:'product',codigo:'P1',linea:0,proveedorKey:'provider',cantidadNecesaria:2,incluir:true}],simuladorParaguay:{version:6,complete:true,chosen:'remote',parameters:{usd:1000},result:{remoteAllocation:[100]},rows:[{key:'product|0|provider',sourceLine:0,code:'P1',productKey:'product',provider:'Provider',providerKey:'provider',method:'exterior',needed:2,existing:1,qty:1,requestedQty:1,include:true,agreed:2,usd:2,unitCostARS:2100}],extras:[]}};
+ const data={'sisventas/listas_materiales/list':list,'sisventas/ventas/sale':{total:121,subtotal:100,iva:21,responsableUid:'original',items:[{cod:'P1',qty:2,punit:50,sub:100,costoTotalCompra:20}]},'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sisventas/inventario_operativo/product':{general:1,reservado:0,enCompra:0}};
+ return{data,input:{request:{schema:1,operationId:'operation1',kind,input:{listKey:'list'}},actor:'admin',stamp:1796414400000,read:async path=>structuredClone(data[path]??null)}};
+}
+test('typed apply request derives costs only from persisted preparation and captures provider CAS',async()=>{
+ const f=fixture(),before=structuredClone(f.data),result=await Model.plan(f.input);assert.deepEqual(f.data,before);assert.equal(result.purpose,'purchase-costs');assert.equal(result.records.find(r=>r.path==='sisventas/ventas/sale').after.costoTotal,2110);assert.equal(result.records.find(r=>r.path==='sisventas/ventas/sale').after.total,121);assert.ok(result.preconditions.some(c=>c.path==='sisventas/proveedores/provider/activo'&&c.value===true));
+});
+test('typed confirmation collects exact source records, no arbitrary patch supplied by requester',async()=>{
+ const f=fixture('confirm');f.input.request.input.patch={'sisventas/ventas/sale/total':0};const result=await Model.plan(f.input);assert.equal(result.purpose,'purchase-order');const sale=result.records.find(r=>r.path==='sisventas/ventas/sale');assert.equal(sale.after.total,121);assert.deepEqual(sale.after.ordenesCompraIds,['plan_list_provider_venta']);assert.equal(result.records.find(r=>r.path==='sisventas/inventario_operativo/product').after.general,0);
+});
+test('inactive provider, dangling original or unresolved split never becomes an approval plan',async()=>{
+ for(const mutate of [f=>f.data['sisventas/proveedores/provider'].activo=false,f=>delete f.data['sisventas/ventas/sale'],f=>f.data['sisventas/listas_materiales/list'].splitBase={jointKey:'joint'}]){const f=fixture();mutate(f);await assert.rejects(()=>Model.plan(f.input));}
+});

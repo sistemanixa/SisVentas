@@ -1,0 +1,35 @@
+'use strict';
+const Graph=require('./sale-delete-target-index'),Manifest=require('./purchase-scalar-manifest');
+const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
+const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const fail=()=>Object.assign(Error('La aprobación de compra no es válida.'),{code:'SV_PURCHASE_APPROVAL_CONTRACT',statusCode:409});
+function lookup(rows,entry){const tree={};rows.forEach((row,index)=>{let node=tree;const parts=row.path.split('/');for(const part of parts.slice(0,-1))node=node[part]||(node[part]={});node[parts.at(-1)]=entry(row,String(index));});return tree;}
+const chain=rows=>rows.map((row,index)=>({...structuredClone(row),...(index?{previousSlot:String(index-1)}:{})}));
+function create({operationId,actorUid,authority,purpose='purchase-costs',targets,records,preconditions=[],stamp,ttl=60000}){
+ if(!key(operationId)||!key(actorUid)||authority?.role!=='admin'||!Number.isSafeInteger(authority.permissionRevision)||authority.permissionRevision<0||!(authority.accessVersion===null||Number.isSafeInteger(authority.accessVersion)&&authority.accessVersion>=0)||!Number.isSafeInteger(stamp)||stamp<=0||!Number.isSafeInteger(ttl)||ttl<1||ttl>60000||!Number.isSafeInteger(stamp+ttl))throw fail();
+ Manifest.targets(targets);
+ if(!['purchase-costs','purchase-receipt','purchase-order','purchase-delete','purchase-sale-link'].includes(purpose))throw fail();
+ if(preconditions.length)Manifest.conditions(preconditions);
+ if(!Array.isArray(records)||!records.length||records.length>21)throw fail();
+ const seen=new Set();
+ for(const record of records){
+  if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||seen.has(record.path)||!key(record.path.split('/').at(-1))||typeof record.beforePresent!=='boolean'||record.beforePresent&&!hash(record.beforeSourceHash)||!record.beforePresent&&record.beforeSourceHash!==null||!(record.afterSourceHash===null||hash(record.afterSourceHash)))throw fail();
+  seen.add(record.path);
+  if(record.path.startsWith('sisventas/inventario_operativo/')){
+   if(record.kind!=='operational'||record.graphKey!==null||!Number.isSafeInteger(record.beforeRevision)||record.beforeRevision<0||record.afterRevision!==record.beforeRevision+1)throw fail();
+  }else if(record.kind!=='graph'||record.graphKey!==Graph.recordPath(record.path).split('/').at(-1)||Object.hasOwn(record,'beforeRevision')||Object.hasOwn(record,'afterRevision'))throw fail();
+ }
+ for(const target of targets){
+  const source=target.path.startsWith('sisventas/compras_resumen/')?target.path.replace('sisventas/compras_resumen/','sisventas/'):target.path;
+  if(!records.some(record=>source.startsWith(record.path+'/')))throw fail();
+ }
+ // Every live original binds all its leaves to this one operation.
+ for(const record of records)if(record.afterSourceHash!==null&&!targets.some(target=>target.path===record.path+'/_svPurchaseOperation'&&target.present&&target.value===operationId))throw fail();
+ for(const record of records)if(record.kind==='operational'){
+  for(const target of targets.filter(target=>target.path.startsWith(record.path+'/')))if(!preconditions.some(condition=>condition.path===target.path))throw fail();
+  for(const field of ['general','reservado','enCompra','_svReadRevision'])if(!preconditions.some(condition=>condition.path===record.path+'/'+field))throw fail();
+ }
+ const approval={schema:1,operationId,actorUid,purpose,role:authority.role,permissionRevision:authority.permissionRevision,accessVersion:authority.accessVersion,createdAt:stamp,expiresAt:stamp+ttl,targets:chain(targets),lastTargetSlot:String(targets.length-1),preconditions:chain(preconditions),lastPreconditionSlot:preconditions.length?String(preconditions.length-1):null,records:structuredClone(records),targetsByPath:lookup(targets,(target,slot)=>({slot,present:target.present,...(target.present?{value:target.value}:{})})),recordsByPath:lookup(records,(_record,slot)=>({slot}))};
+ return approval;
+}
+module.exports=Object.freeze({create});
