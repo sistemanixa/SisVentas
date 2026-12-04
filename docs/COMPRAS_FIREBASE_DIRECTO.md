@@ -1,8 +1,16 @@
 # Compras por Firebase directo: alcance local
 
-Solicitado el 04/12/2026. Publicación pausada. Este inventario no acredita una migración terminada.
+Continuación solicitada el 04/12/2026 sobre main16f7044c y webv3.23.6. Los cambios nuevos de esta copia no están publicados ni activados. Este inventario no acredita una migración terminada.
 
-## Estado de la integración local
+## Candidata actual: edición de preparación
+
+`list-edit` permite al administrador con Compras editar nombre, simuladorv6 y comprobantes de una preparación existente sin confirmación. No cambia ítems originales, ventas, costos aplicados, órdenes, stock ni auditorías históricas. Escribe exclusivamente hojas modificadas, resumen, revisión, intento inmutable y pendiente. Guarda un puntero a la última operación de proyección; la pantalla escucha ese puntero y un pendiente como máximo, descarta callbacks viejos y conserva edición/foco/scroll mientras verifica. El escritor espera esa operación y recupera el mismo ID ante ACK incierto, sin reintento automático de compra.
+
+21nativosPASS con SDK real, receptor con identidad ficticia, Runtime/Guard/Store de la clausura259 y únicamente proyector candidato: Graph/Pages/Accounts/pertenencia genuinos, índices comerciales ajenos idénticos y replay sin otro commit. Dependencias del servidor verificadas dentro de la clausura, sin fallbackGit. Rules candidatas extendidas offline desde8c0b, no remotas. Dos UI390/1280PASS y capturas inspeccionadas, sin desborde; veto de acciones, cierre/listeners y conservación de foco/scroll/entrada. Focales de recuperación y watchersPASS. Falta puerta general y activación futura autorizada;8765/8766 siguen intactos.
+
+Base externa comunicada y documentada en CONTEXTO: backend259, Rules8c0b y Hosting3.23.6; agrupación `joint-create` ya activa. La candidata `list-edit` requiere revisar su delta de Rules/proyector antes de cualquier corte. Separación, creación de preparación, órdenes, recepciones y costos siguen pendientes con contratos propios. Las secciones de implementación inicial que siguen son antecedentes de joint-create, no el estado externo actual.
+
+## Antecedentes de la integración inicial de joint-create
 
 La candidata implementa sólo `joint-create`: SDK autenticado, cinco lecturas puntuales para cuatro fuentes más clave nueva y un update atómico; no llama al escritor HTTP ni descarga colecciones comerciales completas. Conserva productos y auditoría de las fuentes y agrega únicamente puntero/revisión/operación. La conjunta nueva conserva `purchaseOperationId`, ligado al intento inmutable; el formulario escucha ese pendiente por clave, sin polling. No se habilitó el carril en Firebase real.
 
@@ -40,8 +48,9 @@ El alcance requiere candidatas de reglas, proyector y consumidores críticos, ad
 
 | Acción | Transporte actual | Trabajo requerido |
 | --- | --- | --- |
-| Reunir/separar preparaciones | SDK directo, listas y resúmenes | Corregir rechazo con reglas efectivas; probar agrupación completa, conflicto y ACK incierto |
-| Borrador, nombre, comprobantes | Mixto: `SVGuardedWrites.restTransaction` deriva listas a SDK operativo; helper `update` global pasa por escritor protegido | Conservar revisiones y resumen; revisar cada acción, permisos y tamaño |
+| Reunir preparaciones | SDK `joint-create` activo | Mantener contrato publicado e idempotencia |
+| Separar preparaciones | Llamada SDK sin contrato tipado admitido | Preparar contrato propio; no anunciar funcional por usar SDK |
+| Borrador, nombre, comprobantes | Candidata SDK `list-edit`; publicación anterior conserva su transporte | Completar puerta y posterior corte autorizado de Rules/proyector, sin habilitar costos |
 | Órdenes y recepción operativa | Wrappers de órdenes protegidos; inventario independiente llega al SDK operativo | Mantener recibos idempotentes y reservas por destino; revisar operaciones conjuntas con OT |
 | Crear preparación desde venta | Transacción global de lista y vínculo de venta protegidos | Adaptador acotado para lista, vínculo y estado de compra |
 | Aplicar/cancelar costos de compra | Lista directa; venta protegida | Preservar diario durable, comparación de campos y proyecciones |
