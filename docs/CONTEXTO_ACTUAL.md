@@ -1,3 +1,7 @@
+# Gastos personales · liquidaciones por vencimiento · 04/12/2026
+
+En la rama codex/gastos-vencimientos-del-mes, el Resumen muestra las liquidaciones cuyo vencimiento cae en el mes actual de Buenos Aires, con saldo original y abonos netos registrados por moneda. En la pestaña local 8765 se comprobaron los vencimientos del 1 y 2 de diciembre y el estado sin abonos. Pasaron 38 pruebas focales, la sintaxis del módulo y git diff --check. La vista local usa una superposición de la rama sobre v3.23.4. No hubo escrituras de datos reales. Pendiente integración y publicación autorizada.
+
 # PUBLICADO Mercado Libre · favoritos y enlaces de búsqueda · 04/12/2026
 
 La revisión 250 ya consultaba Omkar cuando el lote pedía sólo el precio. El circuito que pedía también ficha, usado por proveedores favoritos, omitía Omkar y todavía pasaba por el lector anterior. La lectura puntual posterior a la corrida confirmó `mercado_libre_omkar` en el precio del proveedor de P-62927, mientras las filas rechazadas de la muestra conservaron su origen oficial anterior. El contador de vigentes corresponde al estado del catálogo, no al contador de solicitudes de Omkar.

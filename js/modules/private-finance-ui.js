@@ -268,11 +268,26 @@ async function mutate(type,data){
  try{const result=await bridge.request('/guardar',pendingCommand);if(dead)return;state=M.hydrate(result.state,result.state.ownerUid);pendingCommand=null;baseUpdated=false;return result;}
  catch(e){if(e.status===400||e.status===403||e.status===404||e.status===409||e.status===413)pendingCommand=null;throw e;}
 }
+function currentMonthStatements(){
+ const period=today().slice(0,7);
+ const statements=state.statements.filter(s=>s.due?.slice(0,7)===period)
+  .sort((a,b)=>a.due.localeCompare(b.due)||cname(a.card).localeCompare(cname(b.card),'es-AR'));
+ const rows=statements.map(s=>{
+  const ars=paid(s),usd=paid(s,'USD');
+  const payment=ars||usd?[ars?money(ars):'',usd?money(usd,'USD'):''].filter(Boolean).join(' + '):'Sin abonos registrados';
+  return `<tr><td>${bankLabel(s.card)}</td><td>${date(s.due)}</td><td class="money">${money(s.total)}${s.usd?`<small>+ ${money(s.usd,'USD')}</small>`:''}</td><td class="money ${ars||usd?'green-text':''}">${payment}</td></tr>`;
+ }).join('');
+ const body=rows?`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th>Vencimiento</th><th class="money">Saldo del resumen</th><th class="money">Abonado</th></tr></thead><tbody>${rows}</tbody></table></div>`:
+  '<div class="panelbody dim">Todavía no hay liquidaciones cargadas con vencimiento este mes.</div>';
+ return panel(`Liquidaciones con vencimiento en ${month(period)}`,body);
+}
+
 function overviewPage(){
  const st=state.cards.map(c=>latest(c.id)).filter(Boolean),unknown=state.cards.filter(c=>!latest(c.id)).length;
  const totals=(items,c)=>sum(items.filter(x=>(x.currency||'ARS')===c).map(x=>x.amount));
  const insurance=insuranceMonthMovements(state,today().slice(0,7)).filter(x=>x.confirmed).map(x=>x.movement),nextMonth=shift(today().slice(0,7),1),minimumFor=c=>{const list=st.filter(s=>s.minimumCurrency===c);return list.some(s=>s.minimum==null)?null:sum(list.map(s=>s.minimum));},releaseFor=c=>sum(state.installments.filter(q=>q.status!=='Anulada'&&q.currency===c&&M.quota(q).release===nextMonth).map(q=>q.amount));
  return head('Tu panorama financiero','Tarjetas, compromisos y decisiones, en un espacio separado de la empresa.',button('Registrar pago','payment','','','plus'))+
+ currentMonthStatements()+
  notice(`<strong>Saldo estimado, pendiente de conciliación.</strong> Solo utiliza el último resumen de cada tarjeta y los registros posteriores asignados. ${unknown?`${unknown} tarjeta(s) sin resumen: saldo desconocido, fuera del total.`:''} ARS y USD se mantienen separados.`,'info')+
  `<div class="metrics">${metric('DEUDA ESTIMADA ARS',st.length?money(totalDebt()):'Sin resúmenes',(st.length?money(usdDebt(),'USD'):'USD sin resumen')+' · separado, sin pesificar','cards','mainmetric')}${metric('MÍNIMOS DE RESÚMENES ARS',money(minimumFor('ARS')),money(minimumFor('USD'),'USD')+' · no acreditan pagos','check')}${metric('SEGUROS CONFIRMADOS DEL MES',money(totals(insurance,'ARS')),money(totals(insurance,'USD'),'USD')+' · por fecha del cargo','shield')}${metric('LIBERACIÓN · '+month(nextMonth,true).toUpperCase(),money(releaseFor('ARS')),money(releaseFor('USD'),'USD')+' · proyección, no efectivo','layers')}</div><div class="grid2">`+
  panel('Cómo se distribuye tu deuda',`<div class="panelbody bars">${st.map(s=>{const value=balance(s);const max=Math.max(1,...st.map(x=>balance(x)||0));return `<div class="barrow"><div>${esc(cname(s.card))}</div><div class="bartrack"><div class="barfill" style="width:${value==null?0:Math.max(0,value)/max*100}%;background:${card(s.card).color}"></div></div><div class="money">${money(value)}</div></div>`;}).join('')||''}${overviewImportArea(!state.cards.length)}</div>`)+
