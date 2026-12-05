@@ -1,5 +1,7 @@
 # Admisión V3 en curso: NO activar · 04/12/2026
 
+Diagnóstico nativo aislador preparado scripts/diagnose-purchase-v3-local.cjs, nodecheckúnico/noejecutado: fixtureUID/op/venta fijos y loopback nuevo; separa .write de .validate sóloenemulador, sinarchivoRulesrelajadopublicable. EsperarRootlibereslotNFCantescualquierJava/Chrome. Noespruebadeaceptación.
+
 Builder nuevo4dominios/resúmenes+requestsSDK, helperproofs64/4096 yprotectLegacyOLD+NEWantesgrants/protectOLDfinal. Incluyeresúmenes enpausa. Repro bypassV2primerSDK+stockSIDE real en emulador:1/1PASSdelensayocontrol/fix/costosolo/legacysolo. Por tanto39testsV2noacreditanseguridadcompleta,noactivarV2. V3compila9.322MBtrasdosrechazossetup(tamaño/regex), pero recibopositivo4dominiosDENY. Ensayoterminado25casos23PASS/2FAILinclcontenedor; requestsSDKsíPASSconlease/dirty. Últimodiagnóstico decoveragecolgó; Java18924hijoverificado24972port58977propiossecerróparaliberarRoot,1PASS/24FAILfetchdeeseintento,noacreditarloscomonegativos. NingúnotroheavyhastaRootlibereNFC. Ver COMPRAS_ADMISION_V3_CANDIDATA.md. Sinremoto/Hosting/ventanasreales.
 
 # Pausa comercial de fuentes, candidata aislada · 04/12/2026
