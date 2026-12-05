@@ -5,11 +5,12 @@ const N=require(path.join(sourceRoot||path.resolve(__dirname,'..'),'test/helpers
 const runtime=N.prerequisites();runtime.rulesSetupTimeoutMs=120000;runtime.rulesBase=process.env.SV_PURCHASE_RULES_FILE;runtime.missing=runtime.missing.filter(x=>!x.startsWith('SV_OT_FIELDS_RULES_BASE='));
 for(const [name,value]of [['SV_PURCHASE_RULES_FILE',runtime.rulesBase],['SV_PURCHASE_SOURCE_ROOT',sourceRoot],['SV_PURCHASE_BACKEND_ROOT',rawRoot]])if(!value||!fs.existsSync(value))runtime.missing.push(name+' requerido');
 const expectedRulesHash=process.env.SV_PURCHASE_RULES_SHA256;if(!/^[a-f0-9]{64}$/.test(expectedRulesHash||''))runtime.missing.push('SV_PURCHASE_RULES_SHA256 requerido');
+const selection=process.env.SV_PURCHASE_VOLUME_SCOPE||'full';assert(['full','tail2'].includes(selection),'Explicit volume scope must be full or tail2');
 const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app'),DB=dep('firebase/database');
 const read=(object,p)=>p.split('/').reduce((v,k)=>v?.[k],object)??null;
 describe('volumen V3 con preparación offline separada',{skip:runtime.missing.length?runtime.missing.join('; '):false},()=>{
  let started,f,op,uid,state,native,app,db,rulesSha256,dir,businessStarted;
- const metrics={denials:[]};
+ const metrics={denials:[],selection,omittedNegativeCases:selection==='tail2'?9:0};
  before(async()=>{
  started=performance.now();dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-v3-volume-'));
  const rulesBytes=fs.readFileSync(runtime.rulesBase);rulesSha256=crypto.createHash('sha256').update(rulesBytes).digest('hex');assert.equal(rulesSha256,expectedRulesHash,'Exact frozen Rules file required; never rebuild implicitly');
@@ -51,7 +52,10 @@ describe('volumen V3 con preparación offline separada',{skip:runtime.missing.le
    'agrega stock no aprobado al mismo batch':p=>p['sisventas/inventario_operativo/product_060/general']=200,
    'altera precio público en batch grande':p=>p['sisventas/ventas/sale/items/60/punit']=1
   };
-  for(const [name,mutate]of Object.entries(cases))await t.test(name,async()=>{await seed();const before=await native.get('sisventas'),patch=structuredClone(f.patch);mutate(patch);const tick=performance.now();await assert.rejects(DB.update(DB.ref(db),patch));metrics.denials.push({name,ms:performance.now()-tick});assert.deepEqual(await native.get('sisventas'),before);assert.equal(await native.get('sv_purchase_receipts/'+op),null);assert.equal(await native.get('sv_purchase_pending/'+op),null);assert.equal(await native.get('sv_purchase_commercial_active'),null);});
+  const selectedCases=Object.entries(cases).filter(([name])=>selection==='full'||name==='altera precio público en batch grande');
+  metrics.omittedNegativeNames=Object.keys(cases).filter(name=>!selectedCases.some(([selected])=>selected===name));
+  assert.equal(selectedCases.length,selection==='full'?10:1);
+  for(const [name,mutate]of selectedCases)await t.test(name,async()=>{await seed();const before=await native.get('sisventas'),patch=structuredClone(f.patch);mutate(patch);const tick=performance.now();await assert.rejects(DB.update(DB.ref(db),patch));metrics.denials.push({name,ms:performance.now()-tick});assert.deepEqual(await native.get('sisventas'),before);assert.equal(await native.get('sv_purchase_receipts/'+op),null);assert.equal(await native.get('sv_purchase_pending/'+op),null);assert.equal(await native.get('sv_purchase_commercial_active'),null);});
   await t.test('el materializador real rechaza65 registros antes de producir Wire',async()=>{await assert.rejects(make({sourceRoot,rawRoot,count:62}),error=>error.code==='SV_PURCHASE_APPROVAL_ORIGINAL');});
   for(const [file,hash]of Object.entries(f.measure.moduleHashes))assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.modulePaths[file])).digest('hex'),hash,'No candidate source may change during the run: '+file);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(runtime.rulesBase)).digest('hex'),rulesSha256,'Frozen Rules must remain unchanged');

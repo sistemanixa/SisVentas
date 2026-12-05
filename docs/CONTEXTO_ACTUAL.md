@@ -1,3 +1,7 @@
+# Compras: cola de volumen preparada sin ejecutar — 05/12/2026
+
+Selectorfull(default)/tail2estricto;tail2control64+replayobligatorio,NativeprecioalteradoyNode65antesWire.9negomitidosexplícitosmétricas/nombres,JSON2e0a/RAW/timingsintactos. Sintaxis/diffPASS,noJava/fixture. Rojooriginal13preservado,noconvertirenverdeporrecheckcorto. EsperarACKRoot.
+
 # Compras: volumen final parcial — 05/12/2026
 
 2e0a/RAW260235suite13:10PASS/1FAILtimeoutbody180/2cancel/0skip.64records2779targets915precondspositivo+replay y9negPASS;pricecancelado/65noinició,NOpuertaverde. Compile46821,9849ms/offline49211,5116/total229743,568;SDK20431,861ms. businessMsnoemitidoporcancel-after,noinventar. Sesión62671cerradaJava/mutexlibres. Rootavisado,sinretry/plazosampliados. Logpurchase-final-2e0a-volume-native.private.log. Sinremotos/reales.

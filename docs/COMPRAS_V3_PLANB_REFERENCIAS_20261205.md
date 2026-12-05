@@ -91,3 +91,7 @@ Suite Root con arnés8b24, RAW260235 y SHA2e0a exacta:13tests/1suite,10PASS/1FAI
 Compilación46.821,9849ms, preparación offline49.211,5116ms, preCleanup229.218,2677ms y total229.743,568ms. SDKpositivo20.431,861ms; positivo completo con replay31.817,6539ms. approval665677B/private32115B/SDKpatch259253B/intent21888B. businessMs no quedó emitido porque el finally del cuerpo cancelado llegó después del reporte de after; no se inventa ese campo. La diferencia observada preCleanup-offline≈180006,76ms corresponde al agotamiento, no a un tiempo exitoso. Los módulos usados se registran con siete hashes RAW; no pipeline issuer/proyector.
 
 Log privado purchase-final-2e0a-volume-native.private.log, métricas en sv-purchase-v3-volume-xx3oiX. Sesión62671 cerrada, Java y mutex liberados. No reintento automático ni plazo ampliado; Root decidirá pruebas individualizadas pendientes conservando este rojo. Sin fuente modificada durante corrida, sin remotos ni registros reales.
+
+### Volumen: selector de cola preparado sin ejecución
+
+SV_PURCHASE_VOLUME_SCOPE admite sólo full (por defecto) o tail2. Tail2 conserva el positivo completo64records con replay obligatorio, luego el mismo adversario de precio público y el rechazo65records antes deWire. Registra selection, omittedNegativeCases=9 y sus nombres; no omite el control ni modifica expectativas. ExactSHA2e0a,fixtureRAW,setup130/body180/cleanup30 sin cambios. No se ejecutó ni generó fixture; sintaxis/diff PASS. Un futuro verde de tail2 no convierte en verde el rojo original13 de la corrida anterior.
