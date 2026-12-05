@@ -15,7 +15,7 @@ async function fixture(){
  for(let i=0;i<ids.length;i++){
   const items=Array.from({length:[1,11,3,4][i]},(_,j)=>({productoKey:'p'+i+'_'+j,codigo:'P'+i+'_'+j,descripcion:'Material ficticio',linea:j,cantidadNecesaria:2,cantidadComprar:2,incluir:true,origenVentaItem:{cod:'P'+i+'_'+j,qty:2,punit:100,sub:200}}));
   state.sisventas.ventas['S'+i]={id:'V'+i,estadoInst:'pendiente_inst',items:items.map(x=>x.origenVentaItem),total:items.length*200};
-  Object.entries(M.plan('sisventas/listas_materiales/'+ids[i],null,{numero:'LM'+i,estado:'preparacion',ventaFbKey:'S'+i,ventaId:'V'+i,cliente:'Cliente ficticio',audit:[{accion:'creada',fecha:1}],items},'seed-'+i)).forEach(([p,v])=>put(state,p,v));
+  Object.entries(M.plan('sisventas/listas_materiales/'+ids[i],null,{numero:'LM'+i,estado:'preparacion',ventaFbKey:'S'+i,ventaId:'V'+i,cliente:'Cliente ficticio',audit:[{accion:'creada',ts:1,usuario:'Admin ficticio'},{accion:'revisada',ts:2,usuario:'Otro administrador ficticio'}],items},'seed-'+i)).forEach(([p,v])=>put(state,p,v));
  }
  const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,p.split('/').reduce((v,k)=>v?.[k],state)??null])),{generation:'fixture-native-purchase'});Object.entries(graph.patch).forEach(([p,v])=>put(state,p,v));
  return {state,ids};
@@ -58,6 +58,10 @@ test('joint purchase commits directly and the trusted event projects only relati
    'pending operation marker cannot point to another purchase':p=>{p['sisventas/listas_materiales/'+jointKey].purchaseOperationId='another-operation';},
    'products are immutable':p=>{p['sisventas/listas_materiales/L0/items/0/cantidadNecesaria']=99;},
    'audit is immutable':p=>{p['sisventas/listas_materiales/L0/audit/0/accion']='rewritten';},
+   'audit cannot be removed':p=>{p['sisventas/listas_materiales/L0/audit']=null;},
+   'historical audit entry cannot be removed':p=>{p['sisventas/listas_materiales/L0/audit/0']=null;},
+   'historical audit field cannot be removed':p=>{p['sisventas/listas_materiales/L0/audit/0/accion']=null;},
+   'joint cannot inject a commercial operation pointer':p=>{p['sisventas/listas_materiales/L0/_svPurchaseOperation']='unapproved-operation';},
    'source sale cannot be replaced':p=>{p['sisventas/listas_materiales/L0/ventaFbKey']='S1';},
    'a source cannot appear twice':p=>{p['sisventas/listas_materiales/'+jointKey].sources[0].listId='L3';},
    'sparse source arrays are refused':p=>{const list=p['sisventas/listas_materiales/'+jointKey],rows=list.sources;list.sources={0:rows[0],1:rows[1],3:rows[2],4:rows[3]};p[M.index+'/listas_materiales/'+jointKey].sources=structuredClone(list.sources);p['sv_purchase_changes/'+operation].records.L2.sourceIndex='3';p['sv_purchase_changes/'+operation].records.L3.sourceIndex='4';},

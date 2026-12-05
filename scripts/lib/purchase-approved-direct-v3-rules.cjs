@@ -72,7 +72,7 @@ const conditionExtras='(sv_sale_delete_relations\\/v1\\/(records\\/[a-f0-9]{64}\
 const pathRule=node=>node+'.isString() && '+node+'.val().matches(/'+targetPattern+'/)';
 const conditionRule=node=>node+'.isString() && ('+node+'.val().matches(/'+targetPattern+'/) || '+node+'.val().matches(/^'+conditionExtras+'$/))';
 function build(input){
- const out=Pause.protectLegacy(V2.build(input)),r=out.rules;
+ const out=Pause.protectLegacy(V2.metadataBase(input)),r=out.rules;
  // Complete receipts query sibling orders by this exact foreign key. An index
  // supports the trusted bounded query; it grants neither reads nor writes.
  const orderIndexes=r.sisventas.ordenes['.indexOn'];
@@ -83,8 +83,21 @@ function build(input){
  function approvedLeaf(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),path=parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),lookup=a+".child('targetsByPath').child("+path+')',slot=lookup+".child('slot')",target=a+".child('targets').child("+slot+'.val())',domainOffset=parts[1]==='compras_resumen'?1:0,sourceParts=domainOffset?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),sourcePath=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),recordSlot=a+".child('recordsByPath').child("+sourcePath+").child('slot')",receipt=post+".child('sv_purchase_receipts').child("+op+')';
   return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true',eq(lookup+".child('present')",target+".child('present')"),'('+target+".child('present').val() === true ? (newData.exists() && !newData.hasChildren() && "+eq('newData',target+".child('value')")+' && '+eq(lookup+".child('value')",target+".child('value')")+') : (!newData.exists() && '+target+".child('present').val() === false))"]);
  }
- function grant(parts,type){let node=r;const actual=[];for(const p of parts){const name=p.startsWith('$')?(Object.keys(node).find(k=>k.startsWith('$'))||p):p;node=node[name]??={};actual.push(name);}const gate=type?and([approvedLeaf(actual),'(!newData.exists() || ('+type+'))']):approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
+ function approvedRecord(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),receipt=post+".child('sv_purchase_receipts').child("+op+')',source=parts.slice(0,3).map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=a+".child('recordsByPath').child("+source+").child('slot')";return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",receipt+".child('proofs/records').child("+slot+'.val()).val() === true']);}
+ function grant(parts,type){let node=r;const actual=[];for(const p of parts){const name=p.startsWith('$')?(Object.keys(node).find(k=>k.startsWith('$'))||p):p;
+  // A new literal source field shadows the previous $other validator. Preserve
+  // that validator so the existing joint parent grant cannot rewrite history.
+  if(!Object.hasOwn(node,name)&&!p.startsWith('$')&&actual.length===3&&actual[1]!=='compras_resumen'){
+   const wildcard=Object.keys(node).find(k=>k.startsWith('$')),fallback=wildcard&&node[wildcard]['.validate'];
+   if(fallback!==undefined){if(typeof fallback==='string'&&fallback.includes(wildcard))throw Error('El validador comodín requiere revisión antes de materializar un campo.');node[name]={'.validate':parts.length>4?'('+fallback+') || '+approvedRecord([...actual,name]):fallback};}
+  }
+  node=node[name]??={};actual.push(name);
+ }const gate=type?and([approvedLeaf(actual),'(!newData.exists() || ('+type+'))']):approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
  for(const s of specs){const type=TYPE_RULES[s.domain+'/'+s.parts.join('/')];grant(['sisventas',s.domain,'$source',...s.parts],type);if(summarized(s))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts],type);}
+ // Child validators are skipped on deletion. Existing schema1 SDK lanes must
+ // retain the entire audit at the surviving source record, including absence.
+ const listRecord=r.sisventas.listas_materiales.$record,listPost=at(3),listIntent=listPost+".child('sv_purchase_changes').child(newData.child('_svReadOperation').val())",retainAudit=and(["auth != null","auth.token.svLaborService !== true","data.exists()",listIntent+".child('schema').val() === 1",listIntent+".child('actorUid').val() === auth.uid"]);
+ listRecord['.validate']='('+listRecord['.validate']+') && (!'+retainAudit+" || newData.child('audit').exists() === data.child('audit').exists())";
  // Only a validator exception, never a parent write grant. The old list-edit
  // freeze otherwise vetoes a new confirmation object despite approved leaves.
  // All writes below these containers still need individual approved leaf grants.

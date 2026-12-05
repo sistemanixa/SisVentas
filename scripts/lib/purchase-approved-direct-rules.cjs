@@ -50,4 +50,19 @@ function build(input){
  for(const [node,depth]of [[r.sv_sale_delete_relations.config.ready,3],[r.sv_commercial_pages_config.ready??={},2],[r.sv_client_accounts_config.ready??={},2]])node['.write']='('+(node['.write']??'false')+') || (newData.val() === false && '+envelope(at(depth),at(depth)+".child('sv_purchase_head').val()")+')';
  return out;
 }
-module.exports={build,HEAD,ITEM,PREP,EXTERIOR};
+// V3 installs its own commercial admission. Keep the shared noncommercial
+// lanes and closed metadata skeleton without granting the superseded V2 lane.
+// The standalone V2 build above remains byte-for-byte unchanged.
+function metadataBase(input){
+ const out=Stock.build(input),r=out.rules;
+ if(!r.sisventas.ventas.$venta||!r.sv_purchase_changes?.$op||!r.sv_purchase_pending?.$op||['sv_purchase_approvals','sv_purchase_receipts','sv_purchase_protocol','sv_purchase_approval_sources','sv_purchase_commercial_active'].some(key=>Object.hasOwn(r,key)))throw Error('Se requiere la base de Compras revisada, sin admisión comercial previa.');
+ r.sv_purchase_approvals={'.read':false,'.write':false,$op:{'.read':identity+" && data.child('actorUid').val() === auth.uid",'.write':false}};
+ r.sv_purchase_protocol={'.read':false,'.write':false,config:{'.read':identity,'.write':false}};
+ r.sv_purchase_approval_sources={'.read':false,'.write':false};
+ r.sv_purchase_receipts={'.read':false,'.write':false,$op:{'.read':identity+" && data.child('actorUid').val() === auth.uid",'.write':false,'.validate':"newData.hasChildren(['schema','operationId','actorUid','approvalId','committed','proofs'])",schema:{'.validate':'newData.val() === 1'},operationId:{'.validate':'newData.val() === $op'},actorUid:{'.validate':'newData.val() === auth.uid'},approvalId:{'.validate':'newData.val() === $op'},committed:{'.validate':'newData.val() === true'},$other:{'.validate':false}}};
+ r.sv_purchase_commercial_active={'.read':identity,'.write':false,'.validate':validId('newData')};
+ r.sv_commercial_pages_config.ready??={'.write':false};
+ r.sv_client_accounts_config.ready??={'.write':false};
+ return out;
+}
+module.exports={build,metadataBase,HEAD,ITEM,PREP,EXTERIOR};
