@@ -3,6 +3,7 @@
 const V2=require('./purchase-approved-direct-rules.cjs'),Pause=require('./purchase-commercial-source-pause-rules.cjs'),P=require('./purchase-approved-v3-proof-rules.cjs'),Fence=require('../../cotizador/labor-fence-policy');
 const Model=require('../../js/core/operational-read-model'),Closed=require('./purchase-closed-shape-fields.cjs'),Groups=require('./purchase-closed-scalar-groups.cjs'),Material=require('../../cotizador/commercial-models/purchase-material-item-shape.v1.js'),Simulator=require('../../cotizador/commercial-models/purchase-simulator-dto.v1.js');
 const SplitBarriers=require('./purchase-split-admission-barriers.cjs');
+const Partitions=require('./purchase-finite-regex-partitions.cjs'),LegacyFields=require('./purchase-legacy-journal-rules-fields.cjs');
 const K='[-A-Za-z0-9_]{1,160}',I='(0|[1-9][0-9]{0,3})',at=n=>'newData'+'.parent()'.repeat(n),and=a=>'('+a.join(' && ')+')',eq=(a,b)=>a+'.val() === '+b+'.val()';
 const META=['_svReadRevision','_svReadOperation','_svPurchaseOperation'];
 const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','conciliadoEn','conciliadoPor','anulada','creadoPorUid','descripcion','actualizadoPor',...META];
@@ -67,6 +68,12 @@ const splitIndex={type:'enum',values:Array.from({length:20},(_,i)=>String(i))},s
 shapeFields.push(...Closed.collect({type:'object',fields:{schema:{type:'enum',values:[1]},kind:{type:'enum',values:['sale','stock']},jointKey:splitKey,operationId:splitOperation,revision:splitRevision,sourceIndex:splitIndex}},['splitBase']),...Closed.collect({type:'object',fields:{schema:{type:'enum',values:[1]},operationId:splitOperation,revision:splitRevision,stockKey:splitKey}},['splitManifest']),{parts:['splitManifest','children','$splitChild'],tokens:['splitManifest','children',K],type:Closed.scalarType(splitIndex)});
 const normalized=parts=>parts.map(p=>p.startsWith('$')?'$':p).join('/');
 for(const field of shapeFields){const old=specs.find(s=>s.domain==='listas_materiales'&&normalized(s.parts)===normalized(field.parts));if(old){old.closedType=field.type;old.closedTokens=field.tokens;}else specs.push({domain:'listas_materiales',parts:field.parts,closedType:field.type,closedTokens:field.tokens,closedShape:true});}
+for(const row of LegacyFields.fields())if(!specs.some(s=>s.domain===row.domain&&normalized(s.parts)===normalized(row.parts)&&!s.mode))specs.push(row);
+for(const field of Closed.collect({type:'object',fields:{fecha:{type:'pattern-string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},items:{type:'array',index:'$line',items:{type:'object',fields:{codigo:{type:'string',max:4096},costoUnitarioPresupuestado:{type:'number',min:0}}}}}},['recepciones','$receipt']))specs.push({domain:'ordenes',parts:field.parts,closedTokens:field.tokens,closedType:field.parts.at(-1)==='codigo'?'('+field.type+' && newData.val().length > 0)':field.type,closedShape:true});
+specs.push({domain:'inventario_operativo',parts:['actualizadoEn'],closedTokens:['actualizadoEn'],closedType:Closed.scalarType({type:'integer',min:1}),closedShape:true});
+// Model serializes pending receipt visibility as a summary boolean. No scalar
+// grant is added for the original journal object.
+specs.push({domain:'ordenes',parts:['recepcionPendiente'],closedTokens:['recepcionPendiente'],closedType:'false',closedShape:true,mode:'delete',summaryOnly:true,oldGuard:'data.val() === true'});
 const profile="root.child('sv_chat_roles').child(auth.uid)",permission="root.child('sv_permisos/admin')",reset="root.child('sv_access_resets').child(auth.uid)";
 const identity=and(["auth != null","auth.token.svLaborService !== true",profile+".child('activo').val() === true",profile+".child('rol').val() === 'admin'",permission+".child('indiceVersion').val() === 2",...['balancecompra','ordenes','detalle'].map(f=>permission+".child('indiceModulos/"+f+"').val() === true"),permission+".child('acciones/ventas/corregirCosto').val() !== false","auth.token.svPasswordChangeRequired !== true",reset+".child('required').val() !== true",'(!'+reset+".child('version').exists() || auth.token.svAccessVersion === "+reset+".child('version').val())"]);
 function groupedPattern(paths){
@@ -77,11 +84,12 @@ function groupedPattern(paths){
 }
 const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...(s.closedTokens||s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p))];
 const summarized=s=>s.domain!=='ventas'&&[Model.revision,Model.operation,...(Model.fields[s.domain]||[])].includes(s.parts[0])&&!(s.parts.length>1&&Model.booleanOnly.includes(s.parts[0]))&&!(s.domain==='listas_materiales'&&s.parts[0]==='compraConfirmacion'&&s.parts.length>1&&!['estado','fecha'].includes(s.parts[1]))&&!s.parts.some(p=>Model.excluded.includes(p));
-const targetPattern=groupedPattern(specs.flatMap(s=>[tokens(s),...(summarized(s)?[tokens(s,true)]:[])]));
+const targetPattern=groupedPattern(specs.flatMap(s=>[...(!s.summaryOnly?[tokens(s)]:[]),...(summarized(s)?[tokens(s,true)]:[])]));
 // RTDB bounds determinization for each regex. Partition the exact same finite
 // language; do not weaken a segment or substitute an open path wildcard.
-const targetGroups=new Map();for(const spec of specs)for(const summary of [false,...(summarized(spec)?[true]:[])]){const key=[summary,spec.domain,spec.parts.length===1?'$headers':spec.parts[0]].join('/');if(!targetGroups.has(key))targetGroups.set(key,[]);targetGroups.get(key).push(tokens(spec,summary));}
-const targetPatterns=Object.freeze([...targetGroups.values()].map(groupedPattern));
+const targetGroups=new Map();for(const spec of specs)for(const summary of [...(!spec.summaryOnly?[false]:[]),...(summarized(spec)?[true]:[])]){const key=[summary,spec.domain,spec.parts.length===1?'$headers':spec.parts[0]].join('/');if(!targetGroups.has(key))targetGroups.set(key,[]);targetGroups.get(key).push(tokens(spec,summary));}
+const finitePatterns=paths=>Partitions.partition(paths,groupedPattern);
+const targetPatterns=Object.freeze([...targetGroups.values()].flatMap(finitePatterns));
 const conditionExtras='(sv_sale_delete_relations\\/v1\\/(records\\/[a-f0-9]{64}\\/sourceHash|coverage\\/revision)|sisventas\\/(proveedores|productos)\\/'+K+'\\/(activo|nombre|codigo|esManoDeObra|esManoObra|categoria|catId|tipoProducto|descripcion))';
 const pathMatches=node=>'('+targetPatterns.map(pattern=>node+'.val().matches(/'+pattern+'/)').join(' || ')+')';
 const pathRule=node=>node+'.isString() && '+pathMatches(node);
@@ -121,8 +129,8 @@ function build(input){
   node=node[name]??={};actual.push(name);
  }const gate=type?and([approvedLeaf(actual),'(!newData.exists() || ('+type+'))']):approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
  for(const s of specs.filter(s=>!s.closedShape)){const type=TYPE_RULES[s.domain+'/'+s.parts.join('/')]||s.closedType;grant(['sisventas',s.domain,'$source',...s.parts],type);if(summarized(s))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts],type);}
- const grouped=specs.filter(s=>s.closedShape).flatMap(s=>[{parts:['sisventas',s.domain,'$source',...s.parts],tokens:tokens(s),type:s.closedType},...(summarized(s)?[{parts:['sisventas','compras_resumen',s.domain,'$source',...s.parts],tokens:tokens(s,true),type:s.closedType}]:[])]);
- Groups.install({rules:r,fields:grouped,pattern:groupedPattern,leafGate:approvedLeaf,containerGate:approvedRecord});
+ const grouped=specs.filter(s=>s.closedShape).flatMap(s=>[...(!s.summaryOnly?[{parts:['sisventas',s.domain,'$source',...s.parts],tokens:tokens(s),type:s.closedType,mode:s.mode,oldGuard:s.oldGuard}]:[]),...(summarized(s)?[{parts:['sisventas','compras_resumen',s.domain,'$source',...s.parts],tokens:tokens(s,true),type:s.closedType,mode:s.mode,oldGuard:s.oldGuard}]:[])]);
+ Groups.install({rules:r,fields:grouped,pattern:groupedPattern,patterns:finitePatterns,leafGate:approvedLeaf,containerGate:approvedRecord});
  // Child validators are skipped on deletion. Existing schema1 SDK lanes must
  // retain the entire audit at the surviving source record, including absence.
  const listRecord=r.sisventas.listas_materiales.$record,listPost=at(3),listIntent=listPost+".child('sv_purchase_changes').child(newData.child('_svReadOperation').val())",retainAudit=and(["auth != null","auth.token.svLaborService !== true","data.exists()",listIntent+".child('schema').val() === 1",listIntent+".child('actorUid').val() === auth.uid"]);

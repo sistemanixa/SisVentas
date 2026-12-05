@@ -27,7 +27,7 @@ function scalarType(schema,node='newData'){
   // noncapturing groups. The issuer also checks Number.isFinite in the DTO.
   const match=node+'.val().matches(/^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$/)';return and([node+'.isString()',schema.allowEmpty?or([node+'.val() === ""',match]):match]);
  }
- case 'pattern-string':if(!['^[a-f0-9]{64}$','^[A-Za-z0-9_-]{8,120}$'].includes(schema.pattern))fail();return and([node+'.isString()',node+'.val().matches(/'+schema.pattern+'/)']);
+ case 'pattern-string':if(!['^[a-f0-9]{64}$','^[A-Za-z0-9_-]{8,120}$','^[0-9]{4}-[0-9]{2}-[0-9]{2}$','^r_[0-9]+_[a-z0-9]+$','^sisventas/ventas/[-A-Za-z0-9_]{1,160}$','^sisventas/listas_materiales/[-A-Za-z0-9_]{1,160}$'].includes(schema.pattern))fail();return and([node+'.isString()',node+'.val().matches(/'+schema.pattern.replaceAll('/','\\/')+'/)']);
  case 'null':return '!'+node+'.exists()';
  case 'union':if(!Array.isArray(schema.options)||schema.options.some(s=>['object','array'].includes(s.type)))fail();return or(schema.options.map(s=>scalarType(s,node)));
  default:fail();

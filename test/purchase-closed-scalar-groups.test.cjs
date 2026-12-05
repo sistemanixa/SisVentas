@@ -16,3 +16,13 @@ test('un literal preexistente mantiene su rama y no cae por la ruta de otra prop
 test('la creación de bindings sólo ocurre dentro de una fuente revisada',()=>{
  assert.throws(()=>G.install({rules:{},fields:[{parts:['other','root','$id','value'],tokens:['other','root','KEY','value'],type:'true'}],pattern:()=>'^$',leafGate:()=> 'false',containerGate:()=> 'false'}));
 });
+test('modos de archivo create y diario delete no autorizan overwrite ni creación inversa',()=>{
+ const vm=require('node:vm');for(const mode of ['create','delete']){
+  const r={sisventas:{listas_materiales:{$record:{$other:{}}}}},parts=['sisventas','listas_materiales','$source','journal','value'];G.install({rules:r,fields:[{parts,tokens:['sisventas','listas_materiales','KEY','journal','value'],type:'newData.isNumber()',mode}],pattern:paths=>'^'+paths[0].join('\\/')+'$',leafGate:()=> 'true',containerGate:()=> 'false'});
+  const expression=r.sisventas.listas_materiales.$record.$other.$purchaseField4['.write'];for(const oldPresent of [false,true])for(const newPresent of [false,true]){const context={$record:'KEY',$other:'journal',$purchaseField4:'value',data:{hasChildren:()=>false,exists:()=>oldPresent},newData:{hasChildren:()=>false,exists:()=>newPresent,isNumber:()=>true}};const allowed=vm.runInNewContext('String.prototype.matches=function(re){return re.test(String(this));};'+expression,context);assert.equal(allowed,mode==='create'?!oldPresent&&newPresent:oldPresent&&!newPresent,mode+' '+oldPresent+' '+newPresent);}
+ }
+});
+test('un marcador de resumen sólo permite true hacia ausencia, no false ni un objeto',()=>{
+ const vm=require('node:vm'),r={sisventas:{listas_materiales:{$record:{$other:{}}}}},parts=['sisventas','listas_materiales','$source','marker'];G.install({rules:r,fields:[{parts,tokens:['sisventas','listas_materiales','KEY','marker'],type:'false',mode:'delete',oldGuard:'data.val() === true'}],pattern:paths=>'^'+paths[0].join('\\/')+'$',leafGate:()=> 'true',containerGate:()=> 'false'});
+ const expression=r.sisventas.listas_materiales.$record.$other['.write'];for(const value of [true,false,{},null]){const context={$record:'KEY',$other:'marker',data:{hasChildren:()=>value!==null&&typeof value==='object',exists:()=>value!==null,val:()=>value},newData:{hasChildren:()=>false,exists:()=>false}};assert.equal(vm.runInNewContext('String.prototype.matches=function(re){return re.test(String(this));};'+expression,context),value===true);}
+});

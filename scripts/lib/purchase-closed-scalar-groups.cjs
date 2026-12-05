@@ -5,7 +5,7 @@ const and=parts=>'('+parts.join(' && ')+')',or=parts=>'('+parts.join(' || ')+')'
 const pathValue=parts=>parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + ");
 const reserved=['__proto__','constructor','prototype'];
 function dynamicSafety(parts){return and([...new Set(parts.filter(p=>p.startsWith('$')))].flatMap(p=>[p+'.matches(/^[-A-Za-z0-9_]{1,160}$/)',...reserved.map(value=>p+' !== '+JSON.stringify(value))]));}
-function install({rules,fields,pattern,leafGate,containerGate}){
+function install({rules,fields,pattern,patterns=paths=>[pattern(paths)],leafGate,containerGate}){
  if(typeof pattern!=='function'||typeof leafGate!=='function'||typeof containerGate!=='function')throw Error('Falta política de grupos escalares.');
  const leaves=new Map(),containers=new Map();
  function group(map,node,actual){if(!map.has(node))map.set(node,{actual:[...actual],rows:[]});return map.get(node);}
@@ -22,8 +22,8 @@ function install({rules,fields,pattern,leafGate,containerGate}){
   }
  }
  for(const [node,{actual,rows}]of leaves){
-  const byType=new Map();for(const row of rows){if(!byType.has(row.type))byType.set(row.type,[]);byType.get(row.type).push(row.tokens);}
-  const physical=pathValue(actual),typed=or([...byType].map(([type,paths])=>and(['('+physical+').matches(/'+pattern(paths)+'/)','(!newData.exists() || ('+type+'))'])));
+  const byType=new Map();for(const row of rows){const oldGuard=row.oldGuard||'true',key=JSON.stringify([row.type,row.mode||'normal',oldGuard]);if(!['true','data.val() === true'].includes(oldGuard))throw Error('Preimagen escalar no revisada.');if(!byType.has(key))byType.set(key,{type:row.type,mode:row.mode||'normal',oldGuard,paths:[]});byType.get(key).paths.push(row.tokens);}
+  const physical=pathValue(actual),typed=or([...byType.values()].map(({type,mode,oldGuard,paths})=>{if(!['normal','create','delete'].includes(mode))throw Error('Modo escalar no revisado.');const match=or(patterns(paths).map(value=>'('+physical+').matches(/'+value+'/)'));return and([match,oldGuard,...(mode==='create'?['!data.exists()','newData.exists()']:mode==='delete'?['data.exists()','!newData.exists()']:[]),'(!newData.exists() || ('+type+'))']);}));
   const gate=and(['!data.hasChildren()','!newData.hasChildren()',dynamicSafety(actual),typed,leafGate(actual)]);
   node['.write']='('+(node['.write']??'false')+') || '+gate;
   if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;
@@ -32,7 +32,7 @@ function install({rules,fields,pattern,leafGate,containerGate}){
   // An absent validator originally imposed no condition. Preserve that
   // behavior; validation exceptions never grant a write to a container.
   if(!Object.hasOwn(node,'.validate')||node['.validate']===true)continue;
-  const gate=and(['newData.hasChildren()',dynamicSafety(actual),'('+pathValue(actual)+').matches(/'+pattern(rows)+'/)',containerGate(actual)]);
+  const gate=and(['newData.hasChildren()',dynamicSafety(actual),or(patterns(rows).map(value=>'('+pathValue(actual)+').matches(/'+value+'/)')),containerGate(actual)]);
   node['.validate']='('+node['.validate']+') || '+gate;
  }
  return {scalarNodes:leaves.size,containerValidators:containers.size};
