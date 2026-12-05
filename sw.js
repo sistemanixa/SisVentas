@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.23.6';
+const CACHE = 'sisventas-v3.23.7';
 const SHELL = [
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -151,6 +151,7 @@ const SHELL = [
   './js/core/service-auth.js?v=3.12.20',
   './js/modules/catalog-promotions-config.js?v=3.21.15',
   './js/modules/distribuidora-sales-balance.js?v=3.13.19-insurance',
+  './js/modules/nfc-reader.js?v=3.23.7',
   './js/modules/serial-camera-scanner.js?v=3.12.10-encuadre',
   './js/vendor/zxing/zxing-browser-0.1.5.min.js',
   './js/modules/distributor-documents.js?v=3.14.16-print',
@@ -177,7 +178,7 @@ const SHELL = [
   './js/modules/commercial-approval.js?v=3.9.29',
   './js/core/provider-writes.js?v=3.17.7',
   './js/core/guarded-writes.js?v=3.18.4',
-  './js/core/session-assets.js?v=3.23.6',
+  './js/core/session-assets.js?v=3.23.7',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
   './js/core/ot-checklist-model.js?v=3.22.16',
@@ -186,7 +187,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.5',
-  './js/app.v3.23.6.js',
+  './js/app.v3.23.7.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -196,7 +197,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.23.6.js',
+  './js/core/version.v3.23.7.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -284,7 +285,7 @@ const SHELL = [
   './js/modules/ot-stock-consumption.v1.js?v=3.19.3',
   './js/modules/ot-office-count.js?v=3.16.17',
   './js/modules/ot-original-product-correction.v1.js?v=3.23.3',
-  './js/modules/ot-material-custody.js?v=3.23.6',
+  './js/modules/ot-material-custody.js?v=3.23.7',
   './js/modules/release-tour.js?v=2.0.161',
   './js/modules/v3-launch.js',
   './js/modules/v3-visual-preview.js?v=3.0.6',

@@ -48,6 +48,29 @@ La UI ahora observa el último puntero por clave y un solo pendiente a la vez, i
 Prueba final nativa21/21PASS: Node22, SDK, receptor(mockOIDC), Runtime/Guard/Store de clausura259 con único proyector candidato, Graph/Pages/Accounts/pertenencia genuinos. Un SDKupdate y un commit de índices; replay0 extra, negocio ajeno e índices comerciales iguales. Veinte negativos cubren campos ajenos, formato, esquema, permisos/reset y punteros/revisión. ROOTRAWbaseprivado C:/SisVentas/tmp/ot-material-additional-257-20261204/full-raw cotejado7/7 contra release259; copia candidata NUEVA tmp/compras-firebase-v3236-20261204/raw-list-edit-candidate, no se alteró el snapshotbase. Se verifican dependencias recursivas del servidor dentro de esa clausura; no equivale a extraer todo filesystem de imagen ni a entrega Google real de esta candidata. Rules8c0b sólo extendidas en emulador; ningún corte remoto. Puerta general de esta candidata aún pendiente.
 
 Pendientes del circuito: separación, creación desde venta/stock, generación/cierre de órdenes, reservas/recepciones y costos/cancelación/conciliación con las proyecciones y recibos correspondientes. No retirar ventas/listas/órdenes del watched global ni confundir inventarioSDK independiente con operación combinada. Ver matriz COMPRAS_FIREBASE_DIRECTO.
+# Publicado NFC v3.23.7 — 04/12/2026
+
+Fuente funcional d7a637e614f7943869690ac533fdf0ff0d1207fa, integrada por avance directo a origin/main. Hosting sites/nixa-sisventas-seguro/versions/15cff7497b01d86c, 769 activos públicos. Contrato RAW4085545ff16c4b81c97d621b661172dae7b759aff2dd8c940410b1576068e70d. Verificador HTTPS:770/770 respuestas (activos+raíz), bytes y cabeceras exactos, cero fallos. Después el script oficial comprobó web/SW/marcadores y sincronizó Firebase v3.23.7-firebase. Incluye NFC+comisión administrador+botónOT+CSS móvil acotados; excluye ComprasSDK/V3/PDF/Offline/Push incompletos. Sin cambios backend259/Rules8c0b/DNS/negocio ni recargas8765/8766. Prueba física NFC pendiente del titular: ChromeAndroid y etiqueta compatible NDEF; algunas llaves requieren APK. Evidencias privadas en tmp/nfc-release-v3237-20261204, no en Git.
+
+## Cierre de verificación NFC — 04/12/2026
+
+Puerta oficial sobre 3a55f5b9: 12.979 casos, 12.833 PASS, 1 FAIL, 145 omitidos. Único rojo: lectura intermedia vacía del panel Reclamo OT1280; la captura diagnóstica inmediata ya contenía el reclamo correcto. Se sincronizó exclusivamente el fixture para capturar estado/texto coherentes, conservando los vetos a reclamos ajenos y cero escrituras. Recheck final 12/12 PASS (NFC10 + aislamientoOT2). Se reforzó altura táctil NFC44px tras detectar36px por CSS global; ambos tamaños390/768 PASS. Suite original no se presenta como cero fallos. Sin prueba física de llaves ni cambios backend/Rules/datos/ventanas. Publicación autorizada pendiente de verificación HTTPS y aviso oficial.
+
+# Corte prioritario NFC Android web v3.23.7 — 04/12/2026
+
+El titular pidió máxima prioridad y PUBLICAR para probar NFC. Lector integrado sólo en + compacto (hasta1024px), estética del sistema, conversión UIDhex/inverso/decimal exacta BigInt, copia local y lectura WebNFC NDEF por gesto. Algunas llaves delAPK sinNDEF no son compatibles conweb; no afirmarequivalencia conReaderMode Android ni lectura física probada. ZIPfuente/APK revisados, no ejecutados/instalados/hosteados.
+
+Diez casosNFC(7modelo+3Chrome390/768/retorno1280)PASS; permisos/cancelación/timeout, Tab, foco/scroll, unsupported/manual y0escrituras de negocio. Primero se corrigieron dos defectos propios de foco encontrados en el ensayo; no se relajaron aserciones. Composición previas21/21PASS con comisionesb905+botónOTc2ac+CSS1líneae584. ValidarLocal3.23.7PASS; suitegeneral del nuevofreeze pendiente. docs/LECTOR_NFC.md describe límites yfuentes. Mantener fuera ComprasSDK/RulesV3, split/recovery, lectoresPDF nuevos, Offline/Push. Base externa aúnHosting3.23.6/main16f/backend259/Rules8c0b. No modificar backend/Rules,8765/8766/colas ni datos reales. Despuésdepuerta:commit/pushcorterevisado,HostingseguroverificadoyavisoFirebase.
+
+# Preparación conjunta v3.23.7 — 04/12/2026
+
+El titular pidió reunir y repartir pendientes entre todos los chats. Fuente candidata sobre b905: comisión de conversión, botón de entrega c2ac y única líneaCSS móvil e584. Focal compuesto21/21PASS con Chrome390/1280 y ficticios, sin puerta general todavía. Base externa Hosting3.23.6/main16f/backend259/Rules8c0b intacta; no sesiones8765/8766 ni datos reales modificados. Matriz y límites: docs/PUBLICACION_CONJUNTA_V3237.md. Compras a870, RulesV3, separación/recovery y lectoresPDF siguen candidatos independientes. Salud ya publicada; no portar su copia antigua. Publicación aún NO realizada.
+
+# Comisión al convertir presupuestos del administrador · 04/12/2026
+
+En producción se deshabilitó únicamente comisionHabilitada en V-910228 mediante escritura condicional. La lectura posterior confirmó pago total por ARS 37.818.550 y el resto de la venta idéntico. El presupuesto de origen carecía de marca de comisión y la conversión anterior la activaba por defecto.
+
+Candidata v3.23.7 en codex/comision-presupuesto-admin. La conversión requiere una ficha comisionada y, para el administrador, habilitación expresa. Pasaron 42 pruebas focales, sintaxis, diff y validación local de versión. Pendientes la integración y publicación coordinadas. No recargar 8765 mientras conserva la cola privada de PDF.
 
 # Publicado v3.23.6 — 4 de diciembre de 2026
 
