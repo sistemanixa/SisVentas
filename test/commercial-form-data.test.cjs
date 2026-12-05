@@ -25,3 +25,14 @@ test('el contrato no se puede alterar desde un consumidor ni omitir un cargador 
  const keys=Contract.requirements('venta');keys.pop();assert.equal(Contract.requirements('venta').length,3);
  assert.throws(()=>Contract.loaders('venta',{clientes(){}}),/preparar/);assert.equal(Contract.requirements('otro'),null);
 });
+
+test('al entrar directo a Catálogo se solicita productos aunque todavía no se haya abierto otro módulo',()=>{
+ const {c,calls}=application();
+ c.permisoModulo=page=>page==='catalogo';
+ c.svCargarDatosDePaginaActual('catalogo');
+ assert.deepEqual(calls,['fbCargarProductos']);
+ assert.deepEqual(Contract.requirements('catalogo'),['productos']);
+ c.permisoModulo=()=>false;
+ c.svCargarDatosDePaginaActual('catalogo');
+ assert.deepEqual(calls,['fbCargarProductos']);
+});

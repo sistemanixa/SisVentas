@@ -288,7 +288,7 @@ const SHELL = [
   './manifest.webmanifest',
   './nixa-icon-192.png',
   './nixa-icon-512.png',
-  './js/core/commercial-form-data.v1.js?v=3.21.19',
+  './js/core/commercial-form-data.v1.js?v=3.21.19-catalogo',
   './js/core/manual-delivery-writer.v1.js?v=1',
   './js/modules/release-permissions.js?v=1',
   './js/core/sale-budget-transition.v1.js?v=1',

@@ -1,3 +1,7 @@
+# Primera carga de Catálogo · 05/12/2026
+
+Catálogo esperaba productos pero no iniciaba el cargador al entrar directo. Se añadió al registro existente de dependencias sin ampliar permisos. Pasaron las nueve pruebas focales, incluida la entrada directa y la ausencia de carga sin permiso. Verificado en 8765 en pestaña nueva con sesión Admin y productos visibles sin pasar por otro módulo. Pendiente validar una sesión real nueva de Administrativo, integrar y publicar. Sin cambios de datos ni de Rules.
+
 # Publicado NFC v3.23.7 — 04/12/2026
 
 Fuente funcional d7a637e614f7943869690ac533fdf0ff0d1207fa, integrada por avance directo a origin/main. Hosting sites/nixa-sisventas-seguro/versions/15cff7497b01d86c, 769 activos públicos. Contrato RAW4085545ff16c4b81c97d621b661172dae7b759aff2dd8c940410b1576068e70d. Verificador HTTPS:770/770 respuestas (activos+raíz), bytes y cabeceras exactos, cero fallos. Después el script oficial comprobó web/SW/marcadores y sincronizó Firebase v3.23.7-firebase. Incluye NFC+comisión administrador+botónOT+CSS móvil acotados; excluye ComprasSDK/V3/PDF/Offline/Push incompletos. Sin cambios backend259/Rules8c0b/DNS/negocio ni recargas8765/8766. Prueba física NFC pendiente del titular: ChromeAndroid y etiqueta compatible NDEF; algunas llaves requieren APK. Evidencias privadas en tmp/nfc-release-v3237-20261204, no en Git.
