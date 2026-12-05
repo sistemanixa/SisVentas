@@ -1,3 +1,7 @@
+# Compras: ensayo de volumen final preparado — 05/12/2026
+
+TestvolumenleeRULES_FILE+SHAexact(noRbuild),RAW_ROOT260/SourceRootRoot,helperRoot120compile/I/O15/test180.64recordspositivo/10negativos/65rechazo/replayconservados;4096exactNOacreditado. nodecheck/diffcheckPASS,sinfixturegenerada/Java. EsperarturnoRoot. JSON2e0acongelado,0remotos/reales.
+
 # Compras: recuperación histórica nativa aprobada — 05/12/2026
 
 JSON2e0a/RAW260235:1/1seleccionadoPASS,0skip(Node22filtraSplit,noreejecutado),68794,6361ms;compile63430,1564ms/setup120000,111RAWmodules,1SDKbusiness+2metadataPATCH. ReplaymismopatchDENYsinextra. Sesión48659cerradaJava/mutexlibres,logpurchase-recovery-index-fixed-native.private.log. Node43fronterasINDEXseparado,noadversarioNativeextra. Sinremotos/reales,Rootrecibióevidencia.
