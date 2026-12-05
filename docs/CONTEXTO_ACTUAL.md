@@ -1,3 +1,7 @@
+# Compras: marcador de resumen stock acotado — 05/12/2026
+
+1specLISTsummaryOnlyaplicacionExteriorPendienteDELETEoldtrue/typefalse;noSourceobjeto/parent/cancelacion.7focalesPASS0skip+syntax2/diff,tabla100combinaciones,capturaHxFkRmslot2true→ausente. NOJSONnuevo/Native;RootaplicarHUNKsobre7cpreservandoplannedURL,componerSHA distinto. MutexNodecerrado,0Java/remotos/reales.
+
 # Compras: final7c URLs verdes y stock pendiente — 05/12/2026
 
 Native2:1PASSURL(local+exterior4SDKtotal),1FAILStockoriginalSDKDENY0effects;SIDEunknownDENYcorrecto,replaynoalcanzado. Compile57007,8674/total67261,6972ms,Java/mutexcerrados6961.75proofsestáticos:únicofailslot2summarylistas.aplicacionExteriorPendienteDELETEtrue→ausente. PropuseRoot1specsummaryOnly/delete/oldtrue,NOfuenteobjeto. Rules7c/RAWfinalintactos,nofixaplicadoaún. Sinremotos/reales.
