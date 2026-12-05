@@ -51,21 +51,27 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   await page.waitForTimeout(400);
   assert.deepEqual(await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path))})),idle,'no idle polling or new purchase reads');
   const state=()=>page.evaluate(()=>JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors}));
-  async function replayRetired(){
+  async function replayRetired(phase){
    const beforeState=await state(),html=await page.locator('#page-ordenes').innerHTML();
-   assert.equal(await page.evaluate(()=>{const old=__purchaseReadProbe.entries.filter(e=>!e.active);for(const e of old){e.next({val:()=>{e.inspections++;throw Error('Retired snapshot inspected');}});e.error?.(Error('Late fictional error'));}return old.reduce((n,e)=>n+e.inspections,0);}),0);
-   assert.equal(await state(),beforeState);assert.equal(await page.locator('#page-ordenes').innerHTML(),html);
+   const atomic=await page.evaluate(()=>{
+    const old=__purchaseReadProbe.entries.filter(e=>!e.active),element=document.getElementById('page-ordenes'),before=element.innerHTML;
+    for(const e of old){e.next({val:()=>{e.inspections++;throw Error('Retired snapshot inspected');}});e.error?.(Error('Late fictional error'));}
+    return {inspections:old.reduce((n,e)=>n+e.inspections,0),sameDOMInCallbackTurn:before===element.innerHTML};
+   });
+   t.diagnostic(JSON.stringify({phase,...atomic}));
+   assert.equal(atomic.inspections,0);assert.equal(atomic.sameDOMInCallbackTurn,true);
+   assert.equal(await state(),beforeState);assert.equal(await page.locator('#page-ordenes').innerHTML(),html,'DOM byte comparison including deferred UI, phase='+phase+'; atomic='+JSON.stringify(atomic));
    assert.equal(await page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>!e.active).every(e=>e.stops===1)),true,'exactly one unsubscribe per retired source');
   }
   for(const field of ['epoch','revision','database']){
    await page.evaluate(field=>{if(field==='epoch')window._svOperacionesSesionEpoch=(window._svOperacionesSesionEpoch||0)+1;if(field==='revision')PERMISOS_ROLES[currentRole].indiceRevision++;if(field==='database')window.fbDB={fixture:true};document.dispatchEvent(new Event('sisventas:session-changed'));},field);
-   await page.waitForFunction(()=>['ordenes','listas_materiales','inventario_operativo'].every(d=>SisVentasCompras.state.loaded[d]));await assertFour();await replayRetired();
+   await page.waitForFunction(()=>['ordenes','listas_materiales','inventario_operativo'].every(d=>SisVentasCompras.state.loaded[d]));await assertFour();await replayRetired(field);
   }
   await page.evaluate(role=>{currentRole='tecnico';PERMISOS_ROLES.tecnico=role;document.dispatchEvent(new Event('sisventas:role-changed'));},deniedRole);
-  assert.deepEqual(await active(),[]);assert.equal(await page.evaluate(()=>SisVentasCompras.state.orders.length),0);await replayRetired();
+  assert.deepEqual(await active(),[]);assert.equal(await page.evaluate(()=>SisVentasCompras.state.orders.length),0);await replayRetired('role-denied');
   await page.evaluate(()=>{currentRole='admin';document.dispatchEvent(new Event('sisventas:role-changed'));});await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();
-  await page.evaluate(()=>_bloquearInterfazSinSesion());assert.deepEqual(await active(),[]);await replayRetired();
-  await page.evaluate(()=>__purchaseFixtureLogin());await page.waitForFunction(()=>window.fixtureBootReady);await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();await replayRetired();
+  await page.evaluate(()=>_bloquearInterfazSinSesion());assert.deepEqual(await active(),[]);await replayRetired('logout');
+  await page.evaluate(()=>__purchaseFixtureLogin());await page.waitForFunction(()=>window.fixtureBootReady);await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();await replayRetired('same-UID-login');
   const businessRoots=await page.evaluate(()=>__moduleAudit.reads.filter(r=>['page-ordenes','page-balancecompra'].includes(r.page)&&['sisventas','sisventas/ordenes','sisventas/listas_materiales','sisventas/inventario_operativo','sv_purchase_pending'].includes(r.path)));
   assert.deepEqual(businessRoots,[],'no raw purchase collection/root fallback');
   assert.deepEqual(local.writes,[]);assert.deepEqual(await page.evaluate(()=>__moduleAudit.writes),[]);assert.deepEqual(local.state.sisventas,before);
