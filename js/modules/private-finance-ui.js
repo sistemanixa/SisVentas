@@ -111,8 +111,8 @@ function insuranceRecordsForMonth(data,month){
 let insuranceMonth='';
 function insuranceMonthly(){
  const rows=insuranceMonthMovements(state,insuranceMonth);
- const groups=confirmed=>['ARS','USD'].map(currency=>money(sum(rows.filter(x=>x.confirmed===confirmed&&(x.movement.currency||'ARS')===currency).map(x=>x.movement.amount)),currency)).join(' · ');
- return '<div class="metrics monthly-metrics">'+metric('CARGOS CONFIRMADOS',groups(true),'Por vencimiento de la liquidación','shield')+metric('CARGOS POR CONFIRMAR',groups(false),'Detectados en las liquidaciones del mes','search')+'</div>'+
+ const totalARS=confirmed=>money(sum(rows.filter(x=>x.confirmed===confirmed&&(x.movement.currency||'ARS')==='ARS').map(x=>x.movement.amount)));
+ return '<div class="metrics monthly-metrics">'+metric('CARGOS CONFIRMADOS',totalARS(true),'Por vencimiento de la liquidación','shield')+metric('CARGOS POR CONFIRMAR',totalARS(false),'Detectados en las liquidaciones del mes','search')+'</div>'+
  panel('Débitos del mes','<div class="tablewrap"><table><thead><tr><th>Cargo</th><th>Tarjeta</th><th>Importe</th><th>Estado</th></tr></thead><tbody>'+
  (rows.map(({movement:m,statement,insurance,confirmed})=>'<tr><td><b>'+esc(m.concept)+'</b><small>Cargo: '+date(m.date)+'</small></td><td>'+esc(cname(m.card))+'<small>Vence: '+date(statement.due)+'</small></td><td>'+money(m.amount,m.currency)+'</td><td>'+
  (confirmed?tag('Confirmado','green'):tag('Por confirmar','gold'))+
