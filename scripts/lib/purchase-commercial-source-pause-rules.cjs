@@ -1,7 +1,7 @@
 'use strict';
 // Compose last, after grants have been installed. Metadata workers do not write
 // these originals. A pending commercial outbox holds their before/after images.
-const DOMAINS=Object.freeze(['ventas','ordenes','listas_materiales','inventario_operativo']);
+const DOMAINS=Object.freeze(['ventas','ordenes','listas_materiales','inventario_operativo','compras_resumen']);
 function restrictSources(input,incoming){
  const out=structuredClone(input),root=out.rules;if(!root?.sisventas)throw Error('Se requieren las fuentes comerciales revisadas.');
  const idle="!root.child('sv_purchase_commercial_active').exists()";

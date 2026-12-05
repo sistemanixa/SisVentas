@@ -1,5 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Model=require('../cotizador/purchase-business-planner');
+test('multiple receipt rows share identical provider preconditions but reject conflicting snapshots',async()=>{
+ const F=require('../cotizador/sale-financial-dependencies-model'),order={estado:'borrador',items:[0,1].map(i=>({productoKey:'product'+i,codigo:'P'+i,cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:10}))},data={'sisventas/ordenes/order':order,'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sv_purchase_protocol/config':{schema:1,ready:true,approvalSchema:2}};
+ for(let i=0;i<2;i++)data['sisventas/inventario_operativo/product'+i]={general:0,reservado:0,enCompra:1};
+ const input={request:{schema:1,operationId:'receipt_shared_provider',kind:'receipt',input:{orderKey:'order',expectedHash:F.sourceDigest(order),lines:[0,1].map(index=>({index,quantity:1,unitCost:12,providerKey:'provider'}))}},actor:'admin',stamp:100,read:async p=>structuredClone(data[p]??null)};
+ const result=await Model.plan(input);assert.equal(result.records.length,3);assert.equal(result.preconditions.length,2);assert.equal(new Set(result.preconditions.map(r=>r.path)).size,2);
+ let reads=0;await assert.rejects(()=>Model.plan({...input,read:async p=>p==='sisventas/proveedores/provider'?{activo:true,nombre:++reads===1?'First':'Changed'}:structuredClone(data[p]??null)}),{code:'SV_PURCHASE_BUSINESS_REVIEW'});
+});
 function fixture(kind='apply-costs'){
  const list={numero:'LM1',estado:'preparacion',ventaFbKey:'sale',ventaId:'V1',items:[{productoKey:'product',codigo:'P1',linea:0,proveedorKey:'provider',cantidadNecesaria:2,incluir:true}],simuladorParaguay:{version:6,complete:true,chosen:'remote',parameters:{usd:1000},result:{remoteAllocation:[100]},rows:[{key:'product|0|provider',sourceLine:0,code:'P1',productKey:'product',provider:'Provider',providerKey:'provider',method:'exterior',needed:2,existing:1,qty:1,requestedQty:1,include:true,agreed:2,usd:2,unitCostARS:2100}],extras:[]}};
  const data={'sisventas/listas_materiales/list':list,'sisventas/ventas/sale':{total:121,subtotal:100,iva:21,responsableUid:'original',items:[{cod:'P1',qty:2,punit:50,sub:100,costoTotalCompra:20}]},'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sisventas/inventario_operativo/product':{general:1,reservado:0,enCompra:0}};

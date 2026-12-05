@@ -3,6 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const Delta=require('../cotizador/purchase-commercial-delta');
 const original=()=>({total:121,subtotal:100,iva:true,responsableUid:'original',items:[{cod:'P1',qty:2,punit:50,sub:100,costoTotalCompra:20}],costoTotal:20});
 const plan=(before,after)=>Delta.sale({saleKey:'sale',before,after});
+test('large approved cost deltas require the explicit internal schema2 limit without relaxing protected sale fields',()=>{
+ const before={...original(),items:Array.from({length:600},(_,i)=>({cod:'P'+i,qty:1,punit:1,sub:1,costoTotalCompra:1}))},after=structuredClone(before);after.items.forEach(row=>row.costoTotalCompra=2);
+ assert.throws(()=>plan(before,after));assert.equal(Delta.sale({saleKey:'sale',before,after,maxTargets:4096}).length,600);after.iva=false;assert.throws(()=>Delta.sale({saleKey:'sale',before,after,maxTargets:4096}),{code:'SV_PURCHASE_SALE_DELTA'});
+});
 test('cost correction creates only exact changed leaves and preserves commercial totals',()=>{
   const before=original(),after=structuredClone(before);after.items[0].costoTotalCompra=24;after.costoTotal=24;
   assert.deepEqual(plan(before,after),[{path:'sisventas/ventas/sale/items/0/costoTotalCompra',present:true,value:24},{path:'sisventas/ventas/sale/costoTotal',present:true,value:24}]);

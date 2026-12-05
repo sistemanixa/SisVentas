@@ -8,7 +8,8 @@ const key=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(value)&&
 const fail=()=>Object.assign(Error('La operación de compra necesita revisión.'),{code:'SV_PURCHASE_REQUEST_REVIEW',statusCode:409});
 // Pure trusted planner. Caller still enforces authority, protected fingerprints,
 // projection completeness and transactional approval admission.
-async function plan({request,read,query,actor,stamp}){
+async function plan({request,read,query,actor,stamp,maxTargets=512}){
+ if(![512,4096].includes(maxTargets))throw fail();
  if(!request||!['receipt','order-delete','order-status','order-cancel-received','order-reconcile'].includes(request.kind)||!key(request.operationId)||!key(request.orderKey)||!key(actor)||typeof read!=='function')throw fail();
  const dependencies=[],snapshots=new Map();
  async function capture(path){if(!snapshots.has(path)){snapshots.set(path,structuredClone(await read(path)));dependencies.push(path);}return structuredClone(snapshots.get(path));}
@@ -42,7 +43,7 @@ async function plan({request,read,query,actor,stamp}){
   const args={order:{...order,fbKey:request.orderKey},inventoryByKey:inventory,sale,list},result=request.kind==='order-cancel-received'?Cancellation.cancellationPlan(args):Deletion.prepareOrderDeletion(args);
   records=Object.entries(result.patch).map(([p,after])=>({path:p,before:result.preconditions[p],after}));
  }
- const targets=records.flatMap(record=>Manifest.diff(record.path,record.before,record.after));Manifest.targets(targets);
+ const targets=records.flatMap(record=>Manifest.diff(record.path,record.before,record.after,maxTargets));Manifest.targets(targets,false,maxTargets);
  return {targets,records,dependencies};
 }
 module.exports=Object.freeze({plan});

@@ -523,6 +523,16 @@
     var opening=++state.detailEpoch;
     try{list=await detail(PATH_LISTS,list.fbKey);}catch(error){window.notify(error.message);return;}
     if(opening!==state.detailEpoch)return;
+    if(list.splitBase){
+      if(!await window.svConfirm('Esta preparación fue separada de una compra conjunta. ¿Preparar sus productos para editarla?'))return;
+      try{await commercialRun('materialize-split',{listKey:list.fbKey,sourceRevision:list.splitBase.revision,sourceOperation:list.splitBase.operationId},PATH_LISTS+'/'+list.fbKey);list=await detail(PATH_LISTS,list.fbKey);}catch(error){window.notify(error.message);return;}
+      if(opening!==state.detailEpoch)return;
+    }
+    if(list.aplicacionExteriorPendiente||list.cancelacionExteriorPendiente||list.compraConfirmacion?.estado==='pendiente'){
+      if(!await window.svConfirm('Hay un guardado anterior sin terminar. ¿Verificarlo antes de continuar? No se volverán a cargar productos ni stock.'))return;
+      try{await commercialRun('recover-journal',{target:'list',key:list.fbKey},PATH_LISTS+'/'+list.fbKey);list=await detail(PATH_LISTS,list.fbKey);}catch(error){window.notify(error.message);return;}
+      if(opening!==state.detailEpoch)return;
+    }
     state.lists=state.lists.map(function(row){return row.fbKey===list.fbKey?list:row;});
     if(list.compraConjuntaId)return openMaterialList(list.compraConjuntaId);
     state.groupMaterialsByProvider = true;
@@ -1451,10 +1461,10 @@
   };
   async function ungroupJointPurchase(list){
     if(!window.permisoModulo('balancecompra'))throw Error('Sin permiso');
-    var claim=await window.SVOperationalWrites.multi('listas_materiales',[list.fbKey,list.fbKey+'_stock'].concat((list.sources||[]).map(function(source){return source.listId;})),function(all){var joint=all&&all[list.fbKey];if(!joint||materialListLocked(joint)||joint.desagrupada)return;(joint.sources||[]).forEach(function(source){var child=all[source.listId];if(child&&child.compraConjuntaId===list.fbKey){delete child.compraConjuntaId;var rows=joint.simuladorParaguay&&joint.simuladorParaguay.rows||[];child.simuladorParaguay=child.simuladorParaguay||{};child.simuladorParaguay.rows=rows.filter(function(r){return r.sourceListId===source.listId;}).map(function(r){var copy=Object.assign({},r);copy.key=copy.key.replace('|'+source.listId+':','|');delete copy.sourceListId;delete copy.saleLabel;delete copy.expenseExcluded;return copy;});delete child.simuladorParaguay.result;child.simuladorParaguay.complete=false;child.simuladorParaguay.extras=[];}});var extras=joint.simuladorParaguay&&joint.simuladorParaguay.extras||[];if(extras.length)all[list.fbKey+'_stock']={numero:joint.numero+'-ST',origen:'stock_paraguay',cliente:'Stock general',estado:'preparacion',items:[],ordenesIds:[],fecha:today(),ts:Date.now(),simuladorParaguay:{extras:extras,rows:[],complete:false}};joint.estado='cancelada';joint.desagrupada=true;return all;});
-    if(!claim.committed)throw Error('Ya tiene órdenes: no se puede separar.');var all=claim.snapshot.val();if(all[list.fbKey+'_stock']&&!state.lists.some(function(l){return l.fbKey===list.fbKey+'_stock';}))state.lists.push(Object.assign({fbKey:list.fbKey+'_stock'},all[list.fbKey+'_stock']));state.lists.forEach(function(l){if(all[l.fbKey])Object.assign(l,all[l.fbKey]);if((list.sources||[]).some(function(x){return x.listId===l.fbKey;}))delete l.compraConjuntaId;});renderBalanceCompra();
+    await commercialRun('joint-split',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey);
+    for(var source of list.sources||[]){var fresh=await detail(PATH_LISTS,source.listId),at=state.lists.findIndex(row=>row.fbKey===source.listId);if(at>=0)state.lists[at]=fresh;else state.lists.push(fresh);}
+    Object.assign(list,await detail(PATH_LISTS,list.fbKey));state.lists=state.lists.map(row=>row.fbKey===list.fbKey?list:row);var stockKey=list.splitManifest?.stockKey;if(stockKey&&!state.lists.some(row=>row.fbKey===stockKey))state.lists.push(await detail(PATH_LISTS,stockKey));renderBalanceCompra();
   }
-
   window.ocNuevaCompraStock=async function(){
     if(!window.permisoModulo||!window.permisoModulo('balancecompra'))return;
     var uid=window.currentUserUid,role=window.currentRole,route=window.location?.hash,activeBefore=state.activeList,finish=window.SisVentas?.carga?.mostrar?.('Creando preparación…');
@@ -1550,10 +1560,11 @@
     };
     document.getElementById('oc-order-modal-title').innerHTML = '<i class="ti ti-shopping-cart" style="margin-right:7px"></i>' + esc(order.numero || 'Orden') + ' · ' + esc(orderProviderSummary(order));
     var body = document.getElementById('oc-order-modal-body');
-    var editableReceipt = order.estado !== 'recibida' && order.estado !== 'cancelada';
+    var legacyPending=!!(order.recepcionPendiente||order.cancelacionPendiente||order.generacionPendiente);
+    var editableReceipt = !legacyPending && order.estado !== 'recibida' && order.estado !== 'cancelada';
     var hasReceipts = (order.items || []).some(function (item) { return (parseFloat(item.cantidadRecibida) || 0) > 0; });
-    var editableReconciliation = hasReceipts && order.estado !== 'cancelada';
-    var editableOrder = !hasReceipts && order.estado !== 'recibida' && order.estado !== 'cancelada';
+    var editableReconciliation = !legacyPending && hasReceipts && order.estado !== 'cancelada';
+    var editableOrder = !legacyPending && !hasReceipts && order.estado !== 'recibida' && order.estado !== 'cancelada';
     body.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' + statusBadge(order.estado,order.anulada) + (order.ventaId ? '<span class="badge b-blue">Destino: ' + esc(order.ventaId) + ' · ' + esc(order.cliente || '') + '</span>' : '<span class="badge b-green">Destino: stock general</span>') + '</div>' +
       '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">En cada material indicá el proveedor efectivo, el costo real y la cantidad recibida. La diferencia se calcula mientras escribís.</div>' +
       '<div class="table-wrap"><table id="oc-order-items-table" data-sv-column-key="ordenes:detalle-conciliacion"><thead><tr><th>Material</th><th class="tr">Ordenado</th><th class="tr">Recibido</th><th class="tr">Pendiente</th><th>Proveedor real</th><th class="tr">Compra presup.</th><th class="tr">Compra real</th><th class="tr">Resultado</th>' + (editableReceipt ? '<th class="tr">Recibir ahora</th>' : '') + '</tr></thead><tbody>' +
@@ -1582,6 +1593,7 @@
         (order.estado==='borrador'?'<button class="btn" style="color:var(--red)" onclick="ocEliminarOrdenActual()"><i class="ti ti-trash"></i> Eliminar borrador</button>':'') +
         (['recibida','recepcion_parcial'].includes(order.estado)?'<button class="btn" style="color:var(--red)" onclick="ocAnularOrdenActual()">Anular compra</button>':'') +
       '</div></div>';
+    if(legacyPending){body.querySelectorAll('button[onclick]').forEach(button=>{if(!/ocImprimirOrdenActual/.test(button.getAttribute('onclick')||''))button.disabled=true;});var recovery=document.createElement('p');recovery.setAttribute('role','status');recovery.textContent='Hay una operación anterior sin terminar. ';var verify=document.createElement('button');verify.type='button';verify.className='btn btn-primary';verify.dataset.purchaseJournal='true';verify.textContent='Verificar operación pendiente';verify.onclick=recoverLegacyOrder;recovery.appendChild(verify);body.prepend(recovery);}
     modal.style.display = 'flex';applyCommercialPending();
     close.focus({preventScroll:true});
     setTimeout(function () {
@@ -1589,6 +1601,10 @@
     }, 0);
   }
 
+  async function recoverLegacyOrder(){
+    var order=state.activeOrder;if(!order)return;
+    try{await commercialBusy('journalRecoveryBusy','[data-purchase-journal]',()=>commercialRun('recover-journal',{target:'order',key:order.fbKey},PATH_ORDERS+'/'+order.fbKey));if(state.activeOrder===order)await openOrder(order.fbKey);window.notify('Operación anterior verificada.');}catch(error){window.notify(error.message);}
+  }
   async function changeOrderStatus(status){
     var order=state.activeOrder;if(!order)return;if(status==='cancelada'&&!await window.svConfirm('¿Cancelar cantidades pendientes? Lo recibido conserva su destino.'))return;
     try{await commercialBusy('orderStatusBusy','#oc-order-modal [onclick*="ocCambiarEstadoOrden"]',()=>commercialRun('order-status',{orderKey:order.fbKey,status},PATH_ORDERS+'/'+order.fbKey));if(state.activeOrder===order)await openOrder(order.fbKey);}catch(error){window.notify(error.message);}

@@ -11,6 +11,7 @@ async function planChecked({request,read,query,actor,stamp}){
  if(!request||request.schema!==1||!key(request.operationId)||!key(actor)||!Number.isSafeInteger(stamp)||stamp<=0||!request.input||typeof request.input!=='object')throw fail();
  const body=request.input,preconditions=[];
  if(typeof body.expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedHash))throw fail();
+ if(require('./purchase-split-recovery-input').KINDS.includes(request.kind))return require('./purchase-split-recovery-input').plan({request,read,query,actor,stamp});
  if(request.kind==='prepare-sale'){
   if(!key(body.saleKey)||Object.keys(body).some(k=>!['saleKey','expectedHash'].includes(k)))throw fail();const sale=await read('sisventas/ventas/'+body.saleKey);if(F.sourceDigest(sale)!==body.expectedHash)throw fail();return require('./purchase-sale-preparation-input').plan({saleKey:body.saleKey,sale,read,query,actor,stamp,operationId:request.operationId});
  }
@@ -57,7 +58,8 @@ async function planChecked({request,read,query,actor,stamp}){
     normalized[field].push({index:row.index,unitCost:row.unitCost,providerKey:row.providerKey,provider:provider.nombre,...(field==='lines'?{quantity:row.quantity,expectedItem:structuredClone(order.items[row.index])}:{})});
    }
   }
-  const result=await Request.plan({request:normalized,read,query,actor,stamp});
+  const protocol=await read('sv_purchase_protocol/config');
+  const result=await Request.plan({request:normalized,read,query,actor,stamp,maxTargets:protocol?.approvalSchema===2?4096:512});
   const affected=new Set(result.records.map(r=>r.path));
   for(const dependency of result.dependencies)if(!affected.has(dependency)&&Graph.roots.some(root=>dependency.startsWith(root+'/'))){const path=Graph.recordPath(dependency)+'/sourceHash';preconditions.push(condition(path,await read(path)));}
   if(result.dependencies.includes(Graph.ROOT+'/coverage/revision'))preconditions.push(condition(Graph.ROOT+'/coverage/revision',await read(Graph.ROOT+'/coverage/revision')));
@@ -82,10 +84,11 @@ async function planChecked({request,read,query,actor,stamp}){
  }
  const records=[];
  if(request.kind==='apply-costs'){
-  for(const source of sources){const before=sales[source.ventaFbKey],rows=(sim.rows||[]).filter(row=>list.origen!=='conjunta'||row.sourceListId===source.listId),after=Costs.plan({sale:before,rows,rate:sim.parameters?.usd});SaleDelta.sale({saleKey:source.ventaFbKey,before,after});const entry={ts:stamp,usuario:actor,accion:'Compra exterior aplicada desde la preparación'};if(before.audit!=null&&(typeof before.audit!=='object'||Object.getPrototypeOf(before.audit)!==Object.prototype&&!Array.isArray(before.audit)))throw fail();after.audit=Array.isArray(before.audit)?[...structuredClone(before.audit),entry]:{...structuredClone(before.audit||{}),['purchase_'+request.operationId]:entry};records.push({path:'sisventas/ventas/'+source.ventaFbKey,before,after});}
+  const protocol=await read('sv_purchase_protocol/config'),maxTargets=protocol?.approvalSchema===2?4096:512;
+  for(const source of sources){const before=sales[source.ventaFbKey],rows=(sim.rows||[]).filter(row=>list.origen!=='conjunta'||row.sourceListId===source.listId),after=Costs.plan({sale:before,rows,rate:sim.parameters?.usd});SaleDelta.sale({saleKey:source.ventaFbKey,before,after,maxTargets});const entry={ts:stamp,usuario:actor,accion:'Compra exterior aplicada desde la preparación'};if(before.audit!=null&&(typeof before.audit!=='object'||Object.getPrototypeOf(before.audit)!==Object.prototype&&!Array.isArray(before.audit)))throw fail();after.audit=Array.isArray(before.audit)?[...structuredClone(before.audit),entry]:{...structuredClone(before.audit||{}),['purchase_'+request.operationId]:entry};records.push({path:'sisventas/ventas/'+source.ventaFbKey,before,after});}
   const next=structuredClone(list);next.aplicacionExteriorId=request.operationId;next.estado='preparacion';next.simuladorParaguay.exteriorAppliedAt=stamp;records.push({path:listPath,before:list,after:next});
   for(const source of sources)if(source.listId!==body.listKey){const hashPath=Graph.recordPath('sisventas/listas_materiales/'+source.listId)+'/sourceHash';preconditions.push(condition(hashPath,await read(hashPath)));}
-  return{purpose:'purchase-costs',records,preconditions:[...new Map(preconditions.map(c=>[c.path,c])).values()]};
+  return{purpose:'purchase-costs',records,preconditions};
  }
  const date=new Date(stamp).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}),planned=list.simuladorParaguay?Generate.plan({...list,fbKey:body.listKey},sim,{stamp,date,actor}):Local.plan({...list,fbKey:body.listKey},{stamp,date,actor}),orders={},inventory={};
  for(const order of planned){orders[order.fbKey]=await read('sisventas/ordenes/'+order.fbKey);for(const item of order.items){const product=item.productoKey||item.codigo;if(!key(product))throw fail();if(!Object.hasOwn(inventory,product))inventory[product]=await read('sisventas/inventario_operativo/'+product);}}
@@ -93,11 +96,14 @@ async function planChecked({request,read,query,actor,stamp}){
  const result=Confirmation.plan({operationId:request.operationId,listKey:body.listKey,list,children,sales,inventory,orders,stamp,date,actor});
  records.push({path:listPath,before:list,after:result.list});
  for(const [domain,rows,before]of [['listas_materiales',result.children,children],['ventas',result.sales,sales],['inventario_operativo',result.inventory,inventory],['ordenes',result.orders,orders]])for(const [id,after]of Object.entries(rows))records.push({path:'sisventas/'+domain+'/'+id,before:before[id],after});
- return{purpose:'purchase-order',records,preconditions:[...new Map(preconditions.map(c=>[c.path,c])).values()]};
+ return{purpose:'purchase-order',records,preconditions};
 }
 async function plan(input){
  const io=fn=>typeof fn!=='function'?fn:async(...args)=>{try{return await fn(...args);}catch(cause){throw Object.assign(Error('No se pudo verificar una fuente de Compras.'),{code:'SV_PURCHASE_READ_FAILED',statusCode:503,cause});}};
- try{return await planChecked({...input,read:io(input.read),query:io(input.query)});}catch(error){
+ try{const result=await planChecked({...input,read:io(input.read),query:io(input.query)}),conditions=new Map();
+  for(const condition of result.preconditions||[]){const previous=conditions.get(condition.path);if(previous&&F.digest(previous)!==F.digest(condition))throw fail();conditions.set(condition.path,condition);}
+  return{...result,preconditions:[...conditions.values()]};
+ }catch(error){
  // Canonical pure commercial models use ordinary Error for reviewable data.
  // Transport/import failures and programming exceptions remain retryable faults.
  if(error?.code==='SV_PURCHASE_DELETE_BLOCKED'&&!error.statusCode)throw Object.assign(error,{statusCode:409});

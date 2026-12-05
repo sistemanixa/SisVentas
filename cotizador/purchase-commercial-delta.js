@@ -19,7 +19,8 @@ function scalarDiff(path,before,after,out){
   if(after===undefined||after===null)out.push({path,present:false});
   else out.push({path,present:true,value:after});
 }
-function sale({saleKey,before,after}){
+function sale({saleKey,before,after,maxTargets=512}){
+  if(![512,4096].includes(maxTargets))throw fail();
   if(!plain(before)||!plain(after)||!Array.isArray(before.items)||!Array.isArray(after.items)||before.items.length!==after.items.length)throw fail();
   const path='sisventas/ventas/'+saleKey,out=[];
   for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
@@ -45,7 +46,7 @@ function sale({saleKey,before,after}){
       scalarDiff(path+'/'+key,before[key],after[key],out);
     }
   }
-  if(out.length)Manifest.targets(out);
+  if(out.length)Manifest.targets(out,false,maxTargets);
   return out;
 }
 module.exports=Object.freeze({sale});
