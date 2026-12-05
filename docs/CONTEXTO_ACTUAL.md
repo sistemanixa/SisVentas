@@ -1,5 +1,7 @@
 # Integración mínima de Rules Compras V3 — 05/12/2026
 
+Factoring conservador hojas FINALcandidato: d56d030633fff1340fe7dce1e720d6340fa0b59132a53234302a3e114b39e6f0/8487087B (-1101267). Mantiene freshOLDreceiptabsent/NEWcommitted, exacttargetpath+slot, targetproof+recordproof, lookupvalue/presenciaEQ yTYPElocal; autoridad/envelope yscalarvalue siguenobligatoriosenreceipt/proofsinmodificar. Estructura212.read/metadatosidénticos,sinnewparentgrant.115NativePASS0skip(38V3+15read+24joint+38liststock); recheck38retainedsinreescribirreceiptPASS25029ms tras Desktopupdate; Java55250CERRADO. Corridaparcialanterior y2timeouts0subcases conservados. Ver COMPRAS_V3_FACTORING_HOJAS_20261205.md. NoReadyfull: faltaMaterial/Sim/archive/newNativeRAW, nada remoto.
+
 Alias histórico observacion:text4096 añadido explícitamente, observacionExtra DENY; 15/15ShapeNodePASS0skip tras interrupciónhost. Sóloformato/test, noRules. Factoringseparado40745 terminó2CANCELLED(timeout)/0subcasos; noverde ni flaky inferido. Java verificado ausente por consulta procesos; nuevoNative pendiente repetir exactamente sin relajar tiempo.
 
 AmpliaciónMaterial:3a804omitía SVSaleCosts.canónicos; formatoahoracubre TODOS.fields, Stockref6 ypairmfix/OTKey, sincamposfísicosOTajenos a SaleRow.14/14NodePASS0skip conhelperauditor REALSaleWriter/Costs/Stock/Garantía/OTCorrection yRAWíntegro.135paths(snapshot92). Sóloformato, noRules/wiring; mediciónsinTiposconD64611502060B>10MiB1016300; factoringconservadorWIP9723913BantesSim. No transformar esto en admisión terminada. RootslotJava,nosotrosNode.
