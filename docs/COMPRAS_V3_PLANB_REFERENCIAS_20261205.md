@@ -23,3 +23,9 @@ withScalarSafety agrega siempre las guardas escalares y de bindings a un cuerpo 
 La identidad manual de propuesta queda cerrada a edit-order: par sourceIndex/sourceHash o newRow:true, mutuamente excluyentes. No se persisten ni otorgan escrituras de negocio. El modelo/UI son de Root/Empleado2; el helper de Rules y sus tres tests aún no se ejecutaron. No se agregaron grants de imagenUrl/proveedorUrl ni excepciones para borrar archivos históricos.
 
 Root mantiene otra puerta de publicación, que excluye Compras. Durante ella no se ejecutan generadores intensivos ni Java/Chrome de este chat. Las siguientes pruebas usarán la traba del sistema con catch ocupado→exit75; no se cambia el límite de setup. SourceIndex/URLs, recuperación histórica, referencias nativas, cadena completa y visual siguen pendientes. No se modificaron Hosting, reglas remotas, puertos8765/8766 ni registros reales desde este chat.
+
+## Recheck del snapshot 8c47
+
+Fuente d0f759954bf6572e34f492e11a7caade168a6466: once archivos pasan node --check y 39/39 verificaciones Node pasan sin omisiones. Incluyen deduplicación y contrato estricto de identidad manual, anteriormente pendientes. JSON privado SHA256 8c47ea7b11b1fd2ebb8ca4a77df92f16cd45cc6105ae297bcd2f4407a494ff29, 9.951.258 bytes, margen 534.502 al máximo de 10MiB.
+
+La prueba NativeRef RAW sobre ese JSON, ejecutada sola bajo mutex, terminó exit1 en 61.540,98ms: el PUT de reglas agotó el límite original de 60s durante setup. Cero subcasos funcionales ejecutados: no acredita referencias ni Gateway liberado. Se preserva el rojo en purchase-planb-8c47-reference-native.private.log, artefacto local privado. El helper cerró Java y el comando liberó la traba; no se inició otra prueba. No se elevó timeout/heap, no se concedieron rutas URL ni se activó nada remoto. Siguiente paso: revisar estáticamente el costo de expresiones/regex antes de acordar otra prueba nativa.
