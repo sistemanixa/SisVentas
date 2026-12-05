@@ -1,3 +1,7 @@
+# Compras PlanC: compilación aislada aprobada — 05/12/2026
+
+Cambio exclusivo dynamicSafety ASCII+longitud<=160; reserved intactos, otras regex/tipos intactos.40/40Node+syntax11PASS. JSON8a0b3a323b22f169e8deb016934c343b207c388c37970c59b20620d428168a39/9973341B compila200 en57144,3159ms bajo mutex/timeout60 original. Java cerrado y lock liberado; aún no acredita RuntimeRef ni circuito. Conservar rojo8c47 previo. Siguiente RuntimeRef mismo freeze coordinado. Sin remotos ni registros reales.
+
 # Compras: recheck nativo 8c47 — 05/12/2026
 
 39/39 Node y once node --check PASS sin omisiones sobre fuente d0f75995. JSON8c47ea7b11b1fd2ebb8ca4a77df92f16cd45cc6105ae297bcd2f4407a494ff29/9951258B. NativeRef RAW aislada con mutex agotó PUTRules60s en setup (61540,98ms total), exit1, cero subcasos funcionales. No acredita Gateway/referencias; evidencia anterior permanece separada. Sesión74845 cerrada, Java cerrado por helper y mutex dispuesto; Root avisado, sin otra pesada. Siguiente: revisión estática del costo de expresiones antes de nuevo ensayo. Sin publicación de Compras, activaciones remotas ni datos reales. Ver COMPRAS_V3_PLANB_REFERENCIAS_20261205.md.

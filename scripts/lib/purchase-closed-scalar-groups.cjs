@@ -5,7 +5,7 @@ const and=parts=>'('+parts.join(' && ')+')',or=parts=>'('+parts.join(' || ')+')'
 const pathValue=parts=>parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + ");
 const reserved=['__proto__','constructor','prototype'];
 const technicalPointerOldGuard='data.isString() && data.val().matches(/^[-A-Za-z0-9_]{1,160}$/) && data.val() !== "__proto__" && data.val() !== "constructor" && data.val() !== "prototype"';
-function dynamicSafety(parts){return and([...new Set(parts.filter(p=>p.startsWith('$')))].flatMap(p=>[p+'.matches(/^[-A-Za-z0-9_]{1,160}$/)',...reserved.map(value=>p+' !== '+JSON.stringify(value))]));}
+function dynamicSafety(parts){return and([...new Set(parts.filter(p=>p.startsWith('$')))].flatMap(p=>[p+'.length <= 160',p+'.matches(/^[-A-Za-z0-9_]+$/)',...reserved.map(value=>p+' !== '+JSON.stringify(value))]));}
 const scalarSafetyGates=new WeakSet();
 const scalarSafety=parts=>['!data.hasChildren()','!newData.hasChildren()',dynamicSafety(parts)];
 function withScalarSafety(body){

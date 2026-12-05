@@ -46,3 +46,12 @@ test('bound y proxy no copian el marcador privado y el cuerpo no cambia los bind
  for(const callback of [gate.bind(null),new Proxy(gate,{})]){const r={sisventas:{listas_materiales:{$record:{$other:{}}}}};G.install({rules:r,fields:[{parts:['sisventas','listas_materiales','$source','field'],tokens:['sisventas','listas_materiales','KEY','field'],type:'true'}],pattern:paths=>'^'+paths[0].join('\\/')+'$',leafGate:callback,containerGate:()=> 'false'});assert.equal((r.sisventas.listas_materiales.$record.$other['.write'].match(/!data[.]hasChildren/g)||[]).length,2);}
  assert.throws(()=>G.withScalarSafety(bindings=>{bindings.push('$other');return 'true';})(parts));assert.deepEqual(parts,['sisventas','listas_materiales','$record','field']);
 });
+
+test('PlanC conserva exactamente claves ASCII no vacías hasta 160 y los nombres reservados',()=>{
+ const vm=require('node:vm'),expression=G.dynamicSafety(['sisventas','$key','$key']);
+ const samples=['','A','-','_','a'.repeat(159),'a'.repeat(160),'a'.repeat(161),'constructor','prototype','__proto__','a/b','a.b','a b','ñ','😀','a\n','a\r','a\u0000'];
+ for(let code=0;code<128;code++)samples.push(String.fromCharCode(code),'A'+String.fromCharCode(code)+'Z');
+ for(const key of samples){const expected=/^[-A-Za-z0-9_]{1,160}$/.test(key)&&!['__proto__','constructor','prototype'].includes(key);assert.equal(vm.runInNewContext('String.prototype.matches=function(re){return re.test(String(this));};'+expression,{$key:key}),expected,JSON.stringify(key));}
+ assert.equal((expression.match(/\.length <= 160/g)||[]).length,1);
+ assert(G.technicalPointerOldGuard.includes('{1,160}'));
+});
