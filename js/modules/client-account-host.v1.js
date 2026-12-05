@@ -13,17 +13,23 @@ function install(root){
  const el=id=>doc.getElementById(id),text=(id,value)=>{if(el(id))el(id).textContent=value;},money=cents=>(cents/100).toLocaleString('es-AR',{style:'currency',currency:'ARS',minimumFractionDigits:2,maximumFractionDigits:2}),esc=value=>root.escapeHTML(String(value??''));
  const adminMetrics=()=>target()&&allowed()&&root.currentRole==='admin';
  function showAdminMetrics(){const node=el('cc-admin-metrics');if(node)node.hidden=!adminMetrics();}
- function closeAge(){const modal=el('cc-age-dialog');if(modal?.open)modal.close();el('cc-age-results')?.replaceChildren();}
+ let ageFilter=null,ageRequest=null;
+ function closeAge(){
+  ageFilter=null;ageRequest=null;
+  el('cc-age-filter')?.setAttribute('aria-pressed','false');
+ }
  const currentDate=()=>root.svFechaLocalISO?.()||new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- async function showAge(){
-  const modal=el('cc-age-dialog'),results=el('cc-age-results');
-  if(!adminMetrics()||!active()||!totals||list.revision==null||!modal||!results||modal.open)return;
-  const actor=capture(),at=epoch,revision=list.revision,summary=totals,today=currentDate();
-  const valid=()=>modal.open&&at===epoch&&adminMetrics()&&sameWriteActor(actor,capture());
-  const aged=root.SVClientAccountReader.age(summary,today),clients=[];
-  results.replaceChildren();text('cc-age-status','Cargando el detalle…');modal.showModal();
+ async function toggleAge(){
+  const button=el('cc-age-filter');
+  if(!adminMetrics()||!active()||!totals||list.revision==null||!button||ageRequest)return;
+  if(ageFilter){closeAge();paintList();return;}
+  const actor=capture(),at=epoch,revision=list.revision,summary=totals,today=currentDate(),request={};
+  ageRequest=request;button.disabled=true;
+  const valid=()=>ageRequest===request&&at===epoch&&adminMetrics()&&sameWriteActor(actor,capture());
+  status('cc-contador','Filtrando ventas de más de 30 días…',true);
   try{
-   let cursor=null,seen=0,more=true;
+   const aged=root.SVClientAccountReader.age(summary,today),clients=[];
+   let cursor=null,seen=0,more=true,subtotal=0;
    while(more){
     const page=await reader.page({status:'pending',cursor,expectedRevision:revision});
     if(!valid())return;
@@ -31,22 +37,29 @@ function install(root){
     if(seen>summary.debtors||(page.hasMore&&page.cursor===cursor))throw Error('No se pudo verificar la lista completa.');
     for(const account of page.rows){
      const balance=root.SVClientAccountReader.age(account,today).olderCents;
-     if(balance)clients.push({label:account.identity.label,balance});
+     if(balance){clients.push(account);subtotal+=balance;}
     }
     cursor=page.cursor;more=page.hasMore;
    }
-   if(seen!==summary.debtors||clients.reduce((sum,client)=>sum+client.balance,0)!==aged.olderCents)throw Error('El detalle cambió. Volvé a abrirlo para actualizar.');
-   text('cc-age-status','Total '+money(aged.olderCents)+' · ventas anteriores al '+(root._mostrarFecha?.(aged.threshold)||aged.threshold));
-   results.innerHTML=clients.length?'<table><thead><tr><th>Cliente</th><th>Saldo de ventas (+30 días)</th></tr></thead><tbody>'+clients.sort((a,b)=>b.balance-a.balance||a.label.localeCompare(b.label,'es')).map(c=>'<tr><td>'+esc(c.label)+'</td><td>'+money(c.balance)+'</td></tr>').join('')+'</tbody></table>':'<p>No hay saldos para este período.</p>';
-  }catch(error){if(valid())text('cc-age-status',error.message||'No se pudo cargar el detalle.');}
+   if(seen!==summary.debtors||subtotal!==aged.olderCents)throw Error('El listado cambió. Actualizá antes de filtrar.');
+   ageFilter={clients,cursor:0,stack:[]};button.setAttribute('aria-pressed','true');paintList();
+  }catch(error){if(valid()){paintList();root.notify?.(error.message||'No se pudo aplicar el filtro.');}}
+  finally{if(ageRequest===request){ageRequest=null;button.disabled=false;}}
  }
- const capture=()=>({uid:root.currentUserUid,role:root.currentRole,auth:root.fbAuth?.currentUser,db:root.fbDB,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0,route:route(),hidden:doc.hidden,viewing:!!root._impersonacionOriginal,canReadAccounts:allowed(),online:root.navigator?.onLine!==false&&root.SVConnectionMonitor?.canSync?.()!==false});
+ function listingForPaint(){
+  if(!ageFilter)return list;
+  const query=el('cc-buscador')?.value||'',matcher=root.SVCollectionSearchModel;
+  const clients=ageFilter.clients.filter(account=>root._ccFiltroActual!=='aldia'&&(!query||!!matcher?.matches({number:account.identity.sourceKey,client:account.identity.label},query,'collection')));
+  const start=ageFilter.cursor||0,limit=root.SVClientAccountReader.LIMIT||50;
+  return Object.assign(ageFilter,{rows:clients.slice(start,start+limit),next:start+limit,hasMore:start+limit<clients.length});
+ }
+  const capture=()=>({uid:root.currentUserUid,role:root.currentRole,auth:root.fbAuth?.currentUser,db:root.fbDB,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0,route:route(),hidden:doc.hidden,viewing:!!root._impersonacionOriginal,canReadAccounts:allowed(),online:root.navigator?.onLine!==false&&root.SVConnectionMonitor?.canSync?.()!==false});
  const key=()=>{const c=capture();return JSON.stringify([c.uid,c.role,c.permissionRevision]);},active=()=>enabled===true&&target()&&allowed(),claim=()=>target()&&allowed()&&enabled!==false;
  const sources=()=>['clientAccounts'];
  function status(id,message,loading=false){text(id,message);const node=el(id);if(loading&&node&&root.SisVentas?.carga?.estado)node.innerHTML=root.SisVentas.carga.estado(message);}
- function beginList(){listPending=true;const body=el('cc-tbody');if(body){body.style.visibility='hidden';body.setAttribute('aria-busy','true');body.setAttribute('inert','');}status('cc-contador','Cargando…',true);closeAge();for(const button of el('cc-native-pages')?.querySelectorAll('button')||[])button.disabled=true;}
+ function beginList(){listPending=true;const body=el('cc-tbody');if(body){body.style.visibility='hidden';body.setAttribute('aria-busy','true');body.setAttribute('inert','');}status('cc-contador','Cargando…',true);closeAge();if(el('cc-age-filter'))el('cc-age-filter').disabled=true;for(const button of el('cc-native-pages')?.querySelectorAll('button')||[])button.disabled=true;}
  function endList(){listPending=false;const body=el('cc-tbody');if(body){body.style.visibility='';body.removeAttribute('aria-busy');body.removeAttribute('inert');}}
- function clear(message='Cargando cuentas…'){if(el('cc-age-open'))el('cc-age-open').hidden=true;el('cc-tbody')?.replaceChildren();el('cc-movimientos')?.querySelector('tbody')?.replaceChildren();for(const id of ['cc-met-clientes','cc-met-deuda','cc-met-vencidos','cc-total','cc-cobrado','cc-saldo'])text(id,'—');text('cc-contador',message);for(const id of ['cc-nombre','cc-avatar','cc-estado-lbl','cc-extracto-periodo-info'])text(id,'');el('cc-detail')?.setAttribute('inert','');preparedSales=null;}
+ function clear(message='Cargando cuentas…'){if(el('cc-age-filter'))el('cc-age-filter').disabled=true;el('cc-tbody')?.replaceChildren();el('cc-movimientos')?.querySelector('tbody')?.replaceChildren();for(const id of ['cc-met-clientes','cc-met-deuda','cc-met-vencidos','cc-total','cc-cobrado','cc-saldo'])text(id,'—');text('cc-contador',message);for(const id of ['cc-nombre','cc-avatar','cc-estado-lbl','cc-extracto-periodo-info'])text(id,'');el('cc-detail')?.setAttribute('inert','');preparedSales=null;}
  function cancel(){closeAge();closeDetailOpening();stopClient();opening=null;boot=null;paymentRefreshing=false;deferredRefresh=false;epoch++;detailSequence++;listPending=false;list.revision=null;if(detail)detail.revision=null;sourceTokens.forEach(s=>s?.cancel());sourceTokens=[];reader?.reset();pending=null;stop?.();stop=null;clearTimeout(searchTimer);searchTimer=null;preparedSales=null;}
  function reset(){if(el('cc-admin-metrics'))el('cc-admin-metrics').hidden=true;suspended=null;writeScope=null;blockedView(false);const wasNative=enabled===true;if(wasNative&&el('modal-pago-cuenta'))root.cerrarPagoCuentaCorriente?.();cancel();enabled=null;boot=null;reader=null;totals=null;verifiedList=null;list={rows:[],cursor:null,stack:[]};detail=null;selectedClient=null;observed='';contextKey='';bootContext=null;bootstrapGeneration=null;bootstrapSupported=false;scopeAttempts.clear();if(wasNative){root._ccMapActual={};root._ccExtractoActual=null;}if(claimed){claimed=false;root.SVDataReadiness?.invalidate?.(sources());}clear('');}
  function suspendVisibility(){
@@ -73,16 +86,16 @@ function install(root){
  }
  function reportFailure(error){if(error?.name==='AbortError'||doc.hidden||!target()||!allowed())return;claimed=true;const message=['SV_CLIENT_ACCOUNTS_INCOMPLETE','SV_CLIENT_ACCOUNTS_SCOPE_UNPREPARED'].includes(error?.code)?'No se pudo verificar esta cuenta. Un administrador debe revisar su habilitación.':error?.message||'No se pudo cargar la cuenta. Volvé a intentar.';stopFullSources();sourceTokens.forEach(token=>token?.cancel());sourceTokens=sources().map(key=>root.SVDataReadiness?.beginSource?.(key,'client-accounts'));sourceTokens.forEach(token=>token?.error(message));totals=null;blockedView(true);clear(message);}
  function pager(id,parent,current,next){let node=el(id);if(!node){node=doc.createElement('div');node.id=id;node.style.cssText='display:flex;gap:12px;align-items:center;justify-content:flex-end;padding-top:12px;flex-wrap:wrap';parent.appendChild(node);}node.replaceChildren();for(const[label,disabled,action]of [['Anterior',!current.stack.length,()=>{current.cursor=current.stack.pop();next();}],['Siguiente',!current.hasMore,()=>{current.stack.push(current.cursor);current.cursor=current.next;next();}]]){const button=doc.createElement('button');button.type='button';button.className='btn btn-sm';button.textContent=label;button.disabled=disabled;button.onclick=()=>{if(!pending)action();};node.appendChild(button);}const label=doc.createElement('span');label.id=id+'-status';if(id==='cc-native-ledger-pages'){label.setAttribute('role','status');label.setAttribute('aria-live','polite');label.style.cssText='display:inline-block;min-width:96px;text-align:center;white-space:nowrap';}label.textContent='Página '+(current.stack.length+1);node.insertBefore(label,node.lastChild);}
- function paintList(){if(!active()||!totals||listPending)return;const body=el('cc-tbody');if(!body)return;body.innerHTML=list.rows.map(a=>'<tr class="ccrow" style="cursor:pointer" data-account="'+a.id+'"><td>'+esc(a.identity.label)+'</td><td style="text-align:right">'+money(a.totalCents)+'</td><td style="text-align:right;color:var(--green)">'+money(a.paidCents)+'</td><td style="text-align:right;color:var(--amber)">'+money(a.balanceCents)+'</td><td style="text-align:right">'+esc(a.latestPaymentDate?root._mostrarFecha?.(a.latestPaymentDate)||a.latestPaymentDate:'—')+'</td><td style="text-align:right"><span class="badge '+(a.balanceCents?'b-amber':'b-green')+'">'+(a.balanceCents?'Pendiente':'Al día')+'</span></td><td><i class="ti ti-chevron-right"></i></td></tr>').join('')||'<tr><td colspan="7" style="padding:24px;text-align:center">'+(list.hasMore?'Hay más registros por revisar. Usá Siguiente o completá la búsqueda.':'Sin cuentas para estos filtros.')+'</td></tr>';for(const node of body.querySelectorAll('[data-account]'))node.onclick=()=>void open(node.dataset.account);text('cc-contador',list.rows.length+' clientes en esta página'+(list.hasMore?' · hay más':''));
+ function paintList(){if(!active()||!totals||listPending)return;const body=el('cc-tbody');if(!body)return;const shown=listingForPaint();body.innerHTML=shown.rows.map(a=>'<tr class="ccrow" style="cursor:pointer" data-account="'+a.id+'"><td>'+esc(a.identity.label)+'</td><td style="text-align:right">'+money(a.totalCents)+'</td><td style="text-align:right;color:var(--green)">'+money(a.paidCents)+'</td><td style="text-align:right;color:var(--amber)">'+money(a.balanceCents)+'</td><td style="text-align:right">'+esc(a.latestPaymentDate?root._mostrarFecha?.(a.latestPaymentDate)||a.latestPaymentDate:'—')+'</td><td style="text-align:right"><span class="badge '+(a.balanceCents?'b-amber':'b-green')+'">'+(a.balanceCents?'Pendiente':'Al día')+'</span></td><td><i class="ti ti-chevron-right"></i></td></tr>').join('')||'<tr><td colspan="7" style="padding:24px;text-align:center">'+(shown.hasMore?'Hay más registros por revisar. Usá Siguiente o completá la búsqueda.':'Sin cuentas para estos filtros.')+'</td></tr>';for(const node of body.querySelectorAll('[data-account]'))node.onclick=()=>void open(node.dataset.account);text('cc-contador',shown.rows.length+(ageFilter?' clientes con saldo de más de 30 días':' clientes en esta página')+(shown.hasMore?' · hay más':''));
  // No inferir vencimientos contractuales desde la fecha comercial de una venta.
  if(adminMetrics()){
   text('cc-met-clientes',totals.debtors);text('cc-met-clientes-sub',totals.accounts+' cuentas');text('cc-met-deuda',money(totals.balanceCents));
   const aged=root.SVClientAccountReader.age(totals,currentDate());
   text('cc-met-vencidos',money(aged.olderCents));
   text('cc-met-vencidos-sub',aged.unknownCents?'Sin fecha: '+money(aged.unknownCents):'según la fecha de venta');
-  const button=el('cc-age-open');if(button){button.hidden=false;button.closest('.metric').onclick=()=>void showAge();}
+  const button=el('cc-age-filter');if(button){button.disabled=!!ageRequest;button.onclick=()=>void toggleAge();}
  }
- pager('cc-native-pages',body.closest('.card'),list,()=>void load());
+ pager('cc-native-pages',body.closest('.card'),shown,()=>{if(ageFilter)paintList();else void load();});
  }
  function sameWriteActor(a,b){return !!a&&!!b&&a.uid===b.uid&&a.role===b.role&&a.auth===b.auth&&a.auth?.uid===a.uid&&b.auth?.uid===b.uid&&a.db===b.db&&a.permissionRevision===b.permissionRevision&&!b.viewing&&!b.hidden&&b.online!==false;}
  function validActionContext(actor,at,current){const now=capture();return at===epoch&&current===detail&&active()&&sameWriteActor(actor,now)&&now.route===actor.route&&now.canReadAccounts===true;}
@@ -165,8 +178,8 @@ function install(root){
  async function enter(legacy){let entry;try{if(!target()||!allowed()||doc.hidden)return;if(bootContext&&(bootContext.auth!==capture().auth||bootContext.db!==capture().db||contextKey!==key()))reset();showAdminMetrics();entry={actor:capture(),at:epoch};if(rolloutEnabled()||coordinationObserved){opening=entry;beginList();}const on=await start();if(!currentEntry(entry))return;if(on){root._fbCargaTodoActiva=true;stopFullSources();return pending||(el('modal-pago-cuenta')?refresh():load());}endList();return typeof legacy==='function'?legacy():original.svCargarDatosDePaginaActual?.('cuentacorriente');}catch(error){if(entry&&!currentEntry(entry))return;reportFailure(error);}finally{if(opening===entry)opening=null;}}
  for(const name of ['svCargarDatosDePaginaActual','fbCargarTodo','fbCargarVentas','fbCargarPagos','fbCargarClientes','fbCargarClientesUnificados'])wrap(name,(...args)=>enter(()=>original[name](...args)));
  wrap('actualizarConciliacionComercial',()=>{if(active()&&totals)paintList();});wrap('renderTablaCuentaCorriente',()=>{if(active()&&totals)paintList();});wrap('_ccEsperarFuentesCompletas',()=>!!totals);
- wrap('buscarCC',()=>{clearTimeout(searchTimer);epoch++;(reader?.cancel||reader?.reset)?.call(reader);pending=null;beginList();searchTimer=root.setTimeout(()=>{searchTimer=null;if(active()&&!doc.hidden)void load(true);},180);});
- wrap('setFiltroCC',filter=>{if(!['pendiente','todos','aldia'].includes(filter))return;root._ccFiltroActual=filter;for(const f of ['pendiente','todos','aldia'])if(el('cc-filtro-'+f))el('cc-filtro-'+f).className='btn btn-sm'+(f===filter?' btn-primary':'');return active()?load(true):enter();});
+ wrap('buscarCC',()=>{if(ageFilter){ageFilter.cursor=0;ageFilter.stack=[];paintList();return;}clearTimeout(searchTimer);epoch++;(reader?.cancel||reader?.reset)?.call(reader);pending=null;beginList();searchTimer=root.setTimeout(()=>{searchTimer=null;if(active()&&!doc.hidden)void load(true);},180);});
+ wrap('setFiltroCC',filter=>{if(!['pendiente','todos','aldia'].includes(filter))return;root._ccFiltroActual=filter;for(const f of ['pendiente','todos','aldia'])if(el('cc-filtro-'+f))el('cc-filtro-'+f).className='btn btn-sm'+(f===filter?' btn-primary':'');if(ageFilter){ageFilter.cursor=0;ageFilter.stack=[];paintList();return;}return active()?load(true):enter();});
  if(typeof root.verCuentaClienteReal==='function'){original.verCuentaClienteReal=root.verCuentaClienteReal;root.verCuentaClienteReal=function(...args){return claim()?open(...args):showDetailOpening(()=>original.verCuentaClienteReal.apply(this,args));};}
  wrap('volverListaCuentaCorriente',()=>{closeDetailOpening();stopClient();detail=null;preparedSales=null;selectedClient=null;el('cc-detail').style.display='none';const page=el('page-cuentacorriente');page.querySelector(':scope > .card').style.display='';page.querySelector(':scope > .metrics').style.display='';paintList();});
  wrap('_ccClienteParaExtracto',()=>selectedClient||{});

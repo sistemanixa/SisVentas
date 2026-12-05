@@ -3288,10 +3288,8 @@ body.sv-exterior-dialog-open .content{overflow:hidden!important;overscroll-behav
  #page-gastos .gas-card-head>.gas-toolbar-actions>.gas-toolbar-buttons{width:100%;justify-content:flex-end}
 }
 
-#cc-admin-metrics[hidden],#cc-age-open[hidden]{display:none!important}
-#cc-age-open{margin-top:8px}
-#cc-admin-metrics .metric:has(#cc-age-open:not([hidden])){cursor:pointer}
-#cc-age-dialog{width:min(640px,calc(100% - 32px));max-height:75vh;overflow:auto;padding:18px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius)}
-#cc-age-dialog::backdrop{background:rgba(0,0,0,.65)}
-#cc-age-results table{width:100%}
-#cc-age-results :is(th,td):last-child{text-align:right}
+#cc-admin-metrics[hidden]{display:none!important}
+#cc-age-filter{text-align:left;color:inherit;font:inherit}
+#cc-age-filter>span{display:block}
+#cc-age-filter:not(:disabled){cursor:pointer}
+#cc-age-filter[aria-pressed="true"]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}

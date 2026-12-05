@@ -1,6 +1,6 @@
 # Cuenta corriente · indicadores del administrador · 05/12/2026
 
-En codex/cuenta-corriente-resumen-admin los tres indicadores se muestran sólo al administrador con acceso a Cuenta corriente. El saldo de ventas de más de 30 días abre un desglose por cliente bajo la misma revisión de datos y comprueba su suma contra el indicador. Verificado en 8765 con la sesión de administrador y una superposición local. Las pruebas nativas automatizadas requieren Playwright en la copia de trabajo. Pendientes validación de navegador con otro rol, integración y publicación. Sin cambios en datos ni permisos remotos.
+En codex/cuenta-corriente-resumen-admin los tres indicadores se muestran sólo al administrador con acceso a Cuenta corriente. La tarjeta de saldo de ventas de más de 30 días filtra la misma tabla de clientes y valida la suma contra el indicador. Al desactivar el filtro se recupera el listado anterior. En 8765 con Admin se comprobó la transición de 17 filas a 5 y el retorno a 17, sin diálogo ni escrituras. Las pruebas nativas automatizadas requieren Playwright en la copia de trabajo. Pendientes validación de navegador con otro rol, integración y publicación. Sin cambios en datos ni permisos remotos.
 
 # Publicado NFC v3.23.7 — 04/12/2026
 
