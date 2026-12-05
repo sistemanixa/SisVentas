@@ -82,16 +82,15 @@ for(const kind of ['cobranzas','cuenta']){
  });
 
  test(kind+': falla secundaria después del acuse conserva cobro confirmado y bloquea un segundo pago',async()=>{
-  const f=fixture(kind);f.setError(null);f.c.asegurarOTVentaConPago=()=>{throw Error('Fallo OT ficticio');};await f.start();
+  const f=fixture(kind);f.setError(null);f.c.registrarActividad=()=>{throw Error('Fallo de actividad ficticio');};await f.start();
   const slot=kind==='cuenta'?'_ccPagoIntento':'_cobroIntento';assert.equal(f.c[slot].confirmado,true);assert.match(f.notices.at(-1),/se guardó.*paso posterior/);assert.ok(!f.notices.at(-1).startsWith('Error al guardar:'));assert.equal(f.button.disabled,false);
   const keys=f.keysReserved;await f.start();assert.equal(f.calls.length,1);assert.equal(f.keysReserved,keys);assert.match(f.notices.at(-1),/ya está guardado/);
   f.c._cobroReiniciarIntento(kind==='cuenta'?'cuenta':'cobranzas');assert.equal(f.c[slot],null);
  });
 }
 
-test('el recibo conserva su temporizador explícito tras finalizar el cobro confirmado',async()=>{
- const f=fixture('cobranzas');f.setError(null);await f.start();assert.equal(f.button.disabled,false);assert.equal(f.c.printed||0,0);
- const timer=f.timers.find(x=>x.delay===400);assert.ok(timer);timer.fn();assert.equal(f.c.printed,1);
+test('el recibo se abre al recibir el acuse y sin temporizador',async()=>{
+ const f=fixture('cobranzas');f.setError(null);await f.start();assert.equal(f.button.disabled,false);assert.equal(f.c.printed,1);assert.equal(f.timers.some(timer=>timer.delay===400),false);
 });
 
 test('cerrar y abrir la ventana real de Cuenta corriente descarta sólo un intento ya retirado',async()=>{

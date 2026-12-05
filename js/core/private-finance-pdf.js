@@ -77,21 +77,28 @@
   });return proofs;
  }
  function informationalDebits(pages){
-  const proofs=[];pages.forEach((content,page)=>{let active=false;for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');
-   if(/^[-\s]*Novedades\s+d[eé]bitos?\s+autom[aá]ticos?\b/i.test(line)){active=true;continue;}
-   if(!active)continue;
-   if(/^(?:Informaci[oó]n|Legales|Tasas|Total|Saldo|Detalle de consumos)\b/i.test(line)){active=false;continue;}
+  const proofs=[];pages.forEach((content,page)=>{let section='';for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');
+   if(/^[-\s]*Novedades\s+d[eé]bitos?\s+autom[aá]ticos?\b/i.test(line)){section='Novedades débito automático';continue;}
+   if(/^Rechazos\s*:/i.test(line)){section='Rechazos de débito automático';continue;}
+   if(!section)continue;
+   if(/^(?:Informaci[oó]n|Legales|Tasas|Total|Saldo|Detalle de consumos)\b|^\*/i.test(line)){section='';continue;}
    const m=line.match(/^(\d{2}[/-](?:\d{2}|[A-Za-z]+)[/-]\d{2,4})\s*-?\s+(.+?)\s+(?:\$\s*)?(\d+(?:\.\d{3})*,\d{2})$/);
-   if(m&&sectionDate(m[1])&&decimal(m[3])>0)proofs.push({date:sectionDate(m[1]),concept:m[2].replace(/\s*-\s*ref\..*$/i,'').trim(),amount:decimal(m[3]),page:page+1,original:line});
+   if(m&&sectionDate(m[1])&&decimal(m[3])>0)proofs.push({date:sectionDate(m[1]),concept:m[2].replace(/\s*-\s*ref\..*$/i,'').trim(),amount:decimal(m[3]),page:page+1,original:line,section});
   }});return proofs;
  }
  function statementEvidence(pages,positionedPages=[]){
-  const proof={pages:pages.length,penalties:[],dates:[],openings:[],netOpenings:[],usdOpenings:[],creditType:null,references:currencyReferences(positionedPages),ledger:ledgerColumns(positionedPages),informational:informationalDebits(pages)};
+  const proof={pages:pages.length,penalties:[],dates:[],openings:[],netOpenings:[],usdOpenings:[],santanderOpenings:[],creditType:null,references:currencyReferences(positionedPages),ledger:ledgerColumns(positionedPages),informational:informationalDebits(pages)};
   pages.forEach((content,i)=>{
    let year='',month='';const lines=content.split(/\r?\n/),hasColumns=/PESOS\s+D[OÓ]LARES/i.test(content);
+   const santanderLedger=/^Pago anterior y devoluciones\s*$/im.test(content)&&/Monto en pesos\s+Monto en d[oó]lares/i.test(content);
    for(const raw of lines){const line=raw.trim().replace(/\s+/g,' '),plain=line.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const gross=line.match(/^(?:\d{2}\/[\p{L}]+\s+)?Total a pagar del periodo anterior\s+\$\s*([\d.,]+)$/iu),net=line.match(/^Saldo del periodo anterior\s+\$\s*([\d.,]+)$/i);
     const columns=hasColumns&&line.match(/^SALDO ANTERIOR\s+([\d.,]+)\s+([\d.,]+)$/i);if(columns&&decimal(columns[2])!=null)proof.usdOpenings.push({value:decimal(columns[2]),original:line,page:i+1,origin:'PDF'});
+    const santander=santanderLedger&&line.match(/^(\d{2}\/\d{2}\/\d{2,4})\s+Saldo anterior\s+(-?)\$\s*([\d.,]+)\s+(-?)U\$S\s*([\d.,]+)$/i);
+    if(santander){
+     const ars=decimal(santander[2]+santander[3]),usd=decimal(santander[4]+santander[5]);
+     if(ars!=null&&usd!=null&&sectionDate(santander[1]))proof.santanderOpenings.push({ars,usd,page:i+1,original:line});
+    }
     if(gross&&decimal(gross[1])!=null)proof.openings.push({value:decimal(gross[1]),original:line,page:i+1});
     if(net&&decimal(net[1])!=null)proof.netOpenings.push({value:decimal(net[1]),original:line,page:i+1});
     if(/^Tarjeta de cr[eé]dito$/i.test(line))proof.creditType={value:'Crédito',original:line,page:i+1,origin:'PDF'};
@@ -119,6 +126,13 @@
   }
   for(const p of proof.informational||[]){
    const match=m=>m.page===p.page&&m.date===p.date&&m.amount===p.amount&&sameConcept(m.concept,p.concept),candidates=result.movements.filter(match);
+   if(p.section==='Rechazos de débito automático'){
+    const sources=[...new Set((proof.informational||[]).filter(q=>q.section===p.section&&match(q)).map(q=>q.original))];
+    if(!candidates.length||candidates.length>sources.length||candidates.some(m=>m.currency!=='ARS')||
+     (proof.ledger||[]).some(q=>q.date===p.date&&q.amount===p.amount&&sameConcept(q.concept,p.concept)))continue;
+    result.informationalMovements=[...(result.informationalMovements||[]),...candidates.map((m,i)=>({...m,original:sources[i],section:p.section}))];
+    result.movements=result.movements.filter(m=>!candidates.includes(m));continue;
+   }
    if(candidates.length!==1||(proof.informational||[]).filter(q=>match({...q,page:q.page})).length!==1)continue;
    if((proof.ledger||[]).some(q=>q.date===p.date&&q.amount===p.amount&&sameConcept(candidates[0].concept,q.concept)))continue;
    result.informationalMovements=[...(result.informationalMovements||[]),{...candidates[0],original:p.original,section:'Novedades débito automático'}];result.movements=result.movements.filter(m=>m!==candidates[0]);
@@ -140,6 +154,14 @@
    if(matches.length===1&&(matches[0].date||m.date?.slice(5)===matches[0].dayMonth)){m.date=matches[0].date||m.date;m.dateSource='documento';m.dateEvidence={date:m.date,page:matches[0].page,original:matches[0].original};}
   }
   const usdOpenings=proof.usdOpenings||[];if(!result.fields.previousUSD&&usdOpenings.length===1)result.fields.previousUSD={...usdOpenings[0]};
+  const santander=proof.santanderOpenings||[];
+  if(santander.length===1&&/^(?:banco)?santander(?:select)?$/.test(normalized(result.fields.bank?.value))){
+   const p=santander[0],evidence={page:p.page,original:p.original,origin:'PDF · saldo inicial antes de pagos'};
+   result.fields.previous={...evidence,value:p.ars};
+   result.fields.previousUSD={...evidence,value:p.usd};
+   result.movements=result.movements.filter(m=>!(m.page===p.page&&normalized(m.concept)==='saldoanterior'&&
+    (m.currency==='ARS'&&m.amount===p.ars||m.currency==='USD'&&m.amount===p.usd)));
+  }
   const opening=proof.openings||[],net=proof.netOpenings||[],prior=result.fields.previous;
   if(opening.length===1&&prior&&[opening[0].value,...net.map(p=>p.value)].includes(prior.value)){
    const p=opening[0],header=m=>m.currency==='ARS'&&m.amount===p.value&&normalized(m.concept)==='totalapagardelperiodoanterior';
@@ -204,6 +226,22 @@
   for(const key of ['nextClose','nextDue']){const local=evidence?.fields?.[key],ai=out.fields[key];if(evidence?.ambiguous?.includes(key)){delete out.fields[key];}else if(local&&ai&&local.value!==ai.value){delete out.fields[key];out.warnings.push('El próximo ciclo difiere del texto del PDF; revisalo manualmente.');}else if(local)out.fields[key]=local;}
   out.warnings.push(...(evidence?.warnings||[]));return out;
  }
+ function financingAnnualRate(pages){
+  const rates=new Set();
+  for(const content of pages){
+   let financing=false;
+   for(const raw of content.split(/\r?\n/)){
+    const line=raw.trim().replace(/\s+/g,' ');
+    if(!line)continue;
+    if(/^Tasa de intereses de financiaci[oó]n(?: del resumen actual)?\s*:?$/i.test(line)){financing=true;continue;}
+    const printed=line.match(/^(?:[•·-]\s*)?TEA\s*:?\s*(\d{1,4}(?:[.,]\d{1,4})?)\s*%$/i);
+    const explicit=line.match(/^TEA (?:de )?financiaci[oó]n(?: en pesos)?\s*:?\s*(\d{1,4}(?:[.,]\d{1,4})?)\s*%$/i);
+    if(explicit||(financing&&printed))rates.add(Number((explicit||printed)[1].replace(',','.')));
+    if(!/^(?:[•·-]\s*)?(?:TNA|TEA|CFT(?:EA)?)(?:\s|:)/i.test(line))financing=false;
+   }
+  }
+  return rates.size===1?[...rates][0]:null;
+ }
  function parse(pages,positionedPages=[]){
   const result={fields:{},movements:[],warnings:[],pages:pages.length,automaticDebits:debitEvidence(pages),statementEvidence:statementEvidence(pages,positionedPages)},ambiguous=new Set();
   const labels={previous:/^saldo anterior(?: (?:ars|pesos))?\s*[:$]*\s*(-?[\d.,]+)$/i,total:/^saldo (?:actual|al cierre)(?: (?:ars|pesos))\s*[:$]*\s*(-?[\d.,]+)$/i,usd:/^saldo (?:actual|al cierre) (?:usd|d[oó]lares)\s*[:$]*\s*(-?[\d.,]+)$/i,minimum:/^pago m[ií]nimo(?: (?:ars|pesos))?\s*[:$]*\s*([\d.,]+)$/i,close:/^(?:fecha de )?cierre\s*:?\s*(\d{2}\/\d{2}\/\d{4})$/i,due:/^(?:fecha de )?vencimiento\s*:?\s*(\d{2}\/\d{2}\/\d{4})$/i,period:/^per[ií]odo\s*:?\s*(\d{4}-(?:0[1-9]|1[0-2]))$/i,tem:/^tem\s*:?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%$/i};
@@ -211,6 +249,7 @@
   pages.forEach((content,page)=>{for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');for(const [key,re]of Object.entries(labels)){const m=line.match(re);if(!m||ambiguous.has(key))continue;let value=['close','due'].includes(key)?iso(m[1]):key==='period'?m[1]:['tem','tna','cft'].includes(key)?Number(m[1].replace(',','.')):decimal(m[1]);if(value==null)continue;if(result.fields[key]&&result.fields[key].value!==value){result.warnings.push('Hay valores diferentes para '+key+'; revisar contra el original');ambiguous.add(key);delete result.fields[key];continue;}result.fields[key]={value,original:raw,page:page+1,origin:'PDF',unit:key==='tem'?'Porcentaje mensual':key==='tna'?'Porcentaje nominal anual':key==='cft'?'Porcentaje; periodicidad a confirmar en el PDF':''};}
    const movement=line.match(/^(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+(ARS|USD)\s+(-?[\d.,]+)$/);if(movement){const amount=decimal(movement[4]),date=iso(movement[1]);if(amount!=null&&date)result.movements.push({date,concept:movement[2],currency:movement[3],amount,page:page+1,kind:/pago/i.test(movement[2])&&amount<0?'Pago del período anterior':/seguro/i.test(movement[2])?'Débito a confirmar':/inter[eé]s/i.test(movement[2])?'Interés':/impuesto|percepci[oó]n|iva/i.test(movement[2])?'Impuesto':'Consumo',origin:'PDF'});}
   }});
+  result.financingAnnualRate=financingAnnualRate(pages);
   result.cycleEvidence=cycleEvidence(pages,result.fields.close?.value);Object.assign(result.fields,result.cycleEvidence.fields);result.warnings.push(...result.cycleEvidence.warnings);
   result.warnings.push('Extracción conservadora: los campos no reconocidos quedan pendientes. Revisá saldos y movimientos; no es un lector universal de bancos.');return result;
  }

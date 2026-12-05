@@ -219,3 +219,12 @@ test('saldo total con descuento fraccionario usa el mismo total del escritor, si
 });
 
 test('cobro de fracción de centavo se rechaza y el último centavo mantiene saldo parcial',async()=>{let f=fixture();await assert.rejects(f.commands.execute(f.actor,f.register(.001)),{statusCode:400});assert.deepEqual(f.get('sisventas/pagos'),{});await f.commands.execute(f.actor,f.register(99.99));assert.equal(f.get('sisventas/ventas/v/estadoPago'),'seniado');assert.equal(f.get('sisventas/ventas/v/totalPagado'),99.99);assert.equal(summary({total:100},[{monto:99.99}]).estadoPago,'seniado');});
+
+test('un cobro USD por saldo total conserva el redondeo y rechaza un saldo que cambió',async()=>{
+ const f=fixture(),partial=f.register(99.99);partial.opciones.solicitudes[0].pago.saldoTotalSolicitado=true;
+ await assert.rejects(f.commands.execute(f.actor,partial),{code:'SV_PAYMENT_BALANCE_CHANGED'});assert.equal(f.commits.length,0);
+ const full=f.register(100);Object.assign(full.opciones.solicitudes[0].pago,{moneda:'USD',montoOriginal:.06,montoUSD:.06,tipoCambio:1665,saldoTotalSolicitado:true,ajusteRedondeoARS:.1});
+ const result=await f.commands.execute(f.actor,full);
+ assert.equal(result.resultados[0].pago.saldoRestante,0);assert.equal(result.resultados[0].pago.ajusteRedondeoARS,.1);
+ assert.equal(result.resultados[0].pago.montoUSD,.06);assert.equal(f.commits.length,1);
+});

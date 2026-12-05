@@ -117,6 +117,24 @@ La UI ahora observa el último puntero por clave y un solo pendiente a la vez, i
 Prueba final nativa21/21PASS: Node22, SDK, receptor(mockOIDC), Runtime/Guard/Store de clausura259 con único proyector candidato, Graph/Pages/Accounts/pertenencia genuinos. Un SDKupdate y un commit de índices; replay0 extra, negocio ajeno e índices comerciales iguales. Veinte negativos cubren campos ajenos, formato, esquema, permisos/reset y punteros/revisión. ROOTRAWbaseprivado C:/SisVentas/tmp/ot-material-additional-257-20261204/full-raw cotejado7/7 contra release259; copia candidata NUEVA tmp/compras-firebase-v3236-20261204/raw-list-edit-candidate, no se alteró el snapshotbase. Se verifican dependencias recursivas del servidor dentro de esa clausura; no equivale a extraer todo filesystem de imagen ni a entrega Google real de esta candidata. Rules8c0b sólo extendidas en emulador; ningún corte remoto. Puerta general de esta candidata aún pendiente.
 
 Pendientes del circuito: separación, creación desde venta/stock, generación/cierre de órdenes, reservas/recepciones y costos/cancelación/conciliación con las proyecciones y recibos correspondientes. No retirar ventas/listas/órdenes del watched global ni confundir inventarioSDK independiente con operación combinada. Ver matriz COMPRAS_FIREBASE_DIRECTO.
+# Cierre del corte separado ya publicado
+
+# Publicado corte separado v3.23.8 — 05/12/2026
+
+Fuente funcional3a089c4e9322204f15fdb1cf10ea6d6297932fbe subida por avance directo a main. Hosting sites/nixa-sisventas-seguro/versions/047ab9f54adcd301,770activos públicos,37cargas nuevas. ContratoRAW276ffe7ad7ecacfcc5b2c25837500190a46e82abcba72f93a8e64f367cb79acb; HTTPS771/771 bytes y cabeceras exactos en ventas.sistemanixa.com,0fallos. Script oficial comprobó web/marcadores/SW y sincronizó sisventas/config/version a v3.23.8-firebase. Cobranzas260 ya100% y tags anteriores conservados; Rules8c0b intactas. Sin DNS/IAM ni movimientos comerciales reales. No recargar ni copiar8765/8766.
+
+Publicados Cobranzas/listados eaa0, Gastos5c1f, selectorCSS c257, CC c81f, Catálogo93b7, estilo3377 y notas281a. Compras directoFirebase candidato NO se publicó; su trabajo y pruebas continúan aislados. Fuente anterior y límites de prueba quedan abajo y en PUBLICACION_V3238_BLOQUES_LISTOS.md. Este cierre documental no cambia activos ya verificados.
+
+# Corte separado v3.23.8 validado; Hosting pendiente — 05/12/2026
+
+Composición de bloques terminados56263 más Cobranzas eaa0 y notas281a, aplicación inmutable8 y cachés coherentes. Puerta oficial12990/12834PASS/11FAIL/145SKIP conservada; once rojos de arneses identificados y recheck58/58PASS sin relajar controles. Focal145/145, roles/menú3/3, Catálogo full-app3/3 (Admin1280, Administrativo390, denegado sin lectura), legacyCatálogo1/1 y Novedades2/2PASS. Capturas móviles/escritorio inspeccionadas. Coherencia local/sintaxis/diffPASS. Detalles y límites en PUBLICACION_V3238_BLOQUES_LISTOS.md.
+
+Estado externo actualizado y verificado: Cobranzas260 al100%, imagen861ba67c con única hoja payment-commands e856 sobre las152 capas259 intactas. NativeRAW79dependencias+Rulesfresh8c0b2/2PASS0skip; env/spec/secretrefs/tags anteriores conservados y sólo operation-id distinto. Sin cobros reales, IAM, DNS o Rules modificados. Hosting sigue3.23.7 hasta ejecutar publicación segura y aviso oficial. Compras candidato permanece EXCLUIDO y sólo local; futura composición debe conservar el overlaypayment260. 8765/8766 y colas intactos.
+
+# Bloques de interfaz para el siguiente corte — 05/12/2026
+
+Composición sobre dd5022b4: Gastos personales 5c1f9956, estilo de Cobranzas c257da4e, Cuenta corriente c81ff402, inicio de Catálogo 93b714de y estilo único 3377a0ae. Se sincronizaron consultas de caché en HTML y SW. Pasaron 90 pruebas focales de Node más sintaxis y diff. Los monolitos v3.23.5 a v3.23.7 y la versión publicada se preservaron. Pendientes puerta general, navegador de la candidata final y publicación por Empleado 1.
+
 # Publicado NFC v3.23.7 — 04/12/2026
 
 Fuente funcional d7a637e614f7943869690ac533fdf0ff0d1207fa, integrada por avance directo a origin/main. Hosting sites/nixa-sisventas-seguro/versions/15cff7497b01d86c, 769 activos públicos. Contrato RAW4085545ff16c4b81c97d621b661172dae7b759aff2dd8c940410b1576068e70d. Verificador HTTPS:770/770 respuestas (activos+raíz), bytes y cabeceras exactos, cero fallos. Después el script oficial comprobó web/SW/marcadores y sincronizó Firebase v3.23.7-firebase. Incluye NFC+comisión administrador+botónOT+CSS móvil acotados; excluye ComprasSDK/V3/PDF/Offline/Push incompletos. Sin cambios backend259/Rules8c0b/DNS/negocio ni recargas8765/8766. Prueba física NFC pendiente del titular: ChromeAndroid y etiqueta compatible NDEF; algunas llaves requieren APK. Evidencias privadas en tmp/nfc-release-v3237-20261204, no en Git.

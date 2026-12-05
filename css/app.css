@@ -390,8 +390,8 @@ button.commercial-owner-badge:focus-visible {outline:2px solid var(--blue);outli
 .fg{display:flex;flex-direction:column;gap:5px}
 .fg.full{grid-column:1/-1}
 .fg label{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px}
-.fg input,.fg select,.fg textarea{background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius);padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;line-height:1.45;outline:none;transition:border .12s,background .12s;width:100%;box-sizing:border-box}
-.fg input:focus,.fg select:focus,.fg textarea:focus{border-color:var(--border3);background:var(--bg2)}
+.fg input,.fg select,.fg textarea,.cob-moneda-selector select{background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius);padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;line-height:1.45;outline:none;transition:border .12s,background .12s;width:100%;box-sizing:border-box}
+.fg input:focus,.fg select:focus,.fg textarea:focus,.cob-moneda-selector select:focus{border-color:var(--border3);background:var(--bg2)}
 .fg input::placeholder,.fg textarea::placeholder{color:var(--text3)}
 .fg input[readonly]{color:var(--text3);cursor:default}
 
@@ -1459,7 +1459,7 @@ body:not(.dark-mode) .btn,body:not(.dark-mode) .search-input{border-color:rgba(0
   .m-sub,.sueldo-sub{font-size:11px!important;line-height:1.25!important;overflow-wrap:anywhere!important}
   .form-grid,.form-grid.cols3{gap:10px!important}
   .fg{min-width:0!important}
-  .fg input,.fg select,.fg textarea,.search-input,.ss-input{width:100%!important;min-width:0!important;max-width:100%!important;border-radius:10px!important;padding:10px 12px!important;box-sizing:border-box!important}
+  .fg input,.fg select,.fg textarea,.cob-moneda-selector select,.search-input,.ss-input{width:100%!important;min-width:0!important;max-width:100%!important;border-radius:10px!important;padding:10px 12px!important;box-sizing:border-box!important}
   .btn{min-height:36px!important;border-radius:10px!important;white-space:normal!important;line-height:1.2!important;justify-content:center!important;text-align:center!important}
   .btn-sm{min-height:34px!important;padding:7px 10px!important}
   .flex-end{gap:8px!important;flex-wrap:wrap!important}
@@ -3287,3 +3287,9 @@ body.sv-exterior-dialog-open .content{overflow:hidden!important;overscroll-behav
  #page-gastos .gas-toolbar-filters{max-width:960px;margin-left:auto}
  #page-gastos .gas-card-head>.gas-toolbar-actions>.gas-toolbar-buttons{width:100%;justify-content:flex-end}
 }
+
+#cc-admin-metrics[hidden]{display:none!important}
+#cc-age-filter{text-align:left;color:inherit;font:inherit}
+#cc-age-filter>span{display:block}
+#cc-age-filter:not(:disabled){cursor:pointer}
+#cc-age-filter[aria-pressed="true"]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}

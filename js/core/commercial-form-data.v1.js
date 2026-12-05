@@ -2,7 +2,8 @@
  'use strict';
  const pages=Object.freeze({
   venta:Object.freeze(['clientes','productos','empleados']),
-  presupuesto:Object.freeze(['clientes','productos','presupuestos','empleados'])
+  presupuesto:Object.freeze(['clientes','productos','presupuestos','empleados']),
+  catalogo:Object.freeze(['productos'])
  });
  function requirements(page){return pages[page]?pages[page].slice():null;}
  function loaders(page,available){const keys=requirements(page);if(!keys)return null;return keys.map(key=>{if(typeof available[key]!=='function')throw Error('No se pudo preparar la carga del formulario.');return available[key];});}

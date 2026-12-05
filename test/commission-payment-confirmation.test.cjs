@@ -64,7 +64,7 @@ for(const kind of ['cobranzas','cuenta','venta']){
     assert.equal(f.notices.length,0);assert.equal(f.closed,0);assert.equal(f.timers.length,0);
     assert.ok(f.stages.some(stage=>stage.text==='Generando comisión…'&&!stage.closed));
     assert.equal(f.button.disabled,true);
-    if(kind==='cobranzas')assert.equal(f.nodes['cob-venta'].value,'V-DEMO');
+    if(kind==='cobranzas'){assert.equal(f.nodes['cob-venta'].value,'V-DEMO');assert.ok(f.events.includes('receipt'));}
     if(kind==='venta')assert.equal(f.nodes['cli-inp'].value,'Cliente ficticio');
     await f.start();assert.equal(f.generationCalls,1);assert.equal(f.paymentCalls,kind==='venta'?0:1);assert.equal(f.saleWrites,kind==='venta'?1:0);
     f.generation.resolve({status:'generada',participantes:[{monto:10}]});await running;await flush();
@@ -105,7 +105,7 @@ test('409 de lease en proceso se diferencia de colisión que requiere revisión,
   for(const [commissionStatus,text]of [['procesando','Comisión en proceso; todavía sin confirmación'],['revision','Comisión pendiente de revisión']]){
     const f=setup('cobranzas'),running=f.start();await flush();f.generation.reject(Object.assign(Error('Conflicto ficticio'),{statusCode:409,commissionStatus}));await running;
     assert.ok(f.notices.at(-1).includes(text));assert.equal(f.generationCalls,1);assert.equal(f.paymentCalls,1);
-    assert.ok(f.timers.every(timer=>timer.delay===400),'sólo se conserva la impresión existente');
+    assert.equal(f.timers.length,0);assert.ok(f.events.includes('receipt'));
   }
 });
 
@@ -142,16 +142,16 @@ test('logout, otro UID, rol o revisión durante la comisión no altera la interf
     change(f.c);f.nodes['cob-venta'].value='Otra sesión';f.nodes['cli-inp'].value='Otra sesión';
     f.generation.resolve({status:'generada'});await running;await flush();f.timers.forEach(timer=>timer.fn());
     assert.equal(f.notices.length,0);assert.equal(f.closed,0);assert.equal(f.nodes['cob-venta'].value,'Otra sesión');assert.equal(f.nodes['cli-inp'].value,'Otra sesión');
-    assert.ok(!f.events.includes('receipt'));assert.ok(!f.events.includes('sale-confirmed'));assert.ok(!f.events.includes('new-sale'));
+    assert.equal(f.events.filter(event=>event==='receipt').length,kind==='cobranzas'?1:0);assert.ok(!f.events.includes('sale-confirmed'));assert.ok(!f.events.includes('new-sale'));
     assert.equal(f.generationCalls,1);assert.equal(f.paymentCalls,kind==='venta'?0:1);assert.equal(f.saleWrites,kind==='venta'?1:0);
   }
 });
 
-test('timers ya programados de recibo y confirmación también descartan una sesión posterior',async()=>{
+test('una sesión posterior no repite el recibo confirmado ni ejecuta la confirmación demorada de venta',async()=>{
   for(const kind of ['cobranzas','venta']){
     const f=setup(kind),running=f.start();await flush();f.generation.resolve({status:'generada'});await running;
     f.c._svOperacionesSesionEpoch=1;f.nodes['cli-inp'].value='Otra sesión';f.timers.forEach(timer=>timer.fn());
-    assert.equal(f.nodes['cli-inp'].value,'Otra sesión');assert.ok(!f.events.includes('receipt'));assert.ok(!f.events.includes('sale-confirmed'));assert.ok(!f.events.includes('new-sale'));
+    assert.equal(f.nodes['cli-inp'].value,'Otra sesión');assert.equal(f.events.filter(event=>event==='receipt').length,kind==='cobranzas'?1:0);assert.ok(!f.events.includes('sale-confirmed'));assert.ok(!f.events.includes('new-sale'));
   }
 });
 
@@ -174,9 +174,9 @@ test('el cierre de un progreso de venta antiguo no modifica ni retira el nuevo',
   current.actualizar('Confirmando comisión');assert.equal(text.textContent,'Confirmando comisión');current.finalizar();assert.equal(overlay,null);
 });
 
-for(const kind of ['cobranzas','cuenta'])test(kind+': OT and commission start together after the single payment ACK, and pending OT never suggests repeating the payment',async()=>{
- const f=setup(kind),ot=deferred();f.c.asegurarOTVentaConPago=()=>{f.events.push('ot-start');return ot.promise;};const running=f.start();await flush();assert.equal(f.paymentCalls,1);assert.equal(f.generationCalls,1);assert.ok(f.events.indexOf('payment')<f.events.indexOf('ot-start'));assert.equal(f.notices.length,0);f.generation.resolve({status:'generada'});await flush();assert.equal(f.notices.length,0);assert.equal(f.closed,0);ot.resolve({status:'pending',saleKey:'sale'});await running;assert.equal(f.paymentCalls,1);assert.equal(f.generationCalls,1);assert.equal(f.notices.length,1);assert.match(f.notices[0],/OT pendiente de confirmar/);assert.match(f.notices[0],/no repitas el cobro/);assert.doesNotMatch(f.notices[0],/^✓/);
-});
-for(const kind of ['cobranzas','cuenta'])test(kind+': a replaced session while OT confirmation is pending cannot update the next screen',async()=>{
- const f=setup(kind),ot=deferred();f.c.asegurarOTVentaConPago=()=>ot.promise;const running=f.start();await flush();f.generation.resolve({status:'generada'});await flush();f.c.fbAuth.currentUser={uid:'other'};f.c.currentUserUid='other';ot.resolve({status:'linked'});await running;assert.equal(f.paymentCalls,1);assert.equal(f.notices.length,0);assert.equal(f.closed,0);
+for(const kind of ['cobranzas','cuenta'])test(kind+': el cobro no crea OT ni espera su confirmación',async()=>{
+ const f=setup(kind);f.c.asegurarOTVentaConPago=()=>{f.events.push('ot-start');return deferred().promise;};
+ const running=f.start();await flush();assert.equal(f.paymentCalls,1);assert.equal(f.generationCalls,1);
+ f.generation.resolve({status:'generada'});await running;
+ assert.ok(!f.events.includes('ot-start'));assert.equal(f.notices.length,1);assert.match(f.notices[0],/Comisión pendiente de aprobación/);
 });
