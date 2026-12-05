@@ -1,3 +1,7 @@
+# Compras: controles Group/Legacy nativos aprobados — 05/12/2026
+
+MismoJSON8a0b:23/23NativeGroup/Legacy,0skip,69760,2722ms; archivoscreate-only, diariosdelete-only, tipos/rutas/objetos/SIDE y referencias. Aprobacionesficticias: NOrecuperaciónnegocioendtoend. RuntimeRef12/12 yNode40/40 separados. Sesión64504cerradaJava/mutexlibres. Sin nuevasfuentes/grantsURL/remotos ni datos reales. Próximo contratoURLs yRAW260preservandooverlayCobranzas, integracióncompletaRoot.
+
 # Compras: referencias nativas aprobadas — 05/12/2026
 
 JSON8a0b pasó RuntimeRef12/12 sin omisiones,60387,2242ms totales,78RAWmodules sinGitfallback.9negativos padre retenido nativos401/403 y positivos Gateway actualizar/borrar padre liberado. Sesión37433 cerrada, Java/mutex cerrados. Snapshot259 NOimagenefectiva260: preservar overlayCobranzas informado porRoot.40Node+syntax11 ycompile57144ms previos separados. Quedan adversariasGroup e integraciónSplit/recovery/manual; NOtodoCompraslisto. Sin remotos ni datos reales.
