@@ -147,6 +147,7 @@ const SHELL = [
   './js/core/service-auth.js?v=3.12.20',
   './js/modules/catalog-promotions-config.js?v=3.21.15',
   './js/modules/distribuidora-sales-balance.js?v=3.13.19-insurance',
+  './js/modules/nfc-reader.js?v=3.23.7',
   './js/modules/serial-camera-scanner.js?v=3.12.10-encuadre',
   './js/vendor/zxing/zxing-browser-0.1.5.min.js',
   './js/modules/distributor-documents.js?v=3.14.16-print',

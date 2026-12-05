@@ -11630,7 +11630,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Cobranzas muestra los saldos no determinados sin bloquear el listado.','Extractos por período con saldo de apertura y cierre verificados.','El borrado respeta Reclamo, Venta, OT y Agenda.','La selección de texto en Mensajes conserva su posición.']),
   RELEASE_FEATURE: Object.freeze({page:'cobranzas',actionLabel:'Ver Cobranzas'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.23.7',date:'04/12/2026',title:'Mejoras en presupuestos, entregas y compras',notes:Object.freeze(['Al convertir presupuestos del administrador, la comisión queda deshabilitada salvo que se haya habilitado expresamente.','El botón de entrega de materiales conserva su indicador de actividad hasta finalizar.','Se corrigió la ubicación de Volver y Resumen en la preparación de compras desde el celular.'])}),
+ Object.freeze({version:'v3.23.7',date:'04/12/2026',title:'Lector NFC y mejoras de uso',notes:Object.freeze(['Nuevo lector NFC desde el botón + en celular y tablet. Convierte el identificador al número decimal y permite copiarlo; la lectura web requiere un equipo y una etiqueta compatibles.','Al convertir presupuestos del administrador, la comisión queda deshabilitada salvo que se haya habilitado expresamente.','El botón de entrega de materiales conserva su indicador de actividad hasta finalizar.','Se corrigió la ubicación de Volver y Resumen en la preparación de compras desde el celular.'])}),
  Object.freeze({version:'v3.23.6',date:'04/12/2026',title:'Materiales de OT, Compras y Gastos personales',notes:Object.freeze(['Administrativo y Admin pueden agregar materiales a la venta original desde la OT, sin reasignar la venta ni crear otra orden.','Compras separa los totales locales y del exterior, agrupa productos compatibles y permite quitar o reincluir ítems sin borrar la venta.','Compras conjuntas incluye las preparaciones elegibles y excluye las ventas instaladas.','Gastos personales muestra las liquidaciones por vencimiento del mes y separa el panorama financiero.','Los PDF duplicados se omiten por su contenido, aunque cambie el nombre.'])}),
  Object.freeze({version:'v3.23.5',date:'04/12/2026',title:'Ficha OT, Agenda y cotización de proveedores',notes:Object.freeze(['Cada campo de la ficha se guarda al modificarlo, sin volver a guardar toda la OT.','Agenda muestra la duración completa de las actividades y advierte cruces de horario.','Compras Paraguay se puede actualizar también desde el botón de la ficha guardada.','Mi cuenta avisa cuando el haber está pagado por completo.','Registrar aguinaldo comprueba sólo el semestre y los empleados elegidos.'])}),
  Object.freeze({version:'v3.23.4',date:'03/12/2026',title:'Cotizar Compras Paraguay desde proveedores',notes:Object.freeze(['Ahora podés consultar el precio de Compras Paraguay desde su fila o con Cotizar online. Conserva el importe publicado en USD y muestra su equivalente en pesos.'])}),
@@ -57822,12 +57822,14 @@ function toggleFab() {
       { label: 'Registrar cobro',   color: '#7a5c00', icon: 'ti-cash',             accion: 'cobro' },
       { label: 'Nuevo gasto',       color: '#a32d2d', icon: 'ti-receipt',          accion: 'gasto' },
       { label: 'Agendar evento',    color: '#4a3ab0', icon: 'ti-calendar-plus',    accion: 'agenda' },
+      { label: 'Lector NFC',        color: '#285b6b', icon: 'ti-nfc',              accion: 'nfc' },
       { label: 'Asistente IA',      color: 'linear-gradient(135deg,#6366f1,#8b5cf6)', icon: 'ti-robot', accion: 'ia' }
     ];
     // Filtrar IA según config de widgets
     var iaPermitida = window.tienePermiso('dashboard.asistente');
     var acciones = accionesBase.filter(function(a) {
       if (a.accion === 'ia') return iaPermitida;
+      if (a.accion === 'nfc') return true;
       if(a.accion==='gasto' && window.tienePermiso('gastos.cargarPropio'))return true;
       var permisos={presupuesto:'presupuestos.crear',venta:'ventas.crear',cobro:'cobranzas.registrar',gasto:'gastos.crear',agenda:'agenda.crear'};
       return window.tienePermiso(permisos[a.accion]);
@@ -57892,6 +57894,10 @@ function fabAccion(tipo) {
       } else {
         notify('Acceso restringido para tu rol');
       }
+      break;
+    case 'nfc':
+      if(window.SVNFCReader)window.SVNFCReader.open({returnFocus:document.getElementById('fab-main')});
+      else notify('No se pudo cargar el lector NFC. Recargá y volvé a intentar.');
       break;
     case 'agenda':
       svNavegarDirecto('agenda', function(){ if(typeof abrirModalNuevo==='function') abrirModalNuevo('evento'); }, document.querySelector('[onclick*="agenda"]'));

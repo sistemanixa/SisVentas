@@ -1,3 +1,9 @@
+# Corte prioritario NFC Android web v3.23.7 — 04/12/2026
+
+El titular pidió máxima prioridad y PUBLICAR para probar NFC. Lector integrado sólo en + compacto (hasta1024px), estética del sistema, conversión UIDhex/inverso/decimal exacta BigInt, copia local y lectura WebNFC NDEF por gesto. Algunas llaves delAPK sinNDEF no son compatibles conweb; no afirmarequivalencia conReaderMode Android ni lectura física probada. ZIPfuente/APK revisados, no ejecutados/instalados/hosteados.
+
+Diez casosNFC(7modelo+3Chrome390/768/retorno1280)PASS; permisos/cancelación/timeout, Tab, foco/scroll, unsupported/manual y0escrituras de negocio. Primero se corrigieron dos defectos propios de foco encontrados en el ensayo; no se relajaron aserciones. Composición previas21/21PASS con comisionesb905+botónOTc2ac+CSS1líneae584. ValidarLocal3.23.7PASS; suitegeneral del nuevofreeze pendiente. docs/LECTOR_NFC.md describe límites yfuentes. Mantener fuera ComprasSDK/RulesV3, split/recovery, lectoresPDF nuevos, Offline/Push. Base externa aúnHosting3.23.6/main16f/backend259/Rules8c0b. No modificar backend/Rules,8765/8766/colas ni datos reales. Despuésdepuerta:commit/pushcorterevisado,HostingseguroverificadoyavisoFirebase.
+
 # Preparación conjunta v3.23.7 — 04/12/2026
 
 El titular pidió reunir y repartir pendientes entre todos los chats. Fuente candidata sobre b905: comisión de conversión, botón de entrega c2ac y única líneaCSS móvil e584. Focal compuesto21/21PASS con Chrome390/1280 y ficticios, sin puerta general todavía. Base externa Hosting3.23.6/main16f/backend259/Rules8c0b intacta; no sesiones8765/8766 ni datos reales modificados. Matriz y límites: docs/PUBLICACION_CONJUNTA_V3237.md. Compras a870, RulesV3, separación/recovery y lectoresPDF siguen candidatos independientes. Salud ya publicada; no portar su copia antigua. Publicación aún NO realizada.
