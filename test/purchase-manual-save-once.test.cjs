@@ -1,19 +1,58 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync(require.resolve('../js/modules/purchase-orders.js'),'utf8');
-function fixture({inventoryError=false,pushError=false}={}){
- const start=source.indexOf('  function saveManualOrder() {'),end=source.indexOf('\n  function manualSearchText(',start);
- let release,order,pushes=0,transactions=0;const gate=new Promise(resolve=>release=resolve),button={innerHTML:'Guardar borrador',disabled:false},modal={style:{}},messages=[];
- const state={manualItems:[{productoKey:'p',codigo:'P',cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:5}]};
- const context={state,JSON,Promise,Date,document:{getElementById:id=>({'oc-manual-provider':{value:'supplier',selectedIndex:0,options:[{dataset:{name:'Ficticio'}}]},'oc-manual-date':{value:'2026-11-27'},'oc-manual-save':button,'oc-manual-modal':modal})[id],querySelectorAll:()=>[]},window:{notify:message=>messages.push(message)},PATH_ORDERS:'sisventas/ordenes',nextOrderNumber:()=> 'OC-FICTICIA',today:()=> '2026-11-27',push:async(path,value)=>{assert.equal(path,'sisventas/ordenes');pushes++;order=value;await gate;if(pushError)throw Error('Fictitious unavailable');return {key:'new'};},transactionInventory:async(key,mutate)=>{transactions++;assert.equal(key,'p');if(inventoryError)throw Error('Fictitious transaction failure');const inventory={enCompra:0};mutate(inventory);assert.equal(inventory.enCompra,2);}};
- vm.runInNewContext(source.slice(start,end),context);return {context,state,button,modal,messages,release,order:()=>order,counts:()=>({pushes,transactions})};
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fixture=require('./helpers/purchase-manual-node-fixture.cjs');
+const created=notes=>notes.some(message=>/^Orden (creada|actualizada)\./.test(message));
+function writes(f){return{requests:f.attempts.filter(row=>row.request).length,commits:f.attempts.filter(row=>!row.request).length};}
+function assertStockConserved(before,after,quantity){
+ assert.deepEqual(after.other,before.other,'another product is untouched');
+ for(const field of ['general','reservado','consumido'])assert.equal(after.p[field],before.p[field],field+' is untouched');
+ assert.equal(after.p.enCompra,before.p.enCompra+quantity);
 }
-test('two saves in flight share one creation and one inventory increment; queued save after ACK cannot create another order',async()=>{
- const f=fixture(),first=f.context.saveManualOrder(),second=f.context.saveManualOrder();assert.equal(first,second);assert.equal(f.button.disabled,true);await Promise.resolve();f.state.manualItems[0].cantidadOrdenada=99;f.release();await first;assert.deepEqual(f.counts(),{pushes:1,transactions:1});assert.equal(f.order().items[0].cantidadOrdenada,2);assert.equal(f.modal.style.display,'none');await f.context.saveManualOrder();assert.equal(f.counts().pushes,1);
+
+test('manual double click and a queued save after ACK create one SDK order and one pending-stock increment',async t=>{
+ const f=await fixture({holdRequest:true});t.after(()=>f.close());
+ const first=f.save(),second=f.save();assert.equal(first,second);assert.equal(f.state.manualSavePending,true);assert.equal(f.button.disabled,true);assert.equal(f.button.getAttribute('aria-busy'),'true');
+ await f.until(()=>writes(f).requests===1);f.state.manualItems[0].cantidadOrdenada=99;f.releaseRequest();
+ await f.until(()=>writes(f).commits===1&&f.descriptor()?.phase==='projecting');
+ assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(created(f.notes),false);assert.equal(f.modal.style.display,'flex');
+ const orders=await f.orders();assert.equal(Object.keys(orders).length,1);assert.equal(Object.values(orders)[0].items[0].cantidadOrdenada,2);
+ assertStockConserved(f.initialInventory,await f.inventory(),2);
+ await f.project();await first;
+ assert.equal(f.descriptor(),null);assert.equal(f.modal.style.display,'none');assert.equal(f.state.manualSaveCompleted,true);assert.equal(f.button.disabled,true);
+ await f.save();assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(Object.keys(await f.orders()).length,1);
+ assertStockConserved(f.initialInventory,await f.inventory(),2);assert.deepEqual(f.legacy,[]);
 });
-test('inventory error after creation cannot cause another order to be created by pressing save again',async()=>{
- const f=fixture({inventoryError:true}),pending=f.context.saveManualOrder();f.release();await pending;await f.context.saveManualOrder();assert.deepEqual(f.counts(),{pushes:1,transactions:1});assert.equal(f.button.disabled,true);assert.match(f.messages[0],/La orden se creó/);
+
+test('an uncertain atomic commit preserves all stock and blocks a second order or a separate inventory retry',async t=>{
+ const f=await fixture({rejectCommit:true,failReceipt:true});t.after(()=>f.close());
+ await f.save();const pending=f.descriptor();
+ assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(await f.orders(),null);assert.deepEqual(await f.inventory(),f.initialInventory);
+ assert.equal(pending.phase,'committing');assert.equal(f.root.SVPurchaseCommercial.hasPending(),true);assert.equal(f.state.manualSavePending,false);
+ assert.equal(f.button.disabled,true);assert.equal(f.button.getAttribute('aria-busy'),null);assert.equal(f.modal.style.display,'flex');assert.equal(created(f.notes),false);
+ assert.match(f.notes.at(-1),/receipt connection unavailable/);
+ await f.save();assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(f.descriptor().operationId,pending.operationId);
+ f.state.manualItems[0].cantidadOrdenada=9;await f.save();assert.match(f.notes.at(-1),/Primero resolvé/);
+ assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(await f.orders(),null);assert.deepEqual(await f.inventory(),f.initialInventory);assert.deepEqual(f.legacy,[]);
 });
-test('unconfirmed initial save reports the uncertainty instead of announcing success',async()=>{
- const f=fixture({pushError:true}),pending=f.context.saveManualOrder();f.release();await pending;assert.deepEqual(f.counts(),{pushes:1,transactions:0});assert.equal(f.modal.style.display,undefined);assert.match(f.messages[0],/No se pudo confirmar/);assert.equal(f.button.disabled,false);
+
+test('lost initial request ACK announces uncertainty and recovery reuses the same SDK intent without duplicating stock',async t=>{
+ const f=await fixture({loseRequestAck:true});t.after(()=>f.close());
+ await f.save();const pending=f.descriptor();
+ assert.deepEqual(writes(f),{requests:1,commits:0});assert.equal(pending.phase,'request');assert.equal(f.button.disabled,true);
+ assert.equal(f.modal.style.display,'flex');assert.equal(created(f.notes),false);assert.match(f.notes.at(-1),/verificar el pedido de guardado/);
+ assert.equal(await f.orders(),null);assert.deepEqual(await f.inventory(),f.initialInventory);
+ f.options.loseRequestAck=false;const retry=f.save();await f.until(()=>writes(f).commits===1&&f.descriptor()?.phase==='projecting');
+ assert.equal(f.descriptor().operationId,pending.operationId);assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(created(f.notes),false);
+ await f.project();await retry;
+ assert.equal(f.descriptor(),null);assert.equal(Object.keys(await f.orders()).length,1);assertStockConserved(f.initialInventory,await f.inventory(),2);
+ assert.equal(f.state.manualSaveCompleted,true);assert.equal(f.button.disabled,true);assert.deepEqual(f.legacy,[]);
+});
+
+test('lost business ACK with a real receipt still waits for projection and never writes a second order',async t=>{
+ const f=await fixture({loseCommitAck:true});t.after(()=>f.close());const saving=f.save();
+ await f.until(()=>writes(f).commits===1&&f.descriptor()?.phase==='projecting');
+ assert.deepEqual(writes(f),{requests:1,commits:1});assert.equal(created(f.notes),false);assert.equal(f.modal.style.display,'flex');
+ assertStockConserved(f.initialInventory,await f.inventory(),2);
+ await f.project();await saving;await f.save();
+ assert.equal(Object.keys(await f.orders()).length,1);assert.deepEqual(writes(f),{requests:1,commits:1});assertStockConserved(f.initialInventory,await f.inventory(),2);assert.deepEqual(f.legacy,[]);
 });

@@ -14,7 +14,7 @@ function cancellationPlan(args){
  const {order}=args;if(!order||!Array.isArray(order.items)||!['recibida','recepcion_parcial'].includes(order.estado)||order.anulada||order.recepcionPendiente||order.cancelacionPendiente||order.generacionPendiente)throw fail('Sólo se puede anular una recepción terminada, sin operaciones pendientes.');
  const received=new Map();for(const item of order.items||[]){const id=item.productoKey||item.codigo,p=Model.inventoryKey(id),quantity=Number(item.cantidadRecibida??0),row=received.get(p)||{quantity:0,label:item.codigo||id};row.quantity=Money.quantitySum([row.quantity,quantity]);received.set(p,row);}
  for(const [p,row]of received){const stock=args.inventoryByKey?.[p],available=Number(stock?.[order.ventaFbKey?'reservado':'general']);if(Number.isFinite(row.quantity)&&row.quantity>0&&Number.isFinite(available)&&available<row.quantity)throw fail('No se puede anular '+String(row.label)+': hay '+available+' unidades disponibles y se necesitan '+row.quantity+'. Revisá lo ya usado o entregado.');}
- const result=Model.prepareOrderDeletion(args),original=structuredClone(order);delete original.fbKey;
+ const result=Model.prepareOrderDeletion({...args,preserveOrder:true}),original=structuredClone(order);delete original.fbKey;
  result.patch['sisventas/ordenes/'+order.fbKey]={...original,estado:'cancelada',anulada:true};
  return result;
 }

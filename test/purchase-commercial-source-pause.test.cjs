@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),{protect,DOMAINS}=require('../scripts/lib/purchase-commercial-source-pause-rules.cjs');
+test('pausa estrecha todos los grants ancestros y descendientes sin conceder otros',()=>{
+ const input={rules:{'.write':'ancestor',sisventas:{'.write':'parent'},metadata:{'.write':'worker'}}};
+ for(const domain of DOMAINS)input.rules.sisventas[domain]={'.write':'source',$key:{'.write':'record',leaf:{'.write':'leaf'}}};
+ const original=structuredClone(input),out=protect(input),gate="!root.child('sv_purchase_commercial_active').exists()";
+ assert.deepEqual(input,original);assert.equal(out.rules['.write'],'(ancestor) && '+gate);assert.equal(out.rules.sisventas['.write'],'(parent) && '+gate);
+ for(const domain of DOMAINS){const node=out.rules.sisventas[domain];assert.equal(node['.write'],'(source) && '+gate);assert.equal(node.$key['.write'],'(record) && '+gate);assert.equal(node.$key.leaf['.write'],'(leaf) && '+gate);}
+ assert.deepEqual(out.rules.metadata,input.rules.metadata);
+});
+test('no crea permisos ausentes y rechaza una fuente faltante',()=>{
+ const input={rules:{sisventas:Object.fromEntries(DOMAINS.map(k=>[k,{$key:{'.validate':'existing'}}]))}};
+ const out=protect(input);assert.deepEqual(out,input);delete input.rules.sisventas.ventas;assert.throws(()=>protect(input),/Falta la fuente ventas/);
+});

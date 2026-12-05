@@ -1,16 +1,34 @@
 'use strict';
 const Request=require('./purchase-commercial-request'),Confirmation=require('./purchase-confirmation-plan'),Generate=require('./purchase-order-generation-plan'),Costs=require('./purchase-preparation-cost-plan'),Graph=require('./sale-delete-target-index');
-const SaleDelta=require('./purchase-commercial-delta');
+const SaleDelta=require('./purchase-commercial-delta'),Materials=require('./purchase-material-decisions-plan');
 const F=require('./sale-financial-dependencies-model');
-const Manual=require('./purchase-manual-order-plan');
+const CancelInput=require('./purchase-preparation-cancel-input');
+const Manual=require('./purchase-manual-order-plan'),Local=require('./purchase-local-order-generation-plan');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fail=()=>Object.assign(Error('La preparación de compra cambió. Volvé a revisarla.'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});
 const condition=(path,value)=>value==null?{path,present:false}:{path,present:true,value};
-async function plan({request,read,query,actor,stamp}){
+async function planChecked({request,read,query,actor,stamp}){
  if(!request||request.schema!==1||!key(request.operationId)||!key(actor)||!Number.isSafeInteger(stamp)||stamp<=0||!request.input||typeof request.input!=='object')throw fail();
  const body=request.input,preconditions=[];
  if(typeof body.expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedHash))throw fail();
+ if(request.kind==='prepare-sale'){
+  if(!key(body.saleKey)||Object.keys(body).some(k=>!['saleKey','expectedHash'].includes(k)))throw fail();const sale=await read('sisventas/ventas/'+body.saleKey);if(F.sourceDigest(sale)!==body.expectedHash)throw fail();return require('./purchase-sale-preparation-input').plan({saleKey:body.saleKey,sale,read,query,actor,stamp,operationId:request.operationId});
+ }
+ if(request.kind==='close-purchase'){
+  if(!key(body.listKey))throw fail();const list=await read('sisventas/listas_materiales/'+body.listKey);if(F.sourceDigest(list)!==body.expectedHash)throw fail();return require('./purchase-preparation-close-plan').plan({listKey:body.listKey,list,read,query,actor,stamp});
+ }
+ if(request.kind==='cancel-preparation'){
+
+  if(!key(body.listKey))throw fail();const list=await read('sisventas/listas_materiales/'+body.listKey);if(F.sourceDigest(list)!==body.expectedHash)throw fail();const result=await CancelInput.plan({listKey:body.listKey,list,read,query,operationId:request.operationId,actor,stamp});if(!result.records.length)throw fail();return result;
+ }
+ if(request.kind==='save-materials'){
+
+  if(!key(body.listKey)||!Array.isArray(body.decisions))throw fail();const path='sisventas/listas_materiales/'+body.listKey,before=await read(path);if(F.sourceDigest(before)!==body.expectedHash)throw fail();const providers={};
+  for(const id of new Set(body.decisions.map(row=>row.providerKey).filter(Boolean))){if(!key(id))throw fail();const p='sisventas/proveedores/'+id;providers[id]=await read(p);for(const field of ['activo','nombre'])preconditions.push(condition(p+'/'+field,providers[id]?.[field]));}
+  return{purpose:'purchase-order',records:[{path,before,after:Materials.plan({list:before,decisions:body.decisions,providers,stamp,actor})}],preconditions};
+ }
  if(['manual-order','edit-order'].includes(request.kind)){
+
   const orderKey=request.kind==='manual-order'?Manual.newKey(request.operationId):body.orderKey;if(!key(orderKey)||!key(body.providerKey)||!Array.isArray(body.items))throw fail();
   const path='sisventas/ordenes/'+orderKey,before=await read(path);if(F.sourceDigest(before)!==body.expectedHash||request.kind==='manual-order'&&before!==null)throw fail();
   const retainedProvider=before?.proveedorKey===body.providerKey,provider=retainedProvider?null:await read('sisventas/proveedores/'+body.providerKey),products={},inventory={};
@@ -48,8 +66,8 @@ async function plan({request,read,query,actor,stamp}){
  if(!['confirm','apply-costs'].includes(request.kind)||!key(body.listKey))throw fail();
  const listPath='sisventas/listas_materiales/'+body.listKey,list=await read(listPath);
  if(F.sourceDigest(list)!==body.expectedHash)throw fail();
- if(!list||list.splitBase||list.compraConjuntaId||list.desagrupada||list.compraConfirmacion||list.ordenesIds?.length||list.cancelacionExteriorPendiente||list.aplicacionExteriorPendiente||list.cancelacionExteriorBloqueo||['cancelada','cerrada','recibida','ordenada'].includes(list.estado)||list.simuladorParaguay?.version!==6||!list.simuladorParaguay.complete)throw fail();
- const sim=list.simuladorParaguay,sources=list.origen==='conjunta'?list.sources:list.ventaFbKey?[{listId:body.listKey,ventaFbKey:list.ventaFbKey,ventaId:list.ventaId}]:[],children={},sales={};
+ if(!list||list.splitBase||list.compraConjuntaId||list.desagrupada||list.compraConfirmacion||list.ordenesIds?.length||list.cancelacionExteriorPendiente||list.aplicacionExteriorPendiente||list.cancelacionExteriorBloqueo||['cancelada','cerrada','recibida','ordenada'].includes(list.estado)||list.simuladorParaguay&&(list.simuladorParaguay.version!==6||!list.simuladorParaguay.complete)||!list.simuladorParaguay&&request.kind!=='confirm')throw fail();
+ const sim=list.simuladorParaguay||{rows:Local.decisions(list).map(r=>({productKey:r.item.productoKey||r.item.codigo,qty:r.quantity,existing:r.existing,providerKey:r.item.proveedorKey})),extras:[]},sources=list.origen==='conjunta'?list.sources:list.ventaFbKey?[{listId:body.listKey,ventaFbKey:list.ventaFbKey,ventaId:list.ventaId}]:[],children={},sales={};
  if(!Array.isArray(sources)||sources.length>20)throw fail();
  for(const source of sources){
   if(!key(source.listId)||!key(source.ventaFbKey)||Object.hasOwn(sales,source.ventaFbKey))throw fail();
@@ -64,12 +82,12 @@ async function plan({request,read,query,actor,stamp}){
  }
  const records=[];
  if(request.kind==='apply-costs'){
-  for(const source of sources){const before=sales[source.ventaFbKey],rows=(sim.rows||[]).filter(row=>list.origen!=='conjunta'||row.sourceListId===source.listId),after=Costs.plan({sale:before,rows,rate:sim.parameters?.usd});SaleDelta.sale({saleKey:source.ventaFbKey,before,after});records.push({path:'sisventas/ventas/'+source.ventaFbKey,before,after});}
+  for(const source of sources){const before=sales[source.ventaFbKey],rows=(sim.rows||[]).filter(row=>list.origen!=='conjunta'||row.sourceListId===source.listId),after=Costs.plan({sale:before,rows,rate:sim.parameters?.usd});SaleDelta.sale({saleKey:source.ventaFbKey,before,after});const entry={ts:stamp,usuario:actor,accion:'Compra exterior aplicada desde la preparación'};if(before.audit!=null&&(typeof before.audit!=='object'||Object.getPrototypeOf(before.audit)!==Object.prototype&&!Array.isArray(before.audit)))throw fail();after.audit=Array.isArray(before.audit)?[...structuredClone(before.audit),entry]:{...structuredClone(before.audit||{}),['purchase_'+request.operationId]:entry};records.push({path:'sisventas/ventas/'+source.ventaFbKey,before,after});}
   const next=structuredClone(list);next.aplicacionExteriorId=request.operationId;next.estado='preparacion';next.simuladorParaguay.exteriorAppliedAt=stamp;records.push({path:listPath,before:list,after:next});
   for(const source of sources)if(source.listId!==body.listKey){const hashPath=Graph.recordPath('sisventas/listas_materiales/'+source.listId)+'/sourceHash';preconditions.push(condition(hashPath,await read(hashPath)));}
   return{purpose:'purchase-costs',records,preconditions:[...new Map(preconditions.map(c=>[c.path,c])).values()]};
  }
- const date=new Date(stamp).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}),planned=Generate.plan({...list,fbKey:body.listKey},sim,{stamp,date,actor}),orders={},inventory={};
+ const date=new Date(stamp).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}),planned=list.simuladorParaguay?Generate.plan({...list,fbKey:body.listKey},sim,{stamp,date,actor}):Local.plan({...list,fbKey:body.listKey},{stamp,date,actor}),orders={},inventory={};
  for(const order of planned){orders[order.fbKey]=await read('sisventas/ordenes/'+order.fbKey);for(const item of order.items){const product=item.productoKey||item.codigo;if(!key(product))throw fail();if(!Object.hasOwn(inventory,product))inventory[product]=await read('sisventas/inventario_operativo/'+product);}}
  for(const row of sim.rows||[])if(row.purchaseExcluded!==true&&Number(row.existing)>0){const product=row.productKey||row.code;if(!key(product))throw fail();if(!Object.hasOwn(inventory,product))inventory[product]=await read('sisventas/inventario_operativo/'+product);}
  const result=Confirmation.plan({operationId:request.operationId,listKey:body.listKey,list,children,sales,inventory,orders,stamp,date,actor});
@@ -77,4 +95,13 @@ async function plan({request,read,query,actor,stamp}){
  for(const [domain,rows,before]of [['listas_materiales',result.children,children],['ventas',result.sales,sales],['inventario_operativo',result.inventory,inventory],['ordenes',result.orders,orders]])for(const [id,after]of Object.entries(rows))records.push({path:'sisventas/'+domain+'/'+id,before:before[id],after});
  return{purpose:'purchase-order',records,preconditions:[...new Map(preconditions.map(c=>[c.path,c])).values()]};
 }
+async function plan(input){
+ const io=fn=>typeof fn!=='function'?fn:async(...args)=>{try{return await fn(...args);}catch(cause){throw Object.assign(Error('No se pudo verificar una fuente de Compras.'),{code:'SV_PURCHASE_READ_FAILED',statusCode:503,cause});}};
+ try{return await planChecked({...input,read:io(input.read),query:io(input.query)});}catch(error){
+ // Canonical pure commercial models use ordinary Error for reviewable data.
+ // Transport/import failures and programming exceptions remain retryable faults.
+ if(error?.code==='SV_PURCHASE_DELETE_BLOCKED'&&!error.statusCode)throw Object.assign(error,{statusCode:409});
+ if(error?.name==='Error'&&!error.code)throw Object.assign(Error(error.message),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});
+ throw error;
+}}
 module.exports=Object.freeze({plan});
