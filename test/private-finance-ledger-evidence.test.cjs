@@ -1,6 +1,15 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const P=require('../js/core/private-finance-pdf');
+test('rechazos repetidos con distintas referencias no se suman como débitos cobrados',()=>{
+ const proof=P.statementEvidence(['Rechazos : comuníquese con el comercio\n17/11/2026- SEGURO EJEMPLO - ref.: 012345-Tarj. terminada en 0000- $ 125,50\n17/11/2026- SEGURO EJEMPLO - ref.: 012346-Tarj. terminada en 0000- $ 125,50\n*Información general']);
+ const charge={page:1,date:'2026-11-17',concept:'SEGURO EJEMPLO',amount:12550,currency:'ARS'};
+ const reading={fields:{},movements:[{...charge,id:'a'},{...charge,id:'b'},{...charge,page:2,id:'c'}]};
+ const result=P.reconcileEvidence(reading,proof);
+ assert.deepEqual(result.movements.map(m=>m.id),['c']);
+ assert.equal(result.informationalMovements.length,2);
+ assert.equal(P.reconcileEvidence(reading,{...proof,ledger:[charge]}).movements.length,3);
+});
 test('cargo punitorio usa la columna del cargo y no la base ni dólares inventados',()=>{
  const proof=P.statementEvidence(['26 Setiem. 24 IMPUESTO DE SELLOS $ 10,00\n24 PUNIT. PAG.MIN.ANTERIOR $ 8.000,00 80,00']);
  const reading={fields:{},warnings:[],movements:[{concept:'PUNIT. PAG.MIN.ANTERIOR',amount:800000,currency:'ARS',date:'2026-09-24',page:1},{concept:'PUNIT. PAG.MIN.ANTERIOR (USD)',amount:8000,currency:'USD',date:'2026-09-24',page:1}]},before=JSON.stringify(reading);

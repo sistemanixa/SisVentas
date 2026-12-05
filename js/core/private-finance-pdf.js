@@ -77,12 +77,13 @@
   });return proofs;
  }
  function informationalDebits(pages){
-  const proofs=[];pages.forEach((content,page)=>{let active=false;for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');
-   if(/^[-\s]*Novedades\s+d[eé]bitos?\s+autom[aá]ticos?\b/i.test(line)){active=true;continue;}
-   if(!active)continue;
-   if(/^(?:Informaci[oó]n|Legales|Tasas|Total|Saldo|Detalle de consumos)\b/i.test(line)){active=false;continue;}
+  const proofs=[];pages.forEach((content,page)=>{let section='';for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');
+   if(/^[-\s]*Novedades\s+d[eé]bitos?\s+autom[aá]ticos?\b/i.test(line)){section='Novedades débito automático';continue;}
+   if(/^Rechazos\s*:/i.test(line)){section='Rechazos de débito automático';continue;}
+   if(!section)continue;
+   if(/^(?:Informaci[oó]n|Legales|Tasas|Total|Saldo|Detalle de consumos)\b|^\*/i.test(line)){section='';continue;}
    const m=line.match(/^(\d{2}[/-](?:\d{2}|[A-Za-z]+)[/-]\d{2,4})\s*-?\s+(.+?)\s+(?:\$\s*)?(\d+(?:\.\d{3})*,\d{2})$/);
-   if(m&&sectionDate(m[1])&&decimal(m[3])>0)proofs.push({date:sectionDate(m[1]),concept:m[2].replace(/\s*-\s*ref\..*$/i,'').trim(),amount:decimal(m[3]),page:page+1,original:line});
+   if(m&&sectionDate(m[1])&&decimal(m[3])>0)proofs.push({date:sectionDate(m[1]),concept:m[2].replace(/\s*-\s*ref\..*$/i,'').trim(),amount:decimal(m[3]),page:page+1,original:line,section});
   }});return proofs;
  }
  function statementEvidence(pages,positionedPages=[]){
@@ -125,6 +126,13 @@
   }
   for(const p of proof.informational||[]){
    const match=m=>m.page===p.page&&m.date===p.date&&m.amount===p.amount&&sameConcept(m.concept,p.concept),candidates=result.movements.filter(match);
+   if(p.section==='Rechazos de débito automático'){
+    const sources=[...new Set((proof.informational||[]).filter(q=>q.section===p.section&&match(q)).map(q=>q.original))];
+    if(!candidates.length||candidates.length>sources.length||candidates.some(m=>m.currency!=='ARS')||
+     (proof.ledger||[]).some(q=>q.date===p.date&&q.amount===p.amount&&sameConcept(q.concept,p.concept)))continue;
+    result.informationalMovements=[...(result.informationalMovements||[]),...candidates.map((m,i)=>({...m,original:sources[i],section:p.section}))];
+    result.movements=result.movements.filter(m=>!candidates.includes(m));continue;
+   }
    if(candidates.length!==1||(proof.informational||[]).filter(q=>match({...q,page:q.page})).length!==1)continue;
    if((proof.ledger||[]).some(q=>q.date===p.date&&q.amount===p.amount&&sameConcept(candidates[0].concept,q.concept)))continue;
    result.informationalMovements=[...(result.informationalMovements||[]),{...candidates[0],original:p.original,section:'Novedades débito automático'}];result.movements=result.movements.filter(m=>m!==candidates[0]);
