@@ -1,3 +1,7 @@
+# Compras: dictamen de corte en sólo lectura — 05/12/2026
+
+Rootautorizadocorte,chatNOactiva. Preflight260/8c0b/protocoloausente;Graphcoveragecorrectoes/v1/coverage(NULLrutaerróneaNOmigración). GOpendientefix3kindseventoC+imagenbootreal/OIDCrequests+dispatcher+metadatacorrecta. NoFrontendComprasSOLO;protocolfalseNOpausaSchema1,secombinaSDKpause. RollbackantesprimerfuenteSDK;despuéspausaradmisión+mantenernewworkers/RulesyhacerforwardrecoverymismoID,noReadyAdmin/borrarpending. DetalleplanenCOMPRAS_V3_PLANB_REFERENCIAS_20261205.md. Previewmutexpreservado,0remotos/Java/Chrome.
+
 # Compras: recuperación stock final aprobada — 05/12/2026
 
 Rules5e48/10021638B+RAWfinal260:Nativefiltrada1test1suitePASS0skip,caso5185,3103ms/compile57222,4846/total63791,324.110RAWmods,71GET2metadataPATCH1SDKbusiness;SIDE/replayPERMISSION_DENIED,archiveRAWexacto1LIST0sale-inv yoriginalesintactos. Sesión76648Java/mutexcerrados. URL4SDKPASS7cprevioSEPARADO,rojo7cpreservado. RootavisadoQA2demo,sinremotos/reales.
