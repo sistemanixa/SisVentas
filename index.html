@@ -1749,7 +1749,7 @@
       </div>
 
       <div id="page-cuentacorriente" class="page">
-        <div class="metrics" style="grid-template-columns:repeat(3,1fr)">
+        <div id="cc-admin-metrics" class="metrics" hidden style="grid-template-columns:repeat(3,1fr)">
           <div class="metric">
             <div class="m-label">Clientes con saldo</div>
             <div class="m-value" id="cc-met-clientes">0</div>
@@ -1761,11 +1761,17 @@
             <div class="m-sub">pendiente de cobro</div>
           </div>
           <div class="metric">
-            <div class="m-label">Vencidos (+30 días)</div>
+            <div class="m-label">Saldo de ventas (+30 días)</div>
             <div class="m-value" id="cc-met-vencidos">$0</div>
             <div class="m-sub" id="cc-met-vencidos-sub">—</div>
+            <button id="cc-age-open" class="btn btn-sm" type="button" aria-haspopup="dialog" hidden>Ver detalle</button>
           </div>
         </div>
+        <dialog id="cc-age-dialog" aria-labelledby="cc-age-title">
+          <div class="card-head"><h2 id="cc-age-title" class="card-title">Saldo de ventas de más de 30 días</h2><form method="dialog"><button class="btn btn-sm" type="submit">Cerrar</button></form></div>
+          <p id="cc-age-status" role="status"></p>
+          <div id="cc-age-results"></div>
+        </dialog>
         <div class="card">
           <div class="card-head"><span class="card-title">Cuenta corriente por cliente</span>
             <span id="cc-contador" style="font-size:12px;color:var(--text3)"></span>
