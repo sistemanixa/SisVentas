@@ -33,6 +33,12 @@ test('PDF and image payloads have finite MIME/base64/byte-size consistency, neve
  a.equal(evaluate(r['.validate'],f,{path}),true);
  for(const bad of ['https://example.test/a.pdf','data:image/png;base64,AA==','data:application/pdf;base64,AAAA','data:application/pdf;base64,AA=','data:application/pdf;base64,!A==']){record.data=bad;a.equal(evaluate(r['.validate'],f,{path}),false);}
 });
+test('PDF application preserves the optional canonical quotation/invoice selection only',()=>{
+ const f=fixture(),id='b'.repeat(64),record={id,name:'fixture.pdf',mime:'application/pdf',size:1,data:'data:application/pdf;base64,AA==',analyzedAt:now};f.doc.documents={[id]:record};const attachment=built().rules.sv_purchase_exterior_drafts.$listKey.documents.$documentId,path=['sv_purchase_exterior_drafts','L','documents',id,'type'];
+ for(const type of ['cotizacion','factura_compra']){record.type=type;a.equal(evaluate(attachment.type['.validate'],f,{path}),true);}
+ for(const type of ['factura','otro',{},true]){record.type=type;a.equal(evaluate(attachment.type['.validate'],f,{path}),false);}
+ a.equal(P.documentShape.required.includes('type'),false);a.equal(attachment.$unknown['.validate'],false);
+});
 test('discard existing draft only has metadata leaf authority, never a parent/simulator delete grant',()=>{
  const f=fixture(),r=built().rules.sv_purchase_exterior_drafts.$listKey;f.root.sv_purchase_exterior_drafts={L:structuredClone(f.doc)};f.doc.status='discarded';f.doc.revision=2;f.doc.operationId='draft_discard_002';f.receipt.kind='exterior-draft-discard';f.receipt.operationId=f.doc.operationId;f.receipt.beforeRevision=1;f.receipt.afterRevision=2;delete f.post.sv_purchase_exterior_draft_ops[op];f.post.sv_purchase_exterior_draft_ops[f.doc.operationId]=f.receipt;
  a.equal(evaluate(r['.write'],f),false);a.equal(evaluate(r.status['.write'],f,{path:['sv_purchase_exterior_drafts','L','status']}),true);a.equal(evaluate(r.simulator['.write'],f,{path:['sv_purchase_exterior_drafts','L','simulator']}),false);

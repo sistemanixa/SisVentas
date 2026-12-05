@@ -3,7 +3,7 @@
 const Closed=require('./purchase-closed-shape-fields.cjs');
 const and=xs=>'('+xs.join(' && ')+')',at=n=>'newData'+'.parent()'.repeat(n),closed=v=>v===undefined||v===false||v==='false';
 const key=n=>and([n+'.isString()',n+'.val().matches(/^[-A-Za-z0-9_]{1,160}$/)',...['__proto__','constructor','prototype'].map(k=>n+'.val() !== '+JSON.stringify(k))]);
-const documentShape=Object.freeze({type:'object',required:['id','name','size','mime','data','analyzedAt'],fields:{id:{type:'pattern-string',pattern:'^[a-f0-9]{64}$'},name:{type:'string',max:4096},size:{type:'integer',minimum:1,maximum:2097152},mime:{type:'enum',values:['application/pdf','image/jpeg','image/png','image/webp']},data:{type:'string',max:2796268},analyzedAt:{type:'integer',minimum:0}}});
+const documentShape=Object.freeze({type:'object',required:['id','name','size','mime','data','analyzedAt'],fields:{id:{type:'pattern-string',pattern:'^[a-f0-9]{64}$'},name:{type:'string',max:4096},size:{type:'integer',minimum:1,maximum:2097152},mime:{type:'enum',values:['application/pdf','image/jpeg','image/png','image/webp']},data:{type:'string',max:2796268},analyzedAt:{type:'integer',minimum:0},type:{type:'enum',values:['cotizacion','factura_compra']}}});
 function shapeRule(s){
  if(s.type==='object'){
   const node={'.validate':s.required?.length?"newData.hasChildren("+JSON.stringify(s.required)+")":'newData.hasChildren()',$unknown:{'.validate':false}};
