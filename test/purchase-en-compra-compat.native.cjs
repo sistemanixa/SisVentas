@@ -24,15 +24,12 @@ describe('enCompra compatibility: new approved SDK, rejected legacy delta and nu
    assert.deepEqual(await native.get('sisventas'),before,'source, mirrors, orders and physical stock remain byte-equivalent');
    // A full record SET must not inherit a broader parent grant and bypass the invariant.
    const record=await native.get(source);await assert.rejects(f.DB.set(f.DB.ref(f.db,source),{...record,enCompra:5}),denied);
-   // The Store's legacy user mode has a real UID even when it adds a service
-   // claim. Such a token must not qualify as the reserved internal identity.
-   const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app');
-   const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'counter-user-service-'+crypto.randomUUID()),db=f.DB.getDatabase(app);
-   f.DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:'fixture_admin',user_id:'fixture_admin',svLaborService:true}});
-   try{
-    await assert.rejects(f.DB.update(f.DB.ref(db),{[source+'/enCompra']:5,[mirror+'/enCompra']:5}),denied);
-    await assert.rejects(f.DB.set(f.DB.ref(db,'sisventas/ordenes/legacy_service_user'),{...order,numero:'OC-39993'}),denied);
-   }finally{f.DB.goOffline(db);await App.deleteApp(app);}
+   // Bypass the friendly Gateway retirement check, not the Guard or Store:
+   // a genuine user-mode lease and service token must reach Rules and fail.
+   const attempts=f.writes.length,F=f.raw.require('./sale-financial-dependencies-model');
+   const body={kind:'compare',path:source,expectedHash:F.sourceDigest(record),value:{...record,enCompra:5}};
+   await assert.rejects(f.backend.guard.run({uid:'fixture_admin',claims:{uid:'fixture_admin'},mode:'user',opId:'legacy_counter_user_probe',operation:'legacy-compare',input:body},async scope=>{await scope.update({[source]:body.value});return{committed:true};}),error=>error?.code==='SV_LABOR_COMMIT_UNCONFIRMED'&&error.statusCode===409,'real Store commit must be rejected by Rules, not by a preflight policy');
+   assert(f.writes.slice(attempts).some(patch=>patch[source]?.enCompra===5||patch[source+'/enCompra']===5),'Rules-bound PATCH with the old delta was attempted');
    assert.deepEqual(await native.get('sisventas'),before);assert.equal(hash(),expected);
   }finally{t.diagnostic(JSON.stringify(await f.close()));}
  });
