@@ -122,7 +122,7 @@ async function purchaseNativeBrowser({
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin || url.origin === endpoint.origin) return route.continue();
-      unexpectedHttp.push(route.request().method() + ' ' + url.origin + url.pathname);
+      unexpectedHttp.push(route.request().method() + ' ' + url.protocol + '//' + url.host + url.pathname);
       return route.abort();
     });
     await page.goto(origin);

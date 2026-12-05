@@ -23,13 +23,25 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
   provider.pais='Argentina';
   input.productos.product.proveedores=[{proveedorKey:'provider',nombre:provider.nombre,precio:11,disponibilidad:'disponible'}];
   input.config={tipoCambio:{oficial:1000}};
-  const f=await H.create({originals:input});let ui;
+  const f=await H.create({originals:input});let ui,releaseProjection;
+  const projected=[];
   try{
    const joint=f.raw.require('./purchase-relations-projector').create({guard:f.backend.guard,store:f.backend.store,
     stageProjection:({scope,plan})=>scope.projectPurchaseRelations(plan),
     actor:operationId=>({uid:'sv-labor-service',mode:'server',operation:'purchase-relations-project',opId:'purchase_projection_'+operationId,input:{operationId}})});
    const dispatcher=f.raw.require('./purchase-change-dispatcher').create({store:f.backend.store,joint,commercial:f.projector,enabled:true});
-   ui=await Browser.purchaseNativeBrowser({native:f.native,sourceRoot:root,preview:true,holdProject:false,issuer:f.issuer,projector:dispatcher,
+   let signalArrival,signalCompletion;
+   const projectionArrived=new Promise(resolve=>{signalArrival=resolve;});
+   const projectionCompleted=new Promise(resolve=>{signalCompletion=resolve;});
+   const projectionGate=new Promise(resolve=>{releaseProjection=resolve;});
+   const projector={async process(id){
+    signalArrival(id);
+    await projectionGate;
+    const result=await dispatcher.process(id);
+    projected.push({id,result});signalCompletion(id);
+    return result;
+   }};
+   ui=await Browser.purchaseNativeBrowser({native:f.native,sourceRoot:root,preview:true,holdProject:false,issuer:f.issuer,projector,
     masters:{products:input.productos,providers:[{fbKey:'provider',...provider}],sales:[{fbKey:'sale',...input.ventas.sale}],exchangeRates:input.config.tipoCambio}});
    const page=ui.page,planner=page.locator('#py-planner'),listPath='sisventas/listas_materiales/list';
    await page.evaluate(()=>{
@@ -69,10 +81,26 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
     await planner.locator('[data-pdf-apply]').click();
    }
    await analyze('cotizacion.pdf');await apply();
+   const firstOperation=await Promise.race([projectionArrived,
+    require('node:timers/promises').setTimeout(30000,null,{ref:false})]);
+   a.ok(firstOperation,'El SDK debe emitir la operación antes de proyectar');
+   const success=planner.getByText(/Precios revisados y comprobante guardados|Precios y comprobante guardados/);
+   try{
+    await page.waitForFunction(()=>fixtureImport.ackLost===1);
+    a.equal(await f.native.get('sv_purchase_pending/'+firstOperation),true);
+    a.equal(await success.count(),0,'No anunciar éxito mientras pendiente siga activo');
+    a.equal(await page.evaluate(()=>SisVentasCompras.state.activeList.simuladorParaguay?.importHistory?.length||0),0);
+    a.equal(await planner.locator('[data-pdf-apply]').isEnabled(),false);
+   }finally{releaseProjection();}
    await page.waitForFunction(()=>fixtureImport.ackLost===1&&
     SisVentasCompras.state.activeList.simuladorParaguay?.importHistory?.length===1&&
     SisVentasCompras.state.purchaseCommercialPending===false);
-   a.equal(ui.commits.length,1);
+   await success.first().waitFor({state:'visible',timeout:30000});
+   a.deepEqual(ui.commits,[firstOperation]);
+   a.equal(await f.native.get('sv_purchase_pending/'+firstOperation),null);
+   a.equal(await Promise.race([projectionCompleted,require('node:timers/promises').setTimeout(10000,null,{ref:false})]),firstOperation);
+   a.equal(projected[0]?.id,firstOperation);
+   a.equal(projected[0]?.result?.projected,true);
    const before=await f.native.get(listPath);
    a.equal(before.simuladorParaguay.importHistory[0].documentId,sha);
    a.deepEqual(Object.keys(before.comprobantesCompra),[sha]);
@@ -88,5 +116,5 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
    a.equal(await planner.locator('[data-pdf-apply]').count(),0);
    a.equal(ui.commits.length,1);a.deepEqual(await f.native.get(listPath),before);
    a.deepEqual(ui.errors,[]);a.deepEqual(ui.unexpectedHttp,[]);
-  }finally{try{await ui?.close();}finally{t.diagnostic(JSON.stringify(await f.close()));}}
+  }finally{releaseProjection?.();try{await ui?.close();}finally{t.diagnostic(JSON.stringify(await f.close()));}}
  });

@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(process.env.SV_PURCHASE_SOURCE_ROOT || path.join(__dirname, '..'));
 const Native = require(path.join(root, 'test/helpers/purchase-native-runtime.cjs'));
 const Browser = require(path.join(root, 'test/helpers/purchase-native-browser.cjs'));
+const Snapshot = require(path.join(root, 'js/core/purchase-source-snapshot.v1.js'));
 const runtime = Native.prerequisites();
 const orderPath = 'sisventas/ordenes/order';
 const mirrorPath = 'sisventas/compras_resumen/ordenes/order';
@@ -49,12 +50,19 @@ for (const repeated of [false, true]) {
       const detail = page.locator('#oc-order-modal');
       const edit = detail.getByRole('button', { name: 'Editar', exact: true });
       const before = await f.native.get(orderPath);
+      const beforeEachSave = [];
       async function save(removeFirst) {
+        beforeEachSave.push(await f.native.get(orderPath));
+        const noticeCount = () => page.evaluate(() => notes.filter(note => note === 'Orden actualizada.').length);
+        const priorNotices = await noticeCount();
         await edit.click();
         await form.waitFor({ state: 'visible' });
         if (removeFirst) await form.locator('[onclick="ocQuitarItemManualV2(0)"]').click();
         await form.locator('#oc-manual-save').click();
         await form.waitFor({ state: 'hidden', timeout: 45000 });
+        await page.waitForFunction(prior => SisVentasCompras.state.manualSaveTask === null &&
+          notes.filter(note => note === 'Orden actualizada.').length > prior, priorNotices, { timeout: 45000 });
+        assert.equal(await noticeCount(), priorNotices + 1);
       }
       await save(false);
       assert.deepEqual((await f.native.get(orderPath)).items, before.items);
@@ -72,9 +80,11 @@ for (const repeated of [false, true]) {
       for (const [index, id] of ui.commits.entries()) {
         const request = await f.native.get('sv_purchase_requests/' + id);
         assert.equal(request.kind, 'edit-order');
+        const snapshot = beforeEachSave[index];
+        assert.equal(request.input.expectedHash, await Snapshot.digest(snapshot));
         assert.deepEqual(request.input.items.map(item => item.sourceIndex), index ? [1] : [0, 1]);
         for (const item of request.input.items) {
-          assert.match(item.sourceHash, /^[a-f0-9]{64}$/);
+          assert.equal(item.sourceHash, await Snapshot.digest(snapshot.items[item.sourceIndex]));
           assert.equal(Object.hasOwn(item, 'imagenUrl') || Object.hasOwn(item, 'proveedorUrl'), false);
         }
         assert.equal(await f.native.get('sv_purchase_pending/' + id), null);
@@ -91,9 +101,8 @@ test('wrong source index/hash cannot issue an approved edit or commit any busine
   const f = await Native.create({ runtime, originals: seed(true) });
   try {
     const before = await f.native.get('sisventas');
-    const Snap = require(path.join(root, 'js/core/purchase-source-snapshot.v1.js'));
     const approvalPath = id => 'sv_purchase_approvals/' + id;
-    for (const [index, sourceHash] of [[0, await Snap.digest(before.ordenes.order.items[1])], [1, 'f'.repeat(64)]]) {
+    for (const [index, sourceHash] of [[0, await Snapshot.digest(before.ordenes.order.items[1])], [1, 'f'.repeat(64)]]) {
       const operationId = 'wrong_manual_identity_' + index;
       await assert.rejects(f.commit('edit-order', { orderKey: 'order', providerKey: 'provider', date: '2026-12-05',
         items: [{ productKey: 'p1', quantity: 2, unitCost: 29, sourceIndex: index, sourceHash }]
