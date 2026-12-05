@@ -1,3 +1,7 @@
+# Compras: recuperación stock final aprobada — 05/12/2026
+
+Rules5e48/10021638B+RAWfinal260:Nativefiltrada1test1suitePASS0skip,caso5185,3103ms/compile57222,4846/total63791,324.110RAWmods,71GET2metadataPATCH1SDKbusiness;SIDE/replayPERMISSION_DENIED,archiveRAWexacto1LIST0sale-inv yoriginalesintactos. Sesión76648Java/mutexcerrados. URL4SDKPASS7cprevioSEPARADO,rojo7cpreservado. RootavisadoQA2demo,sinremotos/reales.
+
 # Compras: marcador de resumen stock acotado — 05/12/2026
 
 1specLISTsummaryOnlyaplicacionExteriorPendienteDELETEoldtrue/typefalse;noSourceobjeto/parent/cancelacion.7focalesPASS0skip+syntax2/diff,tabla100combinaciones,capturaHxFkRmslot2true→ausente. NOJSONnuevo/Native;RootaplicarHUNKsobre7cpreservandoplannedURL,componerSHA distinto. MutexNodecerrado,0Java/remotos/reales.
