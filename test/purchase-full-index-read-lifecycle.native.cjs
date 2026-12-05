@@ -4,6 +4,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
 const enabled=process.env.SV_PURCHASE_FULL_INDEX_READ_QA==='1';
 const classifyPresence=require('./helpers/purchase-presence-attempt-oracle.cjs');
+const observeRetiredReplay=require('./helpers/purchase-retired-replay-oracle.cjs');
 for(const width of [390,1280])test('full index Purchases read lifecycle '+width,{timeout:45000,skip:!enabled},async t=>{
  assert.ok(process.env.SV_PURCHASE_FULL_INDEX_SOURCE_ROOT,'explicit frozen sourceRoot required');
  assert.equal(process.env.SV_PURCHASE_HEAVY_QA_LOCK_HELD,'1','coordinator must already own the heavy-QA mutex');
@@ -40,6 +41,7 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
    await route.fulfill({response,body:body+'\nwindow.__purchaseFixtureLogin=()=>{'+match[1]+'};'});
   });
   await page.goto(local.url);await page.waitForFunction(()=>window.fixtureBootReady&&document.querySelector('#page-dashboard.active'));
+  await page.addScriptTag({content:'window.__observePurchaseRetiredReplay='+observeRetiredReplay.toString()+';'});
   await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>window.SisVentasCompras&&['ordenes','listas_materiales','inventario_operativo'].every(domain=>SisVentasCompras.state.loaded[domain])&&SisVentasCompras.state.purchaseCommercialPending===false);
   const count=()=>page.evaluate(()=>__purchaseReadProbe.entries.length);
   const active=()=>page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>e.active).map(e=>e.path).sort());
@@ -89,8 +91,8 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   }
   async function replayRetired(phase){
    await prepareVisibleTables(phase);
-   // Negative control: identical Playwright round trips, no retired callback.
-   // A moving baseline must not turn the subsequent replay into a false PASS.
+   // The no-replay control and cross-turn HTML remain diagnostics. Causal
+   // effects are measured below without yielding to unrelated layout jobs.
    const controlBeforeState=await state(),controlBeforeHTML=await page.locator('#page-ordenes').innerHTML();
    const controlAtomic=await page.evaluate(()=>{
     const old=__purchaseReadProbe.entries.filter(e=>!e.active),element=document.getElementById('page-ordenes'),before=element.innerHTML;
@@ -101,16 +103,20 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
    const control={sameState:controlAfterState===controlBeforeState,sameDOM:controlAfterHTML===controlBeforeHTML,...controlAtomic};
    t.diagnostic(JSON.stringify({phase,withoutReplay:control}));
    const beforeState=await state(),html=await page.locator('#page-ordenes').innerHTML();
-   const atomic=await page.evaluate(()=>{
-    const old=__purchaseReadProbe.entries.filter(e=>!e.active),element=document.getElementById('page-ordenes'),before=element.innerHTML;
-    for(const e of old){e.next({val:()=>{e.inspections++;throw Error('Retired snapshot inspected');}});e.error?.(Error('Late fictional error'));}
-    return {inspections:old.reduce((n,e)=>n+e.inspections,0),sameDOMInCallbackTurn:before===element.innerHTML};
+   const causal=await page.evaluate(()=>{
+    const old=__purchaseReadProbe.entries.filter(e=>!e.active);
+    return __observePurchaseRetiredReplay(window,{
+     target:document.documentElement,
+     readState:()=>JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors}),
+     readInspections:()=>old.reduce((n,e)=>n+e.inspections,0),readWrites:()=>__moduleAudit.writes.length,
+     replay:()=>{const results=[];for(const e of old){results.push(e.next({val:()=>{e.inspections++;throw Error('Retired snapshot inspected');}}));results.push(e.error?.(Error('Late fictional error')));}return results;}
+    });
    });
-   t.diagnostic(JSON.stringify({phase,...atomic}));
-   assert.equal(atomic.inspections,0);assert.equal(atomic.sameDOMInCallbackTurn,true);
-   assert.equal(await state(),beforeState);assert.equal(await page.locator('#page-ordenes').innerHTML(),html,'DOM byte comparison including deferred UI, phase='+phase+'; atomic='+JSON.stringify(atomic));
-   assert.equal(control.sameState,true,'no-replay control changed source state, phase='+phase);
-   assert.equal(control.sameDOM,true,'layout changed without replay: baseline is not stable, phase='+phase);
+   const afterState=await state(),afterHTML=await page.locator('#page-ordenes').innerHTML();
+   t.diagnostic(JSON.stringify({phase,causal,asyncSameState:afterState===beforeState,asyncSameDOM:afterHTML===html}));
+   assert.equal(causal.inspections,0);assert.equal(causal.mutations,0);assert.equal(causal.writes,0);assert.equal(causal.sameState,true);assert.equal(causal.error,null);
+   assert.equal(Object.values(causal.scheduled).every(n=>n===0),true,'retired callback scheduled deferred work, phase='+phase);
+   assert.equal(afterState,beforeState);
    assert.equal(await page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>!e.active).every(e=>e.stops===1)),true,'exactly one unsubscribe per retired source');
   }
   for(const field of ['epoch','revision','database']){
