@@ -88,7 +88,7 @@ function build(input){
  // Only a validator exception, never a parent write grant. The old list-edit
  // freeze otherwise vetoes a new confirmation object despite approved leaves.
  // All writes below these containers still need individual approved leaf grants.
- for(const field of ['compraConfirmacion','items','simuladorParaguay']){
+ for(const field of ['compraConfirmacion','items','simuladorParaguay','ordenesIds']){
   const container=r.sisventas.listas_materiales.$record[field],cp=at(4),cop=cp+".child('sv_purchase_commercial_active').val()",ca=approval(cop),cr=cp+".child('sv_purchase_receipts').child("+cop+')',recordSlot=ca+".child('recordsByPath/sisventas/listas_materiales').child($record).child('slot')",mirror=cp+".child('sisventas/compras_resumen/listas_materiales').child($record).child('"+field+"')";
   const scope=and(["auth != null","!root.child('sv_purchase_receipts').child("+cop+').exists()',ca+".child('schema').val() === 2",cr+".child('committed').val() === true",cr+".child('operationId').val() === "+cop,cr+".child('actorUid').val() === auth.uid",cr+".child('proofs/records').child("+recordSlot+'.val()).val() === true',cp+".child('sisventas/listas_materiales').child($record).child('_svReadOperation').val() === "+cop,'newData.hasChildren()',mirror+'.hasChildren()',...(field==='compraConfirmacion'?["newData.child('estado').val() === 'completa'"]:[])]);
   container['.validate']='('+container['.validate']+') || '+scope;
