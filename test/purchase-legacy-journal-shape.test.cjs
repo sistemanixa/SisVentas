@@ -106,8 +106,9 @@ test('la generación conserva literalmente la orden planeada y sólo completa su
 
 test('el historial de aplicar exterior retiene USD, garantía y corrección sin normalizar snapshots',()=>{
   const journal={id:operation,before:legacySim,snapshot:{...legacySim,version:6,exteriorAppliedAt:stamp},changes:{},
-    steps:[{key:'sale',path:'sisventas/ventas/sale',baseline:{total:121,subtotal:'100',descuento:0},
-      changes:{items:[saleItem],costoTotal:20,margenPct:50}}]};
+    steps:[{key:'sale',path:'sisventas/ventas/sale',
+      baseline:{items:[{...saleItem,costoUnitarioCompra:12}],total:121,subtotal:'100',descuento:0},
+      codes:['P'],changes:{items:[saleItem],costoTotal:20,margenPct:50}}]};
   const record=archiveRecord('exterior-application',journal),original=structuredClone(record);
   Shape.validateRecords([record]);
   assert.deepEqual(record,original);

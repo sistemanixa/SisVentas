@@ -45,14 +45,15 @@ const simulator=object({...Simulator.shape.fields,version:enumeration(5,6),param
 const saleRows=array(object(Material.snapshot),100,'$saleItem');
 const materialRows=array(object(Material.fields),100,'$legacyMaterial');
 const margin={type:'number'};
-const saleBaseline=object({...fieldList('total subtotal descuento',nullable(numeric))});
+const saleBaseline=object({...fieldList('total subtotal descuento',nullable(numeric)),items:nullable(saleRows)});
 const salePatchFields={items:saleRows,costoTotal:numeric,margenPct:margin};
 const salePatch=object(salePatchFields,['items','costoTotal','margenPct']);
 const pathToSale=patternString('^sisventas/ventas/[-A-Za-z0-9_]{1,160}$');
 const pathToList=patternString('^sisventas/listas_materiales/[-A-Za-z0-9_]{1,160}$');
 const exteriorApplication=object({
   id,before:nullable(simulator),snapshot:simulator,changes:object({simuladorParaguay:nullable(simulator)}),
-  steps:array(object({key:id,path:pathToSale,baseline:saleBaseline,changes:salePatch},
+  steps:array(object({key:id,path:pathToSale,baseline:saleBaseline,changes:salePatch,
+    codes:array({type:'code',max:256},100,'$appliedCode')},
     ['key','path','baseline','changes']),20,'$journalStep')
 },['id','snapshot','changes','steps']);
 
@@ -71,8 +72,8 @@ const listPatchFields={
   compraConjuntaId:nullable(id),cancelacionExteriorBloqueo:nullable(id)
 };
 const cancelledList=object(listPatchFields);
-const cancelledSale=object({items:nullable(saleRows),costoTotal:nullable(numeric),margenPct:nullable(margin),
-  audit:nullable(audit),...saleBaseline.fields});
+const cancelledSale=object({...saleBaseline.fields,
+  costoTotal:nullable(numeric),margenPct:nullable(margin),audit:nullable(audit)});
 const cancellationStep={...object({
   path:union(pathToSale,pathToList),key:id,baseline:union(cancelledList,cancelledSale),changes:union(cancelledList,cancelledSale)
 },['path','changes']),routeShape:true};
