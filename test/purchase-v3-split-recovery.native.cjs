@@ -1,11 +1,14 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test,after}=require('node:test');
 const assert=require('node:assert/strict');
 const H=require('./helpers/purchase-split-local-fixture.cjs');
 const Native=H.source('test/helpers/purchase-native-runtime.cjs');
 const runtime=Native.prerequisites();
-const options={timeout:240000,skip:runtime.missing.length?runtime.missing.join('; '):false};
+let emulator;
+function sharedEmulator(){emulator??=Native.openEmulator({runtime});return emulator;}
+after(async()=>{const native=await emulator?.catch(()=>undefined);await native?.close();});
+const options={concurrency:false,timeout:240000,skip:runtime.missing.length?runtime.missing.join('; '):false};
 
 async function saveDraft(f,id){
   const operationId='native_edicion_ficticia_'+id;
@@ -40,7 +43,7 @@ async function saveDraft(f,id){
 test('SDK RTDB: separar, confirmar, recibir y cerrar ambas compras con stock compartido',options,async t=>{
   const source=H.fingerprints();
   t.after(()=>assert.deepEqual(H.fingerprints(),source));
-  const f=await Native.create({originals:H.getPurchaseSource(),uid:H.seller,runtime});
+  const f=await Native.create({originals:H.getPurchaseSource(),uid:H.seller,runtime,native:await sharedEmulator()});
   try{
     const get=path=>f.native.get(path);
     const joint=H.LIST+'joint',stock=H.INV+'product';
@@ -111,7 +114,7 @@ test('SDK RTDB: separar, confirmar, recibir y cerrar ambas compras con stock com
 
 test('SDK RTDB: recuperar el remito histórico y rechazar la repetición de la misma escritura',options,async t=>{
   const {originals,orderKey,receiptId}=H.recoveryFixture();
-  const f=await Native.create({originals,uid:H.seller,runtime});
+  const f=await Native.create({originals,uid:H.seller,runtime,native:await sharedEmulator()});
   try{
     const get=path=>f.native.get(path),order=H.ORDER+orderKey;
     const a=H.INV+'productA',b=H.INV+'productB';
