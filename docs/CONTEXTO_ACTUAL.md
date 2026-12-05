@@ -1,3 +1,7 @@
+# Publicado NFC v3.23.7 — 04/12/2026
+
+Fuente funcional d7a637e614f7943869690ac533fdf0ff0d1207fa, integrada por avance directo a origin/main. Hosting sites/nixa-sisventas-seguro/versions/15cff7497b01d86c, 769 activos públicos. Contrato RAW4085545ff16c4b81c97d621b661172dae7b759aff2dd8c940410b1576068e70d. Verificador HTTPS:770/770 respuestas (activos+raíz), bytes y cabeceras exactos, cero fallos. Después el script oficial comprobó web/SW/marcadores y sincronizó Firebase v3.23.7-firebase. Incluye NFC+comisión administrador+botónOT+CSS móvil acotados; excluye ComprasSDK/V3/PDF/Offline/Push incompletos. Sin cambios backend259/Rules8c0b/DNS/negocio ni recargas8765/8766. Prueba física NFC pendiente del titular: ChromeAndroid y etiqueta compatible NDEF; algunas llaves requieren APK. Evidencias privadas en tmp/nfc-release-v3237-20261204, no en Git.
+
 ## Cierre de verificación NFC — 04/12/2026
 
 Puerta oficial sobre 3a55f5b9: 12.979 casos, 12.833 PASS, 1 FAIL, 145 omitidos. Único rojo: lectura intermedia vacía del panel Reclamo OT1280; la captura diagnóstica inmediata ya contenía el reclamo correcto. Se sincronizó exclusivamente el fixture para capturar estado/texto coherentes, conservando los vetos a reclamos ajenos y cero escrituras. Recheck final 12/12 PASS (NFC10 + aislamientoOT2). Se reforzó altura táctil NFC44px tras detectar36px por CSS global; ambos tamaños390/768 PASS. Suite original no se presenta como cero fallos. Sin prueba física de llaves ni cambios backend/Rules/datos/ventanas. Publicación autorizada pendiente de verificación HTTPS y aviso oficial.
