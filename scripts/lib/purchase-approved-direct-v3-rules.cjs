@@ -3,11 +3,24 @@
 const V2=require('./purchase-approved-direct-rules.cjs'),Pause=require('./purchase-commercial-source-pause-rules.cjs'),P=require('./purchase-approved-v3-proof-rules.cjs'),Fence=require('../../cotizador/labor-fence-policy');
 const K='[-A-Za-z0-9_]{1,160}',I='(0|[1-9][0-9]{0,3})',at=n=>'newData'+'.parent()'.repeat(n),and=a=>'('+a.join(' && ')+')',eq=(a,b)=>a+'.val() === '+b+'.val()';
 const META=['_svReadRevision','_svReadOperation','_svPurchaseOperation'];
-const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente',...META];
+const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','conciliadoEn','conciliadoPor','anulada',...META];
 const ORDER_ITEM=['productoKey','codigo','descripcion','unidad','cantidadOrdenada','cantidadRecibida','cantidadCostoReal','costoRealAcumulado','ultimoCostoReal','proveedorFinal','proveedorFinalKey','costoUnitarioReal','costoUnitario','costoUnitarioPresupuestado','precioOrigenUSD','destino','sourceLine','sourceSaleQty','sourceOriginalUnit','subtotal'];
 const LIST_HEAD=['nombre','nombreLista','numero','origen','cliente','estado','ventaId','ventaFbKey','fecha','ts','usuario','ordenadaEn','recibidaEn','cerradaEn','cerradaPor','aplicacionExteriorId','exteriorCanceladoEn','cancelacionExteriorAplicada','stockExistenteReservado',...META];
 const LIST_ITEM=['codigo','productoKey','linea','descripcion','esManoDeObra','cantidadNecesaria','cantidadComprar','cantidadPendiente','incluir','usarExistente','proveedor','proveedorKey','proveedorUrl','costoUnitario'];
-const INVENTORY=['codigo','descripcion','unidad','general','reservado','enCompra','consumido','costoReferenciaStock',...META];
+const INVENTORY=['codigo','descripcion','unidad','general','reservado','enCompra','consumido',...META];
+const STOCK_REFERENCE=['unit','order','number','stamp','receipt','basis'];
+const TYPE_RULES=Object.freeze({
+ 'ordenes/conciliadoEn':'newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0',
+ 'ordenes/conciliadoPor':'newData.isString() && newData.val() === auth.uid',
+ 'ordenes/anulada':'newData.isBoolean() && newData.val() === true',
+ 'ordenes/proveedoresFinales/$index':'newData.isString() && newData.val().matches(/^'+K+'$/)',
+ 'inventario_operativo/costoReferenciaStock/unit':'newData.isNumber() && newData.val() >= 0',
+ 'inventario_operativo/costoReferenciaStock/order':'newData.isString() && newData.val().matches(/^'+K+'$/)',
+ 'inventario_operativo/costoReferenciaStock/number':'newData.isString() && newData.val().length <= 160',
+ 'inventario_operativo/costoReferenciaStock/stamp':'newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0',
+ 'inventario_operativo/costoReferenciaStock/receipt':'newData.isString() && newData.val().matches(/^'+K+'$/)',
+ 'inventario_operativo/costoReferenciaStock/basis':"newData.isString() && newData.val() === 'costo_final_con_gastos'"
+});
 const ASSIGN=['reservado','consumido','liberado','ventaId'];
 const AUDIT=['fecha','ts','usuario','accion','operacionCompra'];
 const REQUEST_KINDS=['receipt','order-delete','order-status','order-cancel-received','order-reconcile','manual-order','edit-order','confirm','apply-costs','save-materials','cancel-preparation','close-purchase','prepare-sale','resolve'];
@@ -20,12 +33,14 @@ for(const field of V2.EXTERIOR)add('ventas',['items','$line','compraExteriorApli
 add('ventas',['ordenesCompraIds','$index']);add('ventas',['recepcionesAplicadas','$operation']);
 for(const field of ORDER_HEAD)add('ordenes',[field]);
 for(const field of ORDER_ITEM)add('ordenes',['items','$line',field]);
+add('ordenes',['proveedoresFinales','$index']);
 for(const field of ['id','ts','usuario'])add('ordenes',['recepciones','$receipt',field]);
 for(const field of ['index','cantidad','costoUnitarioReal','proveedor','proveedorKey'])add('ordenes',['recepciones','$receipt','items','$line',field]);
 for(const field of LIST_HEAD)add('listas_materiales',[field]);
 for(const field of LIST_ITEM)add('listas_materiales',['items','$line',field]);
 add('listas_materiales',['ordenesIds','$index']);add('listas_materiales',['simuladorParaguay','exteriorAppliedAt']);
 for(const field of INVENTORY)add('inventario_operativo',[field]);
+for(const field of STOCK_REFERENCE)add('inventario_operativo',['costoReferenciaStock',field]);
 for(const field of ASSIGN)add('inventario_operativo',['asignaciones','$sale',field]);
 add('inventario_operativo',['operaciones','$operation']);
 for(const domain of ['ventas','ordenes','listas_materiales'])for(const field of AUDIT)add(domain,['audit','$entry',field]);
@@ -34,11 +49,12 @@ const identity=and(["auth != null","auth.token.svLaborService !== true",profile+
 function groupedPattern(paths){
  const root={children:new Map(),terminal:false};
  for(const path of paths){let node=root;for(const token of path){if(!node.children.has(token))node.children.set(token,{children:new Map(),terminal:false});node=node.children.get(token);}node.terminal=true;}
- function emit(node){const branches=[...node.children].map(([token,child])=>token+(child.children.size?'\\/'+emit(child):''));if(node.terminal)branches.push('');return branches.length===1?branches[0]:'('+branches.join('|')+')';}
+ function emit(node){if(node.terminal&&node.children.size)throw Error('Las hojas aprobadas no pueden incluir también su padre.');const branches=[...node.children].map(([token,child])=>token+(child.children.size?'\\/'+emit(child):''));return branches.length===1?branches[0]:'('+branches.join('|')+')';}
  return '^'+emit(root)+'$';
 }
 const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p)];
-const targetPattern=groupedPattern(specs.flatMap(s=>[tokens(s),...(s.domain==='ventas'||s.parts[0]==='_svPurchaseOperation'||['audit','recepciones','asignaciones','operaciones'].includes(s.parts[0])?[]:[tokens(s,true)])]));
+const summarized=s=>s.domain!=='ventas'&&s.parts[0]!=='_svPurchaseOperation'&&!['audit','recepciones','asignaciones','operaciones'].includes(s.parts[0])&&!(s.domain==='ordenes'&&['conciliadoEn','conciliadoPor','anulada'].includes(s.parts[0]));
+const targetPattern=groupedPattern(specs.flatMap(s=>[tokens(s),...(summarized(s)?[tokens(s,true)]:[])]));
 const conditionExtras='(sv_sale_delete_relations\\/v1\\/(records\\/[a-f0-9]{64}\\/sourceHash|coverage\\/revision)|sisventas\\/(proveedores|productos)\\/'+K+'\\/(activo|nombre|codigo|esManoDeObra|esManoObra|categoria|catId|tipoProducto|descripcion))';
 const pathRule=node=>node+'.isString() && '+node+'.val().matches(/'+targetPattern+'/)';
 const conditionRule=node=>node+'.isString() && ('+node+'.val().matches(/'+targetPattern+'/) || '+node+'.val().matches(/^'+conditionExtras+'$/))';
@@ -54,8 +70,8 @@ function build(input){
  function approvedLeaf(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),path=parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),lookup=a+".child('targetsByPath').child("+path+')',slot=lookup+".child('slot')",target=a+".child('targets').child("+slot+'.val())',domainOffset=parts[1]==='compras_resumen'?1:0,sourceParts=domainOffset?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),sourcePath=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),recordSlot=a+".child('recordsByPath').child("+sourcePath+").child('slot')",receipt=post+".child('sv_purchase_receipts').child("+op+')';
   return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true',eq(lookup+".child('present')",target+".child('present')"),'('+target+".child('present').val() === true ? (newData.exists() && !newData.hasChildren() && "+eq('newData',target+".child('value')")+' && '+eq(lookup+".child('value')",target+".child('value')")+') : (!newData.exists() && '+target+".child('present').val() === false))"]);
  }
- function grant(parts){let node=r;const actual=[];for(const p of parts){const name=p.startsWith('$')?(Object.keys(node).find(k=>k.startsWith('$'))||p):p;node=node[name]??={};actual.push(name);}const gate=approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
- for(const s of specs){grant(['sisventas',s.domain,'$source',...s.parts]);if(s.domain!=='ventas'&&s.parts[0]!=='_svPurchaseOperation'&&!['audit','recepciones','asignaciones','operaciones'].includes(s.parts[0]))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts]);}
+ function grant(parts,type){let node=r;const actual=[];for(const p of parts){const name=p.startsWith('$')?(Object.keys(node).find(k=>k.startsWith('$'))||p):p;node=node[name]??={};actual.push(name);}const gate=type?and([approvedLeaf(actual),'(!newData.exists() || ('+type+'))']):approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
+ for(const s of specs){const type=TYPE_RULES[s.domain+'/'+s.parts.join('/')];grant(['sisventas',s.domain,'$source',...s.parts],type);if(summarized(s))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts],type);}
  const post=at(2),a=approval('$op'),receipt=post+".child('sv_purchase_receipts').child($op)",complete=and([envelope(post,'$op'),P.endpoints({approval:a,receipt,group:'records',lastField:'lastRecordSlot',pattern:P.RECORD_SLOT}),P.endpoints({approval:a,receipt,group:'targets',lastField:'lastTargetSlot'}),P.endpoints({approval:a,receipt,group:'preconditions',lastField:'lastPreconditionSlot',optional:true})]);
  r.sv_purchase_receipts.$op['.write']=complete;
  r.sv_purchase_receipts.$op.proofs={records:{$slot:{'.validate':P.recordProof({post:at(5),approval:a,receipt:at(3),operationId:'$op'})}},targets:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'targets',pathRule})}},preconditions:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'preconditions',pathRule:conditionRule})}},$other:{'.validate':false}};
@@ -86,4 +102,4 @@ function installRequests(r){
  }
  row.input=input;r.sv_purchase_requests={'.read':false,'.write':false,$op:row};
 }
-module.exports=Object.freeze({build,specs,identity,targetPattern,conditionExtras,installRequests});
+module.exports=Object.freeze({build,specs,identity,targetPattern,conditionExtras,installRequests,TYPE_RULES});
