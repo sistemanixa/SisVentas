@@ -1410,7 +1410,7 @@
             <div class="card-head">
               <div><span class="card-title">Materiales / productos</span><div id="ot-custodia-estado" style="font-size:11px;color:var(--text3);margin-top:3px">Sin entrega registrada</div></div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
-                <button class="btn btn-sm no-tecnico" id="ot-btn-entregar-materiales" onclick="otCustodiaEntregar()"><i class="ti ti-package-export"></i> Entregar al técnico</button>
+                <button class="btn btn-sm no-tecnico" id="ot-btn-entregar-materiales" onclick="otCustodiaEntregar()"><i class="ti ti-package-export" aria-hidden="true"></i> <span id="ot-entregar-materiales-label">Entregar al técnico</span></button>
                 <button class="btn btn-sm btn-primary" id="ot-btn-todo-instalado" onclick="otCustodiaTodoInstalado()" style="display:none"><i class="ti ti-checks"></i> Todo instalado</button>
                 <button class="btn btn-sm" id="ot-btn-excepciones" onclick="otCustodiaAbrirExcepciones()" style="display:none"><i class="ti ti-alert-circle"></i> Informar excepciones</button>
                 <button class="btn btn-sm no-tecnico" id="ot-btn-recibir-devolucion" onclick="otCustodiaConfirmarRecepcion()" style="display:none;color:var(--green);border-color:var(--green)"><i class="ti ti-package-import"></i> Confirmar devolución</button>
@@ -5737,7 +5737,7 @@
 <script src="./js/core/guarded-writes.js?v=3.18.4"></script>
 <script src="./js/core/public-catalog-entry.js?v=3.11.8-catalog-entry"></script>
 <script src="./js/core/session-recovery.js?v=3.12.8-local-server"></script>
-<script src="./js/core/session-assets.js?v=3.23.6"></script>
+<script src="./js/core/session-assets.js?v=3.23.7"></script>
 <link rel="stylesheet" href="./css/user-access.css?v=3.11.9">
 <script src="./js/core/user-access.js?v=3.12.3"></script>
 <script src="./js/core/service-auth.js?v=3.12.20"></script>
@@ -6346,7 +6346,7 @@
 <script src="./js/modules/ot-stock-consumption.v1.js?v=3.19.3"></script>
 <script src="./js/modules/ot-office-count.js?v=3.16.17"></script>
 <script src="./js/modules/ot-original-product-correction.v1.js?v=3.23.3"></script>
-<script src="./js/modules/ot-material-custody.js?v=3.23.6"></script>
+<script src="./js/modules/ot-material-custody.js?v=3.23.7"></script>
 <script src="./js/core/inventory-count-model.v1.js?v=3.16.11"></script>
 <script src="./js/modules/inventory-count.js?v=3.16.11"></script>
 <script src="./js/modules/release-tour.js?v=2.0.161"></script>

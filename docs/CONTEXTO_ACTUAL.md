@@ -1,3 +1,7 @@
+# Preparación conjunta v3.23.7 — 04/12/2026
+
+El titular pidió reunir y repartir pendientes entre todos los chats. Fuente candidata sobre b905: comisión de conversión, botón de entrega c2ac y única líneaCSS móvil e584. Focal compuesto21/21PASS con Chrome390/1280 y ficticios, sin puerta general todavía. Base externa Hosting3.23.6/main16f/backend259/Rules8c0b intacta; no sesiones8765/8766 ni datos reales modificados. Matriz y límites: docs/PUBLICACION_CONJUNTA_V3237.md. Compras a870, RulesV3, separación/recovery y lectoresPDF siguen candidatos independientes. Salud ya publicada; no portar su copia antigua. Publicación aún NO realizada.
+
 # Comisión al convertir presupuestos del administrador · 04/12/2026
 
 En producción se deshabilitó únicamente comisionHabilitada en V-910228 mediante escritura condicional. La lectura posterior confirmó pago total por ARS 37.818.550 y el resto de la venta idéntico. El presupuesto de origen carecía de marca de comisión y la conversión anterior la activaba por defecto.

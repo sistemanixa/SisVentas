@@ -392,7 +392,9 @@
     var canDeliver = pending.some(function (material) { return !closedRecord || material.adicionalOT === true; });
     if (deliver) {
       deliver.style.display = admin && (canDeliver || state.review) ? '' : 'none';
-      deliver.textContent = state.review ? 'Revisar entrega' : deliveryStarted ? 'Entregar materiales pendientes' : 'Entregar materiales al técnico';
+      // Keep the loading indicator's nodes mounted so it can release the button.
+      var label = document.getElementById('ot-entregar-materiales-label');
+      if (label) label.textContent = state.review ? 'Revisar entrega' : deliveryStarted ? 'Entregar materiales pendientes' : 'Entregar materiales al técnico';
     }
     if (allInstalled) allInstalled.style.display = !isClosed && mayRend(ot) && deliveryStarted && (!state.review || state.recoverable) && (!renditionDone || correcting(ot) || needsRendition(ot)) ? '' : 'none';
     if (exceptions) exceptions.style.display = !isClosed && mayRend(ot) && deliveryStarted && !state.review && (!renditionDone || correcting(ot) || needsRendition(ot)) ? '' : 'none';
