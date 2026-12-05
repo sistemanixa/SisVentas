@@ -1,5 +1,7 @@
 # Corte v3.23.8: bloques terminados
 
+**Cierre externo verificado:** fuente funcional `3a089c4e9322204f15fdb1cf10ea6d6297932fbe`, Hosting `sites/nixa-sisventas-seguro/versions/047ab9f54adcd301`, 770 activos. Contrato RAW `276ffe7ad7ecacfcc5b2c25837500190a46e82abcba72f93a8e64f367cb79acb`; HTTPS **771/771 PASS**, bytes y cabeceras, incluidos raíz e índice. El script oficial sincronizó aviso Firebase `v3.23.8-firebase` después de verificar la web. Backend260/Rules8c0b como se detalla abajo. Compras candidato excluido. El estado «pendiente» de las secciones de preparación es evidencia histórica, no el estado externo final.
+
 ## Alcance y estado
 
 El titular autorizó por el chat de Gastos personales publicar los bloques terminados y luego continuar Compras. Este corte **excluye Compras directo a Firebase en desarrollo** y sus Rules V3, separación, recuperación, emisores y proyecciones candidatos.

@@ -1,3 +1,9 @@
+# Publicado corte separado v3.23.8 — 05/12/2026
+
+Fuente funcional3a089c4e9322204f15fdb1cf10ea6d6297932fbe subida por avance directo a main. Hosting sites/nixa-sisventas-seguro/versions/047ab9f54adcd301,770activos públicos,37cargas nuevas. ContratoRAW276ffe7ad7ecacfcc5b2c25837500190a46e82abcba72f93a8e64f367cb79acb; HTTPS771/771 bytes y cabeceras exactos en ventas.sistemanixa.com,0fallos. Script oficial comprobó web/marcadores/SW y sincronizó sisventas/config/version a v3.23.8-firebase. Cobranzas260 ya100% y tags anteriores conservados; Rules8c0b intactas. Sin DNS/IAM ni movimientos comerciales reales. No recargar ni copiar8765/8766.
+
+Publicados Cobranzas/listados eaa0, Gastos5c1f, selectorCSS c257, CC c81f, Catálogo93b7, estilo3377 y notas281a. Compras directoFirebase candidato NO se publicó; su trabajo y pruebas continúan aislados. Fuente anterior y límites de prueba quedan abajo y en PUBLICACION_V3238_BLOQUES_LISTOS.md. Este cierre documental no cambia activos ya verificados.
+
 # Corte separado v3.23.8 validado; Hosting pendiente — 05/12/2026
 
 Composición de bloques terminados56263 más Cobranzas eaa0 y notas281a, aplicación inmutable8 y cachés coherentes. Puerta oficial12990/12834PASS/11FAIL/145SKIP conservada; once rojos de arneses identificados y recheck58/58PASS sin relajar controles. Focal145/145, roles/menú3/3, Catálogo full-app3/3 (Admin1280, Administrativo390, denegado sin lectura), legacyCatálogo1/1 y Novedades2/2PASS. Capturas móviles/escritorio inspeccionadas. Coherencia local/sintaxis/diffPASS. Detalles y límites en PUBLICACION_V3238_BLOQUES_LISTOS.md.
