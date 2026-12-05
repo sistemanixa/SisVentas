@@ -35,8 +35,9 @@ async function planChecked({request,read,query,actor,stamp}){
   const path='sisventas/ordenes/'+orderKey,before=await read(path);if(F.sourceDigest(before)!==body.expectedHash||request.kind==='manual-order'&&before!==null)throw fail();
   if(request.kind==='manual-order'){
    if(typeof query!=='function'||typeof body.number!=='string'||!/^OC-[0-9]{4,12}$/.test(body.number))throw fail();
+   const revision=await read(Graph.ROOT+'/coverage/revision');if(!Number.isSafeInteger(revision)||revision<1)throw fail();
    const sameNumber=await query('sisventas/ordenes','numero',body.number);if(sameNumber&&Object.keys(sameNumber).length)throw fail();
-   const revision=await read(Graph.ROOT+'/coverage/revision');if(!Number.isSafeInteger(revision)||revision<1)throw fail();preconditions.push(condition(Graph.ROOT+'/coverage/revision',revision));
+   if(await read(Graph.ROOT+'/coverage/revision')!==revision)throw fail();preconditions.push(condition(Graph.ROOT+'/coverage/revision',revision));
   }
   const resolvedRows=ManualRows.resolve(before,body.items);
   const retainedProvider=before?.proveedorKey===body.providerKey,provider=retainedProvider?null:await read('sisventas/proveedores/'+body.providerKey),products={},inventory={};

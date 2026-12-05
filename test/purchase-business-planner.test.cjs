@@ -1,5 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Model=require('../cotizador/purchase-business-planner');
+test('manual unique-number rejects insertion between query snapshot and coverage pin',async()=>{
+ const F=require('../cotizador/sale-financial-dependencies-model'),Graph=require('../cotizador/sale-delete-target-index'),p=Graph.ROOT+'/coverage/revision';let revision=8;
+ const data={'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sisventas/productos/product':{codigo:'P1',nombre:'Ficticio',activo:true},'sisventas/inventario_operativo/product':{general:0,reservado:0,enCompra:0}};
+ const input={request:{schema:1,operationId:'unique_race_op',kind:'manual-order',input:{expectedHash:F.sourceDigest(null),providerKey:'provider',number:'OC-10001',date:'2026-12-05',items:[{productKey:'product',quantity:2,unitCost:12}]}},actor:'admin',stamp:100,read:async path=>path===p?revision:structuredClone(data[path]??null),query:async()=>{revision++;return{};}};
+ await assert.rejects(()=>Model.plan(input),{code:'SV_PURCHASE_BUSINESS_REVIEW'});
+});
 test('new manual numbers are checked by an indexed equality query and pinned to Graph coverage',async()=>{
  const F=require('../cotizador/sale-financial-dependencies-model'),Graph=require('../cotizador/sale-delete-target-index'),data={'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sisventas/productos/product':{codigo:'P1',nombre:'Producto ficticio',activo:true},'sisventas/inventario_operativo/product':{general:0,reservado:0,enCompra:0},[Graph.ROOT+'/coverage/revision']:8},queries=[];
  const input={request:{schema:1,operationId:'manual_unique_number_1',kind:'manual-order',input:{expectedHash:F.sourceDigest(null),providerKey:'provider',number:'OC-10001',date:'2026-12-05',items:[{productKey:'product',quantity:2,unitCost:12}]}},actor:'admin',stamp:100,read:async p=>structuredClone(data[p]??null),query:async(...args)=>{queries.push(args);return{};}};

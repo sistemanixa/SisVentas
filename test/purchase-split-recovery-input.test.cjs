@@ -67,6 +67,7 @@ function splitRows() {
     [LIST + 'A']: child('saleA'), [LIST + 'B']: child('saleB')
   };
 }
+test('joint split freshly rejects changed coverage instead of its memoized revision',async()=>{const entries=splitRows(),db=fixture(entries);await a.rejects(()=>Input.plan({request:{schema:1,kind:'joint-split',operationId:'fixture_op_one',input:{listKey:'joint',expectedHash:F.sourceDigest(entries[LIST+'joint'])}},actor:'admin_qa',stamp,read:db.read,query:async(...args)=>{const old=await db.query(...args);const p=Graph.ROOT+'/coverage';db.values.set(p,{...db.values.get(p),revision:9});db.values.set(p+'/revision',9);return old;}}),{code:'SV_PURCHASE_JOURNAL_REVIEW'});});
 
 test('historical partial receipt derives only the missing stock effect and preserves its original receipt identity',async()=>{
   const id='r_1796459999800_demo',ts=stamp-200,orderKey='plan_demo_order',admission='compra_'+orderKey;

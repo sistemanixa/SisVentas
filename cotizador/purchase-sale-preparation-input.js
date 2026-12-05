@@ -35,6 +35,7 @@ async function plan({saleKey,sale,read,query,actor,stamp,operationId}){
  if(Object.keys(await find('sisventas/listas_materiales','ventaFbKey',saleKey)).length)throw fail('La venta ya tiene una preparación de compra.');
  const saleIds=[before.id,before.numero].filter(value=>value!=null&&value!=='');if(saleIds.some(value=>typeof value!=='string'))throw fail('La identidad de la venta requiere revisión.');
  for(const id of new Set(saleIds))if(Object.keys(await find('sisventas/listas_materiales','ventaId',id)).length)throw fail('Existe una preparación con la referencia de esta venta. Revisá su vínculo.');
+ if(await get(Graph.ROOT+'/coverage/revision')!==coverage.revision)throw fail('Los vínculos cambiaron durante la consulta. Volvé a preparar la compra.');
  const items=[];
  for(const [index,original]of before.items.entries()){
   if(!plain(original))throw fail();quantity(original);

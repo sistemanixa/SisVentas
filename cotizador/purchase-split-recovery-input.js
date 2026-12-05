@@ -56,6 +56,7 @@ function jointSources(list, keyOfList) {
 
 function io(read, query) {
   const snapshots = new Map();
+  let queried = false;
   async function call(fn, ...args) {
     let result;
     try { result = await fn(...args); } catch (cause) { throw later(cause); }
@@ -74,6 +75,7 @@ function io(read, query) {
   }
   async function ordersFor(id) {
     if (!key(id) || typeof query !== 'function') throw unresolved();
+    queried = true;
     const result = await call(query, ORDER.slice(0, -1), 'listaMaterialesId', id);
     if (result === null) return {};
     if (!object(result) || Object.keys(result).length > 101 ||
@@ -92,7 +94,10 @@ function io(read, query) {
     if (await get(metaPath) !== expected) throw unresolved();
     return { path: metaPath, present: true, value: expected };
   }
-  return { get, original, ordersFor, records, graphPin };
+  async function assertQueries(revision) {
+    if (queried && Graph.validateCoverage(await call(read, Graph.ROOT + '/coverage')).revision !== revision) throw unresolved();
+  }
+  return { get, original, ordersFor, records, graphPin, assertQueries };
 }
 
 async function plan({ request, read, query, actor, stamp }) {
@@ -150,6 +155,7 @@ async function plan({ request, read, query, actor, stamp }) {
     preconditions.set(condition.path, condition);
   }
   const conditions = [...preconditions.values()];
+  await source.assertQueries(coverage.revision);
   Manifest.conditions(conditions, 4096);
   return { purpose: outcome.purpose, records: outcome.records, preconditions: conditions };
 }
