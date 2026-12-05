@@ -1,3 +1,7 @@
+# Compras: relojes separados para volumen — 05/12/2026
+
+Test-onlybefore130s(compilaciónoffline120)+body180original+aftercleanup30; métricascompile/offline/business/total separadas. ExactRulesSHA+RAWconservados. Positivo/10neg/65reject/I/O15 intactos. nodecheck/diffcheckPASS,noJava/fixture. RootcoordinaChromeantesNative.
+
 # Compras: ensayo de volumen final preparado — 05/12/2026
 
 TestvolumenleeRULES_FILE+SHAexact(noRbuild),RAW_ROOT260/SourceRootRoot,helperRoot120compile/I/O15/test180.64recordspositivo/10negativos/65rechazo/replayconservados;4096exactNOacreditado. nodecheck/diffcheckPASS,sinfixturegenerada/Java. EsperarturnoRoot. JSON2e0acongelado,0remotos/reales.

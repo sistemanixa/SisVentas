@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{performance}=require('node:perf_hooks'),make=require('./helpers/purchase-approved-v3-volume-fixture.cjs');
+const {test,describe,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{performance}=require('node:perf_hooks'),make=require('./helpers/purchase-approved-v3-volume-fixture.cjs');
 const sourceRoot=process.env.SV_PURCHASE_SOURCE_ROOT||process.env.SV_PURCHASE_V3_SOURCE_ROOT,rawRoot=process.env.SV_PURCHASE_BACKEND_ROOT;
 const N=require(path.join(sourceRoot||path.resolve(__dirname,'..'),'test/helpers/ot-fields-native-rules-fixture.cjs'));
 const runtime=N.prerequisites();runtime.rulesSetupTimeoutMs=120000;runtime.rulesBase=process.env.SV_PURCHASE_RULES_FILE;runtime.missing=runtime.missing.filter(x=>!x.startsWith('SV_OT_FIELDS_RULES_BASE='));
@@ -7,14 +7,28 @@ for(const [name,value]of [['SV_PURCHASE_RULES_FILE',runtime.rulesBase],['SV_PURC
 const expectedRulesHash=process.env.SV_PURCHASE_RULES_SHA256;if(!/^[a-f0-9]{64}$/.test(expectedRulesHash||''))runtime.missing.push('SV_PURCHASE_RULES_SHA256 requerido');
 const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app'),DB=dep('firebase/database');
 const read=(object,p)=>p.split('/').reduce((v,k)=>v?.[k],object)??null;
-test('volumen V3: límite de64registros y más de512targets/precondiciones sin commits parciales',{timeout:180000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
- const rulesBytes=fs.readFileSync(runtime.rulesBase),rulesSha256=crypto.createHash('sha256').update(rulesBytes).digest('hex');assert.equal(rulesSha256,expectedRulesHash,'Exact frozen Rules file required; never rebuild implicitly');
- const started=performance.now(),f=await make({sourceRoot,rawRoot}),op=f.approval.operationId,uid=f.approval.actorUid;
+describe('volumen V3 con preparación offline separada',{skip:runtime.missing.length?runtime.missing.join('; '):false},()=>{
+ let started,f,op,uid,state,native,app,db,rulesSha256,dir,businessStarted;
+ const metrics={denials:[]};
+ before(async()=>{
+ started=performance.now();dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-v3-volume-'));
+ const rulesBytes=fs.readFileSync(runtime.rulesBase);rulesSha256=crypto.createHash('sha256').update(rulesBytes).digest('hex');assert.equal(rulesSha256,expectedRulesHash,'Exact frozen Rules file required; never rebuild implicitly');
+ f=await make({sourceRoot,rawRoot});op=f.approval.operationId;uid=f.approval.actorUid;
  assert.equal(f.measure.records,64);assert(f.measure.targets>512&&f.measure.targets<=4096);assert(f.measure.preconditions>512&&f.measure.preconditions<=4096);assert.equal(f.approval.lastRecordSlot,'63');assert.deepEqual(f.patch['sv_purchase_changes/'+op].at,{'.sv':'timestamp'});
- const metrics={...f.measure,denials:[],rulesBytes:rulesBytes.length,rulesSha256,sourceRoot,rawRoot},dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-v3-volume-'));
- const state={...structuredClone(f.state),sv_labor_config:{schema:1,ready:true},sv_chat_roles:{[uid]:{rol:'admin',activo:true}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{balancecompra:true,ordenes:true,detalle:true,productos:true,venta:true},acciones:{ventas:{corregirCosto:true}}}},sv_purchase_approvals:{[op]:f.approval},sv_purchase_approval_sources:{[op]:f.privateSource}};
- const setup=performance.now(),native=await N.create({sourceRoot,state,runtime,exactRules:true});metrics.emulatorSetupMs=performance.now()-setup;metrics.rulesCompileMs=native.rulesCompileMs;metrics.rulesSetupTimeoutMs=native.rulesSetupTimeoutMs;
- const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'v3-volume-'+Date.now()),db=DB.getDatabase(app);DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:uid,user_id:uid}});
+ Object.assign(metrics,f.measure,{rulesBytes:rulesBytes.length,rulesSha256,sourceRoot,rawRoot});
+ state={...structuredClone(f.state),sv_labor_config:{schema:1,ready:true},sv_chat_roles:{[uid]:{rol:'admin',activo:true}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{balancecompra:true,ordenes:true,detalle:true,productos:true,venta:true},acciones:{ventas:{corregirCosto:true}}}},sv_purchase_approvals:{[op]:f.approval},sv_purchase_approval_sources:{[op]:f.privateSource}};
+ const setup=performance.now();native=await N.create({sourceRoot,state,runtime,exactRules:true});metrics.emulatorSetupMs=performance.now()-setup;metrics.rulesCompileMs=native.rulesCompileMs;metrics.rulesSetupTimeoutMs=native.rulesSetupTimeoutMs;
+ app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'v3-volume-'+Date.now());db=DB.getDatabase(app);DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:uid,user_id:uid}});
+ metrics.offlineSetupMs=performance.now()-started;
+ },{timeout:130000});
+ after(async()=>{
+  metrics.preCleanupMs=performance.now()-started;
+  try{if(db)DB.goOffline(db);if(app)await App.deleteApp(app);}finally{
+   try{await native?.close();}finally{metrics.totalMs=performance.now()-started;if(dir)fs.writeFileSync(path.join(dir,'metrics.private.json'),JSON.stringify(metrics,null,2));console.log(JSON.stringify({fixtureOnly:true,volumeMetrics:metrics,artifacts:dir}));}
+  }
+ },{timeout:30000});
+ test('volumen V3: límite de64registros y más de512targets/precondiciones sin commits parciales',{timeout:180000},async t=>{
+ businessStarted=performance.now();
  async function seed(){const s=structuredClone(state),approval=s.sv_purchase_approvals[op];approval.createdAt=Date.now();approval.expiresAt=approval.createdAt+60000;const response=await native.request('','PUT',s);assert.equal(response.status,200,await response.text());return s;}
  try{
   await t.test('positivo completo en frontera de64 registros conserva todo el patch aprobado',async()=>{
@@ -41,5 +55,6 @@ test('volumen V3: límite de64registros y más de512targets/precondiciones sin c
   await t.test('el materializador real rechaza65 registros antes de producir Wire',async()=>{await assert.rejects(make({sourceRoot,rawRoot,count:62}),error=>error.code==='SV_PURCHASE_APPROVAL_ORIGINAL');});
   for(const [file,hash]of Object.entries(f.measure.moduleHashes))assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f.modulePaths[file])).digest('hex'),hash,'No candidate source may change during the run: '+file);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(runtime.rulesBase)).digest('hex'),rulesSha256,'Frozen Rules must remain unchanged');
- }finally{metrics.preCleanupMs=performance.now()-started;DB.goOffline(db);await App.deleteApp(app);await native.close();metrics.totalMs=performance.now()-started;fs.writeFileSync(path.join(dir,'metrics.private.json'),JSON.stringify(metrics,null,2));console.log(JSON.stringify({fixtureOnly:true,volumeMetrics:metrics,artifacts:dir}));}
+ }finally{metrics.businessMs=performance.now()-businessStarted;}
+ });
 });
