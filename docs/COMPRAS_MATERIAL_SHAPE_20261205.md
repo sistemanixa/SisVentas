@@ -1,0 +1,15 @@
+# Formato cerrado de materiales
+
+`cotizador/commercial-models/purchase-material-item-shape.v1.js` exporta `validateMaterial(item, {originalSaleItem})` y `scalarPaths()`. Es un módulo puro de servidor: devuelve el mismo objeto, no completa, borra, convierte ni redondea campos. Si se proporciona el original, exige igualdad completa del snapshot `origenVentaItem`, incluidos tipos, precisión, ceros, campos ausentes y garantías. No reemplaza autenticación, permisos, revisión/CAS, procedencia de catálogo ni el cálculo canónico de precios.
+
+El formato incluye el material generado por `purchase-sale-material-item.v1`, sus trece campos de proveedor y un máximo de treinta proveedores en array denso; ocho campos de referencia local; cinco de referencia de compra; y aliases explícitos del snapshot de venta. Los desconocidos se rechazan con `SV_PURCHASE_MATERIAL_REVIEW` y una ruta identificable, sin retirar el dato histórico. Se conservan cantidades y precios antiguos que sean números o cadenas numéricas decimales admitidas, sin normalizar su representación. Formas desconocidas, cadenas numéricas no admitidas o configuraciones de garantía ajenas al esquema requieren revisión.
+
+La garantía se inventarió en `garantia-circuito.js`, el formulario vigente y `sale-writer.v1.js`: `garantiaConfig` contiene solamente `estado`, `meses`, `inicio`, `equipo`, `serie`; `garantiaLinea` conserva la identidad histórica. Se admiten los estados `sin_definir`, `si`, `no` y los inicios `instalacion`, `entrega`. Una garantía afirmativa requiere meses enteros de 1 a 120. El módulo no consulta el catálogo para reescribir la garantía.
+
+Once pruebas Node PASS, sin omitidos en el ensayo configurado: constructor canónico REAL; manifiesto ficticio Business→Materializer→Wire; `garantiaSnapshotVenta` REAL; conservación RAW; ceros y precisión; rechazo de cambio de tipo, snapshot, campos desconocidos, prototipos, arrays incompletos, exceso de proveedores, no finitos y configuraciones de garantía inválidas. El constructor externo se selecciona mediante `SV_PURCHASE_MATERIAL_SOURCE_ROOT`; la prueba adicional del manifiesto usa `SV_PURCHASE_MATERIAL_DTO_FIXTURE`, exclusivamente ficticio y no versionado. Los ensayos no escriben datos.
+
+## Límite de Rules
+
+Se exportan 120 rutas escalares cerradas, nunca un árbol arbitrario. Una medición privada que agrega las rutas faltantes y sus espejos a D646, todavía SIN los nuevos validadores de tipos, alcanza 11262512 bytes: excede 10 MiB en 776752 bytes. Es una estimación inferior, no una candidata desplegable; no se generó ni activó un grant genérico para sortear el límite. Antes de incorporar estas hojas se necesita revisar una composición más compacta con equivalencia de permisos acreditada. Los archivos de Rules no cambian en esta entrega.
+
+El módulo aún no está instalado en el emisor de Root ni acredita preparación desde venta o cancelación completas. Root integra la llamada, y la admisión nativa queda pendiente de resolver el tamaño. No se modificaron Hosting, servidor, Rules remotas, ventanas ni datos reales.
