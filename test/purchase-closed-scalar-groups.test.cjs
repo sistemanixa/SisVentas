@@ -55,3 +55,14 @@ test('PlanC conserva exactamente claves ASCII no vacías hasta 160 y los nombres
  assert.equal((expression.match(/\.length <= 160/g)||[]).length,1);
  assert(G.technicalPointerOldGuard.includes('{1,160}'));
 });
+
+test('borrar URL histórica larga no exige tope del valor anterior pero nunca admite objetos',()=>{
+ const vm=require('node:vm');for(const field of ['imagenUrl','proveedorUrl']){
+  const r={sisventas:{ordenes:{$record:{$other:{}}}}};G.install({rules:r,fields:[{parts:['sisventas','ordenes','$source','items','$line',field],tokens:['sisventas','ordenes','O','items','0',field],type:'newData.isString() && newData.val().length <= 4096'}],pattern:paths=>'^'+paths[0].join('\\/')+'$',leafGate:()=> 'freshReceipt',containerGate:()=> 'false'});
+  const expression=r.sisventas.ordenes.$record.$other.$purchaseField4.$purchaseField5['.write'];
+  for(const old of ['x'.repeat(4*1024*1024+65),{}])for(const freshReceipt of [true,false]){
+   const context={$record:'O',$other:'items',$purchaseField4:'0',$purchaseField5:field,freshReceipt,data:{hasChildren:()=>typeof old==='object'},newData:{hasChildren:()=>false,exists:()=>false}};
+   assert.equal(vm.runInNewContext('String.prototype.matches=function(re){return re.test(String(this));};'+expression,context),typeof old==='string'&&freshReceipt);
+  }
+ }
+});

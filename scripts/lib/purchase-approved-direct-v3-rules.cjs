@@ -48,6 +48,10 @@ for(const field of V2.EXTERIOR)add('ventas',['items','$line','compraExteriorApli
 add('ventas',['ordenesCompraIds','$index']);add('ventas',['recepcionesAplicadas','$operation']);
 for(const field of ORDER_HEAD)add('ordenes',[field]);
 for(const field of ORDER_ITEM)add('ordenes',['items','$line',field]);
+// Manual row identity is verified by the trusted issuer. Moving a preserved
+// row may overwrite its old position and delete the former scalar leaves.
+// Model.excluded keeps imagenUrl out of summaries; proveedorUrl is retained.
+for(const [field,max]of [['imagenUrl',4*1024*1024+64],['proveedorUrl',4096]])specs.push({domain:'ordenes',parts:['items','$line',field],closedTokens:['items',I,field],closedType:Closed.scalarType({type:'string',max}),closedShape:true});
 add('ordenes',['proveedoresFinales','$index']);
 for(const field of ['id','ts','usuario'])add('ordenes',['recepciones','$receipt',field]);
 for(const field of ['index','cantidad','costoUnitarioReal','proveedor','proveedorKey'])add('ordenes',['recepciones','$receipt','items','$line',field]);

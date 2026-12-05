@@ -1,3 +1,7 @@
+# Compras: enlaces manuales candidatos — 05/12/2026
+
+42/42Node+syntax11PASS, JSON48f78e37b341903f3feab4c192bf7ce09976b6018b30f9bd824cd30bf086a633/10003193B, margen482567.2specs finitas sourceimagenUrl/proveedorUrl, mirrorsóloproveedorUrl, oldnewscalar+receipt exacto existentes. SETbounded/deleteoldscalar sinmaxhistórico; sinobjetos/parentgrants. NOnative/compile deesteincremento;8a0b12Ref+23Group separados. Turnomediciónliberado, RootcoordinaChromeGastos. Sinremotos/reales.
+
 # Compras: controles Group/Legacy nativos aprobados — 05/12/2026
 
 MismoJSON8a0b:23/23NativeGroup/Legacy,0skip,69760,2722ms; archivoscreate-only, diariosdelete-only, tipos/rutas/objetos/SIDE y referencias. Aprobacionesficticias: NOrecuperaciónnegocioendtoend. RuntimeRef12/12 yNode40/40 separados. Sesión64504cerradaJava/mutexlibres. Sin nuevasfuentes/grantsURL/remotos ni datos reales. Próximo contratoURLs yRAW260preservandooverlayCobranzas, integracióncompletaRoot.

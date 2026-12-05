@@ -25,3 +25,13 @@ test('la recuperación no concede el contenedor original ni un espejo de timesta
  assert(allowed('sisventas/ordenes/O/recepciones/0/items/0/costoUnitarioPresupuestado'));
  assert(!allowed('sisventas/ordenes/O/recepciones/0/items/0/arbitrary'));
 });
+
+test('enlaces manuales son hojas finitas y sólo proveedorUrl se refleja en resumen',()=>{
+ for(const field of ['imagenUrl','proveedorUrl'])assert(allowed('sisventas/ordenes/O/items/0/'+field));
+ assert(allowed('sisventas/compras_resumen/ordenes/O/items/0/proveedorUrl'));
+ for(const p of ['sisventas/compras_resumen/ordenes/O/items/0/imagenUrl','sisventas/ordenes/O/items/0/imagenUrl/value','sisventas/ordenes/O/items/0/proveedorURL','sisventas/ordenes/O/items/10000/proveedorUrl'])assert(!allowed(p),p);
+ const vm=require('node:vm');for(const [field,max]of [['imagenUrl',4*1024*1024+64],['proveedorUrl',4096]]){
+  const spec=B.specs.find(s=>s.domain==='ordenes'&&s.parts.join('/')==='items/$line/'+field);assert(spec.closedShape);assert.equal(spec.mode,undefined);
+  for(const value of ['', 'x'.repeat(max),'x'.repeat(max+1),{},12])assert.equal(vm.runInNewContext(spec.closedType,{newData:{isString:()=>typeof value==='string',val:()=>value}}),typeof value==='string'&&value.length<=max);
+ }
+});
