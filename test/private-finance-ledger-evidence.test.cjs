@@ -1,6 +1,22 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const P=require('../js/core/private-finance-pdf');
+test('la TEA de financiación excluye tasas punitorias y candidatos ambiguos',()=>{
+ const financing='Tasa de intereses de financiación del resumen actual\n• TNA 70,00%\n• TEA 95,50%';
+ const penalties='Tasa de intereses punitorios\n• TEA 40,00%';
+ assert.equal(P.parse([financing+'\n'+penalties]).financingAnnualRate,95.5);
+ assert.equal(P.parse([penalties]).financingAnnualRate,null);
+ assert.equal(P.parse([financing,'TEA de financiación: 90,00%']).financingAnnualRate,null);
+});
+test('rechazos repetidos con distintas referencias no se suman como débitos cobrados',()=>{
+ const proof=P.statementEvidence(['Rechazos : comuníquese con el comercio\n17/11/2026- SEGURO EJEMPLO - ref.: 012345-Tarj. terminada en 0000- $ 125,50\n17/11/2026- SEGURO EJEMPLO - ref.: 012346-Tarj. terminada en 0000- $ 125,50\n*Información general']);
+ const charge={page:1,date:'2026-11-17',concept:'SEGURO EJEMPLO',amount:12550,currency:'ARS'};
+ const reading={fields:{},movements:[{...charge,id:'a'},{...charge,id:'b'},{...charge,page:2,id:'c'}]};
+ const result=P.reconcileEvidence(reading,proof);
+ assert.deepEqual(result.movements.map(m=>m.id),['c']);
+ assert.equal(result.informationalMovements.length,2);
+ assert.equal(P.reconcileEvidence(reading,{...proof,ledger:[charge]}).movements.length,3);
+});
 test('cargo punitorio usa la columna del cargo y no la base ni dólares inventados',()=>{
  const proof=P.statementEvidence(['26 Setiem. 24 IMPUESTO DE SELLOS $ 10,00\n24 PUNIT. PAG.MIN.ANTERIOR $ 8.000,00 80,00']);
  const reading={fields:{},warnings:[],movements:[{concept:'PUNIT. PAG.MIN.ANTERIOR',amount:800000,currency:'ARS',date:'2026-09-24',page:1},{concept:'PUNIT. PAG.MIN.ANTERIOR (USD)',amount:8000,currency:'USD',date:'2026-09-24',page:1}]},before=JSON.stringify(reading);
@@ -47,6 +63,21 @@ test('saldo anterior USD cero sólo se incorpora si está impreso bajo columnas 
  const reading={fields:{},movements:[]},proof=P.statementEvidence(['PESOS DÓLARES\nSALDO ANTERIOR 100,00 0,00']);
  assert.equal(P.reconcileEvidence(reading,proof).fields.previousUSD.value,0);
  assert.equal(P.reconcileEvidence(reading,P.statementEvidence(['SALDO ANTERIOR 100,00'])).fields.previousUSD,undefined);
+});
+test('Santander separa ambos saldos iniciales y conserva el ajuste de un centavo y la conversión',()=>{
+ const proof=P.statementEvidence(['Pago anterior y devoluciones\nFecha Descripción Monto en pesos Monto en dólares\n16/11/26 Saldo anterior $ 1.200,00 U$S 12,87\nSaldo del resumen anterior * -$ 5,00 U$S 0,00']);
+ const movements=[
+  {page:1,concept:'Saldo anterior',currency:'ARS',amount:120000},
+  {page:1,concept:'Su pago en pesos',currency:'USD',amount:-1},
+  {page:1,concept:'Transferencia deuda',currency:'USD',amount:-1286},
+ ];
+ const reading={fields:{bank:{value:'Santander'},previous:{value:-500}},movements};
+ const result=P.reconcileEvidence(reading,proof);
+ assert.equal(result.fields.previous.value,120000);
+ assert.equal(result.fields.previousUSD.value,1287);
+ assert.deepEqual(result.movements,movements.slice(1));
+ assert.equal(result.fields.previousUSD.value+result.movements.reduce((sum,m)=>sum+m.amount,0),0);
+ assert.equal(P.reconcileEvidence({...reading,fields:{bank:{value:'Otro banco'}}},proof).fields.previousUSD,undefined);
 });
 test('modelo acepta fecha impresa posterior al cierre hasta vencimiento y rechaza evidencia falsa o manual',()=>{
  const {seed,run,statement}=require('./helpers/private-finance-fixtures.cjs');
