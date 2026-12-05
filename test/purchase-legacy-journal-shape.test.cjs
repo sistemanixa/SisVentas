@@ -74,3 +74,65 @@ test('las rutas admisibles son hojas de originales, con dirección e identidad d
   assert(receipt.some(row=>row.parts.join('/')==='recepcionPendiente/movements/$journalIndex/item/sourceLine'));
   assert(cancel.some(row=>row.parts.join('/')==='recuperacionesCompra/$legacyId/journal'&&row.schema.values[0]===true));
 });
+
+const stamp=1796393000000,listKey='fixture_list',operation=listKey+'-'+stamp;
+const legacySim={version:5,parameters:{shippingUSD:'20.125'},rows:[{qty:2,code:'P'}]};
+const saleItem={cod:'P',productoKey:'product',qty:2,costoUnitarioCompra:10,
+  garantiaConfig:{estado:'si',meses:12},correccionMaterialId:'mfix_'+'a'.repeat(32),correccionMaterialOTKey:'ot'};
+const material={codigo:'P',productoKey:'product',linea:0,cantidadNecesaria:2,origenVentaItem:saleItem};
+const audit={fecha:'05/12/2026',ts:stamp,usuario:'Operador ficticio',accion:'Cancelación ficticia',
+  productos:[{codigo:'P',proveedor:'Local',costoUnitario:10}]};
+function archiveRecord(action,journal,id=operation){
+  const variant=Shape.variants[action],path='sisventas/'+variant.domain+'/'+listKey;
+  const before={[variant.pending]:structuredClone(journal)};
+  const after={recuperacionesCompra:{[id]:{schema:1,action,journal:structuredClone(journal),recuperadoEn:stamp+1}}};
+  if(variant.retainPending)after[variant.pending]={...structuredClone(journal),estado:'completa'};
+  return {path,before,after};
+}
+
+test('la generación conserva literalmente la orden planeada y sólo completa su estado',()=>{
+  const operationId='legacy_generation_'+'a'.repeat(64);
+  const journal={fecha:stamp,estado:'pendiente',ordenes:[{
+    fbKey:'plan_fixture',generacionPendiente:true,fecha:'2026-12-05',
+    items:[{productoKey:'product',cantidadOrdenada:2,sourceLine:'A:0',costoUnitario:10}]
+  }]};
+  const record=archiveRecord('generation',journal,operationId),before=structuredClone(record);
+  Shape.validateRecords([record]);
+  assert.deepEqual(record,before);
+  assert(Shape.scalarPaths('generation').every(row=>row.mode==='create'));
+  record.after.compraConfirmacion.ordenes[0].items[0].cantidadOrdenada=3;
+  assert.throws(()=>Shape.validateRecords([record]),review);
+});
+
+test('el historial de aplicar exterior retiene USD, garantía y corrección sin normalizar snapshots',()=>{
+  const journal={id:operation,before:legacySim,snapshot:{...legacySim,version:6,exteriorAppliedAt:stamp},changes:{},
+    steps:[{key:'sale',path:'sisventas/ventas/sale',baseline:{total:121,subtotal:'100',descuento:0},
+      changes:{items:[saleItem],costoTotal:20,margenPct:50}}]};
+  const record=archiveRecord('exterior-application',journal),original=structuredClone(record);
+  Shape.validateRecords([record]);
+  assert.deepEqual(record,original);
+  assert.equal(record.after.recuperacionesCompra[operation].journal.before.parameters.shippingUSD,'20.125');
+  journal.changes['comprobantesCompra/un_archivo']={data:'raw'};
+  assert.throws(()=>Shape.validate('exterior-application',journal,{operationId:operation}),{
+    ...review,path:'recuperacionesCompra.journal.changes.campo_no_admitido'
+  });
+});
+
+test('la cancelación conserva cambios de lista y venta con formas distintas según su ruta',()=>{
+  const journal={id:operation,stamp,actor:'Operador ficticio',locks:['A','B'],steps:[
+    {path:'sisventas/listas_materiales/A',baseline:{simuladorParaguay:legacySim,estado:'preparacion'},
+      changes:{items:[material],estado:'cancelada',audit:[audit],simuladorParaguay:null,
+        preparacionExteriorEliminada:{simulador:legacySim,fecha:stamp,usuario:'Operador ficticio'}}},
+    {path:'sisventas/ventas/sale',changes:{items:[saleItem],audit:{prior:audit},costoTotal:20,margenPct:-4}}
+  ]};
+  const record=archiveRecord('exterior-cancellation',journal),original=structuredClone(record);
+  Shape.validateRecords([record]);
+  assert.deepEqual(record,original);
+  const leaves=Shape.scalarPaths('exterior-cancellation');
+  assert(leaves.some(leaf=>leaf.parts.at(-1)==='shippingUSD'));
+  assert(leaves.every(leaf=>!['object','array','audit-map'].includes(leaf.schema.type)));
+  journal.steps[1].changes.simuladorParaguay=legacySim;
+  assert.throws(()=>Shape.validate('exterior-cancellation',journal,{operationId:operation}),{
+    ...review,path:'recuperacionesCompra.journal.steps.1.changes.simuladorParaguay'
+  });
+});
