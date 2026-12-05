@@ -5,11 +5,11 @@
 | Recorrido | Evidencia acreditada | Pendiente |
 |---|---|---|
 | Recibir, conciliar costos, anular compra recibida | Pipeline RAW real y navegador 390/1280, cinco pruebas aprobadas; espera proyección y un solo efecto SDK | Repetir en composición final |
-| Compra manual, recepción a stock, conciliación, anulación | Una nativa con cuatro operaciones aprobadas, 105 módulos RAW | Edición, envío, cancelación del pendiente y borrado tienen nuevo ensayo todavía sin ejecutar |
+| Compra manual, recepción a stock, conciliación, anulación | Nativa de cuatro operaciones y mantenimiento de seis operaciones SDK aprobados, 105 módulos RAW | Clics del formulario manual y composición final |
 | Preparación local y exterior, confirmar, recibir y cerrar | Dos nativas aprobadas, cuatro efectos SDK cada una, 107 módulos RAW; costos finales 22 y 2210 ficticios, venta total y responsable intactos | UI completa y composición final |
 | Preparar desde venta | Ensamblador y referencias probados en Node | Faltan hojas canónicas de la lista nueva en Rules y nativa |
 | Reunir, editar lista y crear preparación vacía | Ensayos anteriores del peer y modelos | Composición final y nuevos adversarios de auditoría en revisión |
-| Separar y materializar | Modelo y ensamblador puros; barrera de referencias y prueba con Guard real | DTO cerrado, admisión de hojas, protección del origen y nativa completa |
+| Separar y materializar | DTO cerrado integrado, circuito Node hasta recibir ambas compras y replay; barrera con Guard real | Admisión de hojas, protección autoritativa del origen y nativa completa |
 | Recuperar diario histórico parcial | Siete casos del modelo; nueve casos del ensamblador incluyen stock A ya aplicado y B faltante | Admisión de archivo histórico, nativa y UI |
 | Reingreso tras ACK incierto | Cinco pruebas del wrapper con transporte controlado; replay/resolución del emisor | Repetir usando UI, SDK y worker de la composición final |
 
@@ -29,5 +29,11 @@ El archivo de simulaciones acepta estructura finita5/6 sin convertir el históri
 El recontrol conjunto de archivo histórico, cancelación e inputs, separación y recuperación pasó 66/66, sin omisiones. Log privado: `root-closed-shapes-recheck.private.log`. Sintaxis de los 36 archivos JavaScript modificados/nuevos y `git diff --check` aprobados.
 
 La regresión nativa del RAW nuevo con RulesD56 pasó 6/6, sin omisiones, en38.774s: mantenimiento con6 commitsSDK y pipeline real de recibo/conciliación/anulación con Chrome390/1280.105/106 módulos cargados exclusivamente del RAW. Log `root-closed-shapes-baseline-native.private.log`; sesión85093 cerrada. No acredita aún los nuevos grants de Material/Simulator/archivo. La auditoría paralela detectó stock elegido sólo en simulador pero no en material: se asignó corrección aislada de CancelInput/Plan; hasta su incorporación no se declara cancelación completa.
+
+Se incorporó después la corrección289cf542 como367931a8: las elecciones de stock del material y del simulador se verifican en conjunto, leyendo inventario puntual y vinculando ausencias por CAS. El recontrol combinado pasó69/69; nativa específica de reserva aparecida después de aprobar está preparada, pendiente de Rules nuevas.
+
+Revisión de acciones visibles: separar/cerrar no tenían botón en preparación moderna, la verificación de ACK incierto quedaba detrás del modal y la confirmación preguntaba después de guardar. UI57776460 integrada comof1f5cc79, con consentimiento anterior al guardado, acciones y recuperación visibles. AdaptaciónRoot del contexto y lectura autorizada independiente del protocolo de escritura:28/28 Node aprobadas; falta ensayo de clics y composición nativa. Los tests de rechazo exigen aprobación todavía vigente y ausencia de recibo/intención/active nuevos para evitar falsos verdes por expiración.
+
+Recontrol amplio de27 archivos de modelos:211PASS/0FAIL/1skip condicional por archivo ficticio; el módulo condicionado se repitió con su fixture real del ensamblador y pasó15/15 sin omisiones. No es la puerta general vigente.
 
 Se generó la carpeta privada nueva `purchase-v3-closed-shapes-raw-20261205` sobre la reconstrucción efectiva259, comprobando las siete hojas de la revisión. Incluye los modelos y shapes actuales; la generación no ejecuta operaciones ni acredita por sí sola la integración nativa. Las Rules de Material/Simulator/archivo siguen en composición por presupuesto de tamaño. No se modificaron producción, Hosting, Rules remotas ni ventanas8765/8766.
