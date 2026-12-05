@@ -48,6 +48,21 @@ test('saldo anterior USD cero sólo se incorpora si está impreso bajo columnas 
  assert.equal(P.reconcileEvidence(reading,proof).fields.previousUSD.value,0);
  assert.equal(P.reconcileEvidence(reading,P.statementEvidence(['SALDO ANTERIOR 100,00'])).fields.previousUSD,undefined);
 });
+test('Santander separa ambos saldos iniciales y conserva el ajuste de un centavo y la conversión',()=>{
+ const proof=P.statementEvidence(['Pago anterior y devoluciones\nFecha Descripción Monto en pesos Monto en dólares\n16/11/26 Saldo anterior $ 1.200,00 U$S 12,87\nSaldo del resumen anterior * -$ 5,00 U$S 0,00']);
+ const movements=[
+  {page:1,concept:'Saldo anterior',currency:'ARS',amount:120000},
+  {page:1,concept:'Su pago en pesos',currency:'USD',amount:-1},
+  {page:1,concept:'Transferencia deuda',currency:'USD',amount:-1286},
+ ];
+ const reading={fields:{bank:{value:'Santander'},previous:{value:-500}},movements};
+ const result=P.reconcileEvidence(reading,proof);
+ assert.equal(result.fields.previous.value,120000);
+ assert.equal(result.fields.previousUSD.value,1287);
+ assert.deepEqual(result.movements,movements.slice(1));
+ assert.equal(result.fields.previousUSD.value+result.movements.reduce((sum,m)=>sum+m.amount,0),0);
+ assert.equal(P.reconcileEvidence({...reading,fields:{bank:{value:'Otro banco'}}},proof).fields.previousUSD,undefined);
+});
 test('modelo acepta fecha impresa posterior al cierre hasta vencimiento y rechaza evidencia falsa o manual',()=>{
  const {seed,run,statement}=require('./helpers/private-finance-fixtures.cjs');
  const m={id:'printed-date',date:'2026-10-02',page:1,dateSource:'documento',dateEvidence:{date:'2026-10-02',page:1,original:'02/oct Intereses de financiación $ 1.000,01'},origin:'PDF',concept:'Intereses',currency:'ARS',amount:100001,kind:'Interés'};
