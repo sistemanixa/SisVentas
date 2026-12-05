@@ -9,10 +9,13 @@ const snapshot={};
 for(const field of ['cod','codigo'])snapshot[field]=code;
 for(const field of ['productoKey','productoId','productoFbKey','pid','fbKeyProducto','id'])snapshot[field]=Object.freeze({type:'identity'});
 for(const field of ['desc','nombre','descripcion','observaciones','obs'])snapshot[field]=text(4096);
-for(const field of ['unidad','proveedor','proveedorCompra','proveedorCompraReal','origenCompra','monedaCompra','origen','destinoVenta','agregadoEn','agregadoPor'])snapshot[field]=text();
+for(const field of ['unidad','proveedor','proveedorCompra','proveedorCompraReal','origenCompra','monedaCompra','origen','destinoVenta','agregadoEn','agregadoPor','costoOrigen'])snapshot[field]=text();
 for(const field of ['proveedorKey','proveedorCompraKey','proveedorCompraRealKey','ventaDestinoFbKey'])snapshot[field]=key;
-for(const field of ['qty','cantidad','cant','punit','precio','precioUnitario','sub','subtotal','descuento','disc','iva','costo','costoCompra','costoUnitario','costoTotal','costoUnitarioCompra','costoTotalCompra','costoCompraAnterior','costoUnitarioAntesPreparacion','costoUnitarioPresupuestado','costoTotalPresupuestado','cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','precioAcordadoCompra','cotizacionCompra','costoUnitarioUSD','costoUSD'])snapshot[field]=money;
-for(const field of ['esManoDeObra','esManoObra','adicionalOT','stockPendiente'])snapshot[field]=bool;
+for(const field of ['qty','cantidad','cant','punit','precio','precioUnitario','sub','subtotal','descuento','disc','iva','costo','costoCompra','compra','precioCompra','precio_compra','costoUnitario','costoTotal','costoUnitarioCompra','costoTotalCompra','costoCompraAnterior','costoUnitarioAntesPreparacion','costoUnitarioPresupuestado','costoTotalPresupuestado','cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','precioAcordadoCompra','cotizacionCompra','costoUnitarioUSD','costoUSD'])snapshot[field]=money;
+for(const field of ['esManoDeObra','esManoObra','adicionalOT','stockPendiente','comisionCostoHistoricoPendiente'])snapshot[field]=bool;
+snapshot.costoVersion=enumeration(1);snapshot.costoCapturadoEn=stamp;
+snapshot.costoStockReferencia=object({orden:key,numero:text(160),fecha:stamp,cantidad:number,costoUnitario:number,cantidadFueraStock:number});
+snapshot.correccionMaterialId=Object.freeze({type:'mfix'});snapshot.correccionMaterialOTKey=key;
 snapshot.preparacionCompra=optionalObject(Object.fromEntries(['cantidadStock','costoStockUnitario','cantidadComprar','costoCompraUnitario'].map(f=>[f,money])));
 snapshot.compraExteriorAplicada=optionalObject({origen:text(),proveedor:text(),proveedorKey:key,cantidad:money,cantidadStock:money,cantidadPendiente:money,precioUnitarioUSD:money,cotizacion:money});
 snapshot.garantiaConfig=object({estado:enumeration('sin_definir','si','no'),meses:Object.freeze({type:'integer',min:0,max:120}),inicio:enumeration('instalacion','entrega'),equipo:bool,serie:bool});
@@ -38,12 +41,13 @@ function validate(value,schema,path){
  case 'code':if(typeof value==='number'){if(!Number.isSafeInteger(value)||value<0)fail(path);return;}return validate(value,text(schema.max),path);
  case 'stamp':if(typeof value==='number'){if(!Number.isSafeInteger(value)||value<0)fail(path);return;}return validate(value,text(64),path);
  case 'line':if(typeof value==='number'){if(!Number.isSafeInteger(value)||value<0||value>9999)fail(path);return;}if(typeof value!=='string'||!/^[-A-Za-z0-9_:]{1,200}$/.test(value))fail(path);return;
+ case 'mfix':if(typeof value!=='string'||!/^mfix_[a-f0-9]{32}$/.test(value))fail(path);return;
  case 'enum':if(!schema.values.includes(value))fail(path);return;
  case 'string':if(typeof value!=='string'||value.length>schema.max)fail(path);return;
  default:throw Error('Tipo de material sin implementar.');
  }
 }
 function canonical(value){if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';}
-function validateMaterial(item,options={}){if(!plain(options)||Object.keys(options).some(k=>k!=='originalSaleItem'))fail('options');validate(item,object(fields),'material');for(const field of required)if(!Object.hasOwn(item,field))fail('material.'+field);const warranty=item.origenVentaItem.garantiaConfig;if(warranty&&(!Object.hasOwn(warranty,'estado')||(warranty.estado==='si'&&(!Number.isSafeInteger(warranty.meses)||warranty.meses<1))))fail('material.origenVentaItem.garantiaConfig');if(Object.hasOwn(options,'originalSaleItem')){validate(options.originalSaleItem,object(snapshot),'originalSaleItem');if(canonical(item.origenVentaItem)!==canonical(options.originalSaleItem))fail('material.origenVentaItem');}return item;}
+function validateMaterial(item,options={}){if(!plain(options)||Object.keys(options).some(k=>k!=='originalSaleItem'))fail('options');validate(item,object(fields),'material');for(const field of required)if(!Object.hasOwn(item,field))fail('material.'+field);const old=item.origenVentaItem,warranty=old.garantiaConfig;if(warranty&&(!Object.hasOwn(warranty,'estado')||(warranty.estado==='si'&&(!Number.isSafeInteger(warranty.meses)||warranty.meses<1))))fail('material.origenVentaItem.garantiaConfig');if((Object.hasOwn(old,'correccionMaterialId')||Object.hasOwn(old,'correccionMaterialOTKey'))&&(!old.correccionMaterialId||!old.correccionMaterialOTKey))fail('material.origenVentaItem.correccionMaterialId');if(Object.hasOwn(options,'originalSaleItem')){validate(options.originalSaleItem,object(snapshot),'originalSaleItem');if(canonical(item.origenVentaItem)!==canonical(options.originalSaleItem))fail('material.origenVentaItem');}return item;}
 function scalarPaths(schema=object(fields),parts=[],out=[]){if(schema.type==='object'){for(const [field,next]of Object.entries(schema.fields))scalarPaths(next,[...parts,field],out);}else if(schema.type==='array')scalarPaths(schema.item,[...parts,schema.index],out);else out.push(Object.freeze({parts:Object.freeze(parts),schema}));return out;}
 module.exports=Object.freeze({validateMaterial,fields,provider,localReference,reference,snapshot:Object.freeze(snapshot),scalarPaths:()=>Object.freeze(scalarPaths())});

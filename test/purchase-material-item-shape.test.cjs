@@ -47,3 +47,18 @@ test('manifiesto Business→Materializer→Wire REAL conserva el snapshot origin
  const before=structuredClone(item);assert.equal(Shape.validateMaterial(item,{originalSaleItem:fixture.initial.ventas[saleKey].items[item.linea]}),item);assert.deepEqual(item,before);
  const patterns=Shape.scalarPaths().map(x=>new RegExp('^'+x.parts.map(p=>p.startsWith('$')?'[0-9]+':p).join('/')+'$'));for(const p of Object.keys(fixture.patch).filter(p=>p.startsWith(prefix)))assert(patterns.some(re=>re.test(p.slice(prefix.length))),p);
 });
+test('todos los campos públicos de SVSaleCosts tienen forma explícita y stock sólo seis hojas conocidas',()=>{
+ const Costs=require('../js/core/sale-costs.v1.js');for(const field of Costs.fields)assert(Object.hasOwn(Shape.snapshot,field),field);
+ assert.deepEqual(Object.keys(Shape.snapshot.costoStockReferencia.fields),['orden','numero','fecha','cantidad','costoUnitario','cantidadFueraStock']);
+ const item=material();item.origenVentaItem.costoStockReferencia={orden:'order',numero:'OC-1',fecha:123,cantidad:1,costoUnitario:0,cantidadFueraStock:1.5};Shape.validateMaterial(item);item.origenVentaItem.costoStockReferencia.arbitrary=1;review(()=>Shape.validateMaterial(item));
+});
+test('identidad mfix exige pareja completa y conserva ambos identificadores RAW',()=>{
+ const item=material();Object.assign(item.origenVentaItem,{correccionMaterialId:'mfix_'+'a'.repeat(32),correccionMaterialOTKey:'ot_fixture'});const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:structuredClone(item.origenVentaItem)});assert.deepEqual(item,before);
+ for(const mutate of [m=>delete m.origenVentaItem.correccionMaterialOTKey,m=>m.origenVentaItem.correccionMaterialOTKey='',m=>m.origenVentaItem.correccionMaterialId='mfix_invalid']){const next=structuredClone(before);mutate(next);review(()=>Shape.validateMaterial(next));}
+});
+const saleFixturesFile=process.env.SV_PURCHASE_SALE_FIXTURES||path.join(__dirname,'helpers/purchase-real-sale-item-fixtures.cjs');
+test('SaleWriter/SaleCosts/Stock/garantía/corrección OT REALES producen snapshots admitidos íntegros',{skip:!fs.existsSync(saleFixturesFile)},()=>{
+ const fixtures=require(saleFixturesFile).createFixtures(path.resolve(__dirname,'..'));assert.deepEqual(Object.keys(fixtures),['local','stock','corrected']);
+ for(const [kind,raw]of Object.entries(fixtures)){const item=material();item.cantidadNecesaria=Number(raw.qty);item.cantidadComprar=Number(raw.qty);item.origenVentaItem=structuredClone(raw);const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:raw});assert.deepEqual(item,before,kind);assert.deepEqual(item.origenVentaItem,raw,kind);}
+ assert.equal(fixtures.stock.costoStockReferencia.cantidad,1);assert.equal(fixtures.stock.costoStockReferencia.cantidadFueraStock,1);assert.equal(fixtures.stock.garantiaConfig.meses,12);assert.match(fixtures.corrected.correccionMaterialId,/^mfix_[a-f0-9]{32}$/);
+});
