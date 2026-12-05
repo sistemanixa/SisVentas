@@ -10,12 +10,25 @@ function mutableParent(path){
  const stock=manifest+".child('stockKey')";checks.push('(!'+stock+'.exists() || ('+validKey(stock)+' && '+released(lists+'.child('+stock+".val()).child('splitBase')")+'))');
  return '(!'+manifest+'.exists() || '+and(checks)+')';
 }
-function protectLegacy(input){
+function protectLegacy(input,{recordException=()=> 'false'}={}){
  const out=structuredClone(input),r=out.rules;
  for(const parts of [[],['sisventas'],['sisventas','listas_materiales'],['sisventas','compras_resumen'],['sisventas','compras_resumen','listas_materiales']]){const node=parts.reduce((v,k)=>v?.[k],r),grant=node?.['.write'];if(grant!==undefined&&grant!==false&&grant!=='false')throw Error('Un ancestro concede escritura y requiere revisión antes de proteger bases.');}
  const path="'sisventas/listas_materiales/' + $record",source='root.child('+path+')',guard=and([mutableParent(path),'!'+source+".child('splitBase').exists()","(auth == null || auth.token.svLaborService === true || !"+source+".child('splitManifest').exists())"]);
- function visit(node){for(const [name,value]of Object.entries(node)){if(name==='.write')node[name]='('+value+') && '+guard;else if(!name.startsWith('.')&&value&&typeof value==='object')visit(value);}}
- for(const node of [r.sisventas.listas_materiales.$record,r.sisventas.compras_resumen.listas_materiales.$record]){if(!node)throw Error('Falta el registro revisado de listas.');visit(node);}
+ for(const parts of [['sisventas','listas_materiales','$record'],['sisventas','compras_resumen','listas_materiales','$record']]){
+  const node=parts.reduce((value,key)=>value?.[key],r);if(!node)throw Error('Falta el registro revisado de listas.');
+  const own=parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + ");
+  function visit(current,depth){for(const [name,value]of Object.entries(current)){
+   if(name==='.write'&&value!==false&&value!=='false'){
+    const post='newData'+'.parent()'.repeat(depth),descendant=and(['!'+source+".child('splitBase').exists()","(auth == null || auth.token.svLaborService === true || !"+source+".child('splitManifest').exists())",'(!'+source+".child('splitManifest').exists() || "+post+'.child('+own+').exists())']);
+    current[name]='('+value+') && '+(depth===parts.length?guard:descendant);
+   }else if(!name.startsWith('.')&&value&&typeof value==='object')visit(value,depth+1);
+  }}
+  visit(node,parts.length);
+  // A surviving record validates every descendant change. Complete deletion
+  // still requires its parent write gate; leaf grants require their own row
+  // to survive while OLD has a manifest, including a summary's own row.
+  node['.validate']='('+(node['.validate']??'true')+') && ('+guard+' || ('+recordException(parts)+'))';
+ }
  return out;
 }
 function recordPolicy({path,post,operationId}){

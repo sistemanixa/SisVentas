@@ -18,3 +18,8 @@ test('la capa previa considera el marcador nuevo en cada profundidad y también 
  for(const domain of DOMAINS){assert(out.rules.sisventas[domain].$record.leaf['.write'].includes("!newData.parent().parent().parent().parent().child('sv_purchase_commercial_active').exists()"));assert(out.rules.sisventas[domain]['.write'].includes("!root.child('sv_purchase_commercial_active').exists()"));}
  assert(DOMAINS.includes('compras_resumen'));
 });
+test('false literal conserva falta de autoridad y un grant agregado vuelve a recibir el filtro final',()=>{
+ const input={rules:{'.write':false,sisventas:{'.write':'false',...Object.fromEntries(DOMAINS.map(k=>[k,{'.write':false,$record:{'.write':'false',leaf:{'.write':false}}}]))}}};
+ for(const apply of [protectLegacy,protect])assert.deepEqual(apply(input),input);
+ const next=protectLegacy(input);next.rules.sisventas.ventas.$record.leaf['.write']='false || approved';const final=protect(next);assert(final.rules.sisventas.ventas.$record.leaf['.write'].includes('approved'));assert(final.rules.sisventas.ventas.$record.leaf['.write'].includes("!root.child('sv_purchase_commercial_active').exists()"));assert.equal(final.rules.sisventas['.write'],'false');
+});

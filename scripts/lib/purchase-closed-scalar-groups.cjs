@@ -4,7 +4,15 @@
 const and=parts=>'('+parts.join(' && ')+')',or=parts=>'('+parts.join(' || ')+')';
 const pathValue=parts=>parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + ");
 const reserved=['__proto__','constructor','prototype'];
+const technicalPointerOldGuard='data.isString() && data.val().matches(/^[-A-Za-z0-9_]{1,160}$/) && data.val() !== "__proto__" && data.val() !== "constructor" && data.val() !== "prototype"';
 function dynamicSafety(parts){return and([...new Set(parts.filter(p=>p.startsWith('$')))].flatMap(p=>[p+'.matches(/^[-A-Za-z0-9_]{1,160}$/)',...reserved.map(value=>p+' !== '+JSON.stringify(value))]));}
+const scalarSafetyGates=new WeakSet();
+const scalarSafety=parts=>['!data.hasChildren()','!newData.hasChildren()',dynamicSafety(parts)];
+function withScalarSafety(body){
+ if(typeof body!=='function')throw Error('Falta el cuerpo de la política escalar.');
+ const gate=parts=>{const bindings=Object.freeze([...parts]),expression=body(bindings);if(typeof expression!=='string')throw Error('La política debe devolver una expresión.');return and([...scalarSafety(bindings),'('+expression+')']);};
+ scalarSafetyGates.add(gate);return gate;
+}
 function install({rules,fields,pattern,patterns=paths=>[pattern(paths)],leafGate,containerGate}){
  if(typeof pattern!=='function'||typeof leafGate!=='function'||typeof containerGate!=='function')throw Error('Falta política de grupos escalares.');
  const leaves=new Map(),containers=new Map();
@@ -22,9 +30,11 @@ function install({rules,fields,pattern,patterns=paths=>[pattern(paths)],leafGate
   }
  }
  for(const [node,{actual,rows}]of leaves){
-  const byType=new Map();for(const row of rows){const oldGuard=row.oldGuard||'true',key=JSON.stringify([row.type,row.mode||'normal',oldGuard]);if(!['true','data.val() === true'].includes(oldGuard))throw Error('Preimagen escalar no revisada.');if(!byType.has(key))byType.set(key,{type:row.type,mode:row.mode||'normal',oldGuard,paths:[]});byType.get(key).paths.push(row.tokens);}
+  const byType=new Map();for(const row of rows){const oldGuard=row.oldGuard||'true',key=JSON.stringify([row.type,row.mode||'normal',oldGuard]);if(!['true','data.val() === true',technicalPointerOldGuard].includes(oldGuard))throw Error('Preimagen escalar no revisada.');if(!byType.has(key))byType.set(key,{type:row.type,mode:row.mode||'normal',oldGuard,paths:[]});byType.get(key).paths.push(row.tokens);}
   const physical=pathValue(actual),typed=or([...byType.values()].map(({type,mode,oldGuard,paths})=>{if(!['normal','create','delete'].includes(mode))throw Error('Modo escalar no revisado.');const match=or(patterns(paths).map(value=>'('+physical+').matches(/'+value+'/)'));return and([match,oldGuard,...(mode==='create'?['!data.exists()','newData.exists()']:mode==='delete'?['data.exists()','!newData.exists()']:[]),'(!newData.exists() || ('+type+'))']);}));
-  const gate=and(['!data.hasChildren()','!newData.hasChildren()',dynamicSafety(actual),typed,leafGate(actual)]);
+  // Only a wrapper that adds the exact safety predicates itself can avoid
+  // repeating them here. A caller cannot forge membership with an option.
+  const gate=and([...(scalarSafetyGates.has(leafGate)?[]:scalarSafety(actual)),typed,leafGate(actual)]);
   node['.write']='('+(node['.write']??'false')+') || '+gate;
   if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;
  }
@@ -37,4 +47,4 @@ function install({rules,fields,pattern,patterns=paths=>[pattern(paths)],leafGate
  }
  return {scalarNodes:leaves.size,containerValidators:containers.size};
 }
-module.exports=Object.freeze({install,pathValue,dynamicSafety});
+module.exports=Object.freeze({install,pathValue,dynamicSafety,technicalPointerOldGuard,withScalarSafety});

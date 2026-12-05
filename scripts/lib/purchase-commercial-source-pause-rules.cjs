@@ -5,7 +5,7 @@ const DOMAINS=Object.freeze(['ventas','ordenes','listas_materiales','inventario_
 function restrictSources(input,incoming){
  const out=structuredClone(input),root=out.rules;if(!root?.sisventas)throw Error('Se requieren las fuentes comerciales revisadas.');
  const idle="!root.child('sv_purchase_commercial_active').exists()";
- function restrict(node,depth){if(Object.hasOwn(node,'.write'))node['.write']='('+node['.write']+') && '+idle+(incoming?" && !newData"+'.parent()'.repeat(depth)+".child('sv_purchase_commercial_active').exists()":'');}
+ function restrict(node,depth){if(Object.hasOwn(node,'.write')&&node['.write']!==false&&node['.write']!=='false')node['.write']='('+node['.write']+') && '+idle+(incoming?" && !newData"+'.parent()'.repeat(depth)+".child('sv_purchase_commercial_active').exists()":'');}
  function walk(node,depth){restrict(node,depth);for(const [name,value]of Object.entries(node))if(!name.startsWith('.')&&value&&typeof value==='object')walk(value,depth+1);}
  // An ancestor grant cannot be revoked by a child's rule.
  restrict(root,0);restrict(root.sisventas,1);for(const domain of DOMAINS){if(!root.sisventas[domain])throw Error('Falta la fuente '+domain);walk(root.sisventas[domain],2);}
