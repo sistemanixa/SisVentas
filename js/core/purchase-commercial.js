@@ -15,7 +15,18 @@
   return writer.execute({kind,input:{...structuredClone(input),expectedHash}});
  }
  async function resolvePending(){await ready();return writer.resolvePending();}
- function watchActive(callback){if(!sdk||typeof callback!=='function')throw fail();const uid=root.currentUserUid,user=root.fbAuth?.currentUser;let closed=false,unsubscribe=()=>{};function stop(){if(closed)return;closed=true;unsubscribe();root.document?.removeEventListener('sisventas:session-ended',stop);}root.document?.addEventListener('sisventas:session-ended',stop);unsubscribe=sdk.onValue(sdk.ref(root.fbDB,'sv_purchase_commercial_active'),snapshot=>{if(closed)return;if(user!==root.fbAuth?.currentUser||uid!==root.currentUserUid)return stop();callback({pending:snapshot.val()!==null});},()=>{if(!closed)callback({pending:true,error:true});});if(closed)unsubscribe();return stop;}
+ function watchActive(callback){
+  if(!sdk||typeof callback!=='function')throw fail();
+  const user=root.fbAuth?.currentUser,uid=root.currentUserUid,db=root.fbDB,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+  const sessionValid=root.svCapturarContextoOperacion?.();let closed=false,unsubscribe=null;
+  const current=()=>!closed&&!!user&&user.uid===uid&&user===root.fbAuth?.currentUser&&uid===root.currentUserUid&&db===root.fbDB&&role===root.currentRole&&epoch===(root._svOperacionesSesionEpoch||0)&&revision===root.PERMISOS_ROLES?.[role]?.indiceRevision&&!root._impersonacionOriginal&&(!sessionValid||sessionValid());
+  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'];
+  function changed(){if(!current())stop();}
+  function stop(){if(closed)return;closed=true;unsubscribe?.();events.forEach(name=>root.document?.removeEventListener(name,name==='sisventas:session-ended'?stop:changed));}
+  if(!current())throw fail();events.forEach(name=>root.document?.addEventListener(name,name==='sisventas:session-ended'?stop:changed));
+  try{unsubscribe=sdk.onValue(sdk.ref(db,'sv_purchase_commercial_active'),snapshot=>{if(!current())return stop();callback({pending:snapshot.val()!==null});},()=>{if(!current())return stop();callback({pending:true,error:true});});if(closed)unsubscribe?.();}
+  catch(error){stop();throw error;}return stop;
+ }
 
  return Object.freeze({install,capture,execute,resolvePending,hasPending,watchActive});
 });

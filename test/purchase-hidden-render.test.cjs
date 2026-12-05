@@ -6,7 +6,7 @@ test('snapshots sincronizan datos y stock sin construir pantallas cerradas; abri
  const listeners={},subscriptions={},nodes={},writes=[];let active='',stock=0;
  function node(id){return nodes[id]||(nodes[id]={id,dataset:{},style:{},classList:{contains:()=>id==='page-'+active},querySelectorAll:()=>[],set innerHTML(v){writes.push([id,v]);this.html=v},get innerHTML(){return this.html||''}})}
  const document={addEventListener:(e,fn)=>listeners[e]=fn,getElementById:node,querySelectorAll:()=>[]};
- const window={SVOperationalReadModel:Model,fbDB:{},fbRef:(db,path)=>path,fbOnValue:(path,fn)=>subscriptions[path]=fn,refrescarStockOperativoCatalogo:()=>stock++,actualizarStatProductos:()=>{},permisoModulo:()=>true};
+ const window={currentUserUid:'fixture',currentRole:'admin',fbAuth:{currentUser:{uid:'fixture'}},SVOperationalReadModel:Model,fbDB:{},fbRef:(db,path)=>path,fbOnValue:(path,fn)=>subscriptions[path]=fn,refrescarStockOperativoCatalogo:()=>stock++,actualizarStatProductos:()=>{},permisoModulo:()=>true};
  vm.runInNewContext(source,{window,document,console,setTimeout,clearTimeout,URL,Date,Map,Set});window.SisVentasCompras.start();
  subscriptions['sisventas/compras_resumen/ordenes']({val:()=>indexed('ordenes',{a:{numero:'OC-TEST',fecha:'2026-10-10',items:[],total:200}})});
  subscriptions['sisventas/compras_resumen/listas_materiales']({val:()=>indexed('listas_materiales',{b:{numero:'LM-TEST',items:[]}})});

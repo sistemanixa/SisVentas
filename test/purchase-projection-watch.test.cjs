@@ -6,7 +6,8 @@ function fixture(marker='operation-fixture',pointer=null,commercial=false){
  const pointerPath='sisventas/listas_materiales/L/purchaseProjectionOperationId';
  const window={currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},permisoModulo:()=>true,fbRef:(db,p)=>p,fbOnValue:(p,callback,error)=>{reads.push(p);subscriptions.set(p,{callback,error});if(p===pointerPath)callback({val:()=>pointer});return ()=>{stops++;};}};
  if(commercial)window.SVPurchaseCommercial={watchActive:callback=>{callback({pending:false});return()=>{stops++;};}};
- const watch=vm.runInNewContext('('+source.slice(start,end).trim()+')',{window,state}),stop=watch(list,e=>events.push({...e}));
+ const contextSource=source.slice(source.indexOf('  function captureReadContext('),source.indexOf('  function canReadPurchases('));
+ const watch=vm.runInNewContext(contextSource+'\n('+source.slice(start,end).trim()+')',{window,state}),stop=watch(list,e=>events.push({...e}));
  return {window,state,list,events,reads,stop,pointer:v=>subscriptions.get(pointerPath).callback({val:()=>v}),next:(v,op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).callback({val:()=>v}),fail:(op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).error(),stops:()=>stops};
 }
 
