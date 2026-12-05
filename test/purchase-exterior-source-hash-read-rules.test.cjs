@@ -6,6 +6,11 @@ function allowed(state,{identity=true,uid='a',token={},lookup=hash}={}){return v
 test('authorized admin reads only coherent source hash while Graph is dirty, for sale or material list',()=>{
  const s=fixture();a.equal(allowed(s),true);Object.assign(s.sv_sale_delete_relations.v1.records[hash],{domain:'listas_materiales',key:'L',path:'sisventas/listas_materiales/L'});a.equal(allowed(s),true);
 });
+test('effective service-only Graph template need not spell v1/records storage nodes',()=>{
+ const input={rules:{'.read':false,sv_sale_delete_relations:{'.read':'auth != null && auth.token.svLaborService === true','.write':'oldPrivateWriter',config:{'.validate':'keepConfig'}}}},out=P.build(input,{identity:'currentAdmin'}),graph=out.rules.sv_sale_delete_relations;
+ a.equal(graph['.read'],input.rules.sv_sale_delete_relations['.read']);a.equal(graph['.write'],'oldPrivateWriter');a.deepEqual(graph.config,input.rules.sv_sale_delete_relations.config);
+ a.deepEqual(Object.keys(graph.v1),['records']);a.deepEqual(Object.keys(graph.v1.records),['$sourceHashKey']);a.deepEqual(Object.keys(graph.v1.records.$sourceHashKey),['sourceHash']);a.deepEqual(Object.keys(graph.v1.records.$sourceHashKey.sourceHash),['.read']);a.equal(input.rules.sv_sale_delete_relations.v1,undefined);
+});
 test('disabled, stale, foreign domain, absent source and malformed hash/coordinates are denied',()=>{
  const edits=[s=>delete s.sv_purchase_protocol.config.exteriorDirectSchema,s=>s.sv_purchase_protocol.config.ready=false,s=>delete s.sv_permisos.admin.indiceRevision,s=>s.sv_permisos.admin.indiceRevision=1.5,s=>s.sv_sale_delete_relations.v1.records[hash].schema=1,s=>s.sv_sale_delete_relations.v1.records[hash].domain='pagos',s=>s.sv_sale_delete_relations.v1.records[hash].key='other',s=>s.sv_sale_delete_relations.v1.records[hash].path='sisventas/ventas/other',s=>delete s.sisventas.ventas.S,s=>s.sv_sale_delete_relations.v1.records[hash].sourceHash={secret:true},s=>s.sv_sale_delete_relations.v1.records[hash].sourceHash='bad'];
  for(const edit of edits){const s=fixture();edit(s);a.equal(allowed(s),false);}a.equal(allowed(fixture(),{identity:false}),false);a.equal(allowed(fixture(),{uid:null}),false);a.equal(allowed(fixture(),{token:{svLaborService:true}}),false);a.equal(allowed(fixture(),{lookup:'unknown'}),false);
