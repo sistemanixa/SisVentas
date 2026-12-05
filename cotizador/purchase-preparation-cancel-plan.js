@@ -16,7 +16,7 @@ function materialRows(record){
 }
 function verifyUnchangedCosts({list,child,sale,materials,items,source}){
  if(list.aplicacionExteriorId||child.aplicacionExteriorId||sale.aplicacionExteriorId||sale.compraExteriorAplicada||child.simuladorParaguay?.exteriorAppliedAt||list.simuladorParaguay?.exteriorAppliedAt)throw fail('Hay costos aplicados que necesitan revisión antes de cancelar sin materiales.');
- if(!materials.length&&items.length)throw fail('La preparación no identifica los materiales de la venta.');
+ // An unconfirmed empty preparation is independent of the sale's own rows; discard it without repricing those rows.
  if(!items.length&&optionalQuantity(sale,'costoTotal')>0)throw fail('Hay un costo sin materiales que necesita revisión.');
  for(const item of items)if(optionalQuantity(item,'cantidadCompraReal')>0||optionalQuantity(item,'costoRealCompraAcumulado')>0||item.comisionCostoHistoricoPendiente===true||item.compraExteriorAplicada)throw fail('Hay recepción o costos pendientes de revisión.');
  for(const material of materials)if(optionalQuantity(material,'usarExistente')>0)throw fail('La elección de stock necesita revisión.');

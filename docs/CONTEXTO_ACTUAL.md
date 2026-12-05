@@ -1,3 +1,8 @@
+# Corrección de descarte de lista vacía · 05/12/2026
+
+La captura posterior al corte mostró que el caso omitido seguía bloqueado: la lista sin renglones se rechazaba sólo porque la venta tenía productos. Se retira exclusivamente esa condición. Descartar una preparación sin confirmación no recotiza ni cambia los productos, costos, margen, pagos o stock de la venta. Se mantienen controles de órdenes, reservas, recepción, aplicación previa y datos malformados. Auditoría y cancelación de la lista conservan el historial y los vínculos.
+
+87/87 pruebas del circuito PASS; navegador+SDK+Rules productivas en emulador, 2 subcasos+padre (3 TAP PASS), 51.23s: diálogo Cancelar sin efectos; lista omitida con venta poblada se cancela por un único ID, espera proyección y conserva valores económicos/stock; recepción previa sigue rechazada sin efectos. Log privado purchase-cancel-empty-sale-native.private.log. No se eliminó la preparación real. Publicación de este hotfix de servidor pendiente al registrar; Hosting y Rules no requieren modificación.
 # Compras v3.23.9 publicada · 05/12/2026
 
 Corte completado desde `37d9e1e696438fa5dc86dc4b6766f0db5f988388`, publicado en origin/main. Hosting release `ac06a4839ddc12cd`: 777 activos; 17 nuevos/modificados cotejados byte a byte y encabezados verificados. El script oficial confirmó web, Service Worker, marcador y aviso Firebase v3.23.9-firebase. No se acredita recarga de la ventana del titular.

@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{setTimeo
 const H=require('./helpers/purchase-native-runtime.cjs'),Browser=require('./helpers/purchase-native-browser.cjs');
 const runtime=H.prerequisites();
 const reviewId='ambiguous',approvedId='list',reviewSale='sale_ambiguous',approvedSale='sale';
-const reviewName='Cliente ficticio · vínculo incompleto',approvedName='Cliente ficticio · material excluido';
+const reviewName='Cliente ficticio · recepción previa',approvedName='Cliente ficticio · preparación vacía';
 const domain='sisventas/',listPath=id=>domain+'listas_materiales/'+id;
 const saleBusinessFields=({audit,_svPurchaseOperation,_svReadRevision,_svReadOperation,...sale})=>sale;
 
@@ -12,20 +12,20 @@ function originals(){
  const input=require('./helpers/purchase-preparation-native-data.cjs')(false);
  const list=input.listas_materiales[approvedId],sale=input.ventas[approvedSale];
  Object.assign(list,{cliente:approvedName,fecha:'2026-12-04'});
- Object.assign(list.items[0],{incluir:false,usarExistente:0});
+ delete list.items;
  Object.assign(sale,{cliente:approvedName,costoTotal:20,margenPct:80,audit:[{accion:'Registro ficticio original'}]});
  sale.items[0].origenCompra='Paraguay';
  const ambiguousList={...structuredClone(list),numero:'LM-10002',cliente:reviewName,ventaFbKey:reviewSale,ventaId:'V-FIXTURE-REVIEW'};
  delete ambiguousList.items;
  input.listas_materiales[reviewId]=ambiguousList;
- input.ventas[reviewSale]={...structuredClone(sale),id:'V-FIXTURE-REVIEW',cliente:reviewName,listaMaterialesId:reviewId};
+ input.ventas[reviewSale]={...structuredClone(sale),id:'V-FIXTURE-REVIEW',cliente:reviewName,listaMaterialesId:reviewId,recepcionesAplicadas:{old_receipt:true}};
  input.inventario_operativo.product={general:3,reservado:0,enCompra:0,consumido:0};
  input.pagos={example_payment:{ventaFbKey:approvedSale,ventaId:sale.id,monto:25,fecha:'2026-12-04'}};
  input.proveedores.provider.pais='Argentina';
  return input;
 }
 
-test('papelera de tarjeta con cero productos distingue cancelar una preparación y revisar un vínculo incompleto',
+test('papelera descarta lista vacía sin alterar venta y protege recepciones previas',
  {timeout:240000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
   const input=originals(),fixture=await H.create({originals:input});
   let ui;
@@ -40,7 +40,7 @@ test('papelera de tarjeta con cero productos distingue cancelar una preparación
    const snapshot=async()=>Object.fromEntries(await Promise.all(paths.map(async key=>[key,await native.get(domain+key)])));
    const before=await snapshot();
    assert.equal(before.listas_materiales[reviewId].items,undefined,'RTDB devuelve el vínculo incompleto sin items');
-   assert.equal(before.listas_materiales[approvedId].items[0].incluir,false);
+   assert.equal(before.listas_materiales[approvedId].items,undefined);
    assert.equal(before.ordenes,null);
    assert.equal(before.ordenes_trabajo,null);
    assert.equal(await native.get('sv_purchase_pending'),null);
@@ -60,7 +60,7 @@ test('papelera de tarjeta con cero productos distingue cancelar una preparación
    await page.waitForFunction(()=>SisVentasCompras.state.loaded.listas_materiales&&SisVentasCompras.state.purchaseCommercialPending===false);
    await page.locator('[data-preview-page=balancecompra]').click();
 
-   await t.test('lista omitida y venta con filas muestra revisión sin efectos de negocio',async()=>{
+   await t.test('recepción previa exige revisión sin efectos de negocio',async()=>{
     const card=cardFor(reviewName);
     await assertZeroProducts(card);
     await trashFor(card).click();
@@ -77,7 +77,7 @@ test('papelera de tarjeta con cero productos distingue cancelar una preparación
     assert.equal(await native.get('sv_purchase_approvals/'+requests[0].operationId+'/status'),'rejected');
    });
 
-   await t.test('todos los materiales excluidos: cancelar diálogo es inocuo y confirmar espera al proyector',async()=>{
+   await t.test('lista vacía con venta poblada: cancelar diálogo es inocuo y confirmar espera al proyector',async()=>{
     const card=cardFor(approvedName),trash=trashFor(card);
     const requestsBefore=await native.get('sv_purchase_requests');
     await assertZeroProducts(card);
