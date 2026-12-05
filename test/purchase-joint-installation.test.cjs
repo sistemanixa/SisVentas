@@ -13,7 +13,7 @@ test('reunir excluye instaladas, garantía y ventas ausentes conservando bloqueo
   for(const status of ['instalado','con_garantia',' Instalado ']){sale={estadoInst:status};assert.equal(context.jointEligible(list),false);}
   sale={estadoInst:'en_instalacion'};
   assert.equal(context.jointEligible(list),true);
-  for(const property of ['locked','finished','compraConjuntaId','stockExistenteReservado'])assert.equal(context.jointEligible({...list,[property]:true}),false);
+  for(const property of ['locked','finished','compraConjuntaId','stockExistenteReservado','splitBase','splitManifest'])assert.equal(context.jointEligible({...list,[property]:true}),false);
   sale=null;
   assert.equal(context.jointEligible(list),false);
 });

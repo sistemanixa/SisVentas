@@ -61,6 +61,8 @@ async function plan({saleKey,sale,read,query,actor,stamp,operationId}){
   for(const link of product.proveedores){const name=String(link.nombre||link.proveedor||'').trim().toLowerCase(),byName=masters.find(master=>master.nombre.trim().toLowerCase()===name);if(byName&&byName.fbKey!==link.proveedorKey)throw fail('El nombre y la clave del proveedor apuntan a registros distintos.');}
   for(const field of ['cod','codigo','desc','nombre','descripcion','unidad'])if(original[field]!=null&&typeof original[field]!=='string')throw fail();
   const built=Material.build({item:original,index,product:{...structuredClone(product),fbKey:id},providers:masters,stamp,actor});
+  try{require('./commercial-models/purchase-material-item-shape.v1').validateMaterial(built,{originalSaleItem:original});}
+  catch(error){if(error?.code==='SV_PURCHASE_MATERIAL_REVIEW')throw Object.assign(error,{statusCode:409});throw error;}
   if(!built.descripcion||built.esManoDeObra!==false||built.incluir!==true||built.productoKey!==id||!key(built.proveedorKey)||!Number.isFinite(built.costoUnitario)||built.costoUnitario<=0)throw fail('Falta un proveedor registrado con una cotización verificable.');
   const selectedIndex=product.proveedores.findIndex(link=>link.proveedorKey===built.proveedorKey),selected=product.proveedores[selectedIndex],option=built.proveedores.find(provider=>provider.proveedorKey===built.proveedorKey);
   if(selectedIndex<0||!option||option.activo===false||!option.disponible||option.exterior&&!(option.usd>0))throw fail('El proveedor elegido no tiene una cotización disponible verificable.');

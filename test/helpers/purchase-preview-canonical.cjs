@@ -6,7 +6,8 @@ const vm = require('node:vm');
 
 const entryPoints = [
   '_rentIngresoNetoVenta', '_rentCostoVenta', 'obtenerCostoItemVenta',
-  'obtenerDolarReferenciaProducto', 'origenProveedorProducto'
+  'obtenerDolarReferenciaProducto', 'origenProveedorProducto',
+  'svConfirm','svPrompt','svAlert','svCapturarContextoOperacion'
 ];
 
 function purchasePreviewCanonical(sourceRoot) {
@@ -40,11 +41,12 @@ function purchasePreviewCanonical(sourceRoot) {
   for (const name of entryPoints) include(name);
   const priceCorrections = app.match(/^var _PRECIOS_CONTAMINADOS_CONFIRMADOS_\d+ = \{[\s\S]*?^\};/m);
   if (!priceCorrections) throw Error('Falta el catálogo canónico de correcciones históricas');
-  const code = [priceCorrections[0], ...selected.values()].join('\n\n');
+  const dialogGlobals=['_svDialogoCola','_svModalSyncPendiente'].map(name=>{const match=app.match(new RegExp('^var '+name+' = [^\\r\\n]+;','m'));if(!match)throw Error('Falta estado canónico de diálogo: '+name);return match[0];});
+  const code = [...dialogGlobals,priceCorrections[0], ...selected.values()].join('\n\n');
   new vm.Script(code, { filename: activeApp + '#purchase-preview' });
   return {
     activeApp, code, functions: [...selected.keys()],
-    scripts: ['js/core/sale-costs.v1.js'],
+    scripts: ['js/core/commercial-money.v1.js','js/core/sale-costs.v1.js'],
     globals: ['prodData', 'proveedoresData', 'TIPO_CAMBIO_CONFIG', '_tipoCambioActual']
   };
 }

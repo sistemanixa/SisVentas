@@ -25,8 +25,10 @@ function plan({ jointKey, joint, children, stock, ordersByList, coverageRevision
       Object.keys(ordersByList).length !== ids.length + 1 ||
       [jointKey, ...ids].some(id => !Object.hasOwn(ordersByList, id) || !object(ordersByList[id]) ||
         Object.keys(ordersByList[id]).length)) throw fail();
-  if (!object(joint.simuladorParaguay) || !Array.isArray(joint.simuladorParaguay.rows) ||
-      joint.simuladorParaguay.rows.some(row => !object(row) || !Object.hasOwn(children, row.sourceListId))) throw fail();
+  if (!object(joint.simuladorParaguay)) throw fail();
+  // Realtime Database omits an empty list before the first simulation.
+  const rows = Object.hasOwn(joint.simuladorParaguay, 'rows') ? joint.simuladorParaguay.rows : [];
+  if (!Array.isArray(rows) || rows.some(row => !object(row) || !Object.hasOwn(children, row.sourceListId))) throw fail();
   if ([joint, ...Object.values(children)].some(row => row.recepcionPendiente || row.cancelacionPendiente ||
       row.generacionPendiente || row.exteriorCanceladoEn || row.preparacionExteriorEliminada ||
       Object.keys(row.ordenesIds || []).length)) throw fail();
@@ -68,6 +70,8 @@ function materialize({ childKey, child, joint, expected, coverageRevision }) {
         const input = expected[index];
         return input?.path === source.path && input.revision === source.revision && input.operation === source.operation;
       })) throw fail();
+  try{require('./commercial-models/purchase-simulator-dto.v1').validate(resolved.value.simuladorParaguay);}
+  catch(error){if(error?.code==='SV_PURCHASE_SIMULATOR_DTO')throw Object.assign(error,{statusCode:409});throw error;}
   delete resolved.value.splitBase;
   const parent = LIST + resolved.source.jointKey;
   return {

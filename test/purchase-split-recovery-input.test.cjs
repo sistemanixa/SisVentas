@@ -110,6 +110,7 @@ test('materialization validates source coordinates, pins the source Graph hash a
   a.ok(result.preconditions.some(row => row.path === Graph.recordPath(LIST + 'joint') + '/sourceHash'));
   a.deepEqual(splitDb.queried, []);
   await a.rejects(splitDb.plan('materialize-split', { ...input, sourceRevision: 4 }), { statusCode: 409 });
+  const foreign=structuredClone(entries);foreign[LIST+'joint'].simuladorParaguay.rows[0].unexpectedMetadata={private:true};const foreignDb=fixture(foreign);foreignDb.values.set(LIST+'joint/_svReadRevision',5);foreignDb.values.set(LIST+'joint/_svReadOperation','fixture_op_one');await a.rejects(foreignDb.plan('materialize-split',input),{code:'SV_PURCHASE_SIMULATOR_DTO',statusCode:409});
   splitDb.values.set(Graph.recordPath(LIST + 'joint') + '/sourceHash', '0'.repeat(64));
   await a.rejects(splitDb.plan('materialize-split', input), { statusCode: 409 });
 });
@@ -211,4 +212,28 @@ test('single exterior cancellation recovers only preparation rows proved by an a
   changed.cancelacionExteriorPendiente.steps[1].changes.items[0].cantidadNecesaria = 200;
   const reject = fixture({ [LIST + id]: changed, 'sisventas/ventas/sale0': sale });
   await a.rejects(reject.plan('recover-journal', { ...input, expectedHash: F.sourceDigest(changed) }), { statusCode: 409 });
+});
+
+test('separar una compra conjunta aún sin simulación acepta la omisión de filas de RTDB', async () => {
+  const initial = splitRows();
+  const joint = initial[LIST + 'joint'];
+  joint.simuladorParaguay = { version: 5, parameters: { usd: 1000 }, complete: false };
+  const db = fixture(initial);
+  const result = await db.plan('joint-split', { listKey: 'joint', expectedHash: F.sourceDigest(joint) });
+  a.deepEqual(result.records.map(entry => entry.path), [LIST+'joint', LIST+'A', LIST+'B']);
+  a.deepEqual(result.records[0].after.simuladorParaguay, joint.simuladorParaguay);
+  a.equal(result.records[0].after.estado, 'cancelada');
+  for (const record of result.records.slice(1)) {
+    a.equal(record.after.compraConjuntaId, undefined);
+    a.equal(record.after.splitBase.operationId, 'fixture_op_one');
+  }
+});
+
+test('separar sigue rechazando filas presentes que no son una lista válida', async () => {
+  for (const rows of [null, { 0: { sourceListId: 'A' } }, [null], [{ sourceListId: 'otra' }]]) {
+    const initial = splitRows(), joint = initial[LIST + 'joint'];
+    joint.simuladorParaguay.rows = rows;
+    await a.rejects(fixture(initial).plan('joint-split',
+      { listKey: 'joint', expectedHash: F.sourceDigest(joint) }), { code: 'SV_PURCHASE_SPLIT_REVIEW' });
+  }
 });

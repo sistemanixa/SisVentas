@@ -62,3 +62,5 @@ test('an omitted selected record is not interpreted as an authorized deletion',a
 test('patching a deleted record never recreates a partial order',async()=>{
  const f=fixture();await assert.rejects(f.root.fbUpdate(f.ref(null,'sisventas/ordenes/deleted'),{estado:'recibida'}),/ya no existe/);assert.equal(f.writes.length,0);
 });
+
+test('unmaterialized split children cannot be edited or regrouped by typed SDK operations',async()=>{for(const field of ['splitBase','splitManifest']){const f=fixture(),path='sisventas/listas_materiales/a';f.data[path]={estado:'preparacion',[field]:{jointKey:'old_joint'}};await assert.rejects(f.api.records([path],map=>({[path]:{...map[path],nombreLista:'changed'}}),{},{purchaseChange:{kind:'list-edit',jointKey:'a'}}),/no admite cambios directos/);await assert.rejects(f.api.multi('listas_materiales',['a','joint'],map=>({...map,a:{...map.a,compraConjuntaId:'joint'},joint:{estado:'preparacion'}}),{purchaseChange:{kind:'joint-create',jointKey:'joint'}}),/productos separados/);assert.equal(f.writes.length,0);assert.equal(f.data[path][field].jointKey,'old_joint');}});

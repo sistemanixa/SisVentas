@@ -147,18 +147,18 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
       db.useEmulator(host, port, { mockUserToken: { sub: uid, user_id: uid } });
       const sdk = {
         ref: (database, key) => key === undefined || key === '' ? database.ref() : database.ref(key),
-        get: ref => ref.get(),
+        get: ref => { window.sdkReadMetrics.gets++; return ref.get(); },
         update: async (ref, patch) => {try{return await ref.update(patch);}catch(error){window.sdkFailures.push({code:error.code,message:error.message});throw error;}},
         set: (ref, value) => ref.set(value),
         remove: ref => ref.remove(),
         push: (ref, value) => ref.push(value),
         runTransaction: async (ref, mutate, options) => ref.transaction(mutate, undefined, options?.applyLocally),
         onValue(ref, callback, error) {
-          ref.on('value', callback, error);
-          return () => ref.off('value', callback);
+          window.sdkReadMetrics.listeners++;const wrapped=value=>{window.sdkReadMetrics.events++;callback(value);};ref.on('value', wrapped, error);
+          return () => ref.off('value', wrapped);
         }
       };
-      window.notes = [];window.sdkFailures=[];
+      window.notes = [];window.sdkFailures=[];window.sdkReadMetrics={gets:0,listeners:0,events:0};
       window.httpWrites = 0;
       document.addEventListener('sisventas:session-ended', () => db.goOffline());
       Object.assign(window, {
@@ -166,22 +166,22 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
         fbAuth: { currentUser: { uid, getIdTokenResult: async () => ({ claims: {} }) } },
         isAuthenticated: true, currentUserUid: uid, currentRole: 'admin', currentUser: 'Admin ficticio',
         PERMISOS_ROLES: { admin: { indiceRevision: permissionRevision } },
-        permisoModulo: () => true, tienePermiso: () => true, svConfirm: async () => true,
+        permisoModulo: () => true, tienePermiso: () => true, svConfirm: preview ? window.svConfirm : async () => true,
         notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
         proveedoresData: masters.providers ?? [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],
         prodData: masters.products ?? {}, ventasList: masters.sales ?? [],
         TIPO_CAMBIO_CONFIG: masters.exchangeRates ?? {},
-        fetch() { window.httpWrites++; return Promise.reject(Error('HTTP de aplicación inesperado')); }
+        fetch(url,options={}) { if(preview&&String(url)==='https://criptoya.com/api/usdt/ars/1'&&(!options.method||options.method==='GET')){window.marketReads=(window.marketReads||0)+1;return Promise.reject(Error('En la prueba local se usa cotización manual.'));}window.httpWrites++;return Promise.reject(Error('HTTP de aplicación inesperado')); }
       });
       SVPurchaseCommercial.install(sdk);
       if (preview) SVOperationalWrites.install({ sdk });
 }
 
 const previewFiles = [
-  'js/core/operational-writes.js', 'js/core/guarded-writes.js',
+  'js/core/commercial-money.v1.js','js/core/operational-writes.js', 'js/core/guarded-writes.js',
   'js/core/purchase-receipt-costs.v1.js', 'js/core/stock-purchase-costs.v1.js',
   'js/core/purchase-order-links.v1.js', 'js/core/purchase-order-export.v1.js',
-  'js/modules/purchase-order-search.v1.js', 'js/modules/exterior-preparation.js'
+  'js/modules/purchase-order-search.v1.js', 'js/modules/exterior-preparation.js', 'js/modules/purchase-pdf-import.js'
 ];
 
 function purchasePages(sourceRoot) {
@@ -205,12 +205,13 @@ function startPreview() {
       page.classList.toggle('active', key === name);
       page.style.display = key === name ? 'block' : 'none';
     }
-    if (name === 'balancecompra') SisVentasCompras.renderAll();
+    if (name === 'balancecompra') window.renderBalanceCompra();
   };
   for (const button of document.querySelectorAll('[data-preview-page]')) {
     button.addEventListener('click', () => showPage(button.dataset.previewPage));
   }
   showPage('ordenes');
+  new MutationObserver(()=>window.svSincronizarPilaModales()).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','open']});
   SisVentasCompras.start();
 }
 

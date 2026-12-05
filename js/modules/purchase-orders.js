@@ -1437,7 +1437,7 @@
   }
 
   function jointEligible(list){
-    if(!list||list.compraConjuntaId||list.origen==='conjunta'||list.stockExistenteReservado||!list.ventaFbKey||materialListLocked(list)||balanceFinalizado(list))return false;
+    if(!list||list.splitBase||list.splitManifest||list.compraConjuntaId||list.origen==='conjunta'||list.stockExistenteReservado||!list.ventaFbKey||materialListLocked(list)||balanceFinalizado(list))return false;
     var sale=saleRef(list.ventaFbKey);
     return !!sale&&!['instalado','con_garantia'].includes(String(sale.estadoInst||'').trim().toLowerCase());
   }

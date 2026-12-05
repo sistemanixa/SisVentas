@@ -1,0 +1,15 @@
+# Base de metadatos V3 y conservación de auditoría
+
+La candidata V3 usa `V2.metadataBase`: conserva íntegros los carriles de reunión, edición y creación vacía, y crea los espacios de metadatos cerrados. V3 instala después su admisión de aprobación schema2 e intent schema3. Se eliminan de esta composición las concesiones y validaciones comerciales V2 que no fueron activadas. `V2.build` independiente conserva exactamente su resultado anterior: 7079149 bytes, SHA256 `3a3ff1cbed5f54b7dc6054cddaf27bffbff434d782dff18ee851bd0010b932b8`.
+
+La prueba compartida detectó una falla al crear el campo literal `audit`: éste desplazaba el validador `$other` que protegía el historial en el carril de reunión. Los campos literales nuevos del registro heredan ahora ese validador. Para contenedores aprobados, la excepción exige aprobación schema2, recibo nuevo ligado al actor y prueba del registro. No se agrega escritura en ningún padre. Si el comodín anterior utiliza su variable como parte del validador, el constructor rechaza la composición para revisión.
+
+Como los validadores de nodos eliminados no se ejecutan, el registro padre de la lista también exige conservar la presencia o ausencia de `audit` en operaciones SDK schema1 sobre fuentes existentes y con intent del mismo actor. El validador heredado del contenedor sigue rechazando cambios internos. Los servicios y el carril comercial schema3 mantienen su contrato previo. Una comparación de mapas completos en el padre rechazó el positivo y fue descartada; su artefacto y log rojo se conservan.
+
+Artefacto privado final: `tmp/compras-v3-reglas-integradas-20261205/final-rules-v3-metadata-audit-presence.private.json`, SHA256 `d646b867a429b04e161e7cebaedeb4ad724fd64218fe05a51e9ab527aa084abd`, 9588354 bytes. Ahorra 702292 bytes frente al bloque Manual/Confirm anterior y deja 897406 bytes hasta 10 MiB. No está aplicado a Firebase.
+
+Secuencia final con el mismo artefacto: 102/102 PASS, cero omitidos y Java cerrado. Reunión 24/24 en 41597.5788 ms: historial ficticio de dos objetos `{ts,usuario,accion}` intacto en el positivo; cambios de texto, borrado total, borrado de entrada o campo e identificador comercial ajeno rechazados. V3 y lecturas puntuales 40/40 en 78963.374 ms; edición y alta vacía 38/38 en 62955.1919 ms. Diecinueve focales Node, sintaxis y diff correctos. Los ensayos usan SDK real y emulador, no producción. Las pruebas compartidas sustituyen exclusivamente el constructor de Rules por el JSON final; no sustituyen escrituras SDK ni resultados del proyector.
+
+Se conservan los rojos y los rechecks separados: la primera prueba compartida detectó la mutación de auditoría; la siguiente detectó su borrado completo; la comparación de mapas en el padre rechazó el positivo y fue reemplazada por el control de presencia. Un primer cargador privado recursivo falló antes de iniciar Java y se corrigió sólo en el arnés. Ninguno se presenta como un verde histórico.
+
+No se modificaron ventanas, datos reales, Rules remotas, servidor ni Hosting. La reducción deja espacio para estudiar los DTO cerrados pendientes; no acredita separación, preparación desde venta ni todo Compras.

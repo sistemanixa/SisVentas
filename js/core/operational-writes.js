@@ -34,14 +34,14 @@
    }
    for(let attempt=0;attempt<3;attempt++){
     let values;try{values=await Promise.all(paths.map(async path=>{const snap=await sdk.get(sdk.ref(root.fbDB,path));return [path,snap.val()];}));}catch(error){check();throw phaseError(error,'read','not-started');}check();
-    const before=Object.fromEntries(values),next=transform(M.clone(before));if(next===undefined)return {committed:false,values:before};
+    const before=Object.fromEntries(values);if(options.purchaseChange?.kind==='joint-create'&&Object.values(before).some(row=>row&&(row.splitBase||row.splitManifest)))throw Error('Prepará los productos separados antes de reunirlos otra vez.');const next=transform(M.clone(before));if(next===undefined)return {committed:false,values:before};
     if(!next||typeof next!=='object'||Array.isArray(next)||typeof next.then==='function')throw Error('La operación debe devolver los registros seleccionados.');
     const patch={...extra},confirmed={};for(const path of paths){if(!Object.hasOwn(next,path))throw Error('Falta un registro en el guardado.');if(JSON.stringify(before[path])===JSON.stringify(next[path])){confirmed[path]=before[path];continue;}const delta=M.plan(path,before[path],next[path],operation);Object.assign(patch,delta);confirmed[path]=delta[path];}
     if(Object.keys(next).some(path=>!paths.includes(path)))throw Error('La operación intentó guardar un registro no seleccionado.');
     if(!Object.keys(patch).length)return {committed:true,values:before};
     if(options.purchaseChange?.kind==='list-edit'){
      const change=options.purchaseChange,path='sisventas/listas_materiales/'+change.jointKey;
-     if(model||paths.length!==1||paths[0]!==path||!before[path]||!confirmed[path]||before[path].compraConfirmacion||before[path].compraConjuntaId||before[path].desagrupada||before[path].aplicacionExteriorPendiente||before[path].cancelacionExteriorPendiente||before[path].cancelacionExteriorBloqueo||!['preparacion','borrador'].includes(before[path].estado))throw Error('Esta preparación no admite cambios directos.');
+     if(model||paths.length!==1||paths[0]!==path||!before[path]||!confirmed[path]||before[path].compraConfirmacion||before[path].splitBase||before[path].splitManifest||before[path].compraConjuntaId||before[path].desagrupada||before[path].aplicacionExteriorPendiente||before[path].cancelacionExteriorPendiente||before[path].cancelacionExteriorBloqueo||!['preparacion','borrador'].includes(before[path].estado))throw Error('Esta preparación no admite cambios directos.');
      const allowed=['nombreLista','simuladorParaguay','comprobantesCompra','actualizadoEn','actualizadoPor'],fields=[...new Set([...Object.keys(before[path]),...Object.keys(confirmed[path])])].filter(field=>![M.revision,M.operation].includes(field)&&JSON.stringify(before[path][field])!==JSON.stringify(confirmed[path][field]));
      if(fields.some(field=>!allowed.includes(field)))throw Error('El borrador no puede modificar ventas, productos, órdenes ni stock.');
      if(confirmed[path].nombreLista!==undefined&&(typeof confirmed[path].nombreLista!=='string'||confirmed[path].nombreLista.length>160))throw Error('Nombre de compra inválido.');
