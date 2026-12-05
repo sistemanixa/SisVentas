@@ -34,12 +34,12 @@ const identity=and(["auth != null","auth.token.svLaborService !== true",profile+
 function groupedPattern(paths){
  const root={children:new Map(),terminal:false};
  for(const path of paths){let node=root;for(const token of path){if(!node.children.has(token))node.children.set(token,{children:new Map(),terminal:false});node=node.children.get(token);}node.terminal=true;}
- function emit(node){const branches=[...node.children].map(([token,child])=>token+(child.children.size?'\\/'+emit(child):''));if(node.terminal)branches.push('');return branches.length===1?branches[0]:'(?:'+branches.join('|')+')';}
+ function emit(node){const branches=[...node.children].map(([token,child])=>token+(child.children.size?'\\/'+emit(child):''));if(node.terminal)branches.push('');return branches.length===1?branches[0]:'('+branches.join('|')+')';}
  return '^'+emit(root)+'$';
 }
 const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p)];
 const targetPattern=groupedPattern(specs.flatMap(s=>[tokens(s),...(s.domain==='ventas'||s.parts[0]==='_svPurchaseOperation'||['audit','recepciones','asignaciones','operaciones'].includes(s.parts[0])?[]:[tokens(s,true)])]));
-const conditionExtras='(?:sv_sale_delete_relations\\/v1\\/(?:records\\/[a-f0-9]{64}\\/sourceHash|coverage\\/revision)|sisventas\\/(?:proveedores|productos)\\/'+K+'\\/(?:activo|nombre|codigo|esManoDeObra|esManoObra|categoria|catId|tipoProducto|descripcion))';
+const conditionExtras='(sv_sale_delete_relations\\/v1\\/(records\\/[a-f0-9]{64}\\/sourceHash|coverage\\/revision)|sisventas\\/(proveedores|productos)\\/'+K+'\\/(activo|nombre|codigo|esManoDeObra|esManoObra|categoria|catId|tipoProducto|descripcion))';
 const pathRule=node=>node+'.isString() && '+node+'.val().matches(/'+targetPattern+'/)';
 const conditionRule=node=>node+'.isString() && ('+node+'.val().matches(/'+targetPattern+'/) || '+node+'.val().matches(/^'+conditionExtras+'$/))';
 function build(input){

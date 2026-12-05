@@ -1,5 +1,17 @@
 # Admisión V3 de Compras: candidata incompleta
 
+## Recepción candidata corregida:25/25 nativas
+
+La bisección del emulador aisló `sv_purchase_receipts/$op/proofs/targets/$slot.validate`. De sus cinco componentes, sólo fallaba la expresión regular de la ruta; booleano, cadena, presencia y valor actual pasaron por separado. Los grupos `(?:...)` del generador se reemplazaron por grupos simples `(...)`, manteniendo las mismas rutas enumeradas. La [referencia oficial de RTDB](https://firebase.google.com/docs/database/security/regex) describe un subconjunto de regex, distinto del motor de JavaScript; el adaptador Node anterior no servía para acreditar esa compatibilidad.
+
+Con las Rules completas, sin aislamientos, Wire original y fixture sin modificar: **25/25PASS**,0FAIL/0skip,18.7s. Se confirmó recepción de cuatro originales y sus resúmenes,79targets/15precondiciones, replay sin cambios adicionales, bloqueo de pruebas intermedias faltantes y de hojas comerciales/inventario/resúmenes ajenos, CAS concurrente sin incremento de revisión, permisos/reset/protocolo/pendientes y solicitud inmutable autenticada durante lease. Java cerrado tras colectar el resultado.
+
+Fixture reproducible en Git: `test/helpers/purchase-approved-v3.fixture.json`, copia byteidéntica de `receipt-complete.fictional.json` entregada por Empleado1, generada con Receipt/Materializer/Wire reales en su copia. Sólo contiene datos ficticios. El arnés renueva únicamente vigencia de aprobación al sembrar; conserva payload y timestamp servidor. El snapshot JSON cliente mide9.322.039bytes; compuesto en memoria con el overlay de servicios de Empleado1 mide9.539.584bytes, todavía sin acreditar esa composición en el emulador o RAW259.
+
+**Cierre del bloque de admisión de esta recepción, no del circuito completo.** Faltan casos de más de21originales/512hojas, emisión/proyección con clausura RAW259, otros DTO/planners, recuperación histórica y UX. Ningún cambio remoto ni publicación. Base publicada recibida del coordinador: NFCv3.23.7/main`dd5022b4a6eccd9b634ef74b8a7936fd5682926c`, backend259/Rules8c0b preservados; no se copiaron app/index/SW de la base anterior.
+
+## Intentos previos preservados
+
 No activar ni incluir como función habilitada en Hosting. Base externa de referencia: backend259, Rules8c0b y Hosting3.23.6; no se hizo una nueva verificación remota en este bloque.
 
 El builder nuevo `purchase-approved-direct-v3-rules.cjs` usa aprobación schema2, intención schema3, hasta64 originales y4096 hojas/precondiciones, con pruebas encadenadas de originales, targets y precondiciones. Admite únicamente hojas enumeradas de ventas/costos, órdenes, listas, inventario y sus resúmenes. El cliente no emite aprobaciones ni modifica las fuentes privadas. El borrado exige la ausencia real del original completo, nunca un grant de árbol.

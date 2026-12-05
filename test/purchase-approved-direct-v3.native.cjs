@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),N=require('./helpers/ot-fields-native-rules-fixture.cjs'),Rules=require('../scripts/lib/purchase-approved-direct-v3-rules.cjs');
 const runtime=N.prerequisites();runtime.rulesBase=process.env.SV_PURCHASE_RULES_BASE;runtime.missing=runtime.missing.filter(x=>!x.startsWith('SV_OT_FIELDS_RULES_BASE='));if(!runtime.rulesBase||!fs.existsSync(runtime.rulesBase))runtime.missing.push('SV_PURCHASE_RULES_BASE requerido');
-const fixturePath=process.env.SV_PURCHASE_V3_FIXTURE;if(!fixturePath||!fs.existsSync(fixturePath))runtime.missing.push('SV_PURCHASE_V3_FIXTURE requerido');
+const fixturePath=process.env.SV_PURCHASE_V3_FIXTURE||path.join(__dirname,'helpers/purchase-approved-v3.fixture.json');if(!fs.existsSync(fixturePath))runtime.missing.push('Fixture ficticia V3 requerida');
 const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app'),DB=dep('firebase/database');
 function apply(root,patch){for(const [p,v]of Object.entries(patch)){const parts=p.split('/');let n=root;for(const k of parts.slice(0,-1))n=n[k]??={};if(v===null)delete n[parts.at(-1)];else n[parts.at(-1)]=structuredClone(v);}return root;}
 test('V3 recibe por SDK cuatro dominios y resúmenes sólo con pruebas completas',{timeout:180000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{

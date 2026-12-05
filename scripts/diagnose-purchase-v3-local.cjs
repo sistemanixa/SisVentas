@@ -14,12 +14,25 @@ async function run(){
  const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'v3-diagnosis-'+Date.now()),db=DB.getDatabase(app);DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:uid,user_id:uid}});
  try{
   const report=[];
-  for(const mode of ['original','validation-isolated','writes-isolated']){
-   const rules=structuredClone(original);if(mode==='validation-isolated')rules.rules['.write']=true;if(mode==='writes-isolated')rewrite(rules.rules,'.validate');
+  async function attempt(mode,rules){
    const response=await native.request('.settings/rules','PUT',rules);if(response.status!==200)throw Error(await response.text());
    const state={...structuredClone(f.state),sv_labor_config:{schema:1,ready:true},sv_chat_roles:{[uid]:{rol:'admin',activo:true}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{balancecompra:true,ordenes:true,detalle:true,productos:true,venta:true},acciones:{ventas:{corregirCosto:true}}}},sv_purchase_approvals:{[op]:structuredClone(f.approval)},sv_purchase_approval_sources:{[op]:f.privateSource}};state.sv_purchase_approvals[op].createdAt=Date.now();state.sv_purchase_approvals[op].expiresAt=Date.now()+60000;
    const seeded=await native.request('','PUT',state);if(!seeded.ok)throw Error('No se sembró la fixture.');
-   try{await DB.update(DB.ref(db),f.patch);report.push({mode,result:'allowed'});}catch(error){if(!/permission.denied/i.test(error.code||error.message))throw error;report.push({mode,result:'denied'});}
+   let result='allowed';try{await DB.update(DB.ref(db),f.patch);}catch(error){if(!/permission.denied/i.test(error.code||error.message))throw error;result='denied';}report.push({mode,result});console.log(JSON.stringify({mode,result}));return result;
+  }
+  if(process.env.SV_PURCHASE_DIAG_BISECT==='target-components'){
+   const P=require('./lib/purchase-approved-v3-proof-rules.cjs'),parts=P.scalarProofParts({post:'newData'+'.parent()'.repeat(5),approval:"root.child('sv_purchase_approvals').child($op)",receipt:'newData'+'.parent()'.repeat(3),group:'targets',pathRule:node=>node+'.isString() && '+node+'.val().matches(/'+Builder.targetPattern+'/)'});
+   for(let index=0;index<parts.length;index++){const rules=structuredClone(original);rewrite(rules.rules,'.validate');rules.rules.sv_purchase_receipts.$op.proofs.targets.$slot['.validate']=parts[index];await attempt('target-component-'+index,rules);}
+  }else if(process.env.SV_PURCHASE_DIAG_BISECT==='validate'){
+   let candidates=[];
+   function collect(node,parts=[]){if(Object.hasOwn(node,'.validate'))candidates.push({parts,value:node['.validate']});for(const [key,value]of Object.entries(node))if(!key.startsWith('.')&&value&&typeof value==='object')collect(value,[...parts,key]);}
+   collect(original.rules);
+   const control=structuredClone(original);rewrite(control.rules,'.validate');if(await attempt('no-validation-control',control)!=='allowed')throw Error('El control de aislamiento ya no admite la fixture.');
+   while(candidates.length>1){const selected=candidates.slice(0,Math.ceil(candidates.length/2)),rules=structuredClone(control);for(const entry of selected)entry.parts.reduce((node,key)=>node[key],rules.rules)['.validate']=entry.value;const result=await attempt('validate-half-'+selected.length,rules);candidates=result==='denied'?selected:candidates.slice(selected.length);}
+   const isolated=structuredClone(control),entry=candidates[0];entry.parts.reduce((node,key)=>node[key],isolated.rules)['.validate']=entry.value;if(await attempt('single-validation-confirmation',isolated)!=='denied')throw Error('No se confirmó la validación aislada.');
+   report.push({failingValidation:entry.parts.join('/'),expression:entry.value});
+  }else for(const mode of ['original','validation-isolated','writes-isolated']){
+   const rules=structuredClone(original);if(mode==='validation-isolated')rules.rules['.write']=true;if(mode==='writes-isolated')rewrite(rules.rules,'.validate');await attempt(mode,rules);
   }
   fs.writeFileSync(path.join(dir,'result.private.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({fictionalOnly:true,diagnosisNotAcceptance:true,report,artifacts:dir}));
  }finally{DB.goOffline(db);await App.deleteApp(app);await native.close();}
