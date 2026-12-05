@@ -280,18 +280,18 @@
     if(!root.permisoModulo?.('balancecompra'))return;
     activePreparation?.close();
     const quote=ctx.closed?{}:root.obtenerDolarReferenciaProducto?.()||{};const defaults={usd:quote.valor,usdt:ctx.closed?'':ctx.rates?.().usdt||''};
-    const d=initialize(ctx,defaults);const frozen=!!ctx.closed;
-    if(frozen){d.rows=copy(ctx.saved.rows||[]);d.extras=copy(ctx.saved.extras||[]);d.parameters=copy(ctx.saved.parameters||{});}
+    const d=initialize(ctx,defaults);const readOnly=ctx.readOnly===true;const frozen=!!ctx.closed||readOnly;
+    if(ctx.closed&&ctx.saved){d.rows=copy(ctx.saved.rows||[]);d.extras=copy(ctx.saved.extras||[]);d.parameters=copy(ctx.saved.parameters||{});}
     if(!frozen&&(!ctx.saved?.parameters||d.parameters.usdMode!=='manual'))d.parameters.usd=num(quote.valor)||d.parameters.usd;
     if(d.parameters.packARS===undefined&&d.parameters.pack!==undefined)d.parameters.packARS=num(d.parameters.pack)*num(d.parameters.usd);
     if(!frozen&&d.parameters.tripTotalARS===undefined)d.parameters.tripTotalARS=tripTotal(d.parameters);
     const stockOnly=ctx.stockOnly===true;
     let tab='products',renderedTab='',dirty=false,busy=false,status='',searchTerm='',searchExpanded=false,extraSequence=0,layout='list';
-    const observesProjection=!frozen||typeof ctx.closePurchase==='function'||typeof ctx.resolvePending==='function';
+    const observesProjection=readOnly||!frozen||typeof ctx.closePurchase==='function'||typeof ctx.resolvePending==='function';
     let projectionPending=observesProjection&&(!!ctx.projectionOperationId||ctx.projectionCheckRequired===true),projectionError=false,projectionStop=null,closed=false,purchaseClosed=false,reopenRequired=false;
-    const ownRecovery=()=>!reopenRequired&&typeof ctx.resolvePending==='function'&&ctx.recoveryState?.()?.pending===true;
+    const ownRecovery=()=>!readOnly&&!reopenRequired&&typeof ctx.resolvePending==='function'&&ctx.recoveryState?.()?.pending===true;
     const blocked=()=>reopenRequired||projectionPending||projectionError||ownRecovery();
-    const mayClosePurchase=()=>frozen&&!purchaseClosed&&typeof ctx.closePurchase==='function'&&ctx.canClosePurchase?.()!==false;
+    const mayClosePurchase=()=>!readOnly&&frozen&&!purchaseClosed&&typeof ctx.closePurchase==='function'&&ctx.canClosePurchase?.()!==false;
     const maySeparate=()=>!frozen&&typeof ctx.ungroup==='function';
     function editState(){
       const row=r=>[r.productKey,r.providerKey,r.method,num(r.agreed),r.method==='stock'?0:num(r.requestedQty??r.qty),num(r.existing),r.purchaseExcluded===true];
@@ -316,7 +316,7 @@
       const notice=frame.querySelector('.ep-foot > [role=status]');
       if(notice)notice.textContent=!busy&&recovery?'Hay un guardado sin confirmar. Verificá su resultado para continuar.':
         (busy||reopenRequired)&&status?status:projectionError?'No se pudo comprobar la actualización de vínculos. Volvé a abrir la compra.':
-        projectionPending?'Actualizando vínculos de la compra…':status||(frozen?'Compra confirmada · valores conservados':'');
+        projectionPending?'Actualizando vínculos de la compra…':status||(readOnly?'Solo lectura':frozen?'Compra confirmada · valores conservados':'');
     }
     const priorFocus=document.activeElement;
     const owner=String(root.currentUserUid||'');
@@ -419,7 +419,7 @@
       }
       if(maySeparate())actionButton('Separar compra','data-joint-separate');
       if(mayClosePurchase())actionButton('Cerrar compra recibida','data-reconcile');
-      if(typeof ctx.resolvePending==='function')actionButton('Verificar guardado','data-purchase-recovery');
+      if(!readOnly&&typeof ctx.resolvePending==='function')actionButton('Verificar guardado','data-purchase-recovery');
       refreshAmounts();refreshSaveState();
       if(tab==='summary')root.SisVentas?.prepareResizablePage?.(frame);
       const productSearch=frame.querySelector('[data-search]');if(productSearch)root.SVProductCodeSearch?.attach(productSearch);
@@ -529,7 +529,7 @@
       finally{refreshAfterAction(confirm?'[data-confirm]':'[data-save]');}
     }
     async function preparationAction(action){
-      const recovering=action==='recover';
+      if(readOnly)return;const recovering=action==='recover';
       if(busy||!current()||(!recovering&&blocked()))return;
       if(recovering&&!ownRecovery())return;
       if(action==='separate'&&(!maySeparate()||ctx.isClosed?.()))return;

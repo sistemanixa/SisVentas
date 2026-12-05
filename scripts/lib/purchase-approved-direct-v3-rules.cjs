@@ -5,6 +5,8 @@ const Model=require('../../js/core/operational-read-model'),Closed=require('./pu
 const SplitBarriers=require('./purchase-split-admission-barriers.cjs');
 const Partitions=require('./purchase-finite-regex-partitions.cjs'),LegacyFields=require('./purchase-legacy-journal-rules-fields.cjs');
 const ManualIdentityRequest=require('./purchase-manual-row-identity-request-rules.cjs');
+const PendingProgressRead=require('./purchase-pending-progress-read-rules.cjs');
+const EnCompraLegacy=require('./purchase-en-compra-legacy-invariant-rules.cjs');
 const K='[-A-Za-z0-9_]{1,160}',I='(0|[1-9][0-9]{0,3})',at=n=>'newData'+'.parent()'.repeat(n),and=a=>'('+a.join(' && ')+')',eq=(a,b)=>a+'.val() === '+b+'.val()';
 const META=['_svReadRevision','_svReadOperation','_svPurchaseOperation'];
 const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','conciliadoEn','conciliadoPor','anulada','creadoPorUid','descripcion','actualizadoPor',...META];
@@ -116,7 +118,7 @@ const catalogConditions=groupedPattern([['sisventas','productos',K,'('+catalogPr
 const conditionRule=node=>node+'.isString() && ('+pathMatches(node)+' || '+node+'.val().matches(/^'+conditionExtras+'$/) || '+node+'.val().matches(/'+quoteConditions+'/) || '+node+'.val().matches(/'+catalogConditions+'/) || ('+node+".parent().child('present').val() === false && "+node+'.val().matches(/'+absenceConditions+'/)))';
 function build(input){
  const approval=op=>"root.child('sv_purchase_approvals').child("+op+')';
- const out=Pause.protectLegacy(SplitBarriers.protectLegacy(V2.metadataBase(input),{recordException:approvedRecord})),r=out.rules;
+ const out=Pause.protectLegacy(SplitBarriers.protectLegacy(EnCompraLegacy.protectLegacy(V2.metadataBase(input)),{recordException:approvedRecord})),r=out.rules;
  // Complete receipts query sibling orders by this exact foreign key. An index
  // supports the trusted bounded query; it grants neither reads nor writes.
  const orderIndexes=r.sisventas.ordenes['.indexOn'];
@@ -175,6 +177,7 @@ function build(input){
  const pending=r.sv_purchase_pending.$op;pending['.write']='('+pending['.write']+') || '+envelope(at(2),'$op');pending['.validate']='('+pending['.validate']+') || '+envelope(at(2),'$op');
  r.sv_purchase_head['.write']='('+r.sv_purchase_head['.write']+') || '+envelope(at(1),'newData.val()');r.sv_purchase_commercial_active['.write']=envelope(at(1),'newData.val()');
  for(const [node,depth]of [[r.sv_sale_delete_relations.config.ready,3],[r.sv_commercial_pages_config.ready,2],[r.sv_client_accounts_config.ready,2]])node['.write']='('+node['.write']+') || (newData.val() === false && '+envelope(at(depth),at(depth)+".child('sv_purchase_head').val()")+')';
+ PendingProgressRead.install(r,identity);
  installRequests(r);
  return Pause.protect(out);
 }

@@ -1,15 +1,17 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../js/modules/purchase-orders.js'),'utf8'),start=source.indexOf('  function watchMaterialProjection('),end=source.indexOf('\n  window.ocAbrirSimuladorParaguay',start);
-function fixture(marker='operation-fixture',pointer=null,commercial=false){
- const list={fbKey:'L',purchaseOperationId:marker},state={activeList:list},events=[],reads=[],subscriptions=new Map();let stops=0;
+test('administrative simulator watches only authorized list metadata',()=>{const f=fixture('operation-fixture','admin-operation',true,'administrativo');assert.equal(f.commercialWatches(),0);f.pointer('other-admin-operation');assert.deepEqual(f.events.at(-1),{pending:false,error:false});assert.deepEqual(f.reads,['sisventas/listas_materiales/L/purchaseProjectionOperationId']);f.stop();assert.equal(f.stops(),1);});
+function fixture(marker='operation-fixture',pointer=null,commercial=false,role='admin'){
+ const list={fbKey:'L',purchaseOperationId:marker},state={activeList:list},events=[],reads=[],subscriptions=new Map();let stops=0,commercialWatches=0;
  const pointerPath='sisventas/listas_materiales/L/purchaseProjectionOperationId';
- const window={currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},permisoModulo:()=>true,fbRef:(db,p)=>p,fbOnValue:(p,callback,error)=>{reads.push(p);subscriptions.set(p,{callback,error});if(p===pointerPath)callback({val:()=>pointer});return ()=>{stops++;};}};
- if(commercial)window.SVPurchaseCommercial={watchActive:callback=>{callback({pending:false});return()=>{stops++;};}};
+ const window={currentUserUid:'u',currentRole:role,fbAuth:{currentUser:{uid:'u'}},fbDB:{},permisoModulo:()=>true,fbRef:(db,p)=>p,fbOnValue:(p,callback,error)=>{reads.push(p);subscriptions.set(p,{callback,error});if(p===pointerPath)callback({val:()=>pointer});return ()=>{stops++;};}};
+ if(commercial)window.SVPurchaseCommercial={watchActive:callback=>{commercialWatches++;callback({pending:false});return()=>{stops++;};}};
  const contextSource=source.slice(source.indexOf('  function captureReadContext('),source.indexOf('  function canReadPurchases('));
  const watch=vm.runInNewContext(contextSource+'\n('+source.slice(start,end).trim()+')',{window,state}),stop=watch(list,e=>events.push({...e}));
- return {window,state,list,events,reads,stop,pointer:v=>subscriptions.get(pointerPath).callback({val:()=>v}),next:(v,op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).callback({val:()=>v}),fail:(op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).error(),stops:()=>stops};
+ return {window,state,list,events,reads,stop,pointer:v=>subscriptions.get(pointerPath).callback({val:()=>v}),sourceSnapshot:val=>subscriptions.get(pointerPath).callback({val}),next:(v,op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).callback({val:()=>v}),fail:(op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).error(),stops:()=>stops,commercialWatches:()=>commercialWatches};
 }
+test('retired source pointer is not decoded after role, session epoch or permission revision changes',()=>{for(const retire of [w=>{w.currentRole='administrativo';},w=>{w._svOperacionesSesionEpoch=1;},w=>{w.PERMISOS_ROLES={admin:{indiceRevision:1}};}]){const f=fixture();let decoded=0;retire(f.window);f.sourceSnapshot(()=>{decoded++;return 'other-operation';});assert.equal(decoded,0);assert.equal(f.stops(),2);}});
 
 test('successful commercial status without an optional error flag produces explicit boolean readiness',()=>{const f=fixture('',null,true);assert.deepEqual(f.events.at(-1),{pending:false,error:false});f.stop();});
 test('joint watches one marker and one pending point without polling or writes',()=>{const f=fixture();assert.deepEqual(f.reads,['sisventas/listas_materiales/L/purchaseProjectionOperationId','sv_purchase_pending/operation-fixture']);f.next(true);f.next(null);assert.deepEqual(f.events,[{pending:true,error:false},{pending:true,error:false},{pending:false,error:false}]);f.stop();f.stop();assert.equal(f.stops(),2);f.next(true);assert.equal(f.events.length,3);});

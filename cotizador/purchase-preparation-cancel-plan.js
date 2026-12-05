@@ -8,14 +8,39 @@ const MASTER=['fbKey','key','id','nombre','activo','pais','url','monedaPrecios']
 function quantity(item){const fields=['qty','cantidad','cant'].filter(f=>item[f]!==undefined);if(fields.some(f=>!['number','string'].includes(typeof item[f])||typeof item[f]==='string'&&!item[f].trim()))throw fail('Revisá la cantidad original del material.');const values=fields.length?fields.map(f=>Number(item[f])):[1];if(values.some(v=>!Number.isFinite(v)||v<=0||v!==values[0]))throw fail('Revisá la cantidad original del material.');return values[0];}
 function references(value){if(value==null)return false;if(!Array.isArray(value)&&!plain(value))throw fail('Las referencias de compra requieren revisión.');return Object.keys(value).length>0;}
 function optionalQuantity(item,field){if(!Object.hasOwn(item,field))return 0;const value=item[field];if(!['number','string'].includes(typeof value)||typeof value==='string'&&!value.trim()||!Number.isFinite(Number(value))||Number(value)<0)throw fail('Una cantidad de reserva o recepción requiere revisión.');return Number(value);}
+function materialRows(record){
+ if(!plain(record))throw fail();
+ if(!Object.hasOwn(record,'items'))return [];
+ if(!Array.isArray(record.items)||Object.keys(record.items).length!==record.items.length||record.items.some(row=>!plain(row)))throw fail('Los materiales necesitan una lista completa verificable.');
+ return record.items;
+}
+function verifyUnchangedCosts({list,child,sale,materials,items,source}){
+ if(list.aplicacionExteriorId||child.aplicacionExteriorId||sale.aplicacionExteriorId||sale.compraExteriorAplicada||child.simuladorParaguay?.exteriorAppliedAt||list.simuladorParaguay?.exteriorAppliedAt)throw fail('Hay costos aplicados que necesitan revisión antes de cancelar sin materiales.');
+ if(!materials.length&&items.length)throw fail('La preparación no identifica los materiales de la venta.');
+ if(!items.length&&optionalQuantity(sale,'costoTotal')>0)throw fail('Hay un costo sin materiales que necesita revisión.');
+ for(const item of items)if(optionalQuantity(item,'cantidadCompraReal')>0||optionalQuantity(item,'costoRealCompraAcumulado')>0||item.comisionCostoHistoricoPendiente===true||item.compraExteriorAplicada)throw fail('Hay recepción o costos pendientes de revisión.');
+ for(const material of materials)if(optionalQuantity(material,'usarExistente')>0)throw fail('La elección de stock necesita revisión.');
+ if(sale.compraEstado!=null&&!['','preparacion'].includes(sale.compraEstado))throw fail('El estado de compra de la venta necesita revisión.');
+ for(const owner of new Set([list,child])){
+  const rows=owner.simuladorParaguay?.rows;if(rows===undefined)continue;
+  if(!Array.isArray(rows))throw fail();
+  for(const row of rows){
+   if(!plain(row))throw fail();
+   if(owner!==child&&row.sourceListId&&row.sourceListId!==source.listId)continue;
+   if(row.purchaseExcluded===true||row.include===false)continue;
+   const fields=['qty','requestedQty'].filter(field=>Object.hasOwn(row,field));
+   if(!fields.length||fields.some(field=>optionalQuantity(row,field)>0))throw fail('El simulador conserva productos activos sin una preparación verificable.');
+  }
+ }
+}
 function stockChoices({listKey,list,sources,children}){
  const bySource=new Map();
  const uncertain=()=>fail('No se puede comprobar a qué material corresponde la elección de stock.');
  for(const source of sources){
   const child=source.listId===listKey?list:children[source.listId];
-  if(!Array.isArray(child?.items))throw uncertain();
+  const materials=materialRows(child);
   const products=new Set();
-  for(const material of child.items){
+  for(const material of materials){
    if(material.esManoDeObra===true||optionalQuantity(material,'usarExistente')===0)continue;
    if(!key(material.productoKey))throw uncertain();
    products.add(material.productoKey);
@@ -35,7 +60,7 @@ function stockChoices({listKey,list,sources,children}){
    const ref=String(row.sourceLine??String(row.key||'').split('|')[1]??'');
    const parts=ref.split(':');
    if(parts.length>2||parts.length===2&&parts[0]!==selected.source.listId||!/^(0|[1-9][0-9]*)$/.test(parts.at(-1)))throw uncertain();
-   const matches=selected.child.items.filter(item=>item.esManoDeObra!==true&&String(item.linea)===parts.at(-1));
+   const matches=materialRows(selected.child).filter(item=>item.esManoDeObra!==true&&String(item.linea)===parts.at(-1));
    if(matches.length!==1)throw uncertain();
    const material=matches[0],product=row.productKey||row.code;
    if(!key(product)||material.productoKey!==product||row.code&&String(material.codigo)!==String(row.code))throw uncertain();
@@ -82,11 +107,14 @@ function plan({listKey,list,children={},sales={},products={},providers={},invent
  function captureProduct(id,p){const path='sisventas/productos/'+id;fields(path,p,PRODUCT);if(p.proveedores!==undefined&&!Array.isArray(p.proveedores))throw fail('La grilla de proveedores requiere revisión.');if(!p.proveedores?.length)condition(path+'/proveedores',null);else p.proveedores.forEach((pv,index)=>{if(!plain(pv))throw fail();fields(path+'/proveedores/'+index,pv,PROVIDER);});}
  const event={fecha:date,usuario:actor,accion:'Preparación exterior eliminada; productos devueltos a proveedores locales',ts:stamp,operacionCompra:operationId};
  for(const source of sources){
-  const beforeChild=source.listId===listKey?list:children[source.listId],beforeSale=sales[source.ventaFbKey];if(locked(beforeChild,true)||beforeChild.ventaFbKey!==source.ventaFbKey||source.listId!==listKey&&beforeChild.compraConjuntaId!==listKey||!plain(beforeSale)||!Array.isArray(beforeSale.items)||!Array.isArray(beforeChild.items)||beforeChild.preparacionExteriorEliminada)throw fail();
+  const beforeChild=source.listId===listKey?list:children[source.listId],beforeSale=sales[source.ventaFbKey];if(locked(beforeChild,true)||beforeChild.ventaFbKey!==source.ventaFbKey||source.listId!==listKey&&beforeChild.compraConjuntaId!==listKey||!plain(beforeSale)||beforeChild.preparacionExteriorEliminada)throw fail();
+  const materials=materialRows(beforeChild),items=materialRows(beforeSale),selected=materials.filter(m=>m.esManoDeObra!==true&&m.incluir!==false);
+  if(selected.length&&!Array.isArray(beforeSale.items))throw fail();
+  if(!selected.length)verifyUnchangedCosts({list,child:beforeChild,sale:beforeSale,materials,items,source});
   if(beforeChild.simuladorParaguay!=null)require('./commercial-models/purchase-simulator-archive-shape.v1').validate(beforeChild.simuladorParaguay);
   const child=source.listId===listKey?nextList:clone(beforeChild),sale=clone(beforeSale),matched=new Set(),replacements=[];
   if(beforeSale.anulada||beforeSale.anulado||beforeSale.eliminado||beforeSale.listaMaterialesId&&beforeSale.listaMaterialesId!==source.listId||references(beforeSale.ordenesCompraIds)||references(beforeSale.recepcionesAplicadas))throw fail('La venta tiene vínculos, órdenes o recepciones que requieren revisión.');
-  for(const material of child.items.filter(m=>m.esManoDeObra!==true)){
+  for(const material of (child.items||[]).filter(m=>m.esManoDeObra!==true&&m.incluir!==false)){
    const code=String(material.codigo||'');if(!code)throw fail();let index=Number(material.linea),item=Number.isInteger(index)?sale.items[index]:null;
    if(!item||String(item.cod||item.codigo||'')!==code){const candidates=sale.items.map((row,i)=>[row,i]).filter(([row])=>String(row.cod||row.codigo||'')===code);if(candidates.length!==1)throw fail('Revisá la línea '+code+' de la venta.');[item,index]=candidates[0];}
    if(matched.has(index))throw fail('Dos materiales apuntan al mismo renglón de venta.');matched.add(index);
@@ -98,7 +126,8 @@ function plan({listKey,list,children={},sales={},products={},providers={},invent
    Object.assign(item,{origenCompra:'Local',proveedorCompra:quote.provider,proveedorCompraKey:quote.providerKey,costoUnitarioCompra:quote.unitCostARS,costoTotalCompra:Money.product(quote.unitCostARS,q),precioAcordadoCompra:quote.unitCostARS,monedaCompra:'ARS',cotizacionCompra:1});delete item.costoUnitarioUSD;delete item.compraExteriorAplicada;
    Object.assign(material,{proveedor:quote.provider,proveedorKey:quote.providerKey,proveedorUrl:quote.url,costoUnitario:quote.unitCostARS,origenVentaItem:clone(item)});replacements.push({codigo:code,linea:index,proveedor:quote.provider,proveedorKey:quote.providerKey,costoUnitario:quote.unitCostARS,cotizacionFuente:quote.inputHash});
   }
-  sale.costoTotal=Money.sum(sale.items.map(item=>Money.product(historicalUnit(item),quantity(item))));const net=Number(sale.subtotal)>0?Number(sale.subtotal):Math.max(0,Number(sale.total??sale.totalVenta??0)-(sale.conIva===false?0:Number(sale.iva||0)));if(!Number.isFinite(net))throw fail();sale.margenPct=net?(net-sale.costoTotal)/net*100:0;sale.audit=auditAppend(sale.audit,{...event,productos:replacements},operationId);
+  if(replacements.length){sale.costoTotal=Money.sum(sale.items.map(item=>Money.product(historicalUnit(item),quantity(item))));const net=Number(sale.subtotal)>0?Number(sale.subtotal):Math.max(0,Number(sale.total??sale.totalVenta??0)-(sale.conIva===false?0:Number(sale.iva||0)));if(!Number.isFinite(net))throw fail();sale.margenPct=net?(net-sale.costoTotal)/net*100:0;}
+  sale.audit=auditAppend(sale.audit,{...event,productos:replacements},operationId);
   child.preparacionExteriorEliminada={simulador:clone(child.simuladorParaguay??null),fecha:stamp,usuario:actor};delete child.simuladorParaguay;delete child.compraConjuntaId;child.estado='cancelada';child.exteriorCanceladoEn=stamp;child.cancelacionExteriorAplicada=operationId;child.audit=auditAppend(child.audit,event,operationId);
   records.push({path:'sisventas/ventas/'+source.ventaFbKey,before:clone(beforeSale),after:sale});if(source.listId!==listKey)records.push({path:'sisventas/listas_materiales/'+source.listId,before:clone(beforeChild),after:child});
  }

@@ -12,7 +12,7 @@ assert(start>=0&&end>start,'No se encontraron las acciones de la preparación');
 function fixture(){
   const log=[],review={complete:true,rows:[],extras:[],parameters:{usd:1000}};
   const context={
-    d:{saved:{}},cleanState:'initial',dirty:true,busy:false,status:'',frozen:false,purchaseClosed:false,reopenRequired:false,
+    d:{saved:{}},cleanState:'initial',dirty:true,busy:false,status:'',readOnly:false,frozen:false,purchaseClosed:false,reopenRequired:false,
     projectionPending:false,projectionError:false,copy:structuredClone,editState:()=>'edited',owner:'admin',
     current:()=>true,root:{currentUser:'Admin ficticio',svConfirm:async()=>true},
     el:{contains:()=>false},document:{activeElement:null,body:{}},frame:{querySelector:()=>null},

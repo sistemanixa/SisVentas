@@ -17,3 +17,32 @@ test('default joint contract cannot accept a commercial request or commercial in
 test('wrong namespace, unknown contract and inconsistent request metadata fail before the worker runs',async()=>{
  for(const mutate of [f=>f.req.headers['ce-ref']='sv_purchase_changes/purchase_example_0001',f=>f.req.body.delta.input.expectedHash='bad',f=>f.req.body.delta.role='vendedor',f=>f.options.contract='arbitrary']){const f=fixture('commercial-request');mutate(f);await assert.rejects(()=>Events.create(f.options).handle(f.req));assert.deepEqual(f.calls,[]);}
 });
+
+for(const kind of ['joint-split','materialize-split','recover-journal'])test('commercial request authenticated receiver approves '+kind,async()=>{
+ const f=fixture('commercial-request');f.req.body.delta.kind=kind;
+ const verify=f.options.verifyToken;f.options.verifyToken=async(token,audience)=>{assert.equal(token,'fixture-oidc');assert.equal(audience,f.options.audience);return verify();};
+ assert.deepEqual(await Events.create(f.options).handle(f.req),{ok:true,status:'approved'});assert.deepEqual(f.calls,['purchase_example_0001']);
+});
+for(const [name,mutate,statusCode]of [
+ ['unknown kind',f=>{f.req.body.delta.kind='joint-split-unknown';},400],
+ ['missing bearer',f=>{delete f.req.headers.authorization;},401],
+ ['wrong source',f=>{f.req.headers['ce-source']+='-other';},400],
+ ['nested reference',f=>{f.req.headers['ce-ref']+='/input';},400],
+ ['prototype field',f=>{f.req.body.delta.input=JSON.parse('{"expectedHash":"'+ 'a'.repeat(64)+'","__proto__":{}}');},400],
+ ['deep input',f=>{let child=f.req.body.delta.input;for(let i=0;i<22;i++)child=child.child={};},400]
+])test('split receiver rejects '+name+' without issuer calls',async()=>{
+ const f=fixture('commercial-request');f.req.body.delta.kind='joint-split';mutate(f);await assert.rejects(Events.create(f.options).handle(f.req),{statusCode});assert.deepEqual(f.calls,[]);
+});
+
+for(const contract of ['commercial-request','commercial-commit'])test('technical probe correlation is bounded and does not change '+contract,async()=>{
+ for(const status of ['already_processed',contract==='commercial-request'?'approved':'projected']){
+ const f=fixture(contract),records=[],id='sv_purchase_probe_fixture_01';f.req.body.delta.operationId=id;f.req.headers['ce-ref']=(contract==='commercial-request'?'sv_purchase_requests/':'sv_purchase_changes/')+id;
+ f.options.observe=meta=>records.push(meta);f.options.projector.process=async op=>{f.calls.push(op);return status==='already_processed'?{alreadyProcessed:true}:contract==='commercial-request'?{approved:true}:{projected:true};};
+ assert.deepEqual(await Events.create(f.options).handle(f.req),{ok:true,status});assert.deepEqual(f.calls,[id]);assert.deepEqual(records,[{event:'purchase_probe',contract,eventId:'event-fixture',operationId:id,status}]);assert(Object.isFrozen(records[0]));
+ f.options.observe=()=>{throw Error('logger unavailable');};assert.deepEqual(await Events.create(f.options).handle(f.req),{ok:true,status});
+ }
+});
+test('normal operations and invalid probes cannot emit successful technical correlation',async()=>{
+ for(const id of ['purchase_example_0001','sv_purchase_probe_']){const f=fixture('commercial-request'),records=[];f.req.body.delta.operationId=id;f.req.headers['ce-ref']='sv_purchase_requests/'+id;f.options.observe=meta=>records.push(meta);await Events.create(f.options).handle(f.req);assert.deepEqual(records,[]);}
+ const f=fixture('commercial-request'),records=[];f.req.body.delta.operationId='sv_purchase_probe_invalid';f.req.headers['ce-ref']='sv_purchase_requests/sv_purchase_probe_invalid';f.req.body.delta.kind='unknown';f.options.observe=meta=>records.push(meta);await assert.rejects(Events.create(f.options).handle(f.req),{statusCode:400});assert(!records.some(meta=>meta.event==='purchase_probe'));assert.deepEqual(f.calls,[]);
+});

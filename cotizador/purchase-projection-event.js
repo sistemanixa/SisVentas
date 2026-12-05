@@ -40,9 +40,10 @@ function create({enabled=false,projector,verifyToken,audience,caller,instance,so
     phase='intent';try{if(contract==='joint'||contract==='purchase-changes'&&payload.delta?.schema===1)Projector.validateIntent(payload.delta,reference[1]);else{const validator=require('./purchase-commercial-event-contract');(contract==='commercial-request'?validator.validateRequest:validator.validateIntent)(payload.delta,reference[1]);}}catch{throw fault(400,'La intención del evento no es válida.');}
     phase='projection';let result;try{result=await projector.process(reference[1]);}catch(error){if(phases.has(error?.svPurchaseProjectionPhase))phase=error.svPurchaseProjectionPhase;const wrapped=fault(503,'La actualización de relaciones sigue pendiente.','SV_PURCHASE_EVENT_RETRY');wrapped.projectionDiagnosticCode=diagnosticCodes.has(error?.code)?error.code:'UNKNOWN';wrapped.projectionDiagnosticStatus=Number.isInteger(error?.statusCode)&&error.statusCode>=400&&error.statusCode<=599?error.statusCode:503;throw wrapped;}
     phase='result';
-    if(contract==='commercial-request'&&result?.approved===true)return {ok:true,status:['rejected','resolved'].includes(result.status)?result.status:'approved'};
-    if(result?.projected===true)return {ok:true,status:'projected'};
-    if(result?.alreadyProcessed===true)return {ok:true,status:'already_processed'};
+    function success(status){if(/^sv_purchase_probe_[A-Za-z0-9_-]{1,142}$/.test(reference[1])&&typeof observe==='function')try{observe(Object.freeze({event:'purchase_probe',contract,eventId,operationId:reference[1],status}));}catch{}return {ok:true,status};}
+    if(contract==='commercial-request'&&result?.approved===true)return success(['rejected','resolved'].includes(result.status)?result.status:'approved');
+    if(result?.projected===true)return success('projected');
+    if(result?.alreadyProcessed===true)return success('already_processed');
     throw fault(503,'No se pudo confirmar la actualización de relaciones.','SV_PURCHASE_EVENT_RETRY');
     }catch(error){if(typeof observe==='function')try{observe(Object.freeze({phase:phases.has(phase)?phase:'projection',code:error?.projectionDiagnosticCode||(diagnosticCodes.has(error?.code)?error.code:'UNKNOWN'),statusCode:error?.projectionDiagnosticStatus||(Number.isInteger(error?.statusCode)&&error.statusCode>=400&&error.statusCode<=599?error.statusCode:503)}));}catch{}throw error;}
   }

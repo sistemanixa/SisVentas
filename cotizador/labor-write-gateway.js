@@ -1,6 +1,7 @@
 'use strict';
 const {affected,parts,digest}=require('./labor-guard');
 const {flatten}=require('./labor-db');
+const LegacyPurchaseStock=require('./purchase-legacy-stock-gateway');
 const ExpenseRemoval=require('./expense-removal-policy');
 const BonusBatch=require('./labor-bonus-batch');
 const SACBatch=require('./labor-sac-batch');
@@ -22,7 +23,7 @@ function validate(value,depth=0){
 function specific(path){
  parts(path);if(['sisventas','sisventas/config'].includes(path)||forbidden(path))throw fail(400,'Esta operación requiere guardar registros individuales');
 }
-function createLaborWriteGateway({auth,db,guard,store,enabled=false}){
+function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseCommercialWrites=false}){
  const affectedPath=typeof guard?.affects==='function'?path=>guard.affects(path):affected;
  async function authorize(req){
   if(!enabled)throw fail(503,'El nuevo circuito todavía no está habilitado');
@@ -103,6 +104,7 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false}){
    if(costCorrection)await CostCorrection.validate({scope,actor,patch,expected,digest});
    if(commissionParticipant)await CommissionParticipant.validate({scope,actor,body:{...body,value:patch}});
    if(commissionAssignment)await CommissionAssignment.validate({scope,actor,body:{...body,value:patch}});
+   if(purchaseCommercialWrites)await LegacyPurchaseStock.protect(scope,patch);
    await scope.update(patch);
    return {ok:true,committed:true};
   });
