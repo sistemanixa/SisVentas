@@ -3,6 +3,7 @@
 // Run under the coordinator's heavy-QA mutex. No Java or remote Firebase.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
 const enabled=process.env.SV_PURCHASE_FULL_INDEX_READ_QA==='1';
+const classifyPresence=require('./helpers/purchase-presence-attempt-oracle.cjs');
 for(const width of [390,1280])test('full index Purchases read lifecycle '+width,{timeout:45000,skip:!enabled},async t=>{
  assert.ok(process.env.SV_PURCHASE_FULL_INDEX_SOURCE_ROOT,'explicit frozen sourceRoot required');
  assert.equal(process.env.SV_PURCHASE_HEAVY_QA_LOCK_HELD,'1','coordinator must already own the heavy-QA mutex');
@@ -29,7 +30,8 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   await page.route('**/fixture-bootstrap.js',async route=>{
    const response=await route.fetch(),body=await response.text();
    const probe=`\nwindow.__purchaseReadProbe={entries:[],paths:${JSON.stringify(purchasePaths)}};const originalSubscribe=window.fbOnValue;window.fbOnValue=(ref,next,error)=>{if(!__purchaseReadProbe.paths.includes(ref.path))return originalSubscribe(ref,next,error);const entry={path:ref.path,active:true,stops:0,inspections:0,next,error};__purchaseReadProbe.entries.push(entry);const stop=originalSubscribe(ref,next,error);return()=>{entry.stops++;entry.active=false;stop();};};`;
-   await route.fulfill({response,body:body+probe});
+   const presenceProbe=`\n__purchaseReadProbe.presenceRegistrations=[];__purchaseReadProbe.presenceAttempts=[];const originalDisconnect=window.fbOnDisconnect;window.fbOnDisconnect=ref=>{if(ref?.path?.startsWith('sv_chat_presencia/'))__purchaseReadProbe.presenceRegistrations.push({path:ref.path,uid:window.currentUserUid,role:window.currentRole,sessionId:obtenerIdSesionPresencia(),at:Date.now()});return originalDisconnect(ref);};for(const [key,method]of [['fbSet','set'],['fbRemove','remove']]){const blocked=window[key];window[key]=(...args)=>{__purchaseReadProbe.presenceAttempts.push({method,args,uid:String(window.currentUserUid||''),authUid:window.fbAuth?.currentUser?.uid,at:Date.now()});return blocked(...args);};}`;
+   await route.fulfill({response,body:body+probe+presenceProbe});
   });
   await page.route('**/js/core/firebase.js*',route=>route.fulfill({contentType:'application/javascript',body:'const get=window.fbGet,ref=window.fbRef;\n'+installLine+'\nexport {};'}));
   await page.route('**/fixture-start.js',async route=>{
@@ -122,7 +124,9 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   await page.evaluate(()=>__purchaseFixtureLogin());await page.waitForFunction(()=>window.fixtureBootReady);await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();await replayRetired('same-UID-login');
   const businessRoots=await page.evaluate(()=>__moduleAudit.reads.filter(r=>['page-ordenes','page-balancecompra'].includes(r.page)&&['sisventas','sisventas/ordenes','sisventas/listas_materiales','sisventas/inventario_operativo','sv_purchase_pending'].includes(r.path)));
   assert.deepEqual(businessRoots,[],'no raw purchase collection/root fallback');
-  assert.deepEqual(local.writes,[]);assert.deepEqual(await page.evaluate(()=>__moduleAudit.writes),[]);assert.deepEqual(local.state.sisventas,before);
-  t.diagnostic(JSON.stringify({sourceRoot:root,width,purchaseSubscriptions:await count(),writes:0,transport:'existing fictional SDK, full real index; not Google Auth/Rules'}));
+  assert.deepEqual(local.writes,[]);
+  const writeScope=classifyPresence(await page.evaluate(()=>({registrations:__purchaseReadProbe.presenceRegistrations,attempts:__purchaseReadProbe.presenceAttempts,writes:__moduleAudit.writes})));
+  assert.deepEqual(local.state.sisventas,before);
+  t.diagnostic(JSON.stringify({sourceRoot:root,width,purchaseSubscriptions:await count(),...writeScope,transport:'all writes remain blocked; self-presence attempts counted separately; not Google Auth/Rules'}));
  }finally{await browser?.close();await local.close();}
 });
