@@ -166,9 +166,15 @@ test('los pagos históricos de Cuenta Corriente muestran un comprobante comparti
 });
 
 test('anular conserva el comprobante y recalcula pago y venta en una sola escritura',async()=>{
-  const start=source.indexOf('async function anularPago(');
+  const start=source.indexOf('var _cobrosAnulando =');
+  assert.ok(start>=0);
   const end=source.indexOf('var _cobFiltroActual',start);
   const updates=[];
+  let finishWrite,writeStarted,confirmaciones=0;
+  const committed=new Promise(resolve=>{finishWrite=resolve;});
+  const started=new Promise(resolve=>{writeStarted=resolve;});
+  const atributos=new Map();
+  const boton={dataset:{anularPago:'p1'},setAttribute:(name,value)=>atributos.set(name,value),removeAttribute:name=>atributos.delete(name)};
   const pago={fbKey:'p1',ventaFbKey:'v1',monto:40,comprobanteRef:'grupo_1'};
   const otro={fbKey:'p2',ventaFbKey:'v1',monto:10};
   const venta={fbKey:'v1',id:'V-1',total:100};
@@ -177,10 +183,11 @@ test('anular conserva el comprobante y recalcula pago y venta en una sola escrit
       fbDB:{},_historialPagosCompleto:[pago,otro],
       tienePermiso:()=>true,
       fbRef:(_db,path)=>path,
-      fbUpdate:async(_path,data)=>{updates.push(clone(data));}
+      fbUpdate:async(_path,data)=>{updates.push(clone(data));writeStarted();await committed;}
     },
     Date,Object,currentUser:'Admin',_svModeloVentasV3Cache:{},
-    svConfirm:async()=>true,svPrompt:async()=>'',notify:()=>{},
+    document:{querySelectorAll:selector=>{assert.equal(selector,'#pagos-tbody [data-anular-pago]');return [boton];}},
+    svConfirm:async()=>{confirmaciones++;return true;},svPrompt:async()=>'',notify:()=>{},
     _svResolverVentaRegistro:()=>venta,
     _svResumenPagoVentaDesdeLista:(_venta,pagos)=>{
       const pagado=pagos.filter(item=>!item.anulado).reduce((total,item)=>total+item.monto,0);
@@ -189,7 +196,21 @@ test('anular conserva el comprobante y recalcula pago y venta en una sola escrit
   });
   require('./helpers/app-functions.cjs').load(context,[]);
   vm.runInContext(source.slice(start,end),context);
-  await context.anularPago('p1');
+  const anular=context.anularPago('p1');
+  await Promise.race([started,anular]);
+  const duplicado=context.anularPago('p1');
+  try {
+    assert.equal(boton.disabled,true);
+    assert.equal(atributos.get('aria-busy'),'true');
+    assert.match(boton.innerHTML,/sv-operation-spinner/);
+  } finally {
+    finishWrite();
+    await Promise.all([anular,duplicado]);
+  }
+  assert.equal(confirmaciones,1);
+  assert.equal(boton.disabled,false);
+  assert.equal(atributos.has('aria-busy'),false);
+  assert.match(boton.innerHTML,/ti-ban/);
   assert.equal(updates.length,1);
   assert.equal(updates[0]['pagos/p1/anulado'],true);
   assert.equal(updates[0]['pagos/p1/estado'],'anulado');

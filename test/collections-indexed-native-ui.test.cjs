@@ -25,3 +25,47 @@ window.fixtureLegacyResumes=[];for(const name of ['fbCargarVentas','fbCargarPago
 
 test('leaving Cobranzas invalidates summary readiness once so other modules cannot mistake it for full history',async()=>{const local=await start();let browser;try{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage();await page.goto(local.url);await page.locator('#pagos-tbody tr').nth(49).waitFor();const calls=await page.evaluate(()=>{const calls=[];SVDataReadiness.invalidate=keys=>calls.push(keys);fixtureRoute='cuentacorriente';SVCommercialPagesHost.beforePage('cuentacorriente');document.dispatchEvent(new Event('sisventas:page-changed'));SVCommercialPagesHost.beforePage('gastos');return calls});assert.deepEqual(calls,[['ventas','pagos']]);}finally{await browser?.close();await new Promise(resolve=>local.server.close(resolve));}});
 test('typing a search burst issues one indexed query after the user input, not one per character',async()=>{const local=await start();let browser;try{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage();await page.goto(local.url);await page.locator('#pagos-tbody tr').nth(49).waitFor();const field=page.locator('#cob-buscador');await field.fill('rem');await field.fill('remot');await field.fill('remoto');await page.locator('[data-payment-key="p0"]').first().waitFor();assert.equal(local.measures.filter(r=>r.path.includes('/search/payments/')).length,1);}finally{await browser?.close();await new Promise(resolve=>local.server.close(resolve));}});
+
+test('el ícono de anular muestra progreso durante la escritura y después de repintar',async()=>{
+  const local=await start();
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+    const page=await browser.newPage({viewport:{width:1280,height:850}});
+    await page.goto(local.url);
+    await page.locator('#pagos-tbody tr').nth(49).waitFor();
+    await page.locator('#cob-buscador').fill('remoto');
+    await page.addStyleTag({path:require('node:path').join(__dirname,'../css/operation-feedback.css')});
+    const button=page.locator('[data-payment-key="p0"][data-collection-action="annul"]');
+    await button.waitFor();
+    await page.evaluate(()=>{
+      const original=SVFinancialCommands.annul.bind(SVFinancialCommands);
+      const gate=new Promise(resolve=>window.releaseFixtureAnnulment=resolve);
+      window.fixtureAnnulCalls=0;
+      SVFinancialCommands.annul=async(...args)=>{
+        window.fixtureAnnulCalls++;
+        await gate;
+        return original(...args);
+      };
+    });
+    await button.click();
+    await button.locator('.sv-operation-spinner').waitFor();
+    assert.equal(await button.getAttribute('aria-busy'),'true');
+    assert.equal(await button.locator('.sv-operation-spinner').evaluate(node=>getComputedStyle(node).animationName),'sv-operation-spin');
+    assert.equal(await button.getAttribute('aria-label'),'Anulando cobro…');
+    assert.equal(await button.isEnabled(),false);
+    assert.equal(local.backend.commits.length,0);
+    await page.evaluate(()=>SVCollectionsIndexedHost.render());
+    await button.locator('.sv-operation-spinner').waitFor();
+    assert.equal(await button.isEnabled(),false);
+    assert.equal(await page.evaluate(()=>fixtureAnnulCalls),1);
+    await page.evaluate(()=>releaseFixtureAnnulment());
+    await page.getByText('ANULADO',{exact:true}).waitFor();
+    assert.equal(await button.count(),0);
+    assert.equal(local.backend.get('sisventas/pagos/p0/anulado'),true);
+    assert.equal(local.backend.commits.length,1);
+  }finally{
+    await browser?.close();
+    await new Promise(resolve=>{local.server.close(resolve);local.server.closeAllConnections();});
+  }
+});

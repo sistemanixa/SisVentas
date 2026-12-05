@@ -2,11 +2,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {readActiveApp}=require('./helpers/active-app');
 const source=readActiveApp().source;
-const start=source.indexOf('function imprimirRecibo()'),end=source.indexOf('\nfunction crearOT(',start);
+const start=source.indexOf('function imprimirRecibo(tiempos)'),end=source.indexOf('\nfunction crearOT(',start);
 assert.ok(start>=0&&end>start);
 function receipt(payment={}){
  let html='';const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const c={window:{_ultimoPago:{fbKey:'p-ficticio',venta:'V-FICTICIA',cliente:'Cliente ficticio',fecha:'2026-10-22',medio:'Efectivo',monto:100,totalVenta:1000,saldoAnterior:650,saldoRestante:550,...payment},_ultimoPagoVenta:{},open:()=>({document:{write:s=>{html=s;},close(){}},location:{replace(){}}})},document:{getElementById:()=>({value:''})},logoImpresionActualUrl:()=>'',escapeHTML:esc,nombreClienteVigente:p=>p.cliente,formatoMedioPago:v=>v,notify:message=>{throw Error(message);},Blob,URL:{createObjectURL:()=> 'blob:ficticio',revokeObjectURL(){}},setTimeout(){}};
+ const c={_cobroAbrirRecibo(value){html=value;},window:{_ultimoPago:{fbKey:'p-ficticio',venta:'V-FICTICIA',cliente:'Cliente ficticio',fecha:'2026-10-22',medio:'Efectivo',monto:100,totalVenta:1000,saldoAnterior:650,saldoRestante:550,...payment},_ultimoPagoVenta:{},open:()=>({document:{write:s=>{html=s;},close(){}},location:{replace(){}}})},document:{getElementById:()=>({value:''})},logoImpresionActualUrl:()=>'',escapeHTML:esc,nombreClienteVigente:p=>p.cliente,formatoMedioPago:v=>v,notify:message=>{throw Error(message);},Blob,URL:{createObjectURL:()=> 'blob:ficticio',revokeObjectURL(){}},setTimeout(){}};
  vm.runInNewContext(source.slice(start,end)+'\nimprimirRecibo();',c);
  const script=html.match(/<script>(async function imprimirVistaRecibo[\s\S]+?)<\/script>/)?.[1];assert.ok(script);return{html,script};
 }

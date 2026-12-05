@@ -1,3 +1,9 @@
+# Corte separado v3.23.8 validado; Hosting pendiente — 05/12/2026
+
+Composición de bloques terminados56263 más Cobranzas eaa0 y notas281a, aplicación inmutable8 y cachés coherentes. Puerta oficial12990/12834PASS/11FAIL/145SKIP conservada; once rojos de arneses identificados y recheck58/58PASS sin relajar controles. Focal145/145, roles/menú3/3, Catálogo full-app3/3 (Admin1280, Administrativo390, denegado sin lectura), legacyCatálogo1/1 y Novedades2/2PASS. Capturas móviles/escritorio inspeccionadas. Coherencia local/sintaxis/diffPASS. Detalles y límites en PUBLICACION_V3238_BLOQUES_LISTOS.md.
+
+Estado externo actualizado y verificado: Cobranzas260 al100%, imagen861ba67c con única hoja payment-commands e856 sobre las152 capas259 intactas. NativeRAW79dependencias+Rulesfresh8c0b2/2PASS0skip; env/spec/secretrefs/tags anteriores conservados y sólo operation-id distinto. Sin cobros reales, IAM, DNS o Rules modificados. Hosting sigue3.23.7 hasta ejecutar publicación segura y aviso oficial. Compras candidato permanece EXCLUIDO y sólo local; futura composición debe conservar el overlaypayment260. 8765/8766 y colas intactos.
+
 # Bloques de interfaz para el siguiente corte — 05/12/2026
 
 Composición sobre dd5022b4: Gastos personales 5c1f9956, estilo de Cobranzas c257da4e, Cuenta corriente c81ff402, inicio de Catálogo 93b714de y estilo único 3377a0ae. Se sincronizaron consultas de caché en HTML y SW. Pasaron 90 pruebas focales de Node más sintaxis y diff. Los monolitos v3.23.5 a v3.23.7 y la versión publicada se preservaron. Pendientes puerta general, navegador de la candidata final y publicación por Empleado 1.
