@@ -42,7 +42,7 @@ function build(input,{identity,simulatorShape,documentSchema=documentShape}){
  r.sv_purchase_exterior_drafts={'.read':false,'.write':false,$listKey:doc};
  const fields={schema:{type:'enum',values:[1]},flow:{type:'enum',values:['exterior-direct']},kind:{type:'enum',values:['exterior-draft-save','exterior-draft-discard']},operationId:{type:'key',max:160},actorUid:{type:'key',max:160},listKey:{type:'key',max:160},inputHash:{type:'pattern-string',pattern:'^[a-f0-9]{64}$'},beforeRevision:{type:'integer',minimum:0},afterRevision:{type:'integer',minimum:1},sourceReadRevision:{type:'integer',minimum:0},at:{type:'integer',minimum:0}},result=shapeRule({type:'object',fields,required:Object.keys(fields)});
  result['.read']='auth != null && ((auth.token.svLaborService === true && auth.uid === "sv-labor-service") || (('+sourceRead+') && (!data.exists() || data.child("actorUid").val() === auth.uid)))';
- result['.write']=and(['!data.exists()','newData.exists()',key("newData.child('listKey')"),"$op.matches(/^[A-Za-z0-9_-]{8,160}$/)","newData.child('operationId').val() === $op",gate({identity,post:at(2),listKey:"newData.child('listKey').val()"})]);
+ result['.write']=and(['!data.exists()','newData.exists()',key("newData.child('listKey')"),"$op.matches(/^[A-Za-z0-9_-]{8,160}$/)","newData.child('operationId').val() === $op",at(2)+".child('sv_purchase_exterior_drafts').child(newData.child('listKey').val()).child('operationId').val() === $op",gate({identity,post:at(2),listKey:"newData.child('listKey').val()"})]);
  r.sv_purchase_exterior_draft_ops={'.read':false,'.write':false,$op:result};
  r.sv_purchase_protocol.config.exteriorDirectSchema??={'.validate':'newData.val() === 1'};
  return out;
