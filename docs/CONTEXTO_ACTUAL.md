@@ -1,3 +1,7 @@
+# Compras: hunk de arnés crossflow pendiente — 05/12/2026
+
+GateRoot2551/2552helperVMomitíaclosures ycontratoactual.3testfilesaisladosmigranreceiveaCommercial/Business/Materializer/ProjectionrealesMISMOestadoRAM;1SDK+recibo+metadata,ACKlostbeforeprojectionmismoID,capturaviejaREJECT. Todosoráculosfinancieros/OT/stockconservados.3syntax/diffPASS,NOtestfuncionaldurantegate;esperarRootport/focal. ModelosRulesGuardRootsinchanges.
+
 # Compras: volumen serial final aprobado — 05/12/2026
 
 JSON2e0a/RAW260235:12tests+1suitePASS,0fail/cancel/skip,full0omitidos.64records2779targets915precondspositivo+replay,10negativosPERMISSION_DENIEDexact+atomicidad,65NodeREJECT. Compile45024,7092/offline47358,4006/business192200,1643/total239936,4638ms;SDK20250,9708ms,todascotas60/30/5respetadas. Rules+7modulehashesintactos. Sesión38952cerradaJava/mutexlibres. Rojo180anteriorpreservado,NO4096exact/issuerprojectionpipelineclaim. Rootrecibiólogpurchase-final-2e0a-volume-serial-native.private.log. Sinremotos/reales.
