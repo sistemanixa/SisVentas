@@ -18,3 +18,11 @@ test('historical half-cent rounds exactly, lot cap and fractional overflow rejec
  a.equal(run(P.historicalStockCost('e','u','stock'),{e:{n:999999999999,d:1000000},u:{n:999999999999,d:1000000},stock:0}),false);
  a.equal(run(P.amountSumRounded('sum','total'),{sum:2010000,total:2.01}),true);
 });
+
+test('protected baseline delta subtracts exact old contributions before adding received cents',()=>{
+ const expr=P.deltaTotal('base','old','fresh','after','total');
+ const x={base:12345678,old:2345678,fresh:601,after:16010000,total:16.01};a.equal(run(expr,x),true);
+ for(const bad of [{...x,old:12345679},{...x,after:16010001},{...x,total:16.02},{...x,fresh:900719925475}])a.equal(run(expr,bad),false);
+ a.equal(run(expr,{base:9007199254740991,old:9007199254740991,fresh:1,after:10000,total:0.01}),true);
+ a.equal(run(expr,{base:9007199254740991,old:0,fresh:1,after:9007199254740991,total:0}),false);
+});

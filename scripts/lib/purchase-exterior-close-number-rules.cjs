@@ -21,4 +21,8 @@ function historicalStockCost(existing,unit,cents){
 function declaredLot(lot,received){return and([integer(lot,1),decimal(received),v(received,'n')+' > 0',lot+'.val() / 100 / ('+v(received,'n')+' / '+v(received,'d')+') <= 1000000000000']);}
 function combinedLineCost(stockCents,lotCents,afterTotal){return and([integer(stockCents),integer(lotCents,1),stockCents+'.val() <= '+MAX+' - '+lotCents+'.val()',afterTotal+'.isNumber()',afterTotal+'.val() === ('+stockCents+'.val() + '+lotCents+'.val()) / 100']);}
 function amountSumRounded(microTotal,total){return and([integer(microTotal),total+'.isNumber()',total+'.val() === '+roundedRatio(microTotal+'.val()','10000')+' / 100']);}
-module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,declaredLot,combinedLineCost,amountSumRounded});
+function deltaTotal(baselineMicro,oldTouchedMicro,newTouchedCents,newMicro,total){
+ const b=baselineMicro+'.val()',o=oldTouchedMicro+'.val()',n=newTouchedCents+'.val()',m=newMicro+'.val()';
+ return and([integer(baselineMicro),integer(oldTouchedMicro),integer(newTouchedCents,0,900719925474),integer(newMicro),o+' <= '+b,n+' * 10000 <= '+MAX+' - ('+b+' - '+o+')',m+' === ('+b+' - '+o+') + '+n+' * 10000',amountSumRounded(newMicro,total)]);
+}
+module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,declaredLot,combinedLineCost,amountSumRounded,deltaTotal});
