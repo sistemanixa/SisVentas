@@ -1,3 +1,7 @@
+# Compras: final7c URLs verdes y stock pendiente — 05/12/2026
+
+Native2:1PASSURL(local+exterior4SDKtotal),1FAILStockoriginalSDKDENY0effects;SIDEunknownDENYcorrecto,replaynoalcanzado. Compile57007,8674/total67261,6972ms,Java/mutexcerrados6961.75proofsestáticos:únicofailslot2summarylistas.aplicacionExteriorPendienteDELETEtrue→ausente. PropuseRoot1specsummaryOnly/delete/oldtrue,NOfuenteobjeto. Rules7c/RAWfinalintactos,nofixaplicadoaún. Sinremotos/reales.
+
 # Compras: dos nativas finales preparadas — 05/12/2026
 
 NuevoProviderURLStockRecovery:2casosserial1compile,before130/after30/body120. LocalSave→confirm+exteriorApply→confirmURLcapturada≠catálogopreservadaorden/planned/mirror;stockrecoverRAWsinarrays1LIST0sale/invSIDE/replaytypedDENY. FuenteRoot9b31/Rules7c6924/RAWfinal260nuevos previstos. Syntax/diffPASS,NOejecución/fixture;Gastospreviewheavyprioridad. EsperarreviewACKRoot.
