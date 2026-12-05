@@ -207,3 +207,9 @@ Caso2 browserAPIpública receiveOTReturns completa con OperationalWrites+SDKreal
 ## Primera escritura antigua de orden — candidato 05/12/2026
 
 Para no dejar orden huérfana cuando el contador antiguo es rechazado, helper purchase-order-legacy-admission-rules aplica AND a writes anteriores de órdenes y su espejo: approvalSchema distinto2 O servicio con autoridad anterior. Se instala antes de S3; no grant nuevo, no órdenes_trabajo/inventario/pagos ni validadores alterados. Ancestros deben cerrados. Node2 nuevos +4 contador=6/6 PASS163ms, syntax/diffPASS. Native existente ampliada para negar alta vieja antes del paso stock y status fuente+mirror atómico; NO ejecutada con este cambio, el verde67918 pertenece al contador anterior. Sin JSON/Java/remoto nuevos; Root compone y coordina siguiente focal.
+
+## Excepción interna acotada por UID — candidato 05/12/2026
+
+Auditoría RAW54 con Empleado2: Store usa uid del usuario +svLaborService en mode:user (incluye Gateway antiguo); command/server usan uid reservado sv-labor-service. Helpers contador/orden ahora exigen AMBOS svLaborService=true y uid reservado para excepción al AND anterior. No cambian grants base, tipos o ramas S3. Commands reales OT/OfficeStock/reversión custodia mode:user conservan enCompra y no escriben órdenes de compra, por lo que comparador igual/ausente-cero mantiene su carril. purchase-order-delete mode:user existe en checkout, pero no está conectado por index RAW260/candidato; no generalizar compatibilidad de todas imágenes históricas.
+
+Node6/6 PASS154ms: token servicio con UIDreal DENY en cambio contador/órdenes, UIDreservado sin claimDENY, interno correcto permite sólo autoridad anterior (oldgrantfalse continúaDENY), usuario que conserva contadorPASS. No JSON/Java/remoto, pendiente composición/nativa nuevas; verde67918 previo NO acredita esta modificación.

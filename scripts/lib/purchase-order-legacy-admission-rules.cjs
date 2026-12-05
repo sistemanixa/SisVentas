@@ -1,7 +1,7 @@
 'use strict';
 // Before S3 grants: reject the old order's first write, not only its stock delta.
 const closed=v=>v===undefined||v===false||v==='false';
-const gate="(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true))";
+const gate="(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true && auth.uid === 'sv-labor-service'))";
 function protectLegacy(input){
  const out=structuredClone(input),r=out.rules;
  for(const parts of [[],['sisventas'],['sisventas','ordenes'],['sisventas','compras_resumen'],['sisventas','compras_resumen','ordenes']]){
