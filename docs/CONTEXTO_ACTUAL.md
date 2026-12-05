@@ -1,3 +1,7 @@
+# Compras URLs: primer ensayo nativo sin casos — 05/12/2026
+
+JSON48f78/Service6d938/RAW260235JS:3fallossetupPUTRules60,0guardados/Browser/forgery,185574,3965ms. Sesión18589cerradaexit1,Java/mutexcerrados. Node42PASS separado; NOURLsvalidadasnativas. Rootprepararápresupuesto120sSÓLOcompileoffline(60eraarnés),I/O/UI/asserts intactos;sinretryautomáticonicambioenactual. PrimeroChromeRoot,coordinarposterior. Sinremotos/reales.
+
 # Compras: enlaces manuales candidatos — 05/12/2026
 
 42/42Node+syntax11PASS, JSON48f78e37b341903f3feab4c192bf7ce09976b6018b30f9bd824cd30bf086a633/10003193B, margen482567.2specs finitas sourceimagenUrl/proveedorUrl, mirrorsóloproveedorUrl, oldnewscalar+receipt exacto existentes. SETbounded/deleteoldscalar sinmaxhistórico; sinobjetos/parentgrants. NOnative/compile deesteincremento;8a0b12Ref+23Group separados. Turnomediciónliberado, RootcoordinaChromeGastos. Sinremotos/reales.
