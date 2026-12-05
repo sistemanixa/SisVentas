@@ -8,7 +8,7 @@ const optionalObject=fields=>Object.freeze({type:'object',nullable:true,fields:O
 const snapshot={};
 for(const field of ['cod','codigo'])snapshot[field]=code;
 for(const field of ['productoKey','productoId','productoFbKey','pid','fbKeyProducto','id'])snapshot[field]=Object.freeze({type:'identity'});
-for(const field of ['desc','nombre','descripcion','observaciones','obs'])snapshot[field]=text(4096);
+for(const field of ['desc','nombre','descripcion','observacion','observaciones','obs'])snapshot[field]=text(4096);
 for(const field of ['unidad','proveedor','proveedorCompra','proveedorCompraReal','origenCompra','monedaCompra','origen','destinoVenta','agregadoEn','agregadoPor','costoOrigen'])snapshot[field]=text();
 for(const field of ['proveedorKey','proveedorCompraKey','proveedorCompraRealKey','ventaDestinoFbKey'])snapshot[field]=key;
 for(const field of ['qty','cantidad','cant','punit','precio','precioUnitario','sub','subtotal','descuento','disc','iva','costo','costoCompra','compra','precioCompra','precio_compra','costoUnitario','costoTotal','costoUnitarioCompra','costoTotalCompra','costoCompraAnterior','costoUnitarioAntesPreparacion','costoUnitarioPresupuestado','costoTotalPresupuestado','cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','precioAcordadoCompra','cotizacionCompra','costoUnitarioUSD','costoUSD'])snapshot[field]=money;

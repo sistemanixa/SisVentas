@@ -11,6 +11,9 @@ test('material conserva referencias históricas, ceros, precisión y tipos RAW s
 test('snapshot debe coincidir íntegro con el original, incluidos tipos y campos ausentes',()=>{
  for(const mutate of [s=>s.punit='100.12',s=>s.qty=2.5,s=>delete s.costoUnitarioUSD,s=>s.observaciones='nueva']){const raw=structuredClone(original);mutate(raw);review(()=>Shape.validateMaterial(material(),{originalSaleItem:raw}));}
 });
+test('alias histórico observacion se conserva explícitamente sin habilitar nombres parecidos',()=>{
+ const item=material();item.origenVentaItem.observacion='Snapshot histórico';const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:structuredClone(item.origenVentaItem)});assert.deepEqual(item,before);item.origenVentaItem.observacionExtra='No admitida';review(()=>Shape.validateMaterial(item));
+});
 test('campos desconocidos no se eliminan ni se aceptan en ningún nivel',()=>{
  for(const mutate of [m=>m.arbitrary=true,m=>m.proveedores[0].token='no',m=>m.localReference.arbitrary=1,m=>m.referenciaCompra.arbitrary=1,m=>m.origenVentaItem.garantiaConfig={unknown:1},m=>m.origenVentaItem.preparacionCompra={arbitrary:1}]){const item=material();mutate(item);const before=structuredClone(item);review(()=>Shape.validateMaterial(item));assert.deepEqual(item,before);}
 });

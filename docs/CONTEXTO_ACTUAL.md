@@ -1,5 +1,7 @@
 # Integración mínima de Rules Compras V3 — 05/12/2026
 
+Alias histórico observacion:text4096 añadido explícitamente, observacionExtra DENY; 15/15ShapeNodePASS0skip tras interrupciónhost. Sóloformato/test, noRules. Factoringseparado40745 terminó2CANCELLED(timeout)/0subcasos; noverde ni flaky inferido. Java verificado ausente por consulta procesos; nuevoNative pendiente repetir exactamente sin relajar tiempo.
+
 AmpliaciónMaterial:3a804omitía SVSaleCosts.canónicos; formatoahoracubre TODOS.fields, Stockref6 ypairmfix/OTKey, sincamposfísicosOTajenos a SaleRow.14/14NodePASS0skip conhelperauditor REALSaleWriter/Costs/Stock/Garantía/OTCorrection yRAWíntegro.135paths(snapshot92). Sóloformato, noRules/wiring; mediciónsinTiposconD64611502060B>10MiB1016300; factoringconservadorWIP9723913BantesSim. No transformar esto en admisión terminada. RootslotJava,nosotrosNode.
 
 Materialshape PURO nuevo (sin wiring/Rules): validateMaterial(item,{originalSaleItem}) conserva RAW y rechaza unknown; providers30densos, localRef8/ref5, snapshot77aliases explícitos con garantíaConfig5/garantíaLinea inventariadas en circuito real.11/11NodePASS constructorREAL+BusinessWireJSONficticio+garantiaSnapshotVentaREAL. scalarPaths120; mediciónINFERIOR sin tipos11262512B supera10MiB776752B. No se incorporaron esos grants: requiere factoring seguro revisado. Ver COMPRAS_MATERIAL_SHAPE_20261205.md. DTOsimulator es ownership Empleado2, sin archivos duplicados aquí. Root conserva único slotJava, nosotros sóloNode/lectura.
