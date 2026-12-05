@@ -1,3 +1,8 @@
+# Compras v3.23.9: bloque validado, corte externo pendiente · 05/12/2026
+
+Fuente del bloque en preparación para publicar: cancelación por tarjeta con historial, permisos de consulta/progreso y protección acotada contra escritores antiguos de órdenes/stock. Puerta oficial5d504e14:13540=13383PASS/6FAIL/151SKIP/0CANCEL, sin cambios de108fuentes; seis fallos de oráculos visuales/caché luego revalidados (46/46core,9/9otrosnavegadores,NFC3/3). No se afirma una segunda puerta general verde. Native final2/2 incluye rechazo REAL Guard/Store con lease y PATCH, commit nuevo aprobado y retorno OT compatible. Rulesbcbdc502…/10027171B, RAW236JS/54overlay conserva pago260. Detalle y límites en COMPRAS_CORTE_V3239_20261205.md.
+
+Estado externo al registrar: Hosting3.23.8/backend260100%/Rules8c0b/protocoloausente. Nueva revisión preliminar0% preparada y receptorREQUESTúnico creado con audiencia/caller exactos y reintentos900s/10–60s; CHANGESexistente sigueúnico/sinmodificar. CanariosGoogle, nueva imagen final, Rules/protocolo y Hosting siguen pendientes. No operaciones financieras reales ni borrado de Victoria. Consulta puntual de su tarjeta por nombre no pudo ejecutarse por falta de índice; no se amplió a lectura de colección ni se agregaron índices para sortearlo.8765/8766 intactos.
 # Compras: corte autorizado en preparación · 05/12/2026
 
 El titular autorizó publicar un bloque listo y continuar los pendientes. Producción sigue Hosting v3.23.8, backend cotizador-cobranzas-saldo-total-260 / imagen861ba67c y Rules8c0b; ningún cambio de infraestructura o datos de negocio se aplicó en esta preparación. El preview ficticio se cerró ordenadamente para liberar la prueba, sin tocar8765/8766.

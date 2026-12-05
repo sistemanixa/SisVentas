@@ -17,6 +17,7 @@ const {createLaborWriteGateway}=gatewayModule.exports;
 const schemaPath='sv_purchase_protocol/config/approvalSchema';
 const inventory='sisventas/inventario_operativo/product';
 const mirror='sisventas/compras_resumen/inventario_operativo/product';
+const orderRoots=['sisventas/ordenes','sisventas/compras_resumen/ordenes'];
 const actor={uid:'fixture',claims:{uid:'fixture'}};
 const conflict={code:'SV_CAS_CONFLICT'},paused={code:'SV_PURCHASE_LEGACY_STOCK'};
 
@@ -46,6 +47,29 @@ test('legacy gateway cannot change enCompra through its leaf, record, record del
  for(const root of ['sisventas/inventario_operativo','sisventas/compras_resumen/inventario_operativo','sisventas/compras_resumen']){
   const f=fixture();await assert.rejects(f.write(root,null),paused);assert.deepEqual(f.commits,[]);
  }
+});
+test('legacy gateway denies the first write of a manual purchase and direct order modifications',async()=>{
+ for(const root of orderRoots){
+  for(const [p,value] of [[root+'/manual_fixture',{estado:'borrador',items:[{cantidadOrdenada:3}]}],
+   [root+'/manual_fixture/estado','enviada'],[root+'/manual_fixture',null],[root,null]]){
+   const f=fixture();
+   await assert.rejects(f.write(p,value),{code:'SV_PURCHASE_LEGACY_ORDER'});
+   assert.deepEqual(f.reads,[schemaPath]);assert.deepEqual(f.staged,[]);assert.deepEqual(f.commits,[]);
+  }
+ }
+ const combined=fixture();
+ await assert.rejects(combined.write('sisventas/compras_resumen',null),paused);
+ assert.deepEqual(combined.commits,[]);
+});
+test('legacy purchase order traffic follows the flag and the protocol transition',async()=>{
+ for(const settings of [{enabled:false},{schema:1}]){
+  const f=fixture(settings);
+  await f.write(orderRoots[0]+'/manual_fixture',{estado:'borrador'});
+  assert.equal(f.commits.length,1);
+ }
+ const delayed=fixture({schema:1,onBeforeCommit:latest=>latest.set(schemaPath,2)});
+ await assert.rejects(delayed.write(orderRoots[0]+'/manual_fixture',{estado:'borrador'}),conflict);
+ assert.deepEqual(delayed.commits,[]);
 });
 test('unchanged enCompra and absent-to-zero preserve separate inventory changes',async()=>{
  for(const [before,value] of [[4,{enCompra:4,general:6,reservado:2}],[0,{general:5,enCompra:0}],[null,{general:5,enCompra:0}]]){

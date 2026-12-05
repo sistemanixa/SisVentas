@@ -5,7 +5,7 @@ function invariant(path,post){
  const before="root.child("+path+").child('enCompra')",after=post+".child("+path+").child('enCompra')";
  const zero=node=>'(!'+node+'.exists() || ('+node+'.isNumber() && '+node+'.val() === 0))';
  const same='('+before+'.isNumber() && '+after+'.isNumber() && '+before+'.val() === '+after+'.val())';
- return "(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true) || "+same+' || ('+zero(before)+' && '+zero(after)+'))';
+ return "(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true && auth.uid === 'sv-labor-service') || "+same+' || ('+zero(before)+' && '+zero(after)+'))';
 }
 function protectLegacy(input){
  const out=structuredClone(input),r=out.rules;
