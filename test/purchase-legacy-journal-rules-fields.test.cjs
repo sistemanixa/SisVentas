@@ -13,3 +13,11 @@ test('identidades y cotas históricas conservan discriminadores y límites reale
 test('sólo patrones históricos constatados se incorporan y el slash se escapa para Rules',()=>{
  const expression=C.scalarType({type:'pattern-string',pattern:'^sisventas/ventas/[-A-Za-z0-9_]{1,160}$'});assert(expression.includes('sisventas\\/ventas\\/'));assert.throws(()=>C.scalarType({type:'pattern-string',pattern:'.*'}));
 });
+
+test('todos los índices del diario acotado incluyen las filas 1 a 9 sin admitir 100 ni ceros iniciales',()=>{
+ for(const name of ['$journalIndex','$plannedItem','$plannedOrder','$saleItem','$legacyMaterial','$appliedCode','$auditProduct']){
+  const re=new RegExp('^'+F.indexPattern(name,'receipt')+'$');
+  for(let index=0;index<100;index++)assert(re.test(String(index)),name+' '+index);
+  for(const invalid of ['100','01','00','-1','1.0','1/2','constructor',''])assert(!re.test(invalid),name+' '+invalid);
+ }
+});

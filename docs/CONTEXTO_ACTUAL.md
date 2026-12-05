@@ -1,3 +1,7 @@
+# Compras: índice histórico0..99 corregido — 05/12/2026
+
+Una línea LegacyFieldsINDEX omitía1..9; capturaRecover148targets/31preconds/2records:22proofsFALSEtodosmovements1antes,181/181estáticosPASSdespués.43Node+syntax13PASS. JSON2e0a650c559988d62aa14ee015cbc47e15214347e6ab9bd6a2a5993544fb5329/10003436B,Service6d938.48fpreviointacto,NOnativeaún. Node/mutexcerrados,RootcoordinaRecover. SinModel/remoto/reales.
+
 # Compras URLs: primer ensayo nativo sin casos — 05/12/2026
 
 JSON48f78/Service6d938/RAW260235JS:3fallossetupPUTRules60,0guardados/Browser/forgery,185574,3965ms. Sesión18589cerradaexit1,Java/mutexcerrados. Node42PASS separado; NOURLsvalidadasnativas. Rootprepararápresupuesto120sSÓLOcompileoffline(60eraarnés),I/O/UI/asserts intactos;sinretryautomáticonicambioenactual. PrimeroChromeRoot,coordinarposterior. Sinremotos/reales.

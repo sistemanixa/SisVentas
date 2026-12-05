@@ -1,6 +1,6 @@
 'use strict';
 const Shape=require('../../cotizador/commercial-models/purchase-legacy-journal-shape.v1'),Closed=require('./purchase-closed-shape-fields.cjs');
-const KEY='[-A-Za-z0-9_]{1,160}',INDEX='(0|[1-9][0-9])';
+const KEY='[-A-Za-z0-9_]{1,160}',INDEX='(0|[1-9][0-9]?)';
 function indexPattern(name,action){
  if(name==='$legacyId')return Shape.variants[action].idPattern;
  if(name==='$archiveAudit')return KEY;
