@@ -13,10 +13,13 @@ describe('enCompra compatibility: new approved SDK, rejected legacy delta and nu
   const originals={productos:{product:{codigo:'P1',nombre:'Ficticio',activo:true}},proveedores:{provider:{nombre:'Ficticio',activo:true}},inventario_operativo:{product:{general:3,reservado:1,consumido:2,enCompra:0}}};
   const f=await H.create({runtime,originals,native});
   try{
-   await f.commit('manual-order',{number:'OC-39991',date:'2026-12-05',providerKey:'provider',items:[{productKey:'product',quantity:4,unitCost:10}]});
+   const saved=await f.commit('manual-order',{number:'OC-39991',date:'2026-12-05',providerKey:'provider',items:[{productKey:'product',quantity:4,unitCost:10}]});
    const source='sisventas/inventario_operativo/product',mirror='sisventas/compras_resumen/inventario_operativo/product';
    assert.equal(await native.get(source+'/enCompra'),4);assert.equal(await native.get(mirror+'/enCompra'),4);assert.equal(f.metrics.sdkBusinessCommits,1);
    const before=await native.get('sisventas');
+   const orderKey=f.raw.require('./purchase-manual-order-plan').newKey(saved.operationId),order=await native.get('sisventas/ordenes/'+orderKey);
+   await assert.rejects(f.DB.set(f.DB.ref(f.db,'sisventas/ordenes/legacy_unapproved'),{...order,numero:'OC-39992'}),denied,'old order first write must fail before its later inventory step');
+   await assert.rejects(f.DB.update(f.DB.ref(f.db),{['sisventas/ordenes/'+orderKey+'/estado']:'enviada',['sisventas/compras_resumen/ordenes/'+orderKey+'/estado']:'enviada'}),denied,'old status source+mirror must fail atomically');
    await assert.rejects(f.DB.update(f.DB.ref(f.db),{[source+'/enCompra']:5,[mirror+'/enCompra']:5}),denied);
    assert.deepEqual(await native.get('sisventas'),before,'source, mirrors, orders and physical stock remain byte-equivalent');
    // A full record SET must not inherit a broader parent grant and bypass the invariant.
