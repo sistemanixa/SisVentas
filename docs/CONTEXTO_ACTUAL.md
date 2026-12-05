@@ -1,3 +1,7 @@
+## Cierre de verificación NFC — 04/12/2026
+
+Puerta oficial sobre 3a55f5b9: 12.979 casos, 12.833 PASS, 1 FAIL, 145 omitidos. Único rojo: lectura intermedia vacía del panel Reclamo OT1280; la captura diagnóstica inmediata ya contenía el reclamo correcto. Se sincronizó exclusivamente el fixture para capturar estado/texto coherentes, conservando los vetos a reclamos ajenos y cero escrituras. Recheck final 12/12 PASS (NFC10 + aislamientoOT2). Se reforzó altura táctil NFC44px tras detectar36px por CSS global; ambos tamaños390/768 PASS. Suite original no se presenta como cero fallos. Sin prueba física de llaves ni cambios backend/Rules/datos/ventanas. Publicación autorizada pendiente de verificación HTTPS y aviso oficial.
+
 # Corte prioritario NFC Android web v3.23.7 — 04/12/2026
 
 El titular pidió máxima prioridad y PUBLICAR para probar NFC. Lector integrado sólo en + compacto (hasta1024px), estética del sistema, conversión UIDhex/inverso/decimal exacta BigInt, copia local y lectura WebNFC NDEF por gesto. Algunas llaves delAPK sinNDEF no son compatibles conweb; no afirmarequivalencia conReaderMode Android ni lectura física probada. ZIPfuente/APK revisados, no ejecutados/instalados/hosteados.
