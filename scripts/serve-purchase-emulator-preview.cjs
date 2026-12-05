@@ -1,0 +1,17 @@
+'use strict';
+// Explicit, isolated QA only. Neither production Firebase nor existing UI servers
+// are consulted. Rules and reconstructed backend must be supplied by the operator.
+const path=require('node:path'),H=require('../test/helpers/purchase-native-runtime.cjs'),preview=require('../test/helpers/purchase-native-preview.cjs'),data=require('../test/helpers/purchase-preparation-native-data.cjs');
+function originals(){
+ const state=data(false);state.productos.product={codigo:'P1',nombre:'Producto ficticio',activo:true,unidad:'Unidad',compraARS:10,proveedores:[{proveedorKey:'provider',nombre:'Proveedor ficticio',precio:11,disponibilidad:'disponible'}]};state.proveedores.provider.pais='Argentina';state.config={tipoCambio:{oficial:1000}};
+ const exterior=data(true);state.listas_materiales.exterior=exterior.listas_materiales.list;state.listas_materiales.exterior.ventaFbKey='sale_exterior';state.listas_materiales.exterior.ventaId='V-EXTERIOR';state.listas_materiales.exterior.numero='LM-10002';state.ventas.sale_exterior={...exterior.ventas.sale,id:'V-EXTERIOR',cliente:'Cliente exterior ficticio',listaMaterialesId:'exterior'};
+ state.ventas.sale.cliente='Cliente local ficticio';state.ventas.sale_unprepared={id:'V-PREPARAR',cliente:'Cliente por preparar ficticio',responsableUid:'fixture_admin',subtotal:100,iva:21,total:121,items:structuredClone(state.ventas.sale.items)};
+ state.ordenes={order:{numero:'OC-30001',origen:'manual',estado:'borrador',proveedor:'Proveedor ficticio',proveedorKey:'provider',fecha:'2026-12-05',usuario:'fixture_admin',ts:1796460000000,moneda:'ARS',monto:11,total:11,items:[{productoKey:'product',codigo:'P1',descripcion:'Producto ficticio',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:11,subtotal:11}]}};state.inventario_operativo.product={general:20,reservado:0,enCompra:1,consumido:0};return state;
+}
+async function create(){
+ const r=H.prerequisites();if(r.missing.length)throw Error(r.missing.join('; '));
+ const input=originals(),f=await H.create({originals:input}),joint=f.raw.require('./purchase-relations-projector').create({guard:f.backend.guard,store:f.backend.store,stageProjection:({scope,plan})=>scope.projectPurchaseRelations(plan),actor:operationId=>({uid:'sv-labor-service',mode:'server',operation:'purchase-relations-project',opId:'purchase_projection_'+operationId,input:{operationId}})}),dispatcher=f.raw.require('./purchase-change-dispatcher').create({store:f.backend.store,joint,commercial:f.projector,enabled:true});
+ try{const ui=await preview({native:f.native,issuer:f.issuer,dispatcher,sourceRoot:path.resolve(__dirname,'..'),orderKey:'order',masters:{products:input.productos,providers:Object.entries(input.proveedores).map(([fbKey,row])=>({fbKey,...row})),sales:Object.entries(input.ventas).map(([fbKey,row])=>({fbKey,...row})),exchangeRates:input.config.tipoCambio}});return{url:ui.url,errors:ui.errors,async close(){await ui.close();return f.close();}};}catch(error){await f.close();throw error;}
+}
+if(require.main===module)create().then(f=>{console.log(JSON.stringify({url:f.url,notice:'Pruebas locales con datos ficticios. No conectado a producción.'}));let closing=false;async function close(){if(closing)return;closing=true;await f.close();process.exit(0);}process.on('SIGINT',close);process.on('SIGTERM',close);process.stdin.resume();}).catch(error=>{console.error(error.code||'PREVIEW_ERROR',error.message);process.exitCode=1;});
+module.exports={create,originals};

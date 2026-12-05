@@ -1,3 +1,11 @@
+# Compras: recuperación y preview candidatos · 05/12/2026
+
+Se integró Partial504e5d87 como alternativa SÓLO a revisión determinística del recuperador completo (no a error de lectura). Input prueba A ya aplicado/B faltante sin duplicar remito:9/9; conjunto Node ensamblado77PASS antes de un test extra de replay rechazado, emisor final7/7. Falta nativa del parcial y Rules de archivo. Resoluciones ambiguas conservan revisión explícita; no se fabrican pasos exteriores o generación parcial.
+
+Preview loopback nuevo preparado con worker/dispatcher RAW, helpers canónicos extraídos del bundle activo (36 declaraciones, VM PASS), fuentes operativas reales y datos ficticios. NO iniciado ni mostrado al usuario; no acredita todavía Chrome. Tres nuevos recorridos nativos maintenance/sale-preparation/cancel-preparation están preparados, no ejecutados; Rules aún necesitan hojas de la nueva lista. La incorporación dormida del circuito anterior quedó sin fallback push+update: conserva lectura autorizada pero rechaza escritura no verificada (12/12 pruebas). No confundir ese histórico con compras actuales de cuatro dominios.
+
+Peer Rules encontró y está cerrando bypass de auditoría al agregar literales nuevos bajo grants antiguos; controles y optimización siguen fuera de freeze final. No se activó nada ni se tocaron ventanas8765/8766. Detalle actual en COMPRAS_VALIDACION_LOCAL_20261205.md.
+
 # Compras Firebase · avances nativos locales, NO publicar · 05/12/2026
 
 Se conserva main dd5022b4 / Hosting3.23.7 / backend259 / Rules8c0b; ningún dato real ni ventana8765/8766 modificados. Candidata todavía NO lista para el titular.

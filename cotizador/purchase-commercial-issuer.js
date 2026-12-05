@@ -2,6 +2,7 @@
 const crypto=require('node:crypto'),Authority=require('./purchase-commercial-authority'),Materializer=require('./purchase-approval-materializer'),F=require('./sale-financial-dependencies-model');
 const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-approve';
 const fail=()=>Object.assign(Error('No se pudo verificar la aprobación de compra.'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY',statusCode:403});
+function rejectionMessage(error){if(error.code==='SV_PURCHASE_LEGACY_PARTIAL_REVIEW'){const line=Number.isSafeInteger(error.line)&&error.line>=0&&error.line<100?' el renglón '+(error.line+1):' el stock y los comprobantes';return 'La operación anterior necesita revisar'+line+'. Abrí esa misma operación; no vuelvas a cargarla.';}return 'La compra cambió o requiere revisar sus materiales y stock. Volvé a abrirla antes de guardar.';}
 const opId=id=>'purchase_approval_'+crypto.createHash('sha256').update(id).digest('hex');
 function allowedPath(path,id,resolutionTarget){return path==='sv_purchase_approvals/'+id||path==='sv_purchase_approval_sources/'+id||typeof resolutionTarget==='string'&&(path==='sv_purchase_receipts/'+resolutionTarget||path==='sv_purchase_approval_sources/'+resolutionTarget);}
 function consume(plan,scope){
@@ -26,7 +27,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
   const sealed=await store.read('sv_purchase_receipts/'+operationId);
   if(sealed!==null){if(sealed.schema!==1||sealed.operationId!==operationId||sealed.actorUid!==initial.actorUid||sealed.approvalId!==operationId||!(sealed.committed===true||sealed.committed===false&&sealed.rejected===true))throw fail();return{approved:sealed.committed,alreadyProcessed:true,operationId,status:sealed.committed?'committed':'resolved'};}
   const issued=await store.read('sv_purchase_approvals/'+operationId);
-  if(issued!==null){if(![1,2].includes(issued.schema)||issued.operationId!==operationId||issued.actorUid!==initial.actorUid||issued.status!==undefined&&!['rejected','resolved'].includes(issued.status))throw fail();return{approved:true,alreadyProcessed:true,operationId,...(issued.status?{status:issued.status}:{})};}
+  if(issued!==null){if(![1,2].includes(issued.schema)||issued.operationId!==operationId||issued.actorUid!==initial.actorUid||issued.status!==undefined&&!['rejected','resolved'].includes(issued.status))throw fail();return{approved:issued.status===undefined,alreadyProcessed:true,operationId,...(issued.status?{status:issued.status}:{})};}
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
@@ -47,7 +48,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
     if(!receipt){patch['sv_purchase_receipts/'+resolutionTarget]={schema:1,operationId:resolutionTarget,actorUid:actor.uid,approvalId:resolutionTarget,committed:false,rejected:true,message:'El guardado no se realizó. Podés volver a guardar.'};patch['sv_purchase_approval_sources/'+resolutionTarget]=null;}
    }else{
     try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});for(const record of records.records)if(record.path.startsWith('sisventas/listas_materiales/'))await require('./purchase-split-reference-guard').check({recordKey:record.path.split('/')[2],record:record.before,read});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1});}
-    catch(error){if(!/^SV_PURCHASE_/.test(error?.code||'')||![400,403,409].includes(error.statusCode))throw error;result={approval:{...base,status:'rejected',message:'La compra cambió o requiere revisar sus materiales y stock. Volvé a abrirla antes de guardar.'}};}
+    catch(error){if(!/^SV_PURCHASE_/.test(error?.code||'')||![400,403,409].includes(error.statusCode))throw error;result={approval:{...base,status:'rejected',message:rejectionMessage(error)}};}
     patch={['sv_purchase_approvals/'+operationId]:result.approval,...(result.privateSource?{['sv_purchase_approval_sources/'+operationId]:result.privateSource}:{})};
    }
    const privateSnapshots=structuredClone(snapshots);

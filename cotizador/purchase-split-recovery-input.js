@@ -167,7 +167,12 @@ async function recoverOrder(source, orderKey, order, common) {
   const list = !cancellation && order.listaMaterialesId ? await source.original(LIST, order.listaMaterialesId) : null;
   const relatedOrders = list ? await source.ordersFor(order.listaMaterialesId) : undefined;
   if (list) await References.check({ recordKey: order.listaMaterialesId, record: list, read: source.get });
-  return Recovery.plan({ ...common, action, orderKey, order, operationId, inventory, sale, list, relatedOrders });
+  const input={ ...common, action, orderKey, order, operationId, inventory, sale, list, relatedOrders };
+  try { return Recovery.plan(input); }
+  catch(error) {
+    if(error?.code!=='SV_PURCHASE_LEGACY_JOURNAL_REVIEW')throw error;
+    return require('./purchase-legacy-partial-recovery-plan').plan(input);
+  }
 }
 
 async function recoverList(source, listKey, list, common) {

@@ -1,0 +1,9 @@
+'use strict';
+const test=require('node:test'),a=require('node:assert/strict'),H=require('./helpers/purchase-native-runtime.cjs'),r=H.prerequisites();
+test('prepare sale links one deterministic list while retaining commercial, commission and historical values',{timeout:120000,skip:r.missing.length?r.missing.join('; '):false},async t=>{
+ const sale={id:'V-FICTICIA',cliente:'Cliente ficticio',creadoPorUid:'original_creator',responsableUid:'fixture_admin',comisionados:[{uid:'employee',porcentaje:12}],subtotal:400,iva:84,total:484,fecha:'2020-01-01',items:[{cod:'P',productoKey:'p',qty:2,punit:200,sub:400,costoUnitarioCompra:35,costoTotalCompra:70}],audit:[{accion:'Original',usuario:'original_creator'}]},f=await H.create({originals:{ventas:{sale},productos:{p:{codigo:'P',nombre:'Producto ficticio',activo:true,unidad:'Unidad',proveedores:[{proveedorKey:'provider',nombre:'Proveedor ficticio',precio:60,disponibilidad:'disponible'}]}},proveedores:{provider:{nombre:'Proveedor ficticio',activo:true,pais:'Argentina'}},inventario_operativo:{p:{general:7,reservado:3,enCompra:4,consumido:2}}}});
+ try{const before=await f.native.get('sisventas/ventas/sale'),stock=await f.native.get('sisventas/inventario_operativo/p');await f.commit('prepare-sale',{saleKey:'sale'},'sisventas/ventas/sale');
+  const after=await f.native.get('sisventas/ventas/sale'),{listaMaterialesId,compraEstado,...retained}=after,{_svReadRevision,_svReadOperation,_svPurchaseOperation,...original}=before;
+  for(const field of ['_svReadRevision','_svReadOperation','_svPurchaseOperation'])delete retained[field];a.deepEqual(retained,original);a.equal(listaMaterialesId,'venta_sale');a.equal(compraEstado,'preparacion');a.equal(await f.native.get('sisventas/listas_materiales/venta_sale/items/0/costoUnitario'),60);a.deepEqual(await f.native.get('sisventas/inventario_operativo/p'),stock);a.equal(f.metrics.sdkBusinessCommits,1);
+ }finally{t.diagnostic(JSON.stringify(await f.close()));}
+});

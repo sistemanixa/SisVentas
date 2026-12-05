@@ -8,7 +8,8 @@ const { createRequire } = require('node:module');
 
 async function purchaseNativeBrowser({
   native, width = 390, sourceRoot = path.resolve(__dirname, '../..'), issuer,
-  projector, holdProject = true, uid = 'fixture_admin', permissionRevision = 1,
+  projector, launchBrowser = true, holdProject = launchBrowser, orderKey = 'order',
+  uid = 'fixture_admin', permissionRevision = 1, preview = false, masters = {},
   firebasePackage = process.env.SV_FIREBASE_TEST_PACKAGE ||
     'C:/SisVentas/tmp/firebase-security-tools/package.json'
 }) {
@@ -29,19 +30,36 @@ async function purchaseNativeBrowser({
       'js/core/purchase-approved-writes.js', 'js/core/purchase-commercial.js',
       'js/modules/purchase-orders.js'].map(file => ['/' + file, path.resolve(sourceRoot, file)])
   ]);
+  const canonical = preview ? require('./purchase-preview-canonical.cjs')(sourceRoot) : null;
+  if (canonical) for (const file of [...previewFiles, ...canonical.scripts]) assets.set('/' + file, path.resolve(sourceRoot, file));
   for (const file of assets.values()) fs.accessSync(file, fs.constants.R_OK);
-  const html = '<!doctype html><html class="dark-mode"><meta name="viewport" content="width=device-width,initial-scale=1"><body class="dark-mode"><button id="origin">Orden ficticia</button><div id="page-ordenes" class="page active" style="display:block;padding:16px"></div><div id="notice" role="status"></div></body></html>';
+  const config = { projectId: native.ns, databaseURL: 'https://' + native.ns + '.firebaseio.com' };
+  const bootstrap = { config, host: endpoint.hostname, port: Number(endpoint.port), uid, permissionRevision, preview, masters };
+  const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+  const scripts = [...assets.keys()].filter(url => url.startsWith('/sdk-') || url.startsWith('/js/core/'));
+  const navigation = preview ? '<nav style="padding:12px"><button class="btn" data-preview-page="ordenes">Órdenes</button> <button class="btn" data-preview-page="balancecompra">Balance de compra</button></nav>' : '';
+  const pages = preview ? purchasePages(sourceRoot) : '<div id="page-ordenes" class="page active" style="display:block;padding:16px"></div>';
+  const html = '<!doctype html><html lang="es" class="dark-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compras · Pruebas locales</title><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/surface-scroll.css"></head><body class="dark-mode"><header style="padding:12px 16px">Pruebas locales · Datos ficticios</header>' + navigation + '<button id="origin" class="btn">Abrir orden ficticia</button>' + pages + '<div id="notice" role="status" aria-live="polite"></div>' +
+    scripts.map(url => '<script src="' + url + '"></script>').join('') +
+    (canonical ? '<script src="/preview-canonical.js"></script>' : '') +
+    '<script>(' + installBrowserFixture.toString() + ')(' + safeJson(bootstrap) + ');</script>' +
+    (preview ? previewFiles.filter(file => file.startsWith('js/modules/')).map(file => '<script src="/' + file + '"></script>').join('') : '') +
+    '<script src="/js/modules/purchase-orders.js"></script>' +
+    '<script>document.querySelector("#origin").addEventListener("click", () => ocAbrirOrden(' + safeJson(orderKey) + '));' + (preview ? '(' + startPreview.toString() + ')();' : '') + '</script></body></html>';
   const server = http.createServer((req, res) => {
     if (req.url === '/') {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.end(html);
+    }
+    if (canonical && req.url === '/preview-canonical.js') {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      return res.end(canonical.code);
     }
     const file = assets.get(req.url);
     if (!file) { res.statusCode = 404; return res.end(); }
     res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'application/javascript');
     fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
-  const config = { projectId: native.ns, databaseURL: 'https://' + native.ns + '.firebaseio.com' };
   const app = App.initializeApp(config, 'purchase-browser-worker-' + crypto.randomUUID());
   const db = DB.getDatabase(app);
   DB.connectDatabaseEmulator(db, endpoint.hostname, Number(endpoint.port), { mockUserToken: 'owner' });
@@ -75,8 +93,9 @@ async function purchaseNativeBrowser({
       enqueue(() => issuer.process(snap.key));
     }, onError));
     stops.push(DB.onChildAdded(DB.ref(db, 'sv_purchase_changes'), snap => {
-      // The worker owns this isolated commercial fixture. Ignore joint/legacy events.
-      if (snap.val()?.kind !== 'commercial-commit') return;
+      const intent = snap.val();
+      if (!preview && intent?.kind !== 'commercial-commit') return;
+      if (preview && ![1, 3].includes(intent?.schema)) return;
       enqueue(async () => {
         commits.push(snap.key);
         if (holdProject) held.push(snap.key);
@@ -89,6 +108,7 @@ async function purchaseNativeBrowser({
       server.listen(0, '127.0.0.1', resolve);
     });
     const origin = 'http://127.0.0.1:' + server.address().port;
+    if (!launchBrowser) return { url: origin, errors, commits, nextCommit, close };
     const { chromium } = require('playwright');
     browser = await chromium.launch({
       headless: true,
@@ -106,41 +126,8 @@ async function purchaseNativeBrowser({
       return route.abort();
     });
     await page.goto(origin);
-    for (const file of ['/css/app.css', '/css/surface-scroll.css']) await page.addStyleTag({ url: origin + file });
-    for (const file of ['/sdk-app.js', '/sdk-db.js']) await page.addScriptTag({ url: origin + file });
-    await page.evaluate(({ config, host, port, uid, permissionRevision }) => {
-      const app = firebase.initializeApp(config);
-      const db = app.database();
-      db.useEmulator(host, port, { mockUserToken: { sub: uid, user_id: uid } });
-      const sdk = {
-        ref: (database, key) => key===undefined||key===''?database.ref():database.ref(key),
-        get: ref => ref.get(),
-        update: async (ref, patch) => {try{return await ref.update(patch);}catch(error){window.sdkFailures.push({code:error.code,message:error.message});throw error;}},
-        onValue(ref, callback, error) {
-          ref.on('value', callback, error);
-          return () => ref.off('value', callback);
-        }
-      };
-      window.notes = [];window.sdkFailures=[];
-      window.httpWrites = 0;
-      window.addEventListener('sisventas:session-ended', () => db.goOffline());
-      Object.assign(window, {
-        fixtureSdk: sdk, fbDB: db, fbRef: sdk.ref, fbGet: sdk.get, fbOnValue: sdk.onValue,
-        fbAuth: { currentUser: { uid, getIdTokenResult: async () => ({ claims: {} }) } },
-        isAuthenticated: true, currentUserUid: uid, currentRole: 'admin', currentUser: 'Admin ficticio',
-        PERMISOS_ROLES: { admin: { indiceRevision: permissionRevision } },
-        permisoModulo: () => true, tienePermiso: () => true, svConfirm: async () => true,
-        notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
-        proveedoresData: [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],
-        prodData: {}, ventasList: [],
-        fetch() { window.httpWrites++; return Promise.reject(Error('HTTP de aplicación inesperado')); }
-      });
-    }, { config, host: endpoint.hostname, port: Number(endpoint.port), uid, permissionRevision });
-    for (const file of assets.keys()) if (file.startsWith('/js/core/')) await page.addScriptTag({ url: origin + file });
-    await page.evaluate(() => SVPurchaseCommercial.install(fixtureSdk));
-    await page.addScriptTag({ url: origin + '/js/modules/purchase-orders.js' });
     return {
-      page, errors, commits, unexpectedHttp, nextCommit, close,
+      url: origin, page, errors, commits, unexpectedHttp, nextCommit, close,
       project: () => enqueue(async () => {
         assert.equal(held.length, 1, 'La proyección debe corresponder a un único commit retenido');
         const result = await projector.process(held[0]);
@@ -152,6 +139,79 @@ async function purchaseNativeBrowser({
     await close();
     throw error;
   }
+}
+
+function installBrowserFixture({ config, host, port, uid, permissionRevision, preview, masters }) {
+      const app = firebase.initializeApp(config);
+      const db = app.database();
+      db.useEmulator(host, port, { mockUserToken: { sub: uid, user_id: uid } });
+      const sdk = {
+        ref: (database, key) => key === undefined || key === '' ? database.ref() : database.ref(key),
+        get: ref => ref.get(),
+        update: async (ref, patch) => {try{return await ref.update(patch);}catch(error){window.sdkFailures.push({code:error.code,message:error.message});throw error;}},
+        set: (ref, value) => ref.set(value),
+        remove: ref => ref.remove(),
+        push: (ref, value) => ref.push(value),
+        runTransaction: async (ref, mutate, options) => ref.transaction(mutate, undefined, options?.applyLocally),
+        onValue(ref, callback, error) {
+          ref.on('value', callback, error);
+          return () => ref.off('value', callback);
+        }
+      };
+      window.notes = [];window.sdkFailures=[];
+      window.httpWrites = 0;
+      document.addEventListener('sisventas:session-ended', () => db.goOffline());
+      Object.assign(window, {
+        fixtureSdk: sdk, fbDB: db, fbRef: sdk.ref, fbGet: sdk.get, fbOnValue: sdk.onValue,
+        fbAuth: { currentUser: { uid, getIdTokenResult: async () => ({ claims: {} }) } },
+        isAuthenticated: true, currentUserUid: uid, currentRole: 'admin', currentUser: 'Admin ficticio',
+        PERMISOS_ROLES: { admin: { indiceRevision: permissionRevision } },
+        permisoModulo: () => true, tienePermiso: () => true, svConfirm: async () => true,
+        notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
+        proveedoresData: masters.providers ?? [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],
+        prodData: masters.products ?? {}, ventasList: masters.sales ?? [],
+        TIPO_CAMBIO_CONFIG: masters.exchangeRates ?? {},
+        fetch() { window.httpWrites++; return Promise.reject(Error('HTTP de aplicación inesperado')); }
+      });
+      SVPurchaseCommercial.install(sdk);
+      if (preview) SVOperationalWrites.install({ sdk });
+}
+
+const previewFiles = [
+  'js/core/operational-writes.js', 'js/core/guarded-writes.js',
+  'js/core/purchase-receipt-costs.v1.js', 'js/core/stock-purchase-costs.v1.js',
+  'js/core/purchase-order-links.v1.js', 'js/core/purchase-order-export.v1.js',
+  'js/modules/purchase-order-search.v1.js', 'js/modules/exterior-preparation.js'
+];
+
+function purchasePages(sourceRoot) {
+  const index = fs.readFileSync(path.resolve(sourceRoot, 'index.html'), 'utf8');
+  const start = index.indexOf('<div id="page-ordenes"');
+  const end = index.indexOf('<div id="page-facturas"', start);
+  assert.ok(start >= 0 && end > start, 'Faltan las páginas de Compras en index.html');
+  const markup = index.slice(start, end).trim().replace(/<!--[^]*?-->/g, '');
+  assert.ok(!/<script\b/i.test(markup), 'La página de órdenes debe contener sólo markup');
+  return '<div id="page-balancecompra" class="page"><div id="balance-compra-content"></div></div>' + markup;
+}
+
+function startPreview() {
+  window.showPage = function (name) {
+    if (!['ordenes', 'balancecompra'].includes(name)) {
+      window.notify('Esta página queda fuera de la prueba de Compras.');
+      return;
+    }
+    for (const key of ['ordenes', 'balancecompra']) {
+      const page = document.getElementById('page-' + key);
+      page.classList.toggle('active', key === name);
+      page.style.display = key === name ? 'block' : 'none';
+    }
+    if (name === 'balancecompra') SisVentasCompras.renderAll();
+  };
+  for (const button of document.querySelectorAll('[data-preview-page]')) {
+    button.addEventListener('click', () => showPage(button.dataset.previewPage));
+  }
+  showPage('ordenes');
+  SisVentasCompras.start();
 }
 
 // Call from the native pipeline with a seeded order/sale/stock receipt fixture.

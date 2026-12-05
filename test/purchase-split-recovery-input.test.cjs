@@ -68,6 +68,17 @@ function splitRows() {
   };
 }
 
+test('historical partial receipt derives only the missing stock effect and preserves its original receipt identity',async()=>{
+  const id='r_1796459999800_demo',ts=stamp-200,orderKey='plan_demo_order',admission='compra_'+orderKey;
+  const items=['A','B'].map(productoKey=>({productoKey,codigo:'SKU'+productoKey,descripcion:'Ficticio '+productoKey,cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:9}));
+  const order={numero:'OC-ficticia',estado:'enviada',items,recepcionPendiente:{id,ts,fecha:'2026-12-05',usuario:'Operador ficticio',movements:items.map((item,index)=>({index,item:structuredClone(item),qty:1,costoUnitarioReal:12,proveedor:'Proveedor histórico',proveedorKey:'provider0'}))}};
+  const entries={[ORDER+orderKey]:order,[INV+'A']:{enCompra:1,general:4,reservado:0,operaciones:{[admission]:stamp-400,[id]:ts}},[INV+'B']:{enCompra:2,general:3,reservado:0,operaciones:{[admission]:stamp-400}}},db=fixture(entries);
+  function leaves(path,value){if(value&&typeof value==='object'){for(const[k,v]of Object.entries(value))leaves(path+'/'+k,v);}else db.values.set(path,value);}
+  for(const[path,value]of Object.entries(entries))leaves(path,value);
+  const result=await db.plan('recover-journal',{target:'order',key:orderKey,expectedHash:F.sourceDigest(order)});
+  a.deepEqual(result.records.map(row=>row.path),[INV+'B',ORDER+orderKey]);a.equal(result.records[0].after.general,4);a.equal(result.records[0].after.enCompra,1);a.equal(result.records[1].after.recepciones[0].id,id);a.equal(result.records[1].after.recepcionPendiente,undefined);a.equal(db.values.get(INV+'A').general,4);
+});
+
 test('joint split checks only parent and child orders and rejects stale originals and failed reads', async () => {
   const entries = splitRows(), hash = F.sourceDigest(entries[LIST + 'joint']);
   const db = fixture(entries);

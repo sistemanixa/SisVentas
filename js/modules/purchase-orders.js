@@ -1969,12 +1969,7 @@
     var pending = state.legacy.filter(function (o) { return !o.migradaA; });
     if (!pending.length || !await window.svConfirm('Se incorporarán ' + pending.length + ' órdenes anteriores al historial unificado. No se duplicarán en el futuro. ¿Continuar?')) return;
     if (!valid() || document.hidden === true || (typeof window.svPuedeLeerDominio === 'function' && !window.svPuedeLeerDominio('ordenes_compra'))) throw new Error('La operación fue cancelada.');
-    Promise.all(pending.map(function (old, index) {
-      var items = (old.items || []).map(function (item) { var qty = parseFloat(item.cantidad || item.qty) || 1; var cost = parseFloat(item.precioRef || item.costoUnitario) || 0; return { codigo: item.codigo || item.cod || '', descripcion: item.descripcion || item.desc || '', cantidadOrdenada: qty, cantidadRecibida: item.recibido ? qty : 0, costoUnitario: cost, subtotal: qty * cost }; });
-      var total = items.reduce(function (s, i) { return s + i.subtotal; }, 0);
-      var order = { numero: nextOrderNumber(index), origen: 'legacy', legacyKey: old.fbKey, ventaId: old.ventaId || '', cliente: old.cliente || '', proveedor: old.proveedor || 'Sin proveedor', fecha: old.fecha || today(), estado: old.estado === 'pendiente' ? 'borrador' : (old.estado || 'borrador'), items: items, monto: total, total: total, moneda: 'ARS', descripcion: old.obs || 'Migrada del procedimiento anterior', ts: old.ts || Date.now(), usuario: old.usuario || 'Sistema' };
-      return push(PATH_ORDERS, order).then(function (ref) { return update(PATH_LEGACY + '/' + old.fbKey, { migradaA: ref.key, migradaEn: Date.now() }); });
-    })).then(function () { if (typeof window.notify === 'function') window.notify('Historial anterior migrado correctamente'); });
+    throw Object.assign(new Error('Las órdenes del circuito anterior necesitan revisión antes de incorporarlas. No se modificó ninguna orden ni su stock.'),{code:'SV_PURCHASE_LEGACY_MIGRATION_REVIEW'});
   }
 
   function syncOTConsumption(ot, oldMaterial, newMaterial) {

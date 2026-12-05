@@ -10,7 +10,7 @@ async function fixture(){
   const claims=Issuer.commitClaims(actor.purchaseApprovalProof,actor,lease,patch);assert.equal(claims.svPurchaseCommercialApprovalOperationId,actor.input.operationId);assert.equal(Object.keys(patch).some(path=>path.startsWith('sisventas/')),false);f.commits++;for(const [path,value]of Object.entries(patch))set(path,value);
  }};
  const guard=createLaborGuard({store,now:()=>1000,uuid:()=> 'fence-approval-1',commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,purchaseCommercialWrites:true});
- const planner=async({read})=>{if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
+ const planner=async({read})=>{if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409,...f.rejection});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
  f.store=store;f.issuer=Issuer.create({guard,store,planner,enabled:true,now:()=>1000});return f;
 }
 test('real Guard approval issuer emits only immutable authority and private snapshots, never the business write',async()=>{
@@ -35,3 +35,7 @@ test('explicit resolution atomically seals an uncommitted original attempt and n
   const result=await f.issuer.process('resolve0001');assert.equal(result.status,'resolved');assert.equal(f.state.sv_purchase_receipts.operation1.committed,committed);assert.equal(f.state.sv_purchase_approvals.resolve0001.committed,committed);assert.deepEqual(f.state.sisventas,before);
  }
 });
+
+test('partial historical review identifies only a validated row and never exposes raw diagnostic fields',async()=>{for(const line of [2,-1,'PRIVATE']){const f=await fixture();f.reject=true;f.rejection={code:'SV_PURCHASE_LEGACY_PARTIAL_REVIEW',line,stage:'PRIVATE'};await f.issuer.process('operation1');const message=f.state.sv_purchase_approvals.operation1.message;assert.equal(message.includes('renglón 3'),line===2);assert.equal(message.includes('PRIVATE'),false);assert.match(message,/no vuelvas a cargarla/);assert.equal(f.state.sv_purchase_approvals.operation1.targets,undefined);}});
+
+test('replayed rejected request remains a rejection with no new approval commit',async()=>{const f=await fixture();f.reject=true;await f.issuer.process('operation1');const before=f.commits,result=await f.issuer.process('operation1');assert.equal(result.approved,false);assert.equal(result.status,'rejected');assert.equal(result.alreadyProcessed,true);assert.equal(f.commits,before);});
