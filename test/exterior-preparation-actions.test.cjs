@@ -34,6 +34,15 @@ function fixture(){
   return {context,log};
 }
 
+test('después de aplicar conserva el timestamp confirmado para el siguiente guardado',async()=>{
+  const {context:c}=fixture();
+  c.ctx.save=async snapshot=>({...structuredClone(snapshot),version:6,exteriorAppliedAt:123456});
+  await c.save(false,true);
+  assert.equal(c.d.saved.exteriorAppliedAt,123456);
+  assert.equal(c.draftSnapshot({complete:true,parameters:{usd:1000}}).exteriorAppliedAt,123456);
+  assert.equal(c.dirty,false);
+});
+
 test('confirmar solicita autorización antes de guardar y Cancelar mantiene el borrador abierto',async()=>{
   const {context:c,log}=fixture();
   c.ctx.authorizeConfirm=async()=>{log.push(['authorize']);return false;};

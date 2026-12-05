@@ -469,8 +469,8 @@
       const next=revisePDF(d,changes),snapshot=Object.assign({},d.saved,calculateDraft(next),{updatedAt:Date.now(),updatedBy:root.currentUser||''});delete snapshot.hasForeign;
       snapshot.importHistory=[...(d.saved.importHistory||[]),{documentId:doc.id,name:doc.name,at:Date.now(),by:owner,changes}];
       busy=true;const locked=Array.from(frame.querySelectorAll('input,select,button')).map(c=>[c,c.disabled]);locked.forEach(([c])=>c.disabled=true);
-      try{await ctx.save({...snapshot,pdfImport:doc});if(!current())return;
-        d.rows=next.rows;d.extras=next.extras;d.saved=copy(snapshot);cleanState=editState();dirty=false;status='Precios revisados y comprobante guardados. La compra no fue confirmada.';
+      try{const persisted=await ctx.save({...snapshot,pdfImport:doc});if(!current())return;
+        d.rows=next.rows;d.extras=next.extras;d.saved=copy(persisted?.version===6?persisted:snapshot);cleanState=editState();dirty=false;status='Precios revisados y comprobante guardados. La compra no fue confirmada.';
       }finally{busy=false;locked.forEach(([c,disabled])=>{if(c.isConnected)c.disabled=disabled;});}
       render();
     }
@@ -480,9 +480,9 @@
       return snapshot;
     }
     async function saveDraft(snapshot){
-      await ctx.save(snapshot);
+      const persisted=await ctx.save(snapshot);
       if(!current())return false;
-      d.saved=copy(snapshot);cleanState=editState();dirty=false;
+      d.saved=copy(persisted?.version===6?persisted:snapshot);cleanState=editState();dirty=false;
       return true;
     }
     function refreshAfterAction(selector){

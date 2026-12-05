@@ -9,6 +9,14 @@ test('draft stock decision reads the exact inventory and binds absence before ap
 const stockRow={sourceLine:0,productKey:'product',code:'P1',method:'stock',needed:1,existing:1,qty:0};
 const stockPath='sisventas/inventario_operativo/product';
 
+test('an unrecognized quote configuration is reviewed before producing an approval manifest',async()=>{
+  const f=await fixture();
+  f.data['sisventas/config/tipoCambio'].unknownRate=123;
+  const before=structuredClone(f.input.list);
+  await assert.rejects(Input.plan(f.input),error=>error.code==='SV_PURCHASE_PREPARATION_CANCEL'&&error.statusCode===409&&/cotización/.test(error.message));
+  assert.deepEqual(f.input.list,before);
+});
+
 test('a simulator-only stock choice is verified before cancellation and never moves inventory',async()=>{
   const f=await fixture();
   f.input.list.simuladorParaguay.rows=[stockRow];

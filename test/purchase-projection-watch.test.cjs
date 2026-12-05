@@ -1,13 +1,16 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../js/modules/purchase-orders.js'),'utf8'),start=source.indexOf('  function watchMaterialProjection('),end=source.indexOf('\n  window.ocAbrirSimuladorParaguay',start);
-function fixture(marker='operation-fixture',pointer=null){
+function fixture(marker='operation-fixture',pointer=null,commercial=false){
  const list={fbKey:'L',purchaseOperationId:marker},state={activeList:list},events=[],reads=[],subscriptions=new Map();let stops=0;
  const pointerPath='sisventas/listas_materiales/L/purchaseProjectionOperationId';
  const window={currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},permisoModulo:()=>true,fbRef:(db,p)=>p,fbOnValue:(p,callback,error)=>{reads.push(p);subscriptions.set(p,{callback,error});if(p===pointerPath)callback({val:()=>pointer});return ()=>{stops++;};}};
+ if(commercial)window.SVPurchaseCommercial={watchActive:callback=>{callback({pending:false});return()=>{stops++;};}};
  const watch=vm.runInNewContext('('+source.slice(start,end).trim()+')',{window,state}),stop=watch(list,e=>events.push({...e}));
  return {window,state,list,events,reads,stop,pointer:v=>subscriptions.get(pointerPath).callback({val:()=>v}),next:(v,op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).callback({val:()=>v}),fail:(op=pointer||marker)=>subscriptions.get('sv_purchase_pending/'+op).error(),stops:()=>stops};
 }
+
+test('successful commercial status without an optional error flag produces explicit boolean readiness',()=>{const f=fixture('',null,true);assert.deepEqual(f.events.at(-1),{pending:false,error:false});f.stop();});
 test('joint watches one marker and one pending point without polling or writes',()=>{const f=fixture();assert.deepEqual(f.reads,['sisventas/listas_materiales/L/purchaseProjectionOperationId','sv_purchase_pending/operation-fixture']);f.next(true);f.next(null);assert.deepEqual(f.events,[{pending:true,error:false},{pending:true,error:false},{pending:false,error:false}]);f.stop();f.stop();assert.equal(f.stops(),2);f.next(true);assert.equal(f.events.length,3);});
 test('legacy list with no marker needs no pending read and invalid markers remain blocked',()=>{const f=fixture('');assert.deepEqual(f.reads,['sisventas/listas_materiales/L/purchaseProjectionOperationId']);assert.deepEqual(f.events,[{pending:false,error:false}]);const bad=fixture('../invalid');assert.equal(bad.reads.length,1);assert.deepEqual(bad.events,[{pending:true,error:true}]);});
 test('pending read failure blocks actions and a later authorized event recovers',()=>{const f=fixture();f.fail();f.next(null);assert.deepEqual(f.events.slice(-2),[{pending:true,error:true},{pending:false,error:false}]);});

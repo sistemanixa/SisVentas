@@ -141,6 +141,7 @@ async function plan({ request, read, query, actor, stamp }) {
     }
   }
   if (!outcome.records.length) throw unresolved();
+  if(request.kind==='recover-journal')require('./commercial-models/purchase-legacy-journal-shape.v1').validateRecords(outcome.records);
   const preconditions = new Map();
   for (const condition of [...pins, ...outcome.preconditions]) {
     const value = preconditions.get(condition.path);

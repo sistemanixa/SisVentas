@@ -640,7 +640,7 @@
   function watchMaterialProjection(list,callback){
     var user=window.fbAuth?.currentUser,uid=window.currentUserUid,role=window.currentRole,db=window.fbDB,active=true,sourceStop=function(){},pendingStop=function(){},generation=0,operation=null;
     var notify=callback,jointStatus={pending:true,error:false},commercialStatus={pending:!!window.SVPurchaseCommercial,error:false},commercialStop=function(){};
-    function emit(){if(active)notify({pending:jointStatus.pending||commercialStatus.pending,error:jointStatus.error||commercialStatus.error});}
+    function emit(){if(active)notify({pending:jointStatus.pending===true||commercialStatus.pending===true,error:jointStatus.error===true||commercialStatus.error===true});}
     callback=function(status){jointStatus=status;emit();};
     if(window.SVPurchaseCommercial?.watchActive)commercialStop=window.SVPurchaseCommercial.watchActive(status=>{if(!current())return retire();commercialStatus=status;emit();});
     function current(){return active&&state.activeList===list&&user===window.fbAuth?.currentUser&&uid===window.currentUserUid&&role===window.currentRole&&db===window.fbDB&&!window._impersonacionOriginal&&window.permisoModulo?.('balancecompra');}
@@ -705,7 +705,7 @@
       documents:list.comprobantesCompra||{},
       sources:list.sources||[],ungroup:list.origen==='conjunta'&&!materialListLocked(list)&&!list.splitManifest?function(){return ungroupJointPurchase(list);}:null,
       initial:{revenue:list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.revenue;},0):list.origen==='stock_paraguay'?0:typeof window._rentIngresoNetoVenta==='function'?window._rentIngresoNetoVenta(sale):'',baseline:list.simuladorParaguay?.parameters?.baseline??(list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.baseline;},0):list.origen==='stock_paraguay'?0:typeof window._rentCostoVenta==='function'?window._rentCostoVenta(sale):'')},
-      save:async function(data){if(materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list))throw new Error('Compra finalizada: valores congelados');if(!window.permisoModulo('balancecompra'))throw new Error('Sin permiso');var imported=data.pdfImport;var clean=Object.assign({},data);delete clean.pdfImport;var changes={simuladorParaguay:clean};if(imported){if(!/^[a-f0-9]{64}$/.test(imported.id)||!/^data:(application\/pdf|image\/(jpeg|png|webp));base64,/.test(imported.data)||imported.size>2*1024*1024)throw new Error('PDF inválido');changes['comprobantesCompra/'+imported.id]=imported;}await savePreparationAndSaleCosts(list,clean,changes);if(imported){list.comprobantesCompra=list.comprobantesCompra||{};list.comprobantesCompra[imported.id]=imported;}list.simuladorParaguay=JSON.parse(JSON.stringify(clean));var stored=state.lists.find(function(x){return x.fbKey===list.fbKey;});if(stored)stored.simuladorParaguay=list.simuladorParaguay;renderBalanceCompra();}
+      save:async function(data){if(materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list))throw new Error('Compra finalizada: valores congelados');if(!window.permisoModulo('balancecompra'))throw new Error('Sin permiso');var imported=data.pdfImport;var clean=Object.assign({},data);delete clean.pdfImport;var changes={simuladorParaguay:clean};if(imported){if(!/^[a-f0-9]{64}$/.test(imported.id)||!/^data:(application\/pdf|image\/(jpeg|png|webp));base64,/.test(imported.data)||imported.size>2*1024*1024)throw new Error('PDF inválido');changes['comprobantesCompra/'+imported.id]=imported;}await savePreparationAndSaleCosts(list,clean,changes);if(imported){list.comprobantesCompra=list.comprobantesCompra||{};list.comprobantesCompra[imported.id]=imported;}var persisted=JSON.parse(JSON.stringify(list.simuladorParaguay));var stored=state.lists.find(function(x){return x.fbKey===list.fbKey;});if(stored)stored.simuladorParaguay=persisted;renderBalanceCompra();return persisted;}
     });
   };
 
@@ -1839,8 +1839,13 @@
     state.manualSaveCompleted = false;
     state.editingOrderKey = null;
     state.manualItems = [];
-    var modal = ensureModal('oc-manual-modal', '900px');
+    var modal = ensureModal('oc-manual-modal', '900px'),origin=document.activeElement;
+    document.body.appendChild(modal);
+    var closeManual=function(){if(state.manualSavePending)return;modal.style.display='none';window.svSincronizarPilaModales?.();if(origin?.isConnected)origin.focus({preventScroll:true});};
+    var manualClose=modal.querySelector('.modal-head button');manualClose.removeAttribute('onclick');manualClose.setAttribute('aria-label','Cerrar orden manual');manualClose.onclick=closeManual;
+    modal.onkeydown=function(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeManual();return;}if(event.key!=='Tab')return;var controls=Array.from(modal.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href],[tabindex="0"]')).filter(node=>node.getClientRects().length),first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&(document.activeElement===first||!modal.contains(document.activeElement))){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||!modal.contains(document.activeElement))){event.preventDefault();first?.focus();}};
     var shell = modal.querySelector('.modal');
+    if(shell){shell.setAttribute('role','dialog');shell.setAttribute('aria-modal','true');shell.setAttribute('aria-labelledby','oc-manual-modal-title');}
     if (shell) shell.style.cssText += ';overflow:hidden;display:flex;flex-direction:column';
     var body = document.getElementById('oc-manual-modal-body');
     if (body) body.style.cssText = 'display:flex;flex-direction:column;min-height:0;height:min(68vh,620px);overflow:hidden';
@@ -2053,7 +2058,7 @@
     if (typeof window.svPuedeLeerDominio === 'function' && !window.svPuedeLeerDominio('ordenes')) return;
     if (state.started || !window.fbDB) return;
     state.started=true;state.commercialUncertain=!!window.SVPurchaseCommercial?.hasPending?.();var epoch=state.epoch;
-    if(window.SVPurchaseCommercial?.watchActive&&window.currentRole==='admin'){state.purchaseCommercialPending=true;state.stops.push(window.SVPurchaseCommercial.watchActive(status=>{if(epoch!==state.epoch)return;state.purchaseCommercialPending=status.pending||status.error;applyCommercialPending();}));}
+    if(window.SVPurchaseCommercial?.watchActive&&window.currentRole==='admin'){state.purchaseCommercialPending=true;state.stops.push(window.SVPurchaseCommercial.watchActive(status=>{if(epoch!==state.epoch)return;state.purchaseCommercialPending=status.pending===true||status.error===true;applyCommercialPending();}));}
     function subscribe(domain,receive){
       var readiness=window.SVDataReadiness?.beginSource(domain,'compras-resumen/'+domain);
       var stop=window.fbOnValue(window.fbRef(window.fbDB,window.SVOperationalReadModel.index+'/'+domain),function(snapshot){
