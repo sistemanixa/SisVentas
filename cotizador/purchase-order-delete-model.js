@@ -9,6 +9,8 @@ const number=value=>{if(value==null||value===''||!Number.isFinite(Number(value))
 function prepareOrderDeletion({order,inventoryByKey,sale,list,preserveOrder=false}){
  if(!order||order._svListSummary||order._svPagedSummary)throw fail('Hace falta la orden original completa.');
  const orderKey=key(order.fbKey);if(orderKey.startsWith('plan_')&&!preserveOrder||order.recepcionPendiente||order.cancelacionPendiente||order.generacionPendiente)throw fail('Completá la recepción pendiente o cancelá la orden; conserva su trazabilidad.');
+ if(!preserveOrder&&Object.hasOwn(order,'recuperacionesCompra'))
+  throw Object.assign(Error('Esta orden conserva historial de recuperación y no se puede eliminar. Anulala si corresponde.'),{code:'SV_PURCHASE_DELETE_RECOVERY_HISTORY',statusCode:409});
  if(!Array.isArray(order.items))throw fail('Los materiales requieren revisión.');
  const patch={},preconditions={};const write=(path,before,after)=>{preconditions[path]=copy(before);patch[path]=copy(after);};
  const refs=(record,field)=>{const raw=record[field];if(!Array.isArray(raw)||raw.some(value=>typeof value!=='string'))throw fail('Los vínculos de compra requieren revisión.');return raw;};

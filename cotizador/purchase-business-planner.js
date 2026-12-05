@@ -4,6 +4,7 @@ const SaleDelta=require('./purchase-commercial-delta'),Materials=require('./purc
 const F=require('./sale-financial-dependencies-model');
 const CancelInput=require('./purchase-preparation-cancel-input');
 const Manual=require('./purchase-manual-order-plan'),Local=require('./purchase-local-order-generation-plan');
+const ManualRows=require('./purchase-manual-row-identity');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fail=()=>Object.assign(Error('La preparación de compra cambió. Volvé a revisarla.'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});
 const condition=(path,value)=>value==null?{path,present:false}:{path,present:true,value};
@@ -37,11 +38,11 @@ async function planChecked({request,read,query,actor,stamp}){
    const sameNumber=await query('sisventas/ordenes','numero',body.number);if(sameNumber&&Object.keys(sameNumber).length)throw fail();
    const revision=await read(Graph.ROOT+'/coverage/revision');if(!Number.isSafeInteger(revision)||revision<1)throw fail();preconditions.push(condition(Graph.ROOT+'/coverage/revision',revision));
   }
+  const resolvedRows=ManualRows.resolve(before,body.items);
   const retainedProvider=before?.proveedorKey===body.providerKey,provider=retainedProvider?null:await read('sisventas/proveedores/'+body.providerKey),products={},inventory={};
   if(!retainedProvider)for(const field of ['activo','nombre'])preconditions.push(condition('sisventas/proveedores/'+body.providerKey+'/'+field,provider?.[field]));
-  for(const [index,row]of body.items.entries()){
-   const previous=before?.items?.[index],retained=previous?.productoKey===row.productKey&&row.quantity<=(previous.cantidadOrdenada??previous.cantidad);
-   if(!key(row.productKey))throw fail();if(!retained&&!Object.hasOwn(products,row.productKey)){
+  for(const {input:row,requiresCatalog} of resolvedRows){
+   if(requiresCatalog&&!Object.hasOwn(products,row.productKey)){
     const product=await read('sisventas/productos/'+row.productKey);products[row.productKey]=product;
     for(const field of ['activo','nombre','codigo','esManoDeObra','esManoObra','categoria','catId','tipoProducto','descripcion'])preconditions.push(condition('sisventas/productos/'+row.productKey+'/'+field,product?.[field]));
    }

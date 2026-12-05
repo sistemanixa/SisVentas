@@ -16,3 +16,33 @@ test('destino general revierte sólo inventario y conserva precisión',()=>{cons
 test('clave de inventario coincide con safeKey de Compras',()=>{const input=fixture();delete input.order.ventaFbKey;input.order.items[0].productoKey='P-/?.#';input.inventoryByKey={'P-____':{enCompra:5,general:1}};const result=prepareOrderDeletion(input);assert.equal(result.patch['sisventas/inventario_operativo/P-____'].enCompra,4);});
 
 for(const flag of ['cancelacionPendiente','generacionPendiente'])test('unfinished '+flag+' preserves every source and pending stock',()=>{const input=fixture(),before=structuredClone(input);input.order[flag]=true;const expected=structuredClone(input);assert.throws(()=>prepareOrderDeletion(input));assert.deepEqual(input,expected);assert.deepEqual(input.inventoryByKey,before.inventoryByKey);});
+
+const recoveryArchive={r_1700000000000_k1:{schema:1,action:'receipt',journal:{id:'r_1700000000000_k1'},recuperadoEn:1700000000001}};
+test('proteger el historial de recuperación precede a materiales, stock y vínculos',()=>{
+ const archiveError={code:'SV_PURCHASE_DELETE_RECOVERY_HISTORY',statusCode:409,message:/historial de recuperación.*Anulala si corresponde/};
+ for(const archive of [recoveryArchive,{},[],null,undefined,false,'inválido']){
+  const order={fbKey:'O1',recuperacionesCompra:archive};
+  Object.defineProperty(order,'items',{get(){assert.fail('No debe consultar materiales');}});
+  assert.throws(()=>prepareOrderDeletion({order}),archiveError);
+ }
+});
+test('anular una orden recuperada conserva el archivo y el original',()=>{
+ const input=fixture();input.order.recuperacionesCompra=structuredClone(recoveryArchive);
+ const before=structuredClone(input),{patch}=prepareOrderDeletion({...input,preserveOrder:true});
+ assert.equal(patch['sisventas/ordenes/O1'].estado,'cancelada');
+ assert.deepEqual(patch['sisventas/ordenes/O1'].recuperacionesCompra,recoveryArchive);
+ assert.deepEqual(input,before);
+});
+test('un borrador limpio se elimina y libera sólo su cantidad pendiente',()=>{
+ const order={fbKey:'O1',estado:'borrador',items:[{productoKey:'p',cantidadOrdenada:2,cantidadRecibida:0}]};
+ const inventoryByKey={p:{enCompra:5,general:3,reservado:1}};
+ const {patch}=prepareOrderDeletion({order,inventoryByKey});
+ assert.deepEqual(patch,{'sisventas/inventario_operativo/p':{enCompra:3,general:3,reservado:1},'sisventas/ordenes/O1':null});
+ assert.equal(inventoryByKey.p.enCompra,5);
+});
+test('una operación pendiente conserva su veto aunque exista historial',()=>{
+ for(const flag of ['recepcionPendiente','cancelacionPendiente','generacionPendiente']){
+  const order={...fixture().order,[flag]:true,recuperacionesCompra:recoveryArchive};
+  assert.throws(()=>prepareOrderDeletion({order}),{code:'SV_PURCHASE_DELETE_BLOCKED',message:/pendiente/});
+ }
+});

@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto'),Money=require('./commercial-models/commercial-money.v1');
-const Catalog=require('./purchase-catalog-policy');
+const Catalog=require('./purchase-catalog-policy'),RowIdentity=require('./purchase-manual-row-identity');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const fail=()=>Object.assign(Error('La orden, sus materiales o el stock pendiente requieren revisión.'),{code:'SV_PURCHASE_MANUAL_REVIEW',statusCode:409});
@@ -12,20 +12,29 @@ function plan({operationId,orderKey,order=null,orderNumber,providerKey,provider,
  if(!order&&(orderKey!==newKey(operationId)||typeof orderNumber!=='string'||!/^OC-[0-9]{4,12}$/.test(orderNumber)))throw fail();
  const oldQty=new Map(),newQty=new Map(),stocks={};
  for(const row of order?.items||[]){const product=row.productoKey||row.codigo,quantity=row.cantidadOrdenada??row.cantidad;if(!key(product)||!number(quantity))throw fail();oldQty.set(product,Money.quantitySum([oldQty.get(product)||0,quantity]));}
- const nextItems=items.map((input,index)=>{
-  if(!key(input.productKey)||!number(input.quantity)||input.quantity<=0||!number(input.unitCost))throw fail();
-  const previous=order?.items[index],retained=previous?.productoKey===input.productKey,product=products?.[input.productKey],requiresCatalog=!retained||input.quantity>(previous.cantidadOrdenada??previous.cantidad);
+ const nextItems=RowIdentity.resolve(order,items).map(({input,previous,requiresCatalog})=>{
+  const product=products?.[input.productKey];
   if(requiresCatalog&&(!product||product.activo===false||Catalog.isLabor(product)||typeof product.codigo!=='string'||!product.codigo||typeof product.nombre!=='string'))throw fail();
-  if(order?.origen!=='manual'&&order&&(order.items.length!==items.length||!retained||input.quantity!==(previous.cantidadOrdenada??previous.cantidad)))throw fail();
   newQty.set(input.productKey,Money.quantitySum([newQty.get(input.productKey)||0,input.quantity]));
-  return{...(retained?structuredClone(previous):{}),productoKey:input.productKey,codigo:retained?previous.codigo:product.codigo,descripcion:retained?previous.descripcion:product.nombre,unidad:previous?.unidad||'Unidad',cantidadOrdenada:input.quantity,cantidadRecibida:0,costoUnitario:input.unitCost,subtotal:Money.product(input.quantity,input.unitCost)};
+  if(previous){
+   const next=structuredClone(previous);
+   const previousQuantity=previous.cantidadOrdenada??previous.cantidad;
+   const previousCost=typeof previous.costoUnitario==='string'&&previous.costoUnitario.trim() ? Number(previous.costoUnitario) : previous.costoUnitario;
+   if(input.quantity===previousQuantity&&input.unitCost===previousCost)return next;
+   const quantityField=Object.hasOwn(previous,'cantidadOrdenada')?'cantidadOrdenada':'cantidad';
+   if(input.quantity!==previousQuantity)next[quantityField]=input.quantity;
+   if(input.unitCost!==previousCost)next.costoUnitario=input.unitCost;
+   next.subtotal=Money.product(input.quantity,input.unitCost);
+   return next;
+  }
+  return{productoKey:input.productKey,codigo:product.codigo,descripcion:product.nombre,unidad:'Unidad',cantidadOrdenada:input.quantity,cantidadRecibida:0,costoUnitario:input.unitCost,subtotal:Money.product(input.quantity,input.unitCost)};
  });
  for(const product of new Set([...oldQty.keys(),...newQty.keys()])){
   const delta=Money.quantitySum([newQty.get(product)||0,-(oldQty.get(product)||0)]);if(!delta)continue;
   if(!Object.hasOwn(inventory||{},product))throw fail();const original=inventory[product],before=original===null?{general:0,reservado:0,enCompra:0,consumido:0}:original;if(!before||!number(before.enCompra)||before.operaciones?.[operationId]||Money.quantitySum([before.enCompra,delta])<0)throw fail();
   const after=structuredClone(before);after.enCompra=Money.quantitySum([before.enCompra,delta]);after.operaciones={...after.operaciones,[operationId]:stamp};stocks[product]=after;
  }
- const total=Money.sum(nextItems.map(item=>item.subtotal));
+ const total=Money.sum(nextItems.map((item,index)=>item.subtotal??Money.product(items[index].quantity,items[index].unitCost)));
  const next=order?structuredClone(order):{numero:orderNumber,origen:'manual',estado:'borrador',moneda:'ARS',recepciones:[],ts:stamp,usuario:String(actorName),creadoPorUid:actor};
  Object.assign(next,{proveedor:providerSnapshot.nombre,proveedorKey:providerKey,fecha:date,items:nextItems,total,monto:total,descripcion:nextItems.length+' materiales',actualizadoEn:stamp,actualizadoPor:String(actorName)});
  return{order:next,inventory:stocks};

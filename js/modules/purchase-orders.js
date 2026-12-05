@@ -2,6 +2,7 @@
   'use strict';
 
   var commercialSnapshots=new Map();
+  var manualRowOrigins=new WeakMap(),manualEditCapture=null;
   async function commercialRun(kind,input,path){
     if(state.purchaseCommercialPending)throw Error('Hay una compra actualizándose. Esperá su confirmación.');
     if(!window.SVPurchaseCommercial?.execute)throw Error('Recargá para preparar el guardado de Compras.');
@@ -1839,6 +1840,7 @@
     state.manualSaveCompleted = false;
     state.editingOrderKey = null;
     state.manualItems = [];
+    manualRowOrigins=new WeakMap();manualEditCapture=null;
     var modal = ensureModal('oc-manual-modal', '900px'),origin=document.activeElement;
     document.body.appendChild(modal);
     var closeManual=function(){if(state.manualSavePending)return;modal.style.display='none';window.svSincronizarPilaModales?.();if(origin?.isConnected)origin.focus({preventScroll:true});};
@@ -1866,20 +1868,34 @@
       if(!provider?.value||!state.manualItems.length)throw Error('Elegí un proveedor y los productos.');
       var input={providerKey:provider.value,date,items:state.manualItems.map(row=>({productKey:row.productoKey||row.codigo,quantity:Number(row.cantidadOrdenada),unitCost:Number(row.costoUnitario)}))};
       if(key)input.orderKey=key;else input.number=nextOrderNumber();
-      await commercialBusy('manualSavePending','#oc-manual-save',async()=>{await commercialRun(key?'edit-order':'manual-order',input,key?PATH_ORDERS+'/'+key:null);state.manualSaveCompleted=true;});if(uid!==window.currentUserUid||epoch!==state.epoch)return;document.getElementById('oc-manual-modal').style.display='none';if(key&&state.activeOrder?.fbKey===key)await openOrder(key);window.notify(key?'Orden actualizada.':'Orden creada.');
+      var rows=state.manualItems.slice(),captured=manualEditCapture;
+      await commercialBusy('manualSavePending','#oc-manual-save',async()=>{
+        if(key){
+          if(!captured||commercialSnapshots.get(PATH_ORDERS+'/'+key)!==captured||!window.SVPurchaseSourceSnapshot?.digest)throw Error('Volvé a abrir la orden antes de editarla.');
+          await Promise.all(rows.map(async(row,index)=>{var origin=manualRowOrigins.get(row);if(origin){if(origin.capture!==captured)throw Error('Volvé a abrir la orden antes de editarla.');input.items[index].sourceIndex=origin.index;input.items[index].sourceHash=await window.SVPurchaseSourceSnapshot.digest(captured.value.items[origin.index]);}else input.items[index].newRow=true;}));
+          syncManualInputsV2();
+          if(uid!==window.currentUserUid||epoch!==state.epoch||state.editingOrderKey!==key||manualEditCapture!==captured||commercialSnapshots.get(PATH_ORDERS+'/'+key)!==captured)throw Error('La sesión o la orden cambió. Volvé a abrirla.');
+          if(state.manualItems.length!==rows.length||rows.some((row,index)=>state.manualItems[index]!==row||Number(row.cantidadOrdenada)!==input.items[index].quantity||Number(row.costoUnitario)!==input.items[index].unitCost)||provider.value!==input.providerKey||(document.getElementById('oc-manual-date')?.value||today())!==input.date)throw Error('Los datos cambiaron durante la preparación. Revisalos antes de guardar.');
+        }
+        await commercialRun(key?'edit-order':'manual-order',input,key?PATH_ORDERS+'/'+key:null);state.manualSaveCompleted=true;
+      });if(uid!==window.currentUserUid||epoch!==state.epoch)return;document.getElementById('oc-manual-modal').style.display='none';if(key&&state.activeOrder?.fbKey===key)await openOrder(key);window.notify(key?'Orden actualizada.':'Orden creada.');
     }catch(error){window.notify(error.message);}})().finally(()=>{state.manualSaveTask=null;});return state.manualSaveTask;
   }
 
   function editActiveOrder() {
     var order = state.activeOrder;
     if (!order || !order.fbKey) return;
+    var captured=commercialSnapshots.get(PATH_ORDERS+'/'+order.fbKey);
+    if(!captured||!Array.isArray(captured.value?.items)){window.notify('Volvé a abrir la orden antes de editarla.');return;}
     if ((order.items || []).some(function (item) { return (parseFloat(item.cantidadRecibida) || 0) > 0; })) {
       if (typeof window.notify === 'function') window.notify('No se puede editar una orden que ya tiene recepciones');
       return;
     }
     openManualOrderV2();
     state.editingOrderKey = order.fbKey;
-    state.manualItems = JSON.parse(JSON.stringify(order.items || []));
+    manualEditCapture=captured;
+    state.manualItems = JSON.parse(JSON.stringify(captured.value.items));
+    state.manualItems.forEach(function(row,index){manualRowOrigins.set(row,{capture:captured,index:index});});
     document.getElementById('oc-manual-modal-title').innerHTML = '<i class="ti ti-edit" style="margin-right:7px"></i>Editar ' + esc(order.numero || 'orden de compra');
     var providerSelect = document.getElementById('oc-manual-provider');
     if (providerSelect) {
