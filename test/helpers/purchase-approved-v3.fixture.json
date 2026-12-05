@@ -1,0 +1,3067 @@
+{
+  "state": {
+    "sv_operational_read_config": {
+      "schema": 1,
+      "ready": true
+    },
+    "sv_purchase_protocol": {
+      "config": {
+        "schema": 1,
+        "ready": true,
+        "approvalSchema": 2
+      }
+    },
+    "sisventas": {
+      "ventas": {
+        "sale": {
+          "id": "V-fixture",
+          "responsableUid": "fixture_admin",
+          "total": 121,
+          "subtotal": 100,
+          "iva": 21,
+          "items": [
+            {
+              "cod": "P1",
+              "productoKey": "product",
+              "qty": 2,
+              "punit": 50,
+              "sub": 100,
+              "costoUnitarioCompra": 10,
+              "costoTotalCompra": 20
+            }
+          ],
+          "costoTotal": 20
+        }
+      },
+      "ordenes": {
+        "order": {
+          "numero": "OC-10001",
+          "estado": "borrador",
+          "ventaFbKey": "sale",
+          "ventaId": "V-fixture",
+          "listaMaterialesId": "list",
+          "items": [
+            {
+              "codigo": "P1",
+              "productoKey": "product",
+              "cantidadOrdenada": 2,
+              "cantidadRecibida": 0,
+              "costoUnitario": 10,
+              "sourceLine": 0,
+              "sourceSaleQty": 2,
+              "sourceOriginalUnit": 10
+            }
+          ],
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      },
+      "compras_resumen": {
+        "ordenes": {
+          "order": {
+            "_svReadRevision": 1,
+            "_svReadOperation": "fixture-seed",
+            "numero": "OC-10001",
+            "ventaId": "V-fixture",
+            "ventaFbKey": "sale",
+            "listaMaterialesId": "list",
+            "estado": "borrador",
+            "items": [
+              {
+                "codigo": "P1",
+                "productoKey": "product",
+                "cantidadOrdenada": 2,
+                "cantidadRecibida": 0,
+                "costoUnitario": 10,
+                "sourceLine": 0,
+                "sourceSaleQty": 2,
+                "sourceOriginalUnit": 10
+              }
+            ]
+          }
+        },
+        "listas_materiales": {
+          "list": {
+            "_svReadRevision": 1,
+            "_svReadOperation": "fixture-seed",
+            "estado": "ordenada",
+            "ventaId": "V-fixture",
+            "ventaFbKey": "sale",
+            "items": [
+              {
+                "codigo": "P1",
+                "productoKey": "product",
+                "cantidad": 2
+              }
+            ]
+          }
+        },
+        "inventario_operativo": {
+          "product": {
+            "_svReadRevision": 1,
+            "_svReadOperation": "fixture-seed",
+            "general": 1,
+            "reservado": 0,
+            "enCompra": 2
+          }
+        }
+      },
+      "listas_materiales": {
+        "list": {
+          "nombre": "Preparación ficticia",
+          "estado": "ordenada",
+          "ventaFbKey": "sale",
+          "ventaId": "V-fixture",
+          "items": [
+            {
+              "codigo": "P1",
+              "productoKey": "product",
+              "cantidad": 2
+            }
+          ],
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      },
+      "inventario_operativo": {
+        "product": {
+          "general": 1,
+          "reservado": 0,
+          "enCompra": 2,
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      }
+    },
+    "sv_commercial_pages": {
+      "v1": {
+        "records": {
+          "collection": {
+            "sale": {
+              "key": "sale",
+              "number": "V-fixture",
+              "client": "Sin cliente",
+              "clientKey": "Sin cliente",
+              "clientRecordKey": "",
+              "date": "0000-00-00",
+              "sort": "99999999_73616c65",
+              "totalCents": 12100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "cancelled": false,
+              "nativeSchema": 1
+            }
+          },
+          "sales": {
+            "sale": {
+              "key": "sale",
+              "_svPagedSummary": true,
+              "paymentSource": "legacy",
+              "clientRecordKey": "",
+              "references": [
+                "sale",
+                "V-fixture"
+              ],
+              "number": "V-fixture",
+              "date": "0000-00-00",
+              "client": "Sin cliente",
+              "clientKey": "Sin cliente",
+              "ownerUid": "fixture_admin",
+              "author": "",
+              "totalCents": 12100,
+              "netCents": 10000,
+              "ivaCents": 2100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "cancelled": false,
+              "status": "pendiente_pago",
+              "installation": "",
+              "invoiced": false,
+              "notes": "",
+              "invoiceCae": "",
+              "noteCreditCae": "",
+              "authorUid": "",
+              "assignedName": "",
+              "creatorHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "creatorMonth": null,
+              "creatorDateInvalid": false,
+              "creatorOrder": {
+                "schema": 1,
+                "rawDate": "",
+                "loaderTime": 0,
+                "loaderTs": 0
+              },
+              "sort": "99999999_73616c65"
+            }
+          }
+        },
+        "search": {
+          "collection": {
+            "2063": {
+              "99999999_73616c65": "sale"
+            },
+            "2066": {
+              "99999999_73616c65": "sale"
+            },
+            "6669": {
+              "99999999_73616c65": "sale"
+            },
+            "6965": {
+              "99999999_73616c65": "sale"
+            },
+            "6978": {
+              "99999999_73616c65": "sale"
+            },
+            "7265": {
+              "99999999_73616c65": "sale"
+            },
+            "7369": {
+              "99999999_73616c65": "sale"
+            },
+            "7465": {
+              "99999999_73616c65": "sale"
+            },
+            "7475": {
+              "99999999_73616c65": "sale"
+            },
+            "7572": {
+              "99999999_73616c65": "sale"
+            },
+            "7620": {
+              "99999999_73616c65": "sale"
+            },
+            "7874": {
+              "99999999_73616c65": "sale"
+            },
+            "206669": {
+              "99999999_73616c65": "sale"
+            },
+            "666978": {
+              "99999999_73616c65": "sale"
+            },
+            "697874": {
+              "99999999_73616c65": "sale"
+            },
+            "747572": {
+              "99999999_73616c65": "sale"
+            },
+            "757265": {
+              "99999999_73616c65": "sale"
+            },
+            "762066": {
+              "99999999_73616c65": "sale"
+            },
+            "787475": {
+              "99999999_73616c65": "sale"
+            },
+            "696e": {
+              "99999999_73616c65": "sale"
+            },
+            "6e20": {
+              "99999999_73616c65": "sale"
+            },
+            "636c": {
+              "99999999_73616c65": "sale"
+            },
+            "6c69": {
+              "99999999_73616c65": "sale"
+            },
+            "656e": {
+              "99999999_73616c65": "sale"
+            },
+            "6e74": {
+              "99999999_73616c65": "sale"
+            },
+            "73696e": {
+              "99999999_73616c65": "sale"
+            },
+            "696e20": {
+              "99999999_73616c65": "sale"
+            },
+            "6e2063": {
+              "99999999_73616c65": "sale"
+            },
+            "20636c": {
+              "99999999_73616c65": "sale"
+            },
+            "636c69": {
+              "99999999_73616c65": "sale"
+            },
+            "6c6965": {
+              "99999999_73616c65": "sale"
+            },
+            "69656e": {
+              "99999999_73616c65": "sale"
+            },
+            "656e74": {
+              "99999999_73616c65": "sale"
+            },
+            "6e7465": {
+              "99999999_73616c65": "sale"
+            }
+          },
+          "all": {
+            "206669": {
+              "99999999_73616c65": "sale"
+            },
+            "666978": {
+              "99999999_73616c65": "sale"
+            },
+            "697874": {
+              "99999999_73616c65": "sale"
+            },
+            "747572": {
+              "99999999_73616c65": "sale"
+            },
+            "757265": {
+              "99999999_73616c65": "sale"
+            },
+            "762066": {
+              "99999999_73616c65": "sale"
+            },
+            "787475": {
+              "99999999_73616c65": "sale"
+            },
+            "73696e": {
+              "99999999_73616c65": "sale"
+            },
+            "696e20": {
+              "99999999_73616c65": "sale"
+            },
+            "6e2063": {
+              "99999999_73616c65": "sale"
+            },
+            "20636c": {
+              "99999999_73616c65": "sale"
+            },
+            "636c69": {
+              "99999999_73616c65": "sale"
+            },
+            "6c6965": {
+              "99999999_73616c65": "sale"
+            },
+            "69656e": {
+              "99999999_73616c65": "sale"
+            },
+            "656e74": {
+              "99999999_73616c65": "sale"
+            },
+            "6e7465": {
+              "99999999_73616c65": "sale"
+            }
+          },
+          "u_fixture_admin": {
+            "206669": {
+              "99999999_73616c65": "sale"
+            },
+            "666978": {
+              "99999999_73616c65": "sale"
+            },
+            "697874": {
+              "99999999_73616c65": "sale"
+            },
+            "747572": {
+              "99999999_73616c65": "sale"
+            },
+            "757265": {
+              "99999999_73616c65": "sale"
+            },
+            "762066": {
+              "99999999_73616c65": "sale"
+            },
+            "787475": {
+              "99999999_73616c65": "sale"
+            },
+            "73696e": {
+              "99999999_73616c65": "sale"
+            },
+            "696e20": {
+              "99999999_73616c65": "sale"
+            },
+            "6e2063": {
+              "99999999_73616c65": "sale"
+            },
+            "20636c": {
+              "99999999_73616c65": "sale"
+            },
+            "636c69": {
+              "99999999_73616c65": "sale"
+            },
+            "6c6965": {
+              "99999999_73616c65": "sale"
+            },
+            "69656e": {
+              "99999999_73616c65": "sale"
+            },
+            "656e74": {
+              "99999999_73616c65": "sale"
+            },
+            "6e7465": {
+              "99999999_73616c65": "sale"
+            }
+          }
+        },
+        "pages": {
+          "all": {
+            "sales": {
+              "99999999_73616c65": {
+                "key": "sale",
+                "_svPagedSummary": true,
+                "paymentSource": "legacy",
+                "clientRecordKey": "",
+                "references": [
+                  "sale",
+                  "V-fixture"
+                ],
+                "number": "V-fixture",
+                "date": "0000-00-00",
+                "client": "Sin cliente",
+                "clientKey": "Sin cliente",
+                "ownerUid": "fixture_admin",
+                "author": "",
+                "totalCents": 12100,
+                "netCents": 10000,
+                "ivaCents": 2100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "cancelled": false,
+                "status": "pendiente_pago",
+                "installation": "",
+                "invoiced": false,
+                "notes": "",
+                "invoiceCae": "",
+                "noteCreditCae": "",
+                "authorUid": "",
+                "assignedName": "",
+                "creatorHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                "creatorMonth": null,
+                "creatorDateInvalid": false,
+                "creatorOrder": {
+                  "schema": 1,
+                  "rawDate": "",
+                  "loaderTime": 0,
+                  "loaderTs": 0
+                },
+                "sort": "99999999_73616c65"
+              }
+            },
+            "collection": {
+              "99999999_73616c65": {
+                "key": "sale",
+                "number": "V-fixture",
+                "client": "Sin cliente",
+                "clientKey": "Sin cliente",
+                "clientRecordKey": "",
+                "date": "0000-00-00",
+                "sort": "99999999_73616c65",
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "cancelled": false,
+                "nativeSchema": 1
+              }
+            }
+          },
+          "u_fixture_admin": {
+            "sales": {
+              "99999999_73616c65": {
+                "key": "sale",
+                "_svPagedSummary": true,
+                "paymentSource": "legacy",
+                "clientRecordKey": "",
+                "references": [
+                  "sale",
+                  "V-fixture"
+                ],
+                "number": "V-fixture",
+                "date": "0000-00-00",
+                "client": "Sin cliente",
+                "clientKey": "Sin cliente",
+                "ownerUid": "fixture_admin",
+                "author": "",
+                "totalCents": 12100,
+                "netCents": 10000,
+                "ivaCents": 2100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "cancelled": false,
+                "status": "pendiente_pago",
+                "installation": "",
+                "invoiced": false,
+                "notes": "",
+                "invoiceCae": "",
+                "noteCreditCae": "",
+                "authorUid": "",
+                "assignedName": "",
+                "creatorHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                "creatorMonth": null,
+                "creatorDateInvalid": false,
+                "creatorOrder": {
+                  "schema": 1,
+                  "rawDate": "",
+                  "loaderTime": 0,
+                  "loaderTs": 0
+                },
+                "sort": "99999999_73616c65"
+              }
+            }
+          }
+        },
+        "lookup": {
+          "all": {
+            "1f7101fe71011ba0872a2e069e8f26c98d6af9ebf8e67bb0c1a559fa9569aa6b": {
+              "sale": true
+            },
+            "bcd37360f29d4bb235defec8d3b526bc955f01af59e9e38a3b97248374695d7f": {
+              "sale": true
+            }
+          },
+          "u_fixture_admin": {
+            "1f7101fe71011ba0872a2e069e8f26c98d6af9ebf8e67bb0c1a559fa9569aa6b": {
+              "sale": true
+            },
+            "bcd37360f29d4bb235defec8d3b526bc955f01af59e9e38a3b97248374695d7f": {
+              "sale": true
+            }
+          }
+        },
+        "clients": {
+          "all": {
+            "da584e0d4281d44ae4036b7a91262c7188024a5bb038e56d91e261237d9bf867": 12100
+          },
+          "u_fixture_admin": {
+            "da584e0d4281d44ae4036b7a91262c7188024a5bb038e56d91e261237d9bf867": 12100
+          }
+        },
+        "totals": {
+          "all": {
+            "schema": 1,
+            "generation": "fixture-pages",
+            "revision": 1,
+            "sales": 1,
+            "payments": 0,
+            "activeSales": 1,
+            "activePayments": 0,
+            "debtCents": 12100,
+            "debtorCount": 1,
+            "days": {
+              "0000-00-00": {
+                "salesCents": 12100,
+                "netCents": 10000,
+                "ivaCents": 2100,
+                "sales": 1,
+                "paidCents": 0,
+                "payments": 0
+              }
+            },
+            "creatorLatestSchema": 1,
+            "creatorMonthsSchema": 1,
+            "creatorMonthsRecords": 0,
+            "creatorMonths": {}
+          },
+          "u_fixture_admin": {
+            "schema": 1,
+            "generation": "fixture-pages",
+            "revision": 1,
+            "sales": 1,
+            "payments": 0,
+            "activeSales": 1,
+            "activePayments": 0,
+            "debtCents": 12100,
+            "debtorCount": 1,
+            "days": {
+              "0000-00-00": {
+                "salesCents": 12100,
+                "netCents": 10000,
+                "ivaCents": 2100,
+                "sales": 1,
+                "paidCents": 0,
+                "payments": 0
+              }
+            },
+            "creatorLatestSchema": 1,
+            "creatorMonthsSchema": 1,
+            "creatorMonthsRecords": 0,
+            "creatorMonths": {}
+          }
+        },
+        "collectionTotals": {
+          "schema": 1,
+          "generation": "fixture-pages",
+          "revision": 1,
+          "sales": 1,
+          "payments": 0,
+          "activeSales": 1,
+          "activePayments": 0,
+          "debtCents": 12100,
+          "debtorCount": 1,
+          "days": {
+            "0000-00-00": {
+              "salesCents": 12100,
+              "sales": 1,
+              "paidCents": 0,
+              "payments": 0
+            }
+          }
+        },
+        "coverage": {
+          "schema": 1,
+          "generation": "fixture-pages",
+          "revision": 1,
+          "ready": true,
+          "sales": 1,
+          "payments": 0,
+          "nativeCollectionsSchema": 1,
+          "scopes": {
+            "all": true,
+            "u_fixture_admin": true
+          }
+        },
+        "saleRefs": {
+          "technical": {
+            "1f7101fe71011ba0872a2e069e8f26c98d6af9ebf8e67bb0c1a559fa9569aa6b": {
+              "sale": true
+            }
+          },
+          "businessExact": {
+            "bcd37360f29d4bb235defec8d3b526bc955f01af59e9e38a3b97248374695d7f": {
+              "sale": true
+            },
+            "1f7101fe71011ba0872a2e069e8f26c98d6af9ebf8e67bb0c1a559fa9569aa6b": {
+              "sale": true
+            }
+          }
+        }
+      }
+    },
+    "sv_client_accounts": {
+      "v1": {
+        "sources": {
+          "sales": {
+            "sale": {
+              "schema": 1,
+              "kind": "sales",
+              "ownerEvidence": {
+                "schema": 1,
+                "complete": true,
+                "uidsCount": 1,
+                "legacyAliasesCount": 0,
+                "uids": [
+                  "fixture_admin"
+                ],
+                "legacyAliases": []
+              },
+              "key": "sale",
+              "accountId": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+              "identity": {
+                "accountKey": "legacy:Sin cliente",
+                "sourceKey": "Sin cliente",
+                "recordKey": "",
+                "status": "legacy",
+                "label": "Sin cliente"
+              },
+              "ownerUid": "fixture_admin",
+              "public": {
+                "key": "sale",
+                "number": "V-fixture",
+                "date": "0000-00-00",
+                "sort": "99999999_73616c65",
+                "client": "Sin cliente",
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "cancelled": false,
+                "installation": "",
+                "invoiced": false,
+                "author": "",
+                "ownerUid": "fixture_admin",
+                "paymentSource": "legacy",
+                "clientRecordKey": "",
+                "embeddedRecords": [],
+                "addressKey": "",
+                "addressStatus": "unknown"
+              },
+              "sums": {
+                "salesRecords": 1,
+                "paymentRecords": 0,
+                "activeSales": 1,
+                "activePayments": 0,
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100
+              },
+              "activity": null,
+              "identityStamp": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "dependencies": []
+            }
+          }
+        },
+        "ownerUIDHistory": {
+          "fixture_admin": true
+        },
+        "members": {
+          "all": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "sales": {
+                "99999999_73616c65": {
+                  "key": "sale",
+                  "number": "V-fixture",
+                  "date": "0000-00-00",
+                  "sort": "99999999_73616c65",
+                  "client": "Sin cliente",
+                  "totalCents": 12100,
+                  "paidCents": 0,
+                  "balanceCents": 12100,
+                  "cancelled": false,
+                  "installation": "",
+                  "invoiced": false,
+                  "author": "",
+                  "ownerUid": "fixture_admin",
+                  "paymentSource": "legacy",
+                  "clientRecordKey": "",
+                  "embeddedRecords": [],
+                  "addressKey": "",
+                  "addressStatus": "unknown"
+                }
+              }
+            }
+          },
+          "u_fixture_admin": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "sales": {
+                "99999999_73616c65": {
+                  "key": "sale",
+                  "number": "V-fixture",
+                  "date": "0000-00-00",
+                  "sort": "99999999_73616c65",
+                  "client": "Sin cliente",
+                  "totalCents": 12100,
+                  "paidCents": 0,
+                  "balanceCents": 12100,
+                  "cancelled": false,
+                  "installation": "",
+                  "invoiced": false,
+                  "author": "",
+                  "ownerUid": "fixture_admin",
+                  "paymentSource": "legacy",
+                  "clientRecordKey": "",
+                  "embeddedRecords": [],
+                  "addressKey": "",
+                  "addressStatus": "unknown"
+                }
+              }
+            }
+          }
+        },
+        "records": {
+          "all": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "schema": 1,
+              "generation": "fixture-accounts",
+              "revision": 1,
+              "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+              "identity": {
+                "accountKey": "legacy:Sin cliente",
+                "sourceKey": "Sin cliente",
+                "recordKey": "",
+                "status": "legacy",
+                "label": "Sin cliente"
+              },
+              "salesRecords": 1,
+              "paymentRecords": 0,
+              "activeSales": 1,
+              "activePayments": 0,
+              "totalCents": 12100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "latestPaymentDate": null,
+              "latestPaymentUnknown": false,
+              "debtDates": {
+                "0000-00-00": 12100
+              },
+              "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          },
+          "u_fixture_admin": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "schema": 1,
+              "generation": "fixture-accounts",
+              "revision": 1,
+              "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+              "identity": {
+                "accountKey": "legacy:Sin cliente",
+                "sourceKey": "Sin cliente",
+                "recordKey": "",
+                "status": "legacy",
+                "label": "Sin cliente"
+              },
+              "salesRecords": 1,
+              "paymentRecords": 0,
+              "activeSales": 1,
+              "activePayments": 0,
+              "totalCents": 12100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "latestPaymentDate": null,
+              "latestPaymentUnknown": false,
+              "debtDates": {
+                "0000-00-00": 12100
+              },
+              "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          }
+        },
+        "accountScopes": {
+          "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+            "all": true,
+            "u_fixture_admin": true
+          }
+        },
+        "pages": {
+          "all": {
+            "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "schema": 1,
+              "generation": "fixture-accounts",
+              "revision": 1,
+              "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+              "identity": {
+                "accountKey": "legacy:Sin cliente",
+                "sourceKey": "Sin cliente",
+                "recordKey": "",
+                "status": "legacy",
+                "label": "Sin cliente"
+              },
+              "salesRecords": 1,
+              "paymentRecords": 0,
+              "activeSales": 1,
+              "activePayments": 0,
+              "totalCents": 12100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "latestPaymentDate": null,
+              "latestPaymentUnknown": false,
+              "debtDates": {
+                "0000-00-00": 12100
+              },
+              "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          },
+          "u_fixture_admin": {
+            "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "schema": 1,
+              "generation": "fixture-accounts",
+              "revision": 1,
+              "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+              "identity": {
+                "accountKey": "legacy:Sin cliente",
+                "sourceKey": "Sin cliente",
+                "recordKey": "",
+                "status": "legacy",
+                "label": "Sin cliente"
+              },
+              "salesRecords": 1,
+              "paymentRecords": 0,
+              "activeSales": 1,
+              "activePayments": 0,
+              "totalCents": 12100,
+              "paidCents": 0,
+              "balanceCents": 12100,
+              "latestPaymentDate": null,
+              "latestPaymentUnknown": false,
+              "debtDates": {
+                "0000-00-00": 12100
+              },
+              "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          }
+        },
+        "pagesByStatus": {
+          "all": {
+            "pending": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+                "schema": 1,
+                "generation": "fixture-accounts",
+                "revision": 1,
+                "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+                "identity": {
+                  "accountKey": "legacy:Sin cliente",
+                  "sourceKey": "Sin cliente",
+                  "recordKey": "",
+                  "status": "legacy",
+                  "label": "Sin cliente"
+                },
+                "salesRecords": 1,
+                "paymentRecords": 0,
+                "activeSales": 1,
+                "activePayments": 0,
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "latestPaymentDate": null,
+                "latestPaymentUnknown": false,
+                "debtDates": {
+                  "0000-00-00": 12100
+                },
+                "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              }
+            }
+          },
+          "u_fixture_admin": {
+            "pending": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+                "schema": 1,
+                "generation": "fixture-accounts",
+                "revision": 1,
+                "id": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+                "identity": {
+                  "accountKey": "legacy:Sin cliente",
+                  "sourceKey": "Sin cliente",
+                  "recordKey": "",
+                  "status": "legacy",
+                  "label": "Sin cliente"
+                },
+                "salesRecords": 1,
+                "paymentRecords": 0,
+                "activeSales": 1,
+                "activePayments": 0,
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "latestPaymentDate": null,
+                "latestPaymentUnknown": false,
+                "debtDates": {
+                  "0000-00-00": 12100
+                },
+                "sort": "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              }
+            }
+          }
+        },
+        "search": {
+          "all": {
+            "2063": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6965": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "7369": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "7465": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "696e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e20": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "636c": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6c69": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "656e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e74": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "73696e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "696e20": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e2063": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "20636c": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "636c69": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6c6965": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "69656e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "656e74": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e7465": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          },
+          "u_fixture_admin": {
+            "2063": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6965": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "7369": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "7465": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "696e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e20": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "636c": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6c69": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "656e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e74": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "73696e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "696e20": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e2063": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "20636c": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "636c69": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6c6965": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "69656e": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "656e74": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            },
+            "6e7465": {
+              "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+            }
+          }
+        },
+        "searchByStatus": {
+          "all": {
+            "pending": {
+              "2063": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6965": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "7369": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "7465": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "696e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e20": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "636c": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6c69": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "656e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e74": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "73696e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "696e20": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e2063": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "20636c": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "636c69": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6c6965": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "69656e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "656e74": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e7465": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              }
+            }
+          },
+          "u_fixture_admin": {
+            "pending": {
+              "2063": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6965": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "7369": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "7465": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "696e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e20": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "636c": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6c69": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "656e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e74": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "73696e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "696e20": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e2063": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "20636c": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "636c69": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6c6965": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "69656e": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "656e74": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              },
+              "6e7465": {
+                "001fffffffffd0bb_440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed"
+              }
+            }
+          }
+        },
+        "ownerEvidence": {
+          "schema": 1,
+          "ready": true,
+          "generation": "fixture-accounts",
+          "revision": 1,
+          "salesRecords": 1
+        },
+        "coverage": {
+          "all": {
+            "schema": 1,
+            "generation": "fixture-accounts",
+            "revision": 1,
+            "salesRecords": 1,
+            "paymentRecords": 0,
+            "ownerManifest": 1,
+            "ownerEvidenceVersion": 1,
+            "ready": true
+          },
+          "u_fixture_admin": {
+            "schema": 1,
+            "generation": "fixture-accounts",
+            "revision": 1,
+            "salesRecords": 1,
+            "paymentRecords": 0,
+            "ready": true
+          }
+        },
+        "totals": {
+          "all": {
+            "schema": 1,
+            "generation": "fixture-accounts",
+            "revision": 1,
+            "accounts": 1,
+            "debtors": 1,
+            "totalCents": 12100,
+            "paidCents": 0,
+            "balanceCents": 12100,
+            "salesRecords": 1,
+            "paymentRecords": 0,
+            "debtDates": {
+              "0000-00-00": 12100
+            }
+          },
+          "u_fixture_admin": {
+            "schema": 1,
+            "generation": "fixture-accounts",
+            "revision": 1,
+            "accounts": 1,
+            "debtors": 1,
+            "totalCents": 12100,
+            "paidCents": 0,
+            "balanceCents": 12100,
+            "salesRecords": 1,
+            "paymentRecords": 0,
+            "debtDates": {
+              "0000-00-00": 12100
+            }
+          }
+        },
+        "owners": {
+          "fixture_admin": true
+        },
+        "ledgers": {
+          "all": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "meta": {
+                "schema": 1,
+                "generation": "fixture-accounts",
+                "revision": 1,
+                "accountId": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "excludedPayments": 0,
+                "unknownDates": 1,
+                "days": {
+                  "0000-00-00": {
+                    "openingCents": 0,
+                    "closingCents": 12100,
+                    "count": 1
+                  }
+                }
+              },
+              "rows": {
+                "00000000_0_639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122": {
+                  "kind": "sale",
+                  "saleKey": "sale",
+                  "saleNumber": "V-fixture",
+                  "date": "",
+                  "debitCents": 12100,
+                  "creditCents": 0,
+                  "paymentKeys": [],
+                  "id": "639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122",
+                  "unknownDate": true,
+                  "sort": "00000000_0_639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122",
+                  "openingCents": 0,
+                  "balanceCents": 12100
+                }
+              }
+            }
+          },
+          "u_fixture_admin": {
+            "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed": {
+              "meta": {
+                "schema": 1,
+                "generation": "fixture-accounts",
+                "revision": 1,
+                "accountId": "440509369828bcc21567b0606280eb7f5164cb5c84e5c28f8d927df34d044eed",
+                "totalCents": 12100,
+                "paidCents": 0,
+                "balanceCents": 12100,
+                "excludedPayments": 0,
+                "unknownDates": 1,
+                "days": {
+                  "0000-00-00": {
+                    "openingCents": 0,
+                    "closingCents": 12100,
+                    "count": 1
+                  }
+                }
+              },
+              "rows": {
+                "00000000_0_639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122": {
+                  "kind": "sale",
+                  "saleKey": "sale",
+                  "saleNumber": "V-fixture",
+                  "date": "",
+                  "debitCents": 12100,
+                  "creditCents": 0,
+                  "paymentKeys": [],
+                  "id": "639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122",
+                  "unknownDate": true,
+                  "sort": "00000000_0_639f69765fbf31006321f6655f60061ba38efdc23fb27f9b4c23c7a4b08f5122",
+                  "openingCents": 0,
+                  "balanceCents": 12100
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sv_labor_indexes": {
+      "paymentRefs_v1": {
+        "coverage": {
+          "schema": 1,
+          "matcherHash": "3a843a77941a979ce2315f1c041e8f1be16a1b5ad11f0a25aeb9ecd7a9e16e71",
+          "generation": "fixture-membership",
+          "ready": true,
+          "paymentCount": 0,
+          "membershipCount": 0,
+          "relationAccumulator": "0000000000000000000000000000000000000000000000000000000000000000",
+          "buildDigest": "05b804801512abf1f278cff61f859497dccdff732d1dc4713e6ae3c2220bb556",
+          "sequence": 0
+        }
+      }
+    },
+    "sv_commercial_pages_config": {
+      "schema": 1,
+      "ready": true,
+      "generation": "fixture-pages",
+      "nativeCollectionsReady": true,
+      "nativeCollectionsSchema": 1
+    },
+    "sv_client_accounts_config": {
+      "schema": 1,
+      "ready": true,
+      "generation": "fixture-accounts"
+    },
+    "sv_sale_delete_relations": {
+      "v1": {
+        "financial": {
+          "v1": {
+            "coverage": {
+              "schema": 1,
+              "ready": true,
+              "generation": "fixture-graph",
+              "revision": 3,
+              "unresolved": 0,
+              "counts": {
+                "gastos": 0,
+                "ctaemp": 0,
+                "comisiones_generacion": 0,
+                "sv_commission_generation": 0
+              },
+              "sources": {
+                "gastos": "0000000000000000000000000000000000000000000000000000000000000000",
+                "ctaemp": "0000000000000000000000000000000000000000000000000000000000000000",
+                "comisiones_generacion": "0000000000000000000000000000000000000000000000000000000000000000",
+                "sv_commission_generation": "0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            },
+            "schema": 1,
+            "aliases": {
+              "businessExact": {
+                "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+                  "sale": true
+                },
+                "b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a": {
+                  "sale": true
+                }
+              },
+              "technical": {
+                "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+                  "sale": true
+                }
+              }
+            },
+            "sales": {
+              "sale": {
+                "generation": "fixture-graph",
+                "sourceHash": "3ea1e5bacd1830dc0453b12c41b33eaa6b79083ef4ed2e5c7d85bca02bc31a70"
+              }
+            },
+            "records": {
+              "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515": {
+                "path": "sisventas/ventas/sale",
+                "domain": "ventas",
+                "saleKey": "sale",
+                "tokens": [
+                  "businessExact/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472",
+                  "businessExact/b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a",
+                  "technical/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472"
+                ],
+                "commission": false,
+                "sourceHash": "3ea1e5bacd1830dc0453b12c41b33eaa6b79083ef4ed2e5c7d85bca02bc31a70"
+              }
+            },
+            "references": {
+              "businessExact": {
+                "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+                  "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515": true
+                },
+                "b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a": {
+                  "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515": true
+                }
+              },
+              "technical": {
+                "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+                  "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515": true
+                }
+              }
+            }
+          }
+        },
+        "records": {
+          "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515": {
+            "schema": 2,
+            "path": "sisventas/ventas/sale",
+            "domain": "ventas",
+            "key": "sale",
+            "sourceHash": "3ea1e5bacd1830dc0453b12c41b33eaa6b79083ef4ed2e5c7d85bca02bc31a70",
+            "aliases": [
+              "budgetSale/2f666d6f1f848712af901b22d09b96e39ff96aa7f8cbaca26c5706d6ba71b160",
+              "budgetSale/44427489784a60377da775eeb514727076d791532c37bfa740d5d9bff89e4aa1",
+              "businessExact/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472",
+              "businessExact/b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a",
+              "claimSale/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472",
+              "claimSale/b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a",
+              "technical/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472"
+            ]
+          },
+          "75ac1f61119d16e94028ae528a0b0123c066489b791e2e331d8826134c32f87c": {
+            "schema": 2,
+            "path": "sisventas/ordenes/order",
+            "domain": "ordenes",
+            "key": "order",
+            "sourceHash": "500ff812bfbadf4c66d884bc93e05da4d1834b2da281d1446cdda5e5df8b7290",
+            "tokens": [
+              "technical/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472"
+            ]
+          },
+          "059a77aa09254cc24aec6036c84761dc6e92e599af1daeb6164dfda2795f1c1b": {
+            "schema": 2,
+            "path": "sisventas/listas_materiales/list",
+            "domain": "listas_materiales",
+            "key": "list",
+            "sourceHash": "4c9cd54fdea48c3c8de8e9e8900ced4b9ed01fc36ff4ce8cf2a5abfd7518e7be",
+            "tokens": [
+              "technical/127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472"
+            ]
+          }
+        },
+        "saleAliases": {
+          "budgetSale": {
+            "2f666d6f1f848712af901b22d09b96e39ff96aa7f8cbaca26c5706d6ba71b160": {
+              "sale": true
+            },
+            "44427489784a60377da775eeb514727076d791532c37bfa740d5d9bff89e4aa1": {
+              "sale": true
+            }
+          },
+          "businessExact": {
+            "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+              "sale": true
+            },
+            "b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a": {
+              "sale": true
+            }
+          },
+          "claimSale": {
+            "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+              "sale": true
+            },
+            "b32f095afcdef2ccc92a0d684dc23b0a6b622dff19a66a372d91ace515767e4a": {
+              "sale": true
+            }
+          },
+          "technical": {
+            "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+              "sale": true
+            }
+          }
+        },
+        "refs": {
+          "technical": {
+            "127c5eec69928eb225b5883727f406e0c1d30d513605ed231cefc04e89e00472": {
+              "75ac1f61119d16e94028ae528a0b0123c066489b791e2e331d8826134c32f87c": true,
+              "059a77aa09254cc24aec6036c84761dc6e92e599af1daeb6164dfda2795f1c1b": true
+            }
+          }
+        },
+        "coverage": {
+          "schema": 2,
+          "ready": true,
+          "generation": "fixture-graph",
+          "revision": 2,
+          "records": 3,
+          "sourceAccumulator": "a6092d66af7a32d8c9046ce2c89081c22826d2953dafb9d4b82c50c262c904d0"
+        }
+      },
+      "config": {
+        "schema": 2,
+        "writerSchema": 1,
+        "generation": "fixture-graph",
+        "ready": true
+      }
+    }
+  },
+  "approval": {
+    "schema": 2,
+    "operationId": "purchase_receipt_v3_0001",
+    "actorUid": "fixture_admin",
+    "purpose": "purchase-receipt",
+    "role": "admin",
+    "permissionRevision": 1,
+    "accessVersion": null,
+    "createdAt": 1796425845012,
+    "expiresAt": 1796425905012,
+    "targets": [
+      {
+        "path": "sisventas/ventas/sale/items/0/costoUnitarioCompra",
+        "present": true,
+        "value": 12
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/costoTotalCompra",
+        "present": true,
+        "value": 24,
+        "previousSlot": "0"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/costoUnitarioAntesPreparacion",
+        "present": true,
+        "value": 10,
+        "previousSlot": "1"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/costoUnitarioPresupuestado",
+        "present": true,
+        "value": 10,
+        "previousSlot": "2"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/costoTotalPresupuestado",
+        "present": true,
+        "value": 20,
+        "previousSlot": "3"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/cantidadCompraReal",
+        "present": true,
+        "value": 2,
+        "previousSlot": "4"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/costoRealCompraAcumulado",
+        "present": true,
+        "value": 24,
+        "previousSlot": "5"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/ultimoCostoCompraReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "6"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/proveedorCompraReal",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "7"
+      },
+      {
+        "path": "sisventas/ventas/sale/items/0/proveedorCompraRealKey",
+        "present": true,
+        "value": "provider",
+        "previousSlot": "8"
+      },
+      {
+        "path": "sisventas/ventas/sale/costoTotal",
+        "present": true,
+        "value": 24,
+        "previousSlot": "9"
+      },
+      {
+        "path": "sisventas/ventas/sale/recepcionesAplicadas/purchase_receipt_v3_0001",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "10"
+      },
+      {
+        "path": "sisventas/ventas/sale/margenPct",
+        "present": true,
+        "value": 76,
+        "previousSlot": "11"
+      },
+      {
+        "path": "sisventas/ventas/sale/conciliacionCompraActualizadaEn",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "12"
+      },
+      {
+        "path": "sisventas/ventas/sale/conciliacionCompraActualizadaPor",
+        "present": true,
+        "value": "fixture_admin",
+        "previousSlot": "13"
+      },
+      {
+        "path": "sisventas/ventas/sale/compraEstado",
+        "present": true,
+        "value": "recibida_parcial_o_total",
+        "previousSlot": "14"
+      },
+      {
+        "path": "sisventas/ventas/sale/_svPurchaseOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "15"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "16"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "17"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/estado",
+        "present": true,
+        "value": "recibida",
+        "previousSlot": "18"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/cantidadRecibida",
+        "present": true,
+        "value": 2,
+        "previousSlot": "19"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/costoUnitarioPresupuestado",
+        "present": true,
+        "value": 10,
+        "previousSlot": "20"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/cantidadCostoReal",
+        "present": true,
+        "value": 2,
+        "previousSlot": "21"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/costoRealAcumulado",
+        "present": true,
+        "value": 24,
+        "previousSlot": "22"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/ultimoCostoReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "23"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/proveedorFinal",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "24"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/proveedorFinalKey",
+        "present": true,
+        "value": "provider",
+        "previousSlot": "25"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/items/0/costoUnitarioReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "26"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/proveedorFinalResumen",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "27"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/totalRealRecibido",
+        "present": true,
+        "value": 24,
+        "previousSlot": "28"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/totalPresupuestadoRecibido",
+        "present": true,
+        "value": 20,
+        "previousSlot": "29"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/diferenciaCompra",
+        "present": true,
+        "value": -4,
+        "previousSlot": "30"
+      },
+      {
+        "path": "sisventas/compras_resumen/ordenes/order/recibidoEn",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "31"
+      },
+      {
+        "path": "sisventas/ordenes/order/estado",
+        "present": true,
+        "value": "recibida",
+        "previousSlot": "32"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/cantidadRecibida",
+        "present": true,
+        "value": 2,
+        "previousSlot": "33"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/costoUnitarioPresupuestado",
+        "present": true,
+        "value": 10,
+        "previousSlot": "34"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/cantidadCostoReal",
+        "present": true,
+        "value": 2,
+        "previousSlot": "35"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/costoRealAcumulado",
+        "present": true,
+        "value": 24,
+        "previousSlot": "36"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/ultimoCostoReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "37"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/proveedorFinal",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "38"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/proveedorFinalKey",
+        "present": true,
+        "value": "provider",
+        "previousSlot": "39"
+      },
+      {
+        "path": "sisventas/ordenes/order/items/0/costoUnitarioReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "40"
+      },
+      {
+        "path": "sisventas/ordenes/order/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "41"
+      },
+      {
+        "path": "sisventas/ordenes/order/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "42"
+      },
+      {
+        "path": "sisventas/ordenes/order/recibidoEn",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "43"
+      },
+      {
+        "path": "sisventas/ordenes/order/totalRealRecibido",
+        "present": true,
+        "value": 24,
+        "previousSlot": "44"
+      },
+      {
+        "path": "sisventas/ordenes/order/totalPresupuestadoRecibido",
+        "present": true,
+        "value": 20,
+        "previousSlot": "45"
+      },
+      {
+        "path": "sisventas/ordenes/order/diferenciaCompra",
+        "present": true,
+        "value": -4,
+        "previousSlot": "46"
+      },
+      {
+        "path": "sisventas/ordenes/order/proveedorFinalResumen",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "47"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/id",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "48"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/ts",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "49"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/usuario",
+        "present": true,
+        "value": "fixture_admin",
+        "previousSlot": "50"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/items/0/index",
+        "present": true,
+        "value": 0,
+        "previousSlot": "51"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/items/0/cantidad",
+        "present": true,
+        "value": 2,
+        "previousSlot": "52"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/items/0/costoUnitarioReal",
+        "present": true,
+        "value": 12,
+        "previousSlot": "53"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/items/0/proveedor",
+        "present": true,
+        "value": "Proveedor ficticio",
+        "previousSlot": "54"
+      },
+      {
+        "path": "sisventas/ordenes/order/recepciones/0/items/0/proveedorKey",
+        "present": true,
+        "value": "provider",
+        "previousSlot": "55"
+      },
+      {
+        "path": "sisventas/ordenes/order/_svPurchaseOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "56"
+      },
+      {
+        "path": "sisventas/compras_resumen/listas_materiales/list/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "57"
+      },
+      {
+        "path": "sisventas/compras_resumen/listas_materiales/list/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "58"
+      },
+      {
+        "path": "sisventas/compras_resumen/listas_materiales/list/estado",
+        "present": true,
+        "value": "recibida",
+        "previousSlot": "59"
+      },
+      {
+        "path": "sisventas/listas_materiales/list/estado",
+        "present": true,
+        "value": "recibida",
+        "previousSlot": "60"
+      },
+      {
+        "path": "sisventas/listas_materiales/list/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "61"
+      },
+      {
+        "path": "sisventas/listas_materiales/list/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "62"
+      },
+      {
+        "path": "sisventas/listas_materiales/list/_svPurchaseOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "63"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "64"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "65"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/reservado",
+        "present": true,
+        "value": 2,
+        "previousSlot": "66"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/enCompra",
+        "present": true,
+        "value": 0,
+        "previousSlot": "67"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/reservado",
+        "present": true,
+        "value": 2,
+        "previousSlot": "68"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/enCompra",
+        "present": true,
+        "value": 0,
+        "previousSlot": "69"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svReadRevision",
+        "present": true,
+        "value": 2,
+        "previousSlot": "70"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svReadOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "71"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/reservado",
+        "present": true,
+        "value": 2,
+        "previousSlot": "72"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/consumido",
+        "present": true,
+        "value": 0,
+        "previousSlot": "73"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/liberado",
+        "present": true,
+        "value": 0,
+        "previousSlot": "74"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/ventaId",
+        "present": true,
+        "value": "V-fixture",
+        "previousSlot": "75"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/operaciones/purchase_receipt_v3_0001",
+        "present": true,
+        "value": 1796425845012,
+        "previousSlot": "76"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svPurchaseOperation",
+        "present": true,
+        "value": "purchase_receipt_v3_0001",
+        "previousSlot": "77"
+      }
+    ],
+    "lastTargetSlot": "78",
+    "preconditions": [
+      {
+        "path": "sisventas/inventario_operativo/product/reservado",
+        "present": true,
+        "value": 0
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/enCompra",
+        "present": true,
+        "value": 2,
+        "previousSlot": "0"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svReadRevision",
+        "present": true,
+        "value": 1,
+        "previousSlot": "1"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svReadOperation",
+        "present": true,
+        "value": "fixture-seed",
+        "previousSlot": "2"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/reservado",
+        "present": false,
+        "previousSlot": "3"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/consumido",
+        "present": false,
+        "previousSlot": "4"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/liberado",
+        "present": false,
+        "previousSlot": "5"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/asignaciones/sale/ventaId",
+        "present": false,
+        "previousSlot": "6"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/operaciones/purchase_receipt_v3_0001",
+        "present": false,
+        "previousSlot": "7"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/_svPurchaseOperation",
+        "present": false,
+        "previousSlot": "8"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product/general",
+        "present": true,
+        "value": 1,
+        "previousSlot": "9"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/_svReadRevision",
+        "present": true,
+        "value": 1,
+        "previousSlot": "10"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/_svReadOperation",
+        "present": true,
+        "value": "fixture-seed",
+        "previousSlot": "11"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/reservado",
+        "present": true,
+        "value": 0,
+        "previousSlot": "12"
+      },
+      {
+        "path": "sisventas/compras_resumen/inventario_operativo/product/enCompra",
+        "present": true,
+        "value": 2,
+        "previousSlot": "13"
+      }
+    ],
+    "lastPreconditionSlot": "14",
+    "records": [
+      {
+        "path": "sisventas/ventas/sale",
+        "kind": "graph",
+        "graphKey": "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515",
+        "beforePresent": true,
+        "beforeSourceHash": "3ea1e5bacd1830dc0453b12c41b33eaa6b79083ef4ed2e5c7d85bca02bc31a70",
+        "afterSourceHash": "36ac2adb891eac2b9a36ab304347e0552cbfc730fc1baab2e0bd011141f964a6"
+      },
+      {
+        "path": "sisventas/ordenes/order",
+        "kind": "graph",
+        "graphKey": "75ac1f61119d16e94028ae528a0b0123c066489b791e2e331d8826134c32f87c",
+        "beforePresent": true,
+        "beforeSourceHash": "500ff812bfbadf4c66d884bc93e05da4d1834b2da281d1446cdda5e5df8b7290",
+        "afterSourceHash": "ca9c628403618a32025fc6bfbc8e84b1ef77478a317f960a31df8b572f076542",
+        "previousSlot": "0"
+      },
+      {
+        "path": "sisventas/listas_materiales/list",
+        "kind": "graph",
+        "graphKey": "059a77aa09254cc24aec6036c84761dc6e92e599af1daeb6164dfda2795f1c1b",
+        "beforePresent": true,
+        "beforeSourceHash": "4c9cd54fdea48c3c8de8e9e8900ced4b9ed01fc36ff4ce8cf2a5abfd7518e7be",
+        "afterSourceHash": "c2cb3c782efe26eaa76963c39ab68d82b18f598ff8fb60e96338075b49029a9a",
+        "previousSlot": "1"
+      },
+      {
+        "path": "sisventas/inventario_operativo/product",
+        "kind": "operational",
+        "graphKey": null,
+        "beforePresent": true,
+        "beforeSourceHash": "47dcc80df600ad603084eb918be13c4307085c1e8608f96e4857d69b9bace1e1",
+        "afterSourceHash": "c0e2b81bae147a5ea6c7028957b927c65c22326d0277fcb6db17df145f8c4803",
+        "beforeRevision": 1,
+        "afterRevision": 2,
+        "previousSlot": "2"
+      }
+    ],
+    "lastRecordSlot": "3",
+    "targetsByPath": {
+      "sisventas": {
+        "ventas": {
+          "sale": {
+            "items": {
+              "0": {
+                "costoUnitarioCompra": {
+                  "slot": "0",
+                  "present": true,
+                  "value": 12
+                },
+                "costoTotalCompra": {
+                  "slot": "1",
+                  "present": true,
+                  "value": 24
+                },
+                "costoUnitarioAntesPreparacion": {
+                  "slot": "2",
+                  "present": true,
+                  "value": 10
+                },
+                "costoUnitarioPresupuestado": {
+                  "slot": "3",
+                  "present": true,
+                  "value": 10
+                },
+                "costoTotalPresupuestado": {
+                  "slot": "4",
+                  "present": true,
+                  "value": 20
+                },
+                "cantidadCompraReal": {
+                  "slot": "5",
+                  "present": true,
+                  "value": 2
+                },
+                "costoRealCompraAcumulado": {
+                  "slot": "6",
+                  "present": true,
+                  "value": 24
+                },
+                "ultimoCostoCompraReal": {
+                  "slot": "7",
+                  "present": true,
+                  "value": 12
+                },
+                "proveedorCompraReal": {
+                  "slot": "8",
+                  "present": true,
+                  "value": "Proveedor ficticio"
+                },
+                "proveedorCompraRealKey": {
+                  "slot": "9",
+                  "present": true,
+                  "value": "provider"
+                }
+              }
+            },
+            "costoTotal": {
+              "slot": "10",
+              "present": true,
+              "value": 24
+            },
+            "recepcionesAplicadas": {
+              "purchase_receipt_v3_0001": {
+                "slot": "11",
+                "present": true,
+                "value": 1796425845012
+              }
+            },
+            "margenPct": {
+              "slot": "12",
+              "present": true,
+              "value": 76
+            },
+            "conciliacionCompraActualizadaEn": {
+              "slot": "13",
+              "present": true,
+              "value": 1796425845012
+            },
+            "conciliacionCompraActualizadaPor": {
+              "slot": "14",
+              "present": true,
+              "value": "fixture_admin"
+            },
+            "compraEstado": {
+              "slot": "15",
+              "present": true,
+              "value": "recibida_parcial_o_total"
+            },
+            "_svPurchaseOperation": {
+              "slot": "16",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            }
+          }
+        },
+        "compras_resumen": {
+          "ordenes": {
+            "order": {
+              "_svReadRevision": {
+                "slot": "17",
+                "present": true,
+                "value": 2
+              },
+              "_svReadOperation": {
+                "slot": "18",
+                "present": true,
+                "value": "purchase_receipt_v3_0001"
+              },
+              "estado": {
+                "slot": "19",
+                "present": true,
+                "value": "recibida"
+              },
+              "items": {
+                "0": {
+                  "cantidadRecibida": {
+                    "slot": "20",
+                    "present": true,
+                    "value": 2
+                  },
+                  "costoUnitarioPresupuestado": {
+                    "slot": "21",
+                    "present": true,
+                    "value": 10
+                  },
+                  "cantidadCostoReal": {
+                    "slot": "22",
+                    "present": true,
+                    "value": 2
+                  },
+                  "costoRealAcumulado": {
+                    "slot": "23",
+                    "present": true,
+                    "value": 24
+                  },
+                  "ultimoCostoReal": {
+                    "slot": "24",
+                    "present": true,
+                    "value": 12
+                  },
+                  "proveedorFinal": {
+                    "slot": "25",
+                    "present": true,
+                    "value": "Proveedor ficticio"
+                  },
+                  "proveedorFinalKey": {
+                    "slot": "26",
+                    "present": true,
+                    "value": "provider"
+                  },
+                  "costoUnitarioReal": {
+                    "slot": "27",
+                    "present": true,
+                    "value": 12
+                  }
+                }
+              },
+              "proveedorFinalResumen": {
+                "slot": "28",
+                "present": true,
+                "value": "Proveedor ficticio"
+              },
+              "totalRealRecibido": {
+                "slot": "29",
+                "present": true,
+                "value": 24
+              },
+              "totalPresupuestadoRecibido": {
+                "slot": "30",
+                "present": true,
+                "value": 20
+              },
+              "diferenciaCompra": {
+                "slot": "31",
+                "present": true,
+                "value": -4
+              },
+              "recibidoEn": {
+                "slot": "32",
+                "present": true,
+                "value": 1796425845012
+              }
+            }
+          },
+          "listas_materiales": {
+            "list": {
+              "_svReadRevision": {
+                "slot": "58",
+                "present": true,
+                "value": 2
+              },
+              "_svReadOperation": {
+                "slot": "59",
+                "present": true,
+                "value": "purchase_receipt_v3_0001"
+              },
+              "estado": {
+                "slot": "60",
+                "present": true,
+                "value": "recibida"
+              }
+            }
+          },
+          "inventario_operativo": {
+            "product": {
+              "_svReadRevision": {
+                "slot": "65",
+                "present": true,
+                "value": 2
+              },
+              "_svReadOperation": {
+                "slot": "66",
+                "present": true,
+                "value": "purchase_receipt_v3_0001"
+              },
+              "reservado": {
+                "slot": "67",
+                "present": true,
+                "value": 2
+              },
+              "enCompra": {
+                "slot": "68",
+                "present": true,
+                "value": 0
+              }
+            }
+          }
+        },
+        "ordenes": {
+          "order": {
+            "estado": {
+              "slot": "33",
+              "present": true,
+              "value": "recibida"
+            },
+            "items": {
+              "0": {
+                "cantidadRecibida": {
+                  "slot": "34",
+                  "present": true,
+                  "value": 2
+                },
+                "costoUnitarioPresupuestado": {
+                  "slot": "35",
+                  "present": true,
+                  "value": 10
+                },
+                "cantidadCostoReal": {
+                  "slot": "36",
+                  "present": true,
+                  "value": 2
+                },
+                "costoRealAcumulado": {
+                  "slot": "37",
+                  "present": true,
+                  "value": 24
+                },
+                "ultimoCostoReal": {
+                  "slot": "38",
+                  "present": true,
+                  "value": 12
+                },
+                "proveedorFinal": {
+                  "slot": "39",
+                  "present": true,
+                  "value": "Proveedor ficticio"
+                },
+                "proveedorFinalKey": {
+                  "slot": "40",
+                  "present": true,
+                  "value": "provider"
+                },
+                "costoUnitarioReal": {
+                  "slot": "41",
+                  "present": true,
+                  "value": 12
+                }
+              }
+            },
+            "_svReadRevision": {
+              "slot": "42",
+              "present": true,
+              "value": 2
+            },
+            "_svReadOperation": {
+              "slot": "43",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            },
+            "recibidoEn": {
+              "slot": "44",
+              "present": true,
+              "value": 1796425845012
+            },
+            "totalRealRecibido": {
+              "slot": "45",
+              "present": true,
+              "value": 24
+            },
+            "totalPresupuestadoRecibido": {
+              "slot": "46",
+              "present": true,
+              "value": 20
+            },
+            "diferenciaCompra": {
+              "slot": "47",
+              "present": true,
+              "value": -4
+            },
+            "proveedorFinalResumen": {
+              "slot": "48",
+              "present": true,
+              "value": "Proveedor ficticio"
+            },
+            "recepciones": {
+              "0": {
+                "id": {
+                  "slot": "49",
+                  "present": true,
+                  "value": "purchase_receipt_v3_0001"
+                },
+                "ts": {
+                  "slot": "50",
+                  "present": true,
+                  "value": 1796425845012
+                },
+                "usuario": {
+                  "slot": "51",
+                  "present": true,
+                  "value": "fixture_admin"
+                },
+                "items": {
+                  "0": {
+                    "index": {
+                      "slot": "52",
+                      "present": true,
+                      "value": 0
+                    },
+                    "cantidad": {
+                      "slot": "53",
+                      "present": true,
+                      "value": 2
+                    },
+                    "costoUnitarioReal": {
+                      "slot": "54",
+                      "present": true,
+                      "value": 12
+                    },
+                    "proveedor": {
+                      "slot": "55",
+                      "present": true,
+                      "value": "Proveedor ficticio"
+                    },
+                    "proveedorKey": {
+                      "slot": "56",
+                      "present": true,
+                      "value": "provider"
+                    }
+                  }
+                }
+              }
+            },
+            "_svPurchaseOperation": {
+              "slot": "57",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            }
+          }
+        },
+        "listas_materiales": {
+          "list": {
+            "estado": {
+              "slot": "61",
+              "present": true,
+              "value": "recibida"
+            },
+            "_svReadRevision": {
+              "slot": "62",
+              "present": true,
+              "value": 2
+            },
+            "_svReadOperation": {
+              "slot": "63",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            },
+            "_svPurchaseOperation": {
+              "slot": "64",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            }
+          }
+        },
+        "inventario_operativo": {
+          "product": {
+            "reservado": {
+              "slot": "69",
+              "present": true,
+              "value": 2
+            },
+            "enCompra": {
+              "slot": "70",
+              "present": true,
+              "value": 0
+            },
+            "_svReadRevision": {
+              "slot": "71",
+              "present": true,
+              "value": 2
+            },
+            "_svReadOperation": {
+              "slot": "72",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            },
+            "asignaciones": {
+              "sale": {
+                "reservado": {
+                  "slot": "73",
+                  "present": true,
+                  "value": 2
+                },
+                "consumido": {
+                  "slot": "74",
+                  "present": true,
+                  "value": 0
+                },
+                "liberado": {
+                  "slot": "75",
+                  "present": true,
+                  "value": 0
+                },
+                "ventaId": {
+                  "slot": "76",
+                  "present": true,
+                  "value": "V-fixture"
+                }
+              }
+            },
+            "operaciones": {
+              "purchase_receipt_v3_0001": {
+                "slot": "77",
+                "present": true,
+                "value": 1796425845012
+              }
+            },
+            "_svPurchaseOperation": {
+              "slot": "78",
+              "present": true,
+              "value": "purchase_receipt_v3_0001"
+            }
+          }
+        }
+      }
+    },
+    "recordsByPath": {
+      "sisventas": {
+        "ventas": {
+          "sale": {
+            "slot": "0"
+          }
+        },
+        "ordenes": {
+          "order": {
+            "slot": "1"
+          }
+        },
+        "listas_materiales": {
+          "list": {
+            "slot": "2"
+          }
+        },
+        "inventario_operativo": {
+          "product": {
+            "slot": "3"
+          }
+        }
+      }
+    }
+  },
+  "privateSource": {
+    "operationId": "purchase_receipt_v3_0001",
+    "actorUid": "fixture_admin",
+    "originals": [
+      {
+        "path": "sisventas/ventas/sale",
+        "present": true,
+        "value": {
+          "id": "V-fixture",
+          "responsableUid": "fixture_admin",
+          "total": 121,
+          "subtotal": 100,
+          "iva": 21,
+          "items": [
+            {
+              "cod": "P1",
+              "productoKey": "product",
+              "qty": 2,
+              "punit": 50,
+              "sub": 100,
+              "costoUnitarioCompra": 10,
+              "costoTotalCompra": 20
+            }
+          ],
+          "costoTotal": 20
+        }
+      },
+      {
+        "path": "sisventas/ordenes/order",
+        "present": true,
+        "value": {
+          "numero": "OC-10001",
+          "estado": "borrador",
+          "ventaFbKey": "sale",
+          "ventaId": "V-fixture",
+          "listaMaterialesId": "list",
+          "items": [
+            {
+              "codigo": "P1",
+              "productoKey": "product",
+              "cantidadOrdenada": 2,
+              "cantidadRecibida": 0,
+              "costoUnitario": 10,
+              "sourceLine": 0,
+              "sourceSaleQty": 2,
+              "sourceOriginalUnit": 10
+            }
+          ],
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      },
+      {
+        "path": "sisventas/listas_materiales/list",
+        "present": true,
+        "value": {
+          "nombre": "Preparación ficticia",
+          "estado": "ordenada",
+          "ventaFbKey": "sale",
+          "ventaId": "V-fixture",
+          "items": [
+            {
+              "codigo": "P1",
+              "productoKey": "product",
+              "cantidad": 2
+            }
+          ],
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      },
+      {
+        "path": "sisventas/inventario_operativo/product",
+        "present": true,
+        "value": {
+          "general": 1,
+          "reservado": 0,
+          "enCompra": 2,
+          "_svReadRevision": 1,
+          "_svReadOperation": "fixture-seed"
+        }
+      }
+    ]
+  },
+  "patch": {
+    "sisventas/ventas/sale/items/0/costoUnitarioCompra": 12,
+    "sisventas/ventas/sale/items/0/costoTotalCompra": 24,
+    "sisventas/ventas/sale/items/0/costoUnitarioAntesPreparacion": 10,
+    "sisventas/ventas/sale/items/0/costoUnitarioPresupuestado": 10,
+    "sisventas/ventas/sale/items/0/costoTotalPresupuestado": 20,
+    "sisventas/ventas/sale/items/0/cantidadCompraReal": 2,
+    "sisventas/ventas/sale/items/0/costoRealCompraAcumulado": 24,
+    "sisventas/ventas/sale/items/0/ultimoCostoCompraReal": 12,
+    "sisventas/ventas/sale/items/0/proveedorCompraReal": "Proveedor ficticio",
+    "sisventas/ventas/sale/items/0/proveedorCompraRealKey": "provider",
+    "sisventas/ventas/sale/costoTotal": 24,
+    "sisventas/ventas/sale/recepcionesAplicadas/purchase_receipt_v3_0001": 1796425845012,
+    "sisventas/ventas/sale/margenPct": 76,
+    "sisventas/ventas/sale/conciliacionCompraActualizadaEn": 1796425845012,
+    "sisventas/ventas/sale/conciliacionCompraActualizadaPor": "fixture_admin",
+    "sisventas/ventas/sale/compraEstado": "recibida_parcial_o_total",
+    "sisventas/ventas/sale/_svPurchaseOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/ordenes/order/_svReadRevision": 2,
+    "sisventas/compras_resumen/ordenes/order/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/ordenes/order/estado": "recibida",
+    "sisventas/compras_resumen/ordenes/order/items/0/cantidadRecibida": 2,
+    "sisventas/compras_resumen/ordenes/order/items/0/costoUnitarioPresupuestado": 10,
+    "sisventas/compras_resumen/ordenes/order/items/0/cantidadCostoReal": 2,
+    "sisventas/compras_resumen/ordenes/order/items/0/costoRealAcumulado": 24,
+    "sisventas/compras_resumen/ordenes/order/items/0/ultimoCostoReal": 12,
+    "sisventas/compras_resumen/ordenes/order/items/0/proveedorFinal": "Proveedor ficticio",
+    "sisventas/compras_resumen/ordenes/order/items/0/proveedorFinalKey": "provider",
+    "sisventas/compras_resumen/ordenes/order/items/0/costoUnitarioReal": 12,
+    "sisventas/compras_resumen/ordenes/order/proveedorFinalResumen": "Proveedor ficticio",
+    "sisventas/compras_resumen/ordenes/order/totalRealRecibido": 24,
+    "sisventas/compras_resumen/ordenes/order/totalPresupuestadoRecibido": 20,
+    "sisventas/compras_resumen/ordenes/order/diferenciaCompra": -4,
+    "sisventas/compras_resumen/ordenes/order/recibidoEn": 1796425845012,
+    "sisventas/ordenes/order/estado": "recibida",
+    "sisventas/ordenes/order/items/0/cantidadRecibida": 2,
+    "sisventas/ordenes/order/items/0/costoUnitarioPresupuestado": 10,
+    "sisventas/ordenes/order/items/0/cantidadCostoReal": 2,
+    "sisventas/ordenes/order/items/0/costoRealAcumulado": 24,
+    "sisventas/ordenes/order/items/0/ultimoCostoReal": 12,
+    "sisventas/ordenes/order/items/0/proveedorFinal": "Proveedor ficticio",
+    "sisventas/ordenes/order/items/0/proveedorFinalKey": "provider",
+    "sisventas/ordenes/order/items/0/costoUnitarioReal": 12,
+    "sisventas/ordenes/order/_svReadRevision": 2,
+    "sisventas/ordenes/order/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/ordenes/order/recibidoEn": 1796425845012,
+    "sisventas/ordenes/order/totalRealRecibido": 24,
+    "sisventas/ordenes/order/totalPresupuestadoRecibido": 20,
+    "sisventas/ordenes/order/diferenciaCompra": -4,
+    "sisventas/ordenes/order/proveedorFinalResumen": "Proveedor ficticio",
+    "sisventas/ordenes/order/recepciones/0/id": "purchase_receipt_v3_0001",
+    "sisventas/ordenes/order/recepciones/0/ts": 1796425845012,
+    "sisventas/ordenes/order/recepciones/0/usuario": "fixture_admin",
+    "sisventas/ordenes/order/recepciones/0/items/0/index": 0,
+    "sisventas/ordenes/order/recepciones/0/items/0/cantidad": 2,
+    "sisventas/ordenes/order/recepciones/0/items/0/costoUnitarioReal": 12,
+    "sisventas/ordenes/order/recepciones/0/items/0/proveedor": "Proveedor ficticio",
+    "sisventas/ordenes/order/recepciones/0/items/0/proveedorKey": "provider",
+    "sisventas/ordenes/order/_svPurchaseOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/listas_materiales/list/_svReadRevision": 2,
+    "sisventas/compras_resumen/listas_materiales/list/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/listas_materiales/list/estado": "recibida",
+    "sisventas/listas_materiales/list/estado": "recibida",
+    "sisventas/listas_materiales/list/_svReadRevision": 2,
+    "sisventas/listas_materiales/list/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/listas_materiales/list/_svPurchaseOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/inventario_operativo/product/_svReadRevision": 2,
+    "sisventas/compras_resumen/inventario_operativo/product/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/compras_resumen/inventario_operativo/product/reservado": 2,
+    "sisventas/compras_resumen/inventario_operativo/product/enCompra": 0,
+    "sisventas/inventario_operativo/product/reservado": 2,
+    "sisventas/inventario_operativo/product/enCompra": 0,
+    "sisventas/inventario_operativo/product/_svReadRevision": 2,
+    "sisventas/inventario_operativo/product/_svReadOperation": "purchase_receipt_v3_0001",
+    "sisventas/inventario_operativo/product/asignaciones/sale/reservado": 2,
+    "sisventas/inventario_operativo/product/asignaciones/sale/consumido": 0,
+    "sisventas/inventario_operativo/product/asignaciones/sale/liberado": 0,
+    "sisventas/inventario_operativo/product/asignaciones/sale/ventaId": "V-fixture",
+    "sisventas/inventario_operativo/product/operaciones/purchase_receipt_v3_0001": 1796425845012,
+    "sisventas/inventario_operativo/product/_svPurchaseOperation": "purchase_receipt_v3_0001",
+    "sv_purchase_receipts/purchase_receipt_v3_0001": {
+      "schema": 1,
+      "operationId": "purchase_receipt_v3_0001",
+      "actorUid": "fixture_admin",
+      "approvalId": "purchase_receipt_v3_0001",
+      "committed": true,
+      "proofs": {
+        "records": {
+          "0": true,
+          "1": true,
+          "2": true,
+          "3": true
+        },
+        "targets": {
+          "0": true,
+          "1": true,
+          "2": true,
+          "3": true,
+          "4": true,
+          "5": true,
+          "6": true,
+          "7": true,
+          "8": true,
+          "9": true,
+          "10": true,
+          "11": true,
+          "12": true,
+          "13": true,
+          "14": true,
+          "15": true,
+          "16": true,
+          "17": true,
+          "18": true,
+          "19": true,
+          "20": true,
+          "21": true,
+          "22": true,
+          "23": true,
+          "24": true,
+          "25": true,
+          "26": true,
+          "27": true,
+          "28": true,
+          "29": true,
+          "30": true,
+          "31": true,
+          "32": true,
+          "33": true,
+          "34": true,
+          "35": true,
+          "36": true,
+          "37": true,
+          "38": true,
+          "39": true,
+          "40": true,
+          "41": true,
+          "42": true,
+          "43": true,
+          "44": true,
+          "45": true,
+          "46": true,
+          "47": true,
+          "48": true,
+          "49": true,
+          "50": true,
+          "51": true,
+          "52": true,
+          "53": true,
+          "54": true,
+          "55": true,
+          "56": true,
+          "57": true,
+          "58": true,
+          "59": true,
+          "60": true,
+          "61": true,
+          "62": true,
+          "63": true,
+          "64": true,
+          "65": true,
+          "66": true,
+          "67": true,
+          "68": true,
+          "69": true,
+          "70": true,
+          "71": true,
+          "72": true,
+          "73": true,
+          "74": true,
+          "75": true,
+          "76": true,
+          "77": true,
+          "78": true
+        },
+        "preconditions": {
+          "0": true,
+          "1": true,
+          "2": true,
+          "3": true,
+          "4": true,
+          "5": true,
+          "6": true,
+          "7": true,
+          "8": true,
+          "9": true,
+          "10": true,
+          "11": true,
+          "12": true,
+          "13": true,
+          "14": true
+        }
+      }
+    },
+    "sv_purchase_changes/purchase_receipt_v3_0001": {
+      "schema": 3,
+      "kind": "commercial-commit",
+      "operationId": "purchase_receipt_v3_0001",
+      "actorUid": "fixture_admin",
+      "at": {
+        ".sv": "timestamp"
+      },
+      "records": [
+        {
+          "path": "sisventas/ventas/sale",
+          "kind": "graph",
+          "graphKey": "1bab01550dc8cfaa8cc2344aa9ab6b1ddd0c4a2b6dee02386df0a7eb67fee515",
+          "beforePresent": true,
+          "beforeSourceHash": "3ea1e5bacd1830dc0453b12c41b33eaa6b79083ef4ed2e5c7d85bca02bc31a70",
+          "afterSourceHash": "36ac2adb891eac2b9a36ab304347e0552cbfc730fc1baab2e0bd011141f964a6"
+        },
+        {
+          "path": "sisventas/ordenes/order",
+          "kind": "graph",
+          "graphKey": "75ac1f61119d16e94028ae528a0b0123c066489b791e2e331d8826134c32f87c",
+          "beforePresent": true,
+          "beforeSourceHash": "500ff812bfbadf4c66d884bc93e05da4d1834b2da281d1446cdda5e5df8b7290",
+          "afterSourceHash": "ca9c628403618a32025fc6bfbc8e84b1ef77478a317f960a31df8b572f076542",
+          "previousSlot": "0"
+        },
+        {
+          "path": "sisventas/listas_materiales/list",
+          "kind": "graph",
+          "graphKey": "059a77aa09254cc24aec6036c84761dc6e92e599af1daeb6164dfda2795f1c1b",
+          "beforePresent": true,
+          "beforeSourceHash": "4c9cd54fdea48c3c8de8e9e8900ced4b9ed01fc36ff4ce8cf2a5abfd7518e7be",
+          "afterSourceHash": "c2cb3c782efe26eaa76963c39ab68d82b18f598ff8fb60e96338075b49029a9a",
+          "previousSlot": "1"
+        },
+        {
+          "path": "sisventas/inventario_operativo/product",
+          "kind": "operational",
+          "graphKey": null,
+          "beforePresent": true,
+          "beforeSourceHash": "47dcc80df600ad603084eb918be13c4307085c1e8608f96e4857d69b9bace1e1",
+          "afterSourceHash": "c0e2b81bae147a5ea6c7028957b927c65c22326d0277fcb6db17df145f8c4803",
+          "beforeRevision": 1,
+          "afterRevision": 2,
+          "previousSlot": "2"
+        }
+      ]
+    },
+    "sv_purchase_pending/purchase_receipt_v3_0001": true,
+    "sv_purchase_head": "purchase_receipt_v3_0001",
+    "sv_purchase_commercial_active": "purchase_receipt_v3_0001",
+    "sv_sale_delete_relations/config/ready": false,
+    "sv_commercial_pages_config/ready": false,
+    "sv_client_accounts_config/ready": false
+  },
+  "afterRecords": {
+    "sisventas/ventas/sale": {
+      "id": "V-fixture",
+      "responsableUid": "fixture_admin",
+      "total": 121,
+      "subtotal": 100,
+      "iva": 21,
+      "items": [
+        {
+          "cod": "P1",
+          "productoKey": "product",
+          "qty": 2,
+          "punit": 50,
+          "sub": 100,
+          "costoUnitarioCompra": 12,
+          "costoTotalCompra": 24,
+          "costoUnitarioAntesPreparacion": 10,
+          "costoUnitarioPresupuestado": 10,
+          "costoTotalPresupuestado": 20,
+          "cantidadCompraReal": 2,
+          "costoRealCompraAcumulado": 24,
+          "ultimoCostoCompraReal": 12,
+          "proveedorCompraReal": "Proveedor ficticio",
+          "proveedorCompraRealKey": "provider"
+        }
+      ],
+      "costoTotal": 24,
+      "recepcionesAplicadas": {
+        "purchase_receipt_v3_0001": 1796425845012
+      },
+      "margenPct": 76,
+      "conciliacionCompraActualizadaEn": 1796425845012,
+      "conciliacionCompraActualizadaPor": "fixture_admin",
+      "compraEstado": "recibida_parcial_o_total"
+    },
+    "sisventas/ordenes/order": {
+      "numero": "OC-10001",
+      "estado": "recibida",
+      "ventaFbKey": "sale",
+      "ventaId": "V-fixture",
+      "listaMaterialesId": "list",
+      "items": [
+        {
+          "codigo": "P1",
+          "productoKey": "product",
+          "cantidadOrdenada": 2,
+          "cantidadRecibida": 2,
+          "costoUnitario": 10,
+          "sourceLine": 0,
+          "sourceSaleQty": 2,
+          "sourceOriginalUnit": 10,
+          "costoUnitarioPresupuestado": 10,
+          "cantidadCostoReal": 2,
+          "costoRealAcumulado": 24,
+          "ultimoCostoReal": 12,
+          "proveedorFinal": "Proveedor ficticio",
+          "proveedorFinalKey": "provider",
+          "costoUnitarioReal": 12
+        }
+      ],
+      "_svReadRevision": 1,
+      "_svReadOperation": "fixture-seed",
+      "recibidoEn": 1796425845012,
+      "totalRealRecibido": 24,
+      "totalPresupuestadoRecibido": 20,
+      "diferenciaCompra": -4,
+      "proveedorFinalResumen": "Proveedor ficticio",
+      "recepciones": [
+        {
+          "id": "purchase_receipt_v3_0001",
+          "ts": 1796425845012,
+          "usuario": "fixture_admin",
+          "items": [
+            {
+              "index": 0,
+              "cantidad": 2,
+              "costoUnitarioReal": 12,
+              "proveedor": "Proveedor ficticio",
+              "proveedorKey": "provider"
+            }
+          ]
+        }
+      ]
+    },
+    "sisventas/listas_materiales/list": {
+      "nombre": "Preparación ficticia",
+      "estado": "recibida",
+      "ventaFbKey": "sale",
+      "ventaId": "V-fixture",
+      "items": [
+        {
+          "codigo": "P1",
+          "productoKey": "product",
+          "cantidad": 2
+        }
+      ],
+      "_svReadRevision": 1,
+      "_svReadOperation": "fixture-seed"
+    },
+    "sisventas/inventario_operativo/product": {
+      "general": 1,
+      "reservado": 2,
+      "enCompra": 0,
+      "_svReadRevision": 1,
+      "_svReadOperation": "fixture-seed",
+      "asignaciones": {
+        "sale": {
+          "reservado": 2,
+          "consumido": 0,
+          "liberado": 0,
+          "ventaId": "V-fixture"
+        }
+      },
+      "operaciones": {
+        "purchase_receipt_v3_0001": 1796425845012
+      }
+    }
+  }
+}
