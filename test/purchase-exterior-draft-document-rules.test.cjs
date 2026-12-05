@@ -39,6 +39,10 @@ test('PDF application preserves the optional canonical quotation/invoice selecti
  for(const type of ['factura','otro',{},true]){record.type=type;a.equal(evaluate(attachment.type['.validate'],f,{path}),false);}
  a.equal(P.documentShape.required.includes('type'),false);a.equal(attachment.$unknown['.validate'],false);
 });
+test('filename uses the RTDB-supported regex subset and rejects multiline filenames',()=>{
+ const f=fixture(),id='b'.repeat(64),record={id,name:'archivo.PdF'};f.doc.documents={[id]:record};const expression=built().rules.sv_purchase_exterior_drafts.$listKey.documents.$documentId.name['.validate'],path=['sv_purchase_exterior_drafts','L','documents',id,'name'];
+ a.equal(expression.includes('\\s'),false);a.equal(expression.includes('\\S'),false);a.equal(evaluate(expression,f,{path}),true);record.name='archivo\nnuevo.pdf';a.equal(evaluate(expression,f,{path}),false);
+});
 test('discard existing draft only has metadata leaf authority, never a parent/simulator delete grant',()=>{
  const f=fixture(),r=built().rules.sv_purchase_exterior_drafts.$listKey;f.root.sv_purchase_exterior_drafts={L:structuredClone(f.doc)};f.doc.status='discarded';f.doc.revision=2;f.doc.operationId='draft_discard_002';f.receipt.kind='exterior-draft-discard';f.receipt.operationId=f.doc.operationId;f.receipt.beforeRevision=1;f.receipt.afterRevision=2;delete f.post.sv_purchase_exterior_draft_ops[op];f.post.sv_purchase_exterior_draft_ops[f.doc.operationId]=f.receipt;
  a.equal(evaluate(r['.write'],f),false);a.equal(evaluate(r.status['.write'],f,{path:['sv_purchase_exterior_drafts','L','status']}),true);a.equal(evaluate(r.simulator['.write'],f,{path:['sv_purchase_exterior_drafts','L','simulator']}),false);

@@ -37,7 +37,7 @@ function build(input,{identity,simulatorShape,documentSchema=documentShape}){
  const attachment=shapeRule(documentSchema),fileParent='newData.parent()',size=fileParent+".child('size').val()",mime=fileParent+".child('mime').val()",prefix="("+mime+" === 'application/pdf' ? 28 : ("+mime+" === 'image/png' ? 22 : 23))";
  attachment['.validate']='('+attachment['.validate']+") && $documentId.matches(/^[a-f0-9]{64}$/) && newData.child('id').val() === $documentId";
  attachment['.write']='!data.exists() && newData.exists() && ('+gate({identity,post:at(4),listKey:'$listKey'})+") && newData.parent().parent().child('status').val() === 'draft'";
- attachment.name['.validate']='('+attachment.name['.validate']+") && newData.val().matches(/^[\\s\\S]*[.]([pP][dD][fF]|[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$/)";
+ attachment.name['.validate']='('+attachment.name['.validate']+") && newData.val().matches(/^.*[.]([pP][dD][fF]|[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$/)";
  attachment.data['.validate']=and([attachment.data['.validate'],"newData.val().beginsWith('data:' + "+mime+" + ';base64,')",'newData.val().length === '+prefix+' + (('+size+' + 2 - (('+size+' + 2) % 3)) / 3) * 4',"("+size+" % 3 === 0 ? newData.val().matches(/^data:[A-Za-z/]+;base64,[A-Za-z0-9+/]+$/) : ("+size+" % 3 === 1 ? newData.val().matches(/^data:[A-Za-z/]+;base64,[A-Za-z0-9+/]+==$/) : newData.val().matches(/^data:[A-Za-z/]+;base64,[A-Za-z0-9+/]+=$/)))"]);
  attachment.data['.validate']=attachment.data['.validate'].replaceAll('[A-Za-z/]','[A-Za-z\\/]').replaceAll('[A-Za-z0-9+/]','[A-Za-z0-9+\\/]');
  doc.documents={'.validate':'newData.hasChildren()',$documentId:attachment};
