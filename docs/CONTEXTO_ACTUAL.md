@@ -1,3 +1,7 @@
+# Compras: siete fixtures de guardado actualizadas — 05/12/2026
+
+Hunktest-only7casosSnapshot/CASunit+Businessstockreal+Recoveryexplícita. Contadoresactualesdetail2/4documentados,sinperfilmodeloFake. Caso6positivorecuperarstocklegacyrows/stepsRTDBausentes revelaGAPreal; Afixfd89159pendienteRoot/focal. Caso7ventasinpasosREVIEW. Sólosyntax/diffPASS,nofuncional/Java/Chrome; productRulesRootintactos.
+
 # Compras: hunk de arnés crossflow pendiente — 05/12/2026
 
 GateRoot2551/2552helperVMomitíaclosures ycontratoactual.3testfilesaisladosmigranreceiveaCommercial/Business/Materializer/ProjectionrealesMISMOestadoRAM;1SDK+recibo+metadata,ACKlostbeforeprojectionmismoID,capturaviejaREJECT. Todosoráculosfinancieros/OT/stockconservados.3syntax/diffPASS,NOtestfuncionaldurantegate;esperarRootport/focal. ModelosRulesGuardRootsinchanges.
