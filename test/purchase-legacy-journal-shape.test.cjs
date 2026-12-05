@@ -9,8 +9,10 @@ const Business=H.source('cotizador/purchase-business-planner.js');
 const F=H.source('cotizador/sale-financial-dependencies-model.js');
 const review={code:'SV_PURCHASE_LEGACY_JOURNAL_REVIEW',statusCode:409};
 
-async function partialReceipt(){
-  const seed=H.recoveryFixture(),flow=await Flow(seed.originals);
+async function partialReceipt(decorate){
+  const seed=H.recoveryFixture();
+  if(decorate)decorate(seed.originals.ordenes[seed.orderKey]);
+  const flow=await Flow(seed.originals);
   const original=H.ORDER+seed.orderKey;
   const request={schema:1,operationId:H.recoveryId,actorUid:H.seller,role:'admin',permissionRevision:1,
     kind:'recover-journal',input:{target:'order',key:seed.orderKey,expectedHash:F.sourceDigest(flow.get(original))}};
@@ -24,6 +26,28 @@ test('archiva el diario exacto de una recepción parcial modelada por el planifi
   assert.equal(Shape.validateRecords(records),records);
   assert.deepEqual(order.after.recuperacionesCompra[receiptId].journal,order.before.recepcionPendiente);
   assert.deepEqual(records,before);
+});
+
+test('conserva la imagen de orden manual y el enlace de orden local al archivar movement.item',async()=>{
+  const image='data:image/jpeg;base64,'+'A'.repeat(8192);
+  const providerLink='https://example.invalid/producto-original';
+  const {records,order,receiptId}=await partialReceipt(record=>{
+    Object.assign(record.items[0],{imagenUrl:image});
+    Object.assign(record.items[1],{proveedorUrl:providerLink,precioOrigenUSD:14.125});
+    for(const movement of record.recepcionPendiente.movements){
+      movement.item=structuredClone(record.items[movement.index]);
+    }
+  });
+  Shape.validateRecords(records);
+  const [manual,local]=order.after.recuperacionesCompra[receiptId].journal.movements;
+  assert.equal(manual.item.imagenUrl,image);
+  assert.equal(local.item.proveedorUrl,providerLink);
+  assert.equal(local.item.precioOrigenUSD,14.125);
+  for(const field of ['imagenUrl','proveedorUrl']){
+    assert(Shape.scalarPaths('receipt').some(leaf=>leaf.parts.at(-1)===field&&leaf.mode==='delete'));
+    assert(Shape.scalarPaths('receipt').some(leaf=>leaf.parts.at(-1)===field&&leaf.mode==='create'));
+    assert(!Shape.scalarPaths('generation').some(leaf=>leaf.parts.at(-1)===field));
+  }
 });
 
 test('rechaza campos RAW desconocidos en el diario antes y después sin recortar el original',async()=>{

@@ -22,7 +22,11 @@ const orderItem=object({
   ...fieldList('productoKey proveedorFinalKey',id),
   ...fieldList('codigo descripcion unidad proveedorFinal destino',text(4096)),
   ...fieldList('cantidadOrdenada cantidadRecibida cantidadCostoReal costoRealAcumulado ultimoCostoReal costoUnitarioReal costoUnitario costoUnitarioPresupuestado precioOrigenUSD sourceSaleQty sourceOriginalUnit subtotal',numeric),
-  sourceLine:{type:'line'}
+  sourceLine:{type:'line'},
+  // Manual orders copied the catalogue image verbatim. Local grouped
+  // orders stored the provider link. Neither field was in planned orders.
+  imagenUrl:text(4*1024*1024+64),
+  proveedorUrl:text(4096)
 },['productoKey','codigo']);
 const movement=object({
   index:integer(0,99),item:orderItem,qty:amount,costoUnitarioReal:amount,proveedor:text(),proveedorKey:id
