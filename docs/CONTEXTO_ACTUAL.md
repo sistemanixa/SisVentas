@@ -1,3 +1,15 @@
+# Compras v3.23.9 publicada · 05/12/2026
+
+Corte completado desde `37d9e1e696438fa5dc86dc4b6766f0db5f988388`, publicado en origin/main. Hosting release `ac06a4839ddc12cd`: 777 activos; 17 nuevos/modificados cotejados byte a byte y encabezados verificados. El script oficial confirmó web, Service Worker, marcador y aviso Firebase v3.23.9-firebase. No se acredita recarga de la ventana del titular.
+
+Backend activo 100% `cotizador-compras-v3239-final`, imagen `sha256:e7fb8c3c9062ffe18a0023cf877914ce2ec3233e8360b297034d8ace67267a93`: overlay54, 154 capas con prefijo153 y pago Cobranzas intactos. Rules publicadas/releídas `bcbdc50271fb2212001982deff5a60dab82d458ec7ba6bca81025e0a313f3e9c`, 10.027.171 bytes. Protocolo schema1/approvalSchema2/ready:true habilitado por CAS; coberturas existentes conciliadas sin reconstrucción masiva. Configuración/secretos/límites preservados, sólo bandera comercial nueva.
+
+REQUEST único y CHANGES único con audiencia/caller exactos. CHANGES usa ahora reintentos estándar. Dos canarios Google reales acreditaron entrega/autenticación/resultado terminal con IDs exactos en revisión final, sin transacción comercial. Tres nodos técnicos pendientes de limpieza condicional: solicitud antes que recibo tras 15 minutos; cambio tras 24 horas. No borrar ante discrepancias; evidencia privada en tmp.
+
+Cero compras, cancelaciones o cambios de stock reales ejecutados por esta publicación. Papelera nueva publicada; Victoria pendiente de revisión puntual: consulta por nombre bloqueada por índice ausente, sin ampliar colección. Materiales omitidos frente a venta poblada exigen revisión. 8765/8766 intactos. Puerta general conserva seis fallos originales con recontroles focales aprobados; no se afirma otra suite completa verde. Después de nuevos commits no restaurar a ciegas backend260/Rules8c0b: conservar recuperación compatible por mismo ID.
+
+Los apartados siguientes conservan el historial anterior al corte; este encabezado determina el estado externo vigente.
+
 # Compras v3.23.9: bloque validado, corte externo pendiente · 05/12/2026
 
 Fuente del bloque en preparación para publicar: cancelación por tarjeta con historial, permisos de consulta/progreso y protección acotada contra escritores antiguos de órdenes/stock. Puerta oficial5d504e14:13540=13383PASS/6FAIL/151SKIP/0CANCEL, sin cambios de108fuentes; seis fallos de oráculos visuales/caché luego revalidados (46/46core,9/9otrosnavegadores,NFC3/3). No se afirma una segunda puerta general verde. Native final2/2 incluye rechazo REAL Guard/Store con lease y PATCH, commit nuevo aprobado y retorno OT compatible. Rulesbcbdc502…/10027171B, RAW236JS/54overlay conserva pago260. Detalle y límites en COMPRAS_CORTE_V3239_20261205.md.
