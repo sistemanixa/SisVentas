@@ -1,3 +1,7 @@
+# Compras: recuperación histórica nativa aprobada — 05/12/2026
+
+JSON2e0a/RAW260235:1/1seleccionadoPASS,0skip(Node22filtraSplit,noreejecutado),68794,6361ms;compile63430,1564ms/setup120000,111RAWmodules,1SDKbusiness+2metadataPATCH. ReplaymismopatchDENYsinextra. Sesión48659cerradaJava/mutexlibres,logpurchase-recovery-index-fixed-native.private.log. Node43fronterasINDEXseparado,noadversarioNativeextra. Sinremotos/reales,Rootrecibióevidencia.
+
 # Compras: índice histórico0..99 corregido — 05/12/2026
 
 Una línea LegacyFieldsINDEX omitía1..9; capturaRecover148targets/31preconds/2records:22proofsFALSEtodosmovements1antes,181/181estáticosPASSdespués.43Node+syntax13PASS. JSON2e0a650c559988d62aa14ee015cbc47e15214347e6ab9bd6a2a5993544fb5329/10003436B,Service6d938.48fpreviointacto,NOnativeaún. Node/mutexcerrados,RootcoordinaRecover. SinModel/remoto/reales.
