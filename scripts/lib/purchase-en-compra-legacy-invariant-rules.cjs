@@ -3,7 +3,9 @@
 const closed=v=>v===undefined||v===false||v==='false';
 function invariant(path,post){
  const before="root.child("+path+").child('enCompra')",after=post+".child("+path+").child('enCompra')";
- return "(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true) || (!"+before+'.hasChildren() && !'+after+'.hasChildren() && '+before+'.exists() === '+after+'.exists() && '+before+'.val() === '+after+'.val()))';
+ const zero=node=>'(!'+node+'.exists() || ('+node+'.isNumber() && '+node+'.val() === 0))';
+ const same='('+before+'.isNumber() && '+after+'.isNumber() && '+before+'.val() === '+after+'.val())';
+ return "(root.child('sv_purchase_protocol/config/approvalSchema').val() !== 2 || (auth != null && auth.token.svLaborService === true) || "+same+' || ('+zero(before)+' && '+zero(after)+'))';
 }
 function protectLegacy(input){
  const out=structuredClone(input),r=out.rules;
