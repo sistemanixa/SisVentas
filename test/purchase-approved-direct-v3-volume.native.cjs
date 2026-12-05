@@ -1,0 +1,39 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{performance}=require('node:perf_hooks'),N=require('./helpers/ot-fields-native-rules-fixture.cjs'),make=require('./helpers/purchase-approved-v3-volume-fixture.cjs'),Builder=require('../scripts/lib/purchase-approved-direct-v3-rules.cjs');
+const runtime=N.prerequisites();runtime.rulesBase=process.env.SV_PURCHASE_RULES_BASE;runtime.missing=runtime.missing.filter(x=>!x.startsWith('SV_OT_FIELDS_RULES_BASE='));if(!runtime.rulesBase||!fs.existsSync(runtime.rulesBase))runtime.missing.push('SV_PURCHASE_RULES_BASE requerido');const sourceRoot=process.env.SV_PURCHASE_V3_SOURCE_ROOT;if(!sourceRoot||!fs.existsSync(path.join(sourceRoot,'cotizador/purchase-approval-contract.js')))runtime.missing.push('SV_PURCHASE_V3_SOURCE_ROOT requerido');
+const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app'),DB=dep('firebase/database');
+const read=(object,p)=>p.split('/').reduce((v,k)=>v?.[k],object)??null;
+test('volumen V3: límite de64registros y más de512targets/precondiciones sin commits parciales',{timeout:180000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
+ const started=performance.now(),f=await make({sourceRoot}),op=f.approval.operationId,uid=f.approval.actorUid;
+ assert.equal(f.measure.records,64);assert(f.measure.targets>512&&f.measure.targets<=4096);assert(f.measure.preconditions>512&&f.measure.preconditions<=4096);assert.equal(f.approval.lastRecordSlot,'63');assert.deepEqual(f.patch['sv_purchase_changes/'+op].at,{'.sv':'timestamp'});
+ const metrics={...f.measure,denials:[]},rules=Builder.build(JSON.parse(fs.readFileSync(runtime.rulesBase,'utf8'))),dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-purchase-v3-volume-')),rulesFile=path.join(dir,'rules.private.json');metrics.rulesBytes=Buffer.byteLength(JSON.stringify(rules));fs.writeFileSync(rulesFile,JSON.stringify(rules));
+ const state={...structuredClone(f.state),sv_labor_config:{schema:1,ready:true},sv_chat_roles:{[uid]:{rol:'admin',activo:true}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{balancecompra:true,ordenes:true,detalle:true,productos:true,venta:true},acciones:{ventas:{corregirCosto:true}}}},sv_purchase_approvals:{[op]:f.approval},sv_purchase_approval_sources:{[op]:f.privateSource}};
+ const setup=performance.now(),native=await N.create({sourceRoot:path.resolve(__dirname,'..'),state,runtime:{...runtime,rulesBase:rulesFile},exactRules:true});metrics.emulatorSetupMs=performance.now()-setup;
+ const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'v3-volume-'+Date.now()),db=DB.getDatabase(app);DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:uid,user_id:uid}});
+ async function seed(){const s=structuredClone(state),approval=s.sv_purchase_approvals[op];approval.createdAt=Date.now();approval.expiresAt=approval.createdAt+60000;const response=await native.request('','PUT',s);assert.equal(response.status,200,await response.text());return s;}
+ try{
+  await t.test('positivo completo en frontera de64 registros conserva todo el patch aprobado',async()=>{
+   await seed();const beforeIndices=await native.get('sv_sale_delete_relations/v1'),tick=performance.now();await DB.update(DB.ref(db),f.patch);metrics.sdkCommitMs=performance.now()-tick;
+   const actual=await native.get('sisventas');for(const target of f.approval.targets)assert.deepEqual(read({sisventas:actual},target.path),target.present?target.value:null,target.path);
+   const receipt=await native.get('sv_purchase_receipts/'+op);assert.equal(Object.keys(receipt.proofs.records).length,64);assert.equal(Object.keys(receipt.proofs.targets).length,f.measure.targets);assert.equal(Object.keys(receipt.proofs.preconditions).length,f.measure.preconditions);assert.equal(actual.ventas.sale.costoTotal,61*24);assert.equal(actual.ventas.sale.total,f.state.sisventas.ventas.sale.total);
+   for(const id of Object.keys(f.state.sisventas.inventario_operativo)){assert.equal(actual.inventario_operativo[id].general,1);assert.equal(actual.inventario_operativo[id].reservado,2);assert.equal(actual.inventario_operativo[id].enCompra,0);}
+   assert.deepEqual(await native.get('sv_sale_delete_relations/v1'),beforeIndices);assert.equal(await native.get('sv_purchase_commercial_active'),op);
+   const committed=structuredClone(actual);await assert.rejects(DB.update(DB.ref(db),f.patch));assert.deepEqual(await native.get('sisventas'),committed);
+  });
+  const cases={
+   'subset omite una hoja intermedia':p=>delete p[f.approval.targets[Math.floor(f.measure.targets/2)].path],
+   'omite targetproof513 superior al límite anterior':p=>delete p['sv_purchase_receipts/'+op].proofs.targets['513'],
+   'omite preconditionproof513 superior al límite anterior':p=>delete p['sv_purchase_receipts/'+op].proofs.preconditions['513'],
+   'omite recordproof32 intermedio':p=>delete p['sv_purchase_receipts/'+op].proofs.records['32'],
+   'omite recordproof63 final':p=>delete p['sv_purchase_receipts/'+op].proofs.records['63'],
+   'agrega targetproof4095 inexistente':p=>p['sv_purchase_receipts/'+op].proofs.targets['4095']=true,
+   'agrega preconditionproof4095 inexistente':p=>p['sv_purchase_receipts/'+op].proofs.preconditions['4095']=true,
+   'agrega recordproof64 fuera de cota':p=>p['sv_purchase_receipts/'+op].proofs.records['64']=true,
+   'agrega stock no aprobado al mismo batch':p=>p['sisventas/inventario_operativo/product_060/general']=200,
+   'altera precio público en batch grande':p=>p['sisventas/ventas/sale/items/60/punit']=1
+  };
+  for(const [name,mutate]of Object.entries(cases))await t.test(name,async()=>{await seed();const before=await native.get('sisventas'),patch=structuredClone(f.patch);mutate(patch);const tick=performance.now();await assert.rejects(DB.update(DB.ref(db),patch));metrics.denials.push({name,ms:performance.now()-tick});assert.deepEqual(await native.get('sisventas'),before);assert.equal(await native.get('sv_purchase_receipts/'+op),null);assert.equal(await native.get('sv_purchase_pending/'+op),null);assert.equal(await native.get('sv_purchase_commercial_active'),null);});
+  await t.test('el materializador real rechaza65 registros antes de producir Wire',async()=>{await assert.rejects(make({sourceRoot,count:62}),error=>error.code==='SV_PURCHASE_APPROVAL_ORIGINAL');});
+  for(const [file,hash]of Object.entries(f.measure.moduleHashes))assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(sourceRoot,file))).digest('hex'),hash,'No candidate source may change during the run: '+file);
+ }finally{metrics.preCleanupMs=performance.now()-started;DB.goOffline(db);await App.deleteApp(app);await native.close();metrics.totalMs=performance.now()-started;fs.writeFileSync(path.join(dir,'metrics.private.json'),JSON.stringify(metrics,null,2));console.log(JSON.stringify({fixtureOnly:true,volumeMetrics:metrics,artifacts:dir}));}
+});
