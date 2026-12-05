@@ -8,6 +8,44 @@ const MASTER=['fbKey','key','id','nombre','activo','pais','url','monedaPrecios']
 function quantity(item){const fields=['qty','cantidad','cant'].filter(f=>item[f]!==undefined);if(fields.some(f=>!['number','string'].includes(typeof item[f])||typeof item[f]==='string'&&!item[f].trim()))throw fail('Revisá la cantidad original del material.');const values=fields.length?fields.map(f=>Number(item[f])):[1];if(values.some(v=>!Number.isFinite(v)||v<=0||v!==values[0]))throw fail('Revisá la cantidad original del material.');return values[0];}
 function references(value){if(value==null)return false;if(!Array.isArray(value)&&!plain(value))throw fail('Las referencias de compra requieren revisión.');return Object.keys(value).length>0;}
 function optionalQuantity(item,field){if(!Object.hasOwn(item,field))return 0;const value=item[field];if(!['number','string'].includes(typeof value)||typeof value==='string'&&!value.trim()||!Number.isFinite(Number(value))||Number(value)<0)throw fail('Una cantidad de reserva o recepción requiere revisión.');return Number(value);}
+function stockChoices({listKey,list,sources,children}){
+ const bySource=new Map();
+ const uncertain=()=>fail('No se puede comprobar a qué material corresponde la elección de stock.');
+ for(const source of sources){
+  const child=source.listId===listKey?list:children[source.listId];
+  if(!Array.isArray(child?.items))throw uncertain();
+  const products=new Set();
+  for(const material of child.items){
+   if(material.esManoDeObra===true||optionalQuantity(material,'usarExistente')===0)continue;
+   if(!key(material.productoKey))throw uncertain();
+   products.add(material.productoKey);
+  }
+  bySource.set(source.listId,{source,child,products});
+ }
+ function collect(simulator,sourceId){
+  const rows=simulator?.rows;
+  if(rows===undefined)return;
+  if(!Array.isArray(rows))throw uncertain();
+  for(const row of rows){
+   if(!plain(row))throw uncertain();
+   const hasStock=Number(row.existing)>0||row.purchaseExcluded!==true&&row.method==='stock'&&Number(row.needed)>0;
+   if(!hasStock)continue;
+   const selected=bySource.get(sourceId??row.sourceListId);
+   if(!selected||row.sourceListId&&row.sourceListId!==selected.source.listId)throw uncertain();
+   const ref=String(row.sourceLine??String(row.key||'').split('|')[1]??'');
+   const parts=ref.split(':');
+   if(parts.length>2||parts.length===2&&parts[0]!==selected.source.listId||!/^(0|[1-9][0-9]*)$/.test(parts.at(-1)))throw uncertain();
+   const matches=selected.child.items.filter(item=>item.esManoDeObra!==true&&String(item.linea)===parts.at(-1));
+   if(matches.length!==1)throw uncertain();
+   const material=matches[0],product=row.productKey||row.code;
+   if(!key(product)||material.productoKey!==product||row.code&&String(material.codigo)!==String(row.code))throw uncertain();
+   selected.products.add(product);
+  }
+ }
+ collect(list.simuladorParaguay,list.origen==='conjunta'?null:listKey);
+ for(const [sourceId,{child}]of bySource)if(sourceId!==listKey)collect(child.simuladorParaguay,sourceId);
+ return [...bySource.values()].map(({source,products})=>({source,products}));
+}
 function locked(row,child=false){return !plain(row)||!['preparacion','borrador'].includes(row.estado)||row.compraConfirmacion||row.stockExistenteReservado||row.recepcionPendiente||row.cancelacionPendiente||row.desagrupada||(!child&&row.compraConjuntaId)||references(row.ordenesIds)||row.aplicacionExteriorPendiente||row.cancelacionExteriorPendiente||row.cancelacionExteriorBloqueo||row.splitBase!==undefined&&row.splitBase!==null||row.splitManifest!==undefined&&row.splitManifest!==null;}
 function auditAppend(original,event,operationId){if(original==null)return [clone(event)];if(Array.isArray(original))return original.concat([clone(event)]);if(!plain(original)||Object.hasOwn(original,'purchase_cancel_'+operationId))throw fail('El historial de cancelación requiere revisión.');return {...clone(original),['purchase_cancel_'+operationId]:clone(event)};}
 function historicalUnit(item){if(item.comisionCostoHistoricoPendiente===true)throw fail('El costo histórico del material requiere revisión.');const stored=StoredCosts.unit({...item,qty:quantity(item)});if(stored!==null){if(!Number.isFinite(stored)||stored<0)throw fail();if(stored===0&&item.costoVersion!==1&&item.costoOrigen!=='correccion_manual_autorizada'&&item.costoUnitarioAntesPreparacion==null&&item.costoUnitarioPresupuestado==null)throw fail('No se tomó un costo sin confirmar como cero.');return stored;}const usd=Number(item.costoUnitarioUSD),rate=Number(item.cotizacionUsada);if(Number.isFinite(usd)&&usd>0&&Number.isFinite(rate)&&rate>0)return Money.rawProduct(usd,rate);throw fail('Falta un costo histórico confirmado; no se reemplazó por el catálogo actual.');}
@@ -23,6 +61,19 @@ function plan({listKey,list,children={},sales={},products={},providers={},invent
  const conditions=new Map(),records=[],nextList=clone(list),date=new Date(stamp).toISOString();
  function condition(path,value){if(value!==null&&value!==undefined&&typeof value==='object')throw fail('Un dato de cotización no tiene forma escalar verificable.');if(typeof value==='number'&&!Number.isFinite(value))throw fail();conditions.set(path,value==null?{path,present:false}:{path,present:true,value});}
  function fields(path,record,names){for(const name of names)condition(path+'/'+name,record?.[name]);}
+ for(const {source,products}of stockChoices({listKey,list,sources,children})){
+  const aliases=[...new Set([source.ventaFbKey,source.ventaFbKey.slice(0,120)])];
+  const markers=['existente_plan_'+source.listId.slice(0,120)];
+  if(source.listId!==listKey)markers.push('existente_plan_'+(listKey+'_'+source.listId.slice(0,120)).slice(0,120));
+  for(const productKey of products){
+   const stock=inventory[productKey];
+   if(!Object.hasOwn(inventory,productKey)||stock!==null&&!plain(stock)||stock?.asignaciones!=null&&!plain(stock.asignaciones)||stock?.operaciones!=null&&!plain(stock.operaciones)||stock?.rendicionesOT!=null&&!plain(stock.rendicionesOT)||aliases.some(id=>Object.hasOwn(stock?.asignaciones||{},id))||markers.some(id=>Object.hasOwn(stock?.operaciones||{},id))||Object.keys(stock?.rendicionesOT||{}).length>0)throw fail('El material '+productKey+' conserva una reserva o rendición que necesita revisión.');
+   const path='sisventas/inventario_operativo/'+productKey;
+   for(const id of aliases)condition(path+'/asignaciones/'+id,null);
+   for(const id of markers)condition(path+'/operaciones/'+id,null);
+   condition(path+'/rendicionesOT',null);
+  }
+ }
  condition('sv_sale_delete_relations/v1/coverage/revision',context.graphCoverageRevision);
  const config=context.tipoCambioConfig||{};if(!plain(config)||context.preferences!==undefined&&!plain(context.preferences))throw fail();
  const exchangeFields=[...new Set(['oficial','blue','mep','dolarConversion',...(typeof config.dolarConversion==='string'?[config.dolarConversion]:[]),...Object.keys(config)])];if(exchangeFields.some(f=>!key(f)))throw fail();fields('sisventas/config/tipoCambio',config,exchangeFields);condition('sisventas/config/preferencias/margenProductoDefault',context.preferences?.margenProductoDefault);
@@ -41,13 +92,6 @@ function plan({listKey,list,children={},sales={},products={},providers={},invent
    if(matched.has(index))throw fail('Dos materiales apuntan al mismo renglón de venta.');matched.add(index);
    const q=quantity(item);if(q!==optionalQuantity(material,'cantidadNecesaria')||optionalQuantity(item,'cantidadCompraReal')>0||optionalQuantity(item,'costoRealCompraAcumulado')>0||optionalQuantity(material,'usarExistente')>q)throw fail('Cambió la cantidad, hay reservas o recepciones de '+code+'.');
    const [productKey,product]=productFor(material);const aliases=['productoKey','productoId','pid','fbKeyProducto','productoFbKey'].filter(f=>item[f]!==undefined).map(f=>String(item[f]));if(aliases.some(value=>value!==productKey))throw fail('La identidad técnica del producto cambió.');captureProduct(productKey,product);
-   if(optionalQuantity(material,'usarExistente')>0){
-    const stock=inventory[productKey],aliases=[...new Set([source.ventaFbKey,source.ventaFbKey.slice(0,120)])],marker='existente_plan_'+(list.origen==='conjunta'?listKey+'_'+source.listId:listKey).slice(0,120);
-    if(!plain(stock)||stock.asignaciones!=null&&!plain(stock.asignaciones)||stock.operaciones!=null&&!plain(stock.operaciones)||stock.rendicionesOT!=null&&!plain(stock.rendicionesOT)||aliases.some(id=>Object.hasOwn(stock.asignaciones||{},id))||Object.hasOwn(stock.operaciones||{},marker)||Object.keys(stock.rendicionesOT||{}).length>0)throw fail('El material '+code+' conserva una reserva o rendición que necesita revisión.');
-    for(const id of aliases)condition('sisventas/inventario_operativo/'+productKey+'/asignaciones/'+id,null);
-    condition('sisventas/inventario_operativo/'+productKey+'/operaciones/'+marker,null);
-    condition('sisventas/inventario_operativo/'+productKey+'/rendicionesOT',null);
-   }
    const preferences=context.preferences&&Object.hasOwn(context.preferences,'margenProductoDefault')?{margenProductoDefault:context.preferences.margenProductoDefault}:{};
    const quote=Quote.quoteLocal(product,registry,{tipoCambioConfig:config,preferences});if(!key(quote.providerKey)||!providers[quote.providerKey])throw fail();fields('sisventas/proveedores/'+quote.providerKey,providers[quote.providerKey],MASTER);
    if(item.costoUnitarioAntesPreparacion==null)item.costoUnitarioAntesPreparacion=historicalUnit(item);else if(!((typeof item.costoUnitarioAntesPreparacion==='number'||typeof item.costoUnitarioAntesPreparacion==='string'&&item.costoUnitarioAntesPreparacion.trim()!=='')&&Number.isFinite(Number(item.costoUnitarioAntesPreparacion))&&Number(item.costoUnitarioAntesPreparacion)>=0))throw fail('El snapshot histórico de costo requiere revisión.');
@@ -62,4 +106,4 @@ function plan({listKey,list,children={},sales={},products={},providers={},invent
  nextList.estado='cancelada';nextList.exteriorCanceladoEn=stamp;nextList.cancelacionExteriorAplicada=operationId;records.push({path:'sisventas/listas_materiales/'+listKey,before:clone(list),after:nextList});
  return {purpose:'purchase-costs',records,preconditions:[...conditions.values()],alreadyCancelled:false};
 }
-module.exports=Object.freeze({plan});
+module.exports=Object.freeze({plan,stockChoices});
