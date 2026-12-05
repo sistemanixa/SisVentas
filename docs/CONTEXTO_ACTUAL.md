@@ -1,3 +1,7 @@
+# Compras: volumen en doce casos independientes — 05/12/2026
+
+Test-only12serial:positivo+replay60s/10neg30s/65Node5s;setup130PUT120/cleanup30,REST15intactos. NegativoEXIGEerror.codePERMISSION_DENIED,abort/fallo→poison/cleanupúnico,posterioresfallanANTESI/O. Hashesporcaso/freshseed. Métricaspercase/business/offline/compile/total,fullDEFAULT/tail2diagnóstico9skip. Syntax/diffPASS,noNative/fixture,esperareviewRoot/Auditor. Rojo180preservado.
+
 # Compras: cola de volumen preparada sin ejecutar — 05/12/2026
 
 Selectorfull(default)/tail2estricto;tail2control64+replayobligatorio,NativeprecioalteradoyNode65antesWire.9negomitidosexplícitosmétricas/nombres,JSON2e0a/RAW/timingsintactos. Sintaxis/diffPASS,noJava/fixture. Rojooriginal13preservado,noconvertirenverdeporrecheckcorto. EsperarACKRoot.

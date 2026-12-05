@@ -95,3 +95,9 @@ Log privado purchase-final-2e0a-volume-native.private.log, métricas en sv-purch
 ### Volumen: selector de cola preparado sin ejecución
 
 SV_PURCHASE_VOLUME_SCOPE admite sólo full (por defecto) o tail2. Tail2 conserva el positivo completo64records con replay obligatorio, luego el mismo adversario de precio público y el rechazo65records antes deWire. Registra selection, omittedNegativeCases=9 y sus nombres; no omite el control ni modifica expectativas. ExactSHA2e0a,fixtureRAW,setup130/body180/cleanup30 sin cambios. No se ejecutó ni generó fixture; sintaxis/diff PASS. Un futuro verde de tail2 no convierte en verde el rojo original13 de la corrida anterior.
+
+### Volumen: doce casos seriales independientes, candidato sin ejecución
+
+El test-only posterior3fbde cambia la estructura a doce casos seriales: positivo64+replay con60s, cada uno de diez adversarios con30s y rechazo65antesWire con5s. Preparación130s/PUT120s, cleanup30s e I/O15s permanecen separados. No timeout agregado del cuerpo; cada caso recibe su propia cota explícita y registra tiempo/estado. Antes y después de cada caso se comparan SHA de reglas y siete módulos; cada prueba SDK resemilla estado y TTL fresco.
+
+Sólo error.code exactamente PERMISSION_DENIED cuenta como rechazo de autorización en negativos y replay. Cualquier error inesperado o aborto marca poison y cierra SDK/app/emulador con una única promesa de cleanup. Los casos posteriores fallan antes de cualquier I/O y no se acreditan como PASS; after espera cleanup aun si falla setup. Se conservan todas las aserciones económicas, de stock, totalidad, ausencia de commits y límites64/65. Full es default; tail2 queda diagnóstico con nueve skips explícitos y métricas de omisión. Syntax/diff PASS, sin fixture generada ni Java. Requiere revisión estática y ejecución posterior; el rojo180 previo permanece intacto.
