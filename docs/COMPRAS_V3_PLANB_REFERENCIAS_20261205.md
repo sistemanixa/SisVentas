@@ -35,3 +35,9 @@ La prueba NativeRef RAW sobre ese JSON, ejecutada sola bajo mutex, terminó exit
 Se cambia únicamente dynamicSafety: ASCII no vacío con longitud máxima 160, conservando los tres nombres reservados. technicalPointerOldGuard, tipos, metadata y regex de rutas no cambian. Regresión cubre ASCII completo, Unicode, vacío, 159/160/161 y nombres reservados. Once node --check y 40/40 Node PASS sin omisiones.
 
 JSON privado SHA256 8a0b3a323b22f169e8deb016934c343b207c388c37970c59b20620d428168a39, 9.973.341 bytes (margen 512.419). Compile-only bajo mutex respondió 200 en 57.144,3159ms con el mismo límite de 60s. Java cerrado y traba liberada; no hubo casos RuntimeRef ni escrituras comerciales. Esto acredita sintaxis/compilación, no equivalencia funcional nativa ni mejora causal definitiva frente al control previo. Siguiente: referencias/Gateway RAW con este archivo congelado, después controles de admisión y recorrido completo. Sin remotos ni datos reales.
+
+## PlanC: referencias con Gateway/Guard/Store RAW
+
+El mismo JSON 8a0b3a323b22f169e8deb016934c343b207c388c37970c59b20620d428168a39 pasó NativeRef: 12/12 controles (once subcasos y padre), cero omisiones, 60.387,2242ms totales. Cada uno de los hijos A, B y stock conservó el bloqueo nativo 401/403 frente a cambio de nombre, simulador o borrado del padre; después de liberar todas las referencias, Gateway permitió actualizar y borrar el padre. Se cargaron 78 módulos RAW sin fallback Git. Log privado purchase-planc-reference-native.private.log. Java y mutex cerrados; ninguna otra prueba iniciada.
+
+Alcance: snapshot de clausura259 para ese recorrido, no imagen efectiva completa; Root informó backend260 con overlay de Cobranzas que una futura composición debe preservar. No hubo activaciones de Compras ni datos reales. Quedan adversarias Group sobre este freeze, separación/materialización/recuperación completas y la identidad manual con RAW actualizado; este verde no acredita todo el circuito.

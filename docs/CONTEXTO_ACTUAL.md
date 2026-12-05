@@ -1,3 +1,7 @@
+# Compras: referencias nativas aprobadas — 05/12/2026
+
+JSON8a0b pasó RuntimeRef12/12 sin omisiones,60387,2242ms totales,78RAWmodules sinGitfallback.9negativos padre retenido nativos401/403 y positivos Gateway actualizar/borrar padre liberado. Sesión37433 cerrada, Java/mutex cerrados. Snapshot259 NOimagenefectiva260: preservar overlayCobranzas informado porRoot.40Node+syntax11 ycompile57144ms previos separados. Quedan adversariasGroup e integraciónSplit/recovery/manual; NOtodoCompraslisto. Sin remotos ni datos reales.
+
 # Compras PlanC: compilación aislada aprobada — 05/12/2026
 
 Cambio exclusivo dynamicSafety ASCII+longitud<=160; reserved intactos, otras regex/tipos intactos.40/40Node+syntax11PASS. JSON8a0b3a323b22f169e8deb016934c343b207c388c37970c59b20620d428168a39/9973341B compila200 en57144,3159ms bajo mutex/timeout60 original. Java cerrado y lock liberado; aún no acredita RuntimeRef ni circuito. Conservar rojo8c47 previo. Siguiente RuntimeRef mismo freeze coordinado. Sin remotos ni registros reales.
