@@ -1,6 +1,13 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const P=require('../js/core/private-finance-pdf');
+test('la TEA de financiación excluye tasas punitorias y candidatos ambiguos',()=>{
+ const financing='Tasa de intereses de financiación del resumen actual\n• TNA 70,00%\n• TEA 95,50%';
+ const penalties='Tasa de intereses punitorios\n• TEA 40,00%';
+ assert.equal(P.parse([financing+'\n'+penalties]).financingAnnualRate,95.5);
+ assert.equal(P.parse([penalties]).financingAnnualRate,null);
+ assert.equal(P.parse([financing,'TEA de financiación: 90,00%']).financingAnnualRate,null);
+});
 test('rechazos repetidos con distintas referencias no se suman como débitos cobrados',()=>{
  const proof=P.statementEvidence(['Rechazos : comuníquese con el comercio\n17/11/2026- SEGURO EJEMPLO - ref.: 012345-Tarj. terminada en 0000- $ 125,50\n17/11/2026- SEGURO EJEMPLO - ref.: 012346-Tarj. terminada en 0000- $ 125,50\n*Información general']);
  const charge={page:1,date:'2026-11-17',concept:'SEGURO EJEMPLO',amount:12550,currency:'ARS'};

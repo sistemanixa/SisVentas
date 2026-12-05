@@ -226,6 +226,22 @@
   for(const key of ['nextClose','nextDue']){const local=evidence?.fields?.[key],ai=out.fields[key];if(evidence?.ambiguous?.includes(key)){delete out.fields[key];}else if(local&&ai&&local.value!==ai.value){delete out.fields[key];out.warnings.push('El próximo ciclo difiere del texto del PDF; revisalo manualmente.');}else if(local)out.fields[key]=local;}
   out.warnings.push(...(evidence?.warnings||[]));return out;
  }
+ function financingAnnualRate(pages){
+  const rates=new Set();
+  for(const content of pages){
+   let financing=false;
+   for(const raw of content.split(/\r?\n/)){
+    const line=raw.trim().replace(/\s+/g,' ');
+    if(!line)continue;
+    if(/^Tasa de intereses de financiaci[oó]n(?: del resumen actual)?\s*:?$/i.test(line)){financing=true;continue;}
+    const printed=line.match(/^(?:[•·-]\s*)?TEA\s*:?\s*(\d{1,4}(?:[.,]\d{1,4})?)\s*%$/i);
+    const explicit=line.match(/^TEA (?:de )?financiaci[oó]n(?: en pesos)?\s*:?\s*(\d{1,4}(?:[.,]\d{1,4})?)\s*%$/i);
+    if(explicit||(financing&&printed))rates.add(Number((explicit||printed)[1].replace(',','.')));
+    if(!/^(?:[•·-]\s*)?(?:TNA|TEA|CFT(?:EA)?)(?:\s|:)/i.test(line))financing=false;
+   }
+  }
+  return rates.size===1?[...rates][0]:null;
+ }
  function parse(pages,positionedPages=[]){
   const result={fields:{},movements:[],warnings:[],pages:pages.length,automaticDebits:debitEvidence(pages),statementEvidence:statementEvidence(pages,positionedPages)},ambiguous=new Set();
   const labels={previous:/^saldo anterior(?: (?:ars|pesos))?\s*[:$]*\s*(-?[\d.,]+)$/i,total:/^saldo (?:actual|al cierre)(?: (?:ars|pesos))\s*[:$]*\s*(-?[\d.,]+)$/i,usd:/^saldo (?:actual|al cierre) (?:usd|d[oó]lares)\s*[:$]*\s*(-?[\d.,]+)$/i,minimum:/^pago m[ií]nimo(?: (?:ars|pesos))?\s*[:$]*\s*([\d.,]+)$/i,close:/^(?:fecha de )?cierre\s*:?\s*(\d{2}\/\d{2}\/\d{4})$/i,due:/^(?:fecha de )?vencimiento\s*:?\s*(\d{2}\/\d{2}\/\d{4})$/i,period:/^per[ií]odo\s*:?\s*(\d{4}-(?:0[1-9]|1[0-2]))$/i,tem:/^tem\s*:?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%$/i};
@@ -233,6 +249,7 @@
   pages.forEach((content,page)=>{for(const raw of content.split(/\r?\n/)){const line=raw.trim().replace(/\s+/g,' ');for(const [key,re]of Object.entries(labels)){const m=line.match(re);if(!m||ambiguous.has(key))continue;let value=['close','due'].includes(key)?iso(m[1]):key==='period'?m[1]:['tem','tna','cft'].includes(key)?Number(m[1].replace(',','.')):decimal(m[1]);if(value==null)continue;if(result.fields[key]&&result.fields[key].value!==value){result.warnings.push('Hay valores diferentes para '+key+'; revisar contra el original');ambiguous.add(key);delete result.fields[key];continue;}result.fields[key]={value,original:raw,page:page+1,origin:'PDF',unit:key==='tem'?'Porcentaje mensual':key==='tna'?'Porcentaje nominal anual':key==='cft'?'Porcentaje; periodicidad a confirmar en el PDF':''};}
    const movement=line.match(/^(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+(ARS|USD)\s+(-?[\d.,]+)$/);if(movement){const amount=decimal(movement[4]),date=iso(movement[1]);if(amount!=null&&date)result.movements.push({date,concept:movement[2],currency:movement[3],amount,page:page+1,kind:/pago/i.test(movement[2])&&amount<0?'Pago del período anterior':/seguro/i.test(movement[2])?'Débito a confirmar':/inter[eé]s/i.test(movement[2])?'Interés':/impuesto|percepci[oó]n|iva/i.test(movement[2])?'Impuesto':'Consumo',origin:'PDF'});}
   }});
+  result.financingAnnualRate=financingAnnualRate(pages);
   result.cycleEvidence=cycleEvidence(pages,result.fields.close?.value);Object.assign(result.fields,result.cycleEvidence.fields);result.warnings.push(...result.cycleEvidence.warnings);
   result.warnings.push('Extracción conservadora: los campos no reconocidos quedan pendientes. Revisá saldos y movimientos; no es un lector universal de bancos.');return result;
  }

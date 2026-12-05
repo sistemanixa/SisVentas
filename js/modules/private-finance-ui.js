@@ -551,7 +551,7 @@ function paymentTable(ps){return `<div class="tablewrap"><table><thead><tr><th>F
 function paymentModal(sid){const s=state.statements.find(s=>s.id===sid)||state.statements[0];if(!s){toast('Cargá primero un resumen.');return;}dialogContext={entity:crypto.randomUUID()};modal('Registrar pago',notice('Registra un pago; no envía dinero. No cargues pagos que ya forman parte del saldo al cierre.','info')+`<div class="formgrid">${select('Resumen','statement',options(state.statements.map(x=>[x.id,x.due?cname(x.card)+' · vence '+date(x.due):sname(x)]),s.id))}${select('Tipo','type',options(['Mínimo','Parcial','Extraordinario','Total'].map(x=>[x,x]),'Parcial'))}${field('Fecha real','date',today(),'date')}${select('Moneda','currency',options([['ARS','ARS'],['USD','USD']],'ARS'))}${moneyfield('Importe','amount',null,'required')}${select('Procedencia','declared',options([['no','Pago informado con fecha'],['yes','Mínimo inicial declarado sin fecha']],'no'))}${notes()}${notes('','reconciliation')}<details class="full"><summary>Registrar reversión bancaria</summary><div class="formgrid">${field('Fecha de la reversión','reversalDate','','date')}${moneyfield('Importe revertido','reversalAmount')}</div></details><div class="full" id="paymentHint"></div></div>`,`<button type="submit" class="btn primary">Guardar pago</button>`,'payment');paymentHint();}
 function expenseStats(){const ex=state.expenses.filter(e=>!e.linkedMovement),sumFor=(c,status)=>sum(ex.filter(e=>e.currency===c&&(!status||e.status===status)).map(e=>e.amount));return `<div class="metrics">${metric('EXTERNOS ARS',money(sumFor('ARS')),'Sin incluir vínculos a tarjetas','wallet')}${metric('EXTERNOS USD',money(sumFor('USD'),'USD'),'Sin pesificar','wallet')}${metric('PENDIENTES ARS',money(sumFor('ARS','Pendiente')),'Pagarlos no reduce una tarjeta','calendar')}${metric('VINCULADOS',String(state.expenses.filter(e=>e.linkedMovement).length),'Excluidos para evitar duplicación','layers')}</div>`;}
 function planPage(){const available=state.cards.filter(c=>latest(c.id)&&balance(latest(c.id))!=null);if(!available.length)return head('Plan de cancelación','Simulaciones independientes de pagos reales.')+empty('Primero necesitás un resumen con saldo conocido','La tasa y el aporte mensual se completan de forma explícita.');return head('Plan de cancelación','Guardá versiones sin modificar pagos ni saldos.',tag('SIMULACIÓN','gold'))+notice('Proyección parcial ARS: otras tarjetas constantes. No determina capital amortizado ni predice tasas, impuestos o nuevos consumos.','info')+`<div class="grid2">`+panel('Armá tu escenario',`<div class="panelbody"><form id="planForm"><div class="formgrid">${select('Tarjeta objetivo','card',options(available.map(c=>[c.id,cname(c.id)]),available[0].id))}${moneyfield('Extraordinario ARS','extra',0,'required')}${field('TEM mensual (%)','rate','','text','inputmode="decimal"')}${field('TEA de financiación del resumen (%)','annualRate','','text','inputmode="decimal" placeholder="Opcional, para calcular la TEM"')}${field('Aporte mensual total ARS (incluye mínimo)','monthly','','text','inputmode="decimal" placeholder="Opcional"')}${select('Prioridad','strategy',options([['accessible','Menor saldo, luego mayor TEM'],['rate','Mayor TEM, luego menor saldo']],'accessible'))}${field('Nombre de esta versión','name','','text','maxlength="100"')}</div><div id="rateSource" class="editnote"></div><button class="btn primary" type="submit">Guardar escenario</button><div id="planError" class="error"></div></form></div>`)+panel('Resultado del extraordinario','<div class="panelbody" id="planResults"></div>')+`</div>`+panel('Evolución simulada','<div class="panelbody" id="planChart"></div>')+panel('Versiones guardadas',`<div class="panelbody">${state.strategies.map(x=>`<div class="lineitem"><div><b>${esc(x.name)}</b><small>${esc(cname(x.card))} · base ${money(x.base)} · TEM ${x.rate==null?'desconocida':x.rate+' %'}</small><small>${esc(x.assumptions)}</small></div><div>${money(x.extra)}${button('Cargar con base actual','loadplan',`data-id="${x.id}"`,'small')}</div></div>`).join('')||'<p class="dim">Sin escenarios guardados.</p>'}</div>`);}
-function updateRateSource(origin){const f=document.getElementById('planForm'),note=document.getElementById('rateSource');if(!f||!note)return;if(origin)f.dataset.rateOrigin=origin;const value=f.elements.rate.value.trim();if(!value){note.textContent='Tasa desconocida: no la reemplazamos por cero.';return;}try{M.rate(value);}catch(_){note.textContent='Revisá la TEM ingresada para este escenario.';return;}note.textContent=f.dataset.rateOrigin==='tea'?'TEM calculada desde la TEA de financiación del resumen · solo para esta simulación.':f.dataset.rateOrigin==='statement'?'TEM del resumen; podés cambiarla para este escenario.':'Tasa ingresada para este escenario; no modifica el resumen';}
+function updateRateSource(origin){const f=document.getElementById('planForm'),note=document.getElementById('rateSource');if(!f||!note)return;if(origin)f.dataset.rateOrigin=origin;const value=f.elements.rate.value.trim();if(!value){note.textContent=f.dataset.rateOrigin==='pdfPending'?'Buscando la TEA de financiación en el PDF…':'Tasa desconocida: no la reemplazamos por cero.';return;}try{M.rate(value);}catch(_){note.textContent='Revisá la TEM ingresada para este escenario.';return;}note.textContent=f.dataset.rateOrigin==='tea'?'TEM calculada desde la TEA de financiación del resumen · solo para esta simulación.':f.dataset.rateOrigin==='statement'?'TEM del resumen; podés cambiarla para este escenario.':'Tasa ingresada para este escenario; no modifica el resumen';}
 function monthlyRateFromAnnual(value){
  const text=String(value).trim();
  if(!/^\d+(?:[.,]\d+)?$/.test(text))return null;
@@ -559,7 +559,30 @@ function monthlyRateFromAnnual(value){
  const monthly=100*Math.expm1(Math.log1p(annual/100)/12);
  return Number.isFinite(monthly)&&monthly<=100?Math.round(monthly*100)/100:null;
 }
-function setRate(){const f=document.getElementById('planForm'),s=latest(f.elements.card.value);if(f.elements.annualRate)f.elements.annualRate.value='';f.elements.rate.value=s.tem==null?'':s.tem;updateRateSource('statement');}
+let planRateRequest=0;
+function setRate(){
+ const f=document.getElementById('planForm'),s=latest(f.elements.card.value),request=++planRateRequest;
+ if(f.elements.annualRate)f.elements.annualRate.value='';
+ f.elements.rate.value=s.tem==null?'':s.tem;
+ updateRateSource('statement');
+ if(s.tem!=null||!s.file||!f.elements.annualRate||typeof bridge==='undefined'||!bridge?.request||!window.SVPrivateFinancePDF?.extract)return;
+ updateRateSource('pdfPending');
+ const current=()=>!dead&&request===planRateRequest&&document.getElementById('planForm')===f&&latest(f.elements.card.value)?.id===s.id&&f.dataset.rateOrigin==='pdfPending';
+ (async()=>{
+  try{
+   const file=await bridge.request('/documentos/'+s.file,undefined,true);
+   if(!current())return;
+   const {financingAnnualRate}=await window.SVPrivateFinancePDF.extract(await file.arrayBuffer());
+   if(!current())return;
+   const monthly=monthlyRateFromAnnual(financingAnnualRate);
+   if(monthly==null){updateRateSource('statement');return;}
+   f.elements.annualRate.value=String(financingAnnualRate).replace('.',',');
+   f.elements.rate.value=monthly;
+   updateRateSource('tea');
+   recalcPlan();
+  }catch(_){if(current())updateRateSource('statement');}
+ })();
+}
 function scenario(){const f=document.getElementById('planForm'),s=latest(f.elements.card.value),base=balance(s),extra=amount(f.elements.extra.value),rate=M.rate(f.elements.rate.value.trim()),monthly=f.elements.monthly.value.trim()===''?null:amount(f.elements.monthly.value);if(base==null||base<0||extra>base)throw Error('Revisá el saldo y el extraordinario');return {card:s.card,base,extra,rate,monthly,strategy:f.elements.strategy.value,name:f.elements.name.value};}
 function planProjectionChart(a,b){
  const max=Math.max(1,...a.values,...b.values),points=values=>values.map((v,i)=>(30+i*60)+','+(180-v/max*150)).join(' ');
