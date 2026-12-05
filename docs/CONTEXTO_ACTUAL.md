@@ -1,3 +1,9 @@
+# Compras: lista para prueba local ficticia, sin publicar · 05/12/2026
+
+Entorno persistente abierto y recargado de verdad en una ventana nueva de Chrome, sobre fab52f85, RAW final260 y Rules privadas5e48. QA visual1280/390 PASS: Ventas ficticias→Balance→Órdenes→preparación, PDF de ejemplo con hash idéntico, iconos/font locales,0writesHTTP/WS/externos/pageerrors; cuatro capturas inspeccionadas. Root verificó pantalla Órdenes con dos registros ficticios y dejó la ventana abierta. Dirección/PID/sesión/puerto sólo en tmp/purchase-user-preview-final-state.private.json local. Su mutex queda ocupado intencionalmente para impedir QA pesada/reseed mientras prueba el titular; no matar procesos para liberarlo. 8765/8766 y producción intactos.
+
+La preparación/confirmación/recepción/cierre, split/materialización, recuperación, identidad manual, replay/ACK y PDF tienen evidencia nativa separada por SHA. Últimos recontroles de reglas45/45 PASS. Alcance y rojos previos conservados en COMPRAS_CIERRE_QA_LOCAL_20261205.md. PDF de ejemplo simula la extracción, sin servicio IA real. Compras NO publicado ni habilitado en datos reales.
+
 # Compras: puerta general revisada y composición final local · 05/12/2026
 
 Puerta oficial completa sobre0666:13471tests=13271PASS/44FAIL/151SKIP/5CANCEL, seis lotes, HEAD/status limpios y91fuentes activas sin cambios. Los49resultados fallidos/cancelados de19archivos se diagnosticaron y los grupos corregidos ya pasaron recontroles33/33,26/26,36/36 y80/80 (solapados, no sumar). Modelos/generadores afectados83PASS+1skip condicional. Se conserva el rojo original; no se afirma una segunda puerta completa verde. Detalle en COMPRAS_CIERRE_QA_LOCAL_20261205.md.
