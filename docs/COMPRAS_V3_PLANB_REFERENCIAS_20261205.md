@@ -83,3 +83,11 @@ Comando previsto bajo mutex: Node22 --test test/purchase-approved-direct-v3-volu
 ### Volumen: preparación y ejecución con relojes separados
 
 Incremento test-only posterior0281: suite con before de130s para generación ficticia/arranque/PUTRules120s; cuerpo original de180s conserva positivo, diez negativos y rechazo65. after con limpieza condicional de app/db y finally de native, incluso si falla setup o inicialización posterior. Las métricas separan rulesCompileMs, offlineSetupMs, businessMs y totalMs; no se excluye la preparación del reporte. I/O15s y aserciones sin cambios. node--check/diffcheck PASS; no ejecución ni generación de fixture durante el turno Chrome ajeno. Los tiempos anteriores no se reinterpretan como evidencia de esta versión del arnés.
+
+## Volumen final2e0a: resultado parcial, no puerta verde
+
+Suite Root con arnés8b24, RAW260235 y SHA2e0a exacta:13tests/1suite,10PASS/1FAIL por timeout del cuerpo180s/2cancelados/0skip, exit1. El positivo64records/2779targets/915preconditions, todas las hojas exactas y replayDENY pasó; nueve adversarios pasaron incluyendo stock extra. La alteración de precio público fue cancelada en curso por terminar el padre; el rechazo65records no alcanzó a iniciarse. No se infieren esos dos resultados del ensayo antiguo. El límite4096exact sigue sin probarse.
+
+Compilación46.821,9849ms, preparación offline49.211,5116ms, preCleanup229.218,2677ms y total229.743,568ms. SDKpositivo20.431,861ms; positivo completo con replay31.817,6539ms. approval665677B/private32115B/SDKpatch259253B/intent21888B. businessMs no quedó emitido porque el finally del cuerpo cancelado llegó después del reporte de after; no se inventa ese campo. La diferencia observada preCleanup-offline≈180006,76ms corresponde al agotamiento, no a un tiempo exitoso. Los módulos usados se registran con siete hashes RAW; no pipeline issuer/proyector.
+
+Log privado purchase-final-2e0a-volume-native.private.log, métricas en sv-purchase-v3-volume-xx3oiX. Sesión62671 cerrada, Java y mutex liberados. No reintento automático ni plazo ampliado; Root decidirá pruebas individualizadas pendientes conservando este rojo. Sin fuente modificada durante corrida, sin remotos ni registros reales.
