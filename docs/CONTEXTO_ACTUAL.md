@@ -5906,3 +5906,11 @@ Para no dejar orden huérfana cuando el contador antiguo es rechazado, helper pu
 Auditoría RAW54 con Empleado2: Store usa uid del usuario +svLaborService en mode:user (incluye Gateway antiguo); command/server usan uid reservado sv-labor-service. Helpers contador/orden ahora exigen AMBOS svLaborService=true y uid reservado para excepción al AND anterior. No cambian grants base, tipos o ramas S3. Commands reales OT/OfficeStock/reversión custodia mode:user conservan enCompra y no escriben órdenes de compra, por lo que comparador igual/ausente-cero mantiene su carril. purchase-order-delete mode:user existe en checkout, pero no está conectado por index RAW260/candidato; no generalizar compatibilidad de todas imágenes históricas.
 
 Node6/6 PASS154ms: token servicio con UIDreal DENY en cambio contador/órdenes, UIDreservado sin claimDENY, interno correcto permite sólo autoridad anterior (oldgrantfalse continúaDENY), usuario que conserva contadorPASS. No JSON/Java/remoto, pendiente composición/nativa nuevas; verde67918 previo NO acredita esta modificación.
+
+## Final239: contador, primera orden y Store usuario con lease real — 05/12/2026
+
+Native2/2tests1suitePASS,0fail/cancel/skip sobre Rulesbcbdc50271fb2212001982deff5a60dab82d458ec7ba6bca81025e0a313f3e9c,10027171B y RAWpublish-final23954deltas. Total60018.8979ms/compile54914.2341ms; casos1882.093 y1717.1259ms.
+
+ManualV3issuer→SDK→projection deja4. Primeraaltaantigua/statusfuente+mirror/contador4→5/SETcompletoDENY. Guard/StoreREALES mode:user legacy-compare tomaronlease eintentaronPATCHcon5; oráculo confirma PATCHintentado y SV_LABOR_COMMIT_UNCONFIRMED/status409, sisventasRAWintacto.109RAWmods109GET3PATCH(2éxito+1intentadorechazado),1SDKbusiness. No se contó rechazo preflight como éxito. OTAPIrealbrowserSDKausente→0, devolución física/alloc/receipt correctos,totalconservado,0requests/HTTP; alcance API, noformularioOTend-to-end.
+
+Sesión9487colectadaexit0,Javaaftercerrado/mutexfinallydispuesto; logprivado purchase-en-compra-final239-native.private.log. Fuentes congeladas durante corrida, ningún remoto/dato real. Root informado para único corte; no despliegue de este chat.
