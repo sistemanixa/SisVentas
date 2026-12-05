@@ -1,0 +1,20 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),P=require('../scripts/lib/purchase-en-compra-legacy-invariant-rules.cjs');
+const snap=v=>({child:p=>snap(String(p).split('/').reduce((o,k)=>o?.[k],v)),val:()=>v??null,exists:()=>v!==undefined&&v!==null,hasChildren:()=>!!v&&typeof v==='object'&&Object.keys(v).length>0});
+function allowed(before,after,{schema=2,service=false}={}){return vm.runInNewContext(P.invariant("'sisventas/inventario_operativo/P'",'post'),{root:snap({sv_purchase_protocol:{config:{approvalSchema:schema}},sisventas:{inventario_operativo:{P:before}}}),post:snap({sisventas:{inventario_operativo:{P:after}}}),auth:{token:{svLaborService:service}}});}
+test('new protocol blocks stale enCompra4→5, create, delete and full record removal',()=>{
+ for(const [a,b]of [[{enCompra:4},{enCompra:5}],[{enCompra:4},{}],[{enCompra:4},null],[{}, {enCompra:1}],[{enCompra:0},{}]])assert.equal(allowed(a,b),false);
+ assert.equal(allowed({enCompra:4,general:10},{enCompra:4,general:9}),true);
+ assert.equal(allowed({general:10},{general:9,reservado:1}),true);
+});
+test('old protocol and existing service authority remain subject to their original write gate',()=>{
+ assert.equal(allowed({enCompra:4},{enCompra:5},{schema:1}),true);assert.equal(allowed({enCompra:4},{enCompra:5},{service:true}),true);
+ const r={rules:{sisventas:{'.write':false,inventario_operativo:{'.write':false,$record:{'.write':'legacy','.validate':'keep',enCompra:{'.write':'leaf'}}},compras_resumen:{'.write':false,inventario_operativo:{$record:{'.write':'mirror'}}}}}},out=P.protectLegacy(r);
+ for(const node of [out.rules.sisventas.inventario_operativo.$record,out.rules.sisventas.inventario_operativo.$record.enCompra,out.rules.sisventas.compras_resumen.inventario_operativo.$record])assert.match(node['.write'],/^\((legacy|leaf|mirror)\) && /);
+ assert.equal(out.rules.sisventas.inventario_operativo.$record['.validate'],'keep');assert.equal(r.rules.sisventas.inventario_operativo.$record['.write'],'legacy');
+ const broad=structuredClone(r);broad.rules.sisventas.inventario_operativo['.write']=true;assert.throws(()=>P.protectLegacy(broad));
+});
+test('no exception based on old intents; source and mirror guard preserve only scalar presence/value',()=>{
+ assert.equal(allowed({enCompra:{n:4}},{enCompra:{n:4}}),false);
+ const s=P.invariant("'x'",'post');assert(!s.includes('sv_purchase_changes'));assert(!s.includes('ready'));assert(!s.includes('committed'));assert(s.includes('exists() ==='));
+});
