@@ -22,5 +22,7 @@ test('Seguros usa cada movimiento del mes una vez y separa pendencia de confirma
  assert.deepEqual(select('2026-10'),[['oct',100,'ARS',true]]);
  assert.deepEqual(select('2026-11'),[['nov',200,'ARS',true],['pending',800,'USD',false]]);
  assert.deepEqual(select('2026-12'),[]);
+ assert.deepEqual(Array.from(scope.insuranceRecordsForMonth(data,'2026-11')),[data.insurances[0]]);
+ assert.deepEqual(Array.from(scope.insuranceRecordsForMonth(data,'2026-12')),[]);
  assert.equal(JSON.stringify(data),before);
 });
