@@ -52,6 +52,17 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   assert.deepEqual(await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path))})),idle,'no idle polling or new purchase reads');
   const state=()=>page.evaluate(()=>JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors}));
   async function replayRetired(phase){
+   // Negative control: identical Playwright round trips, no retired callback.
+   // A moving baseline must not turn the subsequent replay into a false PASS.
+   const controlBeforeState=await state(),controlBeforeHTML=await page.locator('#page-ordenes').innerHTML();
+   const controlAtomic=await page.evaluate(()=>{
+    const old=__purchaseReadProbe.entries.filter(e=>!e.active),element=document.getElementById('page-ordenes'),before=element.innerHTML;
+    for(const e of old){void e.next;void e.error;}
+    return {inspections:old.reduce((n,e)=>n+e.inspections,0),sameDOMInCallbackTurn:before===element.innerHTML};
+   });
+   const controlAfterState=await state(),controlAfterHTML=await page.locator('#page-ordenes').innerHTML();
+   const control={sameState:controlAfterState===controlBeforeState,sameDOM:controlAfterHTML===controlBeforeHTML,...controlAtomic};
+   t.diagnostic(JSON.stringify({phase,withoutReplay:control}));
    const beforeState=await state(),html=await page.locator('#page-ordenes').innerHTML();
    const atomic=await page.evaluate(()=>{
     const old=__purchaseReadProbe.entries.filter(e=>!e.active),element=document.getElementById('page-ordenes'),before=element.innerHTML;
@@ -61,6 +72,8 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
    t.diagnostic(JSON.stringify({phase,...atomic}));
    assert.equal(atomic.inspections,0);assert.equal(atomic.sameDOMInCallbackTurn,true);
    assert.equal(await state(),beforeState);assert.equal(await page.locator('#page-ordenes').innerHTML(),html,'DOM byte comparison including deferred UI, phase='+phase+'; atomic='+JSON.stringify(atomic));
+   assert.equal(control.sameState,true,'no-replay control changed source state, phase='+phase);
+   assert.equal(control.sameDOM,true,'layout changed without replay: baseline is not stable, phase='+phase);
    assert.equal(await page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>!e.active).every(e=>e.stops===1)),true,'exactly one unsubscribe per retired source');
   }
   for(const field of ['epoch','revision','database']){
