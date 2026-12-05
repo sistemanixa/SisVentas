@@ -24,6 +24,15 @@ describe('enCompra compatibility: new approved SDK, rejected legacy delta and nu
    assert.deepEqual(await native.get('sisventas'),before,'source, mirrors, orders and physical stock remain byte-equivalent');
    // A full record SET must not inherit a broader parent grant and bypass the invariant.
    const record=await native.get(source);await assert.rejects(f.DB.set(f.DB.ref(f.db,source),{...record,enCompra:5}),denied);
+   // The Store's legacy user mode has a real UID even when it adds a service
+   // claim. Such a token must not qualify as the reserved internal identity.
+   const dep=require('node:module').createRequire('C:/SisVentas/tmp/firebase-security-tools/package.json'),App=dep('firebase/app');
+   const app=App.initializeApp({projectId:native.ns,databaseURL:'https://'+native.ns+'.firebaseio.com'},'counter-user-service-'+crypto.randomUUID()),db=f.DB.getDatabase(app);
+   f.DB.connectDatabaseEmulator(db,'127.0.0.1',Number(new URL(native.base).port),{mockUserToken:{sub:'fixture_admin',user_id:'fixture_admin',svLaborService:true}});
+   try{
+    await assert.rejects(f.DB.update(f.DB.ref(db),{[source+'/enCompra']:5,[mirror+'/enCompra']:5}),denied);
+    await assert.rejects(f.DB.set(f.DB.ref(db,'sisventas/ordenes/legacy_service_user'),{...order,numero:'OC-39993'}),denied);
+   }finally{f.DB.goOffline(db);await App.deleteApp(app);}
    assert.deepEqual(await native.get('sisventas'),before);assert.equal(hash(),expected);
   }finally{t.diagnostic(JSON.stringify(await f.close()));}
  });
