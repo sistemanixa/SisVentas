@@ -110,9 +110,3 @@ html.sv-v3-preview body.dark-mode .login-box{box-shadow:0 35px 100px rgba(0,0,0,
 html.sv-v3-preview .login-btn{background:linear-gradient(135deg,#e5bd68,#b78025);color:#17120a;font-weight:750;box-shadow:0 10px 28px rgba(217,171,77,.18)}
 html.sv-v3-preview .login-brand:after{content:' 3';color:var(--v3-gold)}
 @media(max-width:800px){html.sv-v3-preview #page-dashboard .metric{box-shadow:0 10px 25px rgba(0,0,0,.10)}}
-
-.up-style-block{padding:5px 10px}.up-style-label{display:flex;align-items:center;gap:8px;margin-bottom:7px;color:var(--text2);font-size:13px}.up-style-label i{font-size:15px}
-.up-style-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.sv-style-option{display:grid;grid-template-columns:16px minmax(0,1fr) 14px;align-items:center;gap:5px;min-height:34px;padding:7px 8px;border:1px solid var(--border2);border-radius:9px;background:var(--bg3);color:var(--text);font:inherit;font-size:11px;text-align:left;cursor:pointer}
-.sv-style-option:hover{border-color:var(--blue);background:var(--blue-bg)}
-.sv-style-check{opacity:0;color:var(--blue);font-size:18px}.sv-style-option.is-selected{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-bg)}.sv-style-option.is-selected .sv-style-check{opacity:1}

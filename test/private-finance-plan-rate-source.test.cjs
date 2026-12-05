@@ -19,6 +19,29 @@ function fixture(){
 test('tarjeta sin TEM conserva ayuda de tasa faltante aunque el resumen tenga TEA',()=>{
  const f=fixture();assert.equal(f.fields.rate.value,'');assert.match(f.nodes.rateSource.textContent,/Tasa desconocida/);assert.doesNotMatch(f.nodes.planChart.innerHTML,/<svg/);assert.equal(f.context.scenario().rate,null);f.unchanged();
 });
+test('la TEA de financiación del PDF completa la TEM sin guardar cambios',async()=>{
+ const f=fixture();f.fields.annualRate={value:''};f.statements.unknown.file='pdf-ficticio';
+ f.context.dead=false;
+ f.context.bridge={request:async()=>({arrayBuffer:async()=>new ArrayBuffer(0)})};
+ f.context.window={SVPrivateFinancePDF:{extract:async()=>({financingAnnualRate:114.86})}};
+ f.select('unknown');
+ assert.match(f.nodes.rateSource.textContent,/Buscando la TEA/);
+ await new Promise(setImmediate);
+ assert.equal(f.fields.annualRate.value,'114,86');
+ assert.equal(f.fields.rate.value,'6.58');
+ assert.match(f.nodes.rateSource.textContent,/TEM calculada/);
+});
+test('una lectura de TEA tardía no pisa la TEM de otra tarjeta',async()=>{
+ const f=fixture();f.fields.annualRate={value:''};f.statements.unknown.file='pdf-ficticio';
+ f.context.dead=false;
+ f.context.bridge={request:async()=>({arrayBuffer:async()=>new ArrayBuffer(0)})};
+ let finish;
+ f.context.window={SVPrivateFinancePDF:{extract:()=>new Promise(resolve=>{finish=resolve;})}};
+ f.select('unknown');await new Promise(setImmediate);f.select('known');
+ finish({financingAnnualRate:114.86});await new Promise(setImmediate);
+ assert.equal(f.fields.rate.value,'5.25');
+ assert.equal(f.fields.annualRate.value,'');
+});
 for(const rate of ['7,125','0'])test('TEM manual '+rate+' actualiza ayuda y gráfico sin tocar el resumen',()=>{
  const f=fixture();f.input(rate);assert.equal(f.nodes.rateSource.textContent,MANUAL);assert.match(f.nodes.planChart.innerHTML,/<svg/);assert.equal(f.context.scenario().rate,rate==='0'?0:7.125);f.unchanged();
 });
