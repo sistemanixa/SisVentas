@@ -30,9 +30,11 @@ async function plan({request,read,query,actor,stamp,maxTargets=512}){
   if(saleKey)records.push({path:'sisventas/ventas/'+saleKey,before:sale,after:result.sale});
   if(listKey&&result.complete){
    if(typeof query!=='function')throw fail();
+   const coveragePath='sv_sale_delete_relations/v1/coverage/revision',coverageRevision=await capture(coveragePath);
+   if(!Number.isSafeInteger(coverageRevision)||coverageRevision<1)throw fail();
    const related=await query('sisventas/ordenes','listaMaterialesId',listKey);
+   if(await read(coveragePath)!==coverageRevision)throw fail();
    if(!related||!Object.hasOwn(related,request.orderKey)||require('./sale-financial-dependencies-model').digest(related[request.orderKey])!==require('./sale-financial-dependencies-model').digest(order))throw fail();
-   dependencies.push('sv_sale_delete_relations/v1/coverage/revision');
    if(Object.entries(related).every(([id,row])=>id===request.orderKey||['recibida','cancelada'].includes(row?.estado)))records.push({path:'sisventas/listas_materiales/'+listKey,before:list,after:{...structuredClone(list),estado:'recibida',recibidaEn:stamp}});
   }
  }else if(request.kind==='order-reconcile'){
@@ -44,6 +46,8 @@ async function plan({request,read,query,actor,stamp,maxTargets=512}){
   records=Object.entries(result.patch).map(([p,after])=>({path:p,before:result.preconditions[p],after}));
  }
  const targets=records.flatMap(record=>Manifest.diff(record.path,record.before,record.after,maxTargets));Manifest.targets(targets,false,maxTargets);
- return {targets,records,dependencies};
+ // Preserve the exact captured originals used by the plan, not a later reread.
+ // The business adapter binds non-written graph dependencies to these snapshots.
+ return {targets,records,dependencies,dependencySources:Object.fromEntries([...snapshots].map(([path,value])=>[path,structuredClone(value)]))};
 }
 module.exports=Object.freeze({plan});

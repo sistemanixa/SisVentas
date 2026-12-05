@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),Request=require('../cotizador/purchase-commercial-request');
 function fixture(){
  const item={productoKey:'product',codigo:'P1',cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:10};
- const data={'sisventas/ordenes/order':{estado:'borrador',items:[item]},'sisventas/inventario_operativo/product':{general:0,reservado:0,enCompra:2}};
+ const data={'sisventas/ordenes/order':{estado:'borrador',items:[item]},'sisventas/inventario_operativo/product':{general:0,reservado:0,enCompra:2},'sv_sale_delete_relations/v1/coverage/revision':1};
  return{data,input:{actor:'admin',stamp:100,request:{kind:'receipt',operationId:'operation1',orderKey:'order',lines:[{index:0,expectedItem:structuredClone(item),quantity:1,unitCost:12,provider:'Provider',providerKey:'provider'}]},read:async path=>structuredClone(data[path]??null)}};
 }
 test('receipt request reads only exact original dependencies and derives stock/order leaves without accepting a client patch',async()=>{

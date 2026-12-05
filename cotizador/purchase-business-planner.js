@@ -67,8 +67,17 @@ async function planChecked({request,read,query,actor,stamp}){
   const protocol=await read('sv_purchase_protocol/config');
   const result=await Request.plan({request:normalized,read,query,actor,stamp,maxTargets:protocol?.approvalSchema===2?4096:512});
   const affected=new Set(result.records.map(r=>r.path));
-  for(const dependency of result.dependencies)if(!affected.has(dependency)&&Graph.roots.some(root=>dependency.startsWith(root+'/'))){const path=Graph.recordPath(dependency)+'/sourceHash';preconditions.push(condition(path,await read(path)));}
-  if(result.dependencies.includes(Graph.ROOT+'/coverage/revision'))preconditions.push(condition(Graph.ROOT+'/coverage/revision',await read(Graph.ROOT+'/coverage/revision')));
+  for(const dependency of result.dependencies)if(!affected.has(dependency)&&Graph.roots.some(root=>dependency.startsWith(root+'/'))){
+   if(!Object.hasOwn(result.dependencySources,dependency))throw fail();
+   const raw=result.dependencySources[dependency],path=Graph.recordPath(dependency)+'/sourceHash',hash=await read(path);
+   if(raw===null||raw===undefined||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||hash!==F.sourceDigest(raw))throw fail();
+   preconditions.push(condition(path,hash));
+  }
+  if(result.dependencies.includes(Graph.ROOT+'/coverage/revision')){
+   const path=Graph.ROOT+'/coverage/revision',revision=result.dependencySources[path];
+   if(!Number.isSafeInteger(revision)||revision<1||await read(path)!==revision)throw fail();
+   preconditions.push(condition(path,revision));
+  }
   return{purpose:request.kind==='receipt'?'purchase-receipt':request.kind==='order-status'?'purchase-order':request.kind==='order-reconcile'?'purchase-costs':'purchase-delete',records:result.records,preconditions};
  }
  if(!['confirm','apply-costs'].includes(request.kind)||!key(body.listKey))throw fail();
@@ -93,7 +102,11 @@ async function planChecked({request,read,query,actor,stamp}){
   const protocol=await read('sv_purchase_protocol/config'),maxTargets=protocol?.approvalSchema===2?4096:512;
   for(const source of sources){const before=sales[source.ventaFbKey],rows=(sim.rows||[]).filter(row=>list.origen!=='conjunta'||row.sourceListId===source.listId),after=Costs.plan({sale:before,rows,rate:sim.parameters?.usd});SaleDelta.sale({saleKey:source.ventaFbKey,before,after,maxTargets});const entry={ts:stamp,usuario:actor,accion:'Compra exterior aplicada desde la preparación'};if(before.audit!=null&&(typeof before.audit!=='object'||Object.getPrototypeOf(before.audit)!==Object.prototype&&!Array.isArray(before.audit)))throw fail();after.audit=Array.isArray(before.audit)?[...structuredClone(before.audit),entry]:{...structuredClone(before.audit||{}),['purchase_'+request.operationId]:entry};records.push({path:'sisventas/ventas/'+source.ventaFbKey,before,after});}
   const next=structuredClone(list);next.aplicacionExteriorId=request.operationId;next.estado='preparacion';next.simuladorParaguay.exteriorAppliedAt=stamp;records.push({path:listPath,before:list,after:next});
-  for(const source of sources)if(source.listId!==body.listKey){const hashPath=Graph.recordPath('sisventas/listas_materiales/'+source.listId)+'/sourceHash';preconditions.push(condition(hashPath,await read(hashPath)));}
+  for(const source of sources)if(source.listId!==body.listKey){
+   const raw=children[source.listId],hashPath=Graph.recordPath('sisventas/listas_materiales/'+source.listId)+'/sourceHash',hash=await read(hashPath);
+   if(raw===null||raw===undefined||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||hash!==F.sourceDigest(raw))throw fail();
+   preconditions.push(condition(hashPath,hash));
+  }
   return{purpose:'purchase-costs',records,preconditions};
  }
  const date=new Date(stamp).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}),planned=list.simuladorParaguay?Generate.plan({...list,fbKey:body.listKey},sim,{stamp,date,actor}):Local.plan({...list,fbKey:body.listKey},{stamp,date,actor}),orders={},inventory={};
