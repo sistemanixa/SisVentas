@@ -1,3 +1,7 @@
+# Compras: dos nativas finales preparadas — 05/12/2026
+
+NuevoProviderURLStockRecovery:2casosserial1compile,before130/after30/body120. LocalSave→confirm+exteriorApply→confirmURLcapturada≠catálogopreservadaorden/planned/mirror;stockrecoverRAWsinarrays1LIST0sale/invSIDE/replaytypedDENY. FuenteRoot9b31/Rules7c6924/RAWfinal260nuevos previstos. Syntax/diffPASS,NOejecución/fixture;Gastospreviewheavyprioridad. EsperarreviewACKRoot.
+
 # Compras: siete fixtures de guardado actualizadas — 05/12/2026
 
 Hunktest-only7casosSnapshot/CASunit+Businessstockreal+Recoveryexplícita. Contadoresactualesdetail2/4documentados,sinperfilmodeloFake. Caso6positivorecuperarstocklegacyrows/stepsRTDBausentes revelaGAPreal; Afixfd89159pendienteRoot/focal. Caso7ventasinpasosREVIEW. Sólosyntax/diffPASS,nofuncional/Java/Chrome; productRulesRootintactos.
