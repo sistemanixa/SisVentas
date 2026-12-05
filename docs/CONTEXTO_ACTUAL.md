@@ -1,3 +1,7 @@
+# Compras V3: formatos cerrados — checkpoint local 05/12/2026
+
+JSON candidato39bc84718e335155a8e9f279a775238c7f6eb17d33df84d10d47ee32db6d9e91/9525366B. Agrupación de hojas finitas Material/Sim/archive, sin parentwrite nuevo; CAS catálogo/config y6hojas audit local.15/15Node+15/15NativeGroupPASS0skip34.484s,Java14088CERRADO.38V3Native previas206d y2capturas completas3d729PASS separados, no atribuirlos al freeze final. Rojos206d(1PASS2FAIL) conservados; causa precondicionesfueraenum y audit no previsto, no validación fuente. Splitbarreras5Node, NativeRef ycompat schema1 aúnpendientes. LegacyJournal grants noincluidos. Root tiene slot para cadenaRAWcompleta. Sin remoto/Hosting/datosreales/8765/8766. Ver COMPRAS_V3_FORMATOS_CERRADOS_20261205.md.
+
 # Integración mínima de Rules Compras V3 — 05/12/2026
 
 Factoring conservador hojas FINALcandidato: d56d030633fff1340fe7dce1e720d6340fa0b59132a53234302a3e114b39e6f0/8487087B (-1101267). Mantiene freshOLDreceiptabsent/NEWcommitted, exacttargetpath+slot, targetproof+recordproof, lookupvalue/presenciaEQ yTYPElocal; autoridad/envelope yscalarvalue siguenobligatoriosenreceipt/proofsinmodificar. Estructura212.read/metadatosidénticos,sinnewparentgrant.115NativePASS0skip(38V3+15read+24joint+38liststock); recheck38retainedsinreescribirreceiptPASS25029ms tras Desktopupdate; Java55250CERRADO. Corridaparcialanterior y2timeouts0subcases conservados. Ver COMPRAS_V3_FACTORING_HOJAS_20261205.md. NoReadyfull: faltaMaterial/Sim/archive/newNativeRAW, nada remoto.

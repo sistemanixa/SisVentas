@@ -1,0 +1,22 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const C=require('../scripts/lib/purchase-closed-shape-fields.cjs'),Material=require('../cotizador/commercial-models/purchase-material-item-shape.v1.js'),Sim=require('../cotizador/commercial-models/purchase-simulator-dto.v1.js');
+function accepts(spec,value){const newData={isString:()=>typeof value==='string',isNumber:()=>typeof value==='number'&&Number.isFinite(value),isBoolean:()=>typeof value==='boolean',exists:()=>value!==null&&value!==undefined,val:()=>value};const ctx=vm.createContext({newData});return vm.runInContext('String.prototype.matches=function(pattern){return pattern.test(String(this));};'+C.scalarType(spec),ctx);}
+test('los esquemas reales generan sólo hojas y arrays de proveedores acotados',()=>{
+ const materials=C.collect({type:'object',fields:Material.fields},['items','$line']),sim=C.collect(Sim.shape,['simuladorParaguay']);assert.equal(materials.length,136);assert.equal(sim.length,204);
+ for(const field of [...materials,...sim]){assert(!['items','simuladorParaguay'].includes(field.parts.at(-1)));assert(!field.type.includes('(?:'));assert(!field.parts.includes('$any'));assert(Object.isFrozen(field));}
+ const supplier=materials.find(f=>f.parts.at(-1)==='codigoProveedor');assert.equal(supplier.tokens.at(-2),'(0|[1-9]|[12][0-9])');assert(new RegExp('^'+supplier.tokens.join('/')+'$').test('items/0/proveedores/29/codigoProveedor'));assert(!new RegExp('^'+supplier.tokens.join('/')+'$').test('items/0/proveedores/30/codigoProveedor'));
+ const paths=sim.map(f=>f.parts.join('/'));assert(!paths.includes('simuladorParaguay/rows'));assert(!paths.includes('simuladorParaguay/parameters'));assert(paths.some(p=>p.endsWith('/source/note')));
+});
+test('los tipos cerrados rechazan árboles, strings numéricos en números y nombres reservados',()=>{
+ for(const [spec,yes,no]of [[{type:'boolean'},[true,false],[0,'true',{},[]]],[{type:'number',min:0},[0,1.235],[-1,'1',{},NaN]],[{type:'integer',minimum:2},[2,99],[1,2.5,'2']],[{type:'key',max:160},['','provider_1'],['__proto__','constructor','prototype','path/child']],[{type:'mfix'},['mfix_'+'a'.repeat(32)],['mfix_x',{}]],[{type:'numeric',min:0},[0,'0','001.235'],['1e3','x',{},true]]]){for(const value of yes)assert.equal(accepts(spec,value),true);for(const value of no)assert.equal(accepts(spec,value),false);}
+});
+test('la gramática decimal conocida conserva exponentes y vacío sin generar grupos no soportados',()=>{
+ const decimal=Sim.shape.fields.parameters.fields.usd.options.find(s=>s.type==='decimal-string');for(const value of ['','0','-1.25','+1','1e3','.25','1.'])assert.equal(accepts(decimal,value),true,value);for(const value of ['--1',' 1 ','x','1e'])assert.equal(accepts(decimal,value),false,value);
+ // Rules checks lexical type; the trusted issuer still enforces the DTO's
+ // finite conversion, just as it enforces Money and cross-field semantics.
+ assert.equal(accepts(decimal,'1e999'),true);assert.throws(()=>Sim.validate({version:6,parameters:{usd:'1e999'},complete:false}),e=>e.code==='SV_PURCHASE_SIMULATOR_DTO');
+});
+test('esquemas abiertos o padres que también pretenden ser hojas se rechazan',()=>{
+ for(const schema of [{type:'object',fields:{'path/child':{type:'string'}}},{type:'array',max:31,items:{type:'number'}},{type:'union',options:[{type:'object',fields:{x:{type:'number'}}},{type:'string'}]},{type:'arbitrary'}])assert.throws(()=>C.collect(schema));assert.throws(()=>C.scalarType({type:'pattern-string',pattern:'.*'}));
+});

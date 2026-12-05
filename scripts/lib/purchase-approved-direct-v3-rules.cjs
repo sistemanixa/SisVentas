@@ -1,6 +1,8 @@
 'use strict';
 // Offline candidate. Trusted approvals only; no client permission on trees.
 const V2=require('./purchase-approved-direct-rules.cjs'),Pause=require('./purchase-commercial-source-pause-rules.cjs'),P=require('./purchase-approved-v3-proof-rules.cjs'),Fence=require('../../cotizador/labor-fence-policy');
+const Model=require('../../js/core/operational-read-model'),Closed=require('./purchase-closed-shape-fields.cjs'),Groups=require('./purchase-closed-scalar-groups.cjs'),Material=require('../../cotizador/commercial-models/purchase-material-item-shape.v1.js'),Simulator=require('../../cotizador/commercial-models/purchase-simulator-dto.v1.js');
+const SplitBarriers=require('./purchase-split-admission-barriers.cjs');
 const K='[-A-Za-z0-9_]{1,160}',I='(0|[1-9][0-9]{0,3})',at=n=>'newData'+'.parent()'.repeat(n),and=a=>'('+a.join(' && ')+')',eq=(a,b)=>a+'.val() === '+b+'.val()';
 const META=['_svReadRevision','_svReadOperation','_svPurchaseOperation'];
 const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','conciliadoEn','conciliadoPor','anulada','creadoPorUid','descripcion','actualizadoPor',...META];
@@ -33,7 +35,7 @@ const TYPE_RULES=Object.freeze({
 });
 const ASSIGN=['reservado','consumido','liberado','ventaId','origen'];
 const AUDIT=['fecha','ts','usuario','accion','operacionCompra'];
-const REQUEST_KINDS=['receipt','order-delete','order-status','order-cancel-received','order-reconcile','manual-order','edit-order','confirm','apply-costs','save-materials','cancel-preparation','close-purchase','prepare-sale','resolve'];
+const REQUEST_KINDS=['receipt','order-delete','order-status','order-cancel-received','order-reconcile','manual-order','edit-order','confirm','apply-costs','save-materials','cancel-preparation','close-purchase','prepare-sale','joint-split','materialize-split','recover-journal','resolve'];
 const specs=[];
 const add=(domain,parts)=>specs.push({domain,parts});
 for(const field of V2.HEAD)add('ventas',[field]);
@@ -57,6 +59,14 @@ for(const field of STOCK_REFERENCE)add('inventario_operativo',['costoReferenciaS
 for(const field of ASSIGN)add('inventario_operativo',['asignaciones','$sale',field]);
 add('inventario_operativo',['operaciones','$operation']);
 for(const domain of ['ventas','ordenes','listas_materiales'])for(const field of AUDIT)add(domain,['audit','$entry',field]);
+// Cancellation records the actual local quote for each replaced sale line.
+// These are six scalar leaves, not authority on an audit entry or products tree.
+for(const field of Closed.collect({type:'object',fields:{codigo:{type:'code',max:256},linea:{type:'integer',min:0,max:9999},proveedor:{type:'string',max:200},proveedorKey:{type:'key',max:160},costoUnitario:{type:'number',min:0},cotizacionFuente:{type:'pattern-string',pattern:'^[a-f0-9]{64}$'}}},['audit','$entry','productos','$line']))specs.push({domain:'ventas',parts:field.parts,closedType:field.type,closedTokens:field.tokens.map((token,index)=>field.parts[index]==='$entry'?K:token),closedShape:true});
+const shapeFields=[...Closed.collect({type:'object',fields:Material.fields},['items','$line']),...Closed.collect(Simulator.shape,['simuladorParaguay']),...Closed.collect(Simulator.shape,['preparacionExteriorEliminada','simulador']).map(field=>field.parts.at(-1)==='version'&&field.parts.length===3?{...field,type:'(newData.val() === 5 || newData.val() === 6)'}:field),...Closed.collect({type:'object',fields:{fecha:{type:'stamp'},usuario:{type:'string',max:200}}},['preparacionExteriorEliminada']),...Closed.collect({type:'object',fields:{shippingUSD:{type:'union',options:[{type:'numeric',min:0},{type:'enum',values:['']}]}}},['preparacionExteriorEliminada','simulador','parameters'])];
+const splitIndex={type:'enum',values:Array.from({length:20},(_,i)=>String(i))},splitOperation={type:'pattern-string',pattern:'^[A-Za-z0-9_-]{8,120}$'},splitRevision={type:'integer',minimum:2},splitKey={type:'key',max:120};
+shapeFields.push(...Closed.collect({type:'object',fields:{schema:{type:'enum',values:[1]},kind:{type:'enum',values:['sale','stock']},jointKey:splitKey,operationId:splitOperation,revision:splitRevision,sourceIndex:splitIndex}},['splitBase']),...Closed.collect({type:'object',fields:{schema:{type:'enum',values:[1]},operationId:splitOperation,revision:splitRevision,stockKey:splitKey}},['splitManifest']),{parts:['splitManifest','children','$splitChild'],tokens:['splitManifest','children',K],type:Closed.scalarType(splitIndex)});
+const normalized=parts=>parts.map(p=>p.startsWith('$')?'$':p).join('/');
+for(const field of shapeFields){const old=specs.find(s=>s.domain==='listas_materiales'&&normalized(s.parts)===normalized(field.parts));if(old){old.closedType=field.type;old.closedTokens=field.tokens;}else specs.push({domain:'listas_materiales',parts:field.parts,closedType:field.type,closedTokens:field.tokens,closedShape:true});}
 const profile="root.child('sv_chat_roles').child(auth.uid)",permission="root.child('sv_permisos/admin')",reset="root.child('sv_access_resets').child(auth.uid)";
 const identity=and(["auth != null","auth.token.svLaborService !== true",profile+".child('activo').val() === true",profile+".child('rol').val() === 'admin'",permission+".child('indiceVersion').val() === 2",...['balancecompra','ordenes','detalle'].map(f=>permission+".child('indiceModulos/"+f+"').val() === true"),permission+".child('acciones/ventas/corregirCosto').val() !== false","auth.token.svPasswordChangeRequired !== true",reset+".child('required').val() !== true",'(!'+reset+".child('version').exists() || auth.token.svAccessVersion === "+reset+".child('version').val())"]);
 function groupedPattern(paths){
@@ -65,14 +75,27 @@ function groupedPattern(paths){
  function emit(node){if(node.terminal&&node.children.size)throw Error('Las hojas aprobadas no pueden incluir también su padre.');const branches=[...node.children].map(([token,child])=>token+(child.children.size?'\\/'+emit(child):''));return branches.length===1?branches[0]:'('+branches.join('|')+')';}
  return '^'+emit(root)+'$';
 }
-const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p)];
-const summarized=s=>s.domain!=='ventas'&&s.parts[0]!=='_svPurchaseOperation'&&!['audit','recepciones','asignaciones','operaciones'].includes(s.parts[0])&&!(s.domain==='ordenes'&&['conciliadoEn','conciliadoPor','anulada','creadoPorUid','descripcion','actualizadoPor'].includes(s.parts[0]))&&!(s.domain==='listas_materiales'&&['actualizadoEn','actualizadoPor'].includes(s.parts[0]));
+const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...(s.closedTokens||s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p))];
+const summarized=s=>s.domain!=='ventas'&&[Model.revision,Model.operation,...(Model.fields[s.domain]||[])].includes(s.parts[0])&&!(s.parts.length>1&&Model.booleanOnly.includes(s.parts[0]))&&!(s.domain==='listas_materiales'&&s.parts[0]==='compraConfirmacion'&&s.parts.length>1&&!['estado','fecha'].includes(s.parts[1]))&&!s.parts.some(p=>Model.excluded.includes(p));
 const targetPattern=groupedPattern(specs.flatMap(s=>[tokens(s),...(summarized(s)?[tokens(s,true)]:[])]));
+// RTDB bounds determinization for each regex. Partition the exact same finite
+// language; do not weaken a segment or substitute an open path wildcard.
+const targetGroups=new Map();for(const spec of specs)for(const summary of [false,...(summarized(spec)?[true]:[])]){const key=[summary,spec.domain,spec.parts.length===1?'$headers':spec.parts[0]].join('/');if(!targetGroups.has(key))targetGroups.set(key,[]);targetGroups.get(key).push(tokens(spec,summary));}
+const targetPatterns=Object.freeze([...targetGroups.values()].map(groupedPattern));
 const conditionExtras='(sv_sale_delete_relations\\/v1\\/(records\\/[a-f0-9]{64}\\/sourceHash|coverage\\/revision)|sisventas\\/(proveedores|productos)\\/'+K+'\\/(activo|nombre|codigo|esManoDeObra|esManoObra|categoria|catId|tipoProducto|descripcion))';
-const pathRule=node=>node+'.isString() && '+node+'.val().matches(/'+targetPattern+'/)';
-const conditionRule=node=>node+'.isString() && ('+node+'.val().matches(/'+targetPattern+'/) || '+node+'.val().matches(/^'+conditionExtras+'$/))';
+const pathMatches=node=>'('+targetPatterns.map(pattern=>node+'.val().matches(/'+pattern+'/)').join(' || ')+')';
+const pathRule=node=>node+'.isString() && '+pathMatches(node);
+const absenceConditions='^sisventas\\/inventario_operativo\\/'+K+'\\/(rendicionesOT|asignaciones\\/'+K+'|operaciones\\/existente_plan_'+K+')$';
+const quoteConditions='^sisventas\\/config\\/(tipoCambio\\/(oficial|blue|mep|dolarConversion)|preferencias\\/margenProductoDefault)$';
+// Read-only scalar CAS inputs emitted by SalePreparationInput and Cancel.plan.
+// These patterns never participate in a source write grant.
+const catalogProductFields=['activo','fbKey','id','nombre','descripcion','codigo','cod','esManoDeObra','esManoObra','categoria','catId','tipoProducto','unidad','metrosPorPresentacion','cantidadPorPresentacion','contenidoPresentacion','eliminado','estado','codWeb','urlProveedor','url','proveedor','nom_prov','precioArsPublicado','precioGremio','compraARS','compra','monedaOriginal','precioOriginal','moneda','precioUsd','precioUSD','usd','dolarUsado','iva','fechaActualizacionPrecio','precioActualizadoEn','actualizadoEn','sku'];
+const catalogLinkFields=['proveedorKey','proveedorFbKey','nombre','proveedor','costoRealArs','precioArsPublicado','precio','sinIva','disponibilidadProveedor','disponibilidad','estadoStock','disponibilidadProveedorTexto','disponibilidadTexto','url','codigoProveedor','codigoProductoProveedor','skuProveedor','codigo','sku','actualizado','pais','monedaPublicada','monedaPrecio','monedaOriginal','precioOriginal','dolarUsado'];
+const catalogMasterFields=['activo','nombre','id','fbKey','key','pais','monedaPrecios','url'];
+const catalogConditions=groupedPattern([['sisventas','productos',K,'('+catalogProductFields.join('|')+')'],['sisventas','productos',K,'proveedores','(0|[1-9]|[12][0-9])','('+catalogLinkFields.join('|')+')'],['sisventas','proveedores',K,'('+catalogMasterFields.join('|')+')']]);
+const conditionRule=node=>node+'.isString() && ('+pathMatches(node)+' || '+node+'.val().matches(/^'+conditionExtras+'$/) || '+node+'.val().matches(/'+quoteConditions+'/) || '+node+'.val().matches(/'+catalogConditions+'/) || ('+node+".parent().child('present').val() === false && "+node+'.val().matches(/'+absenceConditions+'/)))';
 function build(input){
- const out=Pause.protectLegacy(V2.metadataBase(input)),r=out.rules;
+ const out=Pause.protectLegacy(SplitBarriers.protectLegacy(V2.metadataBase(input))),r=out.rules;
  // Complete receipts query sibling orders by this exact foreign key. An index
  // supports the trusted bounded query; it grants neither reads nor writes.
  const orderIndexes=r.sisventas.ordenes['.indexOn'];
@@ -85,9 +108,9 @@ function build(input){
   // and every NEW target proof validates the scalar at its exact physical path.
   // Keep fresh-receipt, path/slot and record-proof bindings here; never rely on
   // a receipt retained from a previous operation or a negative resolution.
-  return and(["!root.child('sv_purchase_receipts').child("+op+').exists()',receipt+".child('committed').val() === true",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true',eq(lookup+".child('present')",target+".child('present')"),eq(lookup+".child('value')",target+".child('value')")]);
+  return and(['!data.hasChildren()','!newData.hasChildren()',Groups.dynamicSafety(parts),"!root.child('sv_purchase_receipts').child("+op+').exists()',receipt+".child('committed').val() === true",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true',eq(lookup+".child('present')",target+".child('present')"),eq(lookup+".child('value')",target+".child('value')")]);
  }
- function approvedRecord(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),receipt=post+".child('sv_purchase_receipts').child("+op+')',source=parts.slice(0,3).map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=a+".child('recordsByPath').child("+source+").child('slot')";return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",receipt+".child('proofs/records').child("+slot+'.val()).val() === true']);}
+ function approvedRecord(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),receipt=post+".child('sv_purchase_receipts').child("+op+')',sourceParts=parts[1]==='compras_resumen'?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),source=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=a+".child('recordsByPath').child("+source+").child('slot')";return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",receipt+".child('proofs/records').child("+slot+'.val()).val() === true',post+'.child('+source+").child('_svReadOperation').val() === "+op]);}
  function grant(parts,type){let node=r;const actual=[];for(const p of parts){const name=p.startsWith('$')?(Object.keys(node).find(k=>k.startsWith('$'))||p):p;
   // A new literal source field shadows the previous $other validator. Preserve
   // that validator so the existing joint parent grant cannot rewrite history.
@@ -97,11 +120,14 @@ function build(input){
   }
   node=node[name]??={};actual.push(name);
  }const gate=type?and([approvedLeaf(actual),'(!newData.exists() || ('+type+'))']):approvedLeaf(actual);node['.write']='('+(node['.write']??'false')+') || '+gate;if(Object.hasOwn(node,'.validate'))node['.validate']='('+node['.validate']+') || '+gate;}
- for(const s of specs){const type=TYPE_RULES[s.domain+'/'+s.parts.join('/')];grant(['sisventas',s.domain,'$source',...s.parts],type);if(summarized(s))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts],type);}
+ for(const s of specs.filter(s=>!s.closedShape)){const type=TYPE_RULES[s.domain+'/'+s.parts.join('/')]||s.closedType;grant(['sisventas',s.domain,'$source',...s.parts],type);if(summarized(s))grant(['sisventas','compras_resumen',s.domain,'$source',...s.parts],type);}
+ const grouped=specs.filter(s=>s.closedShape).flatMap(s=>[{parts:['sisventas',s.domain,'$source',...s.parts],tokens:tokens(s),type:s.closedType},...(summarized(s)?[{parts:['sisventas','compras_resumen',s.domain,'$source',...s.parts],tokens:tokens(s,true),type:s.closedType}]:[])]);
+ Groups.install({rules:r,fields:grouped,pattern:groupedPattern,leafGate:approvedLeaf,containerGate:approvedRecord});
  // Child validators are skipped on deletion. Existing schema1 SDK lanes must
  // retain the entire audit at the surviving source record, including absence.
  const listRecord=r.sisventas.listas_materiales.$record,listPost=at(3),listIntent=listPost+".child('sv_purchase_changes').child(newData.child('_svReadOperation').val())",retainAudit=and(["auth != null","auth.token.svLaborService !== true","data.exists()",listIntent+".child('schema').val() === 1",listIntent+".child('actorUid').val() === auth.uid"]);
  listRecord['.validate']='('+listRecord['.validate']+') && (!'+retainAudit+" || newData.child('audit').exists() === data.child('audit').exists())";
+ listRecord['.validate']='('+listRecord['.validate']+') && (!'+retainAudit+" || newData.child('preparacionExteriorEliminada').exists() === data.child('preparacionExteriorEliminada').exists())";
  // Only a validator exception, never a parent write grant. The old list-edit
  // freeze otherwise vetoes a new confirmation object despite approved leaves.
  // All writes below these containers still need individual approved leaf grants.
@@ -113,7 +139,7 @@ function build(input){
 
  const post=at(2),a=approval('$op'),receipt=post+".child('sv_purchase_receipts').child($op)",complete=and([envelope(post,'$op'),P.endpoints({approval:a,receipt,group:'records',lastField:'lastRecordSlot',pattern:P.RECORD_SLOT}),P.endpoints({approval:a,receipt,group:'targets',lastField:'lastTargetSlot'}),P.endpoints({approval:a,receipt,group:'preconditions',lastField:'lastPreconditionSlot',optional:true})]);
  r.sv_purchase_receipts.$op['.write']=complete;
- r.sv_purchase_receipts.$op.proofs={records:{$slot:{'.validate':P.recordProof({post:at(5),approval:a,receipt:at(3),operationId:'$op'})}},targets:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'targets',pathRule})}},preconditions:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'preconditions',pathRule:conditionRule})}},$other:{'.validate':false}};
+ r.sv_purchase_receipts.$op.proofs={records:{$slot:{'.validate':and([P.recordProof({post:at(5),approval:a,receipt:at(3),operationId:'$op'}),SplitBarriers.recordPolicy({path:a+".child('records').child($slot).child('path').val()",post:at(5),operationId:'$op'})])}},targets:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'targets',pathRule})}},preconditions:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'preconditions',pathRule:conditionRule})}},$other:{'.validate':false}};
  // A listener starts before the worker creates its result. Absence is readable
  // only through the caller's immutable request, never through a collection read.
  const ownRequest="root.child('sv_purchase_requests').child($op)",ownResultRead=and([identity,"$op.matches(/^[A-Za-z0-9_-]{8,160}$/)","(data.exists() ? data.child('actorUid').val() === auth.uid : ("+ownRequest+".child('schema').val() === 1 && "+ownRequest+".child('operationId').val() === $op && "+ownRequest+".child('actorUid').val() === auth.uid))"]);
@@ -138,6 +164,10 @@ function installRequests(r){
  const input={'.validate':"newData.parent().child('kind').val() === 'resolve' ? newData.hasChild('targetOperationId') : newData.hasChild('expectedHash')",$other:{'.validate':false},expectedHash:{'.validate':"newData.parent().parent().child('kind').val() !== 'resolve' && newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"},targetOperationId:{'.validate':"newData.parent().parent().child('kind').val() === 'resolve' && newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{8,160}$/)"}};
  const normal="newData.parent().parent().child('kind').val() !== 'resolve'";
  for(const f of ['orderKey','saleKey','listKey','providerKey'])input[f]={'.validate':normal+' && newData.isString() && newData.val().matches(/^'+K+'$/)'};
+ input.sourceOperation={'.validate':"newData.parent().parent().child('kind').val() === 'materialize-split' && newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{8,120}$/)"};
+ input.sourceRevision={'.validate':"newData.parent().parent().child('kind').val() === 'materialize-split' && newData.isNumber() && newData.val() >= 2 && newData.val() % 1 === 0"};
+ input.target={'.validate':"newData.parent().parent().child('kind').val() === 'recover-journal' && (newData.val() === 'list' || newData.val() === 'order')"};
+ input.key={'.validate':"newData.parent().parent().child('kind').val() === 'recover-journal' && newData.isString() && newData.val().matches(/^"+K+'$/)'};
  for(const f of ['number','date','status'])input[f]={'.validate':normal+' && newData.isString() && newData.val().length <= 160'};
  for(const [group,fields]of Object.entries({lines:['index','quantity','unitCost','providerKey'],changes:['index','unitCost','providerKey'],items:['productKey','quantity','unitCost'],decisions:['index','include','existing','providerKey','unitCost']})){
   const item={'.validate':"$index.matches(/^(0|[1-9][0-9]?)$/) && newData.hasChildren()",$other:{'.validate':false}};
@@ -146,4 +176,4 @@ function installRequests(r){
  }
  row.input=input;r.sv_purchase_requests={'.read':false,'.write':false,$op:row};
 }
-module.exports=Object.freeze({build,specs,identity,targetPattern,conditionExtras,installRequests,TYPE_RULES});
+module.exports=Object.freeze({build,specs,identity,targetPattern,targetPatterns,conditionExtras,installRequests,TYPE_RULES});
