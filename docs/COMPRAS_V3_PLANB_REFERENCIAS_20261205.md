@@ -197,3 +197,9 @@ Node3/3 PASS, syntax/diffPASS. No JSON generado, no emulador ni remoto ejecutado
 ### Ajuste legítimo: enCompra ausente equivale a cero
 
 Por contrato OT/Recuento, el guard legacy ahora permite sólo números exactamente iguales O ambos valores ausentes/number0. Ausente→0 y 0→ausente no cambian magnitud; 3→3 pasa; 4→5 y ausente→1 siguen rechazados. Strings/false/objetos incluso idénticos no pasan. RTDB null elimina la hoja y por tanto es ausencia, no puede distinguirse como un valor null persistido. AND a autoridad anterior y excepción de servicio permanecen; S3 se instala después. 4/4 Node PASS, syntax/diffPASS; ningún JSON/emulador/remoto generado.
+
+## Contador final: nativa SDK nuevo/antiguo y devolución OT — 05/12/2026
+
+Reglas Root67918c24ddb671ef0ecc0e664206459f0d1489610e6200a8bc16001da021c54e,10026767 bytes; RAW publish-final26054deltas. Native2tests/1suite/3oráculosPASS,0fail/cancel/skip; total63625.6372ms/compile58756.1422ms. Caso1 manualV3realIssuer→SDK→Projection dejaenCompra4;106RAWmods,105GET2metadataPATCH1SDKbusiness. ViejoSDK4→5fuente+mirror ySETregistrocompletoDENY typedPERMISSION_DENIED; sisventasRAWintacto.
+
+Caso2 browserAPIpública receiveOTReturns completa con OperationalWrites+SDKreal (no Authservice): enCompraausente→0, general0→1/reservado1→0, asignaciónliberado1, reciboenReserva1→0/recibidas0→1, totalfísicoconservado.0requests/HTTPapp/externos,0PATCHservidor. No equivale al clic/end-to-end del formularioOT. Sesión46479colectadaexit0,Javaaftercerrado y mutexdispuesto;logprivado purchase-en-compra-compat-native.private.log. No cambiosfuente/remoto/datosrealesdurantecorrida.
