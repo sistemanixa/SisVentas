@@ -1,5 +1,5 @@
 'use strict';
-(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.SVPurchaseApprovedWritesFactory=factory;})(typeof window==='object'?window:globalThis,function create({sdk,db,session,descriptor,makeId,timeoutMs=30000}){
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.SVPurchaseApprovedWritesFactory=factory;})(typeof window==='object'?window:globalThis,function create({sdk,db,session,descriptor,makeId,timeoutMs=30000,subscribeSessionEnd=()=>()=>{}}){
  if(!sdk||typeof sdk.update!=='function'||typeof sdk.onValue!=='function'||typeof sdk.ref!=='function'||typeof session!=='function'||!descriptor||typeof makeId!=='function')throw Error('El guardado de Compras no está preparado.');
  const wire=typeof module==='object'&&module.exports?require('./purchase-approved-wire.v1'):globalThis.SVPurchaseApprovedWire;
  if(typeof wire?.buildPatch!=='function')throw Error('El guardado de Compras no está preparado.');
@@ -7,12 +7,12 @@
  const fail=(message,code)=>Object.assign(Error(message),{code});
  const canonical=value=>value==null?'null':typeof value!=='object'?JSON.stringify(value):'{'+Object.keys(value).filter(key=>value[key]!=null).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
  const current=()=>{const value=session();if(!value?.uid||value.role!=='admin'||!Number.isSafeInteger(value.permissionRevision)||value.permissionRevision<0||!value.authorityRevision)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');return JSON.stringify([value.uid,value.role,value.permissionRevision,value.accessVersion??null,value.authorityRevision]);};
- function bounded(promise){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('El guardado sigue pendiente. Volvé a revisar esta misma operación.','SV_PURCHASE_APPROVAL_PENDING')),timeoutMs);})]).finally(()=>clearTimeout(timer));}
+ function bounded(promise){let timer,stop=()=>{};const ended=new Promise((_,reject)=>{stop=subscribeSessionEnd(()=>reject(fail('La sesión cambió.','SV_PURCHASE_SESSION')));});return Promise.race([promise,ended,new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('El guardado sigue pendiente. Volvé a revisar esta misma operación.','SV_PURCHASE_APPROVAL_PENDING')),timeoutMs);})]).finally(()=>{clearTimeout(timer);stop();});}
  function wait(path,captured,accept=value=>value!==null){return new Promise((resolve,reject)=>{
-  let stop=()=>{},done=false,timer;
-  function finish(error,value){if(done)return;done=true;clearTimeout(timer);stop();error?reject(error):resolve(value);}
+  let stop=()=>{},stopSession=()=>{},done=false,timer;
+  function finish(error,value){if(done)return;done=true;clearTimeout(timer);stop();stopSession();error?reject(error):resolve(value);}
   timer=setTimeout(()=>finish(fail('El guardado sigue pendiente. Volvé a revisar esta misma operación.','SV_PURCHASE_APPROVAL_PENDING')),timeoutMs);
-  try{const unsubscribe=sdk.onValue(sdk.ref(db,path),snapshot=>{try{if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');const value=snapshot.val();if(accept(value))finish(null,value);}catch(error){finish(error);}},error=>finish(error));stop=unsubscribe;if(done)stop();}catch(error){finish(error);}
+  try{if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');const end=subscribeSessionEnd(()=>finish(fail('La sesión cambió.','SV_PURCHASE_SESSION')));stopSession=end;if(done){stopSession();return;}const unsubscribe=sdk.onValue(sdk.ref(db,path),snapshot=>{try{if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');const value=snapshot.val();if(accept(value))finish(null,value);}catch(error){finish(error);}},error=>finish(error));stop=unsubscribe;if(done)stop();}catch(error){finish(error);}
  });}
  async function execute({kind,input}){
   if(busy)throw fail('Ya se está guardando esta compra.','SV_PURCHASE_BUSY');busy=true;
@@ -23,7 +23,7 @@
    if(!/^[A-Za-z0-9_-]{8,160}$/.test(pending.operationId))throw fail('La operación no es válida.','SV_PURCHASE_INPUT');
    let sendRequest=!prior;
    if(prior&&pending.phase==='request'&&typeof sdk.get==='function'){const value=(await bounded(sdk.get(sdk.ref(db,'sv_purchase_requests/'+pending.operationId)))).val();if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');sendRequest=value===null;if(value!==null&&(value.operationId!==pending.operationId||value.actorUid!==actor.uid||value.kind!==kind||canonical(value.input)!==canonical(pending.input)))throw fail('El pedido de guardado cambió.','SV_PURCHASE_REQUEST_INVALID');}
-   if(sendRequest){descriptor.set(actor.uid,pending);try{await bounded(sdk.update(sdk.ref(db),{['sv_purchase_requests/'+pending.operationId]:{schema:1,operationId:pending.operationId,actorUid:actor.uid,role:actor.role,permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion??null,kind,input:pending.input}}));}catch(error){throw fail('Hay que verificar el pedido de guardado antes de reintentar.','SV_PURCHASE_REQUEST_UNCONFIRMED');}}
+   if(sendRequest){descriptor.set(actor.uid,pending);try{await bounded(sdk.update(sdk.ref(db),{['sv_purchase_requests/'+pending.operationId]:{schema:1,operationId:pending.operationId,actorUid:actor.uid,role:actor.role,permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion??null,kind,input:pending.input}}));}catch(error){if(error.code==='SV_PURCHASE_SESSION')throw error;throw fail('Hay que verificar el pedido de guardado antes de reintentar.','SV_PURCHASE_REQUEST_UNCONFIRMED');}}
    if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
    // Approval and receipt are point listeners, never polling or HTTP fallback.
    const approval=await wait('sv_purchase_approvals/'+pending.operationId,captured);
