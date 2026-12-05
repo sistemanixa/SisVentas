@@ -1,3 +1,7 @@
+# Compras: volumen serial final aprobado — 05/12/2026
+
+JSON2e0a/RAW260235:12tests+1suitePASS,0fail/cancel/skip,full0omitidos.64records2779targets915precondspositivo+replay,10negativosPERMISSION_DENIEDexact+atomicidad,65NodeREJECT. Compile45024,7092/offline47358,4006/business192200,1643/total239936,4638ms;SDK20250,9708ms,todascotas60/30/5respetadas. Rules+7modulehashesintactos. Sesión38952cerradaJava/mutexlibres. Rojo180anteriorpreservado,NO4096exact/issuerprojectionpipelineclaim. Rootrecibiólogpurchase-final-2e0a-volume-serial-native.private.log. Sinremotos/reales.
+
 # Compras: volumen en doce casos independientes — 05/12/2026
 
 Test-only12serial:positivo+replay60s/10neg30s/65Node5s;setup130PUT120/cleanup30,REST15intactos. NegativoEXIGEerror.codePERMISSION_DENIED,abort/fallo→poison/cleanupúnico,posterioresfallanANTESI/O. Hashesporcaso/freshseed. Métricaspercase/business/offline/compile/total,fullDEFAULT/tail2diagnóstico9skip. Syntax/diffPASS,noNative/fixture,esperareviewRoot/Auditor. Rojo180preservado.
