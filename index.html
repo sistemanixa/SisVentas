@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="sv-v3-preview">
 <head>
 <!-- Marcador compatible con clientes anteriores que consultan index.html. -->
 <!-- VERSION: 'v3.23.7-firebase' -->
@@ -46,11 +46,10 @@
 <link rel="stylesheet" href="./css/app.css?v=3.22.3">
 <link rel="stylesheet" href="./css/loading-status.css?v=3.21.17">
 <link rel="stylesheet" href="./css/surveys.css?v=3.17.7">
-<link rel="stylesheet" href="./css/v3-preview.css?v=3.8.20-menu2">
+<link rel="stylesheet" href="./css/v3-preview.css?v=solo-v3">
 <link rel="stylesheet" href="./css/surface-scroll.css?v=3.22.12">
 <link rel="stylesheet" href="./css/responsive-forms.css?v=3.12.11">
 <link rel="stylesheet" href="./css/cuenta-corriente.css?v=3.12.13">
-<script>(function(){var p=new URLSearchParams(location.search).get('preview'),s='';try{s=localStorage.getItem('sisventas_visual_style')||sessionStorage.getItem('sisventas_visual_preview')||'v3';}catch(e){s='v3';}if(p==='v3'){s='v3';try{localStorage.setItem('sisventas_visual_style','v3');sessionStorage.setItem('sisventas_visual_preview','v3');}catch(e){}}if(s==='v3')document.documentElement.classList.add('sv-v3-preview');})();</script>
 
   <!-- Firebase SDK -->
   <script src="./js/core/commercial-form-data.v1.js?v=3.21.19"></script>
@@ -5850,18 +5849,6 @@
     <div class="up-item admin-only" onclick="cerrarUserPanel();mostrarRecordatorioDescanso(true)" title="Mostrar ahora el aviso de descanso sin alterar el contador"><i class="ti ti-mug" style="font-size:15px;color:var(--amber)"></i> Probar recordatorio de descanso</div>
     <div class="up-item admin-only" onclick="cerrarUserPanel();mostrarMensajeRegresoDescanso()" title="Mostrar ahora el mensaje para volver al trabajo"><i class="ti ti-sparkles" style="font-size:15px;color:var(--blue)"></i> Probar regreso al trabajo</div>
     <div style="height:0.5px;background:var(--border);margin:6px 0"></div>
-    <div class="up-style-block">
-      <div class="up-style-label"><i class="ti ti-palette"></i> Estilo visual</div>
-      <div class="up-style-options" role="group" aria-label="Estilo visual de SisVentas">
-        <button type="button" class="sv-style-option" data-style="v3" onclick="aplicarEstiloVisual('v3')" title="Usar el nuevo estilo azul">
-          <i class="ti ti-sparkles"></i><span>SisVentas 3</span><i class="ti ti-check sv-style-check"></i>
-        </button>
-        <button type="button" class="sv-style-option" data-style="classic" onclick="aplicarEstiloVisual('classic')" title="Volver al diseño anterior">
-          <i class="ti ti-layout-dashboard"></i><span>Clásico</span><i class="ti ti-check sv-style-check"></i>
-        </button>
-      </div>
-    </div>
-    <div style="height:0.5px;background:var(--border);margin:6px 0"></div>
     <!-- Modo oscuro -->
     <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:var(--radius)">
       <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)">
@@ -6327,7 +6314,7 @@
 
 
 <script src="./js/modules/refactor-health.js?v=3.18.4"></script>
-<script src="./js/modules/v3-visual-preview.js?v=3.0.6"></script>
+<script src="./js/modules/v3-visual-preview.js?v=solo-v3"></script>
 <script src="./js/modules/resizable-tables.js?v=3.18.13"></script>
 <script src="./js/modules/grid-default-order.js?v=rendimiento-1"></script>
 <script src="./js/modules/commissions.js?v=3.20.9"></script>

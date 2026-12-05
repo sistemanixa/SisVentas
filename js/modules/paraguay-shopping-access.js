@@ -856,7 +856,7 @@
     preferences.hidden = true;
     preferences.setAttribute('role','dialog'); preferences.setAttribute('aria-label','Configuración de cuenta');
     preferences.style.cssText = 'position:fixed;right:12px;top:60px;z-index:999999;width:min(280px,calc(100vw - 24px));padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--bg2);box-shadow:0 8px 24px #0003';
-    preferences.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><strong>Configuración</strong><button class="btn btn-sm" data-close-appearance aria-label="Cerrar apariencia">×</button></div><div class="up-style-options" style="margin-top:14px"><button class="btn" data-visual="v3">SisVentas 3</button><button class="btn" data-visual="classic">Clásico</button></div><label style="display:flex;align-items:center;justify-content:space-between;margin-top:18px">Modo oscuro<input type="checkbox" data-dark></label>';
+    preferences.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><strong>Configuración</strong><button class="btn btn-sm" data-close-appearance aria-label="Cerrar apariencia">×</button></div><label style="display:flex;align-items:center;justify-content:space-between;margin-top:18px">Modo oscuro<input type="checkbox" data-dark></label>';
     const logoutRight=document.createElement('button');logoutRight.type='button';logoutRight.className='btn';logoutRight.dataset.logoutRight='';logoutRight.textContent='Cerrar sesión';logoutRight.style.cssText='width:100%;justify-content:center;min-height:44px;margin-top:20px';logoutRight.onclick=()=>root.doLogout();preferences.appendChild(logoutRight);
     preferences.style.maxHeight='calc(100dvh - 84px)';preferences.style.overflowY='auto';
     panel.appendChild(preferences);
@@ -868,7 +868,6 @@
     preferences.querySelector('[data-close-appearance]').onclick = () => {preferences.hidden=true;panel.querySelector('[data-appearance]').focus();};
     preferences.onkeydown = e => {if(e.key==='Escape'){preferences.hidden=true;panel.querySelector('[data-appearance]').focus();}};
     preferences.querySelector('[data-dark]').onchange = e => root.toggleDarkMode(e.target.checked);
-    preferences.querySelectorAll('[data-visual]').forEach(button => button.onclick=()=>root.aplicarEstiloVisual(button.dataset.visual));
 
     panel.querySelector('[data-menu]').onclick = () => {
       const expanded = panel.querySelector('.sidebar').classList.toggle('open');

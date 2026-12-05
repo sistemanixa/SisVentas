@@ -1,3 +1,7 @@
+# Estilo visual único de SisVentas — 05/12/2026
+
+Rama codex/estilo-sisventas-v3-unico. El estilo SisVentas 3 se aplica desde el HTML. Se retiraron el selector Clásico y sus preferencias, acciones y CSS exclusivos. El modo oscuro sigue disponible. Pasaron 32 pruebas focales y se verificó el menú en la vista local 8765 con revision=solo-v3. Pendientes integración, puerta general y publicación.
+
 # Publicado NFC v3.23.7 — 04/12/2026
 
 Fuente funcional d7a637e614f7943869690ac533fdf0ff0d1207fa, integrada por avance directo a origin/main. Hosting sites/nixa-sisventas-seguro/versions/15cff7497b01d86c, 769 activos públicos. Contrato RAW4085545ff16c4b81c97d621b661172dae7b759aff2dd8c940410b1576068e70d. Verificador HTTPS:770/770 respuestas (activos+raíz), bytes y cabeceras exactos, cero fallos. Después el script oficial comprobó web/SW/marcadores y sincronizó Firebase v3.23.7-firebase. Incluye NFC+comisión administrador+botónOT+CSS móvil acotados; excluye ComprasSDK/V3/PDF/Offline/Push incompletos. Sin cambios backend259/Rules8c0b/DNS/negocio ni recargas8765/8766. Prueba física NFC pendiente del titular: ChromeAndroid y etiqueta compatible NDEF; algunas llaves requieren APK. Evidencias privadas en tmp/nfc-release-v3237-20261204, no en Git.
