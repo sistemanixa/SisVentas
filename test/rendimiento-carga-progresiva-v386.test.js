@@ -62,7 +62,14 @@ test('notificaciones no trabajan en segundo plano ni duplican eventos próximos'
 });
 
 test('módulos secundarios de red esperan sesión, página o tiempo ocioso', () => {
-  assert.match(purchases, /svProgramarTrabajoFondo\(start, 1800\)/);
+  const sessionStart=purchases.lastIndexOf("document.addEventListener('sisventas:session-ready'");
+  const pageStart=purchases.indexOf("document.addEventListener('sisventas:page-changed'",sessionStart);
+  assert.ok(sessionStart>=0&&pageStart>sessionStart);
+  const deferredPurchase=purchases.slice(sessionStart,pageStart);
+  assert.match(deferredPurchase,/context=captureReadContext\(\),epoch=state\.epoch/);
+  assert.match(deferredPurchase,/function run\(\)\{if\(epoch===state\.epoch&&sameReadContext\(context\)\)start\(\);\}/);
+  assert.match(deferredPurchase,/svProgramarTrabajoFondo\(run, 1800\)/);
+  assert.match(deferredPurchase,/setTimeout\(run, 600\)/);
   assert.match(purchases, /event\.detail\.page === 'ordenes'/);
   assert.doesNotMatch(payrollLegacy, /if \(window\.fbDB\) setTimeout\(sv347StartAguListener/);
   assert.doesNotMatch(dollarHistory, /addEventListener\('firebase-ready'.*iniciar/);

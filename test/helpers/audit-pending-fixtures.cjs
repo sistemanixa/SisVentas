@@ -6,8 +6,23 @@ function commercial(){const listeners={},calls=[],c={currentUserUid:'u',currentR
 
 function event(sale){const db=memoryDB({sisventas:{ventas:{sale},pagos:{p:{ventaFbKey:'sale'}}}}),phases=[],identity={email:'ficticio@example.invalid',email_verified:true,iss:'https://accounts.google.com',aud:'https://fixture.invalid'},calls=[];const req={method:'POST',headers:{authorization:'Bearer FICTICIO','ce-specversion':'1.0','ce-type':'google.firebase.database.ref.v1.written','ce-instance':'demo','ce-id':'event-a','ce-source':'//firebasedatabase.googleapis.com/projects/demo/locations/us-central1/instances/demo','ce-ref':'sisventas/pagos/p/monto'}};const api=createCommissionEvent({db,commissions:{systemGenerate:async id=>{calls.push(id);return {status:'generada'};}},verifyToken:async()=>identity,audience:identity.aud,caller:identity.email,instance:'demo',enabled:true,coordinate:async(e,fn)=>{phases.push(e.phase);return fn();}});return {db,api,req,phases,calls};}
 
-const purchase=fs.readFileSync('js/modules/purchase-orders.js','utf8');
-function receipt(){const order={fbKey:'o',ventaFbKey:'v',ventaId:'V-FICTICIA',items:[{productoKey:'p',codigo:'P',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:40}]},data={'orders/o':order,'sisventas/ventas/v':{total:100,items:[{codigo:'P',qty:1,costoUnitarioCompra:40}]},'inventory/p':{general:0,enCompra:1,reservado:0}},notes=[],clone=structuredClone;let abortSale=false,abortOrder=false;
-const c={Date,Math,Promise,Number,Object,String,Array,JSON,PATH_ORDERS:'orders',PATH_LISTS:'lists',state:{orders:[]},today:()=> '2026-10-30',safeKey:String,orderProviderSummary:()=> 'Proveedor ficticio',document:{getElementById:()=>({style:{}})},window:{SVPurchaseReceiptCosts:require('../../js/core/purchase-receipt-costs.v1'),fbDB:{},currentUser:'Ficticio',fbRef:(_,p)=>p,notify:s=>notes.push(s),fbRunTransaction:async(p,fn)=>{if(p==='sisventas/ventas/v'&&abortSale){abortSale=false;return {committed:false};}if(p==='orders/o'&&data[p]?.recepcionPendiente&&abortOrder){abortOrder=false;return {committed:false};}const value=fn(clone(data[p]??null));if(value===undefined)return {committed:false};data[p]=clone(value);return {committed:true,snapshot:{val:()=>clone(value)}};}},transactionInventory:async(p,fn)=>{const value=clone(data['inventory/'+p]||{});fn(value);data['inventory/'+p]=value;},update:async()=>assert.fail('No listado agregado en este caso')};vm.createContext(c);for(const [start,end]of [['  function syncSalePurchaseCosts','  function saveActiveReconciliation'],['  async function finishReceipt','  function openManualOrder']])vm.runInContext(purchase.slice(purchase.indexOf(start),purchase.indexOf(end)),c);return {c,data,notes,order,movement:()=>({index:0,item:clone(order.items[0]),qty:1,costoUnitarioReal:30,proveedor:'Proveedor ficticio',proveedorKey:'supplier'}),abortSale:()=>abortSale=true,abortOrder:()=>abortOrder=true};}
+// Current canonical all-record purchase pipeline; no frontend source extraction.
+async function receipt(){
+  const Flow=require('./purchase-planned-flow.cjs'),F=require('../../cotizador/sale-financial-dependencies-model');
+  const flow=await Flow({ordenes:{o:{estado:'enviada',ventaFbKey:'v',ventaId:'V-FICTICIA',items:[{productoKey:'p',codigo:'P',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:40}]}},ventas:{v:{id:'V-FICTICIA',responsableUid:'fixture_admin',subtotal:100,total:100,items:[{codigo:'P',qty:1,punit:100,sub:100,costoUnitarioCompra:40,costoTotalCompra:40}]}},inventario_operativo:{p:{general:0,enCompra:1,reservado:0}},proveedores:{supplier:{activo:true,nombre:'Proveedor ficticio'}}});
+  const originalHash=F.sourceDigest(flow.get('sisventas/ordenes/o')),notes=[];
+  const operationId='audit_receipt_fixture_001';
+  const body={orderKey:'o',expectedHash:originalHash,lines:[{index:0,quantity:1,unitCost:30,providerKey:'supplier'}]};
+  let pending=false,failure=null;
+  async function receive(){
+    pending=true;
+    const options={operationId,...(failure==='before'?{failBefore:true}:{}),...(failure==='ack'?{loseAckBeforeProjection:true}:{})};failure=null;
+    const result=await flow.commit('receipt',body,options);
+    assert.equal(flow.get('sv_purchase_pending/'+operationId),null);
+    pending=false;notes.push('Recepción registrada');return result;
+  }
+  return {flow,notes,receive,operationId,get pending(){return pending;},
+    rejectBeforeCommit:()=>{failure='before';},loseAckBeforeProjection:()=>{failure='ack';}};
+}
 
 module.exports={commercial,event,receipt,tick};

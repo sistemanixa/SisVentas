@@ -171,7 +171,7 @@
 
   function providerUrlForItem(item) {
     var selected = selectedProviderForItem(item);
-    return safeProviderUrl((selected && selected.url) || (item && item.proveedorUrl) || '');
+    return safeProviderUrl(item && Object.hasOwn(item, 'proveedorUrl') ? item.proveedorUrl : selected?.url);
   }
 
   function providerGroupKey(item) {
@@ -358,16 +358,18 @@
     var rate = Number(sim.chosen === 'remote' ? parameters.usdt : parameters.usd) || 0;
     var logistics = (Number(parameters.extraLogisticsUSD) || 0) * (Number(parameters.usd) || 0);
     return extras.map(function(row) {
+      var capturedUrl = safeProviderUrl(row.providerUrl);
       var item = {
         productoKey: row.productKey || '', codigo: row.code || '', descripcion: row.description || '',
         cantidadNecesaria: Number(row.qty) || 0, usarExistente: 0, cantidadComprar: Number(row.qty) || 0,
         incluir: true, esExtra: true, destino: 'stock',
         proveedor: row.provider || '', proveedorKey: row.providerKey || '',
-        proveedorUrl: safeProviderUrl(row.providerUrl), precioOrigenUSD: Number(row.usd) || 0,
+        precioOrigenUSD: Number(row.usd) || 0,
         costoUnitario: (Number(row.usd) || 0) * rate + (goods ? logistics * (Number(row.usd) || 0) / goods : 0)
       };
-      // Compatibilidad con simulaciones anteriores que no guardaban el enlace.
-      if (!item.proveedorUrl) item.proveedores = providersFor(findProduct(item));
+      // La vista del simulador puede consultar el catálogo si el extra no capturó un enlace.
+      if (capturedUrl) item.proveedorUrl = capturedUrl;
+      else item.proveedores = providersFor(findProduct(item));
       return item;
     });
   }
@@ -437,9 +439,9 @@
       if (currentProvider) {
         base.proveedor = currentProvider.nombre;
         base.proveedorKey = currentProvider.proveedorKey;
-        base.proveedorUrl = safeProviderUrl(currentProvider.url);
+        base.proveedorUrl = saved.proveedorKey === currentProvider.proveedorKey && Object.hasOwn(saved, 'proveedorUrl') ? saved.proveedorUrl : safeProviderUrl(currentProvider.url);
       } else {
-        base.proveedorUrl = safeProviderUrl(saved.proveedorUrl);
+        base.proveedorUrl = saved.proveedorKey === base.proveedorKey && Object.hasOwn(saved, 'proveedorUrl') ? saved.proveedorUrl : '';
       }
       return base;
     });
@@ -729,7 +731,9 @@
     item.proveedorKey = select ? select.value : '';
     item.proveedor = option ? option.dataset.name || option.textContent : '';
     item.costoUnitario = option ? parseFloat(option.dataset.cost) || 0 : 0;
-    item.proveedorUrl = option ? safeProviderUrl(option.dataset.url) : '';
+    if (item.proveedorKey !== previousProviderKey || !Object.hasOwn(item, 'proveedorUrl')) {
+      item.proveedorUrl = option ? safeProviderUrl(option.dataset.url) : '';
+    }
     row.querySelector('.oc-li-buy').textContent = item.cantidadComprar;
     row.querySelector('.oc-li-cost').textContent = money(item.cantidadComprar * item.costoUnitario);row.querySelector('.oc-li-usd').textContent=materialEquivalent(item.cantidadComprar*item.costoUnitario,'USD');row.querySelector('.oc-li-usdt').textContent=materialEquivalent(item.cantidadComprar*item.costoUnitario,'USDT');
     var linkBox = row.querySelector('.oc-li-provider-link');

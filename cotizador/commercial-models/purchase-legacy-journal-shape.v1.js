@@ -252,7 +252,16 @@ function validateRecords(records){
         fail('recuperacionesCompra.'+operationId+'.journal');
       }
       check(fields.recuperadoEn,stamp,'recuperacionesCompra.'+operationId+'.recuperadoEn');
-      validate(fields.action,fields.journal,{operationId});
+      // Validate a view only: RTDB removed the empty sale-step array from a
+      // genuinely stock-only original. The archived journal stays byte-for-byte RAW.
+      const stockOnly=before?.origen==='stock_paraguay'&&
+        [before.ventaFbKey,before.ventaId].every(value=>value==null||value==='')&&
+        (before.sources==null||Array.isArray(before.sources)&&before.sources.length===0&&Object.keys(before.sources).length===0);
+      const stockRows=fields.journal?.snapshot?.rows;
+      const emptyStockRows=stockRows===undefined&&!Object.hasOwn(fields.journal?.snapshot||{},'rows')||Array.isArray(stockRows)&&stockRows.length===0&&Object.keys(stockRows).length===0;
+      const journalView=fields.action==='exterior-application'&&stockOnly&&emptyStockRows&&plain(fields.journal)&&!Object.hasOwn(fields.journal,'steps')
+        ?{...fields.journal,steps:[]}:fields.journal;
+      validate(fields.action,journalView,{operationId});
       archives++;
     }
   }

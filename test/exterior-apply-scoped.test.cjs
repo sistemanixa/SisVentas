@@ -1,14 +1,23 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const src=fs.readFileSync('js/modules/purchase-orders.js','utf8');
-function fixture(){
- const db={listas_materiales:{L:{estado:'preparacion',ventaFbKey:'S'}},ventas:{S:{total:1000,subtotal:1000,items:[{cod:'P',qty:1,costoUnitarioCompra:500}],audit:{old:{accion:'Anterior'}}}}};let fail=true;
- const c={PATH_LISTS:'sisventas/listas_materiales',materialListLocked:()=>false,window:{currentUserUid:'u',fbDB:{},fbRunTransaction(){},fbRef:(_,p)=>p,fbGet:async p=>({val:()=>structuredClone(db[p.split('/')[1]][p.split('/')[2]])}),SVExteriorPreparation:require('../js/modules/exterior-preparation'),obtenerCostoItemVenta:i=>i.costoTotalCompra??i.costoUnitarioCompra*i.qty,_rentIngresoNetoVenta:s=>s.subtotal,SVGuardedWrites:{equal:require('../js/core/guarded-writes').equal,restTransaction:async(p,fn)=>{assert.notEqual(p,'sisventas');const [,group,key]=p.split('/');const n=fn(structuredClone(db[group][key]));if(p.endsWith('/L')&&n.aplicacionExteriorId&&fail){fail=false;throw Error('corte');}db[group][key]=n;return {committed:true};}}}};
- vm.createContext(c);const start=src.indexOf('  async function savePreparationAndSaleCosts');vm.runInContext(src.slice(start,src.indexOf('  window.ocAbrirSimuladorParaguay',start)),c);
- return {c,db,list:{fbKey:'L',ventaFbKey:'S'},snapshot:{version:6,exteriorAppliedAt:123,parameters:{usd:100},rows:[{code:'P',sourceLine:0,needed:1,qty:1,method:'exterior',agreed:2,providerKey:'F',provider:'Flytec'}]}};
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),Flow=require('./helpers/purchase-planned-flow.cjs'),F=require('../cotizador/sale-financial-dependencies-model');
+// Retired legacy oracle: separate sale/list REST transactions could leave a journal.
+// Current equivalent: one atomic source commit, durable receipt, projection and same-ID replay.
+async function fixture(){
+ const sim={version:6,complete:true,parameters:{usd:100},rows:[{code:'P',sourceLine:0,needed:1,existing:0,requestedQty:1,qty:1,method:'exterior',agreed:2,providerKey:'F',provider:'Flytec'}],extras:[]};
+ const flow=await Flow({listas_materiales:{L:{estado:'preparacion',ventaFbKey:'S',simuladorParaguay:sim}},ventas:{S:{id:'V-fixture',responsableUid:'fixture_admin',total:1000,subtotal:1000,items:[{cod:'P',qty:1,punit:1000,sub:1000,costoUnitarioCompra:500,costoTotalCompra:500}],audit:{old:{accion:'Anterior'}},comisionesGeneradas:{keep:7}}},proveedores:{F:{nombre:'Flytec',pais:'Paraguay',activo:true}}});
+ return {flow,body:{listKey:'L',expectedHash:F.sourceDigest(flow.get('sisventas/listas_materiales/L'))},operationId:'apply_canonical_ack_fixture'};
 }
 test('un corte al finalizar retoma sin duplicar auditoría ni costo y conserva pago concurrente',async()=>{
- const {c,db,list,snapshot}=fixture();await assert.rejects(c.savePreparationAndSaleCosts(list,snapshot,{}),/corte/);
- assert.equal(db.ventas.S.costoTotal,200);assert.ok(db.listas_materiales.L.aplicacionExteriorPendiente);db.ventas.S.pagado=100;
- await c.savePreparationAndSaleCosts(list,{...snapshot,exteriorAppliedAt:456},{});
- assert.equal(db.ventas.S.audit.length,2);assert.equal(db.ventas.S.pagado,100);assert.equal(db.ventas.S.items[0].costoUnitarioAntesPreparacion,500);assert.equal(db.listas_materiales.L.aplicacionExteriorPendiente,undefined);assert.equal(db.listas_materiales.L.simuladorParaguay.exteriorAppliedAt,123);
+ const {flow,body,operationId}=await fixture();
+ await assert.rejects(()=>flow.commit('apply-costs',body,{operationId,loseAckBeforeProjection:true}),/acknowledgement lost before projection/);
+ assert.equal(flow.get('sisventas/ventas/S/costoTotal'),200);assert.equal(flow.get('sv_purchase_pending/'+operationId),true);assert.equal(flow.commits.length,1);
+ await flow.commit('apply-costs',body,{operationId});assert.equal(flow.get('sv_purchase_pending/'+operationId),null);
+ // Once the first operation is projected, a later payment must survive terminal replay.
+ flow.state.sisventas.ventas.S.pagado=100;const paid=flow.get('sisventas');await flow.commit('apply-costs',body,{operationId});
+ assert.deepEqual(flow.get('sisventas'),paid);assert.equal(Object.keys(flow.get('sisventas/ventas/S/audit')).length,2);assert.equal(flow.get('sisventas/ventas/S/pagado'),100);assert.equal(flow.get('sisventas/ventas/S/items/0/costoUnitarioAntesPreparacion'),500);assert.deepEqual(flow.get('sisventas/ventas/S/comisionesGeneradas'),{keep:7});assert.equal(flow.get('sisventas/ventas/S/items/0/punit'),1000);assert.equal(flow.get('sisventas/ventas/S/total'),1000);assert.equal(flow.commits.length,1);
+});
+test('un pago ajeno entre commit y proyección no se sobrescribe ni se oculta como cierre exitoso',async()=>{
+ const {flow,body,operationId}=await fixture();await assert.rejects(()=>flow.commit('apply-costs',body,{operationId,loseAckBeforeProjection:true}),/acknowledgement lost/);
+ flow.state.sisventas.ventas.S.pagado=100;const paid=flow.get('sisventas');await assert.rejects(()=>flow.commit('apply-costs',body,{operationId}),{code:'SV_PURCHASE_COMMERCIAL_PROJECTION'});
+ assert.deepEqual(flow.get('sisventas'),paid);assert.equal(flow.get('sv_purchase_pending/'+operationId),true);assert.equal(flow.commits.length,1);assert.equal(Object.keys(flow.get('sisventas/ventas/S/audit')).length,2);
 });

@@ -14,7 +14,13 @@ for(const width of [390,1280])test('Historial bootstrap completo con resolver HT
   await page.goto(local.url);await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===50);
   const baselineReads=await page.evaluate(()=>__moduleAudit.reads.length),coldKeys=await page.evaluate(()=>ventasList.map(row=>row.fbKey));
   await page.evaluate(()=>{window.SV_CLIENT_HISTORY_ROLLOUT={schema:1,enabled:true};window.SISVENTAS_FUNCTIONS={...window.SISVENTAS_FUNCTIONS,cotizadorProveedor:location.origin};window.__historyHost=SVClientHistoryBootstrap.install();return verHistorialCliente('c');});
-  await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===50);assert.match(await page.locator('#hc-total').innerText(),/96[.\s]?000/);
+   await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===50);
+   const total=page.locator('#hc-total'), expectedTotal=/96[.\s]?000/;
+   const totalBeforeScroll=await total.evaluate(node=>({textContent:node.textContent,innerText:node.innerText,
+    rendered:node.checkVisibility?.({contentVisibilityAuto:true})??null}));
+   assert.match(totalBeforeScroll.textContent??'',expectedTotal,JSON.stringify(totalBeforeScroll));
+   await page.locator('#page-historialcliente .metrics:has(#hc-total)').scrollIntoViewIfNeeded();
+   assert.match(await total.innerText(),expectedTotal,JSON.stringify(totalBeforeScroll));
   await page.locator('[data-sv-history-controls="ventas"]').getByRole('button',{name:'Siguiente',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===10);assert.equal(calls.at(-1).expectedRevision,1);assert.ok(calls.at(-1).expectedGeneration);
   // Retain the verified second page, but reauthorize both identity and page on return.
   const beforeResume=calls.length;

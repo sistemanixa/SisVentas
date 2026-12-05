@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const source=fs.readFileSync(require.resolve('../js/modules/purchase-orders.js'),'utf8'),start=source.indexOf('  async function deleteActiveOrder('),end=source.indexOf('\n  // Las órdenes del circuito anterior',start);
+const source=fs.readFileSync(require.resolve('../js/modules/purchase-orders.js'),'utf8').replace(/\r\n/g,'\n'),start=source.indexOf('  async function deleteActiveOrder('),end=source.indexOf('\n  // Las órdenes del circuito anterior',start);
 async function run(extraRow,mode){
  const order={fbKey:'LOCAL-FICTICIA',ventaFbKey:'sale-ficticia',estado:'recepcion_parcial',items:[{productoKey:'p',codigo:'P',sourceLine:0,cantidadOrdenada:2,cantidadRecibida:2,costoUnitarioPresupuestado:10}]};
  const other={fbKey:'PY-FICTICIA',ventaFbKey:'sale-ficticia',items:[{productoKey:'p',codigo:'P',sourceLine:0,cantidadOrdenada:3,cantidadRecibida:3,costoUnitarioReal:20}]};

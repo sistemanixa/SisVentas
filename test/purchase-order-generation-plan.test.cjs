@@ -6,6 +6,16 @@ function fixture(){
 test('canonical generator freezes provider, exchange rate, logistics and original source line',()=>{
  const f=fixture(),before=structuredClone(f),orders=Model.plan(f.list,f.sim,f.context);assert.deepEqual(f,before);assert.equal(orders.length,1);assert.equal(orders[0].items[0].costoUnitario,10050);assert.equal(orders[0].total,20100);assert.equal(orders[0].items[0].sourceLine,0);assert.equal(orders[0].ventaFbKey,'sale');assert.equal(orders[0].ts,100);
 });
+test('exterior order reads the exact captured offer and never trusts a simulator URL',()=>{
+ const {list,sim,context}=fixture();
+ const historicalUrl='  https://proveedor.test/oferta-original  ',alternateUrl='https://proveedor.test/oferta-alternativa';
+ Object.assign(list.items[0],{proveedorUrl:historicalUrl,proveedores:[{proveedorKey:'other',url:alternateUrl}]});
+ assert.equal(Model.plan(list,sim,context)[0].items[0].proveedorUrl,historicalUrl);
+ Object.assign(sim.rows[0],{providerKey:'other',provider:'Otro',providerUrl:'https://sin-verificar.test/ajena'});
+ assert.equal(Model.plan(list,sim,context)[0].items[0].proveedorUrl,alternateUrl);
+ sim.rows[0].providerKey='none';
+ assert.equal(Model.plan(list,sim,context)[0].items[0].proveedorUrl,undefined);
+});
 test('same provider keeps stock extras separate from sale orders',()=>{
  const f=fixture();f.sim.extras=[{productKey:'extra',code:'P2',description:'Extra',provider:'Provider',providerKey:'provider',qty:1,usd:2,unitCostARS:2000}];
  const orders=Model.plan(f.list,f.sim,f.context);assert.equal(orders.length,2);assert.equal(new Set(orders.map(o=>o.fbKey)).size,2);assert.equal(orders.find(o=>o.origen==='extra_stock').ventaFbKey,'');

@@ -1,3 +1,9 @@
+# Compras: puerta general revisada y composición final local · 05/12/2026
+
+Puerta oficial completa sobre0666:13471tests=13271PASS/44FAIL/151SKIP/5CANCEL, seis lotes, HEAD/status limpios y91fuentes activas sin cambios. Los49resultados fallidos/cancelados de19archivos se diagnosticaron y los grupos corregidos ya pasaron recontroles33/33,26/26,36/36 y80/80 (solapados, no sumar). Modelos/generadores afectados83PASS+1skip condicional. Se conserva el rojo original; no se afirma una segunda puerta completa verde. Detalle en COMPRAS_CIERRE_QA_LOCAL_20261205.md.
+
+Dos arreglos funcionales: enlace de oferta capturada al cambiar proveedor con preservación RAW sin cambio, y recuperación de aplicación antigua de stock sin venta/arrays vacíos omitidos, sin repetir inventario/costos. Docker cierra siete imports faltantes. RAW final260:235JS/52cambios/pago e856 intacto. Rules privadas finales7c692473e0cf04a679804f8c390924960f71c4caaba03cc24f944d0d64e7be84,10012106bytes. Syntax33PASS. Falta ensayo nativo final de esos dos arreglos y entrega visual del launcher; todavía NO anunciar listo ni publicar Compras. Producción Hosting3.23.8/backend260/Rules8c0b y8765/8766 intactos.
+
 # Compras: recorridos nativos aprobados, cierre de QA pendiente · 05/12/2026
 
 Candidata LOCAL sobre main publicado3.23.8, todavía NO habilitada para prueba del titular ni publicación. Backend efectivo260 conserva payment-commands e8566eb2; candidato RAW235 sin fallback y Rules privadas2e0a650c559988d62aa14ee015cbc47e15214347e6ab9bd6a2a5993544fb5329 (10003436bytes), recompuestas desde Root con igualdad byte a byte al freeze de Rules. Producción permanece Hosting3.23.8/backend260/Rules8c0b, sin mutaciones de Compras.

@@ -168,17 +168,24 @@ function finalizeExteriorApplication({ listKey, list, sales, operationId, stamp,
       list.cancelacionExteriorPendiente || list.cancelacionExteriorBloqueo || list.compraConfirmacion ||
       list.stockExistenteReservado || list.exteriorCanceladoEn || list.desagrupada ||
       Object.keys(list.ordenesIds || {}).length || !['preparacion', 'borrador'].includes(list.estado)) throw fail();
+  const stockOnly = list.origen === 'stock_paraguay';
+  if (stockOnly && ([list.ventaFbKey, list.ventaId].some(value => value != null && value !== '') ||
+      list.sources != null && (!Array.isArray(list.sources) || list.sources.length !== 0 || Object.keys(list.sources).length !== 0))) throw fail();
   const journal = list.aplicacionExteriorPendiente, previous = list.recuperacionesCompra?.[operationId];
   if (!journal && list.aplicacionExteriorId === operationId && previous?.schema === 1 &&
       previous.action === 'exterior-application' && previous.journal?.id === operationId &&
       timestamp(previous.recuperadoEn)) return { ...result([], [], true), purpose: 'purchase-costs' };
   const snapshot = journal?.snapshot;
+  // RTDB omits empty arrays. Only a stock preparation with no sale destinations
+  // can prove that absent sale steps/rows are empty; archive the original RAW.
+  const steps = stockOnly && object(journal) && !Object.hasOwn(journal, 'steps') ? [] : journal?.steps;
+  const rows = stockOnly && object(snapshot) && !Object.hasOwn(snapshot, 'rows') ? [] : snapshot?.rows;
   if (!object(journal) || journal.id !== operationId || previous || !object(snapshot) ||
       ![5, 6].includes(snapshot.version) || !timestamp(snapshot.exteriorAppliedAt) || snapshot.exteriorAppliedAt > stamp ||
       operationId !== listKey + '-' + snapshot.exteriorAppliedAt ||
       !same(Financial.normalizeRtdb(journal.before ?? null), Financial.normalizeRtdb(list.simuladorParaguay ?? null)) ||
-      !Array.isArray(journal.steps) || !object(journal.changes) || !object(snapshot.parameters) ||
-      !Array.isArray(snapshot.rows) || snapshot.rows.length > 100 ||
+      !Array.isArray(steps) || Object.keys(steps).length !== steps.length || !object(journal.changes) || !object(snapshot.parameters) ||
+      !Array.isArray(rows) || rows.length > 100 || stockOnly && rows.length !== 0 || Object.keys(rows).length !== rows.length ||
       snapshot.extras != null && (!Array.isArray(snapshot.extras) || snapshot.extras.length > 100)) throw fail();
   for (const [path, value] of Object.entries(journal.changes)) {
     if (!path.startsWith('comprobantesCompra/')) continue;
@@ -186,11 +193,11 @@ function finalizeExteriorApplication({ listKey, list, sales, operationId, stamp,
     if (!key(document) || !same(value ?? null, list.comprobantesCompra?.[document] ?? null)) throw fail();
   }
 
-  const sources = list.origen === 'conjunta' ? list.sources : [{ listId: listKey, ventaFbKey: list.ventaFbKey }];
-  if (!Array.isArray(sources) || sources.length < 1 || sources.length > 20 ||
+  const sources = stockOnly ? [] : list.origen === 'conjunta' ? list.sources : [{ listId: listKey, ventaFbKey: list.ventaFbKey }];
+  if (!Array.isArray(sources) || !stockOnly && sources.length < 1 || sources.length > 20 ||
       sources.some(source => !key(source?.ventaFbKey) || !key(source.listId)) ||
       new Set(sources.map(source => source.ventaFbKey)).size !== sources.length ||
-      list.origen === 'conjunta' && sources.length < 2 || journal.steps.length !== sources.length ||
+      list.origen === 'conjunta' && sources.length < 2 || steps.length !== sources.length ||
       Object.keys(sales).length !== sources.length) throw fail();
   const preconditions = [evidence(Graph.ROOT + '/coverage/revision', coverageRevision)];
   for (const source of sources) {

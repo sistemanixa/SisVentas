@@ -65,9 +65,58 @@ test('la interfaz permite agrupar sin reemplazar el orden y exporta un xlsx con 
 });
 
 test('cada proveedor seleccionado conserva su URL en la lista y en la orden generada', () => {
-  assert.match(source, /data-url=/);
-  assert.match(source, /item\.proveedorUrl = option \? safeProviderUrl\(option\.dataset\.url\)/);
-  assert.match(source, /proveedorUrl: providerUrlForItem\(item\)/);
+  const Materials = require('../cotizador/purchase-material-decisions-plan');
+  const Local = require('../cotizador/purchase-local-order-generation-plan');
+  const Confirm = require('../cotizador/purchase-confirmation-plan');
+  const Read = require('../cotizador/operational-read-model');
+  const originalUrl = '  https://proveedor.test/oferta-historica  ';
+  const alternateUrl = 'https://proveedor.test/oferta-b';
+  const list = {fbKey:'list',estado:'preparacion',ventaFbKey:'sale',ventaId:'V1',items:[
+    {linea:0,productoKey:'prod-a',codigo:'A',cantidadNecesaria:1,proveedorKey:'p1',proveedor:'Uno',
+      proveedorUrl:originalUrl,proveedores:[{proveedorKey:'p1',url:'https://proveedor.test/oferta-mas-nueva'}]},
+    {linea:1,productoKey:'prod-b',codigo:'B',cantidadNecesaria:2,proveedorKey:'p1',proveedor:'Uno',
+      proveedorUrl:'https://proveedor.test/oferta-anterior',proveedores:[{proveedorKey:'p2',url:alternateUrl}]}
+  ]};
+  const providers = {p1:{nombre:'Uno'},p2:{nombre:'Dos'},p3:{nombre:'Tres'}};
+  const decisions = list.items.map((_,index)=>({index,include:true,existing:0,providerKey:index?'p2':'p1',unitCost:index?10.125:19}));
+  const saved = Materials.plan({list,decisions,providers,stamp:100,actor:'admin'});
+  const read = Read.summary('listas_materiales',saved);
+  assert.deepEqual(read.items.map(row=>[row.proveedorKey,row.proveedorUrl,row.costoUnitario]), [
+    ['p1',originalUrl,19],['p2',alternateUrl,10.125]
+  ]);
+  const purchases = loadModule();
+  purchases.state.groupMaterialsByProvider = false;
+  const exported = purchases.buildMaterialExportRows(read).rows;
+  assert.deepEqual(Array.from(exported).slice(1).map(row=>[row[2],row[10]]), [['A',originalUrl.trim()],['B',alternateUrl]]);
+  const context = {stamp:100,date:'2026-12-05',actor:'admin'};
+  const keys = Object.fromEntries(Local.plan(saved,context).map(order=>[order.fbKey,null]));
+  const confirmed = Confirm.plan({...context,operationId:'operation',listKey:'list',list:saved,orders:keys,
+    sales:{sale:{id:'V1',items:[{cod:'A',qty:1,punit:20,sub:20},{cod:'B',qty:2,punit:20,sub:40}],total:60}},
+    inventory:{'prod-a':null,'prod-b':null}});
+  const readOrders = Object.values(confirmed.orders).map(order=>Read.summary('ordenes',order));
+  assert.deepEqual(readOrders.map(order=>[order.proveedorKey,order.items[0].proveedorUrl]),[['p1',originalUrl],['p2',alternateUrl]]);
+  assert.deepEqual(confirmed.list.compraConfirmacion.ordenes.map(order=>order.items[0].proveedorUrl),[originalUrl,alternateUrl]);
+  assert.equal(list.items[1].proveedorKey,'p1');
+
+  const opaqueHistorical = {...list.items[0],proveedorUrl:'enlace histórico sin formato web'};
+  const opaqueList = {...list,items:[opaqueHistorical,list.items[1]]};
+  const preserved = Materials.plan({list:opaqueList,decisions,providers,stamp:100,actor:'admin'});
+  assert.equal(preserved.items[0].proveedorUrl,opaqueHistorical.proveedorUrl);
+  assert.equal(Local.plan(preserved,context)[0].items[0].proveedorUrl,opaqueHistorical.proveedorUrl);
+  assert.equal(purchases.buildMaterialExportRows(preserved).rows.find(row=>row[2]==='A')[10],'');
+  for (const malformed of [null,{url:originalUrl},'x'.repeat(4097)]) {
+    const malformedList = {...list,items:[{...opaqueHistorical,proveedorUrl:malformed},list.items[1]]};
+    assert.throws(()=>Materials.plan({list:malformedList,decisions,providers,stamp:100,actor:'admin'}),{code:'SV_PURCHASE_MATERIALS_REVIEW'});
+    assert.throws(()=>Local.plan({...saved,items:[{...saved.items[0],proveedorUrl:malformed},saved.items[1]]},context),{code:'SV_PURCHASE_MATERIALS_REVIEW'});
+    assert.equal(malformedList.items[0].proveedorUrl,malformed);
+  }
+
+  decisions[1].providerKey='p3';
+  const unlinked = Materials.plan({list,decisions,providers,stamp:100,actor:'admin'});
+  assert.equal(unlinked.items[1].proveedorUrl,'');
+  assert.equal(Local.plan(unlinked,context).find(order=>order.proveedorKey==='p3').items[0].proveedorUrl,undefined);
+  decisions[1].proveedorUrl='https://otra-oferta.test/ajena';
+  assert.throws(()=>Materials.plan({list,decisions,providers,stamp:100,actor:'admin'}),{code:'SV_PURCHASE_MATERIALS_REVIEW'});
   assert.match(source, /Abrir link de compra/);
 });
 
@@ -189,6 +238,8 @@ test('los extras se agrupan en el pedido y Excel, incluso si repiten un producto
   assert.equal(extras.length,2);
   assert.equal(extras[0].destino,'stock');
   assert.equal(extras[0].cantidadComprar,3);
+  assert.equal(Object.hasOwn(extras[0],'proveedorUrl'),false);
+  assert.equal(extras[1].proveedorUrl,'https://proveedor.test/b-negociado');
   assert.equal(extras.reduce((s,i)=>s+i.cantidadComprar*i.costoUnitario,0),47400);
   const text = purchases.buildWhatsAppOrderText(list);
   assert.match(text,/\*1 x A\*\nPara la venta/);

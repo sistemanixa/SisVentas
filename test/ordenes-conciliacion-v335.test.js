@@ -7,22 +7,60 @@ const root = path.resolve(__dirname, '..');
 const purchaseOrders = fs.readFileSync(path.join(root, 'js', 'modules', 'purchase-orders.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
-test('la recepción exige proveedor y costo final y conserva la comparación presupuestada', () => {
-  assert.match(purchaseOrders, /proveedor efectivo/);
-  assert.match(purchaseOrders, /oc-real-cost/);
-  assert.match(purchaseOrders, /oc-item-provider/);
+const vm = require('node:vm');
+const fixture = require('./helpers/ordenes-recepcion-fixture.cjs');
+
+test('la recepción exige proveedor y costo final y conserva la comparación presupuestada', async () => {
+  const start = purchaseOrders.indexOf('  function registerReceipt()');
+  const end = purchaseOrders.indexOf('  async function finishReceipt(', start);
+  assert.ok(start >= 0 && end > start);
+  const order = {fbKey:'order',items:[{cantidadOrdenada:2,cantidadRecibida:0}]};
+  const fields = {'.oc-receive-now':{value:'1'},'.oc-real-cost':{value:'0'},
+    '.oc-item-provider':{value:'',selectedIndex:0,options:[{dataset:{name:'Proveedor real'}}]}};
+  const notices = [], commands = [];
+  const context = {state:{activeOrder:order},
+    document:{querySelectorAll:()=>[{dataset:{orderIndex:'0'},querySelector:key=>fields[key]}]},
+    window:{notify:message=>notices.push(message)},
+    finishReceipt:async (_,movements)=>commands.push(movements.map(m=>[m.qty,m.costoUnitarioReal,m.proveedorKey]))};
+  vm.runInNewContext(purchaseOrders.slice(start,end),context);
+  context.registerReceipt();
+  assert.match(notices.at(-1),/Elegí el proveedor real/);
+  fields['.oc-item-provider'].value='received';
+  context.registerReceipt();
+  assert.match(notices.at(-1),/Indicá el costo unitario real/);
+  assert.equal(commands.length,0);
+  fields['.oc-real-cost'].value='12.5';
+  context.registerReceipt();
+  assert.deepEqual(JSON.parse(JSON.stringify(commands)), [[[1,12.5,'received']]]);
   assert.match(purchaseOrders, /ocActualizarResultadoCompra\(this\)/);
-  assert.match(purchaseOrders, /costoUnitarioPresupuestado/);
-  assert.match(purchaseOrders, /diferenciaCompra/);
-  assert.match(purchaseOrders, /Mejoró/);
-  assert.match(purchaseOrders, /Empeoró/);
+
+  const {plan,lines}=fixture(),result=await plan('receipt',{lines});
+  const received=result.records.find(r=>r.path==='sisventas/ordenes/order').after;
+  assert.equal(received.items[0].costoUnitarioPresupuestado,10);
+  assert.equal(received.totalPresupuestadoRecibido,10);
+  assert.equal(received.totalRealRecibido,12.5);
+  assert.equal(received.diferenciaCompra,-2.5);
+  const labelStart=purchaseOrders.indexOf('  function purchaseDifferenceLabel(');
+  const labelEnd=purchaseOrders.indexOf('  function updatePurchaseDifference(',labelStart);
+  assert.ok(labelStart>=0&&labelEnd>labelStart);
+  const labelContext={money:String};
+  vm.runInNewContext(purchaseOrders.slice(labelStart,labelEnd),labelContext);
+  assert.match(labelContext.purchaseDifferenceLabel(10,12.5),/Empeoró 2.5/);
+  assert.match(labelContext.purchaseDifferenceLabel(10,8),/Mejoró 2/);
 });
 
-test('el costo real recibido se refleja de forma transaccional en la venta y su margen', () => {
-  assert.match(purchaseOrders, /function syncSalePurchaseCosts/);
-  assert.match(purchaseOrders, /fbRunTransaction/);
-  assert.match(purchaseOrders, /saleItem\.costoTotalCompra/);
-  assert.match(purchaseOrders, /sale\.margenPct/);
+test('el costo real recibido se refleja de forma transaccional en la venta y su margen', async () => {
+  const {plan,lines,records}=fixture(),before=structuredClone(records),result=await plan('receipt',{lines});
+  assert.deepEqual(records,before);
+  assert.deepEqual(result.records.map(r=>r.path).sort(),Object.keys(records).sort());
+  const sale=result.records.find(r=>r.path==='sisventas/ventas/sale').after;
+  assert.equal(sale.items[0].costoTotalCompra,22.5);
+  assert.equal(sale.costoTotal,22.5);
+  assert.equal(sale.margenPct,77.5);
+  assert.equal(sale.total,121);
+  assert.equal(sale.responsableUid,'original');
+  assert.ok(result.targets.some(t=>t.path==='sisventas/ventas/sale/items/0/costoTotalCompra'&&t.value===22.5));
+  assert.ok(result.targets.some(t=>t.path==='sisventas/ventas/sale/margenPct'&&t.value===77.5));
 });
 
 test('la OC dispone de un comprobante imprimible con proveedor e items', () => {

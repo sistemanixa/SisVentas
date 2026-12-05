@@ -61,6 +61,7 @@ add('listas_materiales',['ordenesIds','$index']);add('listas_materiales',['simul
 for(const field of ['estado','fecha'])add('listas_materiales',['compraConfirmacion',field]);
 for(const field of PLANNED_ORDER_HEAD)add('listas_materiales',['compraConfirmacion','ordenes','$index',field]);
 for(const field of PLANNED_ORDER_ITEM)add('listas_materiales',['compraConfirmacion','ordenes','$index','items','$line',field]);
+specs.push({domain:'listas_materiales',parts:['compraConfirmacion','ordenes','$index','items','$line','proveedorUrl'],closedTokens:['compraConfirmacion','ordenes',I,'items',I,'proveedorUrl'],closedType:Closed.scalarType({type:'string',max:4096}),closedShape:true});
 for(const field of INVENTORY)add('inventario_operativo',[field]);
 for(const field of STOCK_REFERENCE)add('inventario_operativo',['costoReferenciaStock',field]);
 for(const field of ASSIGN)add('inventario_operativo',['asignaciones','$sale',field]);

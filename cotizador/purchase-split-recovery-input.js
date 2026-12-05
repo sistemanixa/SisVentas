@@ -188,7 +188,7 @@ async function recoverList(source, listKey, list, common) {
     list.compraConfirmacion?.estado === 'pendiente'].filter(Boolean);
   if (pending.length !== 1) throw unresolved();
   if (list.aplicacionExteriorPendiente) {
-    const sales = await source.records(SALE, list.origen === 'conjunta'
+    const sales = list.origen === 'stock_paraguay' ? {} : await source.records(SALE, list.origen === 'conjunta'
       ? jointSources(list, listKey).map(row => row.ventaFbKey) : [list.ventaFbKey]);
     return Recovery.finalizeExteriorApplication({ ...common, listKey, list, sales, operationId: list.aplicacionExteriorPendiente.id });
   }

@@ -1,9 +1,9 @@
 'use strict';
 // One fictitious state shared by current purchase receipt, OT, collection and
 // commission services. Real source/Guard/projections; RAM/Auth/fence are fixtures.
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict');
 const {createCoordinatedBackend}=require('./coordinated-backend.cjs'),{apply}=require('./labor-ui-flow.cjs'),Guard=require('../../cotizador/labor-guard'),Index=require('../../cotizador/record-list-model');
-async function create(){
+async function create({loseReceiptAck=false}={}){
  const item={cod:'P-FICTICIO',codigo:'P-FICTICIO',productoKey:'p',productoFbKey:'p',qty:3,punit:100,sub:300,costoUnitarioCompra:10,costoTotalCompra:30,costoUnitarioPresupuestado:10,costoTotalPresupuestado:30,costoVersion:1};
  const sale={id:'V-FICTICIA',clienteFbKey:'c',responsableUid:'original-owner',empleadoFbKey:'e',empleado:'Comisionado ficticio',comisionHabilitada:true,otId:'ot',fecha:'2026-10-20',subtotal:300,total:300,iva:0,conIva:false,totalPagado:0,estadoPago:'pendiente_pago',items:[item]};
  const material={cod:item.cod,desc:'Producto ficticio',productoKey:'p',vendida:3,entregada:0,instalada:0,devuelta:0,custodiaActiva:false},ot={id:'OT-FICTICIA',origen:'venta',ventaFbKey:'s',ventaId:sale.id,clienteFbKey:'c',estado:'en_curso',materiales:[material],audit:[]};
@@ -32,10 +32,9 @@ async function create(){
  const db=require('../../cotizador/labor-db').createLaborDb({db:raw,guard}),auth={verifyIdToken:async(token,revoked)=>{assert.equal(token,'fixture-token');assert.equal(revoked,true);return {uid:'u'};}},gateway=require('../../cotizador/labor-write-gateway').createLaborWriteGateway({auth,db:raw,guard,store:f.store,enabled:true});
  const lifecycle=require('../../cotizador/ot-lifecycle').createOTLifecycle({db:raw,store:f.store,guard,enabled:true,commercialPages:true,now:()=>1792530000000}),payments=require('../../cotizador/payment-commands').createPaymentCommands({authorize:gateway.authorize,db:raw,guard,store:f.store,enabled:true,now:()=>1792530000000});
  const commercial=require('../../cotizador/commercial-ownership').createCommercialOwnership({db,auth,enabled:true}),commissions=require('../../cotizador/commission-generation').createCommissionGeneration({db,commercial,enabled:true,from:1,now:()=>1792530001000,beforeCommit:fn=>guard.current().beforeCommit(fn)});
- // Reuse the exact existing receipt runner, excluding its browser fixture. Its
- // SDK bridge remains observable; a test must not call it a Guard write.
- const helper=require.resolve('./commercial-partial-chain.cjs'),source=fs.readFileSync(helper,'utf8'),end=source.indexOf('async function fixture('),Module=require('node:module'),extracted=new Module(helper);assert(end>0);extracted.filename=helper;extracted.paths=Module._nodeModulePaths(path.dirname(helper));extracted._compile(source.slice(0,end)+'\nmodule.exports=receivePurchase;',helper);
- const receive=()=>extracted.exports({...f,guard,gateway},order,orderItem);
+ // Current direct-Firebase receipt shares this exact state with downstream
+ // Guard services. RAM transport is observable and is not native Rules proof.
+ const receive=()=>require('./purchase-crossflow-receipt.cjs')({...f,guard,gateway},{loseAckBeforeProjection:loseReceiptAck});
  const identity={uid:'u',claims:{uid:'u'}},body=(kind,changes,id)=>({id,otKey:'ot',expectedOTHash:Guard.digest(f.get('sisventas/ordenes_trabajo/ot')),kind,changes,action:'Acción ficticia'});
  return {...f,guard,gateway,db,lifecycle,payments,commissions,identity,body,receive,requests,claims,set,loseNextAck:()=>{loseAck=true;},generate:()=>guard.run({uid:'sv-labor-service',mode:'server',operation:'crossflow-generation'},()=>commissions.systemGenerate('s'))};
 }
