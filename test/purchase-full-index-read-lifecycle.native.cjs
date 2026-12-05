@@ -51,7 +51,42 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   await page.waitForTimeout(400);
   assert.deepEqual(await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path))})),idle,'no idle polling or new purchase reads');
   const state=()=>page.evaluate(()=>JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors}));
+  async function prepareVisibleTables(phase){
+   const preparation=await page.evaluate(()=>{
+    const element=document.getElementById('page-ordenes');
+    // Hidden/logout surfaces intentionally defer measurements. Never make them
+    // visible or invent their visual/business readiness for this oracle.
+    if(document.hidden||!element?.getClientRects().length)return {visible:false,tables:0};
+    if(typeof asegurarDesplazamientoTablas!=='function'||typeof inicializarGrillasEn!=='function'||typeof window.SisVentas?.prepareResizablePage!=='function')throw Error('Canonical grid preparation API unavailable');
+    const tables=[...element.querySelectorAll('table')].filter(table=>table.getClientRects().length&&getComputedStyle(table).display!=='none');
+    for(const table of tables){asegurarDesplazamientoTablas(table);inicializarGrillasEn(table);}
+    return {visible:true,tables:tables.length};
+   });
+   if(preparation.visible){
+    await page.waitForFunction(()=>{
+     const element=document.getElementById('page-ordenes');
+     if(document.hidden||!element?.getClientRects().length)return false;
+     return [...element.querySelectorAll('table')].every(table=>{
+      const style=getComputedStyle(table);
+      if(!table.getClientRects().length||style.display==='none')return true;
+      return table.dataset.svResizableReady==='1'&&!table.classList.contains('sv-columns-pending')&&!table.hasAttribute('data-sv-pending-visible-init');
+     });
+    });
+    const idempotence=await page.evaluate(()=>{
+     const element=document.getElementById('page-ordenes'),before=element.innerHTML;
+     const sourceBefore=JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors});
+     const tables=[...element.querySelectorAll('table')].filter(table=>table.getClientRects().length&&getComputedStyle(table).display!=='none');
+     for(const table of tables){asegurarDesplazamientoTablas(table);inicializarGrillasEn(table);}const once=element.innerHTML;
+     for(const table of tables){asegurarDesplazamientoTablas(table);inicializarGrillasEn(table);}const twice=element.innerHTML;
+     const sourceAfter=JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors});
+     return {firstStable:once===before,secondStable:twice===once,sameSource:sourceBefore===sourceAfter};
+    });
+    t.diagnostic(JSON.stringify({phase,visualPreparation:preparation,idempotence}));
+    assert.deepEqual(idempotence,{firstStable:true,secondStable:true,sameSource:true},'canonical grid preparation must already be idempotent, phase='+phase);
+   }else t.diagnostic(JSON.stringify({phase,visualPreparation:preparation,deferred:'hidden surface; no readiness forced'}));
+  }
   async function replayRetired(phase){
+   await prepareVisibleTables(phase);
    // Negative control: identical Playwright round trips, no retired callback.
    // A moving baseline must not turn the subsequent replay into a false PASS.
    const controlBeforeState=await state(),controlBeforeHTML=await page.locator('#page-ordenes').innerHTML();
