@@ -87,4 +87,10 @@ body.nav-open{overflow:hidden}.sidebar{overflow-y:auto}
  .monthly-statement-row:hover .monthly-statement-link{transform:none}
 }
 
-.quota-toolbar .searchbox{flex:0 0 100%;min-width:0}
+.quota-toolbar{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr))}
+.quota-toolbar .searchbox{grid-column:1/-1;min-width:0}
+.quota-toolbar input,.quota-toolbar select{box-sizing:border-box;width:100%;height:42px;font-size:inherit}
+@media(max-width:520px){
+ .quota-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .quota-toolbar>label{grid-column:1/-1}
+}
