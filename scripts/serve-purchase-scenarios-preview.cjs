@@ -58,8 +58,8 @@ if(require.main===module){
    closing=true;
    control.close();
    process.stdin.pause();
-   try{await preview.close();}
-   catch(error){console.error(error.message);process.exitCode=1;}
+   try{await preview.close();process.exit(0);}
+   catch(error){console.error(error.message);process.exit(1);}
   }
   control.on('line',line=>{if(line.trim()==='stop')void close();});
   process.on('SIGINT',close);

@@ -81,6 +81,8 @@ specs.push({domain:'inventario_operativo',parts:['actualizadoEn'],closedTokens:[
 // Model serializes pending receipt visibility as a summary boolean. No scalar
 // grant is added for the original journal object.
 specs.push({domain:'ordenes',parts:['recepcionPendiente'],closedTokens:['recepcionPendiente'],closedType:'false',closedShape:true,mode:'delete',summaryOnly:true,oldGuard:'data.val() === true'});
+// The list summary stores a boolean, never the original journal object.
+specs.push({domain:'listas_materiales',parts:['aplicacionExteriorPendiente'],closedTokens:['aplicacionExteriorPendiente'],closedType:'false',closedShape:true,mode:'delete',summaryOnly:true,oldGuard:'data.val() === true'});
 // Splitting/cancelling removes an existing technical link; this lane does not
 // create or replace a joint pointer. Its summary follows Model.fields.
 specs.push({domain:'listas_materiales',parts:['compraConjuntaId'],closedTokens:['compraConjuntaId'],closedType:'false',closedShape:true,mode:'delete',oldGuard:Groups.technicalPointerOldGuard});
