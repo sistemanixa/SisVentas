@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),a=require('node:assert/strict'),H=require('./helpers/purchase-native-runtime.cjs'),r=H.prerequisites();
+const originals=require('./helpers/purchase-preparation-native-data.cjs');
+for(const exterior of [false,true])test('prepare '+(exterior?'exterior':'local')+', confirm, receive and close retain sale values and inventory ownership',{timeout:180000,skip:r.missing.length?r.missing.join('; '):false},async t=>{
+ const f=await H.create({originals:originals(exterior)}),listPath='sisventas/listas_materiales/list';try{
+  if(exterior){await f.commit('apply-costs',{listKey:'list'},listPath);a.equal(await f.native.get('sisventas/ventas/sale/costoTotal'),2110);}else{await f.commit('save-materials',{listKey:'list',decisions:[{index:0,include:true,existing:1,providerKey:'provider',unitCost:11}]},listPath);a.equal(await f.native.get(listPath+'/items/0/cantidadComprar'),1);}
+  await f.commit('confirm',{listKey:'list'},listPath);const ids=await f.native.get(listPath+'/ordenesIds');a.equal(ids.length,1);a.equal(await f.native.get(listPath+'/compraConfirmacion/estado'),'completa');a.equal(await f.native.get('sisventas/inventario_operativo/product/general'),2);a.equal(await f.native.get('sisventas/inventario_operativo/product/reservado'),1);a.equal(await f.native.get('sisventas/inventario_operativo/product/enCompra'),1);
+  await f.commit('receipt',{orderKey:ids[0],lines:[{index:0,quantity:1,unitCost:exterior?2200:12,providerKey:'provider'}]},'sisventas/ordenes/'+ids[0]);a.equal(await f.native.get('sisventas/inventario_operativo/product/reservado'),2);a.equal(await f.native.get('sisventas/inventario_operativo/product/enCompra'),0);
+  await f.commit('close-purchase',{listKey:'list'},listPath);a.equal(await f.native.get(listPath+'/estado'),'cerrada');a.equal(await f.native.get('sisventas/ventas/sale/compraEstado'),'cerrada');a.equal(await f.native.get('sisventas/ventas/sale/total'),121);a.equal(await f.native.get('sisventas/ventas/sale/responsableUid'),'fixture_admin');a.equal(await f.native.get('sisventas/ventas/sale/costoTotal'),exterior?2210:22);a.equal(f.metrics.sdkBusinessCommits,4);
+ }finally{t.diagnostic(JSON.stringify(await f.close()));}
+});

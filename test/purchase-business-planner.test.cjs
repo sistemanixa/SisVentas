@@ -1,5 +1,10 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Model=require('../cotizador/purchase-business-planner');
+test('new manual numbers are checked by an indexed equality query and pinned to Graph coverage',async()=>{
+ const F=require('../cotizador/sale-financial-dependencies-model'),Graph=require('../cotizador/sale-delete-target-index'),data={'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sisventas/productos/product':{codigo:'P1',nombre:'Producto ficticio',activo:true},'sisventas/inventario_operativo/product':{general:0,reservado:0,enCompra:0},[Graph.ROOT+'/coverage/revision']:8},queries=[];
+ const input={request:{schema:1,operationId:'manual_unique_number_1',kind:'manual-order',input:{expectedHash:F.sourceDigest(null),providerKey:'provider',number:'OC-10001',date:'2026-12-05',items:[{productKey:'product',quantity:2,unitCost:12}]}},actor:'admin',stamp:100,read:async p=>structuredClone(data[p]??null),query:async(...args)=>{queries.push(args);return{};}};
+ const result=await Model.plan(input);assert.deepEqual(queries,[['sisventas/ordenes','numero','OC-10001']]);assert.ok(result.preconditions.some(c=>c.path===Graph.ROOT+'/coverage/revision'&&c.value===8));assert.equal(result.records.length,2);await assert.rejects(()=>Model.plan({...input,query:async()=>({existing:{numero:'OC-10001'}})}),{code:'SV_PURCHASE_BUSINESS_REVIEW'});
+});
 test('multiple receipt rows share identical provider preconditions but reject conflicting snapshots',async()=>{
  const F=require('../cotizador/sale-financial-dependencies-model'),order={estado:'borrador',items:[0,1].map(i=>({productoKey:'product'+i,codigo:'P'+i,cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:10}))},data={'sisventas/ordenes/order':order,'sisventas/proveedores/provider':{activo:true,nombre:'Provider'},'sv_purchase_protocol/config':{schema:1,ready:true,approvalSchema:2}};
  for(let i=0;i<2;i++)data['sisventas/inventario_operativo/product'+i]={general:0,reservado:0,enCompra:1};

@@ -21,6 +21,12 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
   if(!enabled||typeof operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(operationId))throw fail();
   const requestPath='sv_purchase_requests/'+operationId,initial=await store.read(requestPath);
   if(initial?.schema!==1||initial.operationId!==operationId)throw fail();
+  // A trusted event may be delivered again after resolution or role retirement.
+  // Acknowledge only immutable results; never mint a new capability on replay.
+  const sealed=await store.read('sv_purchase_receipts/'+operationId);
+  if(sealed!==null){if(sealed.schema!==1||sealed.operationId!==operationId||sealed.actorUid!==initial.actorUid||sealed.approvalId!==operationId||!(sealed.committed===true||sealed.committed===false&&sealed.rejected===true))throw fail();return{approved:sealed.committed,alreadyProcessed:true,operationId,status:sealed.committed?'committed':'resolved'};}
+  const issued=await store.read('sv_purchase_approvals/'+operationId);
+  if(issued!==null){if(![1,2].includes(issued.schema)||issued.operationId!==operationId||issued.actorUid!==initial.actorUid||issued.status!==undefined&&!['rejected','resolved'].includes(issued.status))throw fail();return{approved:true,alreadyProcessed:true,operationId,...(issued.status?{status:issued.status}:{})};}
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
@@ -28,7 +34,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
    async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!queries.has(id))queries.set(id,{path,field,value,rows:structuredClone(await scope.query(path,field,value))});return structuredClone(queries.get(id).rows);}
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
-   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
+   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
    const stamp=now(),base={schema:1,operationId,actorUid:actor.uid,role:fresh.role,permissionRevision:fresh.permissionRevision,accessVersion:fresh.accessVersion,createdAt:stamp,expiresAt:stamp+60000};
    let result,patch,resolutionTarget;
    if(resolving){

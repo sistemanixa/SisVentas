@@ -1,3 +1,15 @@
+# Compras Firebase · avances nativos locales, NO publicar · 05/12/2026
+
+Se conserva main dd5022b4 / Hosting3.23.7 / backend259 / Rules8c0b; ningún dato real ni ventana8765/8766 modificados. Candidata todavía NO lista para el titular.
+
+Pipeline real completo de recibo/conciliación/anulación más navegador390/1280: 5/5 PASS con RAW259 compuesto, BusinessPlanner real, solicitudSDK, aprobación2/intención3, commitSDK y proyección. 106 módulos efectivamente cargados; listener de aprobación ausente corregido con lectura puntual propia ligada a request, sin lectura de colecciones. Log privado root-real-pipeline-own-read.private.log. Modelos y UI no prueban Google ni la imagen completa desplegada.
+
+Nuevo circuito manual→recibir stock→conciliar→cancelar PASS con105 módulosRAW y4 efectosSDK. Preparación local y exterior: 2/2 PASS (74.079s), cada una guardar/aplicar→confirmar→recibir→cerrar,4 efectosSDK y107 módulosRAW. Costos finales22/2210, venta total121/propietario originales intactos. Log root-preparation-confirm-fixed.private.log. Métricas backend-only local492/550 lecturas y8 PATCH de metadatos por circuito; no equivalen al costo total de red/producción. El bloqueo de confirmación fue .validate heredado en ordenesIds, corregido por peer2389648d con excepción ligada a recibo/proof, sin grant padre. Reds y diagnóstico TTL1h inválido se conservan separados.
+
+17 focales PASS verifican número manual por índice+CAS, precondiciones y replay de emisor después de resolución/revocación, y registro de barrera split antes de la fase commit. El compositor RAW incluye ahora projector tipado joint/list-edit/stock y el emisor nuevo, en carpeta privada nueva purchase-v3-all-projectors-raw-20261205; esa nueva composición aún requiere su propia nativa. No acreditar los resultados anteriores como prueba de estos últimos dos cambios.
+
+Pendientes concretos: optimización Rules y DTO cerrado split/materialización, recuperación parcial histórica, demás acciones/end-to-end/UI, preview emulador utilizable y puerta vigente final. No copiar ramas completas ajenas, no activar candidatas ni repetir Victoria/OT216/pagos. Otros chats mantienen ownership Rules, planner recovery y preview; Java pesado serializado.
+
 # Compras Firebase: composición local en curso · 05/12/2026
 
 Base publicada incorporada por merge0014a602: main dd5022b4 / Hosting3.23.7 / backend259 / Rules8c0b. Sólo candidata local; NO habilitada para probar con registros reales. No publicaciones, activaciones, datos comerciales ni ventanas8765/8766 modificados.

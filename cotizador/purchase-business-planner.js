@@ -32,6 +32,11 @@ async function planChecked({request,read,query,actor,stamp}){
 
   const orderKey=request.kind==='manual-order'?Manual.newKey(request.operationId):body.orderKey;if(!key(orderKey)||!key(body.providerKey)||!Array.isArray(body.items))throw fail();
   const path='sisventas/ordenes/'+orderKey,before=await read(path);if(F.sourceDigest(before)!==body.expectedHash||request.kind==='manual-order'&&before!==null)throw fail();
+  if(request.kind==='manual-order'){
+   if(typeof query!=='function'||typeof body.number!=='string'||!/^OC-[0-9]{4,12}$/.test(body.number))throw fail();
+   const sameNumber=await query('sisventas/ordenes','numero',body.number);if(sameNumber&&Object.keys(sameNumber).length)throw fail();
+   const revision=await read(Graph.ROOT+'/coverage/revision');if(!Number.isSafeInteger(revision)||revision<1)throw fail();preconditions.push(condition(Graph.ROOT+'/coverage/revision',revision));
+  }
   const retainedProvider=before?.proveedorKey===body.providerKey,provider=retainedProvider?null:await read('sisventas/proveedores/'+body.providerKey),products={},inventory={};
   if(!retainedProvider)for(const field of ['activo','nombre'])preconditions.push(condition('sisventas/proveedores/'+body.providerKey+'/'+field,provider?.[field]));
   for(const [index,row]of body.items.entries()){
