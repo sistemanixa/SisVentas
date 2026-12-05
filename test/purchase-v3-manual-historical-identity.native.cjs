@@ -1,6 +1,6 @@
 'use strict';
 
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const root = path.resolve(process.env.SV_PURCHASE_SOURCE_ROOT || path.join(__dirname, '..'));
@@ -30,11 +30,21 @@ function seed(repeated) {
   };
 }
 
-const options = { timeout: 240000, skip: runtime.missing.length ? runtime.missing.join('; ') : false };
+let emulator;
+function sharedEmulator() {
+  emulator ??= Native.openEmulator({runtime});
+  return emulator;
+}
+after(async () => {
+  const native = await emulator?.catch(() => undefined);
+  await native?.close();
+});
+
+const options = { concurrency: false, timeout: 240000, skip: runtime.missing.length ? runtime.missing.join('; ') : false };
 for (const repeated of [false, true]) {
   test('historical manual order preserves row identity, repeated SKU=' + repeated, options, async t => {
     const originals = seed(repeated);
-    const f = await Native.create({ runtime, originals });
+    const f = await Native.create({ runtime, originals, native: await sharedEmulator() });
     let ui;
     try {
       ui = await Browser.purchaseNativeBrowser({
@@ -92,13 +102,15 @@ for (const repeated of [false, true]) {
       assert.deepEqual(ui.errors, []);
       assert.equal(await page.evaluate(() => httpWrites), 0);
     } finally {
-      try { await ui?.close(); } finally { t.diagnostic(JSON.stringify(await f.close())); }
+      let reuse = false;
+      try { if (ui) { await ui.close(); reuse = true; } }
+      finally { t.diagnostic(JSON.stringify(await f.close({reuse}))); }
     }
   });
 }
 
 test('wrong source index/hash cannot issue an approved edit or commit any business state', options, async t => {
-  const f = await Native.create({ runtime, originals: seed(true) });
+  const f = await Native.create({ runtime, originals: seed(true), native: await sharedEmulator() });
   try {
     const before = await f.native.get('sisventas');
     const approvalPath = id => 'sv_purchase_approvals/' + id;

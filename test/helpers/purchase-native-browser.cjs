@@ -9,7 +9,7 @@ const { createRequire } = require('node:module');
 async function purchaseNativeBrowser({
   native, width = 390, sourceRoot = path.resolve(__dirname, '../..'), issuer,
   projector, launchBrowser = true, holdProject = launchBrowser, orderKey = 'order',
-  uid = 'fixture_admin', permissionRevision = 1, preview = false, masters = {},
+  uid = 'fixture_admin', permissionRevision = 1, preview = false, masters = {}, pdfExample = null, demoAssetRoot = null,
   firebasePackage = process.env.SV_FIREBASE_TEST_PACKAGE ||
     'C:/SisVentas/tmp/firebase-security-tools/package.json'
 }) {
@@ -30,23 +30,31 @@ async function purchaseNativeBrowser({
       'js/core/purchase-approved-writes.js', 'js/core/purchase-commercial.js',
       'js/modules/purchase-orders.js'].map(file => ['/' + file, path.resolve(sourceRoot, file)])
   ]);
+  if (preview && demoAssetRoot) {
+    assets.set('/vendor/tabler-icons.min.css', path.resolve(demoAssetRoot, 'tabler-icons.min.css'));
+    assets.set('/vendor/fonts/tabler-icons.woff2', path.resolve(demoAssetRoot, 'fonts/tabler-icons.woff2'));
+  }
   const canonical = preview ? require('./purchase-preview-canonical.cjs')(sourceRoot) : null;
   if (canonical) for (const file of [...previewFiles, ...canonical.scripts]) assets.set('/' + file, path.resolve(sourceRoot, file));
   for (const file of assets.values()) fs.accessSync(file, fs.constants.R_OK);
   const config = { projectId: native.ns, databaseURL: 'https://' + native.ns + '.firebaseio.com' };
   const bootstrap = { config, host: endpoint.hostname, port: Number(endpoint.port), uid, permissionRevision, preview, masters };
   const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+  const pdfExampleScript = pdfExample ? '<script>(' + require('./purchase-preview-pdf-example.cjs').install.toString() + ')(' + safeJson(pdfExample) + ');</script>' : '';
   const scripts = [...assets.keys()].filter(url => url.startsWith('/sdk-') || url.startsWith('/js/core/'));
-  const navigation = preview ? '<nav style="padding:12px"><button class="btn" data-preview-page="ordenes">Órdenes</button> <button class="btn" data-preview-page="balancecompra">Balance de compra</button></nav>' : '';
+  const navigation = preview ? '<nav style="padding:12px"><button class="btn" data-preview-page="ordenes">Órdenes</button> <button class="btn" data-preview-page="balancecompra">Balance de compra</button> <button class="btn" data-preview-page="ventas-preview">Ventas ficticias</button></nav>' : '';
   const pages = preview ? purchasePages(sourceRoot) : '<div id="page-ordenes" class="page active" style="display:block;padding:16px"></div>';
-  const html = '<!doctype html><html lang="es" class="dark-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compras · Pruebas locales</title><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/surface-scroll.css"></head><body class="dark-mode"><header style="padding:12px 16px">Pruebas locales · Datos ficticios</header>' + navigation + '<button id="origin" class="btn">Abrir orden ficticia</button>' + pages + '<div id="notice" role="status" aria-live="polite"></div>' +
+  const iconCSS = preview && demoAssetRoot ? '<link rel="stylesheet" href="/vendor/tabler-icons.min.css">' : '';
+  const html = '<!doctype html><html lang="es" class="dark-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compras · Pruebas locales</title><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/surface-scroll.css">' + iconCSS + '</head><body class="dark-mode"><header style="padding:12px 16px">Pruebas locales · Datos ficticios</header>' + navigation + '<button id="origin" class="btn">Abrir orden ficticia</button>' + pages + '<div id="notice" role="status" aria-live="polite"></div>' +
     scripts.map(url => '<script src="' + url + '"></script>').join('') +
     (canonical ? '<script src="/preview-canonical.js"></script>' : '') +
     '<script>(' + installBrowserFixture.toString() + ')(' + safeJson(bootstrap) + ');</script>' +
+    pdfExampleScript +
     (preview ? previewFiles.filter(file => file.startsWith('js/modules/')).map(file => '<script src="/' + file + '"></script>').join('') : '') +
     '<script src="/js/modules/purchase-orders.js"></script>' +
     '<script>document.querySelector("#origin").addEventListener("click", () => ocAbrirOrden(' + safeJson(orderKey) + '));' + (preview ? '(' + startPreview.toString() + ')();' : '') + '</script></body></html>';
   const server = http.createServer((req, res) => {
+    if (pdfExample) res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' " + endpoint.origin + ' ws://' + endpoint.host + "; img-src 'self' data: blob:; font-src 'self' data:; object-src blob:; frame-src blob:; base-uri 'none'");
     if (req.url === '/') {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.end(html);
@@ -57,7 +65,7 @@ async function purchaseNativeBrowser({
     }
     const file = assets.get(req.url);
     if (!file) { res.statusCode = 404; return res.end(); }
-    res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'application/javascript');
+    res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.woff2') ? 'font/woff2' : 'application/javascript');
     fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
   const app = App.initializeApp(config, 'purchase-browser-worker-' + crypto.randomUUID());
@@ -169,7 +177,7 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
         permisoModulo: () => true, tienePermiso: () => true, svConfirm: preview ? window.svConfirm : async () => true,
         notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
         proveedoresData: masters.providers ?? [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],
-        prodData: masters.products ?? {}, ventasList: masters.sales ?? [],
+        prodData: Array.isArray(masters.products) ? masters.products : Object.fromEntries(Object.entries(masters.products ?? {}).map(([fbKey, product]) => [fbKey, {...product, fbKey}])), ventasList: masters.sales ?? [],
         TIPO_CAMBIO_CONFIG: masters.exchangeRates ?? {},
         fetch(url,options={}) { if(preview&&String(url)==='https://criptoya.com/api/usdt/ars/1'&&(!options.method||options.method==='GET')){window.marketReads=(window.marketReads||0)+1;return Promise.reject(Error('En la prueba local se usa cotización manual.'));}window.httpWrites++;return Promise.reject(Error('HTTP de aplicación inesperado')); }
       });
@@ -191,16 +199,43 @@ function purchasePages(sourceRoot) {
   assert.ok(start >= 0 && end > start, 'Faltan las páginas de Compras en index.html');
   const markup = index.slice(start, end).trim().replace(/<!--[^]*?-->/g, '');
   assert.ok(!/<script\b/i.test(markup), 'La página de órdenes debe contener sólo markup');
-  return '<div id="page-balancecompra" class="page"><div id="balance-compra-content"></div></div>' + markup;
+  return '<div id="page-balancecompra" class="page"><div id="balance-compra-content"></div></div>' +
+    '<section id="page-ventas-preview" class="page"><div class="card"><h2>Ventas ficticias</h2><div id="preview-sales"></div></div></section>' + markup;
 }
 
 function startPreview() {
+  const pages = ['ordenes', 'balancecompra', 'ventas-preview'];
+  const sales = document.getElementById('preview-sales');
+  for (const sale of Object.values(window.ventasList || {})) {
+    if (!sale?.fbKey) continue;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;padding:8px 0';
+    const title = document.createElement('span');
+    title.textContent = [sale.id || sale.numero || sale.fbKey, sale.cliente].filter(Boolean).join(' · ');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm';
+    button.textContent = 'Preparar / ver compra';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await window.SisVentasCompras.createListFromSale(sale, { silent: false });
+      } catch (error) {
+        window.notify(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    row.append(title, button);
+    sales.append(row);
+  }
+  if (!sales.childElementCount) sales.textContent = 'No hay ventas ficticias cargadas.';
   window.showPage = function (name) {
-    if (!['ordenes', 'balancecompra'].includes(name)) {
+    if (!pages.includes(name)) {
       window.notify('Esta página queda fuera de la prueba de Compras.');
       return;
     }
-    for (const key of ['ordenes', 'balancecompra']) {
+    for (const key of pages) {
       const page = document.getElementById('page-' + key);
       page.classList.toggle('active', key === name);
       page.style.display = key === name ? 'block' : 'none';

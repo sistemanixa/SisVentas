@@ -17,6 +17,9 @@ test('browser cancels separation without writing, then separates and materialize
   const { purchaseNativeBrowser } = load('purchase-native-browser.cjs');
   const input = getPurchaseSource();
   input.proveedores.provider.pais = 'Paraguay';
+  // The current linked quote differs deliberately from the captured split base.
+  input.productos.product.proveedores = [{proveedorKey:'provider',nombre:'Proveedor ficticio',
+    precio:9000,monedaOriginal:'USD',precioOriginal:9,dolarUsado:1000,disponibilidad:'disponible'}];
   input.config = { tipoCambio: { oficial: 1000 } };
   const f = await runtime.create({ originals: input });
   let ui;const projected=[],issued=[];
@@ -48,7 +51,13 @@ test('browser cancels separation without writing, then separates and materialize
     const planner = page.locator('#py-planner');
     const dialog = page.locator('.sv-system-dialog-overlay');
     const choose = name => dialog.getByRole('button', { name, exact: true }).click();
-    const open = key => page.locator(`#balance-compra-content button[onclick="abrirBalanceCompra('${key}')"]:visible`).click();
+    const open = async key => {
+      if(key==='joint')return page.locator(`#balance-compra-content button[onclick="abrirBalanceCompra('${key}')"]:visible`).click();
+      await page.getByRole('button', { name: 'Órdenes', exact: true }).click();
+      await page.getByRole('button', { name: 'Listas de materiales', exact: true }).click();
+      return page.locator(`#oc2-lists-table tr[onclick="ocAbrirListaMateriales('${key}')"]`)
+        .getByRole('button', { name: 'Ver detalle', exact: true }).click();
+    };
     const initial = await get('sisventas');
     const initialRequests = await get('sv_purchase_requests');
     await page.waitForFunction(() => SisVentasCompras.state.loaded.listas_materiales &&
@@ -75,10 +84,18 @@ test('browser cancels separation without writing, then separates and materialize
     assert.equal(child.compraConjuntaId, undefined);
     assert.equal((await list('B')).splitBase.operationId, splitId);
 
+    // The separated child is a local material list until its base is materialized.
+    // Open it through the real Orders/List entry, not the exterior-only Balance.
     await open('A');
     await dialog.getByText('Esta preparación fue separada', { exact: false }).waitFor();
     await choose('Confirmar');
     await planner.waitFor({ state: 'visible', timeout: 45000 });
+    const visiblePrice=planner.locator('[data-field="agreed"]').first();
+    const visibleQuantity=planner.locator('[data-field="requestedQty"]').first();
+    await visiblePrice.waitFor({state:'visible'});
+    await visibleQuantity.waitFor({state:'visible'});
+    assert.equal(Number(await visiblePrice.inputValue()),1);
+    assert.equal(Number(await visibleQuantity.inputValue()),2);
     const materializeId = ui.commits[1];
     assert.ok(materializeId && materializeId !== splitId);
     assert.equal(await get('sv_purchase_pending/' + materializeId), null);

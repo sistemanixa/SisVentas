@@ -4,18 +4,7 @@ const root=path.resolve(process.env.SV_PURCHASE_SOURCE_ROOT||path.join(__dirname
 const at=file=>require(path.join(root,'test/helpers',file));
 const H=at('purchase-native-runtime.cjs'),Browser=at('purchase-native-browser.cjs');
 const runtime=H.prerequisites();
-function pdf(){
- const stream='BT /F1 12 Tf 20 100 Td (P1 - Precio unitario 12 ARS) Tj ET';
- const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  '<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream'];
- let body='%PDF-1.4\n',offsets=[];
- objects.forEach((value,i)=>{offsets.push(Buffer.byteLength(body));body+=(i+1)+' 0 obj\n'+value+'\nendobj\n';});
- const xref=Buffer.byteLength(body);
- return Buffer.from(body+'xref\n0 6\n0000000000 65535 f \n'+offsets.map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+
-  'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
-}
+const pdf=at('purchase-example-pdf.cjs');
 test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y descarta análisis de otra sesión',
  {timeout:180000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
   a.match(fs.readFileSync(path.join(root,'js/modules/purchase-orders.js'),'utf8'),/Este comprobante ya fue aplicado/);
@@ -95,7 +84,17 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
    await page.waitForFunction(()=>fixtureImport.ackLost===1&&
     SisVentasCompras.state.activeList.simuladorParaguay?.importHistory?.length===1&&
     SisVentasCompras.state.purchaseCommercialPending===false);
-   await success.first().waitFor({state:'visible',timeout:30000});
+   const saveNotice=planner.locator('.ep-foot > [role="status"]').filter({hasText:/Precios revisados y comprobante guardados/});
+   try{
+    await saveNotice.waitFor({state:'visible',timeout:30000});
+   }catch(error){
+    t.diagnostic(JSON.stringify({notices:await success.evaluateAll(elements=>elements.map(node=>({
+     text:node.textContent,footer:!!node.closest('.ep-foot'),exportMenu:!!node.closest('.sv-purchase-menu, .ep-export-menu'),
+     display:getComputedStyle(node).display,visibility:getComputedStyle(node).visibility,
+     boxes:node.getClientRects().length
+    })))}));
+    throw error;
+   }
    a.deepEqual(ui.commits,[firstOperation]);
    a.equal(await f.native.get('sv_purchase_pending/'+firstOperation),null);
    a.equal(await Promise.race([projectionCompleted,require('node:timers/promises').setTimeout(10000,null,{ref:false})]),firstOperation);
@@ -115,6 +114,17 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
    await page.waitForFunction(()=>fixtureImport.released===3&&!document.querySelector('[data-drop]')?.classList.contains('busy'));
    a.equal(await planner.locator('[data-pdf-apply]').count(),0);
    a.equal(ui.commits.length,1);a.deepEqual(await f.native.get(listPath),before);
-   a.deepEqual(ui.errors,[]);a.deepEqual(ui.unexpectedHttp,[]);
+   a.deepEqual(ui.errors,[]);
+   // These exact viewer GETs are blocked by the harness. Record them separately
+   // so they cannot be mistaken for an external HTTP(S) request.
+   const chromeViewerGet=new Set([
+    'GET chrome://resources/css/text_defaults_md.css',
+    'GET chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.css',
+    'GET chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/main.js',
+    'GET chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js'
+   ]);
+   const viewer=ui.unexpectedHttp.filter(request=>chromeViewerGet.has(request));
+   t.diagnostic(JSON.stringify({blockedChromeViewerRequests:viewer.length,resources:[...new Set(viewer)]}));
+   a.deepEqual(ui.unexpectedHttp.filter(request=>!chromeViewerGet.has(request)),[]);
   }finally{releaseProjection?.();try{await ui?.close();}finally{t.diagnostic(JSON.stringify(await f.close()));}}
  });

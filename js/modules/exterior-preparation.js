@@ -313,7 +313,7 @@
       const closePurchase=frame.querySelector('[data-reconcile]');if(closePurchase)closePurchase.disabled=projectionBlocked||busy||!mayClosePurchase();
       const separate=frame.querySelector('[data-joint-separate]');if(separate)separate.disabled=projectionBlocked||busy||!maySeparate();
       const verify=frame.querySelector('[data-purchase-recovery]');if(verify){verify.hidden=!recovery;verify.disabled=busy||!recovery;}
-      const notice=frame.querySelector('[role=status]');
+      const notice=frame.querySelector('.ep-foot > [role=status]');
       if(notice)notice.textContent=!busy&&recovery?'Hay un guardado sin confirmar. Verificá su resultado para continuar.':
         (busy||reopenRequired)&&status?status:projectionError?'No se pudo comprobar la actualización de vínculos. Volvé a abrir la compra.':
         projectionPending?'Actualizando vínculos de la compra…':status||(frozen?'Compra confirmada · valores conservados':'');
