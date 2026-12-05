@@ -321,9 +321,12 @@
     const priorFocus=document.activeElement;
     const owner=String(root.currentUserUid||'');
     const sessionUser=root.fbAuth?.currentUser,sessionRole=root.currentRole,sessionEpoch=root._svOperacionesSesionEpoch;
+    const sessionDB=root.fbDB,sessionPermissionRevision=root.PERMISOS_ROLES?.[sessionRole]?.indiceRevision;
+    const sessionGuard=root.svCapturarContextoOperacion?.();
     function current(){
       return !closed&&el.isConnected&&String(root.currentUserUid||'')===owner&&root.fbAuth?.currentUser===sessionUser&&
-        root.currentRole===sessionRole&&root._svOperacionesSesionEpoch===sessionEpoch&&!root._impersonacionOriginal&&
+        root.currentRole===sessionRole&&root.fbDB===sessionDB&&root.PERMISOS_ROLES?.[sessionRole]?.indiceRevision===sessionPermissionRevision&&
+        (!sessionGuard||sessionGuard())&&root._svOperacionesSesionEpoch===sessionEpoch&&!root._impersonacionOriginal&&
         !!root.permisoModulo?.('balancecompra');
     }
     const el=document.createElement('section');el.id='py-planner';el.dataset.svEscapeOwner='';el.className='ep-modal ep-list';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Preparar compra');
@@ -420,7 +423,7 @@
       refreshAmounts();refreshSaveState();
       if(tab==='summary')root.SisVentas?.prepareResizablePage?.(frame);
       const productSearch=frame.querySelector('[data-search]');if(productSearch)root.SVProductCodeSearch?.attach(productSearch);
-      if(tab==='products'&&!frozen&&root.SVPurchasePDF){pdfUI=root.SVPurchasePDF.mount({host:el,toolbar:frame.querySelector('[data-product-toolbar]'),currencyAware:true,rows:()=>pdfRows(d),apply:applyPDF});}
+      if(tab==='products'&&!frozen&&root.SVPurchasePDF){pdfUI=root.SVPurchasePDF.mount({host:el,toolbar:frame.querySelector('[data-product-toolbar]'),currencyAware:true,isCurrent:current,rows:()=>pdfRows(d),apply:applyPDF});}
       frame.querySelector('.ep-body').scrollTop=scroll;
       if(frozen){frame.querySelector('[data-apply-exterior]')?.remove();frame.querySelector('[data-save]')?.remove();frame.querySelector('[data-confirm]')?.remove();actionButton('Ver órdenes','data-orders');frame.querySelectorAll('input,select,[data-accept],[data-remove],[data-add],[data-all-exterior],[data-search-modal],.sv-product-scan-button').forEach(c=>c.disabled=true);}
       frame.querySelectorAll('button,input,select').forEach(c=>{if(busy)c.disabled=true;});return s;
@@ -466,6 +469,7 @@
     async function applyPDF(changes,doc){
       if(blocked())throw Error('Esperá a que se actualicen los vínculos antes de guardar.');
       if(busy||frozen||ctx.isClosed?.()||!current())throw Error('La sesión o la compra cambió. Volvé a abrirla.');
+      if(d.saved.importHistory?.some(entry=>entry.documentId===doc.id))throw Error('Este comprobante ya fue aplicado a la preparación. Los precios se conservan.');
       const next=revisePDF(d,changes),snapshot=Object.assign({},d.saved,calculateDraft(next),{updatedAt:Date.now(),updatedBy:root.currentUser||''});delete snapshot.hasForeign;
       snapshot.importHistory=[...(d.saved.importHistory||[]),{documentId:doc.id,name:doc.name,at:Date.now(),by:owner,changes}];
       busy=true;const locked=Array.from(frame.querySelectorAll('input,select,button')).map(c=>[c,c.disabled]);locked.forEach(([c])=>c.disabled=true);
