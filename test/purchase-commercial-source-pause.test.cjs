@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),{protect,DOMAINS}=require('../scripts/lib/purchase-commercial-source-pause-rules.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),{protect,protectLegacy,DOMAINS}=require('../scripts/lib/purchase-commercial-source-pause-rules.cjs');
 test('pausa estrecha todos los grants ancestros y descendientes sin conceder otros',()=>{
  const input={rules:{'.write':'ancestor',sisventas:{'.write':'parent'},metadata:{'.write':'worker'}}};
  for(const domain of DOMAINS)input.rules.sisventas[domain]={'.write':'source',$key:{'.write':'record',leaf:{'.write':'leaf'}}};
@@ -11,4 +11,10 @@ test('pausa estrecha todos los grants ancestros y descendientes sin conceder otr
 test('no crea permisos ausentes y rechaza una fuente faltante',()=>{
  const input={rules:{sisventas:Object.fromEntries(DOMAINS.map(k=>[k,{$key:{'.validate':'existing'}}]))}};
  const out=protect(input);assert.deepEqual(out,input);delete input.rules.sisventas.ventas;assert.throws(()=>protect(input),/Falta la fuente ventas/);
+});
+test('la capa previa considera el marcador nuevo en cada profundidad y también resúmenes',()=>{
+ const input={rules:{'.write':'true',sisventas:{'.write':'true',...Object.fromEntries(DOMAINS.map(k=>[k,{'.write':'true',$record:{leaf:{'.write':'true'}}}]))}}};
+ const out=protectLegacy(input);assert(out.rules['.write'].includes("!newData.child('sv_purchase_commercial_active').exists()"));assert(out.rules.sisventas['.write'].includes("!newData.parent().child('sv_purchase_commercial_active').exists()"));
+ for(const domain of DOMAINS){assert(out.rules.sisventas[domain].$record.leaf['.write'].includes("!newData.parent().parent().parent().parent().child('sv_purchase_commercial_active').exists()"));assert(out.rules.sisventas[domain]['.write'].includes("!root.child('sv_purchase_commercial_active').exists()"));}
+ assert(DOMAINS.includes('compras_resumen'));
 });

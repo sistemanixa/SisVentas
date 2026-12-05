@@ -1,3 +1,7 @@
+# Admisión V3 en curso: NO activar · 04/12/2026
+
+Builder nuevo4dominios/resúmenes+requestsSDK, helperproofs64/4096 yprotectLegacyOLD+NEWantesgrants/protectOLDfinal. Incluyeresúmenes enpausa. Repro bypassV2primerSDK+stockSIDE real en emulador:1/1PASSdelensayocontrol/fix/costosolo/legacysolo. Por tanto39testsV2noacreditanseguridadcompleta,noactivarV2. V3compila9.322MBtrasdosrechazossetup(tamaño/regex), pero recibopositivo4dominiosDENY. Ensayoterminado25casos23PASS/2FAILinclcontenedor; requestsSDKsíPASSconlease/dirty. Últimodiagnóstico decoveragecolgó; Java18924hijoverificado24972port58977propiossecerróparaliberarRoot,1PASS/24FAILfetchdeeseintento,noacreditarloscomonegativos. NingúnotroheavyhastaRootlibereNFC. Ver COMPRAS_ADMISION_V3_CANDIDATA.md. Sinremoto/Hosting/ventanasreales.
+
 # Pausa comercial de fuentes, candidata aislada · 04/12/2026
 
 Helper nuevo purchase-commercial-source-pause-rules.protect: compose LAST, estrecha todos los grants ancestros/descendientes de ventas/órdenes/listas/inventario mientras active exista, sin grants nuevos. Nativa SDK1/1PASS17s: control legado permite inventario durante active, protector DENY sin cambios, marker ausente PASS. Java cerrado. Dos pruebas estructurales verifican ancestros, descendientes, no mutación/no grants y fuentes requeridas. No integrado al builder v2 congelado; será parte de v3 acordada. Empleado1 mantiene ownership Guard/Store/eventos/service-rules y confirmó pipeline Git4/4; falta RAW/submitrequest/volumen y circuito completo. Sin remoto, sin ventanas reales ni datos reales.
