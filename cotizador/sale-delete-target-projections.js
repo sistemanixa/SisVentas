@@ -2,6 +2,7 @@
 const M=require('./sale-delete-target-index');
 const D=require('./sale-delete-target-index-delta');
 const F=require('./sale-financial-dependencies-model');
+const ExteriorShape=require('./purchase-exterior-source-shape');
 const {put,parts}=require('./labor-guard');
 const {pool}=require('./payment-snapshot');
 function affects(path){return M.roots.some(root=>path===root||path.startsWith(root+'/')||root.startsWith(path+'/'));}
@@ -43,7 +44,7 @@ async function augment({patch,raw,get,exists}){
  await pool([...affected],path=>read(path));
  // The delta validates every affected image. Non-financial changes leave the
  // financial tree untouched; equal aliases never substitute for real buckets.
- const derived=await D.delta({changes,read});Object.assign(patch,derived);
+ const derived=await D.delta({changes,read});Object.assign(patch,derived,ExteriorShape.patchForChanges(changes));
  return {maintained:true,generation:coverage.generation,revision:derived[M.ROOT+'/coverage'].revision};
 }
 module.exports={affects,augment};

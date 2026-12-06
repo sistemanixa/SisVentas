@@ -231,6 +231,7 @@
     window.SVOTFields?.install({get,ref,update:window.fbUpdate,onValue,serverTimestamp,query,orderByChild,startAt,endAt,limitToLast});
     // Capture the session-tracked SDK before general adapters can route writes to HTTP.
     window.SVPurchaseCommercial?.install({get,ref,update:window.fbUpdate,onValue:window.fbOnValue});
+    window.SVPurchaseExteriorDirect?.install({get,ref,update:window.fbUpdate,onValue:window.fbOnValue,query,orderByChild,equalTo,limitToFirst});
     if(!window.SVLaborWrites) throw Error('No se pudo preparar el guardado seguro');
     if(!window.SVOperationalWrites)throw Error('No se pudo preparar el guardado de Compras');
     if(window.SVRecordListModel && window.SVRecordLists && window.SVOperationalWritesFactory){

@@ -9,6 +9,7 @@ function validateRequest(value,id){
  if(value.accessVersion!=null&&(!Number.isSafeInteger(value.accessVersion)||value.accessVersion<0))fail();bounded(value.input);return value;
 }
 function validateIntent(value,id){
+ if(value?.schema===4)return require('./purchase-exterior-close-event-contract').validateIntent(value,id);
  if(!plain(value)||![2,3].includes(value.schema)||value.kind!=='commercial-commit'||!key(id)||value.operationId!==id||typeof value.actorUid!=='string'||!/^[-A-Za-z0-9_]{1,128}$/.test(value.actorUid)||!Number.isSafeInteger(value.at)||value.at<=0||!value.records||typeof value.records!=='object'||Object.keys(value).sort().join(',')!=='actorUid,at,kind,operationId,records,schema')fail();
  const keys=Object.keys(value.records);if(!keys.length||keys.length>(value.schema===3?64:21)||keys.some((key,index)=>key!==String(index)))fail();
  for(const record of Object.values(value.records))if(!plain(record)||!['graph','operational'].includes(record.kind)||typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||typeof record.beforePresent!=='boolean')fail();

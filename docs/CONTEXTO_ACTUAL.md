@@ -1,3 +1,16 @@
+# Comprar en el exterior: borrador directo y cierre único en desarrollo · 05/12/2026
+
+Pedido vigente: preparar/descartar conserva íntegros lista de origen, ventas y stock; sólo Cerrar compra aplica cantidades efectivamente recibidas y costos en un único update SDK Firebase. Sin issuer previo. Servidor conserva únicamente proyección posterior de índices privados. No publicar la interfaz parcial.
+
+Estado del repositorio: HEAD b352aef2; checkpoint de desarrollo propio incluye UI, adaptador SDK, wire, modelo exacto y permisos de borrador; no es un corte publicable. Producción sigue Hosting3.23.9/backend e7fb/Rulesbcbd y exteriorDirectSchema ausente (nuevo flujo apagado). Preview del hotfix vacío anterior permanece 0%, no es el rediseño publicado.
+
+Borrador independiente sv_purchase_exterior_drafts y resultado durable sv_purchase_exterior_draft_ops: Native real SDK+Rules90750923 (10.175.631 bytes) 3 TAP PASS, sin servidor/Graph/outbox ni cambios sisventas. PDF tipo cotizacion preservado, enum desconocido rechazado, respuesta perdida recuperada mismo ID sin duplicar y CAS/roles probados. Log privado purchase-exterior-draft-sdk-9075.private.log. No datos reales modificados.
+
+Modelo freeze8 integrado: 19 pruebas; wire16 y formulario migrado21 PASS. UI directa/recovery37 PASS anteriores. Navegador formulario390/1280 y ciclo full-index390/1280:4/4 PASS con fuentes inmutables y cuatro namespaces nuevos medidos; SDK/Rules del cierre siguen pendientes. Proyección posterior nueva reconstruye originales mediante inversa escalar y autentica contra Graph OLD protegido, sin approval/privateSource; siete pruebas puras de reconstrucción/proyección PASS, aún falta Native final y wiring completo de evento/Rules. Productor source-shape protegido integrado en plan posterior, tres pruebas puras. No atribuir estos resultados a permiso SDK final.
+
+Límite concreto resuelto en diseño y pendiente de grants: suma de venta con items dispersos no puede acreditarse con count cliente. Baseline separada sv_purchase_exterior_source_shapes ligada al mismo sourceHash contiene dense/itemsCount/canonicalCostMicro y política sale-cost-micro-v1. Emisor previo no se agrega: metadata calculada por indexador; ausente o stale revisa sólo cierre nuevo. Paraguay construye permisos/envelope; C completa DTO agregado wire; UI prueba escritorio/móvil con mutex. Falta bootstrap acotado y validado de metadata antes de habilitación, sin tocar históricos.
+
+Puerta general b352 anterior completa: 13.548 =13.397PASS/151SKIP/0FAIL/0CANCEL, log privado purchase-cancel-empty-sale-official.private.log. NO incluye este rediseño nuevo. Siguiente: completar puertos/DTO, proyección y Rules; Native cierre atómico+ACK/CAS/roles; suite vigente y publicación coordinada backend/Rules/flag/Hosting. Conservar 8765/8766 y no probar operaciones reales.
 # Corrección de descarte de lista vacía · 05/12/2026
 
 La captura posterior al corte mostró que el caso omitido seguía bloqueado: la lista sin renglones se rechazaba sólo porque la venta tenía productos. Se retira exclusivamente esa condición. Descartar una preparación sin confirmación no recotiza ni cambia los productos, costos, margen, pagos o stock de la venta. Se mantienen controles de órdenes, reservas, recepción, aplicación previa y datos malformados. Auditoría y cancelación de la lista conservan el historial y los vínculos.

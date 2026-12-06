@@ -6,6 +6,13 @@ function fixture(){let clock=1000,sequence=0;const data={sv_labor_config:{schema
  const store={async read(p){calls.reads.push(p);return read(p);},async acquire(lease){calls.acquires.push({...lease});if(data.sv_labor_guard?.expiresAt>clock)throw Object.assign(Error('Ocupado'),{statusCode:423});data.sv_labor_guard={...lease};},async commit(patch,lease){assert.equal(data.sv_labor_guard.fence,lease.fence);assert.ok(data.sv_labor_guard.expiresAt>clock);assert.ok(patch['sv_labor_receipts/'+lease.opId]);assert.equal(patch.sv_labor_guard,null);calls.commits.push(structuredClone(patch));for(const [p,v]of Object.entries(patch))set(p,v);},async abort(lease){calls.aborts.push(lease.fence);if(data.sv_labor_guard?.fence===lease.fence)delete data.sv_labor_guard;},async query(path,field,value){calls.reads.push(path+'?'+field);return Object.fromEntries(Object.entries(read(path)||{}).filter(([,row])=>digest(child(row,parts(field)))===digest(value)));}};
  const guard=createLaborGuard({store,now:()=>clock,uuid:()=> 'operation-'+(++sequence),delay:async()=>{clock+=100;}});
  return{data,calls,guard,store,set,advance(ms){clock+=ms;},actor:(extra={})=>({uid:'user',mode:'command',role:'admin',permissionDigest:digest({}),operation:'fixture',...extra})};}
+
+test('exterior draft, receipts and protected shapes cannot be staged by generic command or gateway',async()=>{
+ for(const branch of ['sv_purchase_exterior_drafts','sv_purchase_exterior_draft_ops','sv_purchase_exterior_receipts','sv_purchase_exterior_source_shapes']){
+  const f=fixture();await assert.rejects(()=>f.guard.run(f.actor({operation:'legacy-atomic'}),async scope=>{await scope.update({'sisventas/gastos/g/monto':200,[branch+'/forged']:true});return{committed:true};}),{statusCode:400});
+  assert.equal(f.calls.commits.length,0);assert.equal(f.data.sisventas.gastos.g.monto,100);assert.equal(f.data[branch],undefined);
+ }
+});
 test('lecturas puntuales, overlay y PATCH único conservan datos ajenos e índices en el mismo commit',async()=>{
  const f=fixture(),before=structuredClone(f.data.sisventas.productos);const result=await f.guard.run(f.actor(),async s=>{const g=await s.get('sisventas/gastos/g');await s.update({'sisventas/gastos/g/monto':150});assert.equal((await s.get('sisventas/gastos/g')).monto,150);assert.equal(f.data.sisventas.gastos.g.monto,100);return{committed:true};});
  assert.deepEqual(result,{committed:true});assert.equal(f.calls.commits.length,1);assert.equal(f.data.sisventas.gastos.g.monto,150);assert.deepEqual(f.data.sisventas.productos,before);assert.ok(f.calls.reads.every(p=>p!=='sisventas'&&p!=='sisventas/productos'));const patch=f.calls.commits[0];assert.ok(Object.keys(patch).some(p=>p.startsWith(Index.INDEX_ROOT+'/')));assert.equal(f.data.sv_labor_guard,undefined);

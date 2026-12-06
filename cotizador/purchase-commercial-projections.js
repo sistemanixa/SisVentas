@@ -4,6 +4,7 @@ const Pages=require('./commercial-pages-projections');
 const Accounts=require('./client-account-projections');
 const Relations=require('./sale-delete-target-projections');
 const Financial=require('./sale-financial-dependencies-model');
+const SourceShape=require('./purchase-exterior-source-shape');
 const {isDeepStrictEqual:same}=require('node:util');
 const CONFIGS=['sv_sale_delete_relations/config','sv_commercial_pages_config','sv_client_accounts_config'];
 const OUTPUT=['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/'];
@@ -39,7 +40,7 @@ async function prepare({operationId,read}){
  const get=path=>after.has(path)?structuredClone(after.get(path)):capture(path);
  await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get});await Relations.augment({patch,raw,get});
  for(const path of after.keys())delete patch[path];
- if(Object.keys(patch).some(path=>!OUTPUT.some(prefix=>path.startsWith(prefix))))throw fail();
+ if(Object.entries(patch).some(([path,value])=>!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();
  patch['sv_purchase_pending/'+operationId]=null;
  patch.sv_purchase_commercial_active=null;
  patch['sv_purchase_approval_sources/'+operationId]=null;

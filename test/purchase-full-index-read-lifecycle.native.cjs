@@ -51,9 +51,9 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   const started=await count();await page.evaluate(()=>SisVentasCompras.start());assert.equal(await count(),started);
   await page.evaluate(()=>showPage('balancecompra'));await page.waitForFunction(()=>document.querySelector('#page-balancecompra.active'));await assertFour();
   await page.evaluate(()=>showPage('ordenes'));await assertFour();
-  const idle=await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path))}));
+  const idle=await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path)||['sv_purchase_exterior_drafts','sv_purchase_exterior_draft_ops','sv_purchase_receipts','sv_purchase_exterior_receipts'].some(root=>r.path===root||r.path.startsWith(root+'/')))}));
   await page.waitForTimeout(400);
-  assert.deepEqual(await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path))})),idle,'no idle polling or new purchase reads');
+  assert.deepEqual(await page.evaluate(()=>({entries:__purchaseReadProbe.entries.length,reads:__moduleAudit.reads.filter(r=>__purchaseReadProbe.paths.includes(r.path)||['sv_purchase_exterior_drafts','sv_purchase_exterior_draft_ops','sv_purchase_receipts','sv_purchase_exterior_receipts'].some(root=>r.path===root||r.path.startsWith(root+'/')))})),idle,'no idle polling or new purchase reads');
   const state=()=>page.evaluate(()=>JSON.stringify({orders:SisVentasCompras.state.orders,lists:SisVentasCompras.state.lists,inventory:SisVentasCompras.state.inventory,loaded:SisVentasCompras.state.loaded,errors:SisVentasCompras.state.errors}));
   async function prepareVisibleTables(phase){
    const preparation=await page.evaluate(()=>{
@@ -128,7 +128,7 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   await page.evaluate(()=>{currentRole='admin';document.dispatchEvent(new Event('sisventas:role-changed'));});await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();
   await page.evaluate(()=>_bloquearInterfazSinSesion());assert.deepEqual(await active(),[]);await replayRetired('logout');
   await page.evaluate(()=>__purchaseFixtureLogin());await page.waitForFunction(()=>window.fixtureBootReady);await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>SisVentasCompras.state.loaded.ordenes);await assertFour();await replayRetired('same-UID-login');
-  const businessRoots=await page.evaluate(()=>__moduleAudit.reads.filter(r=>['page-ordenes','page-balancecompra'].includes(r.page)&&['sisventas','sisventas/ordenes','sisventas/listas_materiales','sisventas/inventario_operativo','sv_purchase_pending'].includes(r.path)));
+  const businessRoots=await page.evaluate(()=>__moduleAudit.reads.filter(r=>['page-ordenes','page-balancecompra'].includes(r.page)&&['sisventas','sisventas/ordenes','sisventas/listas_materiales','sisventas/inventario_operativo','sv_purchase_pending','sv_purchase_exterior_drafts','sv_purchase_exterior_draft_ops','sv_purchase_receipts','sv_purchase_exterior_receipts'].includes(r.path)));
   assert.deepEqual(businessRoots,[],'no raw purchase collection/root fallback');
   assert.deepEqual(local.writes,[]);
   const writeScope=classifyPresence(await page.evaluate(()=>({registrations:__purchaseReadProbe.presenceRegistrations,attempts:__purchaseReadProbe.presenceAttempts,writes:__moduleAudit.writes})));

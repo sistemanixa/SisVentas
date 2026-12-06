@@ -36,6 +36,9 @@ async function purchaseNativeBrowser({
   }
   const canonical = preview ? require('./purchase-preview-canonical.cjs')(sourceRoot) : null;
   if (canonical) for (const file of [...previewFiles, ...canonical.scripts]) assets.set('/' + file, path.resolve(sourceRoot, file));
+  if (preview) for (const file of ['js/core/purchase-simulator-dto.v1.js', 'js/core/purchase-exterior-close-money.v1.js',
+    'js/core/purchase-exterior-close-plan.v1.js', 'js/core/purchase-exterior-direct-wire.v1.js',
+    'js/core/purchase-exterior-direct.js']) assets.set('/' + file, path.resolve(sourceRoot, file));
   for (const file of assets.values()) fs.accessSync(file, fs.constants.R_OK);
   const config = { projectId: native.ns, databaseURL: 'https://' + native.ns + '.firebaseio.com' };
   const bootstrap = { config, host: endpoint.hostname, port: Number(endpoint.port), uid, permissionRevision, preview, masters };
@@ -102,8 +105,8 @@ async function purchaseNativeBrowser({
     }, onError));
     stops.push(DB.onChildAdded(DB.ref(db, 'sv_purchase_changes'), snap => {
       const intent = snap.val();
-      if (!preview && intent?.kind !== 'commercial-commit') return;
-      if (preview && ![1, 3].includes(intent?.schema)) return;
+      if (!preview && !['commercial-commit','exterior-close'].includes(intent?.kind)) return;
+      if (preview && ![1, 3, 4].includes(intent?.schema)) return;
       enqueue(async () => {
         commits.push(snap.key);
         if (holdProject) held.push(snap.key);
@@ -161,6 +164,9 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
         remove: ref => ref.remove(),
         push: (ref, value) => ref.push(value),
         runTransaction: async (ref, mutate, options) => ref.transaction(mutate, undefined, options?.applyLocally),
+        query: (ref,...constraints) => constraints.reduce((next,apply)=>apply(next),ref),
+        orderByChild: field => ref => ref.orderByChild(field), equalTo: value => ref => ref.equalTo(value),
+        limitToFirst: count => ref => ref.limitToFirst(count),
         onValue(ref, callback, error) {
           window.sdkReadMetrics.listeners++;const wrapped=value=>{window.sdkReadMetrics.events++;callback(value);};ref.on('value', wrapped, error);
           return () => ref.off('value', wrapped);
@@ -182,6 +188,7 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
         fetch(url,options={}) { if(preview&&String(url)==='https://criptoya.com/api/usdt/ars/1'&&(!options.method||options.method==='GET')){window.marketReads=(window.marketReads||0)+1;return Promise.reject(Error('En la prueba local se usa cotización manual.'));}window.httpWrites++;return Promise.reject(Error('HTTP de aplicación inesperado')); }
       });
       SVPurchaseCommercial.install(sdk);
+      if (preview) SVPurchaseExteriorDirect.install(sdk);
       if (preview) SVOperationalWrites.install({ sdk });
 }
 

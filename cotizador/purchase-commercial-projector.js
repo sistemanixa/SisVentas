@@ -1,9 +1,10 @@
 'use strict';
-const crypto=require('node:crypto'),Plan=require('./purchase-commercial-projections'),F=require('./sale-financial-dependencies-model');
+const crypto=require('node:crypto'),Plan=require('./purchase-commercial-projections'),ExteriorPlan=require('./purchase-exterior-close-projections'),F=require('./sale-financial-dependencies-model');
 const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-project';
+const SourceShape=require('./purchase-exterior-source-shape');
 const fail=()=>Object.assign(Error('La actualización de índices de compra no está autorizada.'),{code:'SV_PURCHASE_COMMERCIAL_CAPABILITY',statusCode:403});
 const opId=id=>'purchase_commercial_projection_'+crypto.createHash('sha256').update(id).digest('hex');
-function allowedPath(path,value,id){return ['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/'].some(prefix=>path.startsWith(prefix))||['sv_sale_delete_relations/config/ready','sv_commercial_pages_config/ready','sv_client_accounts_config/ready'].includes(path)&&value===true||path==='sv_purchase_pending/'+id&&value===null||path==='sv_purchase_approval_sources/'+id&&value===null||path==='sv_purchase_commercial_active'&&value===null;}
+function allowedPath(path,value,id){return SourceShape.isProjectionEntry(path,value)||['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/'].some(prefix=>path.startsWith(prefix))||['sv_sale_delete_relations/config/ready','sv_commercial_pages_config/ready','sv_client_accounts_config/ready'].includes(path)&&value===true||path==='sv_purchase_pending/'+id&&value===null||path==='sv_purchase_approval_sources/'+id&&value===null||path==='sv_purchase_commercial_active'&&value===null;}
 function consume(plan,scope){
  const proof=plans.get(plan);if(!proof||proof.scope!==scope)throw fail();plans.delete(plan);
  const commitProof={};commits.set(commitProof,{operationId:proof.operationId,patch:structuredClone(proof.patch),fence:scope.lease.fence,opId:scope.lease.opId,digest:scope.lease.digest});
@@ -24,7 +25,9 @@ function create({guard,store,enabled=false}){
   if(await store.read('sv_purchase_pending/'+operationId)===null)return{alreadyProcessed:true,projected:false};
   const actor={uid:'sv-labor-service',mode:'server',operation:OPERATION,opId:opId(operationId),input:{operationId}};
   return guard.run(actor,async scope=>{
-   const plan=await Plan.prepare({operationId,read:path=>scope.get(path)});if(plan.alreadyProcessed)return{alreadyProcessed:true,projected:false};
+   const intent=await scope.get('sv_purchase_changes/'+operationId);
+   const selected=intent?.schema===4&&intent.kind==='exterior-close'?ExteriorPlan:Plan;
+   const plan=await selected.prepare({operationId,read:path=>scope.get(path)});if(plan.alreadyProcessed)return{alreadyProcessed:true,projected:false};
    const snapshots=structuredClone(plan.snapshots),patch=structuredClone(plan.patch);
    scope.beforeCommit(async({readFresh})=>{for(const [path,before]of snapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();});
    plans.set(plan,{scope,operationId,patch});
