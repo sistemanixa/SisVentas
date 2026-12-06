@@ -26,3 +26,26 @@ test('protected baseline delta subtracts exact old contributions before adding r
  a.equal(run(expr,{base:9007199254740991,old:9007199254740991,fresh:1,after:10000,total:0.01}),true);
  a.equal(run(expr,{base:9007199254740991,old:0,fresh:1,after:9007199254740991,total:0}),false);
 });
+
+test('inventory delta preserves physical quantities and rejects negative or overflowing effects',()=>{
+ const expr=P.inventoryDelta({beforeGeneral:'g',beforeReserved:'r',used:'u',extra:'e',held:'h',afterGeneral:'ag',afterReserved:'ar'});
+ const x={g:2000000,r:4000000,u:2000000,e:1000000,h:6000000,ag:1000000,ar:10000000};a.equal(run(expr,x),true);
+ for(const bad of [{...x,u:3000000},{...x,ag:2000000},{...x,ar:9000000},{...x,h:Number.MAX_SAFE_INTEGER}])a.equal(run(expr,bad),false);
+});
+
+test('prefix arithmetic requires the immediate predecessor and safe exact accumulation',()=>{
+ const expr=P.prefixSum({slot:'slot',term:'term',prefix:'sum',entries:'entries',termName:'amount',prefixName:'sum'});
+ a.equal(run(expr,{slot:0,term:4,sum:4,entries:[]}),true);
+ a.equal(run(expr,{slot:1,term:6,sum:10,entries:[{sum:4}]}),true);
+ a.equal(run(expr,{slot:2,term:6,sum:10,entries:[{sum:4}]}),false);
+ a.equal(run(expr,{slot:1,term:6,sum:9,entries:[{sum:4}]}),false);
+ a.equal(run(expr,{slot:1,term:1,sum:Number.MAX_SAFE_INTEGER,entries:[{sum:Number.MAX_SAFE_INTEGER}]}),false);
+});
+
+test('source micro quantities bind actual numeric and canonical historical string values',()=>{
+ const expr=P.microFromSource('micro','raw');
+ for(const raw of [0.3,'0.3','0.300000'])a.equal(run(expr,{micro:300000,raw}),true);
+ for(const raw of [0.300001,'03',' 0.3','3e-1','0.3000000'])a.equal(run(expr,{micro:300000,raw}),false);
+ a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:0,raw:undefined}),true);
+ a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:1,raw:undefined}),false);
+});

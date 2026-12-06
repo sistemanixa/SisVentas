@@ -1,0 +1,50 @@
+'use strict';
+// Trusted offline compilers. These expressions grant no source authority alone.
+const N=require('./purchase-exterior-close-number-rules.cjs');
+const B=require('./purchase-exterior-close-baseline-rules.cjs');
+const c=(s,k)=>s+".child('"+k+"')",v=(s,k)=>c(s,k)+'.val()';
+const and=xs=>'('+xs.map(x=>'('+x+')').join(' && ')+')';
+const or=xs=>'('+xs.map(x=>'('+x+')').join(' || ')+')';
+function inventory({group,record,sourceOld,sourceNew}){
+ const names=['beforeGeneralMicro','beforeReservedMicro','afterGeneralMicro','afterReservedMicro','existingMicro','saleReceivedMicro','extraReceivedMicro'];
+ const a=v(group,'beforeGeneralMicro'),b=v(group,'beforeReservedMicro'),e=v(group,'existingMicro'),r=v(group,'saleReceivedMicro'),x=v(group,'extraReceivedMicro');
+ return and([
+  ...names.map(name=>N.integer(c(group,name))),
+  v(record,'domain')+" === 'inventario_operativo'",v(group,'recordSlot')+' === '+v(record,'slot'),v(group,'slot')+' === '+v(record,'inventorySlot'),
+  v(group,'path')+' === '+v(record,'path'),v(group,'productKey')+' === '+v(record,'key'),
+  N.microFromSource(c(group,'beforeGeneralMicro'),c(sourceOld,'general'),{optional:true}),
+  N.microFromSource(c(group,'beforeReservedMicro'),c(sourceOld,'reservado'),{optional:true}),
+  N.microFromSource(c(group,'afterGeneralMicro'),c(sourceNew,'general')),
+  N.microFromSource(c(group,'afterReservedMicro'),c(sourceNew,'reservado')),
+  e+' <= '+a,x+' <= '+N.MAX+' - ('+a+' - '+e+')',
+  e+' <= '+N.MAX+' - '+r,'('+e+' + '+r+') <= '+N.MAX+' - '+b,
+  v(group,'afterGeneralMicro')+' === ('+a+' - '+e+') + '+x,
+  v(group,'afterReservedMicro')+' === '+b+' + '+e+' + '+r,
+  // No economic permission for changing these counters, including missing->0.
+  or([and([sourceOld+'.exists()',c(sourceNew,'enCompra')+'.exists() === '+c(sourceOld,'enCompra')+'.exists()',v(sourceNew,'enCompra')+' === '+v(sourceOld,'enCompra')]),and(['!'+sourceOld+'.exists()',v(sourceNew,'enCompra')+' === 0'])]),
+  or([and([sourceOld+'.exists()',c(sourceNew,'consumido')+'.exists() === '+c(sourceOld,'consumido')+'.exists()',v(sourceNew,'consumido')+' === '+v(sourceOld,'consumido')]),and(['!'+sourceOld+'.exists()',v(sourceNew,'consumido')+' === 0'])])
+ ]);
+}
+function saleDelta({group,record,graph,shape,sourceNew}){
+ const newMicro=c(group,'newMicro'),header=c(group,'headerCents');
+ return and([
+  v(group,'recordSlot')+' === '+v(record,'slot'),v(group,'slot')+' === '+v(record,'saleSlot'),
+  v(group,'saleKey')+' === '+v(record,'key'),v(group,'path')+' === '+v(record,'path'),
+  v(group,'sourceHash')+' === '+v(record,'beforeSourceHash'),v(group,'graphKey')+' === '+v(record,'graphKey'),
+  v(group,'costPolicy')+" === 'sale-cost-micro-v1'",v(group,'costChanged')+' === true',
+  B.baseline({shape,graph,record,count:c(group,'itemsCount'),micro:c(group,'baselineMicro')}),
+  N.deltaTotal(c(group,'baselineMicro'),c(group,'oldTouchedMicro'),c(group,'newTouchedCents'),newMicro,c(sourceNew,'costoTotal')),
+  N.integer(header),header+'.val() / 100 === '+v(sourceNew,'costoTotal')
+ ]);
+}
+// A terminal binds a claimed aggregate to the final validated prefix. Each
+// entry still needs closed schema, reciprocal price links and its own validator.
+function terminal({entries,last,total,prefixName}){
+ if(!/^[A-Za-z][A-Za-z0-9]*$/.test(prefixName))throw new TypeError('Invalid compiler field');
+ const tail=entries+'.child('+last+'.val() + '+JSON.stringify('')+')';
+ return and([N.integer(last,-1,4095),N.integer(total),
+  or([and([last+'.val() === -1','!'+entries+'.exists()',total+'.val() === 0']),
+   and([last+'.val() >= 0',tail+'.exists()',v(tail,'slot')+' === '+last+'.val()',v(tail,prefixName)+' === '+total+'.val()',
+    '!'+entries+'.child(('+last+'.val() + 1) + '+JSON.stringify('')+').exists()'])])]);
+}
+module.exports=Object.freeze({inventory,saleDelta,terminal});

@@ -25,4 +25,19 @@ function deltaTotal(baselineMicro,oldTouchedMicro,newTouchedCents,newMicro,total
  const b=baselineMicro+'.val()',o=oldTouchedMicro+'.val()',n=newTouchedCents+'.val()',m=newMicro+'.val()';
  return and([integer(baselineMicro),integer(oldTouchedMicro),integer(newTouchedCents,0,900719925474),integer(newMicro),o+' <= '+b,n+' * 10000 <= '+MAX+' - ('+b+' - '+o+')',m+' === ('+b+' - '+o+') + '+n+' * 10000',amountSumRounded(newMicro,total)]);
 }
-module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,declaredLot,combinedLineCost,amountSumRounded,deltaTotal});
+function inventoryDelta({beforeGeneral,beforeReserved,used,extra,held,afterGeneral,afterReserved}){
+ const val=n=>n+'.val()';
+ return and([...[beforeGeneral,beforeReserved,used,extra,held,afterGeneral,afterReserved].map(n=>integer(n)),val(used)+' <= '+val(beforeGeneral),val(extra)+' <= '+MAX+' - ('+val(beforeGeneral)+' - '+val(used)+')',val(held)+' <= '+MAX+' - '+val(beforeReserved),val(afterGeneral)+' === ('+val(beforeGeneral)+' - '+val(used)+') + '+val(extra),val(afterReserved)+' === '+val(beforeReserved)+' + '+val(held)]);
+}
+function prefixSum({slot,term,prefix,entries,termName,prefixName,max=MAX}){
+ if(!/^[A-Za-z][A-Za-z0-9]*$/.test(termName)||!/^[A-Za-z][A-Za-z0-9]*$/.test(prefixName))throw new TypeError('Invalid compiler field');
+ const previous=entries+'.child(('+slot+'.val() - 1) + '+JSON.stringify('')+')',prevPrefix=c(previous,prefixName);
+ return and([integer(slot,0,4095),integer(term,0,max),integer(prefix,0,max),or([and([slot+'.val() === 0',prefix+'.val() === '+term+'.val()']),and([slot+'.val() > 0',previous+'.exists()',integer(prevPrefix,0,max),term+'.val() <= '+max+' - '+prevPrefix+'.val()',prefix+'.val() === '+prevPrefix+'.val() + '+term+'.val()'])])]);
+}
+function microFromSource(microValue,source,{optional=false}={}){
+ const amount='('+microValue+'.val() / 1000000)',text='('+amount+" + '')",forms=[source+'.val() === '+text];
+ for(let z=1;z<=6;z++)forms.push(and([microValue+'.val() % 1000000 === 0',source+'.val() === '+text+' + '+JSON.stringify('.'+'0'.repeat(z))]));
+ for(let z=1;z<=5;z++)forms.push(and([microValue+'.val() % 1000000 !== 0',source+'.val() === '+text+' + '+JSON.stringify('0'.repeat(z))]));
+ return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),and([source+'.isString()',source+'.val().matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or(forms)]),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
+}
+module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource});

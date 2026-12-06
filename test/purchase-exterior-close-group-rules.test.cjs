@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),G=require('../scripts/lib/purchase-exterior-close-group-rules.cjs');
+const snap=x=>({val:()=>x??null,exists:()=>x!==undefined&&x!==null,isNumber:()=>typeof x==='number'&&Number.isFinite(x),isString:()=>typeof x==='string',child:k=>snap(x?.[k])});
+const run=(e,x)=>vm.runInNewContext('String.prototype.matches=function(r){return r.test(String(this));};'+e,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,snap(v)])));
+test('inventory aggregate binds original stock, held sales and received extras to the same product',()=>{
+ const expr=G.inventory({group:'g',record:'r',sourceOld:'before',sourceNew:'after'});
+ const x={g:{slot:0,recordSlot:2,path:'sisventas/inventario_operativo/P',productKey:'P',beforeGeneralMicro:2000000,beforeReservedMicro:4000000,existingMicro:2000000,saleReceivedMicro:4000000,extraReceivedMicro:1000000,afterGeneralMicro:1000000,afterReservedMicro:10000000},r:{domain:'inventario_operativo',slot:2,inventorySlot:0,path:'sisventas/inventario_operativo/P',key:'P'},before:{general:2,reservado:4,enCompra:3,consumido:0},after:{general:1,reservado:10,enCompra:3,consumido:0}};
+ a.equal(run(expr,x),true);
+ for(const mutate of [y=>y.after.enCompra=4,y=>y.after.reservado=9,y=>y.g.productKey='OTHER',y=>y.g.existingMicro=3000000]){const y=structuredClone(x);mutate(y);a.equal(run(expr,y),false);}
+});
+test('sale cost delta cannot replace a protected full baseline with a one-row client sum',()=>{
+ const hash='a'.repeat(64),expr=G.saleDelta({group:'g',record:'r',graph:'graph',shape:'shape',sourceNew:'after'});
+ const x={g:{slot:0,recordSlot:1,saleKey:'S',path:'sisventas/ventas/S',graphKey:hash,sourceHash:hash,costPolicy:'sale-cost-micro-v1',costChanged:true,itemsCount:3,baselineMicro:10000000,oldTouchedMicro:1000000,newTouchedCents:600,newMicro:15000000,headerCents:1500},r:{slot:1,saleSlot:0,domain:'ventas',key:'S',path:'sisventas/ventas/S',graphKey:hash,beforeSourceHash:hash,beforeRevision:0},graph:{domain:'ventas',key:'S',path:'sisventas/ventas/S',sourceHash:hash},shape:{schema:1,domain:'ventas',key:'S',path:'sisventas/ventas/S',sourceHash:hash,sourceRevision:0,dense:true,itemsCount:3,canonicalCostMicro:10000000,costPolicy:'sale-cost-micro-v1'},after:{costoTotal:15}};
+ a.equal(run(expr,x),true);
+ for(const mutate of [y=>y.g.baselineMicro=1000000,y=>y.g.itemsCount=1,y=>y.after.costoTotal=6,y=>y.shape.dense=false,y=>y.graph.sourceHash='b'.repeat(64)]){const y=structuredClone(x);mutate(y);a.equal(run(expr,y),false);}
+});
+test('aggregate terminal ties the total to the final entry and handles an empty sequence explicitly',()=>{
+ const expr=G.terminal({entries:'rows',last:'last',total:'total',prefixName:'prefix'});
+ a.equal(run(expr,{rows:[{slot:0,prefix:4},{slot:1,prefix:10}],last:1,total:10}),true);
+ a.equal(run(expr,{rows:[{slot:0,prefix:4},{slot:1,prefix:10}],last:1,total:9}),false);
+ a.equal(run(expr,{rows:undefined,last:-1,total:0}),true);
+ a.equal(run(expr,{rows:[{slot:0,prefix:4}],last:-1,total:0}),false);
+});
