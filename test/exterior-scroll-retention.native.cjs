@@ -46,7 +46,8 @@ for(const width of [390,1280])test('historial Compras conserva posición, foco y
   if(status)applyPaths['sv_purchase_exterior_drafts/'+key]={...structuredClone(applyPaths['sv_purchase_exterior_drafts/qa_exterior_active']),status};
  };
  add('qa_completed',{nombreLista:'Compra completada ficticia',estado:'cerrada',exteriorCloseOperationId:'qa_close'},'committed',50);
- for(let i=0;i<12;i++)add('qa_history_'+i,{nombreLista:'Preparación descartada '+i},'discarded',100-i);
+ for(let i=0;i<12;i++)add('qa_history_'+i,{nombreLista:'Preparación activa '+i},'draft',100-i);
+ for(let i=0;i<5;i++)add('qa_discarded_'+i,{nombreLista:'Preparación descartada '+i},'discarded',100-i);
  for(let i=0;i<4;i++)add('qa_cancel_'+i,{nombreLista:'Cancelación '+i,estado:'cancelada',exteriorCanceladoEn:1},null,200-i);
  const importedItems=draftList.items.map(item=>({...item,
   origenVentaItem:{...item.origenVentaItem,origenCompra:'Paraguay',costoUnitarioCompra:100}}));
@@ -145,15 +146,18 @@ for(const width of [390,1280])test('historial Compras conserva posición, foco y
   assert.equal(await active.getAttribute('aria-selected'),'true');
   const current=balance.locator('[data-bc-fold="active"]');
   const completed=balance.locator('[data-bc-fold="finished"]');
-  const history=balance.locator('[data-bc-fold="discarded"]');
+  const history=current;
   const purchase=current.locator('[data-exterior-draft-key="qa_exterior_active"]');
   await purchase.waitFor();
+  await purchase.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.match(await purchase.locator(':scope > h3.bc-card-title').innerText(),/Preparación ficticia exterior/);
-  assert.equal(await current.locator('[data-exterior-draft-key]').count(),1);
+  assert.equal(await current.locator('[data-exterior-draft-key]').count(),13);
   assert.equal(await completed.locator('[data-exterior-draft-key]').count(),1);
-  await history.locator(':scope > summary.bc-section-title').click();
+  assert.equal(await balance.locator('[data-bc-fold="discarded"]').count(),0);
+  assert.equal(await balance.getByText(/Preparación descartada/).count(),0);
   await completed.locator(':scope > summary.bc-section-title').click();
-  assert.equal(await history.locator('[data-exterior-draft-key]').count(),16);
+  assert.equal(await history.locator('[data-exterior-draft-key]').count(),13);
   assert.equal(await balance.getByText('Importado local excluido').count(),0);
   assert.equal(await balance.getByText('Venta genérica ficticia').count(),0);
   const focus=history.locator('[data-exterior-draft-key="qa_history_2"]');
@@ -177,11 +181,10 @@ for(const width of [390,1280])test('historial Compras conserva posición, foco y
    });
    return {cardTop:card.getBoundingClientRect().top,anchor:first?.dataset.exteriorDraftKey,anchorTop:first?.getBoundingClientRect().top,
     offset:scroller.scrollTop,open:card.querySelector('.bc-cost-detail')?.open,
-    completeOpen:document.querySelector('[data-bc-fold="finished"]').open,
-    historyOpen:document.querySelector('[data-bc-fold="discarded"]').open};
+    completeOpen:document.querySelector('[data-bc-fold="finished"]').open};
   },anchorKey);
   const before=await inspect();
-  assert.ok(before.offset>0&&before.open&&before.completeOpen&&before.historyOpen,JSON.stringify(before));
+  assert.ok(before.offset>0&&before.open&&before.completeOpen,JSON.stringify(before));
   console.log(JSON.stringify({width,phase:'baseline',...before}));
   const focusNode=await page.evaluateHandle(()=>document.activeElement);
   const cardNode=await focus.elementHandle();
@@ -209,7 +212,7 @@ for(const width of [390,1280])test('historial Compras conserva posición, foco y
   console.log(JSON.stringify({width,phase:'changed-snapshot',path:event.updatePath,aboveFocus:event.aboveFocus,...after}));
   assert.equal(after.anchor,before.anchor);
   assert.ok(Math.abs(after.anchorTop-before.anchorTop)<=3);
-  assert.ok(after.open&&after.completeOpen&&after.historyOpen);
+  assert.ok(after.open&&after.completeOpen);
   assert.equal(await cardNode.evaluate(node=>node===document.querySelector('[data-exterior-draft-key="qa_history_2"]')),true);
   assert.equal(await focusNode.evaluate(node=>node===document.activeElement),true);
   const problems=[];
@@ -219,8 +222,8 @@ for(const width of [390,1280])test('historial Compras conserva posición, foco y
     anchorDelta:actual.anchorTop-after.anchorTop,cardDelta:actual.cardTop-after.cardTop};
    console.log(JSON.stringify(report));
    try{
-    assert.deepEqual([actual.offset,actual.anchor,actual.open,actual.completeOpen,actual.historyOpen],
-     [after.offset,after.anchor,after.open,after.completeOpen,after.historyOpen]);
+    assert.deepEqual([actual.offset,actual.anchor,actual.open,actual.completeOpen],
+     [after.offset,after.anchor,after.open,after.completeOpen]);
     assert.ok(Math.abs(report.anchorDelta)<=3&&Math.abs(report.cardDelta)<=3,JSON.stringify(report));
     assert.equal(await focusNode.evaluate(node=>node===document.activeElement),true);
     assert.equal(await cardNode.evaluate(node=>node===document.querySelector('[data-exterior-draft-key="qa_history_2"]')),true);
