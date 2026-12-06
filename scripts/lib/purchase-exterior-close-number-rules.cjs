@@ -15,10 +15,12 @@ function numericText(source,text,isInteger){
   and(['!('+isInteger+')',raw+'.beginsWith('+text+')',raw+'.replace('+text+", '').matches(/^0{1,5}$/)"])
  ])]);
 }
-function fromSource(pair,source,{optional=false}={}){
+function sourceValue(pair,source,{optional=false}={}){
  const n=v(pair,'n'),d=v(pair,'d'),text='('+n+' / '+d+" + '')";
- return and([decimal(pair),or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),numericText(source,text,n+' % '+d+' === 0'),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])])]);
+ return or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),numericText(source,text,n+' % '+d+' === 0'),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])]);
 }
+function fromSource(pair,source,options){return and([decimal(pair),sourceValue(pair,source,options)]);}
+
 const micro=pair=>'('+v(pair,'n')+' * (1000000 / '+v(pair,'d')+'))';
 function complete(needed,existing,received){return and([decimal(needed),decimal(existing),decimal(received),v(needed,'n')+' > 0',micro(existing)+' <= '+MAX+' - '+micro(received),micro(needed)+' === '+micro(existing)+' + '+micro(received)]);}
 function roundedRatio(n,d){const remainder='('+n+' % '+d+')',quotient='(('+n+' - '+remainder+') / '+d+')',half='(('+d+' - ('+d+' % 2)) / 2 + ('+d+' % 2))';return '('+quotient+' + ('+remainder+' >= '+half+' ? 1 : 0))';}
@@ -54,4 +56,4 @@ function microFromSource(microValue,source,{optional=false}={}){
  const amount='('+microValue+'.val() / 1000000)',text='('+amount+" + '')";
  return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),numericText(source,text,microValue+'.val() % 1000000 === 0'),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
 }
-module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource,numericText});
+module.exports=Object.freeze({MAX,integer,decimal,fromSource,sourceValue,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource,numericText});

@@ -14,10 +14,10 @@ function numericEqual(actual,raw){
 function quantities({price,sourceLine,material,row}){
  const needed=c(price,'neededDecimal'),existing=c(price,'existingDecimal'),received=c(price,'receivedDecimal');
  const codeOf=s=>'('+c(s,'codigo')+'.exists() ? '+c(s,'codigo')+' : '+c(s,'cod')+')';
- return and([N.complete(needed,existing,received),N.fromSource(needed,c(material,'cantidadNecesaria')),
+ return and([N.complete(needed,existing,received),N.sourceValue(needed,c(material,'cantidadNecesaria')),
   or(aliases.map(name=>c(sourceLine,name)+'.exists()')),
-  ...aliases.map(name=>or(['!'+c(sourceLine,name)+'.exists()',N.fromSource(needed,c(sourceLine,name))])),
-  N.fromSource(existing,c(row,'existing')),N.fromSource(received,c(row,'qty')),N.fromSource(needed,c(row,'needed')),
+  ...aliases.map(name=>or(['!'+c(sourceLine,name)+'.exists()',N.sourceValue(needed,c(sourceLine,name))])),
+  N.sourceValue(existing,c(row,'existing')),N.sourceValue(received,c(row,'qty')),N.sourceValue(needed,c(row,'needed')),
   v(price,'existing')+' === '+v(existing,'n')+' / '+v(existing,'d'),v(price,'received')+' === '+v(received,'n')+' / '+v(received,'d'),
   or(coordinates.map(name=>and([c(sourceLine,name)+'.exists()',v(sourceLine,name)+" !== ''"]))),
   ...coordinates.map(name=>or(['!'+c(sourceLine,name)+'.exists()',v(sourceLine,name)+" === ''",v(sourceLine,name)+' === '+v(price,'productKey')])),
