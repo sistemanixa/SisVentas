@@ -15,3 +15,5 @@ test('record proof pins source revision, operation, target endpoints and record 
  const expr=P.recordProof({post:'post',intent:'intent',receipt:'receipt',record:'record',proof:'proof',proofKey:JSON.stringify('0')});a.equal(run(expr,x),true);
  for(const mutate of [y=>y.root.sisventas.inventario_operativo.P._svReadRevision=3,y=>y.post.sisventas.inventario_operativo.P._svReadOperation='old',y=>y.receipt.proofs.targets[0][0]=false,y=>y.receipt.recordsByPath.sisventas.inventario_operativo.P.slot=1]){const y=structuredClone(x);mutate(y);a.equal(run(expr,y),false);}
 });
+test('summary ternaries compare explicitly to true instead of using an untyped value',()=>{const target=P.targetProof({post:'post',intent:'intent',receipt:'receipt',record:'record',target:'target',proof:'proof',recordKey:"'0'",targetKey:"'0'",policy:()=>"target.child('present').isBoolean()"}),leaf=P.sourceLeaf(['sisventas','inventario_operativo','$product','general']);for(const expression of [target,leaf]){a.ok(expression.includes("child('summary').val() === true ?"));a.equal(expression.includes("child('summary').val() ?"),false);}});
+

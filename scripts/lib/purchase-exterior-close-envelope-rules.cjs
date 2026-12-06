@@ -45,7 +45,7 @@ function create({identity,pointerPathsValidated=false}){
  }
  function targetProof({post,intent,receipt,record,target,proof,recordKey,targetKey,policy}){
   if(typeof policy!=='function')throw new TypeError('Missing bound target policy');
-  const slot=v(target,'targetSlot'),recordSlot=v(record,'slot'),actual='('+v(target,'summary')+" ? 'sisventas/compras_resumen/' + "+v(record,'domain')+" + '/' + "+v(record,'key')+" : "+v(record,'path')+") + '/' + "+v(target,'path'),lookup=c(receipt,'targetsByPath')+'.child('+actual+')';
+  const slot=v(target,'targetSlot'),recordSlot=v(record,'slot'),actual='('+v(target,'summary')+" === true ? 'sisventas/compras_resumen/' + "+v(record,'domain')+" + '/' + "+v(record,'key')+" : "+v(record,'path')+") + '/' + "+v(target,'path'),lookup=c(receipt,'targetsByPath')+'.child('+actual+')';
   return and([proof+'.val() === true',recordKey+' === '+recordSlot+" + ''",targetKey+' === '+slot+" + ''",N.integer(c(target,'targetSlot'),0,4095),slot+' <= '+v(record,'lastTargetSlot'),v(lookup,'recordSlot')+' === '+recordSlot,v(lookup,'targetSlot')+' === '+slot,
    c(receipt,'proofs/records')+'.child('+recordSlot+" + '').val() === true",
    or([slot+' === 0',c(receipt,'proofs/targets')+'.child('+recordSlot+" + '').child(("+slot+" - 1) + '').val() === true"]),policy({post,intent,receipt,record,target})]);
@@ -53,7 +53,7 @@ function create({identity,pointerPathsValidated=false}){
  function sourceLeaf(parts){
   const post='newData'+'.parent()'.repeat(parts.length),op=post+".child('sv_purchase_commercial_active').val()",receipt=post+".child('sv_purchase_exterior_receipts').child("+op+')',intent=post+".child('sv_purchase_changes').child("+op+')';
   const path=parts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),lookup=c(receipt,'targetsByPath')+'.child('+path+')',r=v(lookup,'recordSlot'),t=v(lookup,'targetSlot'),record=c(receipt,'records')+'.child('+r+" + '')",target=c(record,'targets')+'.child('+t+" + '')";
-  const actual='('+v(target,'summary')+" ? 'sisventas/compras_resumen/' + "+v(record,'domain')+" + '/' + "+v(record,'key')+' : '+v(record,'path')+") + '/' + "+v(target,'path');
+  const actual='('+v(target,'summary')+" === true ? 'sisventas/compras_resumen/' + "+v(record,'domain')+" + '/' + "+v(record,'key')+' : '+v(record,'path')+") + '/' + "+v(target,'path');
   // A new positive receipt can only be created through envelope(), which owns
   // identity and DTO validation. Proof validators own all numeric slot types.
   return and(['!data.hasChildren()','!newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',...(pointerPathsValidated?[]:[v(receipt,'committed')+' === true',v(intent,'schema')+' === 4','('+path+') === '+actual,c(receipt,'proofs/records')+'.child('+r+" + '').val() === true"]),c(receipt,'proofs/targets')+'.child('+r+" + '').child("+t+" + '').val() === true"]);
