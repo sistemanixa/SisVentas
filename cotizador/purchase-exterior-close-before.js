@@ -20,6 +20,7 @@ function reconstruct({operationId,record,current,graph}){
   restore(before,target.path,target.oldPresent?target.oldValue:null);
  }
  const previous=record.beforePresent?before:null;
+ if((previous?._svReadRevision??0)!==record.beforeRevision)throw fail();
  if(record.path.startsWith('sisventas/inventario_operativo/')){if(record.graphKey!=null)throw fail();}
  else{
   if(record.graphKey!==Graph.recordPath(record.path).split('/').at(-1)||!same(graph,Graph.image(record.path,previous)))throw fail();

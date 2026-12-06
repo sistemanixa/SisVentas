@@ -8,9 +8,9 @@
     diagnostics: {src:'./js/v3/admin-diagnostics.js?v=3.3.17', ready:function(){return !!(window.SisVentas && window.SisVentas.V3Diagnostics);}},
     distribuidora: {src:'./js/modules/distribuidora-access.js?v=3.17.2', ready:function(){return !!window.SVDistribuidora;}},
     paraguay: {src:'./js/modules/paraguay-shopping-access.js?v=solo-v3', ready:function(){return !!window.SVParaguayPortal;}},
-    compras: {src:'./js/modules/purchase-orders.js?v=3.23.9', ready:function(){return !!window.SisVentasCompras;}},
+    compras: {src:'./js/modules/purchase-orders.js?v=3.23.10', ready:function(){return !!window.SisVentasCompras;}},
     planner: {src:'./js/modules/paraguay-planner.js?v=3.17.3', ready:function(){return !!window.SVParaguayPlanner;}},
-    preparation: {src:'./js/modules/exterior-preparation.js?v=3.23.9', ready:function(){return !!window.SVExteriorPreparation;}},
+    preparation: {src:'./js/modules/exterior-preparation.js?v=3.23.10', ready:function(){return !!window.SVExteriorPreparation;}},
     purchasePDF: {src:'./js/modules/purchase-pdf-import.js?v=3.23.9', ready:function(){return !!window.SVPurchasePDF;}}
   };
   var pending = Object.create(null);

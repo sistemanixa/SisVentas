@@ -1,3 +1,14 @@
+# Cierre único exterior: checkpoint local v3.23.10, no publicado · 05/12/2026
+
+Desarrollo en rama propia: checkpoint4dadbb13 publicado sólo en codex/compras-costos-firebase-20261204. Nuevos activos locales v3.23.10 (aplicación inmutable, versión, índice, lazy-load y SW) todavía no desplegados. Producción permanece v3.23.9, Rulesbcbd, backend e7fb y bandera exteriorDirectSchema ausente.
+
+Modelo freeze9 y wire C19f integrados: 207/207 pruebas Node focales combinadas PASS, sin skip/cancel; Docker cierra dependencias. Browser formulario390/1280 y lifecycle390/1280 anteriores4/4 PASS con fuentes inmóviles; esa evidencia precede al montaje final del índice10 y no se atribuye al nuevo arranque completo. El SDK de borrador continúa acreditado en Native9075; el cierre S4 contra Rules integradas todavía NO está acreditado.
+
+Volumen real: 61SKU/64registros produce5074targets. Se eleva exclusivamente el total S4 a6144, mantiene4096porregistro/64registros/caché4MiB; S3 sin cambio. Obligatorio Native61 y negativo6145 antes de anunciar soporte. La matriz grande se guarda en el recibo atómico, nunca en el evento: CHANGES lleva sólo encabezado. Prueba con receptor real y readBody del servicio: evento430B, header330B, patch1.517.312B, recibo1.121.507B; intento con matriz gigante en evento rechazado413 sin invocar proyector adicional. No se aumentó el límite64KiB del receptor.
+
+Recibo S4 conserva records/lastRecordSlot/recordsByPath/targetsByPath, precios declarados, prefijos y pruebas de completitud; header mantiene identidad/CAS. Proyector reconstruye OLD por inversa escalar y lo verifica contra Graph protegido, actualiza sólo índices y finaliza pending/active. El sello comercial es receipt.stamp capturado por el plan y acotado60s sólo en primer commit; at del recibo/evento y updatedAt del draft usan timestamp Firebase. Recuperación terminal no renueva ni revalida la ventana actual.
+
+Pendiente principal: factory S4 completa y composición de Rules dentro10MiB, Native atómico/roles/manipulación/ACK/CAS/volumen y proyección real; después nuevo arranque completo, puerta vigente y corte coordinado. Helpers numéricos, inventario y órdenes con pruebas Node no equivalen a grants nativos ya probados. Metadata SourceShape separada cubre ventas y listas, vinculada al hash/revisión del mismo Graph y emitida por el indexador existente. Bootstrap metadata acotado aún sin ejecutar; originales/históricos intactos. Sin nuevos triggers/sondeos/issuer previo, sin operaciones reales ni cambios8765/8766.
 # Comprar en el exterior: borrador directo y cierre único en desarrollo · 05/12/2026
 
 Pedido vigente: preparar/descartar conserva íntegros lista de origen, ventas y stock; sólo Cerrar compra aplica cantidades efectivamente recibidas y costos en un único update SDK Firebase. Sin issuer previo. Servidor conserva únicamente proyección posterior de índices privados. No publicar la interfaz parcial.

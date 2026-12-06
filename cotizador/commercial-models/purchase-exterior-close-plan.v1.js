@@ -135,6 +135,9 @@
   const orderGroup=(sourceId,kind,providerKey)=>[sourceId,kind,providerKey].join('/');
   function businessShape({listKey,list,draft,simulator}){
     check(key(listKey)&&record(list));
+    if(list.origen==='stock_paraguay'){
+      check(!present(list.ventaFbKey)&&(!present(list.items)||finiteArray(list.items)&&list.items.length===0));
+    }
     const snapshot=simulator??draft?.simulator;
     check(snapshot?.version===6&&finiteArray(snapshot.rows)&&finiteArray(snapshot.extras));
     const joint=list.origen==='conjunta';

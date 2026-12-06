@@ -399,3 +399,29 @@ test('certificados de cantidades atan el stock existente y recibido a los microu
  assert.deepEqual(extra.receivedDecimal,{n:2,d:1});
  assert.equal(Object.hasOwn(extra,'neededDecimal'),false);
 });
+
+test('compra para stock sólo cierra extras si la lista original no tiene materiales de venta',()=>{
+ const x=setup();
+ const {list,simulator}=x;
+ list.origen='stock_paraguay';
+ delete list.ventaFbKey;
+ simulator.rows=[];
+ simulator.parameters.remoteTotalARS='0';
+ simulator.parameters.extraLogisticsUSD='0';
+ for(const items of [undefined,null,[]]){
+  if(items===undefined)delete list.items;else list.items=items;
+  x.orders=Object.fromEntries(Plan.orderKeysFor(x).map(id=>[id,null]));
+  const result=Plan.plan(x);
+  assert.equal(result.receipt.committed,true);
+  assert.deepEqual(result.records.map(record=>record.path.split('/')[1]).sort(),['inventario_operativo','listas_materiales','ordenes']);
+  assert.equal(result.records.find(record=>record.path==='sisventas/inventario_operativo/PX').after.general,2);
+ }
+ for(const bad of [{items:[{productoKey:'revisar'}]},{items:{0:{productoKey:'revisar'}}},{items:{}},{items:[],ventaFbKey:'sale'}]){
+  const invalid=structuredClone(x);
+  Object.assign(invalid.list,bad);
+  const before=structuredClone(invalid);
+  assert.throws(()=>Plan.countBusinessRecords(invalid),{code:'SV_EXTERIOR_CLOSE_REVIEW'});
+  assert.throws(()=>Plan.plan(invalid),{code:'SV_EXTERIOR_CLOSE_REVIEW'});
+  assert.deepEqual(invalid,before);
+ }
+});

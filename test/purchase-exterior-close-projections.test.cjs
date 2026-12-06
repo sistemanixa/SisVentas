@@ -9,8 +9,8 @@ async function fixture(){
  for(const config of ['sv_commercial_pages_config','sv_client_accounts_config'])put(state,config,{schema:1,generation,ready:false,nativeCollectionsReady:true,nativeCollectionsSchema:1});put(state,'sv_sale_delete_relations/config/ready',false);
  const targets=Wire.difference(before,after),record={slot:0,path,beforePresent:true,beforeRevision:2,afterRevision:3,graphKey:Graph.recordPath(path).split('/').at(-1),beforeSourceHash:F.sourceDigest(before),targets,lastTargetSlot:targets.length-1};
  put(state,path,after);put(state,'sv_purchase_pending',{[op]:true});put(state,'sv_purchase_commercial_active',op);
- put(state,'sv_purchase_changes/'+op,{schema:4,kind:'exterior-close',flow:'exterior-direct',operationId:op,actorUid:'actor',listKey:'L',inputHash:'a'.repeat(64),draft:{afterRevision:2},records:[record],lastRecordSlot:0});
- put(state,'sv_purchase_exterior_receipts/'+op,{schema:1,kind:'exterior-close',flow:'exterior-direct',operationId:op,actorUid:'actor',listKey:'L',inputHash:'a'.repeat(64),committed:true,proofs:{records:{0:true}}});
+ put(state,'sv_purchase_changes/'+op,{schema:4,kind:'exterior-close',flow:'exterior-direct',operationId:op,actorUid:'actor',listKey:'L',inputHash:'a'.repeat(64),permissionRevision:1,at:1000,draft:{beforeRevision:1,afterRevision:2}});
+ put(state,'sv_purchase_exterior_receipts/'+op,{schema:1,kind:'exterior-close',flow:'exterior-direct',operationId:op,actorUid:'actor',listKey:'L',inputHash:'a'.repeat(64),beforeRevision:1,afterRevision:2,at:1000,records:[record],lastRecordSlot:0,committed:true,proofs:{records:{0:true}}});
  put(state,'sv_purchase_exterior_drafts/L',{status:'committed',operationId:op,actorUid:'actor',revision:2});
  const reads=[],read=async key=>{reads.push(key);return structuredClone(key.split('/').reduce((v,k)=>v?.[k],state)??null);};return{state,read,reads,op,path,before,after};
 }

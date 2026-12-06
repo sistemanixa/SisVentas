@@ -87,8 +87,22 @@ test('cierre directo S4 por SDK y proyección real, sin emisor ni aprobación',
     ['lote histórico',(patch,id)=>{patch[receipts+id].closingPrices[0].lotCents-=1;}],
     ['PVP',(patch)=>{patch[salePath+'/items/0/punit']=10;}],
     ['registro faltante',(patch,id)=>{
-     const records=patch[changes+id].records;
-     delete records[Object.keys(records).at(-1)];
+     const receipt=patch[receipts+id];
+     const records=receipt.records;
+     const slot=Object.keys(records).at(-1);
+     const removed=records[slot];
+     if(Array.isArray(records))records.pop();
+     else delete records[slot];
+     delete receipt.proofs.records[slot];
+     const [domain,key]=removed.path.split('/').slice(1);
+     delete receipt.recordsByPath.sisventas[domain][key];
+     delete receipt.proofs.targets[slot];
+     for(const target of removed.targets){
+      const prefix=target.summary?'sisventas/compras_resumen/'+domain+'/'+key:removed.path;
+      const parts=(prefix+'/'+target.path).split('/');
+      const parent=parts.slice(0,-1).reduce((node,part)=>node[part],receipt.targetsByPath);
+      delete parent[parts.at(-1)];
+     }
     }]
    ];
    for(const [label,mutate] of mutations){
@@ -150,6 +164,8 @@ test('cierre directo S4 por SDK y proyección real, sin emisor ni aprobación',
    const receipt=await native.get(receipts+id);
    assert.deepEqual([intent.schema,intent.kind,receipt.operationId,receipt.closingPrices[0].lotCents],
     [4,'exterior-close',id,60000]);
+   assert.equal(Object.hasOwn(intent,'records'),false);
+   assert.equal(Object.keys(receipt.records).length,4);
    assert.equal(await native.get('sv_purchase_pending/'+id),true);
    assert.equal(await native.get('sv_purchase_commercial_active'),id);
    assert.deepEqual(await values(native,readyPaths),[false,false,false]);

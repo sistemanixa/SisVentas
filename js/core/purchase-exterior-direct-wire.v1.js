@@ -31,16 +31,27 @@
  const quantity=item=>{const fields=['qty','cantidad','cant'].filter(k=>Object.hasOwn(item,k));if(!fields.length)throw fail();const values=fields.map(k=>micro(item[k]));if(values[0]===0||values.some(v=>v!==values[0]))throw fail();return item[fields[0]];};
  const costUnit=item=>{for(const field of ['costoUnitarioAntesPreparacion','costoCompraAnterior','costoUnitarioPresupuestado','costoUnitarioCompra','costoUnitario','costoCompra'])if(item[field]!==null&&item[field]!==undefined&&item[field]!=='')return item[field];throw fail('Falta el costo original.');};
  function contribution(item){if(item.costoTotalCompra!==null&&item.costoTotalCompra!==undefined)return micro(item.costoTotalCompra);const a=Money.decimal(quantity(item)),b=Money.decimal(costUnit(item));return safe(integer(Money.cents({n:a.n*b.n,d:a.d*b.d}))*10000n);}
- const dense=items=>Array.isArray(items)&&items.length>=1&&items.length<=1000&&Object.keys(items).length===items.length&&items.every(x=>x&&typeof x==='object');
+ const dense=items=>Array.isArray(items)&&items.length>=1&&items.length<=1000&&Object.keys(items).every((k,i)=>k===String(i))&&Object.keys(items).length===items.length&&items.every(x=>x&&typeof x==='object');
  // These are derived proof claims, never authority: Rules independently bind the
  // reciprocal slots, protected baseline and prefix arithmetic to the originals.
  async function aggregates({planned,records,actorUid}){
-  const result={closingPrices:planned.certificate.lines.map((line,slot)=>({...copy(line),slot,actorUid})),priceByLine:{},sales:[],inventory:[],orders:[]};
+  const result={closingPrices:planned.certificate.lines.map((line,slot)=>({...copy(line),slot,actorUid})),priceByLine:{},priceByMaterial:{},lists:[],sales:[],inventory:[],orders:[]};
   const byPath=new Map(planned.records.map(r=>[r.path,r]));
-  const inventoryByKey=new Map(),orderByKey=new Map(),saleByKey=new Map();
+  const inventoryByKey=new Map(),orderByKey=new Map(),saleByKey=new Map(),listByKey=new Map();
   for(const record of records){const source=byPath.get(record.path);if(!source)throw fail();
-   if(record.domain==='inventario_operativo'){
-    const before=source.before??{general:0,reservado:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeReservedMicro:micro(before.reservado),afterGeneralMicro:micro(source.after.general),afterReservedMicro:micro(source.after.reservado),existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1,assignments:[]};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
+   if(record.domain==='listas_materiales'){
+    const before=source.before;if(!before||typeof before!=='object')throw fail();
+    const items=before.items??[],sources=before.sources??[];
+    const denseList=a=>Array.isArray(a)&&a.length<=1000&&Object.keys(a).length===a.length&&Object.keys(a).every((k,i)=>k===String(i))&&a.every(x=>x&&typeof x==='object');
+    if(!denseList(items)||!denseList(sources)||sources.length>20)throw fail('La forma de la lista requiere revisión.');
+    const main=record.key===planned.receipt.listKey,joint=main&&before.origen==='conjunta',stock=main&&before.origen==='stock_paraguay';
+    if(stock&&items.length!==0||!stock&&items.length===0||joint&&sources.length===0||!joint&&sources.length!==0)throw fail('Los materiales originales de la lista no están cubiertos.');
+    const materialSource=!joint&&!stock;if(materialSource&&!key(before.ventaFbKey))throw fail();
+    const row={slot:result.lists.length,recordSlot:record.slot,listKey:record.key,path:record.path,graphKey:record.graphKey,sourceHash:record.beforeSourceHash,itemsCount:items.length,sourcesCount:sources.length,materialSource,sources:[],lastSourceSlot:-1};
+    record.listSlot=row.slot;result.lists.push(row);listByKey.set(record.key,row);
+   }else if(record.domain==='inventario_operativo'){
+
+    const before=source.before??{general:0,reservado:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeReservedMicro:micro(before.reservado),afterGeneralMicro:micro(source.after.general),afterReservedMicro:micro(source.after.reservado),existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1,assignments:[],assignmentBySale:{}};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
    }else if(record.domain==='ordenes'){
     if(source.before!==null||!dense(source.after.items))throw fail();const row={slot:result.orders.length,recordSlot:record.slot,orderKey:record.key,path:record.path,providerKey:source.after.proveedorKey,itemsCount:source.after.items.length,quantityMicro:0,lotCents:0,lines:[],lastLineSlot:-1};record.orderSlot=row.slot;result.orders.push(row);orderByKey.set(record.key,row);
    }else if(record.domain==='ventas'){
@@ -57,9 +68,11 @@
    if(price.ventaKey){
     const sale=saleByKey.get(price.ventaKey),list=byPath.get('sisventas/listas_materiales/'+price.sourceListId)?.before,original=byPath.get('sisventas/ventas/'+price.ventaKey)?.before;
     if(!sale||!list||!Number.isSafeInteger(price.lineIndex)||price.lineIndex<0||!original?.items?.[price.lineIndex])throw fail();
-    const materialIndexes=list.items.map((item,index)=>({item,index})).filter(({item})=>Number(item.linea)===price.lineIndex&&item.productoKey===price.productKey&&!item.esManoDeObra).map(({index})=>index);
+    const materialIndexes=list.items.map((item,index)=>({item,index})).filter(({item})=>Number(item.linea)===price.lineIndex&&item.productoKey===price.productKey&&item.esManoDeObra!==true).map(({index})=>index);
     if(materialIndexes.length!==1)throw fail('La identidad de la línea original es ambigua.');
     price.sourceIndex=price.lineIndex;price.materialIndex=materialIndexes[0];
+    const materialList=listByKey.get(price.sourceListId);if(!materialList?.materialSource)throw fail();price.materialListSlot=materialList.slot;
+    result.priceByMaterial[price.sourceListId]??={};if(Object.hasOwn(result.priceByMaterial[price.sourceListId],String(price.materialIndex)))throw fail('El material original está duplicado.');result.priceByMaterial[price.sourceListId][price.materialIndex]={slot:price.slot};
     result.priceByLine[price.ventaKey]??={};if(Object.hasOwn(result.priceByLine[price.ventaKey],String(price.lineIndex)))throw fail('La línea de venta está duplicada.');result.priceByLine[price.ventaKey][price.lineIndex]={slot:price.slot};sale.priceSlots.push(price.slot);
     if(price.excluded!==true&&micro(price.received)>0){
      const oldContributionMicro=contribution(original.items[price.lineIndex]),newContributionCents=plus(safe(integer(price.stockCostCents)),safe(integer(price.lotCents)));
@@ -73,7 +86,7 @@
    inventory.existingMicro=plus(inventory.existingMicro,existing);inventory.saleReceivedMicro=plus(inventory.saleReceivedMicro,saleReceived);inventory.extraReceivedMicro=plus(inventory.extraReceivedMicro,extraReceived);
    price.inventorySlot=inventory.slot;price.inventoryLineSlot=slotRow(inventory.lines,{priceSlot:price.slot,prefixExistingMicro:inventory.existingMicro,prefixSaleReceivedMicro:inventory.saleReceivedMicro,prefixExtraReceivedMicro:inventory.extraReceivedMicro});
    if(price.ventaKey){
-    let assignment=inventory.assignments.find(a=>a.saleKey===price.ventaKey);if(!assignment){assignment={slot:inventory.assignments.length,saleKey:price.ventaKey,quantityMicro:0,lines:[],lastLineSlot:-1};inventory.assignments.push(assignment);}
+    let assignment=inventory.assignments.find(a=>a.saleKey===price.ventaKey);if(!assignment){assignment={slot:inventory.assignments.length,saleKey:price.ventaKey,quantityMicro:0,lines:[],lastLineSlot:-1};inventory.assignments.push(assignment);inventory.assignmentBySale[price.ventaKey]={slot:assignment.slot};}
     const quantityMicro=plus(existing,received);assignment.quantityMicro=plus(assignment.quantityMicro,quantityMicro);price.assignmentSlot=assignment.slot;price.assignmentLineSlot=slotRow(assignment.lines,{priceSlot:price.slot,quantityMicro,prefixQuantityMicro:assignment.quantityMicro});
    }
    if(received>0){
@@ -82,8 +95,31 @@
     const orderItemIndex=source.after.items.findIndex((item,index)=>!used.has(index)&&item.productoKey===price.productKey&&(!price.ventaKey||item.sourceLine===price.lineIndex)&&micro(item.cantidadRecibida)===received);
     if(orderItemIndex<0||orderItemIndex!==order.lines.length)throw fail('La orden no conserva el orden de sus líneas.');used.add(orderItemIndex);
     order.quantityMicro=plus(order.quantityMicro,received);order.lotCents=plus(order.lotCents,safe(integer(price.lotCents)));price.orderSlot=order.slot;price.orderItemIndex=orderItemIndex;
+    if(price.ventaKey&&Object.hasOwn(source.after.items[orderItemIndex],'proveedorUrl')){
+     const original=byPath.get('sisventas/listas_materiales/'+price.sourceListId).before.items[price.materialIndex];
+     if(!(original.proveedorKey===source.after.proveedorKey&&Object.hasOwn(original,'proveedorUrl'))){
+      const choices=Array.isArray(original.proveedores)?original.proveedores:[],matches=choices.map((offer,index)=>({offer,index})).filter(({offer})=>offer?.proveedorKey===source.after.proveedorKey);
+      if(matches.length!==1)throw fail('La oferta capturada no identifica un proveedor único.');price.providerChoiceIndex=matches[0].index;
+     }
+    }
     slotRow(order.lines,{priceSlot:price.slot,orderItemIndex,prefixQuantityMicro:order.quantityMicro,prefixLotCents:order.lotCents});
    }
+  }
+  for(const list of result.lists){
+   const source=byPath.get(list.path).before;
+   if(list.materialSource){
+    for(const [index,material]of source.items.entries()){
+     if(material.esManoDeObra===true)continue;
+     const slot=result.priceByMaterial[list.listKey]?.[index]?.slot,price=result.closingPrices[slot];
+     if(!price||price.sourceListId!==list.listKey||price.materialIndex!==index||price.materialListSlot!==list.slot||price.ventaKey!==source.ventaFbKey)throw fail('Falta el comprobante de un material original.');
+    }
+   }
+   for(const [sourceIndex,named]of (source.sources??[]).entries()){
+    const child=listByKey.get(named.listId),sale=saleByKey.get(named.ventaFbKey);
+    if(!child?.materialSource||!sale||child.listKey===list.listKey||sale.sourceListId!==child.listKey||byPath.get(child.path).before.compraConjuntaId!==list.listKey||Object.hasOwn(child,'parentListSlot'))throw fail('La fuente conjunta no corresponde a su lista original.');
+    const slot=list.sources.length;list.sources.push({slot,sourceIndex,listSlot:child.slot,saleSlot:sale.slot});child.parentListSlot=list.slot;child.parentSourceSlot=slot;
+   }
+   list.lastSourceSlot=terminal(list.sources);if(list.sources.length!==list.sourcesCount)throw fail();
   }
   for(const sale of result.sales){
    sale.lastLineSlot=terminal(sale.lines);sale.costChanged=sale.lines.length>0;
@@ -94,12 +130,26 @@
   }
   for(const inventory of result.inventory){
    inventory.lastLineSlot=terminal(inventory.lines);
+   const extras=inventory.lines.filter(line=>!result.closingPrices[line.priceSlot].ventaKey);inventory.lastExtraLineSlot=extras.length?extras.at(-1).slot:-1;
+   let referenceQuantityMicro=0,referenceLotCents=0;
+   if(extras.length)inventory.referenceOrderSlot=result.closingPrices[extras.at(-1).priceSlot].orderSlot;
+   for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if(!price.ventaKey&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
+   if(extras.length){inventory.referenceQuantityMicro=referenceQuantityMicro;inventory.referenceLotCents=referenceLotCents;}
    const general=integer(inventory.beforeGeneralMicro)-integer(inventory.existingMicro)+integer(inventory.extraReceivedMicro),reserved=integer(inventory.beforeReservedMicro)+integer(inventory.existingMicro)+integer(inventory.saleReceivedMicro);
    if(safe(general)!==inventory.afterGeneralMicro||safe(reserved)!==inventory.afterReservedMicro)throw fail();
    for(const assignment of inventory.assignments){assignment.lastLineSlot=terminal(assignment.lines);const source=byPath.get(inventory.path),current=source.after.asignaciones?.[assignment.saleKey];if(!current||micro(current.reservado)!==assignment.quantityMicro)throw fail();}
   }
+  for(const order of result.orders){
+   const after=byPath.get(order.path).after,rootList=byPath.get('sisventas/listas_materiales/'+planned.receipt.listKey).after;
+   if(rootList.ordenesIds?.[order.slot]!==order.orderKey)throw fail();
+   if(after.ventaFbKey){const listIds=byPath.get('sisventas/listas_materiales/'+after.listaOrigenId)?.after.ordenesIds,saleIds=byPath.get('sisventas/ventas/'+after.ventaFbKey)?.after.ordenesCompraIds;
+    const indexes=Array.isArray(listIds)?listIds.map((id,index)=>({id,index})).filter(r=>r.id===order.orderKey):[];
+    if(indexes.length!==1||!Array.isArray(saleIds)||saleIds[indexes[0].index]!==order.orderKey||saleIds.filter(id=>id===order.orderKey).length!==1)throw fail();order.sourceListOrderIndex=indexes[0].index;
+   }
+  }
   for(const order of result.orders){order.lastLineSlot=terminal(order.lines);const after=byPath.get(order.path).after;if(order.lines.length!==order.itemsCount||micro(after.total)!==safe(integer(order.lotCents)*10000n))throw fail();}
   for(const record of records)for(const target of record.targets){
+   if(record.domain==='inventario_operativo'){const assignment=/^asignaciones\/([-A-Za-z0-9_]{1,160})\//.exec(target.path);if(assignment){const slot=result.inventory[record.inventorySlot].assignmentBySale[assignment[1]]?.slot;if(slot===undefined)throw fail();target.assignmentSlot=slot;}}
    let priceSlot;const match=/^items\/(0|[1-9][0-9]*)(?:\/|$)/.exec(target.path);
    if(record.domain==='ventas'&&match)priceSlot=result.priceByLine[record.key]?.[match[1]]?.slot;
    if(record.domain==='ordenes'){
@@ -159,13 +209,16 @@
     if(Object.hasOwn(patch,full))throw fail();patch[full]=target.present?copy(target.value):null;
     put(targetsByPath,full,{recordSlot:entry.slot,targetSlot:target.targetSlot});targetCount++;
    }
-   if(!entry.targets.length||targetCount>4096)throw fail('El cierre supera el tamaño admitido. Dividí la compra.');
-   entry.lastTargetSlot=entry.targets.length-1;put(recordsByPath,record.path,{slot:entry.slot});records.push(entry);
+   if(!entry.targets.length||entry.targets.length>4096||targetCount>6144)throw fail('El cierre supera el tamaño admitido. Dividí la compra.');
+   entry.lastTargetSlot=entry.targets.length-1;entry.targetPrefix=targetCount;put(recordsByPath,record.path,{slot:entry.slot});records.push(entry);
   }
   const aggregate=await aggregates({planned,records,actorUid:actor.uid});
-  const at={'.sv':'timestamp'},receipt={schema:1,flow:'exterior-direct',kind,operationId,actorUid:actor.uid,listKey,inputHash,beforeRevision:input.expectedRevision,afterRevision:input.expectedRevision+1,at,committed:true,costAuthority:'declared-landed-lot-admin',reason:'Cierre de compra con importes finales confirmados',...aggregate,proofs:{records:{},targets:{}}};
+  const at={'.sv':'timestamp'},receipt={schema:1,flow:'exterior-direct',kind,operationId,actorUid:actor.uid,listKey,inputHash,beforeRevision:input.expectedRevision,afterRevision:input.expectedRevision+1,at,stamp:planned.receipt.stamp,committed:true,costAuthority:'declared-landed-lot-admin',reason:'Cierre de compra con importes finales confirmados',...aggregate,proofs:{records:{},targets:{}}};
+  Object.assign(receipt,{records,lastRecordSlot:records.length-1,recordsByPath,targetsByPath});
+  receipt.proofs.materials={};
+  for(const list of aggregate.lists)if(list.materialSource&&list.itemsCount>0)receipt.proofs.materials[list.slot]=Object.fromEntries(Array.from({length:list.itemsCount},(_,index)=>[index,index]));
   for(const record of records){receipt.proofs.records[record.slot]=true;receipt.proofs.targets[record.slot]=Object.fromEntries(record.targets.map(target=>[target.targetSlot,true]));}
-  const intent={schema:4,flow:'exterior-direct',kind,operationId,actorUid:actor.uid,listKey,inputHash,permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion??null,at,draft:{beforeRevision:input.expectedRevision,afterRevision:input.expectedRevision+1},records,lastRecordSlot:records.length-1,recordsByPath,targetsByPath};
+  const intent={schema:4,flow:'exterior-direct',kind,operationId,actorUid:actor.uid,listKey,inputHash,permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion??null,at,draft:{beforeRevision:input.expectedRevision,afterRevision:input.expectedRevision+1}};
   patch['sv_purchase_changes/'+operationId]=intent;
   patch['sv_purchase_exterior_receipts/'+operationId]=receipt;
   patch['sv_purchase_pending/'+operationId]=true;patch.sv_purchase_commercial_active=operationId;patch.sv_purchase_head=operationId;
