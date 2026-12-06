@@ -13,7 +13,9 @@ function build(input,{projectionGate}={}){
  if(projectionGate!==undefined&&typeof projectionGate!=='function')throw new TypeError('Expected an offline projection compiler');
  const extra=projectionGate?projectionGate({post,operationId:"root.child('sv_purchase_commercial_active').val()"}):'false';
  if(typeof extra!=='string'||!extra.length||extra.trim()==='true')throw new TypeError('Unbound projection gate');
- const authority=or([GraphWriter.maintained(2),extra]);
+ // Older generic gateways can mint Graph version1 but do not reserve this new
+ // namespace. Only the new trusted producer may mint the additional version.
+ const authority=or([and([GraphWriter.maintained(2),'auth.token.svPurchaseCommercialSourceShapeWriterVersion === 1']),extra]);
  const source=post+'.child('+v('newData','path')+')',oldSource="root.child("+v('data','path')+')';
  const sourceRevision='('+c(source,'_svReadRevision')+'.exists() ? '+v(source,'_svReadRevision')+' : 0)';
  const common=and([coordinate('newData',afterGraph),v('newData','sourceHash')+' === '+v(afterGraph,'sourceHash'),v('newData','sourceRevision')+' === '+sourceRevision,source+'.exists()']);
