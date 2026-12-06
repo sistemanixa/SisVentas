@@ -37,6 +37,20 @@ function saleDelta({group,record,graph,shape,sourceNew}){
   N.integer(header),header+'.val() / 100 === '+v(sourceNew,'costoTotal')
  ]);
 }
+function baseMargin({group,sourceOld,sourceNew}){
+ const base=c(group,'base'),sub=c(base,'subtotalMicro'),gross=c(base,'grossMicro'),tax=c(base,'taxMicro'),effective=c(group,'baseMicro');
+ const grossSource='('+c(sourceOld,'total')+'.exists() ? '+c(sourceOld,'total')+' : '+c(sourceOld,'totalVenta')+')';
+ const net='('+gross+'.val() - '+tax+'.val())',rem='('+net+' % 10000)',rounded='(('+net+' - '+rem+') / 10000 + ('+rem+' >= 5000 ? 1 : 0)) * 10000';
+ const b='('+effective+'.val() / 1000000)',cost=v(sourceNew,'costoTotal');
+ return and([
+  N.microFromSource(sub,c(sourceOld,'subtotal'),{optional:true}),N.microFromSource(gross,grossSource,{optional:true}),
+  or([and([v(sourceOld,'conIva')+' === false',N.integer(tax,0,0)]),and([v(sourceOld,'conIva')+' !== false',N.microFromSource(tax,c(sourceOld,'iva'),{optional:true})])]),
+  N.integer(effective),gross+'.val() >= '+tax+'.val()',
+  or([and([sub+'.val() > 0',effective+'.val() === '+sub+'.val()']),and([sub+'.val() === 0',effective+'.val() === '+rounded])]),
+  c(sourceNew,'margenPct')+'.isNumber()',c(group,'marginPct')+'.isNumber()',v(group,'marginPct')+' === '+v(sourceNew,'margenPct'),
+  v(sourceNew,'margenPct')+' === ('+effective+'.val() === 0 ? 0 : ('+b+' - '+cost+') / '+b+' * 100)'
+ ]);
+}
 // A terminal binds a claimed aggregate to the final validated prefix. Each
 // entry still needs closed schema, reciprocal price links and its own validator.
 function terminal({entries,last,total,prefixName}){
@@ -47,4 +61,4 @@ function terminal({entries,last,total,prefixName}){
    and([last+'.val() >= 0',tail+'.exists()',v(tail,'slot')+' === '+last+'.val()',v(tail,prefixName)+' === '+total+'.val()',
     '!'+entries+'.child(('+last+'.val() + 1) + '+JSON.stringify('')+').exists()'])])]);
 }
-module.exports=Object.freeze({inventory,saleDelta,terminal});
+module.exports=Object.freeze({inventory,saleDelta,baseMargin,terminal});

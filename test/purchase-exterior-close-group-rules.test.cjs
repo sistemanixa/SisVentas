@@ -21,3 +21,11 @@ test('aggregate terminal ties the total to the final entry and handles an empty 
  a.equal(run(expr,{rows:undefined,last:-1,total:0}),true);
  a.equal(run(expr,{rows:[{slot:0,prefix:4}],last:-1,total:0}),false);
 });
+test('margin uses the original subtotal or rounded original gross minus original tax',()=>{
+ const expr=G.baseMargin({group:'g',sourceOld:'before',sourceNew:'after'});
+ const x={g:{base:{subtotalMicro:5000000000,grossMicro:6050000000,taxMicro:1050000000},baseMicro:5000000000,marginPct:72},before:{subtotal:'5000.00',total:6050,iva:1050},after:{costoTotal:1400,margenPct:72}};
+ a.equal(run(expr,x),true);
+ const y=structuredClone(x);delete y.before.subtotal;y.g.base.subtotalMicro=0;a.equal(run(expr,y),true);
+ for(const mutate of [z=>z.before.subtotal=4000,z=>z.g.baseMicro=4000000000,z=>z.after.margenPct=80,z=>z.g.base.taxMicro=1050000001]){const z=structuredClone(x);mutate(z);a.equal(run(expr,z),false);}
+ const zero={g:{base:{subtotalMicro:0,grossMicro:0,taxMicro:0},baseMicro:0,marginPct:0},before:{total:0,conIva:false},after:{costoTotal:0,margenPct:0}};a.equal(run(expr,zero),true);
+});
