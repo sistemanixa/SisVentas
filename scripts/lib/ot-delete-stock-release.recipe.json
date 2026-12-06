@@ -1,0 +1,189 @@
+{
+  "schema": 2,
+  "baseImage": "sha256:a4becc83105d7b148b21bb179d7104c3682f739e1daa0d6f8d6f949742ce94e9",
+  "preparedFromGitCommit": "ef1c034583f43f57dfe3521cb87f377544e99521",
+  "entries": [
+    {
+      "file": "labor-rtdb-store.js",
+      "beforeSha256": "5ee42819818df79dcee79751fd47280ad4bb40bea5ce05b707a851db4817ff3d",
+      "afterSha256": "18b0d8e3055c5581a74ba4c7af3ff4e0204389f68c128ea9ba256561d3de0f54",
+      "edits": [
+        {
+          "offset": 7170,
+          "remove": "  if(actor?.otDeleteOperationalProof){if(!api.otDeleteOperationalReadiness?.configured)throw fail(503,'La eliminación OT no está preparada.');const nativePatch=await require('./sale-delete-target-commit').prepareOTPatch({patch,actor,lease,readFresh:read,existsFresh:api.exists});Object.assign(override.token,await api.otDeleteOperationalReadiness.commitClaims({patch:nativePatch,lease,actor,readFresh:read}),{svLaborWriterSchema:2});}\n",
+          "insert": "  const compoundStock=actor?.compoundOTDeleteStockVersion===1;\n  const stockRuntime=api.otDeleteStockRuntime;\n  if(compoundStock||Object.keys(actor?.claims||{}).some(k=>k.startsWith('svOTDeleteStock')))Object.assign(override.token,require('./ot-delete-stock-commit-protocol').reservedClaims(actor?.claims));\n  if(compoundStock){if(!stockRuntime?.configured||actor.otDeleteStockCommitProof)throw fail(403,'La reversión OT no está preparada.');\n   const receipt=patch['sv_labor_receipts/'+lease.opId],products=[...new Set(Object.keys(patch).filter(p=>p.startsWith('sisventas/inventario_operativo/')).map(p=>p.split('/')[2]))].sort();\n   if(!receipt||products.length>64||Object.hasOwn(receipt,'otDeleteStockProductCount')||Object.hasOwn(receipt,'otDeleteStockProducts'))throw fail(403,'El cierre de stock requiere revisión.');\n   receipt.otDeleteStockProductCount=products.length;if(products.length)receipt.otDeleteStockProducts=products.map((key,slot)=>({key,slot}));\n   patch=await require('./ot-delete-stock-wire').normalize({patch,readFresh:read,operationId:lease.opId,otKey:actor.input.otKey});actor.otDeleteStockCommitProof=await stockRuntime.protocol.prepare({actor,lease,patch,readFresh:read,existsFresh:api.exists,runtime:stockRuntime.runtime()});}\n  if(actor?.otDeleteOperationalProof){if(!api.otDeleteOperationalReadiness?.configured)throw fail(503,'La eliminación OT no está preparada.');const nativePatch=compoundStock?patch:await require('./sale-delete-target-commit').prepareOTPatch({patch,actor,lease,readFresh:read,existsFresh:api.exists});Object.assign(override.token,await api.otDeleteOperationalReadiness.commitClaims({patch:nativePatch,lease,actor,readFresh:read}),{svLaborWriterSchema:2});}\n"
+        },
+        {
+          "offset": 7828,
+          "remove": "  else if(actor?.otLifecycle||actor?.operation==='sale-delete')Object.assign(override.token,await require('./ot-delivery-commit-protocol').claims({patch,lease,actor,read,query:async(path,field,value)=>{const response=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return response.json();}}));\n",
+          "insert": "  else if(actor?.otLifecycle||actor?.operation==='sale-delete'||compoundStock)Object.assign(override.token,await require('./ot-delivery-commit-protocol').claims({patch,lease,actor,read,otDeleteStockProtocol:compoundStock?stockRuntime.protocol:null,query:async(path,field,value)=>{const response=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return response.json();}}));\n"
+        },
+        {
+          "offset": 8745,
+          "remove": "",
+          "insert": "  if(compoundStock)Object.assign(override.token,await stockRuntime.protocol.claims(actor.otDeleteStockCommitProof,actor,lease,patch));\n  if(compoundStock){require('./ot-delete-stock-transport').assertSDKBudget({patch,override,actorClaims:actor.claims});const sent=await stockRuntime.transport.commit({patch,override,lease,readReceipt:id=>read('sv_labor_receipts/'+id)});if(sent?.confirmed!==true)throw fail(503,'No se confirmó el envío SDK. Consultá el mismo intento.','SV_LABOR_COMMIT_UNCONFIRMED');return;}\n"
+        }
+      ]
+    },
+    {
+      "file": "labor-runtime.js",
+      "beforeSha256": "3c75164705f55f2a10f8403c6f914b3f4ba0acd332b5e4c8aca5aa5f5db12d3f",
+      "afterSha256": "51e7c94a4c307c5ab414164a80dae72c3ded0672a8db6b8b2dd3a4faae17caf6",
+      "edits": [
+        {
+          "offset": 1372,
+          "remove": "",
+          "insert": " if(deleteEnvironment.OT_DELETE_STOCK_READY==='true'){\n  const stockRuntime=require('./ot-delete-compound-runtime').create({store,databaseURL,accessToken,env:deleteEnvironment,runtime:()=>({coordinated:enabled===true,readOnly:readOnly===true,commercialPages:commercialPages===true,operationalSummaries:operationalSummaries===true,dashboardActivity:false,clientAccounts:clientAccounts===true,clientHistory:false})});\n  store.otDeleteStockRuntime=stockRuntime;store.otDeleteStockReadiness=stockRuntime.readiness;store.otDeleteOperationalReadiness=stockRuntime.operational;\n }\n"
+        }
+      ]
+    },
+    {
+      "file": "ot-delete-operational-runtime.js",
+      "beforeSha256": "a71fefa76d6ad2397a73385ffece57fe853230ff9ef14db4386878e46ab831b6",
+      "afterSha256": "bfa224eaec1fb82c6a9e18afb347b4b5c10fbe1a081b95bfbf0e80f67498574e",
+      "edits": [
+        {
+          "offset": 74,
+          "remove": "function create({env=process.env,read,exists,runtime,now=Date.now}={}){\n",
+          "insert": "function create({env=process.env,read,exists,runtime,now=Date.now,compoundOTDeleteStockProtocol=null}={}){\n"
+        },
+        {
+          "offset": 335,
+          "remove": " const verifier=Contract.createVerifier({publicKey:env.OT_DELETE_OPERATIONAL_PUBLIC_KEY,pins,now}),configured=env.OT_DELETE_OPERATIONAL_READY==='true'&&verifier.configured,state=()=>typeof runtime==='function'?runtime():null;\n",
+          "insert": " const verifier=Contract.createVerifier({publicKey:env.OT_DELETE_OPERATIONAL_PUBLIC_KEY,pins,now,compoundOTDeleteStockProtocol}),configured=env.OT_DELETE_OPERATIONAL_READY==='true'&&verifier.configured,state=()=>typeof runtime==='function'?runtime():null;\n"
+        }
+      ]
+    },
+    {
+      "file": "index.js",
+      "beforeSha256": "60b209d406276432c1f6b1b2ffd9f61a13dfe4b78eeada0b2cab1ba15d5a0c78",
+      "afterSha256": "63d80eb0dbf062595fd69c1d2cd4d18b31d2844adfd3a235d89f665080aa1f3a",
+      "edits": [
+        {
+          "offset": 8175,
+          "remove": "const otDeleteService=require('./ot-delete-http-adapter').createOTDeleteHttpAdapter({authorize:otDeleteAuthority.authorize,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OT_DELETE_OPERATIONAL_READY==='true'});\n",
+          "insert": "async function readOTDeletePrepareBody(req){let bytes=0;const count=chunk=>{bytes+=Buffer.byteLength(chunk);if(bytes>256)req.destroy(Object.assign(Error('Solicitud demasiado grande'),{statusCode:413,code:'SV_OT_DELETE_INPUT'}));};req.on('data',count);try{return await readBody(req,256);}finally{req.off('data',count);}}\nconst otDeleteStockVersion=process.env.OT_DELETE_STOCK_READY==='true'?1:0;\nconst otDeleteService=require('./ot-delete-http-adapter').createOTDeleteHttpAdapter({authorize:otDeleteAuthority.authorize,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OT_DELETE_OPERATIONAL_READY==='true',...(otDeleteStockVersion===1?{compoundOTDeleteStockVersion:1}:{})});\nconst otDeleteLegacyService=otDeleteStockVersion===1?require('./ot-delete-http-adapter').createOTDeleteHttpAdapter({authorize:otDeleteAuthority.authorize,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.OT_DELETE_OPERATIONAL_READY==='true'}):otDeleteService;\nasync function otDeleteCapabilityDetails(req){try{const {ok,...details}=await otDeleteService.preflight(req);return details;}catch{return {version:2,enabled:false,prepare:false,unlinkPaidSale:false,heldStockReversal:false,installedConsumptionPreserved:false};}}\n"
+        },
+        {
+          "offset": 137069,
+          "remove": "        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},otDelete:{version:1,enabled:otDeleteService.capability()},otCreate:{version:1,enabled:otSaleCreateEnabled},saleReturn:require('./sale-return-to-budget').capability({enabled:process.env.SALE_RETURN_ECONOMICS_READY==='true',coordinated:laborRuntime.capabilities().coordinated&&!laborRuntime.capabilities().readOnly,rulesDigest:process.env.SALE_RETURN_RULES_DIGEST||'',originalBudget:true}),coordination:laborRuntime.capabilities(),revision:process.env.K_REVISION||'local'});\n",
+          "insert": "        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},otDelete:{version:1,enabled:otDeleteLegacyService.capability()},...(otDeleteStockVersion===1?{otDeletePrepared:await otDeleteCapabilityDetails(req)}:{}),otCreate:{version:1,enabled:otSaleCreateEnabled},saleReturn:require('./sale-return-to-budget').capability({enabled:process.env.SALE_RETURN_ECONOMICS_READY==='true',coordinated:laborRuntime.capabilities().coordinated&&!laborRuntime.capabilities().readOnly,rulesDigest:process.env.SALE_RETURN_RULES_DIGEST||'',originalBudget:true}),coordination:laborRuntime.capabilities(),revision:process.env.K_REVISION||'local'});\n"
+        },
+        {
+          "offset": 138224,
+          "remove": "    try{if(req.method!=='POST')throw Object.assign(Error('Método no permitido.'),{statusCode:405});const body=await readBody(req,128);if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length)throw Object.assign(Error('Solicitud inválida.'),{statusCode:400});send(res,200,await otDeleteService.preflight(req));}\n",
+          "insert": "    try{if(req.method!=='POST')throw Object.assign(Error('Método no permitido.'),{statusCode:405});const body=await readBody(req,128);if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length)throw Object.assign(Error('Solicitud inválida.'),{statusCode:400});send(res,200,await otDeleteLegacyService.preflight(req));}\n"
+        },
+        {
+          "offset": 141366,
+          "remove": "",
+          "insert": "  if(otDeleteStockVersion===1&&pathname==='/operaciones/ot/eliminar/preparar'){\n    res.setHeader('Cache-Control','private, no-store');\n    try{if(req.method!=='POST')throw Object.assign(Error('Método no permitido.'),{statusCode:405,code:'SV_OT_DELETE_METHOD'});if(requestUrl.search)throw Object.assign(Error('Solicitud inválida.'),{statusCode:400,code:'SV_OT_DELETE_INPUT'});const body=await readOTDeletePrepareBody(req).catch(error=>{if(error.message==='Solicitud demasiado grande')throw Object.assign(error,{statusCode:413,code:'SV_OT_DELETE_INPUT'});if(error.message==='JSON inválido')throw Object.assign(error,{statusCode:400,code:'SV_OT_DELETE_INPUT'});throw error;});if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||!Object.hasOwn(body,'otKey')||typeof body.otKey!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(body.otKey)||['__proto__','constructor','prototype'].includes(body.otKey))throw Object.assign(Error('Seleccioná una OT conocida.'),{statusCode:400,code:'SV_OT_DELETE_INPUT'});send(res,200,await otDeleteService.handle(req,body));}\n    catch(error){send(res,error.statusCode||503,{ok:false,code:error.code||'SV_OT_DELETE_PREPARATION',mensaje:error.statusCode?error.message:'No se pudo preparar la eliminación. No se envió ningún cambio.'});}return;\n  }\n"
+        }
+      ]
+    }
+  ],
+  "auxiliary": [
+    {
+      "path": "cotizador/ot-delete-http-adapter.js",
+      "sha256": "a6a42752dc78ccc96ebd63348b5865118ed63915807591fa7991992ca4c76def",
+      "normalizedSha256": "b348aaad68c2e4e7d23b46e093198c7893b58b0c7ccbffa781a314a790dd1570",
+      "lineEndings": "CLCCCCLCCCCLLLLLLCCCCCCCCCCCCC"
+    },
+    {
+      "path": "cotizador/ot-delete-compound-projection.js",
+      "sha256": "532f80f600fe52751a0e565efef977ed144ac84fb4492f8d6b936dc263b9f156",
+      "normalizedSha256": "532f80f600fe52751a0e565efef977ed144ac84fb4492f8d6b936dc263b9f156",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-compound-runtime.js",
+      "sha256": "c0ca951b65c7d6cb45ab991617635e94d135cdcc63a7aa06bd19d0bc000d2f60",
+      "normalizedSha256": "c0ca951b65c7d6cb45ab991617635e94d135cdcc63a7aa06bd19d0bc000d2f60",
+      "lineEndings": "LLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-wire.js",
+      "sha256": "0cb2c55aa7d3aff9158b3717d1a688f62b43793f15bfc6e6a9769b85abe98bdd",
+      "normalizedSha256": "0cb2c55aa7d3aff9158b3717d1a688f62b43793f15bfc6e6a9769b85abe98bdd",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-transport.js",
+      "sha256": "4f271fc8eda03835e630093f24bd8621fe53d5f76e48f207749378ed28e9293b",
+      "normalizedSha256": "4f271fc8eda03835e630093f24bd8621fe53d5f76e48f207749378ed28e9293b",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-reversal-model.js",
+      "sha256": "64207ed2f1afe6923ec97caf9057c360617a0934abda39eb6528035fe1551afc",
+      "normalizedSha256": "64207ed2f1afe6923ec97caf9057c360617a0934abda39eb6528035fe1551afc",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-readiness.js",
+      "sha256": "14eb896726b571cca68328faebd72c5bb664378009c416dbe623c42c7e2cf6d7",
+      "normalizedSha256": "14eb896726b571cca68328faebd72c5bb664378009c416dbe623c42c7e2cf6d7",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-commit-protocol.js",
+      "sha256": "d86101c4c0fdc214b7a61d41b2928750480f6626132a9bf2a5b8f5760ae63e62",
+      "normalizedSha256": "d86101c4c0fdc214b7a61d41b2928750480f6626132a9bf2a5b8f5760ae63e62",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-sdk-transport.js",
+      "sha256": "c2137b9f1d59868d4bb89c9c5da57695316740d952976746e7be7687fbb57d86",
+      "normalizedSha256": "c2137b9f1d59868d4bb89c9c5da57695316740d952976746e7be7687fbb57d86",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-sdk-worker.js",
+      "sha256": "889ce785b26e5e2c5574a57deab77109c36fab970e7e56fe5c3e82571ac73ef9",
+      "normalizedSha256": "889ce785b26e5e2c5574a57deab77109c36fab970e7e56fe5c3e82571ac73ef9",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-compound-command.js",
+      "sha256": "ff5624af10ffb4c147188f5b423542ab319171eb161c6bbd85abbbe4d1f92cc6",
+      "normalizedSha256": "ff5624af10ffb4c147188f5b423542ab319171eb161c6bbd85abbbe4d1f92cc6",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-compound-plan.js",
+      "sha256": "f09ec2e15cbc0f27af93ffa9b9ae99da90e3905f128969ec301c5b637838348c",
+      "normalizedSha256": "f09ec2e15cbc0f27af93ffa9b9ae99da90e3905f128969ec301c5b637838348c",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-prepare.js",
+      "sha256": "32094a6def1cf17e418146ee32cda0c2736457eef439cbc01d049dedaa7ee703",
+      "normalizedSha256": "32094a6def1cf17e418146ee32cda0c2736457eef439cbc01d049dedaa7ee703",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-product-coverage.js",
+      "sha256": "cf4abdd5f2f09c69ef5de1ccfa4fec6001fae1ea7e8bf9b7761d1f1d31e7d12f",
+      "normalizedSha256": "cf4abdd5f2f09c69ef5de1ccfa4fec6001fae1ea7e8bf9b7761d1f1d31e7d12f",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-stock-bindings.js",
+      "sha256": "cb081c0731f2b1cc64b9197c99b3c9a99b72fa20eecb12d4ff35bb4081d72992",
+      "normalizedSha256": "cb081c0731f2b1cc64b9197c99b3c9a99b72fa20eecb12d4ff35bb4081d72992",
+      "lineEndings": "LLLLLLLLLLLLLLLLLLLLLLLL"
+    },
+    {
+      "path": "cotizador/ot-delete-operational-contract.js",
+      "sha256": "4c7cc5898281e0d9b7157e19b013b47074825b4ff9e8df3425a338308b88e647",
+      "normalizedSha256": "017630a8438e63cc04a19650762b0e850c64d47dea35f228f38cff8a791b7c0c",
+      "lineEndings": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+    },
+    {
+      "path": "cotizador/ot-delivery-commit-protocol.js",
+      "sha256": "6f74bb9f0cea9078a32e5db5d02fd61de1c578c3ca238e0c4f25549731d62fd8",
+      "normalizedSha256": "4c16f6e874e576a7262c0920f8a7cc6edfdac261c31173ade674a368b0a0a789",
+      "lineEndings": "CCCCCCCCCCLLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+    }
+  ]
+}
