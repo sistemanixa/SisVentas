@@ -56,12 +56,11 @@ function create({identity,pointerPathsValidated=false}){
   const actual='('+v(target,'summary')+" ? 'sisventas/compras_resumen/' + "+v(record,'domain')+" + '/' + "+v(record,'key')+' : '+v(record,'path')+") + '/' + "+v(target,'path');
   // A new positive receipt can only be created through envelope(), which owns
   // identity and DTO validation. Proof validators own all numeric slot types.
-  return and(['!data.hasChildren()','!newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',v(receipt,'committed')+' === true',v(intent,'schema')+' === 4',
-   ...(pointerPathsValidated?[]:['('+path+') === '+actual]),c(receipt,'proofs/records')+'.child('+r+" + '').val() === true",c(receipt,'proofs/targets')+'.child('+r+" + '').child("+t+" + '').val() === true"]);
+  return and(['!data.hasChildren()','!newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',...(pointerPathsValidated?[]:[v(receipt,'committed')+' === true',v(intent,'schema')+' === 4','('+path+') === '+actual,c(receipt,'proofs/records')+'.child('+r+" + '').val() === true"]),c(receipt,'proofs/targets')+'.child('+r+" + '').child("+t+" + '').val() === true"]);
  }
  function sourceContainer(parts){
   const post='newData'+'.parent()'.repeat(parts.length),op=post+".child('sv_purchase_commercial_active').val()",receipt=post+".child('sv_purchase_exterior_receipts').child("+op+')',intent=post+".child('sv_purchase_changes').child("+op+')',sourceParts=parts[1]==='compras_resumen'?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),source=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=c(receipt,'recordsByPath')+'.child('+source+").child('slot').val()";
-  return and(['newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',v(receipt,'committed')+' === true',v(intent,'schema')+' === 4',c(receipt,'proofs/records')+'.child('+slot+" + '').val() === true",post+'.child('+source+").child('_svReadOperation').val() === "+op]);
+  return and(['newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',...(pointerPathsValidated?[]:[v(receipt,'committed')+' === true',v(intent,'schema')+' === 4']),c(receipt,'proofs/records')+'.child('+slot+" + '').val() === true",post+'.child('+source+").child('_svReadOperation').val() === "+op]);
  }
  function projection({post,operationId,depth}){
   if(!Number.isSafeInteger(depth)||depth<1||depth>20)throw new TypeError('Missing projection fence depth');
