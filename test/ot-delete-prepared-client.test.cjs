@@ -7,23 +7,26 @@ const hash='a'.repeat(64);
 const dto={ok:true,version:2,mode:'linked',readyForConfirmation:true,ot:{key:'ot',label:'OT ficticia'},sale:{key:'sale',label:'Venta ficticia'},expectedHash:hash,
  stock:{products:1,rows:[{rowKey:'r',productKey:'p',held:2,installed:1,received:3}],returnsHeld:true,preservesInstalled:true},
  budget:{transport:'scoped-admin-sdk',authContextUpperBound:1000,authContextMaxBytes:60000,updateMaxBytes:8388608,withinBudget:true}};
-function fixture(capability=v2,preview=dto){
+function fixture(capability=v2,preview=dto,{routeMissing=false}={}){
  const calls=[];
  const root={currentUserUid:'u',fbAuth:{currentUser:{uid:'u'}},SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},SVServiceAuth:{headers:async()=>({})},
   fetch:async(url,options)=>{const route=new URL(url).pathname;calls.push([route,JSON.parse(options.body)]);
    if(route==='/laboral/capacidades')return {ok:true,status:200,json:async()=>({ok:true,otDelete:capability})};
-   assert.equal(route,'/operaciones/ot/eliminar/preparar');return {ok:true,status:200,json:async()=>preview};
+   assert.equal(route,'/operaciones/ot/eliminar/preparar');
+   if(routeMissing||capability?.version===1)return {ok:false,status:404,json:async()=>({ok:false})};
+   if(capability?.enabled!==true||capability?.prepare!==true)return {ok:false,status:503,json:async()=>({ok:false,code:'SV_OT_DELETE_STOCK_NOT_READY'})};
+   return {ok:true,status:200,json:async()=>preview};
   }};
  return {root,api:create(root),calls};
 }
 test('prepara por clave sin guardar y expone sólo datos de confirmación',async()=>{
  const f=fixture(),preview=await f.api.prepareOTDelete('ot');
  assert.deepEqual(preview,{version:2,mode:'linked',otLabel:'OT ficticia',saleLabel:'Venta ficticia',keeperLabel:null,returnsStock:true,preservesInstalled:true});
- assert.deepEqual(f.calls,[['/laboral/capacidades',{}],['/operaciones/ot/eliminar/preparar',{otKey:'ot'}]]);
+ assert.deepEqual(f.calls,[['/operaciones/ot/eliminar/preparar',{otKey:'ot'}]]);
  await assert.rejects(f.api.deletePreparedOT({...preview}),{code:'SV_OT_DELETE_SOURCE'});
  f.root.fbAuth.currentUser={uid:'u'};
  await assert.rejects(f.api.deletePreparedOT(preview),{code:'SV_LABOR_SESSION'});
- assert.equal(f.calls.length,2);
+ assert.equal(f.calls.length,1);
 });
 test('v1 explícita conserva el camino legado y v2 incompleta o denegada falla cerrada',async()=>{
  const legacy=fixture({version:1,enabled:true});
@@ -32,7 +35,7 @@ test('v1 explícita conserva el camino legado y v2 incompleta o denegada falla c
   const f=fixture(cap);await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,1);
  }
  const f=fixture(v2,{...dto,ot:{...dto.ot,key:'otra'}});
- await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,2);
+ await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,1);
 });
 test('cuando vence la espera de Auth no empieza un POST tardío',async()=>{
  const f=fixture(),controller=new AbortController();
@@ -56,13 +59,13 @@ test('el cliente bloquea presupuestos fuera de límite o de otro transporte',asy
  ]){
   const f=fixture(v2,{...dto,budget});
   await assert.rejects(f.api.prepareOTDelete('ot'),{code:'SV_OT_DELETE_STOCK_NOT_READY'});
-  assert.equal(f.calls.length,2);
+  assert.equal(f.calls.length,1);
  }
 });
 
 test('la capacidad preparada convive con v1 y nunca retrocede a v1 si está deshabilitada o es inválida',async()=>{
  for(const prepared of [v2,{...v2,enabled:false},null,{version:7,enabled:true}]){
-  const f=fixture({version:1,enabled:true}),fetch=f.root.fetch;
+  const f=fixture({version:1,enabled:true},dto,{routeMissing:true}),fetch=f.root.fetch;
   f.root.fetch=async(url,options)=>{
    const response=await fetch(url,options);
    if(new URL(url).pathname!=='/laboral/capacidades')return response;
@@ -70,8 +73,7 @@ test('la capacidad preparada convive con v1 y nunca retrocede a v1 si está desh
    assert.deepEqual(legacy.otDelete,{version:1,enabled:true});
    return {...response,json:async()=>({...legacy,otDeletePrepared:prepared})};
   };
-  if(prepared===v2){assert.equal((await f.api.prepareOTDelete('ot')).version,2);assert.equal(f.calls.length,2);}
-  else{await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,1);}
+  await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,2);
  }
 });
 test('standalone y reclamo explícito conservan sus respectivos modos',async()=>{
@@ -134,12 +136,12 @@ test('la confirmación v2 consulta capacidad fresca aunque la sesión tenga v1 e
   await assert.rejects(f.api.deleteOT({fbKey:'warm'}),/sólo carga la caché v1/);
   assert.equal(checks,1);assert.equal(deletes,0);
   capability=v2;
-  const preview=await f.api.prepareOTDelete('ot');assert.equal(checks,2);
+  const preview=await f.api.prepareOTDelete('ot');assert.equal(checks,1);
   capability={...v2,enabled:enabledAtCommit};
   f.root.SVLaborWriteRecovery.assertAvailable=()=>{};
   const result=await f.api.deletePreparedOT(preview);
-  assert.equal(checks,3);assert.equal(deletes,enabledAtCommit?1:0);
+  assert.equal(checks,2);assert.equal(deletes,enabledAtCommit?1:0);
   assert.deepEqual(result,enabledAtCommit?{otKey:'ot'}:null);
-  assert.equal(checks,3);
+  assert.equal(checks,2);
  }
 });

@@ -41,10 +41,11 @@
       // rejection, once, with the identical command body/ID; never retry lost ACKs.
       const data=await response.json().catch(()=>null);check();
       if(response.status===401&&refresh===0&&['SV_AUTH_REJECTED','SV_AUTH_TOKEN_EXPIRED'].includes(data?.code)){attempted=false;continue;}
-      if(capability&&[404,405].includes(response.status)){await response.body?.cancel?.();return {response,data:null};}
+      if(capability&&[404,405].includes(response.status))return {response,data:null};
       return {response,data};
      }
     },check);check();
+    if(capability&&path==='/operaciones/ot/eliminar/preparar'&&response.status===404)throw fail('SV_OT_DELETE_PREPARE_ROUTE_MISSING','La preparación protegida no está disponible en este servidor.',404);
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
     if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true){
      const correction=path==='/operaciones/ot/corregir-producto-instalado',error=fail(data?.code||(correction&&response.status===404?'SV_OT_INSTALLED_PRODUCT_UNAVAILABLE':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
@@ -189,10 +190,14 @@
   }
   async function prepareOTDelete(otKey,{signal}={}){
    const session=capture(),unavailable=()=>fail('SV_OT_DELETE_STOCK_NOT_READY','La eliminación de OT todavía no está disponible.',503);
-   const capability=await freshOTDeleteCapability(session,signal);
-   if(!capability.enabled)throw unavailable();
-   if(capability.version===1)return {version:1};
-   const data=await request('/operaciones/ot/eliminar/preparar',{otKey},session,{capability:true,signal});
+   let data;
+   try{data=await request('/operaciones/ot/eliminar/preparar',{otKey},session,{capability:true,signal});}
+   catch(error){
+    if(error?.code!=='SV_OT_DELETE_PREPARE_ROUTE_MISSING'||error.httpStatus!==404)throw error;
+    const capability=await freshOTDeleteCapability(session,signal);
+    if(capability.version!==1||capability.enabled!==true)throw unavailable();
+    session.check();return {version:1};
+   }
    if(data?.version===2&&data.mode==='legacy-claim'&&data.readyForConfirmation===false&&data.ot?.key===otKey&&data.legacy?.kind==='claim-detach'&&data.legacy.otKey===otKey)return {version:2,mode:'legacy-claim'};
    const reference=value=>value&&typeof value.key==='string'&&value.key.length>0&&typeof value.label==='string'&&value.label.length>0;
    const quantities=row=>row&&typeof row.rowKey==='string'&&typeof row.productKey==='string'&&['held','installed','received'].every(key=>Number.isFinite(row[key])&&row[key]>=0);

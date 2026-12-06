@@ -49,6 +49,15 @@ for(const width of [390,1280])test('duplicate deletion confirmation opens with p
   await page.route('**/*',route=>{const request=route.request();return request.url().startsWith(fixture.url)&&['GET','HEAD'].includes(request.method())?route.continue():route.abort();});
   // This fixture exposes only authenticated read-only v1 availability. No
   // prepare/delete command or v2 capability is supplied before confirmation.
+  // Legacy fixture: only this exact read-only prepare path is absent.
+  // Delete/relink and every other non-GET remain blocked by the global route.
+  await page.route('**/operaciones/ot/eliminar/preparar',async route=>{
+   try{const request=route.request(),url=new URL(request.url());
+    assert.equal(url.origin,new URL(fixture.url).origin);assert.equal(url.pathname,'/operaciones/ot/eliminar/preparar');assert.equal(url.search,'');
+    assert.equal(request.method(),'POST');assert.deepEqual(JSON.parse(request.postData()),{otKey:'ot209'});
+    return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,code:'SV_FIXTURE_ROUTE_MISSING'})});
+   }catch(error){capabilityErrors.push(error.message);return route.abort();}
+  });
   await page.route('**/laboral/capacidades',async route=>{
    try{
     const request=route.request(),url=new URL(request.url());
@@ -64,7 +73,7 @@ for(const width of [390,1280])test('duplicate deletion confirmation opens with p
   const row=page.locator('#ot-tbody tr').filter({hasText:'OT-209'});await row.waitFor({state:'visible'});await row.scrollIntoViewIfNeeded();
   const direct=row.locator('button[onclick^="eliminarOT("]'),trigger=row.getByRole('button',{name:'Más acciones',exact:true}),usesMenu=!await direct.isVisible(),opener=usesMenu?trigger:direct;
   async function openDelete(){if(usesMenu){await trigger.click();await row.locator('.sv-grid-actions-item').filter({hasText:'Eliminar'}).click();}else await direct.click();}
-  await opener.scrollIntoViewIfNeeded();await opener.focus();const start=requests.length,capabilityStart=capabilityReads.length;function assertReadOnlyPreparation(attempts){assert.deepEqual(capabilityErrors,[]);assert.deepEqual(requests.slice(start).filter(row=>row.path.startsWith('/operaciones/ot/')),[]);assert.deepEqual(requests.slice(start).filter(row=>!['GET','HEAD'].includes(row.method)),Array.from({length:attempts},()=>({method:'POST',path:'/laboral/capacidades',body:'{}'})));assert.equal(capabilityReads.length-capabilityStart,attempts);}const baseline=await page.evaluate(()=>({writes:__moduleAudit.writes.length,reads:__moduleAudit.reads.length,scroll:document.querySelector('.content').scrollTop}));await openDelete();
+  await opener.scrollIntoViewIfNeeded();await opener.focus();const start=requests.length,capabilityStart=capabilityReads.length;function assertReadOnlyPreparation(attempts){assert.deepEqual(capabilityErrors,[]);assert.deepEqual(requests.slice(start).filter(row=>row.path.startsWith('/operaciones/ot/')),Array.from({length:attempts},()=>({method:'POST',path:'/operaciones/ot/eliminar/preparar',body:JSON.stringify({otKey:'ot209'})}))); assert.deepEqual(requests.slice(start).filter(row=>!['GET','HEAD'].includes(row.method)),Array.from({length:attempts},()=>[{method:'POST',path:'/operaciones/ot/eliminar/preparar',body:JSON.stringify({otKey:'ot209'})},{method:'POST',path:'/laboral/capacidades',body:'{}'}]).flat());assert.equal(capabilityReads.length-capabilityStart,attempts);}const baseline=await page.evaluate(()=>({writes:__moduleAudit.writes.length,reads:__moduleAudit.reads.length,scroll:document.querySelector('.content').scrollTop}));await openDelete();
   const dialog=page.locator('.sv-system-dialog-overlay');await dialog.waitFor({state:'visible'});assert.equal(await dialog.locator('.sv-system-dialog-titles strong').innerText(),'Eliminar OT-209');assert.equal(await dialog.getByRole('button',{name:'Eliminar OT-209',exact:true}).count(),1);assert.equal(await dialog.locator('.sv-system-dialog-message').innerText(),'¿Eliminar definitivamente OT-209 y conservar OT-208 vinculada a la venta? Esta acción no se puede deshacer.');
   const output=path.join(__dirname,'../tmp/sale-ot-link-native');fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'confirmation-'+width+'.png')});
   assertReadOnlyPreparation(1);
