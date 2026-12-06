@@ -35110,7 +35110,7 @@ async function eliminarOT(fbKey, button) {
       var linkedHere = sourceSale && ['otId','otKey','otFbKey','otNumero','ordenTrabajoId','ordenTrabajoKey','ordenTrabajoFbKey'].some(function(field){ return [fbKey,record.id,record.numero].filter(Boolean).includes(sourceSale[field]); });
       if (linkedHere) {
         var saleLabel = String(sourceSale.id || sourceSale.numero || record.ventaId || 'de origen').replace(/^#/, '');
-        var linkedMessage = 'Esta OT está vinculada a la venta ' + saleLabel + '. Para eliminar todo el conjunto, eliminá esa venta: se eliminarán también su OT y la visita de Agenda.';
+        var linkedMessage = 'Esta OT está vinculada a la venta ' + saleLabel + '. La eliminación por separado todavía no está disponible. La venta, sus cobros y la Agenda se conservaron.';
         preparation.close();
         if (typeof svAlert === 'function') await svAlert(linkedMessage, {titulo:'OT vinculada a una venta',textoAceptar:'Entendido'});
         else notify(linkedMessage);

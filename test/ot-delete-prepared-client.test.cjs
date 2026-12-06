@@ -59,6 +59,21 @@ test('el cliente bloquea presupuestos fuera de límite o de otro transporte',asy
   assert.equal(f.calls.length,2);
  }
 });
+
+test('la capacidad preparada convive con v1 y nunca retrocede a v1 si está deshabilitada o es inválida',async()=>{
+ for(const prepared of [v2,{...v2,enabled:false},null,{version:7,enabled:true}]){
+  const f=fixture({version:1,enabled:true}),fetch=f.root.fetch;
+  f.root.fetch=async(url,options)=>{
+   const response=await fetch(url,options);
+   if(new URL(url).pathname!=='/laboral/capacidades')return response;
+   const legacy=await response.json();
+   assert.deepEqual(legacy.otDelete,{version:1,enabled:true});
+   return {...response,json:async()=>({...legacy,otDeletePrepared:prepared})};
+  };
+  if(prepared===v2){assert.equal((await f.api.prepareOTDelete('ot')).version,2);assert.equal(f.calls.length,2);}
+  else{await assert.rejects(f.api.prepareOTDelete('ot'));assert.equal(f.calls.length,1);}
+ }
+});
 test('standalone y reclamo explícito conservan sus respectivos modos',async()=>{
  const standalone=fixture(v2,{...dto,mode:'standalone',sale:null});
  assert.equal((await standalone.api.prepareOTDelete('ot')).saleLabel,null);

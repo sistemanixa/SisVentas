@@ -8,7 +8,9 @@ const fail=()=>Object.assign(Error('El cambio de entrega requiere el protocolo a
 async function batch(values,work){const out=[];for(let i=0;i<values.length;i+=6)out.push(...await Promise.all(values.slice(i,i+6).map((value,j)=>work(value,i+j))));return out;}
 function projection(ot){const materiales=Object.entries(ot?.materiales||{}).filter(([,row])=>row&&((row.entregada!=null&&Number(row.entregada)!==0)||row.custodiaActiva===true||['entregadoEn','entregadoPor','entregadoA'].some(k=>row[k]!=null))).map(([index,row])=>[index,Object.fromEntries(fields.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]))]);const remitosEntrega=ot?.remitosEntrega??null;return {ventaFbKey:materiales.length||remitosEntrega?ot?.ventaFbKey??null:null,materiales,remitosEntrega};}
 function apply(record,path,value){if(!path.length)return structuredClone(value);let out=structuredClone(record)||{},at=out;for(const key of path.slice(0,-1)){if(!at[key]||typeof at[key]!=='object')at[key]={};at=at[key];}if(value===null)delete at[path.at(-1)];else at[path.at(-1)]=structuredClone(value);return out;}
-async function claims({patch,lease,actor,read,query}){
+async function claims({patch,lease,actor,read,query,otDeleteStockProtocol=null}){
+ if(actor?.compoundOTDeleteStockVersion===1){if(typeof otDeleteStockProtocol?.assertPrepared!=='function')throw fail();await otDeleteStockProtocol.assertPrepared(actor.otDeleteStockCommitProof,actor,lease,patch);return{svOTDeliveryUnchanged:false,svOTDeliveryCommitVersion:1,svOTDeliveryHistoricalVerified:false};}
+
  // These promises belong only to this commit check, never another operation,
  // user or planning phase. Missing and ambiguous products remain checked.
  const pendingReads=new Map(),pendingQueries=new Map(),originalRead=read,originalQuery=query;

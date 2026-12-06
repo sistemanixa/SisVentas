@@ -185,7 +185,7 @@
   }
   async function freshOTDeleteCapability(session,signal){
    const data=await request('/laboral/capacidades',{},session,{capability:true,signal});
-   return otDeleteCapability(data.otDelete);
+   return otDeleteCapability(Object.hasOwn(data,'otDeletePrepared')?data.otDeletePrepared:data.otDelete);
   }
   async function prepareOTDelete(otKey,{signal}={}){
    const session=capture(),unavailable=()=>fail('SV_OT_DELETE_STOCK_NOT_READY','La eliminación de OT todavía no está disponible.',503);

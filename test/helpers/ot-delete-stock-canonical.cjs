@@ -1,0 +1,12 @@
+'use strict';
+// Test-only RTDB tree semantics; no SDK app or network connection is created.
+const fs=require('node:fs'),Module=require('node:module'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const load=Module.createRequire(process.env.SV_FIREBASE_ADMIN_TEST_PACKAGE||path.join(process.env.SV_OT_STOCK_BACKEND_ROOT||path.resolve(__dirname,'../../cotizador'),'package.json')),entry=load.resolve('@firebase/database-compat');let folder=path.dirname(entry),filename;for(let i=0;i<6;i++){const pkg=path.join(folder,'package.json');if(fs.existsSync(pkg)&&JSON.parse(fs.readFileSync(pkg,'utf8')).name==='@firebase/database-compat'){filename=path.join(folder,'dist/index.standalone.js');break;}folder=path.dirname(folder);}assert(filename,'installed compat package root');const source=fs.readFileSync(filename,'utf8');
+assert(source.includes('function nodeFromJSON('),'installed SDK tree model anchor');const m=new Module(filename,module);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m._compile(source+'\nexports.__stockFixtureNodeFromJSON=nodeFromJSON;',filename);
+const canonical=value=>JSON.parse(JSON.stringify(m.exports.__stockFixtureNodeFromJSON(value).val()));
+function state(root){const next=canonical(root)??{};for(const k of Object.keys(root))delete root[k];Object.assign(root,next);return root;}
+function digest(v){if(v==null)return'null';if(Array.isArray(v))return'['+v.map(digest).join(',')+']';if(typeof v==='object')return'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+digest(v[k])).join(',')+'}';return JSON.stringify(v);}
+function ownerRoundTrip(expected,actual){assert.deepEqual(expected,canonical(expected),'expected source must already be canonical');assert.deepEqual(actual,expected,'Native owner roundtrip must match before claims');return{equal:true,sourceHash:crypto.createHash('sha256').update(digest(expected)).digest('hex')};}
+const copy=v=>v==null?null:structuredClone(v),at=(root,p)=>p.split('/').filter(Boolean).reduce((v,k)=>v&&Object.hasOwn(v,k)?v[k]:null,root)??null;
+function apply(root,patch){for(const[p,v]of Object.entries(patch)){const keys=p.split('/'),last=keys.pop();let n=root;for(const k of keys)n=n[k]??={};if(v===null)delete n[last];else n[last]=copy(v);}return state(root);}
+module.exports={canonical,state,ownerRoundTrip,apply,at,copy,sdkModelSha256:crypto.createHash('sha256').update(source).digest('hex')};
