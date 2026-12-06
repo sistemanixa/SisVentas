@@ -1673,6 +1673,7 @@
   };
   async function deleteDiscardedPreparation(list,context){
     if(!sameReadContext(context)||window.currentRole!=='admin')throw Error('La sesión cambió. Volvé a abrir Compras.');
+    await detail(PATH_LISTS,list.fbKey);if(!sameReadContext(context))throw Error('La sesión cambió.');
     await commercialRun('discard-preparation',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey);
     if(!sameReadContext(context))throw Error('La sesión cambió.');
     if(list.origen==='venta'){var fresh=await detail(PATH_LISTS,list.fbKey);if(!sameReadContext(context))throw Error('La sesión cambió.');Object.assign(list,fresh);for(var field of ['simuladorParaguay','comprobantesCompra','preparacionExteriorEliminada','nombreLista'])if(!Object.hasOwn(fresh,field))delete list[field];state.lists=state.lists.map(row=>row.fbKey===list.fbKey?list:row);}

@@ -8,21 +8,23 @@ const simulator=()=>({version:6,complete:true,parameters:{usd:1000,usdtExchange:
 function fixture(){
  const list={fbKey:'L',numero:'Lista ficticia',origen:'stock_paraguay',estado:'preparacion',items:[],simuladorParaguay:{version:6,parameters:{usdtExchange:'manual'}}};
  const business={list:clone(list),sale:{items:[{precioUnitario:123.45,costoUnitarioCompra:75}],pagos:[{monto:10}],comision:7},stock:{general:7,reservado:2,enCompra:3}};
- const calls=[],notices=[],reads=[];let draft=null,opened,pending=null;
+ const calls=[],notices=[],reads=[];let draft=null,counter=null,opened,pending=null;const commercialCalls=[];
  const user={uid:'actor'},root={currentUserUid:'actor',currentRole:'admin',currentUser:'Administrador ficticio',fbAuth:{currentUser:user},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:1}},permisoModulo:()=>true,svCapturarContextoOperacion:()=>()=>true,prodData:{},proveedoresData:[],SVPurchasePDF:{},SVExteriorPreparation:{open:ctx=>{opened=ctx;},previousExpenses:()=>null},notify:message=>notices.push(message),SVGuardedWrites:{errorMessage:error=>error.message},fbRef:(_db,p)=>p,fbGet:async p=>{reads.push(p);return{val:()=>clone(business.list)};}};
- const api={captureDraft:async()=>({draft:clone(draft),revision:draft?.revision??0}),watchDraft:()=>()=>{},hasPending:()=>pending!==null,resolvePending:async()=>{const result=pending;if(result===null)return{pending:false};pending=null;return clone(result);}};
+ const api={captureDraft:async()=>({draft:clone(draft),counter:clone(counter),discarded:draft===null&&counter!==null,revision:draft?.revision??counter?.revision??0}),watchDraft:()=>()=>{},hasPending:()=>pending!==null,resolvePending:async()=>{const result=pending;if(result===null)return{pending:false};pending=null;return clone(result);}};
  for(const action of ['saveDraft','discardDraft','closeExteriorPurchase'])api[action]=async input=>{
-  calls.push({action,input:clone(input)});assert.equal(input.listKey,'L');assert.equal(input.expectedRevision,draft?.revision??0,'CAS uses the reviewed revision');
+  calls.push({action,input:clone(input)});assert.equal(input.listKey,'L');assert.equal(input.expectedRevision,draft?.revision??counter?.revision??0,'CAS uses the reviewed revision');
   const operationId='fixture_operation_'+calls.length;
   draft={...draft,schema:1,flow:'exterior-direct',status:action==='saveDraft'?'draft':action==='discardDraft'?'discarded':'committed',revision:input.expectedRevision+1,operationId};
   if(input.snapshot)draft.simulator=clone(input.snapshot);if(input.documents)draft.documents={...draft.documents,...clone(input.documents)};
-  return{committed:true,projected:true,operationId,draftRevision:draft.revision,kind:{saveDraft:'exterior-draft-save',discardDraft:'exterior-draft-discard',closeExteriorPurchase:'exterior-close'}[action],listKey:input.listKey};
+  const revision=draft.revision;if(action==='discardDraft'){counter={schema:1,status:'discarded',revision,operationId};draft=null;}
+  return{committed:true,projected:true,operationId,draftRevision:revision,kind:{saveDraft:'exterior-draft-save',discardDraft:'exterior-draft-discard',closeExteriorPurchase:'exterior-close'}[action],listKey:input.listKey};
  };
+ root.SVPurchaseCommercial={capture:async path=>{reads.push(path);assert.equal(path,'sisventas/listas_materiales/L');return{value:clone(business.list),expectedHash:'a'.repeat(64)};},execute:async(kind,input,snapshot)=>{assert.equal(kind,'discard-preparation');assert.equal(input.listKey,'L');assert.deepEqual(snapshot.value,business.list);commercialCalls.push(kind);business.list=null;return{committed:true,projected:true};},hasPending:()=>false};
  root.SVPurchaseExteriorDirect=api;root.SVPurchaseExteriorClosePlan={countBusinessRecords:()=>({records:5,maxRecords:64,overLimit:false})};
  const document={addEventListener(){},getElementById:()=>null,querySelectorAll:()=>[]};
  vm.runInNewContext(purchaseSource,{window:root,document,structuredClone,console,setTimeout,clearTimeout,URL,AbortController},{filename:'purchase-orders.js'});
  const state=root.SisVentasCompras.state;state.activeList=list;state.lists=[list];
- return{root,state,list,business,calls,notices,reads,api,open:async()=>{await root.ocAbrirSimuladorParaguay();assert.ok(opened,'real public exterior entry point opened');return opened;},draft:()=>draft,setDraft:value=>{draft=clone(value);},setPending:value=>{pending=clone(value);}};
+ return{root,state,list,business,calls,commercialCalls,notices,reads,api,open:async()=>{await root.ocAbrirSimuladorParaguay();assert.ok(opened,'real public exterior entry point opened');return opened;},draft:()=>draft,setDraft:value=>{draft=clone(value);},setPending:value=>{pending=clone(value);}};
 }
 function actions(ctx,confirm=true){
  const log=[],review=simulator(),c={ctx,root:{currentUser:'Administrador ficticio',svConfirm:async()=>confirm},money:value=>String(value),d:{saved:{}},cleanState:'before',dirty:true,busy:false,status:'',readOnly:false,frozen:false,purchaseClosed:false,reopenRequired:false,copy:clone,editState:()=>'edited',owner:'actor',current:()=>true,blocked:()=>false,render:()=>review,calculateDraft:()=>review,refreshSaveState(){},close:force=>log.push(['close',force]),frame:{querySelector:()=>null},el:{contains:()=>false},document:{activeElement:null,body:{}},mayClosePurchase:()=>true,maySeparate:()=>false,ownRecovery:()=>false,num:value=>Number(value)||0};
@@ -39,10 +41,11 @@ test('PDF is separated from simulator and kept in draft documents without source
  await ctx.saveDraft({...simulator(),pdfImport:doc});assert.equal(f.calls[0].input.snapshot.pdfImport,undefined);assert.deepEqual(f.calls[0].input.documents[doc.id],doc);assert.deepEqual(f.draft().documents[doc.id],doc);assert.deepEqual(f.business,before);
  const bad=fixture(),badCtx=await bad.open();await assert.rejects(badCtx.saveDraft({...simulator(),pdfImport:{...doc,size:2097153}}),/comprobante/);assert.equal(bad.calls.length,0);
 });
-test('discard is a single standalone action and preserves snapshot, documents and business',async()=>{
- const f=fixture(),ctx=await f.open();await ctx.saveDraft(simulator());const saved=clone(f.draft().simulator),before=clone(f.business);await ctx.discardDraft();
- assert.equal(f.draft().status,'discarded');assert.deepEqual(f.draft().simulator,saved);assert.deepEqual(f.calls.map(x=>x.action),['saveDraft','discardDraft']);assert.deepEqual(f.business,before);assert.equal(f.reads.length,0);
+test('discard deletes the standalone snapshot and source through its protected command, preserving sale and stock',async()=>{
+ const f=fixture(),ctx=await f.open();await ctx.saveDraft(simulator());const before=clone(f.business);await ctx.discardDraft();
+ assert.equal(f.draft(),null);assert.equal(f.business.list,null);assert.deepEqual(f.calls.map(x=>x.action),['saveDraft','discardDraft']);assert.deepEqual(f.commercialCalls,['discard-preparation']);assert.deepEqual(f.business.sale,before.sale);assert.deepEqual(f.business.stock,before.stock);assert.deepEqual(f.reads,['sisventas/listas_materiales/L']);assert.equal(f.state.lists.length,0);
 });
+
 test('Cancel on the single final confirmation performs no save and no business operation',async()=>{
  const f=fixture(),ctx=await f.open(),before=clone(f.business),{c,log}=actions(ctx,false);await c.save(true);assert.equal(f.calls.length,0);assert.equal(f.draft(),null);assert.deepEqual(f.business,before);assert.deepEqual(log,[]);assert.equal(c.busy,false);
 });

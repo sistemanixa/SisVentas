@@ -31,7 +31,7 @@
   function onSession(event){if(event.type==='sisventas:session-ended')return retire();try{current(actor);}catch(_){retire();}}
   function rejected(error){if(stopped)return;retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}
   events.forEach(name=>root.document?.addEventListener?.(name,onSession));
-  for(const [path,bit]of [['sv_purchase_exterior_drafts/'+listKey+'/status',1],['sv_purchase_exterior_draft_counters/'+listKey,2]]){try{const stop=sdk.onValue(sdk.ref(actor.db,path),snapshot=>{if(stopped)return;try{current(actor);const value=snapshot.val();if(bit===1){if(value!==null&&!['draft','discarded','committed'].includes(value))throw fail('Estado inválido.');status=value;}else counter=validateCounter(value);seen|=bit;if(seen===3)callback({status:status??(counter?'discarded':null)});}catch(error){rejected(error);}},rejected);stops.push(stop);if(stopped)stop();}catch(error){rejected(error);}}
+  for(const [path,bit]of [['sv_purchase_exterior_drafts/'+listKey+'/status',1],['sv_purchase_exterior_draft_counters/'+listKey,2]]){if(stopped)break;try{const stop=sdk.onValue(sdk.ref(actor.db,path),snapshot=>{if(stopped)return;try{current(actor);const value=snapshot.val();current(actor);if(bit===1){if(value!==null&&!['draft','discarded','committed'].includes(value))throw fail('Estado inválido.');status=value;}else counter=validateCounter(value);seen|=bit;current(actor);if(seen===3)callback({status:status??(counter?'discarded':null)});}catch(error){rejected(error);}},rejected);stops.push(stop);if(stopped)stop();}catch(error){rejected(error);}}
   return retire;
  }
  function watchDraftCard({listKey},callback){
