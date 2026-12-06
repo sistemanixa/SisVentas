@@ -15,9 +15,17 @@ function numericText(source,text,isInteger){
   and(['!('+isInteger+')',raw+'.beginsWith('+text+')',raw+'.replace('+text+", '').matches(/^0{1,5}$/)"])
  ])]);
 }
+function microFractionText(source,micro){
+ // Native numeric concatenation may use scientific notation below 0.001.
+ // Compare two fixed six-place strings instead; retain all existing bounds.
+ const raw=source+'.val()',left=[10,100,1000,10000,100000].reduceRight((rest,p)=>'('+micro+' < '+p+' ? '+JSON.stringify('0'.repeat(6-Math.log10(p)))+' : '+rest+')',"''");
+ const right=[3,4,5,6,7].reduceRight((rest,length)=>'('+raw+'.length === '+length+' ? '+JSON.stringify('0'.repeat(8-length))+' : '+rest+')',"''");
+ return and([micro+' > 0',micro+' < 1000000',micro+' % 1 === 0',source+'.isString()',raw+'.matches(/^0[.][0-9]{1,6}$/)',
+  '('+raw+' + '+right+") === ('0.' + "+left+' + '+micro+')']);
+}
 function sourceValue(pair,source,{optional=false}={}){
  const n=v(pair,'n'),d=v(pair,'d'),text='('+n+' / '+d+" + '')";
- return or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),numericText(source,text,n+' % '+d+' === 0'),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])]);
+ return or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),numericText(source,text,n+' % '+d+' === 0'),microFractionText(source,'('+n+' * (1000000 / '+d+'))'),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])]);
 }
 function fromSource(pair,source,options){return and([decimal(pair),sourceValue(pair,source,options)]);}
 
@@ -54,6 +62,6 @@ function prefixSum({slot,term,prefix,entries,termName,prefixName,max=MAX}){
 }
 function microFromSource(microValue,source,{optional=false}={}){
  const amount='('+microValue+'.val() / 1000000)',text='('+amount+" + '')";
- return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),numericText(source,text,microValue+'.val() % 1000000 === 0'),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
+ return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),numericText(source,text,microValue+'.val() % 1000000 === 0'),microFractionText(source,microValue+'.val()'),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
 }
 module.exports=Object.freeze({MAX,integer,decimal,fromSource,sourceValue,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource,numericText});
