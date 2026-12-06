@@ -65,7 +65,7 @@ test('preparación conjunta histórica con precios sigue visible sin aplicar cos
  const list={origen:'conjunta',sources:[{ventaId:'V1'},{ventaId:'V2'}],simuladorParaguay:{version:4,complete:false,rows:[{include:true,qty:5,providerKey:'flytec',usd:85}]}};
  assert.equal(ctx.balanceTieneCompraExterior(list),true);
  list.simuladorParaguay.rows[0].usd='';assert.equal(ctx.balanceTieneCompraExterior(list),false);
- list.simuladorParaguay.version=6;Object.assign(list.simuladorParaguay.rows[0],{method:'exterior',agreed:85});assert.equal(ctx.balanceTieneCompraExterior(list),true);list.exteriorCanceladoEn=123;assert.equal(ctx.balanceTieneCompraExterior(list),true);assert.equal(ctx.balancePurchaseBucket(list),'discarded');
+ list.simuladorParaguay.version=6;Object.assign(list.simuladorParaguay.rows[0],{method:'exterior',agreed:85});assert.equal(ctx.balanceTieneCompraExterior(list),true);list.exteriorCanceladoEn=123;assert.equal(ctx.balanceTieneCompraExterior(list),true);assert.equal(ctx.balancePurchaseBucket(list),'excluded');
 });
 
 test('proveedor con pesos y cotización histórica conserva referencia USD sin presentarla como lectura directa',()=>{

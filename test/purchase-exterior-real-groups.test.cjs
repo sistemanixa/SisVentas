@@ -51,6 +51,7 @@ function fixture(){
   exteriorDraftStatusViews:new Map(),captureReadContext:()=>({user:'fixture'}),sameReadContext:()=>true,saleRef:key=>sales[key]??null,fmtDate:String,esc:text,attr:text,money:n=>String(n),materialListLocked:()=>true,
   products:[],productList:()=>[],balancePendingCosts:()=>'',wirePurchaseSavingsInfo(){}};
  vm.createContext(ctx);
+ vm.runInContext(section('  function applyCommercialPending(','  async function verifyCommercialPending('),ctx);
  vm.runInContext(section('  function balanceFinalizado(','  function balancePendingCosts('),ctx);
  vm.runInContext(section('  function balanceIndicadores(','  function balanceTieneCompraExterior('),ctx);
  vm.runInContext(section('  function balanceTieneCompraExterior(','  function jointEligible('),ctx);
@@ -62,19 +63,17 @@ function findSection(target,key){
   group.querySelector('[data-exterior-draft-key="'+key+'"]'));
 }
 
-test('compras exteriores reales se renderizan como 1 activa y 1 completada, descartes quedan aparte',()=>{
+test('compras exteriores reales se renderizan como 1 activa y 1 completada, descartes no crean archivo',()=>{
  const f=fixture(),before=structuredClone(f.lists);f.ctx.renderBalanceCompra();
  const active=findSection(f.target,'active'),completed=findSection(f.target,'completed'),history=findSection(f.target,'discarded_empty');
- assert.ok(active&&completed&&history,'deben existir los grupos de compra activa, finalizada e historial');
- assert.ok(history!==completed&&history!==active,'los descartes y cancelaciones no se cuentan como compras');
+ assert.ok(active&&completed,'deben existir las compras activas y completadas');
+ assert.equal(history,undefined,'los descartes no tienen archivo');
  assert.deepEqual(keys(active),['active']);
  assert.deepEqual(keys(completed),['completed']);
- assert.deepEqual(keys(history),['cancelled','discarded_empty','discarded_saved','voided']);
  assert.match(active.querySelector('.bc-section-title').textContent,/en curso.*\b1\b/i);
  assert.match(completed.querySelector('.bc-section-title').textContent,/finalizad|completad/i);
  assert.match(completed.querySelector('.bc-section-title').textContent,/\b1\b/);
- assert.notEqual(history.open,true,'el historial queda colapsado inicialmente');
- const expected=['active','cancelled','completed','discarded_empty','discarded_saved','voided'];
+ const expected=['active','completed'];
  assert.deepEqual(keys(f.target),expected);
  assert.deepEqual(f.lists,before,'clasificar/renderizar no modifica originales');
 });
@@ -86,7 +85,7 @@ test('el clasificador real ignora sólo origen de venta, presupuesto o material 
  for(const key of ['local_active','local_finished','local_quote','local_snapshot'])assert.equal(f.ctx.balancePurchaseBucket(byKey[key]),'excluded',key);
  assert.equal(f.ctx.balancePurchaseBucket(byKey.active),'active');
  assert.equal(f.ctx.balancePurchaseBucket(byKey.completed),'completed');
- for(const key of ['discarded_empty','discarded_saved','cancelled','voided'])assert.equal(f.ctx.balancePurchaseBucket(byKey[key]),'discarded',key);
+ for(const key of ['discarded_empty','discarded_saved','cancelled','voided'])assert.equal(f.ctx.balancePurchaseBucket(byKey[key]),'excluded',key);
  assert.equal(f.ctx.balanceFinalizado(byKey.discarded_empty),true,'no volver a habilitar operaciones para un descarte');
 });
 
