@@ -19,6 +19,7 @@ function reconstruct({operationId,record,current,graph}){
   if(!same(valueAt(current,target.path),target.present?target.value:null))throw fail();
   restore(before,target.path,target.oldPresent?target.oldValue:null);
  }
+ if(!record.beforePresent&&Financial.normalizeRtdb(before)!==null)throw fail();
  const previous=record.beforePresent?before:null;
  if((previous?._svReadRevision??0)!==record.beforeRevision)throw fail();
  if(record.path.startsWith('sisventas/inventario_operativo/')){if(record.graphKey!=null)throw fail();}

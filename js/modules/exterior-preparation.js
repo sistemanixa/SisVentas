@@ -495,7 +495,7 @@
       busy=true;const locked=Array.from(frame.querySelectorAll('input,select,button')).map(c=>[c,c.disabled]);locked.forEach(([c])=>c.disabled=true);
       try{const persisted=await ctx.saveDraft({...snapshot,pdfImport:doc});if(!current())return;
         d.rows=next.rows;d.extras=next.extras;d.saved=copy(persisted?.version===6?persisted:snapshot);cleanState=editState();dirty=false;status='Precios revisados y comprobante guardados. La compra no fue confirmada.';
-      }finally{busy=false;locked.forEach(([c,disabled])=>{if(c.isConnected)c.disabled=disabled;});}
+      }finally{busy=false;locked.forEach(([c,disabled])=>{if(c.isConnected)c.disabled=disabled;});if(current()&&ownRecovery())render();}
       render();
     }
     function draftSnapshot(review){

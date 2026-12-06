@@ -1,6 +1,10 @@
 'use strict';
 // Offline candidate only. Does not obtain credentials or change remote Rules.
 const M=require('../../js/core/operational-read-model'),F=require('../../cotizador/labor-fence-policy');
+function projection({post,operationId,depth=2}){
+ const projectionId=operationId,projectionPost=post;
+ return 'auth != null && auth.uid === \'sv-labor-service\' && '+projectionId+" !== null && "+projectionId+".matches(/^[A-Za-z0-9_-]+$/) && auth.token.opId === 'purchase_projection_' + "+projectionId+" && root.child('sv_purchase_pending').child("+projectionId+").val() === true && !"+projectionPost+".child('sv_purchase_pending').child("+projectionId+").exists() && root.child('sv_sale_delete_relations/config/ready').val() === false && "+projectionPost+".child('sv_sale_delete_relations/config/generation').val() === root.child('sv_sale_delete_relations/config/generation').val() && "+projectionPost+".child('sv_sale_delete_relations/config/schema').val() === 2 && "+projectionPost+".child('sv_sale_delete_relations/config/writerSchema').val() === 1 && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/schema').val() === 2 && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/generation').val() === root.child('sv_sale_delete_relations/v1/coverage/generation').val() && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/revision').val() >= root.child('sv_sale_delete_relations/v1/coverage/revision').val() && ("+F.financialRule(depth,'false')+')';
+}
 function build(input){
  const out=structuredClone(input),r=out.rules,original=r?.sisventas?.listas_materiales?.$record,summary=r?.sisventas?.compras_resumen?.listas_materiales?.$record;
  if(!original||!summary||r.sv_purchase_changes||r.sv_purchase_pending||r.sv_purchase_head||r.sv_sale_delete_relations?.config||!r.sv_sale_delete_relations||typeof original['.read']!=='string'||/\b(?:data|newData)\b/.test(original['.read']))throw Error('Revisar autoridad y contrato de compras antes de construir.');
@@ -46,8 +50,8 @@ function build(input){
  r.sv_sale_delete_relations.config={ready:{'.write':access+" && data.exists() && newData.val() === false && "+head+" !== root.child('sv_purchase_head').val() && !root.child('sv_purchase_changes').child("+head+").exists() && "+newIntent+".child('actorUid').val() === auth.uid && "+readyPost+".child('sv_purchase_pending').child("+head+").val() === true",'.validate':"newData.val() === false || (newData.val() === true && !newData.parent().parent().parent().child('sv_purchase_pending').exists())"}};
 
  const projectionId='auth.token.svPurchaseProjectionOperationId',projectionPost=rootAt(1);
- const projection='auth != null && auth.uid === \'sv-labor-service\' && '+projectionId+" !== null && "+projectionId+".matches(/^[A-Za-z0-9_-]+$/) && auth.token.opId === 'purchase_projection_' + "+projectionId+" && root.child('sv_purchase_pending').child("+projectionId+").val() === true && !"+projectionPost+".child('sv_purchase_pending').child("+projectionId+").exists() && root.child('sv_sale_delete_relations/config/ready').val() === false && "+projectionPost+".child('sv_sale_delete_relations/config/generation').val() === root.child('sv_sale_delete_relations/config/generation').val() && "+projectionPost+".child('sv_sale_delete_relations/config/schema').val() === 2 && "+projectionPost+".child('sv_sale_delete_relations/config/writerSchema').val() === 1 && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/schema').val() === 2 && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/generation').val() === root.child('sv_sale_delete_relations/v1/coverage/generation').val() && "+projectionPost+".child('sv_sale_delete_relations/v1/coverage/revision').val() >= root.child('sv_sale_delete_relations/v1/coverage/revision').val() && ("+F.financialRule(1,'false')+')';
- r.sv_sale_delete_relations['.write']='('+r.sv_sale_delete_relations['.write']+') || ('+projection+')';
+ const projectionGate=projection({post:projectionPost,operationId:projectionId,depth:1});
+ r.sv_sale_delete_relations['.write']='('+r.sv_sale_delete_relations['.write']+') || ('+projectionGate+')';
  return out;
 }
-module.exports={build};
+module.exports={build,projection};

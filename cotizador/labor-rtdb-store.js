@@ -42,6 +42,7 @@ function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,now=Date.
   if(actor.operation===installedCorrection.OPERATION){Object.assign(override.token,await installedCorrection.commitClaims({patch,lease,actor,read}));}
   else Object.assign(override.token,await require('./ot-delivery-commit-protocol').claims({patch,lease,actor,read,query:async(path,field,value)=>{const response=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return response.json();}}));
   if(actor.operation==='purchase-commercial-project'||actor.purchaseCommercialProjectionProof)Object.assign(override.token,require('./purchase-commercial-projector').commitClaims(actor.purchaseCommercialProjectionProof,actor,lease,patch));
+  Object.assign(override.token,require('./purchase-exterior-source-shape-authority').claims(actor.purchaseSourceShapeProof,actor,lease,patch));
   if(actor.operation==='purchase-commercial-approve'||actor.purchaseApprovalProof)Object.assign(override.token,require('./purchase-commercial-issuer').commitClaims(actor.purchaseApprovalProof,actor,lease,patch));
   const token=await accessToken(),destination=target('.json');destination.searchParams.set('auth_variable_override',JSON.stringify(override));destination.searchParams.set('print','silent');
   const response=await fetchImpl(destination,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(patch),signal:AbortSignal.timeout(requestMs)});

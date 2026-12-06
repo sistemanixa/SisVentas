@@ -44,7 +44,7 @@ async function augment({patch,raw,get,exists}){
  await pool([...affected],path=>read(path));
  // The delta validates every affected image. Non-financial changes leave the
  // financial tree untouched; equal aliases never substitute for real buckets.
- const derived=await D.delta({changes,read});Object.assign(patch,derived,ExteriorShape.patchForChanges(changes));
- return {maintained:true,generation:coverage.generation,revision:derived[M.ROOT+'/coverage'].revision};
+ const derived=await D.delta({changes,read}),sourceShapePatch=ExteriorShape.patchForChanges(changes);Object.assign(patch,derived,sourceShapePatch);
+ return {maintained:true,generation:coverage.generation,revision:derived[M.ROOT+'/coverage'].revision,sourceShapePatch};
 }
 module.exports={affects,augment};

@@ -74,7 +74,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     if(error.statusCode!==423||attempt>=4)throw error;await delay(100*2**attempt);
    }
   }
-  let financialInstalled=false,financialCoverage=null,relationsPrepared=false,purchaseProjectionOperationId=null,purchaseCommercialOperationId=null,purchaseCommercialProjectionProof=null,purchaseApprovalOperationId=null,purchaseApprovalProof=null;
+  let financialInstalled=false,financialCoverage=null,relationsPrepared=false,purchaseProjectionOperationId=null,purchaseCommercialOperationId=null,purchaseCommercialProjectionProof=null,purchaseApprovalOperationId=null,purchaseApprovalProof=null,sourceShapePatch=null;
   const staged=new Map(),reads=new Map(),authReads=new Map(),authorizedSnapshots=new Map(),readTree={children:new Map(),path:null};let completed=false,phase='working';
   const authenticatedActor=actor.mode==='user'&&actor.claims?.uid===actor.uid?{uid:actor.uid,claims:copy(actor.claims)}:null;
   function live(){if(phase==='closed')throw failure(409,'Este guardado ya terminó.','SV_LABOR_SCOPE_CLOSED');if(now()>=lease.expiresAt)throw failure(409,'El plazo del guardado terminó. Revisá el estado antes de reintentar.','SV_LABOR_LEASE_EXPIRED');}
@@ -145,9 +145,10 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
    const prepared=require('./purchase-relations-projector').consume(plan,scope);
    if(opId!=='purchase_projection_'+prepared.operationId)throw failure(403,'La proyección no coincide con la operación.');
    for(const[path,value]of Object.entries(prepared.patch)){
-    if(!(path.startsWith('sv_sale_delete_relations/v1/')||path==='sv_sale_delete_relations/config/ready'&&value===true||path==='sv_purchase_pending/'+prepared.operationId&&value===null))throw failure(400,'La proyección sólo puede actualizar sus relaciones.');
+    if(!(require('./purchase-exterior-source-shape').isProjectionEntry(path,value)||path.startsWith('sv_sale_delete_relations/v1/')||path==='sv_sale_delete_relations/config/ready'&&value===true||path==='sv_purchase_pending/'+prepared.operationId&&value===null))throw failure(400,'La proyección sólo puede actualizar sus relaciones.');
     jsonValue(value,parts(path).length);staged.set(path,copy(value));
    }
+   sourceShapePatch=require('./purchase-exterior-source-shape-authority').entries(prepared.patch);
    purchaseProjectionOperationId=prepared.operationId;
   }});
   if(purchaseCommercialWrites)Object.defineProperty(scope,'projectPurchaseCommercial',{value:plan=>{
@@ -155,6 +156,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
    const projector=require('./purchase-commercial-projector'),prepared=projector.consume(plan,scope);
    if(opId!==projector.opId(prepared.operationId))throw failure(403,'La proyección no coincide con la operación.');
    for(const [path,value]of Object.entries(prepared.patch)){if(!projector.allowedPath(path,value,prepared.operationId))throw failure(400,'La proyección comercial sólo actualiza índices.');jsonValue(value,parts(path).length);staged.set(path,copy(value));}
+   sourceShapePatch=require('./purchase-exterior-source-shape-authority').entries(prepared.patch);
    purchaseCommercialOperationId=prepared.operationId;purchaseCommercialProjectionProof=prepared.commitProof;
   }});
   if(purchaseCommercialWrites)Object.defineProperty(scope,'issuePurchaseApproval',{value:plan=>{
@@ -250,7 +252,8 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
      const checked=await Promise.allSettled([store.read('sv_chat_roles/'+actor.uid),store.read('sv_permisos/'+actor.role)]),failed=checked.find(value=>value.status==='rejected');live();
      if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value);
     }
-    live();await store.commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
+    const purchaseSourceShapeProof=require('./purchase-exterior-source-shape-authority').prepare(sourceShapePatch??relationsMaintenance.sourceShapePatch??{},patch,lease);
+    live();await store.commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,purchaseSourceShapeProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
    });
   }finally{phase='closed';if(!completed)await store.abort(lease).catch(()=>{});}
  }

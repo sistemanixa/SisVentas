@@ -9,6 +9,12 @@ const snapshot=require('../js/core/purchase-source-snapshot.v1');
 const simulator=require('../js/core/purchase-simulator-dto.v1');
 const plan=require('../js/core/purchase-exterior-direct-wire.v1');
 const runtime=H.prerequisites();
+const expectedRules=process.env.SV_PURCHASE_RULES_SHA256;
+if(!/^[a-f0-9]{64}$/.test(expectedRules||''))runtime.missing.push('SV_PURCHASE_RULES_SHA256 requerido');
+const rulesHash=()=>crypto.createHash('sha256').update(require('node:fs').readFileSync(runtime.rulesBase)).digest('hex');
+const legacyBackendRoot=process.env.SV_PURCHASE_LEGACY_BACKEND_ROOT;
+if(!legacyBackendRoot||!require('node:fs').existsSync(legacyBackendRoot))runtime.missing.push('SV_PURCHASE_LEGACY_BACKEND_ROOT requerido');
+const assertOldWriterDenied=require('./purchase-exterior-source-shape-legacy.native.cjs');
 const uid='fixture_admin';
 const salePath='sisventas/ventas/sale';
 const stockPath='sisventas/inventario_operativo/product';
@@ -59,17 +65,27 @@ const reviewed={version:6,complete:true,chosen:'remote',
 
 test('cierre directo S4 por SDK y proyección real, sin emisor ni aprobación',
  {timeout:240000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
+ assert.equal(rulesHash(),expectedRules);
  const fixture=await H.create({originals:data()});
+ assert.equal(rulesHash(),expectedRules);
  const {DB,db,native}=fixture;
  try{
   const Shape=fixture.raw.require('./purchase-exterior-source-shape');
   const shapePath=Shape.recordPath(salePath);
   const put=async(path,value)=>assert.equal((await native.request(path,'PUT',value)).status,200,path);
   await put('sv_purchase_protocol/config/exteriorDirectSchema',1);
+  // The real provider reader requires its existing module permission.
+  // Configure the fictional administrator; production Rules are unchanged.
+  await put('sv_permisos/admin/indiceModulos/proveedores',true);
   const saleBefore=await native.get(salePath);
   const initialShape=Shape.image(salePath,saleBefore);
   assert.ok(initialShape,'La venta ficticia debe ser elegible para SourceShape');
   await put(shapePath,initialShape);
+  const listSourcePath='sisventas/listas_materiales/list';
+  const listShape=Shape.image(listSourcePath,await native.get(listSourcePath));
+  assert.ok(listShape,'La lista ficticia debe tener cobertura densa protegida');
+  await put(Shape.recordPath(listSourcePath),listShape);
+  await t.test('el backend histórico no puede escribir una base de costo privada',async()=>assertOldWriterDenied(fixture,legacyBackendRoot));
   const legacyBefore=await values(native,legacyPaths);
   const sourceBefore=await native.get('sisventas');
   const draftWriter=writer(DB,db);
@@ -194,5 +210,5 @@ test('cierre directo S4 por SDK y proyección real, sin emisor ni aprobación',
    assert.equal((await fixture.projector.process(id)).alreadyProcessed,true);
    assert.deepEqual(await native.get(receipts+id),receipt);
   });
- }finally{t.diagnostic(JSON.stringify(await fixture.close()));}
+ }finally{t.diagnostic(JSON.stringify(await fixture.close()));assert.equal(rulesHash(),expectedRules);}
 });

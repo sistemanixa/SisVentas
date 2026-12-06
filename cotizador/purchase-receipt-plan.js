@@ -10,6 +10,8 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
   // A receipt is an all-record operation. Mixed prior markers are not a replay.
   if((order.recepciones||[]).some(r=>r.id===operationId))throw fail();
   const linked=!!order.ventaFbKey;
+  // A terminal sale cannot receive an older outstanding order.
+  if(linked && sale?.compraEstado==='cerrada')throw fail();
   if(order.ventaId&&!linked||linked&&(!key(order.ventaFbKey)||!sale||!Array.isArray(sale.items)||sale.eliminado||sale.anulada||sale.anulado))throw fail();
   const nextOrder=structuredClone(order),nextSale=linked?structuredClone(sale):null,stocks={},used=new Set(),saleRows=new Set();
   const grouped=new Map();

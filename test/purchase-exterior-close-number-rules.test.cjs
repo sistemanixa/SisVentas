@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),P=require('../scripts/lib/purchase-exterior-close-number-rules.cjs');
 const snap=x=>({val:()=>x??null,exists:()=>x!==undefined&&x!==null,isNumber:()=>typeof x==='number'&&Number.isFinite(x),isString:()=>typeof x==='string',child:k=>snap(x?.[k])});
-const run=(e,x)=>vm.runInNewContext('String.prototype.matches=function(r){return r.test(String(this));};'+e,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,snap(v)])));
+const run=(e,x)=>vm.runInNewContext('String.prototype.matches=function(r){return r.test(String(this));};String.prototype.beginsWith=function(s){return String(this).startsWith(s);};'+e,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,snap(v)])));
 test('six-place source decimals preserve numeric and trailing-zero historical values without truncation',()=>{
  for(const source of [12.5,'12.5','12.50','12.500000'])a.equal(run(P.fromSource('p','source'),{p:{n:125,d:10},source}),true);
  for(const [p,source]of [[{n:1250,d:100},12.5],[{n:1,d:3},1/3],[{n:125,d:10},'0012.5'],[{n:125,d:10},'12.5000000']])a.equal(run(P.fromSource('p','source'),{p,source}),false);
@@ -48,4 +48,10 @@ test('source micro quantities bind actual numeric and canonical historical strin
  for(const raw of [0.300001,'03',' 0.3','3e-1','0.3000000'])a.equal(run(expr,{micro:300000,raw}),false);
  a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:0,raw:undefined}),true);
  a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:1,raw:undefined}),false);
+});
+test('declared unit cap rejects one extra lot cent at a large exact boundary',()=>{
+ const expr=P.declaredLot('lot','qty');a.equal(run(expr,{lot:9000000000000000,qty:{n:90,d:1}}),true);a.equal(run(expr,{lot:9000000000000001,qty:{n:90,d:1}}),false);
+ a.equal(run(expr,{lot:Number.MAX_SAFE_INTEGER,qty:{n:100,d:1}}),true);
+ a.equal(run(P.historicalStockMicro('qty','unit','old'),{qty:{n:1,d:1},unit:{n:4,d:1000},old:0}),true);
+ a.equal(run(P.historicalStockMicro('qty','unit','old'),{qty:{n:1,d:1},unit:{n:4,d:1000},old:4000}),false);
 });

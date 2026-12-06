@@ -7,7 +7,7 @@ RUN npm install --omit=dev
 
 COPY index.js ./
 COPY purchase-relations-projector.js purchase-projection-event.js ./
-COPY purchase-exterior-close-before.js purchase-exterior-close-event-contract.js purchase-exterior-close-projections.js purchase-exterior-source-shape.js ./
+COPY purchase-exterior-source-shape-authority.js purchase-exterior-close-before.js purchase-exterior-close-event-contract.js purchase-exterior-close-projections.js purchase-exterior-source-shape.js ./
 COPY commercial-models/purchase-exterior-close-money.v1.js ./commercial-models/
 COPY purchase-approval-contract.js purchase-approval-materializer.js purchase-business-planner.js purchase-catalog-policy.js purchase-material-decisions-plan.js purchase-change-dispatcher.js purchase-manual-order-plan.js purchase-local-order-generation-plan.js purchase-preparation-cancel-plan.js purchase-preparation-cancel-input.js purchase-preparation-close-plan.js purchase-sale-preparation-input.js purchase-commercial-authority.js purchase-commercial-delta.js purchase-commercial-issuer.js purchase-commercial-projections.js purchase-commercial-projector.js purchase-commercial-request.js purchase-commercial-event-contract.js purchase-confirmation-plan.js purchase-order-generation-plan.js purchase-order-status-plan.js purchase-preparation-cost-plan.js purchase-receipt-plan.js purchase-reconciliation-plan.js purchase-scalar-manifest.js ./
 COPY commercial-models/purchase-approved-wire.v1.js commercial-models/purchase-local-quote.v1.js commercial-models/purchase-snapshot-costs.v1.js commercial-models/purchase-sale-preparation-model.v1.js commercial-models/purchase-sale-material-item.v1.js ./commercial-models/

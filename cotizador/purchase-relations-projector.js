@@ -1,6 +1,7 @@
 'use strict';
 const Graph=require('./sale-delete-target-index');
 const Financial=require('./sale-financial-dependencies-model');
+const SourceShape=require('./purchase-exterior-source-shape');
 const INTENTS='sv_purchase_changes',PENDING='sv_purchase_pending',modulus=1n<<256n;
 const fail=message=>Object.assign(new Error(message),{code:'SV_PURCHASE_PROJECTION',statusCode:409});
 const validKey=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(value)&&!['__proto__','constructor','prototype'].includes(value);
@@ -51,6 +52,7 @@ async function prepare({operationId,read}){
     for(const token of after.tokens||[])patch[Graph.ROOT+'/refs/'+token+'/'+Financial.digest(path)]=true;
   }
   if(changed){coverage.revision++;Graph.validateCoverage(coverage);patch[Graph.ROOT+'/coverage']=coverage;}
+  Object.assign(patch,SourceShape.patchForChanges(ids.map(id=>({path:'sisventas/listas_materiales/'+id,after:rows[id]}))));
   patch[PENDING+'/'+operationId]=null;
   if(Object.keys(pending).length===1)patch[Graph.CONFIG+'/ready']=true;
   return {missing:false,patch,snapshots,operationId};

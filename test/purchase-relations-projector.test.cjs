@@ -34,7 +34,9 @@ test('proyecta relaciones frescas y conserva intención durable sin tocar origin
   assert.equal(plan.patch[Projector.PENDING+'/operation_fixture'],null);
   assert.equal(Object.hasOwn(plan.patch,'sv_purchase_changes/operation_fixture'),false);
   assert.equal(plan.patch[Graph.CONFIG+'/ready'],true);
-  assert.ok(Object.keys(plan.patch).every(path=>path.startsWith(Graph.ROOT+'/')||path===Projector.PENDING+'/operation_fixture'||path===Graph.CONFIG+'/ready'));
+  const Shape=require('../cotizador/purchase-exterior-source-shape');
+  assert.ok(Object.entries(plan.patch).every(([path,value])=>path.startsWith(Graph.ROOT+'/')||path===Projector.PENDING+'/operation_fixture'||path===Graph.CONFIG+'/ready'||Shape.isProjectionEntry(path,value)));
+  for(const id of ['first','second','joint']){const path='sisventas/listas_materiales/'+id;assert.deepEqual(plan.patch[Shape.recordPath(path)],Shape.image(path,originals[path]));}
   Object.assign(data,plan.patch);
   for(const id of ['first','second','joint']){const path='sisventas/listas_materiales/'+id;Graph.validateRecord(path,data[path],data[Graph.recordPath(path)]);assert.deepEqual(data[path],originals[path]);}
   data[Projector.PENDING]=null;

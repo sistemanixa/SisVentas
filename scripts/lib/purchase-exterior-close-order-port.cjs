@@ -4,10 +4,23 @@ const and=xs=>'('+xs.join(' && ')+')',or=xs=>'('+xs.join(' || ')+')',c=(n,p)=>n+
 const idx=(n,max=999)=>and([n+'.isNumber()',n+'.val() >= 0',n+'.val() <= '+max,n+'.val() % 1 === 0']);
 const safe=(n,positive=false,max=9007199254740991)=>and([idx(n,max),positive?n+'.val() > 0':'true']);
 const validKey=n=>and([n+'.isString()',n+'.val().matches(/^[-A-Za-z0-9_]{1,160}$/)',...['constructor','prototype','__proto__'].map(k=>n+'.val() !== '+JSON.stringify(k))]);
+// Unicode literals are generated offline. RTDB regex does not interpret JS \u escapes.
+const urlUnicode=String.fromCharCode(0x0009,0x000b,0x000c,0x0020,0x00a0,0x1680,0x2000)+'-'+String.fromCharCode(0x200a,0x202f,0x205f,0x3000,0xfeff);
+function urlPolicy(node){
+ if(typeof node!=='string'||!node.trim())throw Error('Missing URL snapshot expression');
+ const pattern='/^[hH][tT][tT][pP][sS]?:\\/\\/[^\\/@?#'+urlUnicode+']+([\\/?#].*)?$/';
+ const noLines=[0x000a,0x000d,0x2028,0x2029].map(code=>'!'+node+'.val().contains("\\u'+code.toString(16).padStart(4,'0')+'")');
+ return and([node+'.isString()',node+'.val().length <= 4096',node+'.val().matches('+pattern+')',...noLines]);
+}
+
 function context(input){
  const x={};for(const key of ['post','intent','receipt','record','target','sourceOld','sourceNew','relative','domain','key']){if(typeof input?.[key]!=='string'||!input[key].trim())throw Error('Missing order compiler expression: '+key);x[key]=input[key];}
  const {post,intent,receipt,record,target,sourceNew}=x;
- x.order=sourceNew;x.row=receipt+".child('orders').child("+v(record,'orderSlot')+" + '')";
+ // Optional only for trusted compiler placements on the actual receipt order
+ // node (or its line grandparent). Client data never selects this expression.
+ const groupExpression=input.groupExpression;
+ if(groupExpression!==undefined&&(typeof groupExpression!=='string'||!groupExpression.trim()||groupExpression.length>4096))throw Error('Invalid order group snapshot expression');
+ x.order=sourceNew;x.row=groupExpression===undefined?receipt+".child('orders').child("+v(record,'orderSlot')+" + '')":groupExpression;
  x.first=x.row+".child('lines/0')";x.firstPrice=receipt+".child('closingPrices').child("+v(x.first,'priceSlot')+" + '')";
  x.snapshot=post+".child('sv_purchase_exterior_drafts').child("+v(intent,'listKey')+").child('simulator')";
  x.draft=post+".child('sv_purchase_exterior_drafts').child("+v(intent,'listKey')+')';
@@ -46,7 +59,7 @@ function predicate(input){
  const headers=['numero','origen','listaMaterialesId','proveedorKey','proveedor','estado','fecha','ts','recibidoEn','usuario','moneda','total','monto','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','proveedorFinalResumen','ventaFbKey','ventaId','cliente','listaOrigenId','recepciones/0/id','recepciones/0/ts','recepciones/0/usuario'];
  const historic=c(material,'proveedorKey')+'.val() === '+v(chosen,'providerKey')+' && '+c(material,'proveedorUrl')+'.exists()';
  const choice=c(material,'proveedores')+'.child('+v(price,'providerChoiceIndex')+" + '')";
- const safeUrl=node=>and([node+'.isString()',node+'.val().length <= 4096',node+'.val().matches(/^[hH][tT][tT][pP][sS]?:\\/\\/[^\\/@?#\\s]+([\\/?#].*)?$/)']);
+ const safeUrl=urlPolicy;
  const providerUrl=and([sale,or([and([historic,c(material,'proveedorUrl')+'.isString()',v(material,'proveedorUrl')+'.length <= 4096',it('proveedorUrl',v(material,'proveedorUrl'))]),and(['!('+historic+')',idx(c(price,'providerChoiceIndex'),999),v(choice,'proveedorKey')+' === '+v(chosen,'providerKey'),safeUrl(c(choice,'url')),it('proveedorUrl',v(choice,'url'))])])]);
  const stringDefault=(node,a,b,fallback)=>'('+c(node,a)+'.exists() && '+v(node,a)+" !== '' ? "+v(node,a)+(b?' : '+c(node,b)+'.exists() && '+v(node,b)+" !== '' ? "+v(node,b):'')+' : '+JSON.stringify(fallback)+')';
  const cases=[it('productoKey',v(price,'productKey')),it('codigo','('+sale+' ? ('+c(material,'codigo')+'.exists() ? '+v(material,'codigo')+' : '+v(material,'cod')+') : '+v(chosen,'code')+") + ''"),it('descripcion',stringDefault(label,'descripcion','description','')),it('unidad',stringDefault(label,'unidad',null,'Unidad')),
@@ -72,7 +85,7 @@ function line(input,priceExpression){
  const expected={productoKey:v(p,'productKey'),codigo:'('+sale+' ? ('+c(material,'codigo')+'.exists() ? '+v(material,'codigo')+' : '+v(material,'cod')+') : '+v(chosen,'code')+") + ''",descripcion:fallback(label,'descripcion','description',''),unidad:fallback(label,'unidad',null,'Unidad'),cantidadOrdenada:qty,cantidadRecibida:qty,cantidadCostoReal:qty,costoUnitario:unit,costoUnitarioPresupuestado:unit,costoRealAcumulado:v(p,'lotCents')+' / 100',costoUnitarioReal:unit,ultimoCostoReal:unit,proveedorFinal:v(provider,'nombre'),proveedorFinalKey:v(chosen,'providerKey'),subtotal:v(p,'lotCents')+' / 100',destino:'('+sale+" ? 'venta' : 'stock')"};
  const expectedReceipt={index:slot,cantidad:qty,costoUnitarioReal:unit,proveedor:v(provider,'nombre'),proveedorKey:v(chosen,'providerKey')};
  const historic=and([sale,v(material,'proveedorKey')+' === '+v(chosen,'providerKey'),c(material,'proveedorUrl')+'.exists()']),choice=c(material,'proveedores')+'.child('+v(p,'providerChoiceIndex')+" + '')";
- const url=or([and([historic,c(material,'proveedorUrl')+'.isString()',v(material,'proveedorUrl')+'.length <= 4096',v(item,'proveedorUrl')+' === '+v(material,'proveedorUrl')]),and(['!'+historic,or([and([c(p,'providerChoiceIndex')+'.exists()',sale,idx(c(p,'providerChoiceIndex'),999),v(choice,'proveedorKey')+' === '+v(chosen,'providerKey'),c(choice,'url')+'.isString()',v(choice,'url')+'.length <= 4096',v(choice,'url')+'.matches(/^[hH][tT][tT][pP][sS]?:\\/\\/[^\\/@?#\\s]+([\\/?#].*)?$/)',v(item,'proveedorUrl')+' === '+v(choice,'url')]),and(['!'+c(p,'providerChoiceIndex')+'.exists()','!'+c(item,'proveedorUrl')+'.exists()'])])])]);
+ const url=or([and([historic,c(material,'proveedorUrl')+'.isString()',v(material,'proveedorUrl')+'.length <= 4096',v(item,'proveedorUrl')+' === '+v(material,'proveedorUrl')]),and(['!'+historic,or([and([c(p,'providerChoiceIndex')+'.exists()',sale,idx(c(p,'providerChoiceIndex'),999),v(choice,'proveedorKey')+' === '+v(chosen,'providerKey'),urlPolicy(c(choice,'url')),v(item,'proveedorUrl')+' === '+v(choice,'url')]),and(['!'+c(p,'providerChoiceIndex')+'.exists()','!'+c(item,'proveedorUrl')+'.exists()'])])])]);
  const previous=row+".child('lines').child("+v(proof,'previousSlot')+" + '')";
  return and([
   x.domain+" === 'ordenes'",'!'+x.sourceOld+'.exists()',v(row,'slot')+' === '+v(p,'orderSlot'),v(row,'recordSlot')+' === '+v(x.record,'slot'),v(row,'orderKey')+' === '+x.key,
@@ -100,4 +113,4 @@ function leafReference(input){
   ])])
  ])]);
 }
-module.exports=Object.freeze({predicate,group,line,leafReference});
+module.exports=Object.freeze({predicate,group,line,leafReference,urlPolicy});

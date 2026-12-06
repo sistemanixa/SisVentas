@@ -8,6 +8,8 @@ const ManualIdentityRequest=require('./purchase-manual-row-identity-request-rule
 const PendingProgressRead=require('./purchase-pending-progress-read-rules.cjs');
 const EnCompraLegacy=require('./purchase-en-compra-legacy-invariant-rules.cjs');
 const OrderLegacy=require('./purchase-order-legacy-admission-rules.cjs');
+const ExteriorClosedLegacy=require('./purchase-exterior-closed-legacy-invariant-rules.cjs');
+const ExteriorClosedReceipt=require('./purchase-exterior-closed-receipt-rules.cjs');
 const K='[-A-Za-z0-9_]{1,160}',I='(0|[1-9][0-9]{0,3})',at=n=>'newData'+'.parent()'.repeat(n),and=a=>'('+a.join(' && ')+')',eq=(a,b)=>a+'.val() === '+b+'.val()';
 const META=['_svReadRevision','_svReadOperation','_svPurchaseOperation'];
 const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','proveedorFinalResumen','fecha','estado','total','monto','moneda','ts','usuario','recibidoEn','actualizadoEn','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','conciliadoEn','conciliadoPor','anulada','creadoPorUid','descripcion','actualizadoPor',...META];
@@ -119,7 +121,7 @@ const catalogConditions=groupedPattern([['sisventas','productos',K,'('+catalogPr
 const conditionRule=node=>node+'.isString() && ('+pathMatches(node)+' || '+node+'.val().matches(/^'+conditionExtras+'$/) || '+node+'.val().matches(/'+quoteConditions+'/) || '+node+'.val().matches(/'+catalogConditions+'/) || ('+node+".parent().child('present').val() === false && "+node+'.val().matches(/'+absenceConditions+'/)))';
 function build(input){
  const approval=op=>"root.child('sv_purchase_approvals').child("+op+')';
- const out=Pause.protectLegacy(SplitBarriers.protectLegacy(OrderLegacy.protectLegacy(EnCompraLegacy.protectLegacy(V2.metadataBase(input))),{recordException:approvedRecord})),r=out.rules;
+ const out=Pause.protectLegacy(SplitBarriers.protectLegacy(OrderLegacy.protectLegacy(EnCompraLegacy.protectLegacy(ExteriorClosedLegacy.protectLegacy(V2.metadataBase(input)))),{recordException:approvedRecord})),r=out.rules;
  // Complete receipts query sibling orders by this exact foreign key. An index
  // supports the trusted bounded query; it grants neither reads nor writes.
  const orderIndexes=r.sisventas.ordenes['.indexOn'];
@@ -131,7 +133,7 @@ function build(input){
   // and every NEW target proof validates the scalar at its exact physical path.
   // Keep fresh-receipt, path/slot and record-proof bindings here; never rely on
   // a receipt retained from a previous operation or a negative resolution.
-  return and(["!root.child('sv_purchase_receipts').child("+op+').exists()',receipt+".child('committed').val() === true",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true',eq(lookup+".child('present')",target+".child('present')"),eq(lookup+".child('value')",target+".child('value')")]);
+  return and(["!root.child('sv_purchase_receipts').child("+op+').exists()',receipt+".child('committed').val() === true",slot+'.isString()',target+".child('path').val() === "+path,receipt+".child('proofs/targets').child("+slot+'.val()).val() === true',receipt+".child('proofs/records').child("+recordSlot+'.val()).val() === true']);
  }
  const approvedLeaf=Groups.withScalarSafety(approvedLeafBody);
  function approvedRecord(parts){const post=at(parts.length),op=post+".child('sv_purchase_commercial_active').val()",a=approval(op),receipt=post+".child('sv_purchase_receipts').child("+op+')',sourceParts=parts[1]==='compras_resumen'?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),source=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=a+".child('recordsByPath').child("+source+").child('slot')";return and(["auth != null","!root.child('sv_purchase_receipts').child("+op+').exists()',a+".child('schema').val() === 2",receipt+".child('committed').val() === true",receipt+".child('operationId').val() === "+op,receipt+".child('actorUid').val() === auth.uid",receipt+".child('proofs/records').child("+slot+'.val()).val() === true',post+'.child('+source+").child('_svReadOperation').val() === "+op]);}
@@ -163,7 +165,8 @@ function build(input){
 
  const post=at(2),a=approval('$op'),receipt=post+".child('sv_purchase_receipts').child($op)",complete=and([envelope(post,'$op'),P.endpoints({approval:a,receipt,group:'records',lastField:'lastRecordSlot',pattern:P.RECORD_SLOT}),P.endpoints({approval:a,receipt,group:'targets',lastField:'lastTargetSlot'}),P.endpoints({approval:a,receipt,group:'preconditions',lastField:'lastPreconditionSlot',optional:true})]);
  r.sv_purchase_receipts.$op['.write']=complete;
- r.sv_purchase_receipts.$op.proofs={records:{$slot:{'.validate':and([P.recordProof({post:at(5),approval:a,receipt:at(3),operationId:'$op'}),SplitBarriers.recordPolicy({path:a+".child('records').child($slot).child('path').val()",post:at(5),operationId:'$op'})])}},targets:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'targets',pathRule})}},preconditions:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'preconditions',pathRule:conditionRule})}},$other:{'.validate':false}};
+ const targetEntry=a+".child('targets').child($slot)",targetLookup=a+".child('targetsByPath').child("+targetEntry+".child('path').val())",targetMap=and([eq(targetLookup+".child('present')",targetEntry+".child('present')"),eq(targetLookup+".child('value')",targetEntry+".child('value')"),targetLookup+".child('slot').val() === $slot"]);
+ r.sv_purchase_receipts.$op.proofs={records:{$slot:{'.validate':and([P.recordProof({post:at(5),approval:a,receipt:at(3),operationId:'$op'}),SplitBarriers.recordPolicy({path:a+".child('records').child($slot).child('path').val()",post:at(5),operationId:'$op'})])}},targets:{$slot:{'.validate':and([P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'targets',pathRule}),targetMap])}},preconditions:{$slot:{'.validate':P.scalarProof({post:at(5),approval:a,receipt:at(3),group:'preconditions',pathRule:conditionRule})}},$other:{'.validate':false}};
  // A listener starts before the worker creates its result. Absence is readable
  // only through the caller's immutable request, never through a collection read.
  const ownRequest="root.child('sv_purchase_requests').child($op)",ownResultRead=and([identity,"$op.matches(/^[A-Za-z0-9_-]{8,160}$/)","(data.exists() ? data.child('actorUid').val() === auth.uid : ("+ownRequest+".child('schema').val() === 1 && "+ownRequest+".child('operationId').val() === $op && "+ownRequest+".child('actorUid').val() === auth.uid))"]);
@@ -180,7 +183,7 @@ function build(input){
  for(const [node,depth]of [[r.sv_sale_delete_relations.config.ready,3],[r.sv_commercial_pages_config.ready,2],[r.sv_client_accounts_config.ready,2]])node['.write']='('+node['.write']+') || (newData.val() === false && '+envelope(at(depth),at(depth)+".child('sv_purchase_head').val()")+')';
  PendingProgressRead.install(r,identity);
  installRequests(r);
- return Pause.protect(out);
+ return ExteriorClosedReceipt.protect(Pause.protect(out));
 }
 function installRequests(r){
  if(r.sv_purchase_requests)throw Error('Ya existe una admisión de solicitudes.');

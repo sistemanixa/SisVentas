@@ -21,6 +21,15 @@ test('commercial purchase claims cannot arrive from a client and fabricated inte
  await assert.rejects(()=>f.store.commit({},lease,{uid:'user',mode:'command',operation:'purchase-commercial-approve',purchaseApprovalProof:{},role:'admin'}));
  assert.equal(f.calls.filter(c=>c.options.method==='PATCH').length,before);
 });
+
+test('new shape writer claim is minted only from the exact private producer capability, never client claims',async()=>{
+ const Authority=require('../cotizador/purchase-exterior-source-shape-authority'),Shape=require('../cotizador/purchase-exterior-source-shape'),f=setup(),path='sisventas/ventas/S',patch={[Shape.recordPath(path)]:Shape.image(path,{items:[{qty:1,costoTotalCompra:10}]})},currentLease={...lease,mode:'user'};
+ const actor={uid:'user',mode:'user',saleDeleteRelationsWriterVersion:1,claims:{uid:'user',svPurchaseCommercialSourceShapeWriterVersion:1}};
+ await f.store.commit({},currentLease,actor);assert.equal(JSON.parse(f.calls[0].url.searchParams.get('auth_variable_override')).token.svPurchaseCommercialSourceShapeWriterVersion,undefined);
+ const sent=f.calls.length;await assert.rejects(()=>f.store.commit(patch,currentLease,actor),{code:'SV_EXTERIOR_SHAPE_CAPABILITY'});assert.equal(f.calls.length,sent);
+ actor.purchaseSourceShapeProof=Authority.prepare(patch,patch,currentLease);await f.store.commit(patch,currentLease,actor);
+ assert.equal(JSON.parse(f.calls.at(-1).url.searchParams.get('auth_variable_override')).token.svPurchaseCommercialSourceShapeWriterVersion,1);
+});
 test('sólo lecturas exactas y consultas indexadas separadas; error de commit nunca confirma ni expone credenciales',async()=>{
  const f=setup([{ok:true,value:{monto:1}},{ok:true,value:{}},{ok:false,status:403}]);await f.store.read('sisventas/gastos/g');await f.store.query('sisventas/pagos','ventaFbKey','s');
  assert.equal(f.calls[0].url.pathname,'/sisventas/gastos/g.json');assert.equal(f.calls[1].url.searchParams.get('orderBy'),'"ventaFbKey"');assert.equal(f.calls[1].url.searchParams.get('equalTo'),'"s"');

@@ -22,8 +22,8 @@ function create(compilers={}){
   const {post,intent,receipt,record,target}=ctx,domain=value(record,'domain'),key=value(record,'key'),rel=value(target,'path');
   const sourcePath=value(record,'path'),sourceOld='root.child('+sourcePath+')',sourceNew=post+'.child('+sourcePath+')';
   Object.assign(ctx,{sourceOld,sourceNew,relative:rel,domain,key});Object.freeze(ctx);
-  const oldBase='('+value(target,'summary')+" ? root.child('sisventas/compras_resumen/').child("+domain+').child('+key+') : '+sourceOld+')';
-  const newBase='('+value(target,'summary')+" ? "+post+".child('sisventas/compras_resumen/').child("+domain+').child('+key+') : '+sourceNew+')';
+  const oldBase='('+value(target,'summary')+" === true ? root.child('sisventas/compras_resumen/').child("+domain+').child('+key+') : '+sourceOld+')';
+  const newBase='('+value(target,'summary')+" === true ? "+post+".child('sisventas/compras_resumen/').child("+domain+').child('+key+') : '+sourceNew+')';
   const oldLeaf=oldBase+'.child('+rel+')',newLeaf=newBase+'.child('+rel+')';
   const atPath=pattern=>rel+'.matches('+pattern+')';
   const field=(name,condition)=>and([rel+' === '+JSON.stringify(name),condition]);
@@ -32,14 +32,18 @@ function create(compilers={}){
   const metadata=or([
    field('_svReadRevision',and([child(target,'value')+'.isNumber()',equalNew(value(record,'afterRevision'))])),
    field('_svReadOperation',equalNew(operation)),
-   field('_svPurchaseOperation',and(['!'+value(target,'summary'),equalNew(operation)]))
+   field('_svPurchaseOperation',and([value(target,'summary')+' === false',equalNew(operation)]))
   ]);
   const port=name=>{if(!compilers[name])return 'false';const out=compilers[name](ctx);if(typeof out!=='string'||!out.trim()||/^(?:\(?\s*(?:true|1)\s*\)?)$/.test(out))throw Error('Compiler must emit a bound predicate: '+name);return '('+out+')';};
   // All paths are relative scalar leaves. There is intentionally no price/payment,
   // quantity alias, enCompra, consumed ledger or arbitrary source-field fallback.
   const numericFields='costoUnitarioAntesPreparacion|costoTotalCompra|costoUnitarioCompra|costoVersion|cantidadCompraReal|costoRealCompraAcumulado|ultimoCostoCompraReal|precioAcordadoCompra|cotizacionCompra|cantidadStock|costoStockUnitario|cantidadComprar|costoCompraUnitario|cantidad|cantidadPendiente|precioUnitarioUSD|cotizacion|costoTotal|conciliacionCompraActualizadaEn|general|reservado|enCompra|consumido|liberado|unit|stamp|cantidadOrdenada|cantidadRecibida|cantidadCostoReal|costoUnitario|costoUnitarioPresupuestado|costoRealAcumulado|costoUnitarioReal|ultimoCostoReal|subtotal|sourceLine|sourceSaleQty|sourceOriginalUnit|total|monto|totalRealRecibido|totalPresupuestadoRecibido|diferenciaCompra|ts|recibidoEn|index|cerradaEn';
-  const numberPath=or([atPath('/(^|\\/)('+numericFields+')$/'),atPath('/^(operaciones|recepcionesAplicadas)\\/[-A-Za-z0-9_]{8,160}$/')]);
-  const fieldType=and([value(target,'present')+' === true',or([and([rel+" === 'margenPct'",child(target,'value')+'.isNumber()']),and([numberPath,child(target,'value')+'.isNumber()',value(target,'value')+' >= 0']),and(['!'+numberPath,rel+" !== 'margenPct'",child(target,'value')+'.isString()',value(target,'value')+'.length <= 4096'])])]);
+  const numberPath=or([atPath('/^([-A-Za-z0-9_]+\\/)*('+numericFields+')$/'),atPath('/^(operaciones|recepcionesAplicadas)\\/[-A-Za-z0-9_]{8,160}$/')]);
+  // Availability only: trusted ports must still bind these exact RAW values to
+  // their original source. No other numeric field accepts string conversion.
+  const rawBeforeUnit=and([domain+" === 'ventas'",atPath('/^items\\/(0|[1-9][0-9]*)\\/costoUnitarioAntesPreparacion$/'),child(target,'value')+'.isString()',value(target,'value')+'.matches(/^(0|[1-9][0-9]{0,12})(\\.[0-9]{1,6})?$/)']);
+  const rawSaleId=and([or([and([domain+" === 'ordenes'",rel+" === 'ventaId'"]),and([domain+" === 'inventario_operativo'",atPath('/^asignaciones\\/[-A-Za-z0-9_]{1,160}\\/ventaId$/')])]),child(target,'value')+'.isNumber()']);
+  const fieldType=and([value(target,'present')+' === true',or([rawBeforeUnit,rawSaleId,and([rel+" === 'margenPct'",child(target,'value')+'.isNumber()']),and([numberPath,child(target,'value')+'.isNumber()',value(target,'value')+' >= 0']),and(['!'+numberPath,rel+" !== 'margenPct'",child(target,'value')+'.isString()',value(target,'value')+'.length <= 4096'])])]);
   const assignment=receipt+".child('inventory').child("+value(record,'inventorySlot')+" + '').child('assignments').child("+value(target,'assignmentSlot')+" + '')";
   const assignmentInit=and([child(target,'assignmentSlot')+'.isNumber()',value(target,'assignmentSlot')+' >= 0',value(target,'assignmentSlot')+' % 1 === 0',or(['consumido','liberado'].map(f=>rel+" === 'asignaciones/' + "+value(assignment,'saleKey')+" + '/"+f+"'")),"!"+sourceOld+".child('asignaciones').child("+value(assignment,'saleKey')+').exists()',equalNew('0')]);
   const categories=or([
@@ -51,20 +55,20 @@ function create(compilers={}){
   ]);
   const summaries=or(Object.entries(summaryFields).map(([d,fields])=>and([domain+' === '+JSON.stringify(d),or(fields.concat(['_svReadRevision','_svReadOperation']).map(f=>atPath('/^'+f+'(\\/.*)?$/')))])));
   const special=or(booleans.map(f=>and([rel+' === '+JSON.stringify(f),value(sourceNew,f)+' === true',value(target,'present')+' === true',equalNew('true')])));
-  const mirror=and([summaries,'!'+atPath('/(^|\\/)('+excluded.join('|')+')(\\/|$)/'),or([special,and(['!'+or(booleans.map(f=>rel+' === '+JSON.stringify(f))),newLeaf+'.val() === '+sourceNew+'.child('+rel+').val()'])])]);
+  const mirror=and([summaries,'!'+atPath('/^([-A-Za-z0-9_]+\\/)*('+excluded.join('|')+')(\\/[-A-Za-z0-9_]+)*$/'),or([special,and(['!'+or(booleans.map(f=>rel+' === '+JSON.stringify(f))),newLeaf+'.val() === '+sourceNew+'.child('+rel+').val()'])])]);
   return and([
    or(domains.map(d=>domain+' === '+JSON.stringify(d))),child(record,'key')+'.isString()',key+'.matches(/^[-A-Za-z0-9_]{1,160}$/)',...['constructor','prototype','__proto__'].map(k=>key+' !== '+JSON.stringify(k)),
    or([domain+" !== 'ordenes'",'!'+sourceOld+'.exists()']),
    sourcePath+" === 'sisventas/' + "+domain+" + '/' + "+key,
-   child(target,'path')+'.isString()',rel+'.matches(/^[-A-Za-z0-9_]+(\\/[-A-Za-z0-9_]+)*$/)','!'+atPath('/(^|\\/)(__proto__|constructor|prototype)(\\/|$)/'),
+   child(target,'path')+'.isString()',rel+'.matches(/^[-A-Za-z0-9_]+(\\/[-A-Za-z0-9_]+)*$/)','!'+atPath('/^([-A-Za-z0-9_]+\\/)*(__proto__|constructor|prototype)(\\/[-A-Za-z0-9_]+)*$/'),
    child(target,'summary')+'.isBoolean()',child(target,'oldPresent')+'.isBoolean()',child(target,'present')+'.isBoolean()',
    value(record,'beforePresent')+' === '+sourceOld+'.exists()',
    value(record,'beforeRevision')+' === ('+child(sourceOld,'_svReadRevision')+'.exists() ? '+value(sourceOld,'_svReadRevision')+' : 0)',
    value(record,'afterRevision')+' === '+value(record,'beforeRevision')+' + 1',
    value(sourceNew,'_svReadRevision')+' === '+value(record,'afterRevision'),value(sourceNew,'_svReadOperation')+' === '+operation,value(sourceNew,'_svPurchaseOperation')+' === '+operation,
-   value(target,'oldPresent')+' === '+oldLeaf+'.exists()',or([and([value(target,'oldPresent'),value(target,'oldValue')+' === '+oldLeaf+'.val()']),and(['!'+value(target,'oldPresent'),'!'+child(target,'oldValue')+'.exists()'])]),
-   value(target,'present')+' === '+newLeaf+'.exists()',or([and([value(target,'present'),value(target,'value')+' === '+newLeaf+'.val()',or([child(target,'value')+'.isNumber()',child(target,'value')+'.isString()',child(target,'value')+'.isBoolean()'])]),and(['!'+value(target,'present'),'!'+child(target,'value')+'.exists()'])]),
-   or(['!'+value(target,'summary'),mirror]),or([metadata,and([fieldType,categories])])
+   value(target,'oldPresent')+' === '+oldLeaf+'.exists()',or([and([value(target,'oldPresent')+' === true',value(target,'oldValue')+' === '+oldLeaf+'.val()']),and([value(target,'oldPresent')+' === false','!'+child(target,'oldValue')+'.exists()'])]),
+   value(target,'present')+' === '+newLeaf+'.exists()',or([and([value(target,'present')+' === true',value(target,'value')+' === '+newLeaf+'.val()',or([child(target,'value')+'.isNumber()',child(target,'value')+'.isString()',child(target,'value')+'.isBoolean()'])]),and([value(target,'present')+' === false','!'+child(target,'value')+'.exists()'])]),
+   or([value(target,'summary')+' === false',mirror]),or([metadata,and([fieldType,categories])])
   ]);
  }
  return Object.freeze({predicate});
