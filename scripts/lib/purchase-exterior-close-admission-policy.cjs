@@ -6,8 +6,10 @@ const E=require('./purchase-exterior-close-envelope-rules.cjs'),P=require('./pur
 const Inventory=require('./purchase-exterior-close-inventory-port.cjs'),Order=require('./purchase-exterior-close-order-port.cjs'),Target=require('./purchase-exterior-close-target-policy.cjs');
 const c=(s,k)=>s+".child('"+k+"')",v=(s,k)=>c(s,k)+'.val()',index=(s,n)=>s+'.child('+n+" + '')";
 const and=xs=>'('+xs.map(x=>'('+x+')').join(' && ')+')',or=xs=>'('+xs.map(x=>'('+x+')').join(' || ')+')';
-function create({identity}){
- const core=E.create({identity});
+function create({identity,pointerPathsValidated=false}){
+ // Only the installer that validates every targetsByPath physical path may
+ // opt in. This is an offline compiler option, never a receipt field.
+ const core=E.create({identity,pointerPathsValidated});
  function saleLinePort(ctx){const {receipt,record,target,relative}=ctx,price=index(c(receipt,'closingPrices'),v(target,'lineSlot'));return and([N.integer(c(target,'lineSlot'),0,4095),v(price,'slot')+' === '+v(target,'lineSlot'),v(price,'ventaKey')+' === '+v(record,'key'),v(price,'receivedDecimal/n')+' > 0',relative+".beginsWith('items/' + "+v(price,'lineIndex')+" + '/')"]);}
  function saleTotalPort({receipt,record}){const sale=index(c(receipt,'sales'),v(record,'saleSlot'));return and([v(sale,'recordSlot')+' === '+v(record,'slot'),v(sale,'slot')+' === '+v(record,'saleSlot'),v(sale,'costChanged')+' === true']);}
  function listLinks({post,intent,receipt,record,target,relative}){

@@ -6,7 +6,8 @@ const N=require('./purchase-exterior-close-number-rules.cjs');
 const and=xs=>'('+xs.map(x=>'('+x+')').join(' && ')+')',or=xs=>'('+xs.map(x=>'('+x+')').join(' || ')+')';
 const c=(s,k)=>s+".child('"+k+"')",v=(s,k)=>c(s,k)+'.val()';
 const configs=['sv_sale_delete_relations/config','sv_commercial_pages_config','sv_client_accounts_config'];
-function create({identity}){
+function create({identity,pointerPathsValidated=false}){
+ if(typeof pointerPathsValidated!=='boolean')throw new TypeError('Expected trusted offline pointer validation option');
  if(typeof identity!=='string'||!identity.length||identity.trim()==='true')throw new TypeError('Missing reviewed admin authority');
  function envelope({post,operationId,intent:intentExpression,receipt:receiptExpression}){
   const op=operationId,intent=intentExpression||post+".child('sv_purchase_changes').child("+op+')',receipt=receiptExpression||post+".child('sv_purchase_exterior_receipts').child("+op+')';
@@ -56,7 +57,7 @@ function create({identity}){
   // A new positive receipt can only be created through envelope(), which owns
   // identity and DTO validation. Proof validators own all numeric slot types.
   return and(['!data.hasChildren()','!newData.hasChildren()',"!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',v(receipt,'committed')+' === true',v(intent,'schema')+' === 4',
-   '('+path+') === '+actual,c(receipt,'proofs/records')+'.child('+r+" + '').val() === true",c(receipt,'proofs/targets')+'.child('+r+" + '').child("+t+" + '').val() === true"]);
+   ...(pointerPathsValidated?[]:['('+path+') === '+actual]),c(receipt,'proofs/records')+'.child('+r+" + '').val() === true",c(receipt,'proofs/targets')+'.child('+r+" + '').child("+t+" + '').val() === true"]);
  }
  function sourceContainer(parts){
   const post='newData'+'.parent()'.repeat(parts.length),op=post+".child('sv_purchase_commercial_active').val()",receipt=post+".child('sv_purchase_exterior_receipts').child("+op+')',intent=post+".child('sv_purchase_changes').child("+op+')',sourceParts=parts[1]==='compras_resumen'?[parts[0],...parts.slice(2,4)]:parts.slice(0,3),source=sourceParts.map(p=>p.startsWith('$')?p:JSON.stringify(p)).join(" + '/' + "),slot=c(receipt,'recordsByPath')+'.child('+source+").child('slot').val()";
