@@ -3,8 +3,8 @@
   "sourceCommit": "9cbe59dd76a1d1e5aa0caaeb0ccab3427832d4a2",
   "sourceApp": "app.v3.21.12.js",
   "scope": "static source inventory, not an assertion of current deployed flags or grants",
-  "mainRouteCount": 96,
-  "mainMethodActionCount": 97,
+  "mainRouteCount": 97,
+  "mainMethodActionCount": 98,
   "groups": {
     "media": {
       "modules": [
@@ -1997,6 +1997,24 @@
       ],
       "decision": "keep-server-coordinated",
       "runtimeStatus": "source-inspected; deployed composition/config not read in this audit"
+    },
+    {
+      "service": "cotizador",
+      "route": "/operaciones/ot/eliminar/preparar",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "stockot",
+      "sourceLine": 2318,
+      "callers": [
+        {
+          "file": "js/core/financial-commands.js",
+          "line": 195,
+          "evidence": "literal"
+        }
+      ],
+      "decision": "keep-server-authorized-read",
+      "runtimeStatus": "source-inspected; read-only preparation; conditional OT_DELETE_STOCK_READY; not deployed"
     },
     {
       "service": "cotizador",

@@ -49,7 +49,43 @@ function originalNativeStock(source){
  return source;
 }
 
-test('native Stock and OT prerequisites remain exact outside reviewed Accounts-v2, Stock12 and OT read scheduling extensions',()=>{for(const [file,expected] of Object.entries(native)){let source=fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');if(['ot-delete-command.js','ot-delete-operational-contract.js'].includes(file))for(const edit of require('./helpers/reviewed-ot-delete-read-waves.json')[file]){assert.equal(source.split(edit.after).length,2,'Reviewed OT read scheduling block must occur exactly once');source=source.replace(edit.after,edit.before);}if(file==='ot-delete-operational-contract.js')source=originalNativeContract(source);if(file==='office-stock.js')source=originalNativeStock(source);const actual=crypto.createHash('sha256').update(source).digest('hex');assert.equal(actual,expected,file);}});
+// Reverse only reviewed OT stock changes from ef1c0345 before earlier extensions.
+const otStockEdits = require('./helpers/reviewed-ot-delete-stock-blocks.json');
+function originalNativeSource(file,source){
+ for(const {before,after} of otStockEdits[file] || []){
+  assert.equal(source.split(after).length,2,'Reviewed OT stock block must occur exactly once: '+file);
+  source=source.replace(after,()=>before);
+ }
+ if(['ot-delete-command.js','ot-delete-operational-contract.js'].includes(file)){
+  for(const edit of require('./helpers/reviewed-ot-delete-read-waves.json')[file]){
+   assert.equal(source.split(edit.after).length,2,'Reviewed OT read scheduling block must occur exactly once');
+   source=source.replace(edit.after,()=>edit.before);
+  }
+ }
+ if(file==='ot-delete-operational-contract.js')source=originalNativeContract(source);
+ if(file==='office-stock.js')source=originalNativeStock(source);
+ const actual=crypto.createHash('sha256').update(source).digest('hex');
+ assert.equal(actual,native[file],file);
+}
+function readNativeSource(file){
+ return fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
+}
+
+test('native Stock and OT prerequisites preserve original hashes outside exact reviewed extensions',()=>{
+ for(const file of Object.keys(native))originalNativeSource(file,readNativeSource(file));
+});
+for(const [file,edits] of Object.entries(otStockEdits)){
+ test('native OT stock review rejects changes outside reviewed blocks: '+file,()=>{
+  const source=readNativeSource(file);
+  assert.throws(()=>originalNativeSource(file,source+'\n// Unreviewed native change'),error=>error.code==='ERR_ASSERTION'&&error.expected===native[file]);
+ });
+ test('native OT stock review rejects changes within a reviewed block: '+file,()=>{
+  const source=readNativeSource(file),{after}=edits[0];
+  const altered=source.replace(after,()=>after.replace('\n','\n// Unreviewed stock change\n'));
+  assert.notEqual(altered,source);
+  assert.throws(()=>originalNativeSource(file,altered),/Reviewed OT stock block must occur exactly once/);
+ });
+}
 test('native Stock and OT-delete prerequisites are copied in standalone image',()=>{const docker=fs.readFileSync(path.join(root,'Dockerfile'),'utf8');for(const file of Object.keys(native))assert.ok(docker.split(/\r?\n/).some(line=>line.startsWith('COPY ')&&line.split(/\s+/).includes(file)),file);});
 test('commission integration preserves native Stock and OT-delete guarded commit hooks',()=>{const store=fs.readFileSync(path.join(root,'labor-rtdb-store.js'),'utf8'),entry=fs.readFileSync(path.join(root,'index.js'),'utf8');for(const marker of ["require('./office-stock-policy').validate(actor,lease,patch)","require('./office-stock-policy').token(actor,lease)","require('./ot-delete-operational-contract').reservedClaims(actor?.claims)",'api.otDeleteOperationalReadiness.commitClaims'])assert.ok(store.includes(marker),marker);for(const marker of ["require('./ot-delete-authority').createOTDeleteAuthority","require('./office-stock').create"] )assert.ok(entry.includes(marker),marker);});
 test('entire standalone local require closure resolves without replacing native hooks',()=>{const pending=['index.js'],seen=new Set();while(pending.length){const file=pending.pop();if(seen.has(file))continue;seen.add(file);const source=fs.readFileSync(path.join(root,file),'utf8');for(const match of source.matchAll(/require\(['"](\.[^'"]+)['"]\)/g)){const absolute=require.resolve(path.resolve(root,path.dirname(file),match[1]));assert.ok(absolute.startsWith(root+path.sep),match[1]);pending.push(path.relative(root,absolute));}}assert.ok(seen.size>140);});

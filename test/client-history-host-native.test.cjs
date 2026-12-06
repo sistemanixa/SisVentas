@@ -15,7 +15,13 @@ for(const width of [390,1280])test('Historial host nativo con Access Query y lec
   await page.addScriptTag({url:local.url+'/js/core/client-history-service-reader.v1.js'});await page.addScriptTag({url:local.url+'/js/modules/client-history-host.v1.js'});
   const accountId=require('../cotizador/client-account-projection').hash('client:c');
   await page.evaluate(account=>{window.SV_CLIENT_HISTORY_ROLLOUT={schema:1,enabled:true};const reader=SVClientHistoryServiceReader.create({capture:()=>({uid:currentUserUid,auth:fbAuth.currentUser,db:fbDB,role:currentRole,route:location.hash,permissionRevision:1,hidden:document.hidden,online:true,canReadClients:true,allowedDomains:['ventas','pagos']}),fetch:window.fetch.bind(window),endpoint:location.origin+'/clientes/historial',headers:SVServiceAuth.headers});window.__historyHost=SVClientHistoryHost.install(window,{reader,navigateOriginal:(domain,key)=>domain==='ventas'?abrirVentaDesdeHistorialCliente(key):undefined,getAllowedDomains:()=>['ventas','pagos'],resolveClient:async()=>({accountId:account,identity:{label:'Cliente ficticio',recordKey:'c'},addresses:[{key:'c',label:'Domicilio ficticio'}]})});return verHistorialCliente('c');},accountId);
-  await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===50);assert.match(await page.locator('#hc-total').innerText(),/96[.\s]?000/);
+  await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===50);
+  const total=page.locator('#hc-total'),expectedTotal=/96[.\s]?000/;
+  const beforeScroll=await total.evaluate(node=>({textContent:node.textContent,innerText:node.innerText,
+   rendered:node.checkVisibility?.({contentVisibilityAuto:true})??null}));
+  assert.match(beforeScroll.textContent??'',expectedTotal,JSON.stringify(beforeScroll));
+  await page.locator('#page-historialcliente .metrics:has(#hc-total)').scrollIntoViewIfNeeded();
+  assert.match(await total.innerText(),expectedTotal,JSON.stringify(beforeScroll));
   await page.locator('[data-sv-history-controls="ventas"]').getByRole('button',{name:'Siguiente',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===10);assert.equal(calls.at(-1).expectedRevision,1);assert.ok(calls.at(-1).expectedGeneration);
   const at=calls.length;await page.evaluate(()=>__historyHost.load('ventas',2));assert.equal(calls.length,at);
   await page.evaluate(()=>seleccionarDomicilioHistorial('c'));await page.waitForFunction(()=>document.querySelectorAll('#hc-ventas-body tr').length===50);assert.equal(calls.at(-1).address,'c');
