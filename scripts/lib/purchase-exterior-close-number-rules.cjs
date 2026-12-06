@@ -16,9 +16,17 @@ function complete(needed,existing,received){return and([decimal(needed),decimal(
 function roundedRatio(n,d){const remainder='('+n+' % '+d+')',quotient='(('+n+' - '+remainder+') / '+d+')',half='(('+d+' - ('+d+' % 2)) / 2 + ('+d+' % 2))';return '('+quotient+' + ('+remainder+' >= '+half+' ? 1 : 0))';}
 function historicalStockCost(existing,unit,cents){
  const a=v(existing,'n'),b=v(unit,'n'),D='('+v(existing,'d')+' * '+v(unit,'d')+')',G='('+D+' >= 100 ? 100 : '+D+')',F='(100 / '+G+')',den='('+D+' / '+G+')',N='('+a+' * '+b+' * '+F+')';
- return and([decimal(existing),decimal(unit),integer(cents),or([b+' === 0',a+' <= '+MAX+' / '+b+' / '+F]),cents+'.val() === '+roundedRatio(N,den)]);
+ return and([decimal(existing),decimal(unit),integer(cents),or([b+' === 0',a+' <= '+MAX+' / '+b+' / '+F]),N+' <= '+MAX,cents+'.val() === '+roundedRatio(N,den)]);
 }
-function declaredLot(lot,received){return and([integer(lot,1),decimal(received),v(received,'n')+' > 0',lot+'.val() / 100 / ('+v(received,'n')+' / '+v(received,'d')+') <= 1000000000000']);}
+function historicalStockMicro(quantity,unit,microValue){
+ // The placeholder is a trusted compiler token, never supplied by a client.
+ const token='__SV_CLOSE_CENTS__',compiled=historicalStockCost(quantity,unit,token);
+ return and([integer(microValue),microValue+'.val() % 10000 === 0',compiled.replaceAll(token+'.isNumber()',microValue+'.isNumber()').replaceAll(token+'.val()','('+microValue+'.val() / 10000)')]);
+}
+function declaredLot(lot,received){
+ const step='(100000000000000 / '+v(received,'d')+')',threshold='(('+MAX+' - ('+MAX+' % '+step+')) / '+step+')';
+ return and([integer(lot,1),decimal(received),v(received,'n')+' > 0',or([v(received,'n')+' > '+threshold,lot+'.val() <= '+step+' * '+v(received,'n')])]);
+}
 function combinedLineCost(stockCents,lotCents,afterTotal){return and([integer(stockCents),integer(lotCents,1),stockCents+'.val() <= '+MAX+' - '+lotCents+'.val()',afterTotal+'.isNumber()',afterTotal+'.val() === ('+stockCents+'.val() + '+lotCents+'.val()) / 100']);}
 function amountSumRounded(microTotal,total){return and([integer(microTotal),total+'.isNumber()',total+'.val() === '+roundedRatio(microTotal+'.val()','10000')+' / 100']);}
 function deltaTotal(baselineMicro,oldTouchedMicro,newTouchedCents,newMicro,total){
@@ -40,4 +48,4 @@ function microFromSource(microValue,source,{optional=false}={}){
  for(let z=1;z<=5;z++)forms.push(and([microValue+'.val() % 1000000 !== 0',source+'.val() === '+text+' + '+JSON.stringify('0'.repeat(z))]));
  return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),and([source+'.isString()',source+'.val().matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or(forms)]),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
 }
-module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource});
+module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource});

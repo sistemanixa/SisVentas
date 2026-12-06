@@ -49,3 +49,9 @@ test('source micro quantities bind actual numeric and canonical historical strin
  a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:0,raw:undefined}),true);
  a.equal(run(P.microFromSource('micro','raw',{optional:true}),{micro:1,raw:undefined}),false);
 });
+test('declared unit cap rejects one extra lot cent at a large exact boundary',()=>{
+ const expr=P.declaredLot('lot','qty');a.equal(run(expr,{lot:9000000000000000,qty:{n:90,d:1}}),true);a.equal(run(expr,{lot:9000000000000001,qty:{n:90,d:1}}),false);
+ a.equal(run(expr,{lot:Number.MAX_SAFE_INTEGER,qty:{n:100,d:1}}),true);
+ a.equal(run(P.historicalStockMicro('qty','unit','old'),{qty:{n:1,d:1},unit:{n:4,d:1000},old:0}),true);
+ a.equal(run(P.historicalStockMicro('qty','unit','old'),{qty:{n:1,d:1},unit:{n:4,d:1000},old:4000}),false);
+});

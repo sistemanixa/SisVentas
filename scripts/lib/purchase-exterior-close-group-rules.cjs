@@ -51,6 +51,15 @@ function baseMargin({group,sourceOld,sourceNew}){
   v(sourceNew,'margenPct')+' === ('+effective+'.val() === 0 ? 0 : ('+b+' - '+cost+') / '+b+' * 100)'
  ]);
 }
+function saleIdentity({group,record,sourceOld,sourceNew}){
+ const list="root.child('sisventas/listas_materiales').child("+v(group,'sourceListId')+')';
+ return and([v(record,'domain')+" === 'ventas'",v(record,'key')+' === '+v(group,'saleKey'),v(record,'slot')+' === '+v(group,'recordSlot'),v(record,'saleSlot')+' === '+v(group,'slot'),v(group,'path')+' === '+v(record,'path'),v(list,'ventaFbKey')+' === '+v(group,'saleKey'),
+  ...['ordenesCompraIds','recepcionesAplicadas','aplicacionExteriorId','conciliacionCompraActualizadaEn','conciliacionCompraActualizadaPor'].map(name=>'!'+c(sourceOld,name)+'.exists()'),
+  ...['eliminado','anulada','anulado'].map(name=>or(['!'+c(sourceOld,name)+'.exists()',v(sourceOld,name)+' === false'])),
+  or(['!'+c(sourceOld,'compraEstado')+'.exists()',v(sourceOld,'compraEstado')+" === ''",v(sourceOld,'compraEstado')+" === 'preparacion'"]),
+  or(['!'+c(sourceOld,'listaMaterialesId')+'.exists()',v(sourceOld,'listaMaterialesId')+" === ''",v(sourceOld,'listaMaterialesId')+' === '+v(group,'sourceListId')]),
+  v(sourceNew,'listaMaterialesId')+' === '+v(group,'sourceListId'),v(sourceNew,'compraEstado')+" === 'cerrada'"]);
+}
 // A terminal binds a claimed aggregate to the final validated prefix. Each
 // entry still needs closed schema, reciprocal price links and its own validator.
 function terminal({entries,last,total,prefixName}){
@@ -61,4 +70,4 @@ function terminal({entries,last,total,prefixName}){
    and([last+'.val() >= 0',tail+'.exists()',v(tail,'slot')+' === '+last+'.val()',v(tail,prefixName)+' === '+total+'.val()',
     '!'+entries+'.child(('+last+'.val() + 1) + '+JSON.stringify('')+').exists()'])])]);
 }
-module.exports=Object.freeze({inventory,saleDelta,baseMargin,terminal});
+module.exports=Object.freeze({inventory,saleDelta,baseMargin,saleIdentity,terminal});
