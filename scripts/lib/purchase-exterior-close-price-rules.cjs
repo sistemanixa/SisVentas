@@ -8,10 +8,8 @@ const unitFields=['costoUnitarioAntesPreparacion','costoCompraAnterior','costoUn
 function originalUnit(source){return unitFields.reduceRight((rest,name)=>'('+c(source,name)+'.exists() && '+v(source,name)+" !== '' ? "+c(source,name)+' : '+rest+')',c(source,'costoCompra'));}
 const zero=source=>or([source+'.val() === 0',and([source+'.isString()',source+'.val().matches(/^0([.]0{1,6})?$/)'])]);
 function numericEqual(actual,raw){
- const text='('+actual+".val() + '')",forms=[raw+'.val() === '+text];
- for(let z=1;z<=6;z++)forms.push(and([actual+'.val() % 1 === 0',raw+'.val() === '+text+' + '+JSON.stringify('.'+'0'.repeat(z))]));
- for(let z=1;z<=5;z++)forms.push(and([actual+'.val() % 1 !== 0',raw+'.val() === '+text+' + '+JSON.stringify('0'.repeat(z))]));
- return and([actual+'.isNumber()',actual+'.val() >= 0',actual+'.val() <= 1000000000000',or([and([raw+'.isNumber()',actual+'.val() === '+raw+'.val()']),and([raw+'.isString()',raw+'.val().matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or(forms)])])]);
+ const text='('+actual+".val() + '')";
+ return and([actual+'.isNumber()',actual+'.val() >= 0',actual+'.val() <= 1000000000000',or([and([raw+'.isNumber()',actual+'.val() === '+raw+'.val()']),N.numericText(raw,text,actual+'.val() % 1 === 0')])]);
 }
 function quantities({price,sourceLine,material,row}){
  const needed=c(price,'neededDecimal'),existing=c(price,'existingDecimal'),received=c(price,'receivedDecimal');

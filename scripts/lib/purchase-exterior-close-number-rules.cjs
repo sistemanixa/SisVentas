@@ -5,11 +5,19 @@ const MAX=9007199254740991,and=xs=>'('+xs.map(x=>'('+x+')').join(' && ')+')',or=
 const c=(node,name)=>node+".child('"+name+"')",v=(node,name)=>c(node,name)+'.val()';
 const integer=(node,min=0,max=MAX)=>and([node+'.isNumber()',node+'.val() % 1 === 0',node+'.val() >= '+min,node+'.val() <= '+max]);
 function decimal(pair){const n=v(pair,'n'),d=v(pair,'d');return and([integer(c(pair,'n')),integer(c(pair,'d'),1,1000000),or([1,10,100,1000,10000,100000,1000000].map(x=>d+' === '+x)),n+' < 4294967296 * '+d,or([d+' === 1',n+' % 10 !== 0']),or([n+' !== 0',d+' === 1'])]);}
+function numericText(source,text,isInteger){
+ // Every removable prefix contains the only decimal point in a validated
+ // source string. RTDB replace-all therefore removes exactly one occurrence.
+ const raw=source+'.val()',integerPrefix='('+text+" + '.')";
+ return and([source+'.isString()',raw+'.matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or([
+  raw+' === '+text,
+  and([isInteger,raw+'.beginsWith('+integerPrefix+')',raw+'.replace('+integerPrefix+", '').matches(/^0{1,6}$/)"]),
+  and(['!('+isInteger+')',raw+'.beginsWith('+text+')',raw+'.replace('+text+", '').matches(/^0{1,5}$/)"])
+ ])]);
+}
 function fromSource(pair,source,{optional=false}={}){
- const n=v(pair,'n'),d=v(pair,'d'),text='('+n+' / '+d+" + '')",forms=[source+'.val() === '+text];
- for(let zeros=1;zeros<=6;zeros++)forms.push(and([n+' % '+d+' === 0',source+'.val() === '+text+' + '+JSON.stringify('.'+'0'.repeat(zeros))]));
- for(let zeros=1;zeros<=5;zeros++)forms.push(and([n+' % '+d+' !== 0',source+'.val() === '+text+' + '+JSON.stringify('0'.repeat(zeros))]));
- return and([decimal(pair),or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),and([source+'.isString()',source+'.val().matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or(forms)]),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])])]);
+ const n=v(pair,'n'),d=v(pair,'d'),text='('+n+' / '+d+" + '')";
+ return and([decimal(pair),or([and([source+'.isNumber()',source+'.val() === '+n+' / '+d]),numericText(source,text,n+' % '+d+' === 0'),...(optional?[and([or(['!'+source+'.exists()',source+".val() === ''"]),n+' === 0',d+' === 1'])]:[])])]);
 }
 const micro=pair=>'('+v(pair,'n')+' * (1000000 / '+v(pair,'d')+'))';
 function complete(needed,existing,received){return and([decimal(needed),decimal(existing),decimal(received),v(needed,'n')+' > 0',micro(existing)+' <= '+MAX+' - '+micro(received),micro(needed)+' === '+micro(existing)+' + '+micro(received)]);}
@@ -43,9 +51,7 @@ function prefixSum({slot,term,prefix,entries,termName,prefixName,max=MAX}){
  return and([integer(slot,0,4095),integer(term,0,max),integer(prefix,0,max),or([and([slot+'.val() === 0',prefix+'.val() === '+term+'.val()']),and([slot+'.val() > 0',previous+'.exists()',integer(prevPrefix,0,max),term+'.val() <= '+max+' - '+prevPrefix+'.val()',prefix+'.val() === '+prevPrefix+'.val() + '+term+'.val()'])])]);
 }
 function microFromSource(microValue,source,{optional=false}={}){
- const amount='('+microValue+'.val() / 1000000)',text='('+amount+" + '')",forms=[source+'.val() === '+text];
- for(let z=1;z<=6;z++)forms.push(and([microValue+'.val() % 1000000 === 0',source+'.val() === '+text+' + '+JSON.stringify('.'+'0'.repeat(z))]));
- for(let z=1;z<=5;z++)forms.push(and([microValue+'.val() % 1000000 !== 0',source+'.val() === '+text+' + '+JSON.stringify('0'.repeat(z))]));
- return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),and([source+'.isString()',source+'.val().matches(/^(0|[1-9][0-9]*)([.][0-9]{1,6})?$/)',or(forms)]),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
+ const amount='('+microValue+'.val() / 1000000)',text='('+amount+" + '')";
+ return and([integer(microValue),microValue+'.val() < 4294967296 * 1000000',or([and([source+'.isNumber()',source+'.val() === '+amount]),numericText(source,text,microValue+'.val() % 1000000 === 0'),...(optional?[and(['!'+source+'.exists()',microValue+'.val() === 0'])]:[])])]);
 }
-module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource});
+module.exports=Object.freeze({MAX,integer,decimal,fromSource,micro,complete,historicalStockCost,historicalStockMicro,declaredLot,combinedLineCost,amountSumRounded,deltaTotal,inventoryDelta,prefixSum,microFromSource,numericText});

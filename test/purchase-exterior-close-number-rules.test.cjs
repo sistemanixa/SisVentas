@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),P=require('../scripts/lib/purchase-exterior-close-number-rules.cjs');
 const snap=x=>({val:()=>x??null,exists:()=>x!==undefined&&x!==null,isNumber:()=>typeof x==='number'&&Number.isFinite(x),isString:()=>typeof x==='string',child:k=>snap(x?.[k])});
-const run=(e,x)=>vm.runInNewContext('String.prototype.matches=function(r){return r.test(String(this));};'+e,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,snap(v)])));
+const run=(e,x)=>vm.runInNewContext('String.prototype.matches=function(r){return r.test(String(this));};String.prototype.beginsWith=function(s){return String(this).startsWith(s);};'+e,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,snap(v)])));
 test('six-place source decimals preserve numeric and trailing-zero historical values without truncation',()=>{
  for(const source of [12.5,'12.5','12.50','12.500000'])a.equal(run(P.fromSource('p','source'),{p:{n:125,d:10},source}),true);
  for(const [p,source]of [[{n:1250,d:100},12.5],[{n:1,d:3},1/3],[{n:125,d:10},'0012.5'],[{n:125,d:10},'12.5000000']])a.equal(run(P.fromSource('p','source'),{p,source}),false);
