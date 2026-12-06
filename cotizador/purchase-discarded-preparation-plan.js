@@ -22,9 +22,9 @@ async function plan({request,read,query}){
  const b=request.input;if(Object.keys(b).sort().join(',')!=='expectedHash,listKey'||!key(b.listKey)||typeof query!=='function')throw fail();
  const path='sisventas/listas_materiales/'+b.listKey,list=await read(path);if(!list||F.sourceDigest(list)!==b.expectedHash)throw fail();
  const [draft,counter,orders]=await Promise.all([read('sv_purchase_exterior_drafts/'+b.listKey),read('sv_purchase_exterior_draft_counters/'+b.listKey),query('sisventas/ordenes','listaMaterialesId',b.listKey)]);
- if(draft?.status!=='discarded'&&!(draft===null&&counter?.status==='discarded'&&counter.schema===1))throw fail();
+ if(draft!==null||counter?.status!=='discarded'||counter.schema!==1||!key(counter.operationId)||!Number.isSafeInteger(counter.revision)||counter.revision<1)throw fail();
  if(list.origen==='conjunta'&&(!list.desagrupada||!list.splitManifest))throw fail();
  await Ref.check({recordKey:b.listKey,record:list,read});
- return{purpose:'purchase-delete',records:[sourcePlan(b.listKey,list,{orders})],preconditions:[]};
+ return{purpose:'purchase-delete',records:[sourcePlan(b.listKey,list,{orders})],preconditions:[{path:'sv_purchase_exterior_drafts/'+b.listKey,present:false},{path:'sv_purchase_exterior_draft_counters/'+b.listKey+'/operationId',present:true,value:counter.operationId},{path:'sv_purchase_exterior_draft_counters/'+b.listKey+'/revision',present:true,value:counter.revision}]};
 }
 module.exports=Object.freeze({sourcePlan,plan});

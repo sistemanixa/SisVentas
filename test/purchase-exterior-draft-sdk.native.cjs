@@ -115,6 +115,8 @@ test('SDK de borradores guarda y descarta con CAS, PDF y confirmación recuperad
    await t.test('eliminar preparación borra sus datos y conserva la lista de venta disponible para reunir',async()=>{
     const api=writer(DB,db).api;await api.discardDraft({listKey:'list',expectedRevision:3});
     const beforeList=await native.get('sisventas/listas_materiales/list'),beforeSales=await native.get('sisventas/ventas'),beforeInv=await native.get('sisventas/inventario_operativo');
+    const racing=writer(DB,db).api;await assert.rejects(fixture.commit('discard-preparation',{listKey:'list'},'sisventas/listas_materiales/list',{operationId:'native_discard_race_123',beforeSdk:async()=>{await racing.saveDraft({...input,expectedRevision:4,snapshot:{...input.snapshot,parameters:{usd:1600,parking:20}}});}}),/permission.denied/i);
+    assert.deepEqual(await native.get('sisventas/listas_materiales/list'),beforeList);assert.deepEqual(await native.get('sisventas/ventas'),beforeSales);assert.equal((await native.get(draftPath)).revision,5);await racing.discardDraft({listKey:'list',expectedRevision:5});
     await fixture.commit('discard-preparation',{listKey:'list'},'sisventas/listas_materiales/list');
     const afterList=await native.get('sisventas/listas_materiales/list');assert(afterList);assert.deepEqual(afterList.items,beforeList.items);assert.equal(afterList.ventaFbKey,beforeList.ventaFbKey);assert.equal(afterList.simuladorParaguay,undefined);assert.equal(afterList.compraConjuntaId,undefined);assert.equal(await native.get(draftPath),null);assert.deepEqual(await native.get('sisventas/ventas'),beforeSales);assert.deepEqual(await native.get('sisventas/inventario_operativo'),beforeInv);
    });
