@@ -67,6 +67,12 @@ function create({identity}){
   const fields=['productoKey','codigo','descripcion','unidad','cantidadOrdenada','cantidadRecibida','cantidadCostoReal','costoUnitario','costoUnitarioPresupuestado','costoRealAcumulado','costoUnitarioReal','ultimoCostoReal','proveedorFinal','proveedorFinalKey','subtotal','destino','sourceLine','sourceSaleQty','sourceOriginalUnit','proveedorUrl'];
   return and([Order.line(ctx,priceExpression),...fields.map(f=>and([c(mirror,f)+'.exists() === '+c(item,f)+'.exists()',v(mirror,f)+' === '+v(item,f)]))]);
  }
+ function orderGroup(ctx){
+  const group=ctx.groupExpression||index(c(ctx.receipt,'orders'),v(ctx.record,'orderSlot')),first=index(c(ctx.receipt,'closingPrices'),v(c(group,'lines/0'),'priceSlot')),key=v(group,'orderKey');
+  const rootMirror=ctx.post+".child('sisventas/compras_resumen/listas_materiales').child("+v(ctx.intent,'listKey')+").child('ordenesIds').child("+v(group,'slot')+" + '')";
+  const childMirror=ctx.post+".child('sisventas/compras_resumen/listas_materiales').child("+v(first,'sourceListId')+").child('ordenesIds').child("+v(group,'sourceListOrderIndex')+" + '')";
+  return and([Order.group(ctx),rootMirror+'.val() === '+key,or(['!'+c(first,'ventaKey')+'.exists()',childMirror+'.val() === '+key])]);
+ }
  return Object.freeze({...core,
   record:ctx=>record({...ctx,proof:ctx.proof||index(c(ctx.receipt,'proofs/records'),v(ctx.record,'slot')),proofKey:ctx.proofKey||ctx.recordSlot}),
   target:ctx=>core.targetProof({...ctx,proof:ctx.proof||index(index(c(ctx.receipt,'proofs/targets'),v(ctx.record,'slot')),v(ctx.target,'targetSlot')),recordKey:ctx.recordKey||ctx.recordSlot,targetKey:ctx.targetKey||ctx.targetSlot,policy:targetPolicy}),
@@ -77,6 +83,6 @@ function create({identity}){
   sourceLink:ctx=>M.sourceLink({...ctx,entry:ctx.entry||ctx.sourceLink,entryKey:ctx.entryKey||ctx.sourceSlot}),
   material:ctx=>M.material({...ctx,proof:ctx.proof||ctx.material,indexKey:ctx.indexKey||ctx.materialIndex}),
   sourceLeaf:ctx=>core.sourceLeaf(Array.isArray(ctx)?ctx:ctx.parts),sourceContainer:ctx=>core.sourceContainer(Array.isArray(ctx)?ctx:ctx.parts),
-  projection:ctx=>core.projection({...ctx,depth:ctx.depth??ctx.path?.length}),ports,summary,inventory:Inventory,order:Object.freeze({...Order,line:orderLine})});
+  projection:ctx=>core.projection({...ctx,depth:ctx.depth??ctx.path?.length}),ports,summary,inventory:Inventory,order:Object.freeze({...Order,group:orderGroup,line:orderLine})});
 }
 module.exports=Object.freeze({create});

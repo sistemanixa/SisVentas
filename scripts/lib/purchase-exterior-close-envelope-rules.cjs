@@ -8,14 +8,15 @@ const c=(s,k)=>s+".child('"+k+"')",v=(s,k)=>c(s,k)+'.val()';
 const configs=['sv_sale_delete_relations/config','sv_commercial_pages_config','sv_client_accounts_config'];
 function create({identity}){
  if(typeof identity!=='string'||!identity.length||identity.trim()==='true')throw new TypeError('Missing reviewed admin authority');
- function envelope({post,operationId}){
-  const op=operationId,intent=post+".child('sv_purchase_changes').child("+op+')',receipt=post+".child('sv_purchase_exterior_receipts').child("+op+')';
+ function envelope({post,operationId,intent:intentExpression,receipt:receiptExpression}){
+  const op=operationId,intent=intentExpression||post+".child('sv_purchase_changes').child("+op+')',receipt=receiptExpression||post+".child('sv_purchase_exterior_receipts').child("+op+')';
   const key=v(intent,'listKey'),before="root.child('sv_purchase_exterior_drafts').child("+key+')',after=post+".child('sv_purchase_exterior_drafts').child("+key+')',source="root.child('sisventas/listas_materiales').child("+key+')';
   return and([identity,'auth != null && auth.token.svLaborService !== true',Fence.permissionsIdle,
    "root.child('sv_purchase_protocol/config/schema').val() === 1","root.child('sv_purchase_protocol/config/approvalSchema').val() === 2","root.child('sv_purchase_protocol/config/ready').val() === true","root.child('sv_purchase_protocol/config/exteriorDirectSchema').val() === 1",N.integer("root.child('sv_permisos/admin/indiceRevision')"),
    "!root.child('sv_purchase_exterior_receipts').child("+op+').exists()',"!root.child('sv_purchase_changes').child("+op+').exists()',"!root.child('sv_purchase_pending').exists()","!root.child('sv_purchase_commercial_active').exists()",
    op+".matches(/^[A-Za-z0-9_-]{8,160}$/)",v(intent,'schema')+' === 4',v(intent,'kind')+" === 'exterior-close'",v(intent,'flow')+" === 'exterior-direct'",v(intent,'operationId')+' === '+op,v(intent,'actorUid')+' === auth.uid',v(intent,'at')+' === now',
    v(intent,'permissionRevision')+" === root.child('sv_permisos/admin/indiceRevision').val()",c(intent,'inputHash')+'.isString()',v(intent,'inputHash')+'.matches(/^[a-f0-9]{64}$/)',
+   "(root.child('sv_access_resets').child(auth.uid).child('version').exists() ? "+v(intent,'accessVersion')+" === root.child('sv_access_resets').child(auth.uid).child('version').val() : !"+c(intent,'accessVersion')+'.exists())',
    v(receipt,'schema')+' === 1',v(receipt,'kind')+' === '+v(intent,'kind'),v(receipt,'flow')+' === '+v(intent,'flow'),v(receipt,'operationId')+' === '+op,v(receipt,'actorUid')+' === auth.uid',v(receipt,'listKey')+' === '+key,v(receipt,'inputHash')+' === '+v(intent,'inputHash'),v(receipt,'at')+' === now',v(receipt,'committed')+' === true',
    v(receipt,'costAuthority')+" === 'declared-landed-lot-admin'",v(receipt,'reason')+" === 'Cierre de compra con importes finales confirmados'",
    N.integer(c(receipt,'stamp'),1),v(receipt,'stamp')+' <= now',v(receipt,'stamp')+' >= now - 60000',

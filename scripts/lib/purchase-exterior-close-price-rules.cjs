@@ -15,6 +15,7 @@ function numericEqual(actual,raw){
 }
 function quantities({price,sourceLine,material,row}){
  const needed=c(price,'neededDecimal'),existing=c(price,'existingDecimal'),received=c(price,'receivedDecimal');
+ const codeOf=s=>'('+c(s,'codigo')+'.exists() ? '+c(s,'codigo')+' : '+c(s,'cod')+')';
  return and([N.complete(needed,existing,received),N.fromSource(needed,c(material,'cantidadNecesaria')),
   or(aliases.map(name=>c(sourceLine,name)+'.exists()')),
   ...aliases.map(name=>or(['!'+c(sourceLine,name)+'.exists()',N.fromSource(needed,c(sourceLine,name))])),
@@ -23,6 +24,7 @@ function quantities({price,sourceLine,material,row}){
   or(coordinates.map(name=>and([c(sourceLine,name)+'.exists()',v(sourceLine,name)+" !== ''"]))),
   ...coordinates.map(name=>or(['!'+c(sourceLine,name)+'.exists()',v(sourceLine,name)+" === ''",v(sourceLine,name)+' === '+v(price,'productKey')])),
   v(material,'productoKey')+' === '+v(price,'productKey'),v(row,'productKey')+' === '+v(price,'productKey'),
+  codeOf(sourceLine)+'.exists()',codeOf(material)+'.exists()',codeOf(sourceLine)+".val() + '' === "+codeOf(material)+".val() + ''",v(row,'code')+" + '' === "+codeOf(material)+".val() + ''",
   or([v(material,'linea')+' === '+v(price,'lineIndex'),v(material,'linea')+' === '+v(price,'lineIndex')+" + ''"]),
   or([v(row,'sourceLine')+' === '+v(price,'lineIndex'),v(row,'sourceLine')+' === '+v(price,'lineIndex')+" + ''",v(row,'sourceLine')+' === '+v(price,'sourceListId')+" + ':' + "+v(price,'lineIndex')]),
   or([v(row,'sourceListId')+' === '+v(price,'sourceListId'),'!'+c(row,'sourceListId')+'.exists()']),
