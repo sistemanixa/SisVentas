@@ -294,7 +294,7 @@
   function mountStatus(page,name,state,refreshing){
     if(!document.body)return;
     if(!statusBox){
-      var status=loadingCard();statusBox=status.card;statusTitle=status.heading;statusBox.dataset.svDataStatus='1';
+      var cardParts=loadingCard();statusBox=cardParts.card;statusTitle=cardParts.heading;statusBox.dataset.svDataStatus='1';
       statusDetail=document.createElement('span');statusRetry=document.createElement('button');
       statusRetry.className='btn btn-sm';statusRetry.textContent='Reintentar carga';statusBox.append(statusDetail,statusRetry);
     }

@@ -128,6 +128,7 @@ function renderedEnvironment(pageName='informes',holdEmployees=false){
   get className(){return Array.from(this.tokens).join(' ');}
   set className(value){this.tokens=new Set(value.split(/\s+/).filter(Boolean));}
   append(...children){for(const child of children){child.remove();child.parentNode=this;this.children.push(child);}}
+  appendChild(node){this.append(node);return node;}
   prepend(child){child.remove();child.parentNode=this;this.children.unshift(child);}
   remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(child=>child!==this);this.parentNode=null;}}
   contains(node){return node===this||this.children.some(child=>child.contains(node));}

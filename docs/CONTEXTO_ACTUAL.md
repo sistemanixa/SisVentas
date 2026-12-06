@@ -10,6 +10,9 @@ Focales Node correctas para clasificación, lecturas, lifecycle, permisos, cuent
 
 No se requieren cambios de Rules, Cloud Run, configuración de protocolo ni datos financieros. Los puertos 8765/8766 no se modificaron.
 
+Primera puerta completa del candidato61ac1ff3:13.857 pruebas/13.665 PASS/39 FAIL/153 SKIP/0 cancel; HEAD y3.798 fuentes idénticos antes/después. Se migraron nueve arneses a eventos y DOM fieles, anclas actuales y clasificación solicitada, conservando oráculos históricos. Al retirar los errores de DOM, cinco pruebas de recuperación revelaron un fallo real: la variable local status del renderer común sombreaba status(keys), dejando Reintentar sin efecto. Se renombró a cardParts; el recontrol de los nueve archivos terminó122 PASS/0FAIL/6SKIP. Se conservan logs rojo/verde; pendiente segunda puerta completa del código corregido antes de publicar.
+
+
 # Comprar en el exterior v3.23.10 publicada y verificada · 06/12/2026
 
 Corte autorizado completado desde source baec373b6b53ed0222cab45c31b8ee7b0db1039f, integrado por fast-forward en origin/main. Hosting release 33534dee748ff6b0: 782 activos Git RAW, 24.248.076 bytes, 34 cargas; manifiesto 1f8906737e3f31bcb5ee4741919f982b84e860543c7dded7740f0bb7d76f3f30. Once activos críticos entregados por ventas.sistemanixa.com coinciden byte a byte con el RAW revisado; 77 controles de cabeceras y Content-Type correctos. QA independiente confirmó índice y versión. El script oficial verificó web, SW, marcadores y actualizó/releyó sisventas/config/version a v3.23.10-firebase. No se afirma recarga de la ventana del titular.

@@ -80,7 +80,8 @@ function simulator(locked=false){
  const context={window,state,structuredClone,materialListLocked:l=>l.locked,loadMaterialQuote:()=>{},saleRef:()=>({}),materialRates:{},balancePurchaseTitle:()=>'',productList:()=>[],purchaseLocalSavings:()=>({savingARS:null,missing:0})};vm.createContext(context);
  function section(begin,end){const a=code.indexOf(begin),b=code.indexOf(end,a);assert(a>=0&&b>a,'actual direct draft helper');return code.slice(a,b);}
  vm.runInContext(section('  function captureReadContext(){','  function canReadPurchases(){'),context);
- vm.runInContext(section('  var exteriorDraftViews=new Map();','  var exteriorDraftCardObserver='),context);
+ vm.runInContext(section('  var exteriorDraftViews=','  function exteriorCurrentVisible()'),context);
+ vm.runInContext(section('  function exteriorDraftView(','  var exteriorDraftCardObserver='),context);
  vm.runInContext(section('  function validExteriorDraftCapture(','  function stopExteriorDraftCard('),context);
  vm.runInContext(section('  async function captureExteriorDraft(','  async function runExteriorDirect('),context);
  vm.runInContext(snippet,context);

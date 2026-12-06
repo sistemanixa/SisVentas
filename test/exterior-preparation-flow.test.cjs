@@ -2,6 +2,17 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const path=require('node:path'),{createRequire}=require('node:module'),sourceRoot=path.resolve(process.env.SV_PURCHASE_SOURCE_ROOT||path.join(__dirname,'..')),load=createRequire(path.join(sourceRoot,'test/exterior-preparation-flow.test.cjs'));
 const {calculateDraft}=load('../js/modules/exterior-preparation');
 const src=fs.readFileSync(path.join(sourceRoot,'js/modules/purchase-orders.js'),'utf8');
+function exteriorClassificationFixture(sale){
+ const user={uid:'fictitious-reader'},window={fbAuth:{currentUser:user},currentUserUid:user.uid,fbDB:{},currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},_svOperacionesSesionEpoch:1};
+ const ctx={window,saleRef:()=>sale};vm.createContext(ctx);
+ function loadSection(start,next){const a=src.indexOf(start),z=src.indexOf(next,a);assert.ok(a>=0&&z>a,'actual classification helper must be present');vm.runInContext(src.slice(a,z),ctx);}
+ loadSection('  function captureReadContext()','  function canReadPurchases()');
+ loadSection('  var exteriorDraftViews=','  function exteriorCurrentVisible()');
+ loadSection('  function exteriorDraftView(','  var exteriorDraftCardObserver=');
+ loadSection('  function exteriorDraftStatus(','  function stopExteriorDraftStatuses(');
+ return ctx;
+}
+
 const c={window:{},safeKey:String,today:()=> '2026-10-02'};vm.createContext(c);vm.runInContext(src.slice(src.indexOf('  function buildPlannedOrders'),src.indexOf('  async function confirmPlannedPurchase')),c);
 const make=()=>({parameters:{usd:1000,payment:'USD',shippingInsuredUSD:30,remoteOther:0,revenue:500000,baseline:300000},chosen:'remote',rows:[{key:'A|0|P',productKey:'A',code:'A',qty:1,needed:1,existing:0,agreed:100,method:'exterior',provider:'Exterior',providerKey:'P',baselineUnit:150000},{key:'B|1|L',productKey:'B',code:'B',qty:1,needed:1,existing:0,agreed:80000,method:'local',provider:'Local',providerKey:'L',baselineUnit:150000}],extras:[{productKey:'X',code:'X',qty:1,agreed:100,destination:'stock',provider:'Exterior',providerKey:'P'}]});
 const list={fbKey:'LIST',numero:'Lista',ventaFbKey:'SALE',ventaId:'V1',items:[{productoKey:'A',codigo:'A',linea:0,proveedorKey:'P',incluir:true,cantidadNecesaria:1},{productoKey:'B',codigo:'B',linea:1,proveedorKey:'L',incluir:true,cantidadNecesaria:1}]};
@@ -29,7 +40,7 @@ test('reintentos de creación usan una única preparación SDK por venta',async 
  });
 
 test('compras de exterior incluye ventas pagadas y pendientes, sin cerrar por pago',()=>{
- const ctx={window:{},exteriorDraftView:()=>null,saleRef:()=>({estadoPago:'pago_total',items:[{origenCompra:'Exterior',costoUnitarioCompra:100}]})};vm.createContext(ctx);
+ const ctx=exteriorClassificationFixture({estadoPago:'pago_total',items:[{origenCompra:'Exterior',costoUnitarioCompra:100}]});
  for(const [name,next] of [['balanceTieneCompraExterior','balancePurchaseTitle'],['balanceFinalizado','balanceIndicadores']]){const start=src.indexOf('  function '+name);vm.runInContext(src.slice(start,src.indexOf('  function '+next,start)),ctx);}
  for(const estadoPago of ['pago_total','pendiente_pago','seniado']){
  const list={estado:'preparacion',estadoPago,simuladorParaguay:{version:6,rows:[{include:true,qty:1}],extras:[]}};
@@ -38,15 +49,18 @@ test('compras de exterior incluye ventas pagadas y pendientes, sin cerrar por pa
  assert.equal(ctx.balanceTieneCompraExterior({ventaId:'V1'}),true);
 });
 
-test('borrador candidato aparece sin aplicar costos y un registro sin origen explícito no inventa compra ni margen',()=>{
- const ctx={window:{},exteriorDraftView:()=>null,saleRef:()=>({items:[{cod:'A'}]})};vm.createContext(ctx);
+test('venta genérica no inventa compra ni margen; borrador explícito guardado queda visible sin aplicar costos',()=>{
+ const ctx=exteriorClassificationFixture({items:[{cod:'A'}]});
  for(const [name,next] of [['balanceTieneCompraExterior','balancePurchaseTitle'],['balanceIndicadores','balanceTieneCompraExterior']]){const start=src.indexOf('  function '+name);vm.runInContext(src.slice(start,src.indexOf('  function '+next,start)),ctx);}
  const list={simuladorParaguay:{version:6,complete:false,parameters:{},result:{margin:76.85},rows:[{include:true,method:'exterior',qty:1,agreed:''}]}};
  assert.equal(ctx.balanceTieneCompraExterior(list),false);assert.equal(ctx.balanceIndicadores(list),null);
- const candidate={...list,origen:'venta',estado:'preparacion'};assert.equal(ctx.balanceTieneCompraExterior(candidate),true);assert.equal(ctx.balanceIndicadores(candidate),null);
+ const candidate={...list,fbKey:'known_sale_list',origen:'venta',estado:'preparacion'};assert.equal(ctx.balanceTieneCompraExterior(candidate),false);assert.equal(ctx.balanceIndicadores(candidate),null);
+ ctx.exteriorDraftStatusViews.set(candidate.fbKey,{context:ctx.captureReadContext(),known:true,error:false,status:'draft'});
+ assert.equal(ctx.balanceTieneCompraExterior(candidate),true);assert.equal(ctx.balanceIndicadores(candidate),null);
+ ctx.window.PERMISOS_ROLES.admin.indiceRevision++;assert.equal(ctx.balanceTieneCompraExterior(candidate),false,'status from a revoked permission context is not current evidence');
 });
 test('preparación conjunta histórica con precios sigue visible sin aplicar costos nuevos',()=>{
- const ctx={window:{},exteriorDraftView:()=>null,saleRef:()=>({items:[]})};vm.createContext(ctx);const start=src.indexOf('  function balanceTieneCompraExterior');vm.runInContext(src.slice(start,src.indexOf('  function balancePurchaseTitle',start)),ctx);
+ const ctx=exteriorClassificationFixture({items:[]});const start=src.indexOf('  function balanceTieneCompraExterior');vm.runInContext(src.slice(start,src.indexOf('  function balancePurchaseTitle',start)),ctx);
  const list={origen:'conjunta',sources:[{ventaId:'V1'},{ventaId:'V2'}],simuladorParaguay:{version:4,complete:false,rows:[{include:true,qty:5,providerKey:'flytec',usd:85}]}};
  assert.equal(ctx.balanceTieneCompraExterior(list),true);
  list.simuladorParaguay.rows[0].usd='';assert.equal(ctx.balanceTieneCompraExterior(list),false);
