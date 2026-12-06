@@ -320,7 +320,11 @@
       if(ctx.direct===true&&!frozen&&review.complete){try{return canonicalClosePreview(review);}catch(error){review.complete=false;review.pending.push(error.message);}}
       return review;
     }
+    const disabledControls=new Map();let disabledFocus=null;
     function refreshSaveState(){
+      // Release only this dialog's temporary lock before recomputing actions.
+      for(const [control,wasDisabled] of disabledControls)if(control.isConnected)control.disabled=wasDisabled;
+      disabledControls.clear();
       dirty=editState()!==cleanState;
       const review=reviewedPreview(),used={};d.rows.forEach(r=>{const key=r.productKey||r.code;used[key]=num(used[key])+(r.method==='stock'?num(r.needed):num(r.existing));});const canReview=review.complete&&!d.rows.some(r=>num(used[r.productKey||r.code])>num(ctx.available?.(r)));
       frame.querySelectorAll('[data-next],[data-tab="summary"]').forEach(b=>{b.disabled=busy||(!frozen&&!canReview);b.title=canReview?'Ver resumen del pedido':review.pending[0]||'Revisar stock disponible';});
@@ -337,6 +341,16 @@
       if(notice)notice.textContent=!busy&&recovery?'Hay un guardado sin confirmar. Verificá su resultado para continuar.':
         (busy||reopenRequired)&&status?status:projectionError?'No se pudo comprobar la actualización de vínculos. Volvé a abrir la compra.':
         recoveryUnavailable()?'Falta la verificación del guardado. Recargá antes de continuar.':projectionPending?'Actualizando vínculos de la compra…':status||(readOnly?'Solo lectura':frozen?(ctx.closedLabel||'Valores históricos conservados'):'');
+      frame.querySelectorAll('button,input,select').forEach(control=>{
+        if(busy||projectionBlocked&&!control.hasAttribute('data-close')&&!control.hasAttribute('data-purchase-recovery')){
+          if(document.activeElement===control&&!control.disabled)disabledFocus=control;
+          disabledControls.set(control,control.disabled);control.disabled=true;
+        }
+      });
+      if(!busy&&!projectionBlocked){
+        if(disabledFocus?.isConnected&&!disabledFocus.disabled&&(document.activeElement===document.body||document.activeElement===disabledFocus))disabledFocus.focus({preventScroll:true});
+        disabledFocus=null;
+      }
     }
     const priorFocus=document.activeElement;
     const owner=String(root.currentUserUid||'');
@@ -440,13 +454,13 @@
       if(maySeparate())actionButton('Separar compra','data-joint-separate');
       // El cierre nuevo es una única acción del resumen; los históricos no se reaplican.
       if(!readOnly&&typeof ctx.resolvePending==='function')actionButton('Verificar guardado','data-purchase-recovery');
-      refreshAmounts();refreshSaveState();
+      refreshAmounts();
       if(tab==='summary')root.SisVentas?.prepareResizablePage?.(frame);
       const productSearch=frame.querySelector('[data-search]');if(productSearch)root.SVProductCodeSearch?.attach(productSearch);
       if(tab==='products'&&!frozen&&root.SVPurchasePDF){pdfUI=root.SVPurchasePDF.mount({host:el,toolbar:frame.querySelector('[data-product-toolbar]'),currencyAware:true,isCurrent:current,rows:()=>pdfRows(d),apply:applyPDF});}
       frame.querySelector('.ep-body').scrollTop=scroll;
       if(frozen){frame.querySelector('[data-apply-exterior]')?.remove();frame.querySelector('[data-save]')?.remove();frame.querySelector('[data-confirm]')?.remove();actionButton('Ver órdenes','data-orders');frame.querySelectorAll('input,select,[data-accept],[data-remove],[data-add],[data-all-exterior],[data-search-modal],.sv-product-scan-button').forEach(c=>c.disabled=true);}
-      frame.querySelectorAll('button,input,select').forEach(c=>{if(busy||blocked()&&!c.hasAttribute('data-close')&&!c.hasAttribute('data-purchase-recovery'))c.disabled=true;});return s;
+      refreshSaveState();return s;
     }
     function refreshAmounts(){
       const expensesNode=frame.querySelector('[data-expenses-total]');if(expensesNode){const value=d.chosen==='remote'?remoteTotal(d.parameters):d.parameters.tripTotalARS;expensesNode.textContent=valid(value)?'$ '+money(value):'Pendiente';}

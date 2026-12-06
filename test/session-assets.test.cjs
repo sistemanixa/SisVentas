@@ -67,32 +67,41 @@ function simulator(locked=false){
  const code=fs.readFileSync('js/modules/purchase-orders.js','utf8');
  const start=code.indexOf('  window.ocAbrirSimuladorParaguay = async function');
  const snippet=code.slice(start,code.indexOf('\n  };',start)+6);
- const loaded=[],opened=[];
- const state={activeList:{items:[],locked},inventory:{},lists:[]};
- const window={permisoModulo:()=>true,notify:()=>{},SVSessionAssets:{load:async name=>{
+ const loaded=[],opened=[],reads=[],writes=[],notices=[];
+ const state={activeList:{fbKey:'L',items:[],locked},inventory:{},lists:[]},user={uid:'fixture'};
+ const rejectWrite=()=>{writes.push('unexpected');throw Error('No write is allowed during asset loading');};
+ const window={currentRole:'admin',currentUserUid:user.uid,fbAuth:{currentUser:user},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:2}},_svOperacionesSesionEpoch:1,permisoModulo:()=>true,notify:message=>notices.push(message),fbUpdate:rejectWrite,
+  SVPurchaseExteriorDirect:{captureDraft:async({listKey})=>{assert.equal(listKey,'L');reads.push(listKey);return{draft:null,revision:0};},saveDraft:rejectWrite,discardDraft:rejectWrite,closeExteriorPurchase:rejectWrite},SVSessionAssets:{load:async name=>{
   loaded.push(name);
   if(name==='planner')window.SVParaguayPlanner={open:()=>opened.push('planner')};
   if(name==='preparation')window.SVExteriorPreparation={open:()=>opened.push('preparation')};
   if(name==='purchasePDF')window.SVPurchasePDF={};
  }}};
- vm.runInNewContext(snippet,{window,state,materialListLocked:l=>l.locked,loadMaterialQuote:()=>{},saleRef:()=>({}),materialRates:{},balancePurchaseTitle:()=>'',productList:()=>[],purchaseLocalSavings:()=>({savingARS:null,missing:0})});
- return{window,state,loaded,opened,run:window.ocAbrirSimuladorParaguay};
+ const context={window,state,structuredClone,materialListLocked:l=>l.locked,loadMaterialQuote:()=>{},saleRef:()=>({}),materialRates:{},balancePurchaseTitle:()=>'',productList:()=>[],purchaseLocalSavings:()=>({savingARS:null,missing:0})};vm.createContext(context);
+ function section(begin,end){const a=code.indexOf(begin),b=code.indexOf(end,a);assert(a>=0&&b>a,'actual direct draft helper');return code.slice(a,b);}
+ vm.runInContext(section('  function captureReadContext(){','  function canReadPurchases(){'),context);
+ vm.runInContext(section('  var exteriorDraftViews=new Map();','  var exteriorDraftCardObserver='),context);
+ vm.runInContext(section('  function validExteriorDraftCapture(','  function stopExteriorDraftCard('),context);
+ vm.runInContext(section('  async function captureExteriorDraft(','  async function runExteriorDirect('),context);
+ vm.runInContext(snippet,context);
+ return{window,state,loaded,opened,reads,writes,notices,run:window.ocAbrirSimuladorParaguay};
 }
+
 test('compra nueva abre preparación sin descargar el planificador legado',async()=>{
- const x=simulator();await x.run();assert.deepEqual(x.loaded,['preparation','purchasePDF']);assert.deepEqual(x.opened,['preparation']);
+ const x=simulator();await x.run();assert.deepEqual(x.loaded,['preparation','purchasePDF']);assert.deepEqual(x.opened,['preparation']);assert.deepEqual(x.reads,['L']);assert.deepEqual(x.writes,[]);assert.deepEqual(x.notices,[]);
 });
 test('compra histórica cerrada conserva el planificador legado',async()=>{
- const x=simulator(true);await x.run();assert.deepEqual(x.loaded,['planner','purchasePDF']);assert.deepEqual(x.opened,['planner']);
+ const x=simulator(true);await x.run();assert.deepEqual(x.loaded,['planner','purchasePDF']);assert.deepEqual(x.opened,['planner']);assert.deepEqual(x.reads,['L']);assert.deepEqual(x.writes,[]);assert.deepEqual(x.notices,[]);
 });
 test('cerrar o cambiar la lista durante la descarga no abre un simulador obsoleto',async()=>{
- const x=simulator();let release;const original=x.window.SVSessionAssets.load;
- x.window.SVSessionAssets.load=async name=>{if(name==='preparation')await new Promise(r=>release=r);await original(name);};
- const pending=x.run();x.state.activeList=null;release();await pending;assert.deepEqual(x.opened,[]);
+ const x=simulator();let release,entered;const loadEntered=new Promise(resolve=>entered=resolve),original=x.window.SVSessionAssets.load;
+ x.window.SVSessionAssets.load=async name=>{if(name==='preparation')await new Promise(r=>{release=r;entered();});await original(name);};
+ const pending=x.run();await Promise.race([loadEntered,pending.then(()=>{throw Error('Preparation download was not reached');})]);x.state.activeList=null;release();await pending;assert.deepEqual(x.opened,[]);assert.deepEqual(x.reads,['L']);assert.deepEqual(x.writes,[]);
 });
 test('si la compra se cierra mientras se prepara el simulador no abre la edición anterior',async()=>{
- const x=simulator();let release;const original=x.window.SVSessionAssets.load;
- x.window.SVSessionAssets.load=async name=>{if(name==='preparation')await new Promise(r=>release=r);await original(name);};
- const pending=x.run();x.state.activeList.locked=true;release();await pending;assert.deepEqual(x.opened,[]);
+ const x=simulator();let release,entered;const loadEntered=new Promise(resolve=>entered=resolve),original=x.window.SVSessionAssets.load;
+ x.window.SVSessionAssets.load=async name=>{if(name==='preparation')await new Promise(r=>{release=r;entered();});await original(name);};
+ const pending=x.run();await Promise.race([loadEntered,pending.then(()=>{throw Error('Preparation download was not reached');})]);x.state.activeList.locked=true;release();await pending;assert.deepEqual(x.opened,[]);assert.deepEqual(x.reads,['L']);assert.deepEqual(x.writes,[]);
 });
 test('auditoría de mantenimiento no se descarga al iniciar y comparte carga bajo demanda',async()=>{
  const x=setup();assert.equal(x.scripts.length,0);

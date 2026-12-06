@@ -3,7 +3,13 @@ const {test}=require('node:test'),a=require('node:assert/strict'),cp=require('no
 const G=require('../cotizador/labor-guard'),M=require('../cotizador/sale-delete-target-index'),Current=require('../cotizador/sale-delete-target-projections');
 const {createLaborRtdbStore}=require('../cotizador/labor-rtdb-store');
 // Immutable reviewed oracle, not a second handwritten financial planner.
-const baselineFile=path.resolve(__dirname,'../cotizador/sale-delete-target-projections.js'),baselineModule=new Module(baselineFile,module);baselineModule.filename=baselineFile;baselineModule.paths=Module._nodeModulePaths(path.dirname(baselineFile));baselineModule._compile(cp.execFileSync('git',['show','aba1a4fa:cotizador/sale-delete-target-projections.js'],{encoding:'utf8'}),baselineFile);const Before=baselineModule.exports;
+const baselineFile=path.resolve(__dirname,'../cotizador/sale-delete-target-projections.js'),baselineText=cp.execFileSync('git',['show','aba1a4fa:cotizador/sale-delete-target-projections.js'],{encoding:'utf8'}),Shape=require('../cotizador/purchase-exterior-source-shape');
+const canonicalHook='const derived=await D.delta({changes,read:raw});Object.assign(patch,derived);';
+a.equal(baselineText.split(canonicalHook).length,2,'one reviewed serial post-delta hook');
+function compileBaseline(text){const m=new Module(baselineFile,module);m.filename=baselineFile;m.paths=Module._nodeModulePaths(path.dirname(baselineFile));m._compile(text,baselineFile);return m.exports;}
+// Preserve the reviewed serial planner and every read. Add only the current
+// canonical metadata producer, whose full output is checked separately below.
+const LegacyBefore=compileBaseline(baselineText),Before=compileBaseline(baselineText.replace(canonicalHook,"const derived=await D.delta({changes,read:raw});Object.assign(patch,derived,require('./purchase-exterior-source-shape').patchForChanges(changes));"));
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function seed(){let tree={};const sources=Object.fromEntries(M.roots.map(root=>[root,null]));Object.assign(sources,{'sisventas/ventas':{sale:{id:'V-0001',total:100},other:{id:'V-0002',total:80}},'sisventas/pagos':{pay:{ventaFbKey:'sale',monto:10}},'sisventas/gastos':{expense:{ventaFbKey:'sale',tipo:'Comisión',monto:3}},'sisventas/ctaemp':{employee:{movement:{ventaFbKey:'sale',monto:2}}}});for(const[p,v]of Object.entries(sources))tree=G.put(tree,G.parts(p),v);const prepared=await M.prepare(sources,{generation:'projection-prefetch-fixture'});for(const[p,v]of Object.entries(prepared.patch))tree=G.put(tree,G.parts(p),v);return tree;}
 async function run(projector,tree,wire,{rtt=0,failPath}={}){
@@ -102,4 +108,22 @@ test('candidate inverse preserves technical priority and does not invent targets
 });
 test('malformed old candidate targets veto the patch instead of fabricating an empty inverse',async()=>{
  let tree=await candidateSeed();const id=G.digest('sisventas/gastos/g');tree=G.put(tree,G.parts(M.FINANCIAL_ROOT+'/records/'+id+'/targets'),'a');const wire={'sisventas/gastos/g/monto':2},result=await run(Current,tree,wire);a.equal(result.error.code,'SV_SALE_DELETE_TARGET_INDEX');a.equal(result.error.message,'Candidatos financieros inválidos.');a.deepEqual(result.patch,wire);a.equal(result.active,0);
+});
+
+const shapeEntries=patch=>Object.fromEntries(Object.entries(patch).filter(([p])=>p.startsWith(Shape.ROOT+'/')));
+const withoutShapes=patch=>Object.fromEntries(Object.entries(patch).filter(([p])=>!p.startsWith(Shape.ROOT+'/')));
+test('canonical shape metadata is the only serial baseline addition for eligible, ineligible and deleted originals',async()=>{
+ const originalPath='sisventas/ventas/sale',eligible={id:'V-0001',total:100,items:[{codigo:'P',qty:2,costoUnitarioCompra:7.5,costoTotalCompra:15}],_svReadRevision:1};
+ for(const mode of ['eligible','ineligible','delete']){
+  let tree=await seed();const beforeRaw=mode==='ineligible'?{id:'V-0001',total:100}:structuredClone(eligible);tree=G.put(tree,G.parts(originalPath),beforeRaw);
+  const sources=Object.fromEntries(M.roots.map(p=>[p,G.child(tree,G.parts(p))]));for(const[p,v]of Object.entries((await M.prepare(sources,{generation:'projection-prefetch-fixture'})).patch))tree=G.put(tree,G.parts(p),v);
+  // A stale prior certificate must be removed for an ineligible or deleted row.
+  tree=G.put(tree,G.parts(Shape.recordPath(originalPath)),Shape.image(originalPath,eligible));const captured=structuredClone(tree);
+  const afterRaw=mode==='eligible'?{...beforeRaw,items:[{...beforeRaw.items[0],costoTotalCompra:32}]}:mode==='ineligible'?{...beforeRaw,observaciones:'Ficticio'}:null,wire={[originalPath]:afterRaw};
+  const legacy=await run(LegacyBefore,tree,wire),serial=await run(Before,tree,wire),current=await run(Current,tree,wire);a.equal(legacy.error,undefined);a.equal(serial.error,undefined);a.equal(current.error,undefined);
+  a.deepEqual(current.patch,serial.patch,'complete canonical serial/current wire');a.deepEqual(withoutShapes(current.patch),legacy.patch,'every business, financial and relation field remains byte-identical');
+  const expected=Shape.patchForChanges([{path:originalPath,after:afterRaw}]);a.deepEqual(shapeEntries(current.patch),expected);for(const[p,v]of Object.entries(expected))a.equal(Shape.isProjectionEntry(p,v),true);
+  if(mode==='eligible'){const image=current.patch[Shape.recordPath(originalPath)];a.equal(image.canonicalCostMicro,32000000);a.equal(image.sourceHash,FinancialModel.sourceDigest(afterRaw));a.equal(image.itemsCount,1);}else a.equal(current.patch[Shape.recordPath(originalPath)],null);
+  const projected=applyPatch(structuredClone(tree),current.patch);a.deepEqual(G.child(projected,G.parts(Shape.recordPath(originalPath))),expected[Shape.recordPath(originalPath)]);a.deepEqual(tree,captured);a.equal(current.active,0);a(current.maxActive<=6);
+ }
 });

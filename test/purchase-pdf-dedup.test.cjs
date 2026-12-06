@@ -8,10 +8,11 @@ const model=fromSource('js/core/operational-read-model.js');
 const writes=fromSource('js/core/operational-writes.js');
 const real=fromSource('js/modules/exterior-preparation.js');
 const pdf=fromSource('js/modules/purchase-pdf-import.js');
-const id='a'.repeat(64),original={id,name:'original.pdf',data:'ficticio',unknownMetadata:'keep'};
-const renamed={id,name:'copia.pdf',data:'ficticio'};
-const history={documentId:id,name:'original.pdf',changes:[{after:12}],at:1,by:'ficticio'};
-const simulator=(entries=[],price=10)=>({version:6,importHistory:entries,rows:[{key:'p',method:'local',needed:1,requestedQty:1,agreed:price}],extras:[],opaque:'keep'});
+const pdfBytes=fromSource('test/helpers/purchase-example-pdf.cjs')();
+const id=crypto.createHash('sha256').update(pdfBytes).digest('hex'),original={id,name:'original.pdf',size:pdfBytes.length,mime:'application/pdf',data:'data:application/pdf;base64,'+pdfBytes.toString('base64'),unknownMetadata:'keep'};
+const renamed={...original,name:'copia.pdf'};
+const history={documentId:id,name:'original.pdf',changes:[{key:'p',after:12,currency:'ARS',source:{id:0,currency:'ARS',description:'Ficticio',note:''}}],at:1,by:'ficticio'};
+const simulator=(entries=[],price=10)=>({version:6,complete:false,parameters:{expensesCopiedFrom:'keep'},importHistory:entries,rows:[{key:'p',method:'local',needed:1,requestedQty:1,agreed:price}],extras:[]});
 const duplicate=/ya fue aplicado/;
 function extract(file,start,end,context){
  const text=read(file),begin=text.indexOf(start),stop=text.indexOf(end,begin);
@@ -19,24 +20,17 @@ function extract(file,start,end,context){
  vm.runInNewContext(text.slice(begin,stop),context);
 }
 function view({saved=simulator(),save}){
- const c={d:{saved:structuredClone(saved),rows:structuredClone(saved.rows),extras:[]},ctx:{save},blocked:()=>false,busy:false,frozen:false,current:()=>true,
+ const c={d:{saved:structuredClone(saved),rows:structuredClone(saved.rows),extras:[]},ctx:{saveDraft:save},readOnly:false,reopenRequired:false,projectionPending:false,projectionError:false,busy:false,frozen:false,current:()=>true,
   root:{currentUser:'Ficticio'},owner:'fake',revisePDF:real.revisePDF,calculateDraft:d=>({version:6,rows:d.rows,extras:d.extras}),
   frame:{querySelectorAll:()=>[]},copy:structuredClone,editState:()=>'',render:()=>{}};
+ extract('js/modules/exterior-preparation.js','    const ownRecovery=()=>','    const mayClosePurchase=',c);
  extract('js/modules/exterior-preparation.js','    async function applyPDF(','    function draftSnapshot(',c);
- return {apply:(doc,before,after)=>c.applyPDF([{key:'p',before,after,currency:'ARS'}],doc),read:()=>c.d};
+ return {apply:(doc,before,after)=>c.applyPDF([{key:'p',before,after,currency:'ARS',source:{id:0,currency:'ARS',description:'Ficticio',note:''}}],doc),read:()=>c.d};
 }
-function saveAdapter({remote,operational,loseAck=false}){
- let attempts=0,commits=0;
- const win={currentUserUid:'u',fbDB:{},fbRef:(_,p)=>({path:p,toString:()=> 'http://fixture.invalid/'+p}),
-  SVPurchaseSourceSnapshot:{normalize:v=>v},SVGuardedWrites:{equal:(a,b)=>JSON.stringify(a)===JSON.stringify(b)},
-  SVOperationalWrites:operational||{purchaseTransaction:async(_,fn)=>{attempts++;remote=fn(structuredClone(remote));commits++;if(loseAck&&commits===1)throw Error('ACK ficticio perdido');return {committed:true};}}};
- const c={window:win,PATH_LISTS:'sisventas/listas_materiales',structuredClone,materialListLocked:()=>false,detail:async()=>structuredClone(remote)};
- extract('js/modules/purchase-orders.js','  async function savePreparationAndSaleCosts(','  function watchMaterialProjection(',c);
- return {bind(saved){const local={fbKey:'list',simuladorParaguay:saved};return async snapshot=>{
-   const {pdfImport,...clean}=snapshot;
-   await c.savePreparationAndSaleCosts(local,clean,{['comprobantesCompra/'+pdfImport.id]:pdfImport});
-   return local.simuladorParaguay;
- };},read:()=>remote,counts:()=>({attempts,commits})};
+const createDirect=require('./purchase-pdf-direct-memory-fixture.cjs');
+function saveAdapter({saved=simulator(),documents={},loseAck=false,revision=1}={}){
+ const f=createDirect(source,{simulator:saved,documents,loseAck,revision});
+ return {...f,bind(expectedRevision=revision){return async snapshot=>{await f.save(snapshot,expectedRevision);return f.read().simulator;};}};
 }
 const entry=(price=12)=>({simuladorParaguay:simulator([history],price),comprobantesCompra:{[id]:original}});
 test('lector real produce SHA idéntico con nombres distintos usando respuesta simulada',async()=>{
@@ -55,43 +49,27 @@ test('PDF aplicado y renombrado se rechaza antes de guardar',async()=>{
  assert.equal(f.read().rows[0].agreed,12);
 });
 test('un adjunto que no se aplicó acepta un historial sin reemplazar metadata',async()=>{
- const saved=simulator(),adapter=saveAdapter({remote:{simuladorParaguay:saved,comprobantesCompra:{[id]:original}}});
- await view({saved,save:adapter.bind(saved)}).apply(renamed,10,12);
- const row=adapter.read();
- assert.equal(row.simuladorParaguay.importHistory.length,1);
- assert.equal(row.simuladorParaguay.rows[0].agreed,12);
- assert.deepEqual(row.comprobantesCompra[id],original);
- assert.equal(row.simuladorParaguay.opaque,'keep');
+ const saved=simulator(),adapter=saveAdapter({saved,documents:{[id]:original}});
+ await view({saved,save:adapter.bind()}).apply(renamed,10,12);
+ const row=adapter.read();assert.equal(row.simulator.importHistory.length,1);assert.equal(row.simulator.rows[0].agreed,12);assert.deepEqual(row.documents[id],original);assert.equal(row.simulator.parameters.expensesCopiedFrom,'keep');assert.deepEqual(adapter.business(),adapter.original);assert.equal(adapter.stats().updates,1);
 });
 test('tras ACK incierto el mismo SHA no se escribe de nuevo',async()=>{
- const saved=simulator(),adapter=saveAdapter({remote:{simuladorParaguay:saved},loseAck:true});
- const f=view({saved,save:adapter.bind(saved)});
- await assert.rejects(f.apply(original,10,12),/ACK ficticio/);
- await assert.rejects(f.apply(renamed,10,12),duplicate);
- assert.deepEqual(adapter.counts(),{attempts:2,commits:1});
- assert.equal(adapter.read().simuladorParaguay.importHistory.length,1);
- assert.equal(adapter.read().comprobantesCompra[id].name,'original.pdf');
+ const saved=simulator(),adapter=saveAdapter({saved,loseAck:true});
+ const f=view({saved,save:adapter.bind()});await assert.rejects(f.apply(original,10,12),/ACK ficticio/);assert.equal(adapter.pending(),true);assert.equal(adapter.stats().updates,1);await assert.rejects(f.apply(renamed,10,12),/Primero verificá/);assert.equal(adapter.stats().updates,1,'pending journal forbids a new import write');
+ const op=Object.keys(adapter.patches[0]).find(p=>p.startsWith('sv_purchase_exterior_draft_ops/')).split('/').at(-1);
+ const result=await adapter.resolve();assert.equal(result.operationId,op);assert.equal(result.draftRevision,2);assert.equal(adapter.pending(),false);
+ const recovered=view({saved:adapter.read().simulator,save:()=>assert.fail('No retry write')});await assert.rejects(recovered.apply(renamed,12,30),duplicate);
+ assert.deepEqual(adapter.stats(),{updates:1,resolves:1});assert.equal(adapter.read().simulator.importHistory.length,1);assert.deepEqual(adapter.read().documents[id],original);assert.deepEqual(adapter.business(),adapter.original);
 });
 test('una edición posterior queda intacta al reimportar el PDF original',async()=>{
  const f=view({saved:simulator([history],44),save:()=>assert.fail('recotización indebida')});
  await assert.rejects(f.apply(original,44,12),duplicate);
  assert.equal(f.read().rows[0].agreed,44);
 });
-test('contexto desactualizado encuentra el SHA remoto y el contrato real no envía un PATCH',async()=>{
- const remote=entry(44),old=simulator();
- const root={SVOperationalReadModel:model,currentUserUid:'u',currentRole:'admin',fbDB:{},fbAuth:{currentUser:{uid:'u'}},crypto};
- let updates=0;
- const op=writes.create(root);
- op.install({sdk:{ref:(_,p)=>({path:p}),get:async()=>({val:()=>structuredClone(remote)}),update:async()=>{updates++;assert.fail('No se debe enviar PATCH');}}});
- const adapter=saveAdapter({remote,operational:op});
- await assert.rejects(view({saved:old,save:adapter.bind(old)}).apply(renamed,10,12),duplicate);
- const noop=await op.purchaseTransaction({toString:()=> 'http://fixture.invalid/sisventas/listas_materiales/list'},current=>current);
- assert.equal(noop.committed,true);
- assert.equal(noop.operationId,undefined);
- assert.equal(updates,0);
- assert.equal(remote.simuladorParaguay.rows[0].agreed,44);
- assert.equal(remote.simuladorParaguay.importHistory.length,1);
- assert.deepEqual(remote.comprobantesCompra[id],original);
+test('contexto desactualizado conserva el SHA remoto y el writer real rechaza antes de PATCH',async()=>{
+ const remote=simulator([history],44),old=simulator(),adapter=saveAdapter({saved:remote,documents:{[id]:original},revision:2});
+ await assert.rejects(view({saved:old,save:adapter.bind(1)}).apply(renamed,10,12),error=>error.code==='SV_PURCHASE_EXTERIOR_REVIEW'&&/preparación cambió/.test(error.message));
+ assert.equal(adapter.stats().updates,0);assert.equal(adapter.pending(),false);assert.equal(adapter.read().simulator.rows[0].agreed,44);assert.equal(adapter.read().simulator.importHistory.length,1);assert.deepEqual(adapter.read().documents[id],original);assert.deepEqual(adapter.business(),adapter.original);
 });
 
 function element(){

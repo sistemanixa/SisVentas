@@ -27,13 +27,13 @@ function fixture(mode){
  const c={ctx,d,root:{currentUser:'Administrador ficticio'},frame,el:{contains:()=>false},document:{body:{},activeElement:null,createElement:()=>new Control()},readOnly:false,frozen:false,busy:false,status:'',dirty:true,cleanState:'older',owner:'actor',copy:clone,num:value=>Number(value)||0,current:()=>live,ownRecovery:()=>pending,recoveryUnavailable:()=>false,blocked:()=>pending||c.reopenRequired,reopenRequired:false,projectionPending:false,projectionError:false,purchaseClosed:false,maySeparate:()=>false,mayClosePurchase:()=>false,editState:()=>JSON.stringify([d.rows,d.parameters,d.extras]),calculateDraft:Prep.calculateDraft,revisePDF:Prep.revisePDF,reviewedPreview:()=>Prep.calculateDraft(d),refreshAmounts(){},close(){throw Error('PDF recovery must keep this editor open');}};
  c.document.activeElement=c.document.body;
  vm.createContext(c);
- vm.runInContext(section('    function refreshSaveState(){','    const priorFocus='),c);
+ vm.runInContext(section('    const disabledControls=','    const priorFocus='),c);
  vm.runInContext(section('    async function applyPDF(','    function close(force)'),c);
  const toolbar=section("      const actions=frame.querySelector('.ep-foot-actions');","      if(tab==='summary')root.SisVentas");
  c.render=()=>{
   renders++;controls.forEach(node=>{node.isConnected=false;});buttons=[];controls=[new Control('data-save'),new Control('data-confirm'),new Control('data-close'),new Control()];notice={textContent:''};
   vm.runInContext('(function(){'+toolbar+'})()',c);
-  vm.runInContext("frame.querySelectorAll('button,input,select').forEach(node=>{if(busy||blocked()&&!node.hasAttribute('data-close')&&!node.hasAttribute('data-purchase-recovery'))node.disabled=true;});",c);
+  c.refreshSaveState();
  };
  c.render();
  return{c,d,business,before,doc,change:[{key:input.key,before:1,after:2,currency:'USD'}],verify:()=>frame.querySelector('[data-purchase-recovery]'),stats:()=>({writes,resolves,renders,pending,live}),documents:()=>documents};
