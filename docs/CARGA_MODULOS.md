@@ -1,6 +1,6 @@
 # Cartel de carga por ruta en SisVentas 3.23.11
 
-Inventario del índice y de las rutas especiales, contrastado con la composición de Integración. La columna de entrada describe el código observado. La verificación visual de la versión compuesta sigue pendiente.
+Inventario del índice y de las rutas especiales, contrastado con la composición de Integración. La columna de entrada describe el código observado. La versión compuesta pasó la puerta oficial y los recorridos representativos documentados en CONTEXTO_ACTUAL; el inventario no equivale a probar todos los formularios.
 
 | Ruta | Entrada durante una espera real |
 |---|---|
@@ -17,7 +17,7 @@ Inventario del índice y de las rutas especiales, contrastado con la composició
 | servicios | DataReadiness para servicios y clientes en entrada contextual. |
 | remitos | DataReadiness para remitos y clientes. |
 | proveedores | DataReadiness para proveedores. |
-| balancecompra | DataReadiness para las fuentes base; lectura operativa de listas y el aviso interno del módulo quedan en la integración de Frontend. |
+| balancecompra | DataReadiness para las fuentes base; lectura operativa de listas y aviso interno integrados con el componente común. |
 | stockoficina | DataReadiness para officeStock. |
 | ordenes | DataReadiness para maestros, cartel en importación fría del módulo y lectura operativa integrada por Frontend. |
 | facturas | Render de ventas facturadas y conciliación con ventasList/FV_DATA disponibles. Las operaciones de conciliación conservan sus estados. |
@@ -55,5 +55,5 @@ Inventario del índice y de las rutas especiales, contrastado con la composició
 
 - Cubrir en móvil y escritorio Proyectos, un ejemplo DataReadiness con demora/error, Vacaciones o Cuenta de empleado, informe frío y retenido, ARCA al alternar solapas, Salarios frío y recalculado, Compras, Distribuidora y el documento privado con bridge ficticio.
 - Confirmar una única región de carga visible, texto del módulo, foco y scroll conservados, ausencia de escrituras y limpieza en salida, revocación y reentrada fuera de orden.
-- Confirmar el nombre «Cargando compras del exterior…» en balancecompra y el hunk operativo de Compras en la composición final.
+- Nombre «Cargando compras del exterior…» y espera operativa de Compras integrados y comprobados en escritorio/móvil.
 - General, Facturas y Tablero presentan contenido parcial o en memoria según la ruta de entrada. Verificar su apertura en frío y distinguir datos aún pendientes de un vacío definitivo antes de afirmar cobertura universal.
