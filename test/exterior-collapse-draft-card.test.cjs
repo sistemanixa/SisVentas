@@ -11,7 +11,7 @@ test('real grouping preserves draft identity so one legitimate visible card subs
  const calls=[],observers=[],window={permisoModulo:()=>true,SVPurchaseExteriorDirect:{watchDraftCard(input,callback){calls.push({input,callback});return()=>{};}},IntersectionObserver:class{constructor(callback){this.callback=callback;observers.push(this);}observe(){}disconnect(){}}};
  const context={document,window,Map,Set,structuredClone,captureReadContext:()=>({epoch:1}),sameReadContext:c=>c.epoch===1,purchasePageVisible:()=>true,renderBalanceCompra(){}};vm.createContext(context);
  const a=source.indexOf('  var exteriorDraftViews='),z=source.indexOf('  async function captureExteriorDraft(',a);assert(a>=0&&z>a);vm.runInContext(source.slice(a,z),context);
- vm.runInContext(extract('balanceTieneCompraExterior','\n  window.ocRenombrarCompra'),context);context.saleRef=()=>null;
+ vm.runInContext(extract('balanceExplicitExteriorList','\n  window.ocRenombrarCompra'),context);context.saleRef=()=>null;
  const sources=[{fbKey:'saved',origen:'venta',estado:'preparacion'},{fbKey:'generic',origen:'venta',estado:'preparacion'}];
  context.exteriorDraftStatusViews.set('saved',{context:{epoch:1},known:true,status:'draft'});context.exteriorDraftStatusViews.set('generic',{context:{epoch:1},known:true,status:null});
  const admitted=sources.filter(list=>context.balanceTieneCompraExterior(list));assert.deepEqual(admitted.map(l=>l.fbKey),['saved']);

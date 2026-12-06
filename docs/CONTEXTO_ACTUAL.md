@@ -1,3 +1,15 @@
+# v3.23.12 candidata: compras estables y acciones de OT · 06/12/2026
+
+Estado del repositorio: candidata local en codex/exterior-real-purchases-v32312, basada en acf5722d. Producción sigue v3.23.11; no se cambian Rules, Cloud Run ni datos de negocio. La aplicación inmutable 11 se conserva; índice, app12, versiones y SW coherentes según ValidarLocal.
+
+Compras admite evidencia de preparación propia, no el país ni el costo importado de un producto de una venta. Agrupa activas, completadas y preparaciones descartadas por separado; conserva alta explícita de stock/conjunta desde resúmenes y bloqueo histórico sin reabrir acciones. El estado draft sobre una lista cerrada por otro circuito queda para revisión, no cuenta como compra exterior completada. Se retienen sólo vistas del mismo contexto autorizado y se concilia el DOM por claves; ocultar detiene escuchas y la pérdida de sesión/permisos retira la vista. Las capturas para actuar siguen frescas.
+
+OT: aro dentro del tachito y bloqueo de duplicados antes de la primera lectura, con restauración válida. Preparación con plazo total de 20 segundos sólo para las cuatro lecturas previas y sincronización de primer plano; termina antes del diálogo, sin aplicar ese plazo al comando ni afirmar un borrado no confirmado. Error de lectura identifica la fase sin exponer datos. La causa individual de OT-222 no se ha confirmado; no se eliminó como prueba. La sesión real fue observada con autorización, conexión visible sincronizada y sin errores capturados; eso no acredita respuesta de su lectura puntual.
+
+Agenda: el aviso muestra hasta tres coincidencias con horario, tipo y referencia ya autorizados, más restantes, conservando Ver Agenda. No agrega consultas ni expone notas privadas y retira detalles al perder alcance.
+
+Verificación focal Node correcta y navegador ficticio 390/1280: scroll/DOM/foco/folds y offset exacto al actualizar, ocultar/volver y reentrar al viewport; 0 escuchas ocultas/escrituras, purga al cerrar sesión. Agenda 2/2 con rango y permisos, cero escrituras. Tachito 10 escenarios con aro/disabled/aria-busy, cancelación/error/ocultar/plazo natural y éxito sólo en memoria. Estos recorridos no acreditan eliminación real de OT-222 ni nuevos conteos de registros reales. Inventario de limpieza ejecutado sin borrar; los diez experimentos AST ajenos permanecen fuera de la entrega. Pendientes: puerta oficial completa sobre checkout limpio, publicación Hosting y verificación web/aviso.
+
 # v3.23.11 publicada y verificada · 06/12/2026
 
 Publicado el source 3c76a32363100c95fd95f279f87bcd381a9fce85 por fast-forward en origin/main. Firebase Hosting release cc158079535712b9: 783 activos Git RAW, 24.274.866 bytes y 17 cargas. Manifiesto 2e1aabf1738cb82f74ff240699508dc5e23f787c5e591a957e0d55252f896153, configuración de cabeceras e5e0327fe65f3dbd795dd1a27677fbfd2b3fbd573504ef344503f01104a58e15. Web, índice, aplicación inmutable, marcadores y Service Worker entregan v3.23.11; el script oficial actualizó y releyó el aviso sisventas/config/version en v3.23.11-firebase. No se afirma recarga de la ventana del titular.

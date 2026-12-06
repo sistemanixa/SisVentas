@@ -12,9 +12,71 @@ function updateRecord(saved){var i=(root.otData||[]).findIndex(function(o){retur
 async function change(field){var row=current(),initial=bound,desired;if(!visible()||!row||!groups[field])return;try{desired=values(field,row);status(field,'Guardando…');if(['fecha','tecnico'].includes(field)&&val('fecha')&&typeof root.svConsultarDisponibilidadVacaciones==='function'){await root.svConsultarDisponibilidadVacaciones(val('fecha'));if(!visible()||bound!==initial)return;var vacation=root.periodoVacacionesPara?.(val('tecnico'),val('fecha'));if(vacation)throw Object.assign(Error('El técnico está de vacaciones en esa fecha. Elegí otra fecha o técnico.'),{code:'SV_OT_FIELDS_REVIEW'});}await root.SVOTFields.save(row.fbKey,groups[field],desired);if(!same(initial.actor))return;var saved; // Only acknowledged metadata is copied; physical and financial fields are never repainted.
  saved=await root.SVOTFields.current(row.fbKey);var next=updateRecord(saved);if(!visible()||bound!==initial)return;initial.historyLoaded=false;status(field,'Guardado');if(field==='tecnico')q(ids.tecnico).dataset.previousValue=desired.tecnico;if(field==='prioridad'&&q('ot-det-prioridad-badge'))q('ot-det-prioridad-badge').style.display=desired.prioridad?'':'none';if(field==='dir'){root._otDireccionActual=desired.dir;if(q('ot-det-dir-maps-btn'))q('ot-det-dir-maps-btn').style.display=desired.dir?'':'none';}root.otWizardRefrescar?.();refreshConflicts();}
  catch(error){if(!same(initial?.actor)||!visible())return;status(field,error.code==='SV_OT_FIELDS_CONFLICT'?error.message:error.code==='SV_OT_FIELDS_REVIEW'?error.message:'No se pudo guardar este campo. Revisá la conexión o volvé a intentarlo.',true);}}
-function stopWatch(){watchEpoch++;watchStop?.();watchStop=null;watchSignature='';}
+function stopWatch(){
+ watchEpoch++;
+ watchStop?.();
+ watchStop=null;
+ watchSignature='';
+ q('ot-programacion-aviso-detalle')?.remove();
+}
 function dayShift(date,amount){var d=new Date(date+'T12:00:00');d.setDate(d.getDate()+amount);return root.svFechaLocalISO(d);}
-function paintConflicts(){if(!visible())return;var box=q('ot-programacion-aviso'),message=q('ot-programacion-aviso-texto'),button=q('ot-programacion-agenda');if(!box||!message)return;var row=current(),draft;try{draft={...row,...values('hora',row)};}catch(_){return;}var api=root.SVAgendaTimeLayout,range=api.interval(draft),others=(root.agGetTodosEventos?.(true)||[]).filter(function(e){return !!e.ref&&String(e.fbKey)!==String(row.fbKey);}).concat(agendaRows.filter(function(e){var description=String(e.descripcion||'');return !((e.ventaId||e.ventaFbKey)&&(String(e.tipo||'').toLowerCase()==='instalacion'||description.indexOf('Instalación pendiente')===0));}).map(function(e){return {fecha:e.fecha,hora:e.hora,horaFin:e.horaFin,duracion:e.duracion,fbKey:e.fbKey,tipo:'interno'};}));var collisions=range.valid&&others.filter(function(e){return api.overlaps(range,e);})||[];if(collisions.length){box.style.display='';message.textContent='Ya existe una actividad en ese horario'+(collisions.length>1?' ('+collisions.length+')':'')+'.';}else if(watchState==='error'){box.style.display='';message.textContent='No se pudieron comprobar los horarios. Podés revisar Agenda.';}else if(watchState==='loading'){box.style.display='';message.textContent='Comprobando actividades en ese horario…';}else box.style.display='none';if(button)button.disabled=!(root.permisoModulo?.('agenda')===true);}
+function activityCaption(value){
+ if(typeof value!=='string')return '';
+ var label=value.trim().replace(/\s+/g,' ');
+ return label.length>80?label.slice(0,77).trimEnd()+'…':label;
+}
+function paintActivityDetails(box,button,lines){
+ var list=q('ot-programacion-aviso-detalle');
+ if(!lines.length){list?.remove();return;}
+ if(list&&list.children.length===lines.length&&lines.every(function(line,i){return list.children[i].textContent===line;}))return;
+ if(!list){
+  list=root.document.createElement('ul');
+  list.id='ot-programacion-aviso-detalle';
+  list.style.cssText='margin:6px 0 8px;padding-inline-start:18px;min-width:0;overflow-wrap:anywhere';
+  box.insertBefore(list,button);
+ }
+ list.textContent='';
+ for(var line of lines){
+  var item=root.document.createElement('li');
+  item.textContent=line;
+  list.appendChild(item);
+ }
+}
+function paintConflicts(){
+ if(!visible()){q('ot-programacion-aviso-detalle')?.remove();return;}
+ var box=q('ot-programacion-aviso'),message=q('ot-programacion-aviso-texto'),button=q('ot-programacion-agenda');if(!box||!message)return;
+ var row=current(),draft;try{draft={...row,...values('hora',row)};}catch(_){paintActivityDetails(box,button,[]);return;}
+ var api=root.SVAgendaTimeLayout,range=api.interval(draft);
+ var others=(root.agGetTodosEventos?.(true)||[]).filter(function(e){return !!e.ref&&String(e.fbKey)!==String(row.fbKey);}).concat(agendaRows.filter(function(e){
+  var description=String(e.descripcion||'');
+  return !((e.ventaId||e.ventaFbKey)&&(String(e.tipo||'').toLowerCase()==='instalacion'||description.indexOf('Instalación pendiente')===0));
+ }).map(function(e){
+  return {fecha:e.fecha,hora:e.hora,horaFin:e.horaFin,duracion:e.duracion,tipo:e.tipo==='reclamo'?'reclamo':'interno',titulo:e.descripcion};
+ }));
+ var collisions=range.valid&&others.filter(function(e){return api.overlaps(range,e);})||[];
+ var canOpen=root.permisoModulo?.('agenda')===true,summary='',lines=[];
+ if(collisions.length){
+  summary='Ya existe una actividad en ese horario'+(collisions.length>1?' ('+collisions.length+')':'')+'.';
+  if((!root._otWizardStep||root._otWizardStep==='cliente')&&canOpen&&root.svPuedeLeerDominio?.('agenda')===true){
+   var readable=collisions.filter(function(e){return e.ref||watchState==='ready';});
+   lines=readable.slice(0,3).map(function(e){
+    var time=api.interval(e),day=time.date!==range.date?time.date.slice(8,10)+'/'+time.date.slice(5,7)+' · ':'';
+    var visit=e.ref?.tipoVisita;
+    var type=e.tipo==='reclamo'||visit==='Reclamo post-venta'||e.ref?.reclamoKey?'Reclamo':
+     ['Instalación nueva','Mantenimiento','Devolución'].includes(visit)?visit:e.ref?'Orden de trabajo':'Actividad interna';
+    var label=activityCaption(e.ref?e.otId:e.titulo);
+    return day+time.timeLabel+' · '+type+(label?' · '+label:'');
+   });
+   var more=readable.length-lines.length;
+   if(more>0)lines.push(more===1?'1 actividad más':more+' actividades más');
+  }
+ }else if(watchState==='error')summary='No se pudieron comprobar los horarios. Podés revisar Agenda.';
+ else if(watchState==='loading')summary='Comprobando actividades en ese horario…';
+ box.style.display=summary?'':'none';
+ if(message.textContent!==summary)message.textContent=summary;
+ paintActivityDetails(box,button,lines);
+ if(button)button.disabled=!canOpen;
+}
 function refreshHistory(force){
  var initial=bound,row=current();if(!visible()||root._otWizardStep!=='historial'||!row||!root.SVOTFields?.ready(row)||(initial.historyRequest||!force&&initial.historyLoaded))return;
  initial.historyRequest=(async function(){await root.SVOTFields.idle(row.fbKey);if(bound!==initial||!visible()||root._otWizardStep!=='historial')return;var host=q('ot-audit');if(!host)return;var box=host.querySelector('[data-ot-fields-history]');if(!box){box=root.document.createElement('section');box.setAttribute('data-ot-fields-history','');host.prepend(box);}box.textContent='Cargando cambios de la ficha…';box.setAttribute('role','status');
@@ -29,7 +91,7 @@ function returnButton(){var page=q('page-agenda'),button=q('ag-volver-ot');if(!p
 async function goAgenda(){var row=current();if(!visible()||!row||root.permisoModulo?.('agenda')!==true)return;try{await root.SVOTFields.idle(row.fbKey);}catch(_){root.notify?.('No se completó el guardado. Revisá el campo antes de ir a Agenda.');return;}if(!visible())return;var content=root.document.querySelector('.content'),date=val('fecha')||row.fecha||root.svFechaLocalISO();returnToOT={key:row.fbKey,number:row.id||'OT',actor:actor(),step:root._otWizardStep||'cliente',scroll:content?.scrollTop||0,focus:root.document.activeElement?.id||''};root.svNavegarDirecto('agenda',function(){root.AG_CURSOR=new Date(date+'T12:00:00');root.AG_VISTA='dia';for(var id of ['ag-buscar','ag-tecnico','ag-tipo','ag-estado'])if(q(id))q(id).value='';root.fbCargarAgenda();returnButton();});}
 async function back(){var target=returnToOT;if(!target||!same(target.actor))return;returnToOT=null;root.svNavegarDirecto('ordentrabajo',function(){Promise.resolve(root.abrirOTConCarga(target.key)).then(function(){if(!same(target.actor)||current()?.fbKey!==target.key)return;root.otWizardIr?.(target.step);root.requestAnimationFrame(function(){var content=root.document.querySelector('.content');if(content)content.scrollTop=target.scroll;var field=q(target.focus);if(field&&!field.disabled)field.focus({preventScroll:true});});});});}
 root.document?.addEventListener('visibilitychange',function(){if(root.document.hidden)stopWatch();else refreshConflicts();});
-root.document?.addEventListener('sisventas:data-state-changed',function(){if(visible())paintConflicts();});
+root.document?.addEventListener('sisventas:data-state-changed',paintConflicts);
 for(var event of ['sisventas:page-changed','page-changed'])root.document?.addEventListener(event,function(){if(!q('page-ordentrabajo')?.classList.contains('active'))stopWatch();returnButton();if(!q('page-agenda')?.classList.contains('active')&&!q('page-ordentrabajo')?.classList.contains('active'))returnToOT=null;});
 for(var event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener(event,function(){stopWatch();stepObserver?.disconnect();stepObserver=null;bound=null;returnToOT=null;returnButton();});
 root.SVOTFieldsUI=Object.freeze({bind:bind,change:change,retry:retry,refreshConflicts:refreshConflicts,goAgenda:goAgenda,back:back});

@@ -10,14 +10,14 @@ async function fixture(options={}){
  apply(backend.state,{'sv_permisos/admin':{indiceVersion:2,indiceRevision:1,indiceModulos:{ordentrabajo:true,venta:true},acciones:{ot:{eliminar:true},ventas:{editar:true}}}});
  const relink=at('./ot-duplicate-relink').create({store:backend.store,guard:backend.guard,verifyActor:async actor=>assert.equal(actor.uid,'u'),enabled:true});
  const calls=[],messages=[],confirmations=[],reads=[];let active=true,returned=0,deletePlan=null,context;
- const root={fbDB:{},location:{hash:'#/ordentrabajo'},otData:[{...keep,fbKey:'keep'},{...remove,fbKey:'remove'}],fbRef:(_,p)=>p,fbGet:async p=>{reads.push(p);await options.beforeRead?.(p,root);return{val:()=>backend.get(p)};},SVFinancialCommands:{
+ const root={AbortController,setTimeout,clearTimeout,fbDB:{},location:{hash:'#/ordentrabajo'},otData:[{...keep,fbKey:'keep'},{...remove,fbKey:'remove'}],fbRef:(_,p)=>p,fbGet:async p=>{reads.push(p);await options.beforeRead?.(p,root);return{val:()=>backend.get(p)};},SVFinancialCommands:{
   canDeleteOT:async()=>true,
   relinkDuplicateOT:async(r,k)=>{calls.push('relink');if(options.rejectRelink)throw Error('Rechazo ficticio de vínculo');const body={id:'fiction-relink-ui',removeKey:r.fbKey,keepKey:k.fbKey,expectedRemoveHash:G.digest(Object.fromEntries(Object.entries(r).filter(([key])=>key!=='fbKey'))),expectedKeepHash:G.digest(Object.fromEntries(Object.entries(k).filter(([key])=>key!=='fbKey')))};const result=await relink.execute({uid:'u',claims:{uid:'u'}},body);await options.afterRelink?.(root,context);return result;},
   deleteOT:async record=>{calls.push('delete-plan');const sources=Object.fromEntries(Policy.domains.map(d=>[d,backend.get('sisventas/'+d)||{}]));deletePlan=Linked.plan(record.fbKey,backend.get('sisventas/ordenes_trabajo/'+record.fbKey),sources);return{otKey:record.fbKey};}
  }};
  root.SVOTDuplicateDeletion=at('../js/modules/ot-duplicate-deletion').create(root);
  context={window:root,Set,FB_PATHS:{ordenesTrabajo:'sisventas/ordenes_trabajo'},otData:root.otData,tienePermiso:()=>true,svCapturarContextoOperacion:()=>()=>active,notify:message=>messages.push(message),svConfirm:async message=>{confirmations.push(message);await options.onConfirm?.(root,context);return options.confirm!==false;},volverListaOT:()=>returned++};
- vm.createContext(context);vm.runInContext(at('../test/helpers/app-functions.cjs').functionSource('eliminarOT')+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),context);
+ vm.createContext(context);vm.runInContext(at('../test/helpers/app-functions.cjs').functionSource('svCrearLecturaPreparacionOT')+'\n'+at('../test/helpers/app-functions.cjs').functionSource('eliminarOT')+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),context);
  return{root,context,backend,calls,messages,confirmations,reads,run:()=>context.eliminarOT('remove'),retire:()=>{active=false;},plan:()=>deletePlan,returned:()=>returned};
 }
 const preserved=f=>structuredClone({keep:f.backend.get('sisventas/ordenes_trabajo/keep'),stock:f.backend.get('sisventas/stock'),inventory:f.backend.get('sisventas/inventario_operativo')});

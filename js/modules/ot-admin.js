@@ -147,7 +147,7 @@
           '<td data-ot-checklist-key="'+key+'" style="min-width:80px"><div class="progress-bar" style="margin:0"><div data-ot-checklist-bar class="progress-fill" style="width:'+(o.progreso||0)+'%"></div></div><div data-ot-checklist-pct style="font-size:10px;color:var(--text3);margin-top:2px">'+(o.progreso||0)+'%</div></td>' +
           '<td>'+ (typeof window.otBadge === 'function' ? window.otBadge(o) : esc(o.estado||'')) +'</td>' +
           '<td style="white-space:nowrap"><button class="btn btn-sm btn-icon" onclick="verOT(\''+key+'\')"><i class="ti ti-eye" style="font-size:14px"></i></button>' +
-            (puedeEliminarOT ? '<button class="btn btn-sm btn-icon" onclick="eliminarOT(\''+key+'\')"><i class="ti ti-trash" style="font-size:14px"></i></button>' : '') +
+            (puedeEliminarOT ? '<button class="btn btn-sm btn-icon" type="button" title="Eliminar orden de trabajo" aria-label="Eliminar orden de trabajo" onclick="eliminarOT(\''+key+'\',this)"><i class="ti ti-trash" style="font-size:14px"></i></button>' : '') +
           '</td>' +
         '</tr>';
       }).join('');

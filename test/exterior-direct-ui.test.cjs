@@ -74,8 +74,8 @@ test('visible card watches are bounded to 15 and stopped callbacks cannot retire
 });
 test('candidate discovery uses source list kind, not an already modified sale or catalogue',()=>{
  const c={exteriorDraftStatus:()=>null,saleRef:()=>null,window:{}};vm.createContext(c);
- const start=purchaseSource.indexOf('  function balanceTieneCompraExterior('),end=purchaseSource.indexOf('\n  window.ocRenombrarCompra',start);assert.ok(start>=0&&end>start);vm.runInContext(purchaseSource.slice(start,end),c);
- assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen:'venta',estado:'preparacion'}),false);for(const origen of ['conjunta','stock_paraguay'])assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen,estado:'preparacion'}),true);
+ const start=purchaseSource.indexOf('  function balanceExplicitExteriorList('),end=purchaseSource.indexOf('\n  window.ocRenombrarCompra',start);assert.ok(start>=0&&end>start);vm.runInContext(purchaseSource.slice(start,end),c);
+ assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen:'venta',estado:'preparacion'}),false);const meta={numero:'Compra ficticia',fecha:'2026-12-06',usuario:'Operador ficticio',ts:1,estado:'preparacion'};assert.equal(c.balanceTieneCompraExterior({...meta,origen:'stock_paraguay'}),true);assert.equal(c.balanceTieneCompraExterior({...meta,origen:'conjunta',sources:[{listId:'a',ventaFbKey:'sale_a'},{listId:'b',ventaFbKey:'sale_b'}]}),true);
 });
 test('canonical final preview reproduces the 9-cent witness without changing the generic calculation',()=>{
  const api=require(path.join(sourceRoot,'js/modules/exterior-preparation.js')),Quote=require(path.join(sourceRoot,'js/core/purchase-exterior-close-money.v1.js'));

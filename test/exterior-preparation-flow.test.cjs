@@ -10,6 +10,7 @@ function exteriorClassificationFixture(sale){
  loadSection('  var exteriorDraftViews=','  function exteriorCurrentVisible()');
  loadSection('  function exteriorDraftView(','  var exteriorDraftCardObserver=');
  loadSection('  function exteriorDraftStatus(','  function stopExteriorDraftStatuses(');
+ loadSection('  function balanceExplicitExteriorList(','  function balanceTieneCompraExterior(');
  return ctx;
 }
 
@@ -23,7 +24,7 @@ test('recepción utiliza ingreso neto canónico para el margen',async()=>{const 
 test('reintentos de creación usan una única preparación SDK por venta',async t=>{const f=await load('./helpers/purchase-sale-preparation-node-fixture.cjs')();t.after(()=>f.close());const first=f.call({fbKey:'sale'},{silent:true}),second=f.call({fbKey:'sale'},{silent:true});assert.equal(first,second);await f.until(()=>f.descriptor()?.phase==='projecting');await f.project();await Promise.all([first,second]);assert.equal(Object.keys(await f.backend.read('sisventas/listas_materiales')).length,1);assert.equal(f.state.lists.length,1);assert.equal(f.attempts.filter(row=>row.request).length,1);assert.equal(f.attempts.filter(row=>!row.request).length,1);assert.deepEqual(f.legacy,[]);});
 
  test('borrador acotado conserva originales y cierre único aplica costos sin reescribir pagos ni historial',async()=>{
- const f=await require('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business),snapshot=structuredClone(f.snapshot);
+ const f=await load('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business),snapshot=structuredClone(f.snapshot);
  await ctx.saveDraft({...snapshot,extras:[]});assert.equal(f.draft().simulator.rows[0].agreed,2);assert.deepEqual(f.business,before);assert.equal(f.commits.length,0);assert.equal(f.business.ventas.S.costoTotal,undefined);
  await ctx.closeExteriorPurchase(snapshot);const sale=f.business.ventas.S;
  assert.equal(sale.costoTotal,200);assert.equal(sale.total,1210);assert.equal(sale.items[0].costoUnitarioCompra,200);assert.equal(sale.items[0].costoUnitarioPresupuestado,500);assert.equal(sale.items[0].punit,1000);assert.equal(sale.items[0].qty,1);
@@ -32,21 +33,21 @@ test('reintentos de creación usan una única preparación SDK por venta',async 
  assert.deepEqual(f.calls.map(call=>call.action),['saveDraft','closeExteriorPurchase']);
  });
  test('revisión obsoleta no reemplaza un borrador nuevo ni aplica costos o stock',async()=>{
- const f=await require('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business);await ctx.saveDraft(f.snapshot);f.setDraft({...f.draft(),revision:2,operationId:'concurrent_operation',simulator:{...f.snapshot,rows:[{...f.snapshot.rows[0],agreed:4}]}});
+ const f=await load('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business);await ctx.saveDraft(f.snapshot);f.setDraft({...f.draft(),revision:2,operationId:'concurrent_operation',simulator:{...f.snapshot,rows:[{...f.snapshot.rows[0],agreed:4}]}});
  await assert.rejects(ctx.saveDraft({...f.snapshot,rows:[{...f.snapshot.rows[0],agreed:3}]}),/preparación cambió/);assert.deepEqual(f.business,before);assert.equal(f.draft().simulator.rows[0].agreed,4);assert.equal(f.commits.length,0);
  });
  test('guardar preparación no genera marcadores de aplicación ni confirma órdenes',async()=>{
- const f=await require('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business);await ctx.saveDraft(f.snapshot);assert.equal(f.draft().simulator.exteriorAppliedAt,undefined);assert.equal(f.draft().simulator.exteriorAppliedBy,undefined);assert.equal(f.draft().status,'draft');assert.deepEqual(f.business,before);assert.equal(f.commits.length,0);assert.deepEqual(f.calls.map(call=>call.action),['saveDraft']);
+ const f=await load('./helpers/exterior-functional-fixture.cjs').fixture(),ctx=await f.open(),before=structuredClone(f.business);await ctx.saveDraft(f.snapshot);assert.equal(f.draft().simulator.exteriorAppliedAt,undefined);assert.equal(f.draft().simulator.exteriorAppliedBy,undefined);assert.equal(f.draft().status,'draft');assert.deepEqual(f.business,before);assert.equal(f.commits.length,0);assert.deepEqual(f.calls.map(call=>call.action),['saveDraft']);
  });
 
 test('compras de exterior incluye ventas pagadas y pendientes, sin cerrar por pago',()=>{
  const ctx=exteriorClassificationFixture({estadoPago:'pago_total',items:[{origenCompra:'Exterior',costoUnitarioCompra:100}]});
  for(const [name,next] of [['balanceTieneCompraExterior','balancePurchaseTitle'],['balanceFinalizado','balanceIndicadores']]){const start=src.indexOf('  function '+name);vm.runInContext(src.slice(start,src.indexOf('  function '+next,start)),ctx);}
  for(const estadoPago of ['pago_total','pendiente_pago','seniado']){
- const list={estado:'preparacion',estadoPago,simuladorParaguay:{version:6,rows:[{include:true,qty:1}],extras:[]}};
+ const list={estado:'preparacion',estadoPago,simuladorParaguay:{version:6,rows:[{include:true,method:'exterior',providerKey:'supplier',agreed:100,qty:1}],extras:[]}};
  assert.equal(ctx.balanceTieneCompraExterior(list),true);assert.equal(ctx.balanceFinalizado(list),false);
  }
- assert.equal(ctx.balanceTieneCompraExterior({ventaId:'V1'}),true);
+ assert.equal(ctx.balanceTieneCompraExterior({ventaId:'V1'}),false);
 });
 
 test('venta genérica no inventa compra ni margen; borrador explícito guardado queda visible sin aplicar costos',()=>{
@@ -64,7 +65,7 @@ test('preparación conjunta histórica con precios sigue visible sin aplicar cos
  const list={origen:'conjunta',sources:[{ventaId:'V1'},{ventaId:'V2'}],simuladorParaguay:{version:4,complete:false,rows:[{include:true,qty:5,providerKey:'flytec',usd:85}]}};
  assert.equal(ctx.balanceTieneCompraExterior(list),true);
  list.simuladorParaguay.rows[0].usd='';assert.equal(ctx.balanceTieneCompraExterior(list),false);
- list.simuladorParaguay.version=6;Object.assign(list.simuladorParaguay.rows[0],{method:'exterior',agreed:85});assert.equal(ctx.balanceTieneCompraExterior(list),true);list.exteriorCanceladoEn=123;assert.equal(ctx.balanceTieneCompraExterior(list),false);
+ list.simuladorParaguay.version=6;Object.assign(list.simuladorParaguay.rows[0],{method:'exterior',agreed:85});assert.equal(ctx.balanceTieneCompraExterior(list),true);list.exteriorCanceladoEn=123;assert.equal(ctx.balanceTieneCompraExterior(list),true);assert.equal(ctx.balancePurchaseBucket(list),'discarded');
 });
 
 test('proveedor con pesos y cotización histórica conserva referencia USD sin presentarla como lectura directa',()=>{
