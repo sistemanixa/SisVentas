@@ -35000,7 +35000,22 @@ function svCrearLecturaPreparacionOT(root, check) {
       });
     });
   }
-  return {read:read,close:dispose,diagnostic:diagnostic};
+  function run(task) {
+    try { active(); } catch(e) { return Promise.reject(e); }
+    phase = 'server';status = 'reading';waitingFor = 'server';publish();
+    return new Promise(function(resolve,reject){
+      var item = {reject:reject};pending.add(item);
+      Promise.resolve().then(function(){active();return task(visibility.signal);}).then(function(value){
+        if (!pending.delete(item)) return;
+        try { active();status = 'ready';waitingFor = null;publish();resolve(value); }
+        catch(reason) { reject(reason);dispose(reason); }
+      },function(reason){
+        if (!pending.delete(item)) return;
+        reject(reason);dispose(reason);
+      });
+    });
+  }
+  return {read:read,run:run,close:dispose,diagnostic:diagnostic};
 }
 
 async function spLeerReclamoParaDesvincular(record, read) {
@@ -35057,7 +35072,23 @@ async function eliminarOT(fbKey, button) {
       button.setAttribute('aria-label','Eliminación de orden de trabajo en curso');
       button.innerHTML = '<span class="sv-operation-spinner" aria-hidden="true"></span>';
     }
+    var commands = window.SVFinancialCommands;
     preparation = svCrearLecturaPreparacionOT(window, check);
+    var preview = typeof commands.prepareOTDelete === 'function' ? await preparation.run(function(signal){return commands.prepareOTDelete(fbKey,{signal:signal});}) : {version:1};
+    if (!check()) return;
+    var result;
+    if (preview.version === 2 && preview.mode !== 'legacy-claim') {
+      preparation.close();
+      var details = [];
+      if (preview.saleLabel) details.push('La venta ' + preview.saleLabel + ', sus cobros, importes y comisiones se conservan.');
+      if (preview.keeperLabel) details.push('La OT ' + preview.keeperLabel + ' se conserva vinculada a la venta.');
+      details.push('Se retira la visita de Agenda de esta OT.');
+      if (preview.returnsStock) details.push('Se devuelve únicamente el stock descontado que sigue sin instalar y pendiente de devolución.');
+      if (preview.preservesInstalled) details.push('El material ya instalado permanece consumido.');
+      if (!await svConfirm(details.join(' ') + ' Esta acción no se puede deshacer.', {titulo:'Eliminar solo la OT ' + preview.otLabel,textoAceptar:'Eliminar solo la OT'})) return;
+      if (!check()) return;
+      result = await commands.deletePreparedOT(preview);
+    } else if (preview.version === 1 || preview.mode === 'legacy-claim') {
     var snapshot = await preparation.read(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + fbKey),'ot');
     if (!check()) return;
     var original = snapshot.val();
@@ -35066,6 +35097,7 @@ async function eliminarOT(fbKey, button) {
     var record = Object.assign({}, original, { fbKey: fbKey });
     var reclamoVinculado = await spLeerReclamoParaDesvincular(record, preparation.read);
     if (!check()) return;
+    if (preview.mode === 'legacy-claim' && !reclamoVinculado) throw Error('El vínculo con el reclamo cambió. Volvé a abrir la OT.');
     var duplicada = !reclamoVinculado && window.SVOTDuplicateDeletion ? await window.SVOTDuplicateDeletion.prepare(record, check, preparation.read) : null;
     if (!check()) return;
     if (!reclamoVinculado && !duplicada && (record.ventaFbKey || record.ventaKey)) {
@@ -35090,9 +35122,12 @@ async function eliminarOT(fbKey, button) {
     if (!await svConfirm(pregunta, { titulo:'Eliminar ' + (record.id || 'OT'), textoAceptar:'Eliminar ' + (record.id || 'OT') })) return;
     if (!check()) return;
     if (duplicada) { await window.SVOTDuplicateDeletion.preserve(duplicada); if (!check()) return; }
-    var result = reclamoVinculado
+    result = reclamoVinculado
       ? await window.SVFinancialCommands.detachClaimChild(reclamoVinculado, record, 'ot')
       : await window.SVFinancialCommands.deleteOT(record);
+    } else {
+      throw Error('No se pudo comprobar la preparación de la OT.');
+    }
     if (!result) { notify('La eliminación protegida de OT todavía no está habilitada. No se eliminó la OT.'); return; }
     committed = true;
     if (!check()) return;

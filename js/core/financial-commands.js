@@ -23,27 +23,28 @@
    if(root.navigator?.onLine===false)throw fail('SV_FINANCIAL_OFFLINE','Sin conexión. Reintentá cuando vuelva Internet.',503);
    let release;try{release=root.SVForegroundSession?.holdDatabase?.();return await task();}finally{try{release?.();}catch(_){/* No cambia un acuse confirmado. */}}
   }
-  async function request(path,body,session,{capability=false,orderDelete=false}={}){
+  async function request(path,body,session,{capability=false,orderDelete=false,signal}={}){
    let attempted=false;
+   const check=()=>{signal?.throwIfAborted();session.check();};
    try{
-    session.check();const purchase=orderDelete||['/compras/ordenes/eliminar','/compras/ordenes/anular'].includes(path),base=String((purchase?root.SISVENTAS_FUNCTIONS?.comprasRevisadas:null)||root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
+    check();const purchase=orderDelete||['/compras/ordenes/eliminar','/compras/ordenes/anular'].includes(path),base=String((purchase?root.SISVENTAS_FUNCTIONS?.comprasRevisadas:null)||root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
     if(!base||typeof root.fetch!=='function'||typeof root.SVServiceAuth?.headers!=='function')throw fail('SV_FINANCIAL_SERVICE','No se pudo conectar con el guardado seguro.',503);
     const serialized=JSON.stringify(body);if(new TextEncoder().encode(serialized).byteLength>16*1024*1024)throw fail('SV_LABOR_SIZE','El guardado supera el tamaño permitido.',400);
     const {response,data}=await network(async()=>{
      // Acquire after foreground waiting; an earlier token can expire while hidden.
      for(let refresh=0;refresh<2;refresh++){
-      const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);session.check();
+      const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);check();
       attempted=!capability;
-      const response=await root.fetch(base+path,{method:'POST',headers,body:serialized,cache:'no-store',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(capability?20000:90000)}:{})});
-      session.check();
+      const response=await root.fetch(base+path,{method:'POST',headers,body:serialized,cache:'no-store',...(signal?{signal}:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(capability?20000:90000)}:{})});
+      check();
       // Authentication rejects before business execution. Retry only that explicit
       // rejection, once, with the identical command body/ID; never retry lost ACKs.
-      const data=await response.json().catch(()=>null);
+      const data=await response.json().catch(()=>null);check();
       if(response.status===401&&refresh===0&&['SV_AUTH_REJECTED','SV_AUTH_TOKEN_EXPIRED'].includes(data?.code)){attempted=false;continue;}
       if(capability&&[404,405].includes(response.status)){await response.body?.cancel?.();return {response,data:null};}
       return {response,data};
      }
-    },session.check);session.check();
+    },check);check();
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
     if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true){
      const correction=path==='/operaciones/ot/corregir-producto-instalado',error=fail(data?.code||(correction&&response.status===404?'SV_OT_INSTALLED_PRODUCT_UNAVAILABLE':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
@@ -60,8 +61,8 @@
    const state={session,promise:null};
    state.promise=request('/laboral/capacidades',{},session,{capability:true}).then(data=>{
     for(const key of ['payments','adminExpense'])if(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1)throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la versión del guardado seguro.',503);
-    for(const key of ['saleDelete','orderDelete','otDelete','otCreate'])if(data[key]!==undefined&&(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1))throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la operación protegida.',503);
-    session.check();return {payments:{enabled:data.payments.enabled,version:1},adminExpense:{enabled:data.adminExpense.enabled,version:1},saleDelete:{enabled:data.saleDelete?.enabled===true,version:1},orderDelete:{enabled:data.orderDelete?.enabled===true,version:1},otDelete:{enabled:data.otDelete?.enabled===true,version:1},otCreate:{enabled:data.otCreate?.enabled===true,version:1}};
+    for(const key of ['saleDelete','orderDelete','otCreate'])if(data[key]!==undefined&&(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1))throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la operación protegida.',503);
+    session.check();return {payments:{enabled:data.payments.enabled,version:1},adminExpense:{enabled:data.adminExpense.enabled,version:1},saleDelete:{enabled:data.saleDelete?.enabled===true,version:1},orderDelete:{enabled:data.orderDelete?.enabled===true,version:1},otDelete:otDeleteCapability(data.otDelete),otCreate:{enabled:data.otCreate?.enabled===true,version:1}};
    }).catch(error=>{if(capabilities===state)capabilities=null;if(error&&typeof error==='object')error.svLaborAttempted=false;throw error;});
    capabilities=state;return state.promise;
   }
@@ -76,7 +77,7 @@
    const bytes=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(value)));
    return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
   }
-  async function command(feature,key,payload,reference,path,project){
+  async function command(feature,key,payload,reference,path,project,requiredVersion){
    const session=capture(),signature=canonical(payload);
    const previous=reference&&typeof reference==='object'?rememberedAttempt(reference):null;
    let attempt=previous||pending.get(key);
@@ -86,8 +87,10 @@
     if(attempt.promise)return attempt.promise;
    }
    if(feature===null){if(path!=='/operaciones/ot/corregir-producto-instalado')throw fail('SV_FINANCIAL_SERVICE','La operación no es válida.',400);session.check();}
-   else{const available=await flags(session,feature);session.check();
-    if(!available[feature].enabled){if(['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
+   else{const available=feature==='otDelete'&&requiredVersion===2
+     ? {otDelete:await freshOTDeleteCapability(session)}
+     : await flags(session,feature);session.check();
+    if(!available[feature].enabled||(requiredVersion!==undefined&&available[feature].version!==requiredVersion)){if(requiredVersion===undefined&&['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
    // Otro clic pudo completar la consulta de capacidades mientras esperábamos.
    attempt=attempt||(reference&&typeof reference==='object'?rememberedAttempt(reference):null)||pending.get(key);
    if(attempt){attempt.session.check();if(!same(attempt.session,session)||attempt.signature!==signature)throw fail('SV_PAYMENT_ATTEMPT_CHANGED','Hay un intento anterior de guardado. Confirmalo antes de cambiar sus datos.',409);if(attempt.promise)return attempt.promise;}
@@ -171,15 +174,73 @@
    });
   }
   async function deleteOrder(order,reference=order){const session=capture();if(!order||typeof order.fbKey!=='string'||!order.fbKey||order._svListSummary||order._svPagedSummary)throw fail('SV_PURCHASE_DELETE_SOURCE','Volvé a abrir la orden original antes de eliminarla.',409);const original=clone(order);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('orderDelete','delete-order:'+order.fbKey,{orderKey:order.fbKey,expectedHash},reference,'/compras/ordenes/eliminar',data=>{if(data?.orderKey!==order.fbKey)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la orden eliminada.',503),{svLaborAttempted:true});return {orderKey:order.fbKey};});}
-  async function deleteOT(ot,reference=ot){const session=capture();if(!ot||typeof ot.fbKey!=='string'||!ot.fbKey||ot._svListSummary||ot._svPagedSummary)throw fail('SV_OT_DELETE_SOURCE','Volvé a abrir la OT original antes de eliminarla.',409);const original=clone(ot);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('otDelete','delete-ot:'+ot.fbKey,{otKey:ot.fbKey,expectedHash},reference,'/operaciones/ot/eliminar',data=>{if(data?.otKey!==ot.fbKey)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la OT eliminada.',503),{svLaborAttempted:true});return {otKey:ot.fbKey};});}
+  const preparedOTDeletes=new WeakMap();
+  function otDeleteCapability(value){
+   if(value===undefined)return {version:1,enabled:false};
+   if(value?.version===1&&typeof value.enabled==='boolean')return {version:1,enabled:value.enabled};
+   if(value?.version===2&&typeof value.enabled==='boolean'){
+    if(!value.enabled||['prepare','unlinkPaidSale','heldStockReversal','installedConsumptionPreserved'].every(key=>value[key]===true))return {version:2,enabled:value.enabled};
+   }
+   throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la eliminación protegida de OT.',503);
+  }
+  async function freshOTDeleteCapability(session,signal){
+   const data=await request('/laboral/capacidades',{},session,{capability:true,signal});
+   return otDeleteCapability(data.otDelete);
+  }
+  async function prepareOTDelete(otKey,{signal}={}){
+   const session=capture(),unavailable=()=>fail('SV_OT_DELETE_STOCK_NOT_READY','La eliminación de OT todavía no está disponible.',503);
+   const capability=await freshOTDeleteCapability(session,signal);
+   if(!capability.enabled)throw unavailable();
+   if(capability.version===1)return {version:1};
+   const data=await request('/operaciones/ot/eliminar/preparar',{otKey},session,{capability:true,signal});
+   if(data?.version===2&&data.mode==='legacy-claim'&&data.readyForConfirmation===false&&data.ot?.key===otKey&&data.legacy?.kind==='claim-detach'&&data.legacy.otKey===otKey)return {version:2,mode:'legacy-claim'};
+   const reference=value=>value&&typeof value.key==='string'&&value.key.length>0&&typeof value.label==='string'&&value.label.length>0;
+   const quantities=row=>row&&typeof row.rowKey==='string'&&typeof row.productKey==='string'&&['held','installed','received'].every(key=>Number.isFinite(row[key])&&row[key]>=0);
+   if(data?.version!==2||!['standalone','linked','duplicate-keeper'].includes(data.mode)||data.readyForConfirmation!==true||!reference(data.ot)||data.ot.key!==otKey||
+      !(data.mode==='standalone'?data.sale===null:reference(data.sale))||
+      !/^[a-f0-9]{64}$/.test(data.expectedHash)||data.stock?.returnsHeld!==true||data.stock.preservesInstalled!==true||
+      !Array.isArray(data.stock.rows)||!data.stock.rows.every(quantities)||data.budget?.withinBudget!==true||
+      data.budget.transport!=='scoped-admin-sdk'||data.budget.authContextMaxBytes!==60000||data.budget.updateMaxBytes!==8388608||
+      !Number.isSafeInteger(data.budget.authContextUpperBound)||data.budget.authContextUpperBound<0||
+      data.budget.authContextUpperBound>data.budget.authContextMaxBytes)throw unavailable();
+   session.check();
+   const duplicate=data.mode==='duplicate-keeper',keeper=data.keeper,relink=data.relink;
+   if(duplicate&&(!reference(keeper)||keeper.key===otKey||!/^[a-f0-9]{64}$/.test(keeper.expectedHash)||
+      relink?.kind!=='preserve-existing-keeper'||relink.removeKey!==otKey||relink.keepKey!==keeper.key||
+      relink.expectedRemoveHash!==data.expectedHash||relink.expectedKeepHash!==keeper.expectedHash))throw unavailable();
+   const preview=Object.freeze({version:2,mode:data.mode,otLabel:data.ot.label,saleLabel:data.sale?.label||null,
+    keeperLabel:duplicate?keeper.label:null,returnsStock:data.stock.rows.some(row=>row.held>0),preservesInstalled:data.stock.rows.some(row=>row.installed>0)});
+   preparedOTDeletes.set(preview,{session,otKey,expectedHash:data.expectedHash,saleKey:data.sale?.key,keeper:duplicate?keeper:null});
+   return preview;
+  }
+  function submitOTDelete(otKey,expectedHash,reference,requiredVersion){
+   return command('otDelete','delete-ot:'+otKey,{otKey,expectedHash},reference,'/operaciones/ot/eliminar',data=>{if(data?.otKey!==otKey)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la OT eliminada.',503),{svLaborAttempted:true});return {otKey};},requiredVersion);
+  }
+  async function deletePreparedOT(preview){
+   const prepared=preparedOTDeletes.get(preview);
+   if(!prepared)throw fail('SV_OT_DELETE_SOURCE','Volvé a preparar la eliminación de esta OT.',409);
+   prepared.session.check();
+   if(prepared.keeper&&!prepared.relinked){
+    const keeper=prepared.keeper,result=await submitOTRelink({removeKey:prepared.otKey,keepKey:keeper.key,expectedRemoveHash:prepared.expectedHash,expectedKeepHash:keeper.expectedHash},preview,2,prepared.saleKey);
+    if(!result)return null;
+    prepared.relinked=true;
+   }
+   prepared.session.check();
+   return submitOTDelete(prepared.otKey,prepared.expectedHash,preview,2);
+  }
+  async function deleteOT(ot,reference=ot){const session=capture();if(!ot||typeof ot.fbKey!=='string'||!ot.fbKey||ot._svListSummary||ot._svPagedSummary)throw fail('SV_OT_DELETE_SOURCE','Volvé a abrir la OT original antes de eliminarla.',409);const original=clone(ot);delete original.fbKey;const expectedHash=await hash(original);session.check();return submitOTDelete(ot.fbKey,expectedHash,reference);}
   async function canDeleteOT(){const session=capture(),state=await request('/operaciones/ot/disponible',{},session,{capability:true});session.check();return state?.version===1&&state.enabled===true;}
   async function relinkDuplicateOT(remove,keep){
    const session=capture();if(!remove?.fbKey||!keep?.fbKey||remove.fbKey===keep.fbKey||[remove,keep].some(r=>r._svListSummary||r._svPagedSummary))throw fail('SV_OT_DUPLICATE_SOURCE','Volvé a abrir las órdenes originales antes de corregir el vínculo.',409);
-   const original=row=>{const copy=clone(row);delete copy.fbKey;return copy;},expectedRemoveHash=await hash(original(remove)),expectedKeepHash=await hash(original(keep)),path='/operaciones/ot/conservar-vinculo';let confirmedAttempt;
-   session.check();const result=await command('otDelete','relink-ot:'+remove.fbKey+':'+keep.fbKey,{removeKey:remove.fbKey,keepKey:keep.fbKey,expectedRemoveHash,expectedKeepHash},remove,path,data=>{if(data.removeKey!==remove.fbKey||data.keepKey!==keep.fbKey||typeof data.saleKey!=='string')throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se confirmó la orden que se debe conservar.',503);confirmedAttempt=rememberedAttempt(remove);return {removeKey:data.removeKey,keepKey:data.keepKey,saleKey:data.saleKey};});
+   const original=row=>{const copy=clone(row);delete copy.fbKey;return copy;},expectedRemoveHash=await hash(original(remove)),expectedKeepHash=await hash(original(keep));
+   session.check();return submitOTRelink({removeKey:remove.fbKey,keepKey:keep.fbKey,expectedRemoveHash,expectedKeepHash},remove);
+  }
+  async function submitOTRelink(payload,reference,requiredVersion,saleKey){
+   const {removeKey,keepKey}=payload,path='/operaciones/ot/conservar-vinculo';let confirmedAttempt;
+   const result=await command('otDelete','relink-ot:'+removeKey+':'+keepKey,payload,reference,path,data=>{if(data.removeKey!==removeKey||data.keepKey!==keepKey||typeof data.saleKey!=='string'||saleKey!==undefined&&data.saleKey!==saleKey)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se confirmó la orden que se debe conservar.',503);confirmedAttempt=rememberedAttempt(reference);return {removeKey,keepKey,saleKey:data.saleKey};},requiredVersion);
    // Release only this confirmed relink. A subsequent delete has a different
    // payload/receipt; uncertain relinks and another operation remain owned.
-   if(result&&confirmedAttempt?.path===path&&rememberedAttempt(remove)===confirmedAttempt)remembered.delete(remove);
+   if(result&&confirmedAttempt?.path===path&&rememberedAttempt(reference)===confirmedAttempt)remembered.delete(reference);
    return result;
   }
   async function createOTFromSale(sale,reference=sale){if(!sale||typeof sale.fbKey!=='string'||!sale.fbKey)throw fail('SV_OT_CREATE_SOURCE','Volvé a abrir la venta antes de crear su OT.',409);const result=await command('otCreate','create-ot-sale:'+sale.fbKey,{saleKey:sale.fbKey},reference,'/operaciones/ot/crear-desde-venta',data=>{if(typeof data?.key!=='string'||!data.key||!data.record||data.record.fbKey!==data.key||typeof data.created!=='boolean')throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la OT confirmada. Revisá la venta antes de reintentar.',503);return {key:data.key,id:data.record.id,record:data.record,created:data.created};});if(!result)throw fail('SV_OT_CREATE_UNAVAILABLE','La creación de OT todavía no está disponible. Recargá la aplicación.',503);if(reference&&typeof reference==='object')remembered.delete(reference);return result;}
@@ -208,6 +269,6 @@
   }
   function prepareSaleDeletion(){return command('saleDelete','prepare-sale-deletion',{},null,'/comerciales/ventas/eliminacion/preparar',data=>{if(data?.prepared!==true)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de los vínculos.',503);return {prepared:true};});}
   async function cancelOrder(order,reference=order){const session=capture();if(!order||typeof order.fbKey!=='string'||!order.fbKey||order._svListSummary||order._svPagedSummary)throw fail('SV_PURCHASE_DELETE_SOURCE','Volvé a abrir la orden original antes de anularla.',409);const original=clone(order);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('orderDelete','cancel-order:'+order.fbKey,{orderKey:order.fbKey,expectedHash,operation:'cancel'},reference,'/compras/ordenes/anular',data=>{if(data?.orderKey!==order.fbKey||data?.cancelled!==true)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la anulación.',503),{svLaborAttempted:true});return {orderKey:data.orderKey,cancelled:true};});}
-  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
+  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,prepareOTDelete,deletePreparedOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
  };
 });
