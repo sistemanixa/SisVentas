@@ -8,7 +8,7 @@
       var base=document.baseURI||global.location?.href,script=document.currentScript?.src;
       var scriptUrl=script?new URL(script,base):null;
       var fromScript=scriptUrl&&/^https?:$/.test(scriptUrl.protocol)&&/\/js\/core\/data-readiness\.js$/.test(scriptUrl.pathname)&&(!base||scriptUrl.origin===new URL(base).origin);
-      var url=new URL(fromScript?'../../css/loading-status.css?v=3.13.1':'./css/loading-status.css?v=3.13.1',fromScript?scriptUrl:base);
+      var url=new URL(fromScript?'../../css/loading-status.css?v=3.23.11':'./css/loading-status.css?v=3.23.11',fromScript?scriptUrl:base);
       if(!/^https?:$/.test(url.protocol))return;
       var links=document.querySelectorAll?.('link[rel~="stylesheet"][href]')||[];
       for(var link of links){
@@ -19,8 +19,44 @@
     }catch(_){/* Un DOM parcial sin URL/base no debe impedir la carga de datos. */}
   }
   ensureLoadingStatusStyle();
+  function loadingCard(){
+    var card=document.createElement('div'),heading=document.createElement('strong');
+    card.className='sv-data-status';
+    card.setAttribute('role','status');
+    card.setAttribute('aria-live','polite');
+    card.setAttribute('aria-atomic','true');
+    card.appendChild(heading);
+    return {card:card,heading:heading};
+  }
+  var moduleLoadingNames={
+    stockoficina:'stock de oficina',dashboard:'panel principal',productos:'productos',catalogo:'catálogo',
+    actualizadorprecios:'actualizador de precios',clientes:'clientes',presupuesto:'presupuestos',
+    detalle:'detalle de venta',cobranzas:'cobranzas',cuentacorriente:'cuenta corriente',
+    gastos:'gastos',comisiones:'comisiones',ordentrabajo:'órdenes de trabajo',balancecompra:'compras del exterior',
+    ordenes:'órdenes de compra',proveedores:'proveedores',empleados:'empleados',usuarios:'usuarios',
+    informes:'informes',equipos:'equipos instalados',garantias:'garantías',soporte:'soporte',
+    remitos:'remitos',servicios:'servicios',agenda:'agenda',caja:'caja',historialcliente:'historial del cliente',
+    notificaciones:'notificaciones',proyectos:'proyectos',kits:'kits',
+    vacaciones:'vacaciones',ctaemp:'cuentas de empleados',reportes:'reportes',
+    estadisticas:'estadísticas',rentabilidad:'rentabilidad',distribuidora:'Distribuidora',
+    coberturasalarial:'salarios y mano de obra',creditofiscal:'comprobantes ARCA'
+  };
+  function moduleLoadingTitle(name){
+    return name==='venta'?'Abriendo nueva venta…':'Cargando '+(Object.hasOwn(moduleLoadingNames,name)?moduleLoadingNames[name]:'datos')+'…';
+  }
   function createScreenLoading(){
-    var owners=new Map(),observer=null,sequence=0;
+    var owners=new Map(),observer=null,sequence=0,readinessHost=null;
+    function syncVisibility(entry){
+      var host=entry.host;
+      if(entry.container!==document.body)return;
+      var covered=!!readinessHost&&(host===readinessHost||readinessHost.contains?.(host));
+      if(entry.layer.hidden!==covered)entry.layer.hidden=covered;
+    }
+    function coordinateReadiness(host){
+      if(readinessHost===host)return;
+      readinessHost=host;
+      owners.forEach(syncVisibility);
+    }
     function visible(node){
       if(!node||node.isConnected===false)return false;
       for(var current=node;current;current=current.parentElement||current.parentNode){
@@ -38,21 +74,37 @@
       options=options||{};var container=options.container||document.body;
       if(!visible(host)||!visible(container)||typeof container.appendChild!=='function'||typeof document.createElement!=='function')return function(){};
       owners.get(host)?.close();
-      var layer=document.createElement('div'),card=document.createElement('div'),heading=document.createElement('strong');
-      layer.id='sv-screen-loading-'+(++sequence);layer.className='sv-load-status-layer'+(options.dim===true?' sv-load-status-layer-dim':'');card.className='sv-data-status';
-      card.setAttribute('role','status');card.setAttribute('aria-live','polite');card.setAttribute('aria-atomic','true');heading.textContent=String(title||'Cargando…');
-      card.appendChild(heading);layer.appendChild(card);container.appendChild(layer);
-      var entry={host:host,container:container,layer:layer,closed:false,close:null};
+      var layer=document.createElement('div'),status=loadingCard(),card=status.card,heading=status.heading;
+      layer.id='sv-screen-loading-'+(++sequence);layer.className='sv-load-status-layer'+(options.dim===true?' sv-load-status-layer-dim':'');
+      heading.textContent=String(title||'Cargando…');
+      layer.appendChild(card);container.appendChild(layer);
+      var entry={host:host,container:container,layer:layer,owner:options.owner,closed:false,close:null};
       entry.close=function(){
         if(entry.closed)return;entry.closed=true;
         if(owners.get(entry.host)===entry)owners.delete(entry.host);entry.layer.remove();
         entry.host=entry.container=entry.layer=null;
         if(!owners.size&&observer){observer.disconnect();observer=null;}
       };
-      owners.set(host,entry);watch();return entry.close;
+      owners.set(host,entry);syncVisibility(entry);watch();return entry.close;
     }
-    ['sisventas:page-changed','sisventas:role-changed','sisventas:session-ready','sisventas:session-ended'].forEach(function(name){document.addEventListener(name,reset);});
-    return {start:start,reset:reset};
+    document.addEventListener('sisventas:page-changed',function(event){
+      var page=event.detail?.page,host=typeof page==='string'&&document.getElementById('page-'+page);
+      if(!host){reset();return;}
+      Array.from(owners.values()).forEach(function(entry){if((entry.host!==host&&!host.contains?.(entry.host))||!visible(entry.host)||!visible(entry.container))entry.close();});
+    });
+    ['sisventas:role-changed','sisventas:session-ready','sisventas:session-ended'].forEach(function(name){document.addEventListener(name,reset);});
+    function setPending(host,name,owner,pending){
+      if(!owner)return false;
+      var existing=owners.get(host);
+      if(!pending){
+        if(existing?.owner===owner)existing.close();
+        return false;
+      }
+      prune();
+      if(owners.get(host)?.owner!==owner)start(host,moduleLoadingTitle(name),{owner:owner});
+      return owners.get(host)?.owner===owner;
+    }
+    return {start:start,reset:reset,moduleTitle:moduleLoadingTitle,setPending:setPending,coordinateReadiness:coordinateReadiness};
   }
   var screenLoading=global.SVScreenLoading=global.SVScreenLoading||createScreenLoading();
   var states={},generation=0,scheduled=false,deadlineTimer=null,sessionActive=false,startupHolds=new Set();
@@ -60,7 +112,7 @@
   var waitLimit=15000;
   var demandPages=['cuentacorriente','informes','equipos','garantias','soporte','remitos','servicios','agenda','caja','historialcliente'];
   var dependencies={
-    stockoficina:['officeStock'],
+    stockoficina:['officeStock'],kits:['kits'],
     dashboard:['clientes','productos','ventas','pagos'],
     productos:['productos'],catalogo:['productos'],actualizadorprecios:['productos','proveedores'],
     clientes:['clientes'],venta:['clientes','productos','empleados'],presupuesto:['clientes','productos','presupuestos','empleados'],
@@ -224,6 +276,7 @@
     if(statusBox)statusBox.remove();
     if(statusLayer)statusLayer.remove();
     statusLayer=statusBox=statusTitle=statusDetail=statusRetry=null;
+    screenLoading.coordinateReadiness?.(null);
   }
   function pendingKinds(keys){
     return keys.map(function(key){
@@ -241,17 +294,16 @@
   function mountStatus(page,name,state,refreshing){
     if(!document.body)return;
     if(!statusBox){
-      statusBox=document.createElement('div');statusBox.dataset.svDataStatus='1';statusBox.className='sv-data-status';
-      statusBox.setAttribute('role','status');statusBox.setAttribute('aria-live','polite');statusBox.setAttribute('aria-atomic','true');
-      statusTitle=document.createElement('strong');statusDetail=document.createElement('span');statusRetry=document.createElement('button');
-      statusRetry.className='btn btn-sm';statusRetry.textContent='Reintentar carga';statusBox.append(statusTitle,statusDetail,statusRetry);
+      var status=loadingCard();statusBox=status.card;statusTitle=status.heading;statusBox.dataset.svDataStatus='1';
+      statusDetail=document.createElement('span');statusRetry=document.createElement('button');
+      statusRetry.className='btn btn-sm';statusRetry.textContent='Reintentar carga';statusBox.append(statusDetail,statusRetry);
     }
     statusBox.dataset.svDataPage=name;
     var diagnostic=pendingKinds(state.missing);if(statusBox.dataset.svPendingSources!==diagnostic)statusBox.dataset.svPendingSources=diagnostic;
     statusBox.classList.toggle('sv-data-error',!!state.errors.length);
     statusBox.classList.toggle('sv-data-refresh',refreshing===true);
     var text=refreshing?{title:'Actualizando…',detail:'Verificando ventas y cobros.'}:presentation(state);
-    if(name==='venta'&&!refreshing&&!state.errors.length&&!state.ready&&global.navigator.onLine!==false)text.title='Abriendo nueva venta…';
+    if(!refreshing&&!state.errors.length&&!state.ready&&global.navigator.onLine!==false)text.title=moduleLoadingTitle(name);
     statusRetry.hidden=refreshing===true;
     if(statusTitle.textContent!==text.title)statusTitle.textContent=text.title;
     if(statusDetail.textContent!==text.detail)statusDetail.textContent=text.detail;
@@ -277,11 +329,13 @@
     };
     var focused=statusBox.contains(document.activeElement)?document.activeElement:null;
     if(!state.ready&&!refreshing){
+      screenLoading.coordinateReadiness?.(page);
       // Fuera de .page: sus animaciones/transformaciones no pueden cambiar
       // el centro del viewport. La tarjeta es la misma, nunca una copia.
       if(!statusLayer){statusLayer=document.createElement('div');statusLayer.id='sv-data-status-layer';statusLayer.className='sv-load-status-layer';document.body.append(statusLayer);}
       if(statusBox.parentNode!==statusLayer)statusLayer.append(statusBox);
     }else{
+      screenLoading.coordinateReadiness?.(null);
       // Con datos previos el aviso de error convive con el contenido disponible.
       if(statusBox.parentNode!==page)page.prepend(statusBox);
       if(statusLayer){statusLayer.remove();statusLayer=null;}

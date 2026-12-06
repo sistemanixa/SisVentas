@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const M=require('../js/core/private-finance-model'),source=fs.readFileSync('js/modules/private-finance-ui.js','utf8');
-function fixture(hasBridge=true){
+function fixture(hasBridge=true,hasSharedLoader=false){
  const nodes={},calls=[];let resolve,reject;
  const pending=new Promise((done,fail)=>{resolve=done;reject=fail;});
  const node=()=>({innerHTML:'',textContent:'',open:false,addEventListener(){},replaceChildren(){this.innerHTML='';}});
@@ -11,9 +11,26 @@ function fixture(hasBridge=true){
   document:{body:{style:{overflow:'auto'}},getElementById:id=>nodes[id],addEventListener(){}},
   parent:{location:{origin:'https://fixture.invalid'},SVPrivateFinancePortal:hasBridge?bridge:null},location:{origin:'https://fixture.invalid'},
   addEventListener(){},setTimeout,clearTimeout,setInterval:()=>1,clearInterval(){},URL,AbortController,console};
- context.window=context;vm.runInNewContext(source,context);return {context,nodes,calls,resolve,reject};
+ const layers=new Set();
+ if(hasSharedLoader)context.SVScreenLoading={start(host,title){assert.equal(host,nodes.app);const layer={title};layers.add(layer);return()=>layers.delete(layer);}};
+ context.window=context;vm.runInNewContext(source,context);return {context,nodes,calls,resolve,reject,layers};
 }
 const settle=()=>new Promise(setImmediate);
+
+test('el documento privado usa una única carga compartida y la cierra al recibir datos, fallar o salir',async()=>{
+ for(const outcome of ['datos','error','cerrado']){
+  const f=fixture(true,true);
+  assert.deepEqual([...f.layers].map(layer=>layer.title),['Cargando el espacio privado…']);
+  assert.doesNotMatch(f.nodes.app.innerHTML,/private-bootstrap/);
+  if(outcome==='cerrado'){f.context.SVPrivateFinanceUI.destroy();assert.equal(f.layers.size,0);}
+  if(outcome==='error')f.reject(Error('Error ficticio'));else f.resolve({state:M.empty('owner-fixture')});
+  await settle();
+  assert.equal(f.layers.size,0);assert.deepEqual(f.calls,[[]]);
+  if(outcome==='datos')assert.match(f.nodes.app.innerHTML,/class="pagehead"/);
+  if(outcome==='error')assert.match(f.nodes.app.innerHTML,/No se pudo abrir el espacio privado/);
+  if(outcome==='cerrado')assert.equal(f.nodes.app.innerHTML,'');
+ }
+});
 
 test('el arranque privado mantiene una tarjeta accesible hasta recibir la base y luego la reemplaza por los datos',async()=>{
  const f=fixture(),app=f.nodes.app;

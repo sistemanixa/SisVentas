@@ -143,7 +143,7 @@ test('Consultar la cuenta del empleado conserva el movimiento legacy con una lec
   empData:{},movsEmpData:[],ctaEmpActual:null,gastosData:[],_gastosUnsubscribe:null,_gastosDataReady:false,_gastosCargaError:'',
   _ctaEmpMovimientoLegacyDuplicadoPorGasto:()=>null,_ctaEmpActualizarBannerDuplicadosLegacy(){},renderMovsEmp(){renders++;},notify(){},escapeHTML:String,
   _paginaGastosActiva:()=>false,_actualizarBadgeSolicitudesGastos(){},_programarTareasSecundariasGastos(){},actualizarTarjetaComisionadosVenta(){},marcarDashboardDatosSucios(){},solicitarRenderDashboard(){}
- },['svCapturarContextoOperacion','_svEsPaginaActiva','svCtaEmpVisible','svCapturarContextoLecturaCtaEmp','svMostrarEstadoLecturaCtaEmp','svDetenerLecturaCtaEmp',
+ },['svCapturarContextoOperacion','_svEsPaginaActiva','svCtaEmpVisible','svCapturarContextoLecturaCtaEmp','svCargaEntradaCtaEmp','svMostrarEstadoLecturaCtaEmp','svDetenerLecturaCtaEmp',
   'svCrearOrigenGastosCuenta','svOrigenGastosCompatible','svMarcarSnapshotGastosCuenta','svRepintarCtaEmpDesdeFuentes','svProyectarCTA','svAplicarCtaEmpDesdeSnapshot','_svSuscribirGastos','fbCargarGastos','cargarCtaEmp']);
  context.fbCargarGastos();listeners.get('sisventas/gastos')({val:()=>({})});
  context.cargarCtaEmp('fixture-e');

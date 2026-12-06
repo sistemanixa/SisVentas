@@ -25,10 +25,10 @@ body:has(> #sv-cargando:not([hidden])) > .sv-load-status-layer { visibility: hid
   min-width: 0;
   padding: 24px;
   margin-bottom: 16px;
-  border: 1px solid var(--border2);
+  border: 1px solid var(--border2, var(--line, rgba(255,255,255,.13)));
   border-radius: 14px;
-  background: var(--bg2);
-  color: var(--text);
+  background: var(--bg2, var(--panel, #1a1d27));
+  color: var(--text, #e8e8e6);
   line-height: 1.6;
   overflow-wrap: anywhere;
   pointer-events: auto;
@@ -43,7 +43,7 @@ body:has(> #sv-cargando:not([hidden])) > .sv-load-status-layer { visibility: hid
   overflow: auto;
   overscroll-behavior: contain;
 }
-.sv-data-status span { font-size: 13px; color: var(--text3); }
+.sv-data-status span { font-size: 13px; color: var(--text3, var(--muted, #9a9aa0)); }
 .sv-data-status button { align-self: flex-start; }
 .sv-load-status-layer > .sv-data-status button { align-self: center; }
 .sv-data-status strong::before {
@@ -52,8 +52,8 @@ body:has(> #sv-cargando:not([hidden])) > .sv-load-status-layer { visibility: hid
   width: 14px;
   height: 14px;
   margin-right: 10px;
-  border: 2px solid var(--border2);
-  border-top-color: var(--blue);
+  border: 2px solid var(--border2, var(--line, rgba(255,255,255,.13)));
+  border-top-color: var(--blue, #60a5fa);
   border-radius: 50%;
   animation: sv-load-status-spin 1s linear infinite;
 }

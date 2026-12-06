@@ -3293,3 +3293,17 @@ body.sv-exterior-dialog-open .content{overflow:hidden!important;overscroll-behav
 #cc-age-filter>span{display:block}
 #cc-age-filter:not(:disabled){cursor:pointer}
 #cc-age-filter[aria-pressed="true"]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+
+/* Comprar en el exterior: the two views keep their DOM on tab changes. */
+#page-balancecompra .bc-exterior-tabs{display:flex;gap:8px;flex-wrap:wrap;background:var(--bg,#101827);padding:8px 0 14px;border-bottom:1px solid var(--border);margin-bottom:18px}
+#page-balancecompra .bc-exterior-tabs [role=tab]{min-height:44px;padding:10px 18px;background:var(--bg2,#172234);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer}
+#page-balancecompra .bc-exterior-tabs [aria-selected=true]{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+#page-balancecompra .bc-exterior-tabs [role=tab]:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#page-balancecompra .bc-exterior-panel[hidden]{display:none!important}
+@media(max-width:600px){#page-balancecompra .bc-exterior-tabs{flex-wrap:nowrap;gap:6px}#page-balancecompra .bc-exterior-tabs [role=tab]{flex:1;min-width:0;padding:10px 8px;font-size:13px;overflow-wrap:anywhere}}
+
+#py-default-shipping .py-shipping-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+#py-default-shipping .py-shipping-fields label{display:flex;flex-direction:column;gap:8px;min-width:0}
+#py-default-shipping .py-shipping-fields label>span{min-height:2.8em;line-height:1.4}
+#py-default-shipping .py-shipping-fields input{width:100%;height:44px;min-height:44px;box-sizing:border-box;margin:0}
+@media(max-width:650px){#py-default-shipping .py-shipping-fields{grid-template-columns:minmax(0,1fr)}#py-default-shipping .py-shipping-fields label>span{min-height:0}}

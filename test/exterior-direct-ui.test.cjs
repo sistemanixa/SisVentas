@@ -63,19 +63,19 @@ test('already applied historical preparation is read-only and never restored or 
 });
 test('visible card watches are bounded to 15 and stopped callbacks cannot retire replacements',()=>{
  let serial=1,stops=0,rendered=0;const calls=[],observers=[],cards=Array.from({length:20},(_,i)=>({dataset:{exteriorDraftKey:'L'+i},isConnected:true,querySelector:()=>null,appendChild(){}}));
- const document={hidden:false,createElement:()=>({dataset:{},setAttribute(){}})},window={SVPurchaseExteriorDirect:{watchDraft(input,callback){calls.push({input,callback});return()=>{stops++;};}},IntersectionObserver:class{constructor(callback){this.callback=callback;observers.push(this);}observe(){}disconnect(){}}};
- const c={window,document,Map,structuredClone,captureReadContext:()=>({serial}),sameReadContext:context=>context.serial===serial,purchasePageVisible:()=>true,renderBalanceCompra:()=>{rendered++;}};
+ const document={hidden:false,createElement:()=>({dataset:{},setAttribute(){}})},window={SVPurchaseExteriorDirect:{watchDraftCard(input,callback){calls.push({input,callback});return()=>{stops++;};}},IntersectionObserver:class{constructor(callback){this.callback=callback;observers.push(this);}observe(){}disconnect(){}}};
+ window.permisoModulo=()=>true;const c={window,document,Map,structuredClone,captureReadContext:()=>({serial}),sameReadContext:context=>context.serial===serial,purchasePageVisible:()=>true,renderBalanceCompra:()=>{rendered++;}};
  vm.createContext(c);const start=purchaseSource.indexOf('  var exteriorDraftViews='),end=purchaseSource.indexOf('  async function captureExteriorDraft(',start);assert.ok(start>=0&&end>start);vm.runInContext(purchaseSource.slice(start,end),c);
- const target={querySelectorAll:()=>cards};c.watchExteriorDraftCards(target);observers.at(-1).callback(cards.map(target=>({target,isIntersecting:true})));assert.equal(calls.length,15);
+ for(const card of cards)c.exteriorDraftStatusViews.set(card.dataset.exteriorDraftKey,{context:{serial},known:true,status:'draft'});const target={querySelectorAll:()=>cards};c.watchExteriorDraftCards(target);observers.at(-1).callback(cards.map(target=>({target,isIntersecting:true})));assert.equal(calls.length,15);
  const first=calls[0];c.stopExteriorDraftCard('L0');observers.at(-1).callback([{target:cards[0],isIntersecting:true}]);assert.equal(calls.length,16);const beforeLate=stops;
  first.callback({draft:null,revision:0});assert.equal(stops,beforeLate,'retired callback must not stop new subscription for same key');assert.equal(rendered,0);
- calls.at(-1).callback({draft:null,revision:0});assert.equal(rendered,1);serial++;calls.at(-1).callback({draft:{schema:1,flow:'exterior-direct',status:'draft',revision:1},revision:1});assert.equal(rendered,1,'revoked context cannot publish new card data');
+ calls.at(-1).callback({simulator:{version:6,rows:[]}});assert.equal(rendered,1);serial++;calls.at(-1).callback({draft:{schema:1,flow:'exterior-direct',status:'draft',revision:1},revision:1});assert.equal(rendered,1,'revoked context cannot publish new card data');
  c.stopExteriorDraftCards();assert.equal(stops,16);document.hidden=true;c.watchExteriorDraftCards(target);assert.equal(calls.length,16,'hidden page starts no new reads');
 });
 test('candidate discovery uses source list kind, not an already modified sale or catalogue',()=>{
- const c={exteriorDraftView:()=>null,saleRef:()=>{throw Error('No economic-source classification is needed for a draft candidate');}};vm.createContext(c);
+ const c={exteriorDraftStatus:()=>null,saleRef:()=>null,window:{}};vm.createContext(c);
  const start=purchaseSource.indexOf('  function balanceTieneCompraExterior('),end=purchaseSource.indexOf('\n  window.ocRenombrarCompra',start);assert.ok(start>=0&&end>start);vm.runInContext(purchaseSource.slice(start,end),c);
- for(const origen of ['venta','conjunta','stock_paraguay'])assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen,estado:'preparacion'}),true);
+ assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen:'venta',estado:'preparacion'}),false);for(const origen of ['conjunta','stock_paraguay'])assert.equal(c.balanceTieneCompraExterior({fbKey:'L',origen,estado:'preparacion'}),true);
 });
 test('canonical final preview reproduces the 9-cent witness without changing the generic calculation',()=>{
  const api=require(path.join(sourceRoot,'js/modules/exterior-preparation.js')),Quote=require(path.join(sourceRoot,'js/core/purchase-exterior-close-money.v1.js'));

@@ -188,3 +188,16 @@ Conexión y recuperación: `node --test test/connection-transport-cycle.test.cjs
 Control de consumo: `test/user-triggered-reads.test.cjs`, `test/commission-job-events.test.cjs` y `test/cost-guard.test.cjs` forman parte de la puerta vigente y usan datos ficticios. La integración opcional `node --test test/cost-guard-framework.integration.cjs` requiere instalar las dependencias fijadas de `cloud-functions/cost-guard/` y permitir HTTP en loopback; usa el framework real con credenciales bloqueadas y un aviso de octubre que debe ignorarse. Nunca enviar un aviso falso elegible de noviembre al controlador de producción. Ver [CONTROL_COSTOS.md](../docs/CONTROL_COSTOS.md).
 
 Eventos de comisiones candidatos: pruebas de receptor/HTTP/reenviador forman parte de la puerta. `node --test test/commission-event-oidc.integration.cjs` requiere las dependencias fijadas de cotizador y usa firmas RSA efímeras con el verificador oficial, sin Internet. `node --test test/commission-forwarder-framework.integration.cjs` requiere las dependencias de cloud-functions/commission-events y HTTP de loopback; un contexto ficticio vencido no debe pedir credenciales. El runner comercial demo también comprueba reservas y permisos del receptor. Ver [COMISIONES_EVENTOS.md](../docs/COMISIONES_EVENTOS.md); ninguna de estas pruebas escribe en Firebase real.
+
+## Interfaz de Compras y carga compartida
+
+`node --test test/release-ui-visual.native.cjs` comprueba Proyectos, Compras del exterior,
+Envío habitual y la ubicación de precios masivos en 390 y 1280. Usa el arnés full-app,
+modelos operativos reales y transporte ficticio loopback; no acredita Firebase/Rules.
+`node --test test/private-loader-visual.native.cjs` retiene el puente privado ficticio
+para comprobar carga centrada, estilos, éxito, error y cierre sin repintado tardío.
+Ambos requieren Playwright/Chrome, permiten `CHROME_BIN`, y exigen `SV_RELEASE_QA_OUT`
+fuera del repositorio para capturas; `SV_RELEASE_ROOT` es opcional (por defecto el checkout).
+Bloquean escrituras y tráfico externo. Ejecutar en serie con el resto de pruebas pesadas.
+Estas integraciones `.native.cjs` son explícitas, no sustituyen la puerta vigente.
+La cobertura por ruta y sus límites están en [CARGA_MODULOS.md](../docs/CARGA_MODULOS.md).

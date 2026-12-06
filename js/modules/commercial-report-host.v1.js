@@ -19,10 +19,18 @@
  function pause(){const page=route();if(!canRetainView(page)||state.status!=='ready'){reset();return;}epoch++;stop?.();stop=null;paused=true;}
  function resume(){const page=route();if(!pages.includes(page))return;if(!paused||!canRetainView(page)){reset();return ensure(page);}paused=false;monitor(page,state);return Promise.resolve(state?.data);}
  function ensure(page,force=false){if(!pages.includes(page)||route()!==page||r.document.hidden)return Promise.resolve(null);let request;try{request=spec(page);}catch(error){reset();status(page,error.message,true);return Promise.resolve(null);}if(!force&&current(page))return Promise.resolve(state.data);const signature=JSON.stringify(request),id=identity(),user=r.fbAuth?.currentUser,db=r.fbDB;if(!force&&state?.status==='loading'&&state.signature===signature&&state.identity===id&&state.user===user&&state.db===db)return state.task;
-  const retained=canRetainView(page),previous=retained?state:null;paused=false;const at=++epoch;stop?.();stop=null;const valid=()=>{if(at!==epoch)return false;if(identity()!==id||r.fbAuth?.currentUser!==user||r.fbDB!==db||!reader.allowed(page)){reset();return false;}return route()===page&&!r.document.hidden;};state={status:'loading',signature,identity:id,user,db,data:previous?.data,verified:retained,node:r.document.getElementById('page-'+page)};const entry=state;if(!retained)status(page,'Cargando los datos completos del período…',false);
-  const task=reader.load(request,valid).then(data=>{if(!valid())return null;entry.data=data;entry.status='ready';entry.verified=true;if(!previous||JSON.stringify(previous.data)!==JSON.stringify(data))render(page);monitor(page,entry);return data;}).catch(error=>{if(valid()){entry.status='error';entry.verified=false;status(page,error.name==='AbortError'?'La consulta se canceló. Volvé a actualizar.':error.message,true);}return null;});entry.task=task;return task;
+  const retained=canRetainView(page),previous=retained?state:null;paused=false;const at=++epoch;stop?.();stop=null;const valid=()=>{if(at!==epoch)return false;if(identity()!==id||r.fbAuth?.currentUser!==user||r.fbDB!==db||!reader.allowed(page)){reset();return false;}return route()===page&&!r.document.hidden;};state?.closeLoading?.();state={status:'loading',signature,identity:id,user,db,data:previous?.data,verified:retained,node:r.document.getElementById('page-'+page)};const entry=state;
+  if(!retained){
+   const loading=r.SVScreenLoading;
+   status(page,'Cargando los datos completos del período…',false);
+   if(loading?.setPending?.(entry.node,page,entry,true)){
+    const box=entry.node.querySelector('[data-commercial-report-status]');if(box)box.hidden=true;
+    entry.closeLoading=()=>loading.setPending(entry.node,page,entry,false);
+   }
+  }
+  const task=reader.load(request,valid).then(data=>{if(!valid())return null;entry.data=data;entry.status='ready';entry.verified=true;if(!previous||JSON.stringify(previous.data)!==JSON.stringify(data))render(page);monitor(page,entry);return data;}).catch(error=>{if(valid()){entry.status='error';entry.verified=false;status(page,error.name==='AbortError'?'La consulta se canceló. Volvé a actualizar.':error.message,true);}return null;}).finally(()=>entry.closeLoading?.());entry.task=task;return task;
  }
- function reset(){paused=false;epoch++;stop?.();stop=null;state=null;pages.forEach(page=>{retire(page);const node=r.document.getElementById('page-'+page);node?.removeAttribute('aria-busy');});}
+ function reset(){paused=false;epoch++;stop?.();stop=null;state?.closeLoading?.();state=null;pages.forEach(page=>{retire(page);const node=r.document.getElementById('page-'+page);node?.removeAttribute('aria-busy');});}
  r.SVCommercialReportHost=Object.freeze({current,ensure,reset,canRetainView});
  for(const name of ['sisventas:session-changed','sisventas:session-ended','sisventas:role-changed'])r.document.addEventListener(name,reset);
  r.fbAuth?.onAuthStateChanged?.(reset);

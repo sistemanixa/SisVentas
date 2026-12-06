@@ -10,6 +10,8 @@ function fixture(pageId='page-proyectos',withHelper=true){
   get parentElement(){return this.parentNode;}
   appendChild(node){node.remove();node.parentNode=this;this.children.push(node);return node;}
   append(...nodes){nodes.forEach(node=>this.appendChild(node));}
+  prepend(node){node.remove();node.parentNode=this;this.children.unshift(node);}
+  contains(node){for(let current=node;current;current=current.parentNode)if(current===this)return true;return false;}
   remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(node=>node!==this);this.parentNode=null;}
   setAttribute(name,value){this.attrs[name]=value;}
   getAttribute(name){return this.attrs[name];}
@@ -36,7 +38,8 @@ function fixture(pageId='page-proyectos',withHelper=true){
  const layers=()=>nodes().filter(node=>node.classList.contains('sv-load-status-layer'));
  const mutate=()=>observers.filter(o=>o.active).forEach(o=>o.fn());
  const finish=(index=0,value={projects:[],canCreate:false})=>requests[index].resolve({ok:true,json:async()=>value});
- return {root,document,body,page,Element,events,emit,run,layers,requests,subscriptions,observers,mutate,finish};
+ const paint=()=>{const callbacks=frames.splice(0);callbacks.forEach(fn=>fn());};
+ return {root,document,body,page,Element,events,emit,run,layers,requests,subscriptions,observers,mutate,finish,paint};
 }
 
 test('el aviso va al body, conserva contenido y foco y se retira sin nodos ni lecturas',()=>{
@@ -52,6 +55,62 @@ test('un portal explícito contiene el aviso y el cierre anterior no elimina su 
  const current=f.root.SVScreenLoading.start(f.page,'Actual',{container:portal}),independent=f.root.SVScreenLoading.start(other,'Otro');
  first();assert.equal(f.layers().length,2);current();assert.equal(f.layers().length,1);independent();assert.equal(f.layers().length,0);
 });
+test('page-changed conserva sólo la capa vigente del destino hasta que termina la carga',()=>{
+ const f=fixture(),destination=new f.Element();
+ destination.id='page-relevamientos';destination.className='page active';f.body.appendChild(destination);
+ const api=f.root.SVScreenLoading;
+ const closeOrigin=api.start(f.page,'Cargando proyectos…');
+ const closePrevious=api.start(destination,'Primer intento');
+ const closeDestination=api.start(destination,'Cargando relevamientos…');
+ const layer=f.layers().find(node=>node.children[0].children[0].textContent==='Cargando relevamientos…');
+ assert.ok(layer);assert.equal(f.layers().length,2);
+ f.emit('sisventas:page-changed',{page:'relevamientos'});
+ assert.equal(f.layers().length,1);assert.equal(f.layers()[0],layer);
+ closeOrigin();closePrevious();
+ f.emit('sisventas:page-changed',{page:'relevamientos'});
+ assert.equal(f.layers().length,1);assert.equal(f.layers()[0],layer);
+ closeDestination();closeDestination();
+ assert.equal(f.layers().length,0);assert.equal(f.observers.filter(observer=>observer.active).length,0);
+ assert.equal(f.requests.length,0);assert.equal(f.subscriptions.length,0);
+});
+
+test('setPending deduplica y sólo el propietario vigente puede cerrar la capa',()=>{
+ const f=fixture('page-vacaciones'),api=f.root.SVScreenLoading,old={},current={};
+ assert.equal(api.setPending(f.page,'vacaciones',old,true),true);
+ const previous=f.layers()[0];
+ assert.equal(api.setPending(f.page,'vacaciones',old,true),true);
+ assert.equal(f.layers()[0],previous);assert.equal(f.layers().length,1);
+ assert.equal(api.setPending(f.page,'vacaciones',current,true),true);
+ assert.notEqual(f.layers()[0],previous);
+ api.setPending(f.page,'vacaciones',old,false);
+ assert.equal(f.layers().length,1);
+ api.setPending(f.page,'vacaciones',current,false);
+ assert.equal(f.layers().length,0);
+ api.setPending(f.page,'vacaciones',current,true);f.emit('sisventas:role-changed');
+ assert.equal(f.layers().length,0);assert.equal(f.observers.filter(observer=>observer.active).length,0);
+ f.page.classList.remove('active');
+ assert.equal(api.setPending(f.page,'vacaciones',current,true),false);
+ assert.equal(f.layers().length,0);
+});
+
+test('DataReadiness ocupa la única capa visible mientras verifica datos y después devuelve el cartel al dueño vigente',()=>{
+ const f=fixture('page-kits'),api=f.root.SVScreenLoading,data=f.root.SVDataReadiness,old={},current={};
+ const visible=()=>f.layers().filter(node=>!node.hidden);
+ f.emit('sisventas:session-ready');
+ const source=data.beginSource('kits','fixture');
+ api.setPending(f.page,'kits',old,true);f.paint();
+ assert.deepEqual(visible().map(node=>node.id),['sv-data-status-layer']);
+ api.setPending(f.page,'kits',current,true);api.setPending(f.page,'kits',old,false);
+ assert.deepEqual(visible().map(node=>node.id),['sv-data-status-layer']);
+ source.error('Falló la fuente');
+ f.paint();assert.deepEqual(visible().map(node=>node.id),['sv-data-status-layer']);
+ assert.ok(visible()[0].children[0].classList.contains('sv-data-error'));
+ source.cancel();data.beginSource('kits','retry').ready();f.paint();
+ assert.equal(visible().length,1);assert.match(visible()[0].id,/^sv-screen-loading-/);
+ api.setPending(f.page,'kits',current,false);
+ assert.equal(f.layers().length,0);
+});
+
 test('navegación, rol, sesión nueva/final y reset retiran todas las capas',()=>{
  const f=fixture();for(const event of ['sisventas:page-changed','sisventas:role-changed','sisventas:session-ready','sisventas:session-ended','reset']){
   const close=f.root.SVScreenLoading.start(f.page,'Esperando');assert.equal(f.layers().length,1);

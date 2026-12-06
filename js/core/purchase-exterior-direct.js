@@ -23,6 +23,34 @@
  async function ready(){const actor=capture(),token=await bounded(actor.user.getIdTokenResult(),actor);actor.accessVersion=token.claims?.svAccessVersion??null;const protocol=await read('sv_purchase_protocol/config',actor);if(protocol?.schema!==1||protocol.ready!==true||protocol.exteriorDirectSchema!==1)throw fail('El cierre directo de Compras todavía no está habilitado.','SV_PURCHASE_NOT_READY');return actor;}
  const resultPath=pending=>(pending.kind==='exterior-close'?'sv_purchase_changes/':'sv_purchase_exterior_draft_ops/')+pending.operationId;
  async function captureDraft({listKey}){if(!key(listKey))throw fail('La lista no es válida.');const actor=capture(false),draft=await read('sv_purchase_exterior_drafts/'+listKey,actor);if(draft!==null&&(draft.schema!==1||draft.flow!=='exterior-direct'||!Number.isSafeInteger(draft.revision)||draft.revision<1||!['draft','discarded','committed'].includes(draft.status)))throw fail('El borrador necesita revisión.');return{draft,revision:draft?.revision??0};}
+ function watchDraftStatus({listKey},callback){
+  if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');
+  const actor=capture(false);let stopped=false,unsubscribe=()=>{};
+  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'];
+  function retire(){if(stopped)return;stopped=true;unsubscribe();for(const name of events)root.document?.removeEventListener?.(name,onSession);}
+  function onSession(event){if(event.type==='sisventas:session-ended')return retire();try{current(actor);}catch(_){retire();}}
+  function rejected(error){if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}
+  for(const name of events)root.document?.addEventListener?.(name,onSession);
+  try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey+'/status'),snapshot=>{
+    if(stopped)return;
+    try{current(actor);const status=snapshot.val();if(status!==null&&!['draft','discarded','committed'].includes(status))throw fail('El estado de la preparación necesita revisión.');current(actor);callback({status});}catch(error){rejected(error);}
+  },rejected);unsubscribe=stop;if(stopped)unsubscribe();}catch(error){rejected(error);}
+  return retire;
+ }
+ function watchDraftCard({listKey},callback){
+  if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');
+  const actor=capture(false);let stopped=false,unsubscribe=()=>{};
+  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'];
+  function retire(){if(stopped)return;stopped=true;unsubscribe();for(const name of events)root.document?.removeEventListener?.(name,onSession);}
+  function onSession(event){if(event.type==='sisventas:session-ended')return retire();try{current(actor);}catch(_){retire();}}
+  function rejected(error){if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}
+  for(const name of events)root.document?.addEventListener?.(name,onSession);
+  try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey+'/simulator'),snapshot=>{
+    if(stopped)return;
+    try{current(actor);const simulator=snapshot.val();if(simulator!==null&&(typeof simulator!=='object'||Array.isArray(simulator)||simulator.version!==6))throw fail('El detalle de la preparación necesita revisión.');current(actor);callback({simulator});}catch(error){rejected(error);}
+  },rejected);unsubscribe=stop;if(stopped)unsubscribe();}catch(error){rejected(error);}
+  return retire;
+ }
  function watchDraft({listKey},callback){if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');const actor=capture(false);let stopped=false,unsubscribe=()=>{};function retire(){if(stopped)return;stopped=true;unsubscribe();root.document?.removeEventListener?.('sisventas:session-ended',retire);}root.document?.addEventListener?.('sisventas:session-ended',retire);try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey),snapshot=>{try{if(stopped)return;current(actor);const draft=snapshot.val();callback({draft,revision:draft?.revision??0});}catch(error){retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}},error=>{if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();callback({error});});unsubscribe=stop;if(stopped)unsubscribe();}catch(error){retire();throw error;}return retire;}
  async function buildDraft({kind,input,operationId,inputHash,actor}){
   const path='sv_purchase_exterior_drafts/'+input.listKey,[source,draft]=await Promise.all([read('sisventas/listas_materiales/'+input.listKey,actor),read(path,actor)]);
@@ -66,5 +94,5 @@
  }finally{busy=false;}}
  async function resolvePending(){if(busy)throw fail('Ya se está verificando esta compra.','SV_PURCHASE_BUSY');busy=true;try{const actor=await ready(),pending=saved(actor.uid);if(!pending)return{pending:false};let intent=await read(resultPath(pending),actor);if(intent===null){if(!pending.patch||!matches(pending.patch[resultPath(pending)],pending,actor)||Object.keys(pending.patch).some(path=>/^sv_purchase_(requests|approvals|approval_sources)(\/|$)/.test(path)))throw fail('El guardado todavía no pudo confirmarse. Reintentá la misma acción.','SV_PURCHASE_EXTERIOR_UNCONFIRMED');let updateError;try{await bounded(sdk.update(sdk.ref(actor.db),pending.patch),actor);}catch(error){updateError=error;if(error.code==='SV_PURCHASE_SESSION')throw error;}intent=await read(resultPath(pending),actor);if(intent===null){if(['PERMISSION_DENIED','permission-denied','database/permission-denied'].includes(updateError?.code)){remove(actor.uid);throw updateError;}throw fail('El guardado sigue sin confirmarse. Conservá este mismo intento.','SV_PURCHASE_EXTERIOR_UNCONFIRMED');}}return await finish(pending,actor,intent);}finally{busy=false;}}
  function install(capabilities){if(sdk)throw Error('El guardado directo de Compras ya está preparado.');if(!Snapshot||!['get','update','ref','onValue'].every(name=>typeof capabilities?.[name]==='function'))throw Error('Faltan componentes de Compras.');sdk={...capabilities};}
- return Object.freeze({install,captureDraft,watchDraft,saveDraft:input=>execute('saveDraft',input),discardDraft:input=>execute('discardDraft',input),closeExteriorPurchase:input=>execute('closeExteriorPurchase',input),resolvePending,hasPending:()=>{const uid=root.currentUserUid;return !!uid&&root.fbAuth?.currentUser?.uid===uid&&saved(uid)!==null;}});
+ return Object.freeze({install,captureDraft,watchDraftStatus,watchDraftCard,watchDraft,saveDraft:input=>execute('saveDraft',input),discardDraft:input=>execute('discardDraft',input),closeExteriorPurchase:input=>execute('closeExteriorPurchase',input),resolvePending,hasPending:()=>{const uid=root.currentUserUid;return !!uid&&root.fbAuth?.currentUser?.uid===uid&&saved(uid)!==null;}});
 });

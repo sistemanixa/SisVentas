@@ -33,7 +33,7 @@ function setup(){
    usuariosData:[{fbKey:'admin',uid:'admin-auth',empleadoFbKey:'own'},{fbKey:'u-a',uid:'auth-a',rol:'tecnico',empleadoFbKey:'a'},
     {fbKey:'u-b',uid:'auth-b',rol:'tecnico',empleadoFbKey:'b'}]},console};
  load(c,['svCuentaDashboardEnPrimerPlano','svCapturarLecturaCuentaDashboard','svLeerCuentaDashboard','svRetirarCuentaDashboardPendiente','svMostrarEstadoCuentaDashboard','svGastosCuentaDashboardVigentes','svRepintarCuentaDashboard','svReintentarCuentaDashboard','svReintentarGastosDashboard','svPintarCuentaDashboard','svCapturarContextoOperacion','svContextoAvisosCuenta','svRenderAvisosCuentaPersonal','svLimpiarAvisosCuentaPersonal','svCancelarRetornoAvisoCuentaPersonal','svLimpiarHorasPersonalesDashboard',
-  '_svEsPaginaActiva','svCtaEmpVisible','svCapturarContextoLecturaCtaEmp','svMostrarEstadoLecturaCtaEmp','svDetenerLecturaCtaEmp','svCrearOrigenGastosCuenta','svOrigenGastosCompatible','svMarcarSnapshotGastosCuenta',
+  '_svEsPaginaActiva','svCtaEmpVisible','svCapturarContextoLecturaCtaEmp','svCargaEntradaCtaEmp','svMostrarEstadoLecturaCtaEmp','svDetenerLecturaCtaEmp','svCrearOrigenGastosCuenta','svOrigenGastosCompatible','svMarcarSnapshotGastosCuenta',
   'svRepintarCtaEmpDesdeFuentes','svProyectarCTA','svAplicarCtaEmpDesdeSnapshot','_ctaEmpMovimientoLegacyDuplicadoPorGasto','_ctaEmpActualizarBannerDuplicadosLegacy','_svSuscribirGastos','fbCargarGastos',
   'svEmpleadoPropio','limpiarCtaEmpSinSeleccion','svLimpiarVistaCuentaPersonal','iniciarImpersonacionUsuario','finalizarImpersonacionUsuario']);
  function deliverGastos(data){

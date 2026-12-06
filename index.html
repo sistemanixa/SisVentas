@@ -2,7 +2,7 @@
 <html lang="es" class="sv-v3-preview">
 <head>
 <!-- Marcador compatible con clientes anteriores que consultan index.html. -->
-<!-- VERSION: 'v3.23.10-firebase' -->
+<!-- VERSION: 'v3.23.11-firebase' -->
 <meta charset="UTF-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="./css/operation-feedback.css?v=3.21.15">
 <link rel="stylesheet" href="./css/maintenance-center.css?v=3.22.3">
 <link rel="stylesheet" href="./css/roles-help.css?v=3.10.35">
-<script src="./js/core/version.v3.23.10.js"></script>
+<script src="./js/core/version.v3.23.11.js"></script>
 
 <link rel="stylesheet" href="./css/projects.css?v=3.18.4"><link rel="stylesheet" href="./css/product-code-search.css?v=3.12.16"><link rel="stylesheet" href="./css/catalog-product-picker.css?v=3.12.3">
 <script src="./js/core/projects-model.js?v=3.18.4"></script>
@@ -43,8 +43,8 @@
 <script src="./js/core/login.js?v=2.0.154"></script>
 <script src="./js/core/access-control.js?v=3.10.32"></script>
 <script src="./js/core/domain-read-policy.js?v=3.10.34"></script>
-<link rel="stylesheet" href="./css/app.css?v=3.23.8">
-<link rel="stylesheet" href="./css/loading-status.css?v=3.21.17">
+<link rel="stylesheet" href="./css/app.css?v=3.23.11">
+<link rel="stylesheet" href="./css/loading-status.css?v=3.23.11">
 <link rel="stylesheet" href="./css/surveys.css?v=3.17.7">
 <link rel="stylesheet" href="./css/v3-preview.css?v=solo-v3">
 <link rel="stylesheet" href="./css/surface-scroll.css?v=3.22.12">
@@ -53,7 +53,7 @@
 
   <!-- Firebase SDK -->
   <script src="./js/core/commercial-form-data.v1.js?v=3.21.19-catalogo"></script>
-  <script src="./js/core/data-readiness.js?v=3.21.19"></script>
+  <script src="./js/core/data-readiness.js?v=3.23.11"></script>
   <script src="./js/core/dashboard-startup-demand.v1.js?v=3.15.1"></script>
   <!-- Prepared readers: factories only; no reads until the local host is enabled. -->
   <script src="./js/core/dashboard-activity-instant.v1.js?v=3.19.3"></script>
@@ -2250,100 +2250,7 @@
 
         <!-- TAB: CAMBIO MASIVO DE VALORES -->
         <div id="cfg-valoresmasivos" class="cfg-panel" style="display:none">
-          <div class="card" style="border-color:rgba(96,165,250,.28)">
-            <div class="card-head">
-              <span class="card-title"><i class="ti ti-refresh" style="color:var(--blue)"></i> Actualizador masivo de precios de proveedores</span>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn btn-sm" onclick="abrirGestionRevisionPrecios()"><i class="ti ti-list-check"></i> Revisar pendientes</button>
-                <button class="btn btn-sm btn-primary" id="cfg-vm-abrir-actualizador" onclick="abrirActualizadorMasivoPrecios()"><i class="ti ti-refresh"></i> Iniciar actualizador</button>
-              </div>
-            </div>
-            <div style="font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:14px">
-              Consulta los proveedores compatibles ya cargados en cada producto, actualiza sus costos y recalcula el precio de venta según el margen configurado. Conserva el progreso aunque se minimice la ventana.
-            </div>
-            <div class="metrics" style="margin-bottom:0">
-              <div class="metric"><div class="m-label">Vinculados</div><div class="m-value" id="cfg-vm-prov-vinculados">—</div><div class="m-sub">Biosegur, Free Electron, Tecnoprices y Mercado Libre</div></div>
-              <div class="metric"><div class="m-label">Pendientes</div><div class="m-value" id="cfg-vm-prov-pendientes" style="color:var(--amber)">—</div><div class="m-sub">Sin verificar, vencidos o con URL a revisar</div></div>
-              <div class="metric"><div class="m-label">Vigentes</div><div class="m-value" id="cfg-vm-prov-vigentes" style="color:var(--green)">—</div><div class="m-sub">actualizados recientemente</div></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <span class="card-title"><i class="ti ti-adjustments-dollar" style="color:var(--green)"></i> Cambio masivo de precios de venta</span>
-              <span class="badge b-amber">Solo administrador</span>
-            </div>
-            <div style="padding:10px 14px;margin-bottom:16px;background:var(--amber-bg);border:0.5px solid rgba(245,158,11,.28);border-radius:var(--radius);font-size:12px;color:var(--amber);line-height:1.45">
-              <i class="ti ti-alert-triangle" style="margin-right:6px"></i>
-              Los cambios afectan el catálogo actual. Las ventas y presupuestos ya guardados conservan sus valores históricos.
-            </div>
-            <div class="form-grid cols3">
-              <div class="fg">
-                <label>Aplicar a</label>
-                <select id="cfg-vm-alcance" onchange="cfgValoresMasivosCambiarAlcance()">
-                  <option value="mano_obra">Toda la mano de obra</option>
-                  <option value="marca">Productos de una marca</option>
-                </select>
-              </div>
-              <div class="fg" id="cfg-vm-marca-box" style="display:none">
-                <label>Marca</label>
-                <input id="cfg-vm-marca" list="cfg-vm-marcas-list" placeholder="Ej: HIKVISION" oninput="cfgValoresMasivosInvalidar()">
-                <datalist id="cfg-vm-marcas-list"></datalist>
-                <div style="font-size:11px;color:var(--text3);margin-top:4px">Busca en el campo Marca y también en el nombre del producto.</div>
-              </div>
-              <div class="fg">
-                <label>Operación</label>
-                <select id="cfg-vm-operacion" onchange="cfgValoresMasivosInvalidar()">
-                  <option value="aumento">Aumentar el costo actual</option>
-                  <option value="margen">Fijar valor agregado sobre costo</option>
-                </select>
-              </div>
-              <div class="fg">
-                <label>Porcentaje</label>
-                <div style="display:flex;align-items:center;gap:7px">
-                  <input type="number" id="cfg-vm-porcentaje" min="0" max="500" step="0.1" value="10" oninput="cfgValoresMasivosInvalidar()" style="text-align:right">
-                  <span style="color:var(--text3)">%</span>
-                </div>
-              </div>
-              <div class="fg">
-                <label>Redondear siempre hacia arriba a</label>
-                <select id="cfg-vm-redondeo" onchange="cfgValoresMasivosInvalidar()">
-                  <option value="1">Sin redondeo</option>
-                  <option value="10">Decena siguiente</option>
-                  <option value="50">Múltiplo de $50 siguiente</option>
-                  <option value="100" selected>Centena siguiente</option>
-                  <option value="500">Múltiplo de $500 siguiente</option>
-                  <option value="1000">Millar siguiente</option>
-                </select>
-                <div style="font-size:11px;color:var(--text3);margin-top:4px">Ejemplo con centenas: $1.345 → $1.400.</div>
-              </div>
-              <div class="fg" style="justify-content:flex-end">
-                <button class="btn btn-primary" onclick="cfgValoresMasivosPrevisualizar()"><i class="ti ti-eye"></i> Calcular vista previa</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="card" id="cfg-vm-preview-card" style="display:none">
-            <div class="card-head">
-              <span class="card-title">Vista previa del cambio</span>
-              <span id="cfg-vm-preview-resumen" style="font-size:12px;color:var(--text3)"></span>
-            </div>
-            <div class="metrics" style="margin-bottom:14px">
-              <div class="metric"><div class="m-label">Productos afectados</div><div class="m-value" id="cfg-vm-cantidad">0</div><div class="m-sub" id="cfg-vm-omitidos">0 omitidos</div></div>
-              <div class="metric"><div class="m-label">Venta promedio anterior</div><div class="m-value" id="cfg-vm-prom-anterior">$0</div><div class="m-sub">precio de venta ARS</div></div>
-              <div class="metric"><div class="m-label">Venta promedio nueva</div><div class="m-value" id="cfg-vm-prom-nuevo" style="color:var(--green)">$0</div><div class="m-sub">recalculada y redondeada</div></div>
-            </div>
-            <div class="table-wrap" style="max-height:420px;overflow:auto">
-              <table>
-                <thead><tr><th>Código</th><th>Producto</th><th>Marca / tipo</th><th style="text-align:right">Costo anterior</th><th style="text-align:right">Costo nuevo</th><th style="text-align:right">Valor agregado</th><th style="text-align:right">Venta anterior</th><th style="text-align:right">Venta nueva</th><th style="text-align:right">Variación</th></tr></thead>
-                <tbody id="cfg-vm-preview-body"></tbody>
-              </table>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px">
-              <div style="font-size:11px;color:var(--text3)"><i class="ti ti-info-circle"></i> Revisá esta lista antes de aplicar. La actualización se realiza en una sola operación.</div>
-              <button class="btn btn-primary" id="cfg-vm-aplicar" onclick="cfgValoresMasivosAplicar()" disabled><i class="ti ti-check"></i> Aplicar cambios</button>
-            </div>
-          </div>
+          <div class="card"><div class="card-head"><span class="card-title">Actualizador de precios</span></div><p style="color:var(--text3);font-size:12px">La actualización de proveedores y el cambio masivo de precios de venta están en el Actualizador de precios.</p><button class="btn btn-primary" onclick="showPage('actualizadorprecios',document.querySelector('.nav-item[onclick*=&quot;actualizadorprecios&quot;]'))"><i class="ti ti-refresh"></i> Abrir Actualizador de precios</button></div>
         </div>
 
         <!-- TAB: IMPUESTOS -->
@@ -4463,6 +4370,84 @@
               </div>
             </details>
           </div>
+          <section id="mod-ap-valores-masivos" class="admin-only" hidden style="display:none" aria-label="Cambio masivo de precios de venta">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title"><i class="ti ti-adjustments-dollar" style="color:var(--green)"></i> Cambio masivo de precios de venta</span>
+              <span class="badge b-amber">Solo administrador</span>
+            </div>
+            <div style="padding:10px 14px;margin-bottom:16px;background:var(--amber-bg);border:0.5px solid rgba(245,158,11,.28);border-radius:var(--radius);font-size:12px;color:var(--amber);line-height:1.45">
+              <i class="ti ti-alert-triangle" style="margin-right:6px"></i>
+              Los cambios afectan el catálogo actual. Las ventas y presupuestos ya guardados conservan sus valores históricos.
+            </div>
+            <div class="form-grid cols3">
+              <div class="fg">
+                <label>Aplicar a</label>
+                <select id="cfg-vm-alcance" onchange="cfgValoresMasivosCambiarAlcance()">
+                  <option value="mano_obra">Toda la mano de obra</option>
+                  <option value="marca">Productos de una marca</option>
+                </select>
+              </div>
+              <div class="fg" id="cfg-vm-marca-box" style="display:none">
+                <label>Marca</label>
+                <input id="cfg-vm-marca" list="cfg-vm-marcas-list" placeholder="Ej: HIKVISION" oninput="cfgValoresMasivosInvalidar()">
+                <datalist id="cfg-vm-marcas-list"></datalist>
+                <div style="font-size:11px;color:var(--text3);margin-top:4px">Busca en el campo Marca y también en el nombre del producto.</div>
+              </div>
+              <div class="fg">
+                <label>Operación</label>
+                <select id="cfg-vm-operacion" onchange="cfgValoresMasivosInvalidar()">
+                  <option value="aumento">Aumentar el costo actual</option>
+                  <option value="margen">Fijar valor agregado sobre costo</option>
+                </select>
+              </div>
+              <div class="fg">
+                <label>Porcentaje</label>
+                <div style="display:flex;align-items:center;gap:7px">
+                  <input type="number" id="cfg-vm-porcentaje" min="0" max="500" step="0.1" value="10" oninput="cfgValoresMasivosInvalidar()" style="text-align:right">
+                  <span style="color:var(--text3)">%</span>
+                </div>
+              </div>
+              <div class="fg">
+                <label>Redondear siempre hacia arriba a</label>
+                <select id="cfg-vm-redondeo" onchange="cfgValoresMasivosInvalidar()">
+                  <option value="1">Sin redondeo</option>
+                  <option value="10">Decena siguiente</option>
+                  <option value="50">Múltiplo de $50 siguiente</option>
+                  <option value="100" selected>Centena siguiente</option>
+                  <option value="500">Múltiplo de $500 siguiente</option>
+                  <option value="1000">Millar siguiente</option>
+                </select>
+                <div style="font-size:11px;color:var(--text3);margin-top:4px">Ejemplo con centenas: $1.345 → $1.400.</div>
+              </div>
+              <div class="fg" style="justify-content:flex-end">
+                <button class="btn btn-primary" onclick="cfgValoresMasivosPrevisualizar()"><i class="ti ti-eye"></i> Calcular vista previa</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="cfg-vm-preview-card" style="display:none">
+            <div class="card-head">
+              <span class="card-title">Vista previa del cambio</span>
+              <span id="cfg-vm-preview-resumen" style="font-size:12px;color:var(--text3)"></span>
+            </div>
+            <div class="metrics" style="margin-bottom:14px">
+              <div class="metric"><div class="m-label">Productos afectados</div><div class="m-value" id="cfg-vm-cantidad">0</div><div class="m-sub" id="cfg-vm-omitidos">0 omitidos</div></div>
+              <div class="metric"><div class="m-label">Venta promedio anterior</div><div class="m-value" id="cfg-vm-prom-anterior">$0</div><div class="m-sub">precio de venta ARS</div></div>
+              <div class="metric"><div class="m-label">Venta promedio nueva</div><div class="m-value" id="cfg-vm-prom-nuevo" style="color:var(--green)">$0</div><div class="m-sub">recalculada y redondeada</div></div>
+            </div>
+            <div class="table-wrap" style="max-height:420px;overflow:auto">
+              <table>
+                <thead><tr><th>Código</th><th>Producto</th><th>Marca / tipo</th><th style="text-align:right">Costo anterior</th><th style="text-align:right">Costo nuevo</th><th style="text-align:right">Valor agregado</th><th style="text-align:right">Venta anterior</th><th style="text-align:right">Venta nueva</th><th style="text-align:right">Variación</th></tr></thead>
+                <tbody id="cfg-vm-preview-body"></tbody>
+              </table>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px">
+              <div style="font-size:11px;color:var(--text3)"><i class="ti ti-info-circle"></i> Revisá esta lista antes de aplicar. La actualización se realiza en una sola operación.</div>
+              <button class="btn btn-primary" id="cfg-vm-aplicar" onclick="cfgValoresMasivosAplicar()" disabled><i class="ti ti-check"></i> Aplicar cambios</button>
+            </div>
+          </div>
+          </section>
         </div>
 
         <!-- DETALLE PRODUCTO -->
@@ -5740,7 +5725,7 @@
 <script src="./js/core/guarded-writes.js?v=3.18.4"></script>
 <script src="./js/core/public-catalog-entry.js?v=3.11.8-catalog-entry"></script>
 <script src="./js/core/session-recovery.js?v=3.12.8-local-server"></script>
-<script src="./js/core/session-assets.js?v=3.23.10"></script>
+<script src="./js/core/session-assets.js?v=3.23.11"></script>
 <link rel="stylesheet" href="./css/user-access.css?v=3.11.9">
 <script src="./js/core/user-access.js?v=3.12.3"></script>
 <script src="./js/core/service-auth.js?v=3.12.20"></script>
@@ -5755,7 +5740,7 @@
 <script src="./js/core/purchase-exterior-close-money.v1.js?v=3.23.10"></script>
 <script src="./js/core/purchase-exterior-close-plan.v1.js?v=3.23.10"></script>
 <script src="./js/core/purchase-exterior-direct-wire.v1.js?v=3.23.10"></script>
-<script src="./js/core/purchase-exterior-direct.js?v=3.23.10"></script>
+<script src="./js/core/purchase-exterior-direct.js?v=3.23.11"></script>
 <script src="./js/core/sale-budget-transition.v1.js?v=1"></script>
 <script src="./js/core/sale-return-capability.v1.js?v=1"></script>
 <script src="js/core/stock-purchase-costs.v1.js?v=3.17.7"></script>
@@ -5788,10 +5773,10 @@
 <script src="./js/core/purchase-order-links.v1.js?v=3.18.4"></script>
 <script src="./js/core/ot-sale-origin.v1.js?v=3.23.6"></script>
 <script src="./js/core/commercial-report-read.v1.js?v=3.19.0"></script>
-<script src="./js/modules/commercial-report-host.v1.js?v=3.19.0"></script>
+<script src="./js/modules/commercial-report-host.v1.js?v=3.23.11"></script>
 <script data-sv-sale-payment-history src="./js/core/sale-payment-history.v1.js?v=3.22.0"></script>
 <script src="./js/modules/client-review-status.js?v=3.22.3"></script>
-<script src="./js/app.v3.23.10.js"></script>
+<script src="./js/app.v3.23.11.js"></script>
 <script src="./js/core/sales-search-model.v1.js?v=3.18.4"></script>
 <script src="./js/core/collection-search-model.v1.js?v=3.18.13"></script>
 <script src="./js/core/commercial-pages-reader.v1.js?v=3.22.20"></script>
@@ -5821,7 +5806,7 @@
 <script src="./js/modules/ai-learning.js?v=3.10.19-auth"></script>
 <script src="./js/modules/ai-dictation.js?v=1"></script>
 <script src="./js/modules/budget-exterior.js?v=3.8.1"></script>
-<script src="./js/modules/paraguay-budget-margin.js?v=3.21.15"></script>
+<script src="./js/modules/paraguay-budget-margin.js?v=3.23.11"></script>
 <script src="./js/modules/budget-proposals.js?v=perf-31010"></script>
 <script src="./js/modules/business-break-even.js?v=3.18.4"></script>
 <script src="./js/modules/product-url-import.js?v=3.23.4"></script>
@@ -6380,7 +6365,7 @@
 <script src="./js/modules/image-paste-drop.js?v=2"></script>
 <script src="./js/modules/quantity-wheel.js?v=2"></script>
 <script src="./js/modules/performance-diagnostics.js?v=1"></script>
-<script src="./js/modules/distribuidora-sales-balance.js?v=3.13.19-insurance"></script><script src="./js/modules/exterior-user-lists.js?v=3.11.11-directory"></script><script src="./js/modules/public-catalog-requests.js?v=3.11.1-usd"></script><script src="./js/catalog-promotions.js?v=20261011-edit"></script><script src="./js/modules/catalog-order-periods-config.js?v=1"></script>
+<script src="./js/modules/distribuidora-sales-balance.js?v=3.13.19-insurance"></script><script src="./js/modules/exterior-user-lists.js?v=3.23.11"></script><script src="./js/modules/public-catalog-requests.js?v=3.23.11"></script><script src="./js/catalog-promotions.js?v=20261011-edit"></script><script src="./js/modules/catalog-order-periods-config.js?v=1"></script>
 <script src="./js/modules/catalog-promotions-config.js?v=3.21.15"></script>
 <script src="./js/modules/employee-cash-receipt.js?v=3.19.15"></script>
 <script src="./js/modules/private-finance-portal.js?v=3.23.6"></script>
@@ -6402,7 +6387,7 @@
 <script src="./js/core/expense-state.v1.js?v=3.20.4"></script>
 <script src="./js/core/salary-coverage-model.v1.js?v=3.20.12"></script>
 <script src="./js/core/salary-coverage-read.v1.js?v=3.19.0"></script>
-<script src="./js/modules/salary-coverage.v1.js?v=3.20.12"></script>
+<script src="./js/modules/salary-coverage.v1.js?v=3.23.11"></script>
 <script src="./js/core/client-history-audience.v1.js"></script>
 <script src="./js/core/client-history-service-reader.v1.js"></script>
 <script src="./js/modules/client-history-host.v1.js"></script>

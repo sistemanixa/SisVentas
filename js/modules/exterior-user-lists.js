@@ -36,27 +36,32 @@
   if(!root.document)return;
   let host,owner='',request=0,stops=[],timer=null,products={},groups=new Map(),readyProducts=false,readyUsers=false,syncError=false;
   let view='users',excluded=new Set(),pendingOnly=true,drafts=new Map(),visibleRows=new Map(),saving=false,saveMessage='';
+  let suspended=true,hostContext=null;
+  function captureHostContext(){return{user:root.fbAuth?.currentUser,db:root.fbDB,uid:root.currentUserUid,role:root.currentRole,revision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision,epoch:root._svOperacionesSesionEpoch||0};}
+  function sameHostContext(c){return !!c&&!!c.user&&!!c.db&&c.user.uid===c.uid&&c.user===root.fbAuth?.currentUser&&c.db===root.fbDB&&c.uid===root.currentUserUid&&c.role===root.currentRole&&c.revision===root.PERMISOS_ROLES?.[c.role]?.indiceRevision&&c.epoch===(root._svOperacionesSesionEpoch||0)&&!root._impersonacionOriginal;}
   const allowed=()=>root.currentRole==='admin'&&root.permisoModulo&&root.permisoModulo('balancecompra');
+  const activeAllowed=()=>!suspended&&sameHostContext(hostContext)&&allowed();
   function stop(){request++;stops.splice(0).forEach(off=>off());groups.forEach(g=>g.off?.());groups.clear();clearTimeout(timer);timer=null;}
-  function reset(){stop();host?.remove();host=null;owner='';products={};view='users';excluded.clear();pendingOnly=true;drafts.clear();visibleRows.clear();saveMessage='';}
-  function mount(){
+  function suspend(container){if(container&&(!host||!container.contains(host)))return;if(suspended)return;suspended=true;stop();}
+  function reset(){suspended=true;hostContext=null;stop();host?.remove();host=null;owner='';products={};view='users';excluded.clear();pendingOnly=true;drafts.clear();visibleRows.clear();saveMessage='';}
+  function mount(container){
     if(!allowed()){reset();return;}
-    if(host?.isConnected&&owner===root.currentUserUid)return;
-    reset();owner=root.currentUserUid;
-    const page=document.getElementById('page-balancecompra');if(!page)return;
+    if(host?.isConnected&&owner===root.currentUserUid&&sameHostContext(hostContext)){if(container&&host.parentElement!==container)container.appendChild(host);if(suspended){suspended=false;load(true);}return;}
+    reset();hostContext=captureHostContext();if(!sameHostContext(hostContext))return;owner=root.currentUserUid;suspended=false;
+    const page=container||document.getElementById('page-balancecompra');if(!page)return;
     host=document.createElement('section');host.className='card';host.id='exterior-user-lists';
     host.innerHTML='<style>#exterior-user-lists [data-list]>summary{display:flex;align-items:center;gap:8px}#exterior-user-lists [data-list]>summary::before{content:"▸"}#exterior-user-lists [data-list][open]>summary::before{content:"▾"}.list-summary-layout{width:100%;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}.list-summary-left{flex:1;min-width:220px}.list-summary-profit{display:block;text-align:right;min-width:230px;padding:8px 14px;border-left:2px solid var(--green);color:var(--green)}.list-summary-profit strong{display:block;font-size:27px;font-weight:800;margin:4px 0}.list-summary-profit small{display:block;font-size:11px;color:var(--text3);max-width:340px}.list-summary-profit .profit-label{font-size:11px;font-weight:700;letter-spacing:.06em}@media(max-width:600px){.list-summary-profit{width:100%;text-align:left;border-left:0;border-top:1px solid var(--border);padding:12px 0 0}}#page-balancecompra #exterior-user-lists{background:transparent;border:0;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;padding:16px 0 28px;margin-bottom:24px}.exterior-list-photo{width:100%;height:100%;object-fit:contain}</style><h3 style="font-size:15px;font-weight:700;margin:0">Listas de usuarios</h3><div class="card-head" style="margin-top:14px"><button class="btn btn-sm btn-primary" data-catalog>Ofertas · Mis listas</button><button class="btn btn-sm" data-refresh>Actualizar listas</button></div><p style="font-size:12px;color:var(--text3)">Agrupadas por usuario. Los totales se calculan con los precios actuales del catálogo; estas listas todavía no son órdenes de compra.</p><div style="display:flex;gap:8px;margin:14px 0"><button class="btn btn-sm" data-view="users" aria-pressed="true">Por usuario</button><button class="btn btn-sm" data-view="stores" aria-pressed="false">Ver por proveedor</button></div><div data-results role="status">Cargando listas…</div>';
     page.prepend(host);host.querySelector('[data-refresh]').onclick=load;
     host.onclick=async e=>{
-      const save=e.target.closest('[data-save-price]');if(save&&allowed()){await savePrice(save.dataset.savePrice);return;}
-      const mode=e.target.closest('[data-view]');if(mode&&allowed()){view=mode.dataset.view;render();return;}
-      const button=e.target.closest('[data-catalog],[data-edit-list],[data-delete-list]');if(!button||!allowed())return;
+      const save=e.target.closest('[data-save-price]');if(save&&activeAllowed()){await savePrice(save.dataset.savePrice);return;}
+      const mode=e.target.closest('[data-view]');if(mode&&activeAllowed()){view=mode.dataset.view;render();return;}
+      const button=e.target.closest('[data-catalog],[data-edit-list],[data-delete-list]');if(!button||!activeAllowed())return;
       button.disabled=true;
       try{if(button.hasAttribute('data-delete-list')){if(await root.SVParaguayPortal.removeList(button.dataset.owner,button.dataset.deleteList,button.dataset.name))await load();return;}await root.SVParaguayPortal.open('Administrador',{ownerUid:button.dataset.owner,ownerName:button.dataset.ownerName,listKey:button.dataset.editList,onClose:load});}
       catch(_){targetError(button.hasAttribute('data-delete-list')?'No se pudo eliminar la lista. Revisá la conexión y el acceso.':'No se pudo abrir el catálogo. Revisá la conexión y volvé a intentar.');}
       finally{button.disabled=false;}
     };
-    host.onchange=e=>{if(!allowed())return;if(e.target.matches('[data-agreed-price],[data-agreed-currency]')){const id=e.target.dataset.agreedPrice||e.target.dataset.agreedCurrency,row=visibleRows.get(id);let d=drafts.get(id);if(!d){d={value:'',currency:'USD',sources:structuredClone(row.sources),key:row.key};drafts.set(id,d);}const box=e.target.closest('[data-price-editor]');d.value=box.querySelector('[data-agreed-price]').value;d.currency=box.querySelector('[data-agreed-currency]').value;saveMessage='';render();return;}if(e.target.matches('[data-select-list]')){const id=e.target.dataset.selectList;e.target.checked?excluded.delete(id):excluded.add(id);render();}if(e.target.matches('[data-pending-only]')){pendingOnly=e.target.checked;render();}};
+    host.onchange=e=>{if(!activeAllowed())return;if(e.target.matches('[data-agreed-price],[data-agreed-currency]')){const id=e.target.dataset.agreedPrice||e.target.dataset.agreedCurrency,row=visibleRows.get(id);let d=drafts.get(id);if(!d){d={value:'',currency:'USD',sources:structuredClone(row.sources),key:row.key};drafts.set(id,d);}const box=e.target.closest('[data-price-editor]');d.value=box.querySelector('[data-agreed-price]').value;d.currency=box.querySelector('[data-agreed-currency]').value;saveMessage='';render();return;}if(e.target.matches('[data-select-list]')){const id=e.target.dataset.selectList;e.target.checked?excluded.delete(id):excluded.add(id);render();}if(e.target.matches('[data-pending-only]')){pendingOnly=e.target.checked;render();}};
     load();
   }
   function targetError(message){if(host)host.querySelector('[data-results]').textContent=message;}
@@ -126,14 +131,14 @@
     ${!combined.length?'<p>No hay productos para esta selección.</p>':''}</div>`;
 
   }
-  function load(){
-    if(!allowed()||!host)return;
+  function load(preserveDOM=false){
+    if(!allowed()||!host||suspended||!sameHostContext(hostContext))return;
     stop();readyProducts=false;readyUsers=false;syncError=false;const generation=request,uid=root.currentUserUid;
-    const valid=()=>generation===request&&host&&allowed()&&uid===root.currentUserUid;
+    const valid=()=>!suspended&&generation===request&&host&&allowed()&&uid===root.currentUserUid&&sameHostContext(hostContext);
     const schedule=()=>{if(!valid())return;clearTimeout(timer);timer=setTimeout(()=>{if(valid())render();},40);};
     const fail=()=>{if(valid()){syncError=true;targetError('No se pudieron sincronizar las listas. Volvé a actualizar para reintentar.');}};
     if(typeof root.fbOnValue!=='function'){fail();return;}
-    host.querySelector('[data-results]').textContent='Cargando listas…';
+    if(!preserveDOM)host.querySelector('[data-results]').textContent='Cargando listas…';
     stops.push(root.fbOnValue(root.fbRef(root.fbDB,'sisventas/productos'),snap=>{if(!valid())return;products=snap.val()||{};readyProducts=true;schedule();},fail));
     stops.push(root.SVUserDirectory.onValue(snap=>{
       if(!valid())return;
@@ -149,5 +154,7 @@
     },fail));
   }
   document.addEventListener('sisventas:session-ended',reset);
-  root.SVExteriorLists={mount,reset};
+  ['sisventas:session-changed','sisventas:role-changed'].forEach(name=>document.addEventListener(name,()=>{if(!allowed()||!sameHostContext(hostContext))reset();}));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else if(root.SVExteriorPurchaseTabs?.requestsVisible())mount(host?.parentElement);});
+  root.SVExteriorLists={mount,suspend,reset};
 })(typeof window==='undefined'?{}:window);
