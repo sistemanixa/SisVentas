@@ -38,7 +38,7 @@ function writer(DB,db,{identity=uid,role='admin',onGet,onUpdate}={}){
 }
 
 test('SDK de borradores guarda y descarta con CAS, PDF y confirmación recuperada, sin proyector',
- {timeout:240000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
+ {timeout:360000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
   const originals=require('./helpers/purchase-preparation-native-data.cjs')(false);
   originals.listas_materiales.list_cas={...structuredClone(originals.listas_materiales.list),numero:'LM-CAS',ventaFbKey:'sale_cas',ventaId:'V-CAS'};
   originals.ventas.sale_cas={...structuredClone(originals.ventas.sale),id:'V-CAS',listaMaterialesId:'list_cas'};
@@ -60,7 +60,7 @@ test('SDK de borradores guarda y descarta con CAS, PDF y confirmación recuperad
     data:'data:application/pdf;base64,'+bytes.toString('base64'),analyzedAt:Date.now(),type:'cotizacion'};
    const payload={...input,documents:{[sha]:file}};
 
-   await t.test('guardar con ACK incierto y descartar conserva el PDF y todo sisventas',async()=>{
+   await t.test('guardar con ACK incierto y descartar borra el PDF y permite una preparación nueva sin tocar sisventas',async()=>{
     const unknownType=writer(DB,db,{async onUpdate(ref,patch){
      const invalid=structuredClone(patch);
      invalid[draftPath].documents[sha].type='desconocido';
@@ -88,7 +88,7 @@ test('SDK de borradores guarda y descarta con CAS, PDF y confirmación recuperad
     assert.equal(lost,true);
     assert.equal(holder.api.hasPending(),true);
     assert.equal(holder.patches.length,1);
-    const id=Object.keys(holder.patches[0]).find(key=>key.startsWith(ops)).slice(ops.length);
+    const id=Object.keys(holder.patches[0]).find(key=>key.startsWith(ops)||key==='sv_purchase_exterior_draft_counters/list').slice(ops.length);
     const saved=await holder.api.saveDraft(payload);
     assert.deepEqual([saved.committed,saved.operationId,saved.draftRevision],[true,id,1]);
     assert.equal(holder.api.hasPending(),false);
@@ -102,16 +102,24 @@ test('SDK de borradores guarda y descarta con CAS, PDF y confirmación recuperad
 
     const discarded=await holder.api.discardDraft({listKey:'list',expectedRevision:1});
     const discardedDoc=await native.get(draftPath);
-    assert.deepEqual([discarded.committed,discarded.draftRevision,discardedDoc.status],[true,2,'discarded']);
-    assert.deepEqual(discardedDoc.documents[sha],file);
-    assert.deepEqual(discardedDoc.simulator,draft.simulator);
+    assert.deepEqual([discarded.committed,discarded.draftRevision,discardedDoc],[true,2,null]);
+    const counter=await native.get('sv_purchase_exterior_draft_counters/list');assert.equal(counter.revision,2);assert.equal(counter.status,'discarded');assert.equal(counter.simulator,undefined);assert.equal(counter.documents,undefined);
     assert.equal(holder.patches.length,2);
-    for(const patch of holder.patches)assert.ok(Object.keys(patch).every(key=>key===draftPath||key.startsWith(draftPath+'/')||key.startsWith(ops)));
+    await assert.rejects(DB.update(DB.ref(db),holder.patches[0]),/permission.denied/i);
+    const reopened=await holder.api.captureDraft({listKey:'list'});assert.equal(reopened.draft,null);assert.equal(reopened.revision,2);
+    const newSave=await holder.api.saveDraft({...input,expectedRevision:2,snapshot:{...input.snapshot,parameters:{usd:1500,busOutbound:100,busReturn:120,airportOutbound:20,airportReturn:30,parking:10,foodTotal:60,days:2}}});assert.equal(newSave.draftRevision,3);const newDoc=await native.get(draftPath);assert.equal(newDoc.documents,undefined);assert.equal(newDoc.simulator.parameters.busReturn,120);
+    for(const patch of holder.patches)assert.ok(Object.keys(patch).every(key=>key===draftPath||key.startsWith(draftPath+'/')||key.startsWith(ops)||key==='sv_purchase_exterior_draft_counters/list'));
     assert.deepEqual(await getMap(native),before);
    });
 
+   await t.test('eliminar preparación borra sus datos y conserva la lista de venta disponible para reunir',async()=>{
+    const api=writer(DB,db).api;await api.discardDraft({listKey:'list',expectedRevision:3});
+    const beforeList=await native.get('sisventas/listas_materiales/list'),beforeSales=await native.get('sisventas/ventas'),beforeInv=await native.get('sisventas/inventario_operativo');
+    await fixture.commit('discard-preparation',{listKey:'list'},'sisventas/listas_materiales/list');
+    const afterList=await native.get('sisventas/listas_materiales/list');assert(afterList);assert.deepEqual(afterList.items,beforeList.items);assert.equal(afterList.ventaFbKey,beforeList.ventaFbKey);assert.equal(afterList.simuladorParaguay,undefined);assert.equal(afterList.compraConjuntaId,undefined);assert.equal(await native.get(draftPath),null);assert.deepEqual(await native.get('sisventas/ventas'),beforeSales);assert.deepEqual(await native.get('sisventas/inventario_operativo'),beforeInv);
+   });
    await t.test('Rules reales rechazan CAS caduco, Administrativo y lectura del resultado de otro UID',async()=>{
-    const baseline=before;
+    const baseline=await getMap(native);
     let release,arrive;
     const gate=new Promise(resolve=>{release=resolve;});
     const holding=new Promise(resolve=>{arrive=resolve;});

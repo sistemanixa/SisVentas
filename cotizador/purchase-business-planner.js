@@ -13,6 +13,7 @@ async function planChecked({request,read,query,actor,stamp}){
  const body=request.input,preconditions=[];
  if(typeof body.expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedHash))throw fail();
  if(require('./purchase-split-recovery-input').KINDS.includes(request.kind))return require('./purchase-split-recovery-input').plan({request,read,query,actor,stamp});
+ if(request.kind==='discard-preparation')return require('./purchase-discarded-preparation-plan').plan({request,read,query});
  if(request.kind==='prepare-sale'){
   if(!key(body.saleKey)||Object.keys(body).some(k=>!['saleKey','expectedHash'].includes(k)))throw fail();const sale=await read('sisventas/ventas/'+body.saleKey);if(F.sourceDigest(sale)!==body.expectedHash)throw fail();return require('./purchase-sale-preparation-input').plan({saleKey:body.saleKey,sale,read,query,actor,stamp,operationId:request.operationId});
  }

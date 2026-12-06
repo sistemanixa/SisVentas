@@ -1,12 +1,12 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.23.14';
+const CACHE = 'sisventas-v3.23.15';
 const SHELL = [
-  './js/core/purchase-simulator-dto.v1.js?v=3.23.10',
+  './js/core/purchase-simulator-dto.v1.js?v=3.23.15',
   './js/core/purchase-exterior-close-money.v1.js?v=3.23.10',
   './js/core/purchase-exterior-close-plan.v1.js?v=3.23.10',
   './js/core/purchase-exterior-direct-wire.v1.js?v=3.23.10',
-  './js/core/purchase-exterior-direct.js?v=3.23.11',
+  './js/core/purchase-exterior-direct.js?v=3.23.15',
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
   './js/modules/client-review-status.js?v=3.22.3',
@@ -88,7 +88,7 @@ const SHELL = [
   './js/core/purchase-source-snapshot.v1.js?v=3.23.9',
   './js/core/purchase-approved-wire.v1.js?v=3.23.9',
   './js/core/purchase-approved-writes.js?v=3.23.9',
-  './js/core/purchase-commercial.js?v=3.23.9',
+  './js/core/purchase-commercial.js?v=3.23.15',
   './js/core/purchase-split-model.js?v=3.23.9',
   './js/core/operational-writes.js?v=3.23.9',
   './js/core/chat-header-model.js?v=3.17.7',
@@ -184,7 +184,7 @@ const SHELL = [
   './js/modules/commercial-approval.js?v=3.9.29',
   './js/core/provider-writes.js?v=3.17.7',
   './js/core/guarded-writes.js?v=3.18.4',
-  './js/core/session-assets.js?v=3.23.14',
+  './js/core/session-assets.js?v=3.23.15',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
   './js/core/ot-checklist-model.js?v=3.22.16',
@@ -193,7 +193,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/app.v3.23.14.js',
+  './js/app.v3.23.15.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -203,7 +203,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.23.14.js',
+  './js/core/version.v3.23.15.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',

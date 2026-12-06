@@ -43,7 +43,7 @@ const TYPE_RULES=Object.freeze({
 });
 const ASSIGN=['reservado','consumido','liberado','ventaId','origen'];
 const AUDIT=['fecha','ts','usuario','accion','operacionCompra'];
-const REQUEST_KINDS=['receipt','order-delete','order-status','order-cancel-received','order-reconcile','manual-order','edit-order','confirm','apply-costs','save-materials','cancel-preparation','close-purchase','prepare-sale','joint-split','materialize-split','recover-journal','resolve'];
+const REQUEST_KINDS=['receipt','order-delete','order-status','order-cancel-received','order-reconcile','manual-order','edit-order','confirm','apply-costs','save-materials','cancel-preparation','discard-preparation','close-purchase','prepare-sale','joint-split','materialize-split','recover-journal','resolve'];
 const specs=[];
 const add=(domain,parts)=>specs.push({domain,parts});
 for(const field of V2.HEAD)add('ventas',[field]);

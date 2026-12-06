@@ -690,7 +690,7 @@
   function exteriorDraftView(list){var entry=exteriorDraftViews.get(list.fbKey);return entry&&sameReadContext(entry.context)?entry.value:null;}
   function exteriorCardSimulator(list){var entry=exteriorCardSimulators.get(list.fbKey);return entry&&sameReadContext(entry.context)?entry.simulator:null;}
   var exteriorDraftCardObserver=null,exteriorDraftCardWatches=new Map();
-  function validExteriorDraftCapture(value){return !!value&&Object.hasOwn(value,'draft')&&Number.isSafeInteger(value.revision)&&value.revision>=0&&(value.draft===null?value.revision===0:typeof value.draft==='object'&&!Array.isArray(value.draft)&&value.draft.schema===1&&value.draft.flow==='exterior-direct'&&value.draft.revision===value.revision&&value.revision>0&&['draft','discarded','committed'].includes(value.draft.status));}
+  function validExteriorDraftCapture(value){return !!value&&Object.hasOwn(value,'draft')&&Number.isSafeInteger(value.revision)&&value.revision>=0&&(value.draft===null?(value.revision===0||value.discarded===true&&value.counter?.schema===1&&value.counter.status==='discarded'&&value.counter.revision===value.revision):typeof value.draft==='object'&&!Array.isArray(value.draft)&&value.draft.schema===1&&value.draft.flow==='exterior-direct'&&value.draft.revision===value.revision&&value.revision>0&&['draft','discarded','committed'].includes(value.draft.status));}
   function stopExteriorDraftCard(key,preserveDisplay){var entry=exteriorDraftCardWatches.get(key);if(!entry)return;exteriorDraftCardWatches.delete(key);entry.stop?.();if(!preserveDisplay)exteriorCardSimulators.delete(key);}
   function stopExteriorDraftCards(preserveDisplay){exteriorDraftCardObserver?.disconnect();exteriorDraftCardObserver=null;for(var key of [...exteriorDraftCardWatches.keys()])stopExteriorDraftCard(key,preserveDisplay);}
   function watchExteriorDraftCards(target){
@@ -736,13 +736,13 @@
     if(result?.committed!==true||typeof result.operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(result.operationId)||result.projected!==true)throw Error('No se confirmó la operación. Conservá la preparación y verificá el mismo intento.');
     var capturedAfter=await captureExteriorDraft(list.fbKey);check();
     var expectedStatus=action==='closeExteriorPurchase'?'committed':action==='discardDraft'?'discarded':'draft';
-    if(result.draftRevision!==reviewRevision+1||capturedAfter.revision!==result.draftRevision||capturedAfter.draft?.operationId!==result.operationId||capturedAfter.draft?.status!==expectedStatus)throw Error('El borrador cambió después del guardado. Volvé a abrirlo para revisar su estado.');
+    if(result.draftRevision!==reviewRevision+1||capturedAfter.revision!==result.draftRevision||(action==='discardDraft'?capturedAfter.draft!==null||capturedAfter.counter?.operationId!==result.operationId||capturedAfter.discarded!==true:capturedAfter.draft?.operationId!==result.operationId||capturedAfter.draft?.status!==expectedStatus))throw Error('El borrador cambió después del guardado. Volvé a abrirlo para revisar su estado.');
     if(action==='closeExteriorPurchase'){
       var fresh=await detail(PATH_LISTS,list.fbKey);check();
       for(var field of Object.keys(list))if(field!=='fbKey')delete list[field];Object.assign(list,fresh);
       state.lists=state.lists.map(function(row){return row.fbKey===list.fbKey?list:row;});
     }
-    if(action==='discardDraft'&&list.origen==='conjunta')await restoreDiscardedJointSources(list,context);
+    if(action==='discardDraft'){if(list.origen==='conjunta')await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
     renderBalanceCompra();return result;
   }
   async function resolveExteriorPending(list){
@@ -754,13 +754,13 @@
     var expectedStatus={'exterior-draft-save':'draft','exterior-draft-discard':'discarded','exterior-close':'committed'}[result?.kind];
     if(!expectedStatus||result.listKey!==list.fbKey||result.committed!==true||result.projected!==true||typeof result.operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(result.operationId)||!Number.isSafeInteger(result.draftRevision))throw Error('No se pudo confirmar este intento y sus vínculos. La preparación se conserva.');
     var captured=await captureExteriorDraft(list.fbKey);check();
-    if(captured.revision!==result.draftRevision||captured.draft?.operationId!==result.operationId||captured.draft?.status!==expectedStatus)throw Error('El borrador cambió después del intento. Volvé a abrirlo para verificar su estado.');
+    if(captured.revision!==result.draftRevision||(result.kind==='exterior-draft-discard'?captured.draft!==null||captured.counter?.operationId!==result.operationId||captured.discarded!==true:captured.draft?.operationId!==result.operationId||captured.draft?.status!==expectedStatus))throw Error('El borrador cambió después del intento. Volvé a abrirlo para verificar su estado.');
     if(result.kind==='exterior-close'){
       var fresh=await detail(PATH_LISTS,list.fbKey);check();
       for(var field of Object.keys(list))if(field!=='fbKey')delete list[field];Object.assign(list,fresh);
       state.lists=state.lists.map(function(row){return row.fbKey===list.fbKey?list:row;});
     }
-    if(result.kind==='exterior-draft-discard'&&list.origen==='conjunta')await restoreDiscardedJointSources(list,context);
+    if(result.kind==='exterior-draft-discard'){if(list.origen==='conjunta')await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
     renderBalanceCompra();return {...result,simulator:structuredClone(captured.draft.simulator),documents:structuredClone(captured.draft.documents||{})};
   }
   async function saveExteriorPreparationDraft(list,snapshot,reviewRevision){
@@ -1653,7 +1653,7 @@
     try{
       var pending=state.lists.filter(function(list){return list.origen==='conjunta'&&(!list.desagrupada&&exteriorDraftStatus(list)==='discarded'||list.desagrupada&&state.lists.some(child=>child.splitBase?.jointKey===list.fbKey));});
       if(pending.length)finish=window.SisVentas?.carga?.mostrar?.('Liberando ventas de preparaciones descartadas…');
-      for(var list of pending)await restoreDiscardedJointSources(list,context);
+      for(var list of pending){await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
       if(!sameReadContext(context)||!window.permisoModulo('balancecompra'))return;
     }catch(error){window.notify(error.message);return;}finally{state.releasingDiscardedSales=false;if(typeof finish==='function')finish();}
     var candidates=state.lists.filter(jointEligible),modal=ensureModal('oc-joint','900px'),body=document.getElementById('oc-joint-body');
@@ -1671,12 +1671,19 @@
       },{purchaseChange:{kind:'joint-create',jointKey:key}});if(!claim.committed)throw Error(error||'No se pudo reunir las ventas.');var all=claim.snapshot.val();ids.forEach(function(id){var l=state.lists.find(function(x){return x.fbKey===id;});if(l)l.compraConjuntaId=key;});var joint=Object.assign({fbKey:key},all[key]);if(!state.lists.some(function(l){return l.fbKey===key;}))state.lists.push(joint);modal.style.display='none';renderBalanceCompra();await openMaterialList(joint);
     }catch(e){var message=e.svOperationalPhase==='read'?'No se pudo consultar una preparación. Revisá tu acceso a Compras.':e.svOperationalPhase==='verification'?'No se pudo confirmar el resultado. Conservá la selección y volvé a comprobar antes de crear otra compra.':e.svOperationalPhase==='write'&&e.svOperationalOutcome==='rejected'?'No se pudo reunir las preparaciones. No se guardaron cambios; conservá la selección y revisá tu acceso.':e.svOperationalPhase==='write'?'No se pudo confirmar el guardado. Conservá la selección y verificá el resultado antes de repetir.':e.message;body.querySelector('[data-joint-status]').textContent=message;}finally{button.disabled=false;}};
   };
+  async function deleteDiscardedPreparation(list,context){
+    if(!sameReadContext(context)||window.currentRole!=='admin')throw Error('La sesión cambió. Volvé a abrir Compras.');
+    await commercialRun('discard-preparation',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey);
+    if(!sameReadContext(context))throw Error('La sesión cambió.');
+    if(list.origen==='venta'){var fresh=await detail(PATH_LISTS,list.fbKey);if(!sameReadContext(context))throw Error('La sesión cambió.');Object.assign(list,fresh);for(var field of ['simuladorParaguay','comprobantesCompra','preparacionExteriorEliminada','nombreLista'])if(!Object.hasOwn(fresh,field))delete list[field];state.lists=state.lists.map(row=>row.fbKey===list.fbKey?list:row);}
+    else state.lists=state.lists.filter(row=>row.fbKey!==list.fbKey);
+  }
   async function restoreDiscardedJointSources(list,context){
     function check(){if(!sameReadContext(context)||window.currentRole!=='admin'||!window.permisoModulo?.('balancecompra'))throw Error('La sesión cambió. Volvé a abrir Reunir ventas.');}
     function keep(value){var at=state.lists.findIndex(row=>row.fbKey===value.fbKey);if(at<0)state.lists.push(value);else state.lists[at]=value;return value;}
     check();var parent=await detail(PATH_LISTS,list.fbKey);check();
     var discarded=await captureExteriorDraft(parent.fbKey);check();
-    if(discarded.draft?.status!=='discarded'||parent.origen!=='conjunta')throw Error('La preparación no está descartada. No se liberaron ventas.');
+    if(!(discarded.discarded===true||discarded.draft?.status==='discarded')||parent.origen!=='conjunta')throw Error('La preparación no está descartada. No se liberaron ventas.');
     if(!parent.splitManifest){await commercialRun('joint-split',{listKey:parent.fbKey},PATH_LISTS+'/'+parent.fbKey);check();parent=await detail(PATH_LISTS,parent.fbKey);check();}
     if(!parent.desagrupada||!parent.splitManifest||!Array.isArray(parent.sources))throw Error('No se confirmó la separación. Volvé a abrir Reunir ventas para verificarla.');
     keep(parent);
@@ -1692,7 +1699,7 @@
       }
       if(child.compraConjuntaId||child.splitBase)throw Error('La venta sigue pendiente de liberar. Volvé a abrir Reunir ventas.');
       keep(child);
-      if(id===stockKey){var draft=await captureExteriorDraft(id);check();if(draft.draft?.status!=='discarded')await runExteriorDirect('discardDraft',child,undefined,draft.revision);check();}
+      if(id===stockKey){var draft=await captureExteriorDraft(id);check();if(!draft.discarded&&draft.draft?.status!=='discarded')await runExteriorDirect('discardDraft',child,undefined,draft.revision);check();}
     }
     Object.assign(list,parent);return parent;
   }

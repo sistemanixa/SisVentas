@@ -22,19 +22,16 @@
  async function query(path,field,value,actor){if(path!=='sisventas/ordenes'||field!=='listaMaterialesId'||!key(value)||!['query','orderByChild','equalTo','limitToFirst'].every(name=>typeof sdk[name]==='function'))throw fail('No se pudo verificar si existen órdenes previas.');current(actor);const ref=sdk.query(sdk.ref(actor.db,path),sdk.orderByChild(field),sdk.equalTo(value),sdk.limitToFirst(1));const snapshot=await bounded(sdk.get(ref),actor);current(actor);return snapshot.val();}
  async function ready(){const actor=capture(),token=await bounded(actor.user.getIdTokenResult(),actor);actor.accessVersion=token.claims?.svAccessVersion??null;const protocol=await read('sv_purchase_protocol/config',actor);if(protocol?.schema!==1||protocol.ready!==true||protocol.exteriorDirectSchema!==1)throw fail('El cierre directo de Compras todavía no está habilitado.','SV_PURCHASE_NOT_READY');return actor;}
  const resultPath=pending=>(pending.kind==='exterior-close'?'sv_purchase_changes/':'sv_purchase_exterior_draft_ops/')+pending.operationId;
- async function captureDraft({listKey}){if(!key(listKey))throw fail('La lista no es válida.');const actor=capture(false),draft=await read('sv_purchase_exterior_drafts/'+listKey,actor);if(draft!==null&&(draft.schema!==1||draft.flow!=='exterior-direct'||!Number.isSafeInteger(draft.revision)||draft.revision<1||!['draft','discarded','committed'].includes(draft.status)))throw fail('El borrador necesita revisión.');return{draft,revision:draft?.revision??0};}
+ function validateCounter(counter){if(counter!==null&&(counter.schema!==1||counter.status!=='discarded'||!Number.isSafeInteger(counter.revision)||counter.revision<1||!key(counter.operationId)||!key(counter.actorUid)||!/^[a-f0-9]{64}$/.test(counter.inputHash)||!Number.isSafeInteger(counter.sourceReadRevision)||counter.sourceReadRevision<0))throw fail('El estado de la preparación necesita revisión.');return counter;}
+ async function captureDraft({listKey}){if(!key(listKey))throw fail('La lista no es válida.');const actor=capture(false),[draft,counter]=await Promise.all([read('sv_purchase_exterior_drafts/'+listKey,actor),read('sv_purchase_exterior_draft_counters/'+listKey,actor)]);validateCounter(counter);if(draft!==null&&(draft.schema!==1||draft.flow!=='exterior-direct'||!Number.isSafeInteger(draft.revision)||draft.revision<1||!['draft','discarded','committed'].includes(draft.status)||counter&&draft.revision<=counter.revision))throw fail('El borrador necesita revisión.');return{draft,counter,revision:draft?.revision??counter?.revision??0,discarded:draft?.status==='discarded'||draft===null&&counter!==null};}
  function watchDraftStatus({listKey},callback){
   if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');
-  const actor=capture(false);let stopped=false,unsubscribe=()=>{};
-  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'];
-  function retire(){if(stopped)return;stopped=true;unsubscribe();for(const name of events)root.document?.removeEventListener?.(name,onSession);}
+  const actor=capture(false),stops=[],events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'];let stopped=false,status,counter,seen=0;
+  function retire(){if(stopped)return;stopped=true;stops.forEach(stop=>stop());events.forEach(name=>root.document?.removeEventListener?.(name,onSession));}
   function onSession(event){if(event.type==='sisventas:session-ended')return retire();try{current(actor);}catch(_){retire();}}
-  function rejected(error){if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}
-  for(const name of events)root.document?.addEventListener?.(name,onSession);
-  try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey+'/status'),snapshot=>{
-    if(stopped)return;
-    try{current(actor);const status=snapshot.val();if(status!==null&&!['draft','discarded','committed'].includes(status))throw fail('El estado de la preparación necesita revisión.');current(actor);callback({status});}catch(error){rejected(error);}
-  },rejected);unsubscribe=stop;if(stopped)unsubscribe();}catch(error){rejected(error);}
+  function rejected(error){if(stopped)return;retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}
+  events.forEach(name=>root.document?.addEventListener?.(name,onSession));
+  for(const [path,bit]of [['sv_purchase_exterior_drafts/'+listKey+'/status',1],['sv_purchase_exterior_draft_counters/'+listKey,2]]){try{const stop=sdk.onValue(sdk.ref(actor.db,path),snapshot=>{if(stopped)return;try{current(actor);const value=snapshot.val();if(bit===1){if(value!==null&&!['draft','discarded','committed'].includes(value))throw fail('Estado inválido.');status=value;}else counter=validateCounter(value);seen|=bit;if(seen===3)callback({status:status??(counter?'discarded':null)});}catch(error){rejected(error);}},rejected);stops.push(stop);if(stopped)stop();}catch(error){rejected(error);}}
   return retire;
  }
  function watchDraftCard({listKey},callback){
@@ -53,14 +50,14 @@
  }
  function watchDraft({listKey},callback){if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');const actor=capture(false);let stopped=false,unsubscribe=()=>{};function retire(){if(stopped)return;stopped=true;unsubscribe();root.document?.removeEventListener?.('sisventas:session-ended',retire);}root.document?.addEventListener?.('sisventas:session-ended',retire);try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey),snapshot=>{try{if(stopped)return;current(actor);const draft=snapshot.val();callback({draft,revision:draft?.revision??0});}catch(error){retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}},error=>{if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();callback({error});});unsubscribe=stop;if(stopped)unsubscribe();}catch(error){retire();throw error;}return retire;}
  async function buildDraft({kind,input,operationId,inputHash,actor}){
-  const path='sv_purchase_exterior_drafts/'+input.listKey,[source,draft]=await Promise.all([read('sisventas/listas_materiales/'+input.listKey,actor),read(path,actor)]);
+  const path='sv_purchase_exterior_drafts/'+input.listKey,[source,draft,counter]=await Promise.all([read('sisventas/listas_materiales/'+input.listKey,actor),read(path,actor),read('sv_purchase_exterior_draft_counters/'+input.listKey,actor)]);validateCounter(counter);
   const refs=value=>value!=null&&Object.keys(value).length>0;
   if(!source||!['preparacion','borrador'].includes(source.estado)||source.compraConfirmacion||source.stockExistenteReservado||source.aplicacionExteriorId||source.aplicacionExteriorPendiente||source.cancelacionExteriorPendiente||source.cancelacionExteriorBloqueo||source.recepcionPendiente||source.compraConjuntaId||source.desagrupada||source.splitBase||source.splitManifest||source.simuladorParaguay?.exteriorAppliedAt||refs(source.ordenesIds))throw fail('Esta compra tiene movimientos registrados. Conservá su historial y revisala.');
-  const revision=draft?.revision??0,sourceReadRevision=source._svReadRevision??0;
+  const revision=draft?.revision??counter?.revision??0,sourceReadRevision=source._svReadRevision??0;
   if(!Number.isSafeInteger(revision)||revision<0||revision!==input.expectedRevision||revision>=Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(sourceReadRevision)||sourceReadRevision<0||draft&&(draft.schema!==1||draft.flow!=='exterior-direct'||draft.status!=='draft'))throw fail('La preparación cambió. Volvé a abrirla.');
   const stamp={'.sv':'timestamp'},metadata={schema:1,flow:'exterior-direct',status:kind==='exterior-draft-discard'?'discarded':'draft',revision:revision+1,operationId,actorUid:actor.uid,updatedAt:stamp,sourceReadRevision};
   const patch={};
-  if(kind==='exterior-draft-discard'&&draft){for(const[field,value]of Object.entries(metadata))patch[path+'/'+field]=value;}
+  if(kind==='exterior-draft-discard'){patch[path]=null;patch['sv_purchase_exterior_draft_counters/'+input.listKey]={schema:1,status:'discarded',revision:revision+1,operationId,actorUid:actor.uid,inputHash,sourceReadRevision,updatedAt:stamp};}
   else{
    const document={...metadata};
    if(kind==='exterior-draft-save'){

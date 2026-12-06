@@ -18,14 +18,14 @@
   const numberInput=union(number,{type:'decimal-string',pattern:decimal.source,allowEmpty:true});
   const currency=choice('ARS','USD');
   const mode=choice('remote','onsite');
-  const travelAmounts='bus tolls flight border cargo packARS night airport food other';
+  const travelAmounts='bus busOutbound busReturn tolls flight border cargo packARS night airport airportOutbound airportReturn food foodTotal parking other';
   const parameters=object({
     ...fields(travelAmounts+' nights days usd usdt usdtPerUsd shippingInsuredUSD shippingUninsuredUSD shipping shippingPct insurance fee remoteOther logisticsARS transportARS courierARS balance historic retained extraLogisticsUSD tripTotalARS remoteTotalARS pack revenue baseline',numberInput),
     payment:choice('USD','USDT'),shippingMode:choice('insured','uninsured'),
     valuation:choice('current','historic'),allocation:choice('value','manual'),
     expensesInitialized:bool,expensesCopiedFrom:text,tripDetailsVersion:level,goodsRate:number,
     usdMode:text,usdtExchange:text,usdtSource:text,usdUpdatedAt:level,usdtTime:number,usdtManualAt:level,
-    travelOverrides:object(fields(travelAmounts,bool))
+    travelOverrides:object(fields('bus tolls flight border cargo packARS night airport food other',bool))
   });
   const reference=object({
     amount:numberInput,currency,provider:text,providerKey:text,date:text,converted:bool
