@@ -33,6 +33,57 @@ test('lee el precio principal de la publicación exacta, en ARS, con una sola co
   assert.equal(result.fuente, 'mercado_libre_omkar');
 });
 
+test('acepta una ficha MLAU exacta sin sustituir una oferta fijada ni otro producto', async () => {
+  const ficha = { ...detail, id: ids.productoId, product_id: null };
+  const leer = body => async () => Response.json(body);
+  const resultado = await consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', leer(ficha));
+  assert.equal(resultado.precioArs, detail.price.current.amount);
+  assert.equal(resultado.catalogProductId, ids.productoId);
+  assert.equal(resultado.itemId, ids.productoId);
+  for (const invalida of [
+    { ...ficha, id: 'MLAU9999999999' },
+    { ...ficha, user_product_id: 'MLAU9999999999' },
+    { ...ficha, user_product_id: null },
+    { ...ficha, site: 'MLB' }
+  ]) await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', leer(invalida)), /publicación distinta/);
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product, { ...ids, itemId: detail.id }, 'fake-key', leer(ficha)), /publicación distinta/);
+  await assert.rejects(consultarPrecioMercadoLibreOmkar('https://meli.la/Abc123', {}, 'fake-key', leer(ficha)), /publicación distinta/);
+});
+
+test('una ficha MLAU sin precio principal válido no usa cuotas, ofertas ni precios anteriores', async () => {
+  for (const current of [undefined, null, { currency:'ARS', amount:0 }, { currency:'ARS', amount:-1 },
+    { currency:'ARS', amount:'123' }, { currency:'USD', amount:123 }]) {
+    await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () => Response.json({
+      ...detail, id:ids.productoId, price:{ current, previous:{currency:'ARS',amount:999},
+        installments:{amount:{currency:'ARS',amount:100}} }
+    })), /precio principal válido/);
+  }
+});
+
+test('la variante exacta agotada se informa sin inventar precio y no como identidad distinta', async () => {
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async () => Response.json({
+    ...detail, id:ids.productoId, price:null, availability:'OutOfStock'
+  })), /Este producto no está disponible\. Elegí otra variante o cambiá el enlace\./);
+});
+
+test('el cotizador traslada la variante no disponible sin precio ficticio ni respaldo repetido', async () => {
+  const index = fs.readFileSync(require.resolve('../cotizador/index.js'), 'utf8');
+  let consultas = 0;
+  const cotizar = vm.runInNewContext('(' + index.match(/^async function cotizarMercadoLibre\([\s\S]+?^\}/m)[0] + ')', {
+    process:{env:{OMKAR_MERCADO_LIBRE_API_KEY:'fake-key'}}, normalizarUrl:u=>u, esUrlMercadoLibre:()=>true,
+    idsMercadoLibreDesdeUrl:()=>ids,
+    consultarPrecioMercadoLibreOmkar:(...args)=>consultarPrecioMercadoLibreOmkar(...args, async()=>{
+      consultas++; return Response.json({...detail,id:ids.productoId,price:null,availability:'OutOfStock'});
+    }),
+    identidadAlta:()=>({ok:true}), validarIdentidadProducto:()=>({ok:true}),
+    extraerProductoMercadoLibreSeo:()=>assert.fail('No repetir consulta de variante agotada'),
+    adquirirNavegador:()=>assert.fail('No lanzar navegador para variante agotada')
+  });
+  await assert.rejects(cotizar({proveedor:{nombre:'Mercado Libre'},url:product,producto:detail.title}),
+    /Este producto no está disponible\. Elegí otra variante o cambiá el enlace\./);
+  assert.equal(consultas, 1);
+});
+
 test('el enlace copiado de búsqueda consulta la ficha de catálogo y verifica su identidad exacta', async () => {
   const catalogo = 'MLA41654272';
   const seleccionado = { itemId: 'MLA2265923979', productoId: catalogo };

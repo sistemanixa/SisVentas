@@ -80,7 +80,12 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
     ? detalle?.user_product_id === referencia.productoId
     : detalle?.product_id === referencia.productoId ||
       (!vieneDeBusqueda && detalle?.parent_product_id === referencia.productoId);
-  if (detalle?.site !== 'MLA' || !/^MLA\d{6,}$/.test(detalle.id) ||
+  // Las fichas /up/ nuevas pueden devolver el MLAU como id, sin un item MLA.
+  // Sólo se acepta si coincide con la referencia solicitada y su user_product_id;
+  // una oferta fijada por item sigue exigiendo ese item exacto.
+  const fichaUsuarioExacta = !referencia.itemId && /^MLAU\d{6,}$/.test(referencia.productoId || '') &&
+    detalle?.id === referencia.productoId && productoDevuelto;
+  if (detalle?.site !== 'MLA' || (!/^MLA\d{6,}$/.test(detalle.id) && !fichaUsuarioExacta) ||
       (referencia.itemId && detalle.id !== referencia.itemId) ||
       (referencia.productoId && !productoDevuelto) ||
       typeof detalle.title !== 'string' || !detalle.title.trim()) {
@@ -89,6 +94,9 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
 
   const actual = detalle.price?.current;
   if (actual?.currency !== 'ARS' || !Number.isFinite(actual.amount) || actual.amount <= 0) {
+    if (detalle.availability === 'OutOfStock') {
+      throw new Error('Este producto no está disponible. Elegí otra variante o cambiá el enlace.');
+    }
     throw new Error('La publicación no devolvió un precio principal válido en pesos.');
   }
   const anterior = detalle.price?.previous;
@@ -111,7 +119,7 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
     enPromocion: precioOriginalArs > actual.amount,
     porcentajeDescuento: Math.round((1 - actual.amount / precioOriginalArs) * 100),
     itemId: detalle.id,
-    catalogProductId: detalle.product_id || '',
+    catalogProductId: fichaUsuarioExacta ? referencia.productoId : detalle.product_id || '',
     moneda: actual.currency,
     disponibilidad,
     fuente: 'mercado_libre_omkar'
