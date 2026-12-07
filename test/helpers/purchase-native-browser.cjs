@@ -9,7 +9,7 @@ const { createRequire } = require('node:module');
 async function purchaseNativeBrowser({
   native, width = 390, sourceRoot = path.resolve(__dirname, '../..'), issuer,
   projector, launchBrowser = true, holdProject = launchBrowser, orderKey = 'order',
-  uid = 'fixture_admin', permissionRevision = 1, preview = false, masters = {}, pdfExample = null, demoAssetRoot = null,
+  uid = 'fixture_admin', role = 'admin', permissionConfig = null, permissionRevision = 1, preview = false, masters = {}, pdfExample = null, demoAssetRoot = null,
   firebasePackage = process.env.SV_FIREBASE_TEST_PACKAGE ||
     'C:/SisVentas/tmp/firebase-security-tools/package.json'
 }) {
@@ -41,7 +41,7 @@ async function purchaseNativeBrowser({
     'js/core/purchase-exterior-direct.js']) assets.set('/' + file, path.resolve(sourceRoot, file));
   for (const file of assets.values()) fs.accessSync(file, fs.constants.R_OK);
   const config = { projectId: native.ns, databaseURL: 'https://' + native.ns + '.firebaseio.com' };
-  const bootstrap = { config, host: endpoint.hostname, port: Number(endpoint.port), uid, permissionRevision, preview, masters };
+  const bootstrap = { config, host: endpoint.hostname, port: Number(endpoint.port), uid, role, permissionConfig, permissionRevision, preview, masters };
   const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c');
   const pdfExampleScript = pdfExample ? '<script>(' + require('./purchase-preview-pdf-example.cjs').install.toString() + ')(' + safeJson(pdfExample) + ');</script>' : '';
   const scripts = [...assets.keys()].filter(url => url.startsWith('/sdk-') || url.startsWith('/js/core/'));
@@ -152,7 +152,7 @@ async function purchaseNativeBrowser({
   }
 }
 
-function installBrowserFixture({ config, host, port, uid, permissionRevision, preview, masters }) {
+function installBrowserFixture({ config, host, port, uid, role, permissionConfig, permissionRevision, preview, masters }) {
       const app = firebase.initializeApp(config);
       const db = app.database();
       db.useEmulator(host, port, { mockUserToken: { sub: uid, user_id: uid } });
@@ -178,8 +178,8 @@ function installBrowserFixture({ config, host, port, uid, permissionRevision, pr
       Object.assign(window, {
         fixtureSdk: sdk, fbDB: db, fbRef: sdk.ref, fbGet: sdk.get, fbOnValue: sdk.onValue,
         fbAuth: { currentUser: { uid, getIdTokenResult: async () => ({ claims: {} }) } },
-        isAuthenticated: true, currentUserUid: uid, currentRole: 'admin', currentUser: 'Admin ficticio',
-        PERMISOS_ROLES: { admin: { indiceRevision: permissionRevision } },
+        isAuthenticated: true, currentUserUid: uid, currentRole: role, currentUser: 'Usuario ficticio',
+        PERMISOS_ROLES: { [role]: permissionConfig || { indiceRevision: permissionRevision } },
         permisoModulo: () => true, tienePermiso: () => true, svConfirm: preview ? window.svConfirm : async () => true,
         notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
         proveedoresData: masters.providers ?? [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],
