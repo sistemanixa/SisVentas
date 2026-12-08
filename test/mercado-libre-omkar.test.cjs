@@ -66,6 +66,63 @@ test('la variante exacta agotada se informa sin inventar precio y no como identi
   })), /Este producto no está disponible\. Elegí otra variante o cambiá el enlace\./);
 });
 
+test('stock cero bloquea también el precio positivo de una oferta pausada', async () => {
+  for (const stock of [{has_stock:false}, {available_quantity:0}, {available_quantity:-1}]) {
+    let calls=0;
+    await assert.rejects(consultarPrecioMercadoLibreOmkar(product, ids, 'fake-key', async()=>{
+      calls++;return Response.json({...detail,availability:'InStock',stock});
+    }), /Este producto no está disponible/);
+    assert.equal(calls,1);
+  }
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product,ids,'fake-key',async()=>Response.json({
+    ...detail,availability:'OutOfStock',stock:{has_stock:true,available_quantity:3}
+  })), /Este producto no está disponible/);
+});
+
+test('oferta exacta sin metadatos de catálogo distingue pausa, precio válido y asociación contradictoria', async () => {
+  const selected={...ids,itemId:detail.id};
+  const old={...detail,product_id:null,user_product_id:null,parent_product_id:null,stock:{has_stock:true,available_quantity:2}};
+  const read=d=>async()=>Response.json(d);
+  assert.equal((await consultarPrecioMercadoLibreOmkar(product,selected,'fake-key',read(old))).precioArs,detail.price.current.amount);
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product,selected,'fake-key',read({...old,stock:{has_stock:false,available_quantity:0}})), /Este producto no está disponible/);
+  for(const bad of [{...old,id:'MLA9999999999'},{...old,user_product_id:'MLAU9999999999'},{...old,product_id:'MLA9999999999'}]) {
+    await assert.rejects(consultarPrecioMercadoLibreOmkar(product,selected,'fake-key',read(bad)), /publicación distinta/);
+  }
+  // Una respuesta ajena agotada sigue siendo identidad distinta, no stock del producto solicitado.
+  await assert.rejects(consultarPrecioMercadoLibreOmkar(product,selected,'fake-key',read({...old,user_product_id:'MLAU9999999999',availability:'OutOfStock'})), /publicación distinta/);
+});
+
+test('catálogos de búsqueda conservan identidad aunque el fragmento esté recortado o no tenga tracking', async () => {
+  for(const catalog of ['MLA41654272','MLAU2980341696']) {
+    const path=catalog.startsWith('MLAU')?'up':'p';
+    const selected={itemId:'MLA2265923979',productoId:catalog};
+    const returned={...detail,id:'MLA3575677156',product_id:catalog.startsWith('MLAU')?'MLA41654272':catalog,user_product_id:catalog.startsWith('MLAU')?catalog:null};
+    for(const fragment of [
+      'polycard_client=search-nordic&wid=MLA2265923979&sid=search&searchVariation='+catalog+'&position',
+      'polycard_client=search-desktop&search_layout=grid&type=product&tracking_id=ficticio&wid=MLA2265923979&sid=sear',
+      'polycard_client=search-nordic&search_layout=stack&type=product&tracking_id=ficticio&wid=MLA2265923979&si'
+    ]) {
+      let calls=0;const link='https://www.mercadolibre.com.ar/ejemplo/'+path+'/'+catalog+'#'+fragment;
+      const result=await consultarPrecioMercadoLibreOmkar(link,selected,'fake-key',async url=>{
+        calls++;assert.equal(url.searchParams.get('product'),catalog);return Response.json(returned);
+      });
+      assert.equal(calls,1);assert.equal(result.precioArs,detail.price.current.amount);
+      await assert.rejects(consultarPrecioMercadoLibreOmkar(link,selected,'fake-key',async()=>Response.json({...returned,product_id:'MLA9999999999',user_product_id:'MLAU9999999999',parent_product_id:catalog})),/publicación distinta/);
+    }
+  }
+});
+
+test('fragmentos ambiguos y filtros explícitos siguen exigiendo el item fijado', async()=>{
+  const selected={itemId:detail.id,productoId:ids.productoId};
+  for(const suffix of ['#wid='+detail.id,'#polycard_client=search-desktop&tracking_id=x&wid='+detail.id,
+    '#polycard_client=search-desktop&sid=search&wid='+detail.id+'&wid='+detail.id,
+    '?pdp_filters=item_id%3A'+detail.id+'#polycard_client=search-desktop&sid=search&wid='+detail.id]) {
+    await assert.rejects(consultarPrecioMercadoLibreOmkar(product+suffix,selected,'fake-key',async url=>{
+      assert.equal(url.searchParams.get('product'),detail.id);return Response.json({...detail,id:'MLA9999999999'});
+    }),/publicación distinta/);
+  }
+});
+
 test('el cotizador traslada la variante no disponible sin precio ficticio ni respaldo repetido', async () => {
   const index = fs.readFileSync(require.resolve('../cotizador/index.js'), 'utf8');
   let consultas = 0;

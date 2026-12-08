@@ -10,8 +10,14 @@ function referenciaDeBusqueda(url, { itemId, productoId }) {
       fragmento.has('item_id') || ['pdp_filters', 'filters', 'filter'].some(nombre =>
         /item_id\s*[:=]/i.test(url.searchParams.get(nombre) || '') ||
         /item_id\s*[:=]/i.test(fragmento.get(nombre) || ''))) return false;
-  return fragmento.get('sid') === 'search' && Boolean(fragmento.get('polycard_client')) &&
-    Boolean(fragmento.get('tracking_id')) && fragmento.getAll('wid').length === 1 &&
+  // Los enlaces compartidos pueden cortar los últimos parámetros del fragmento.
+  // Basta una procedencia de búsqueda inequívoca; un filtro explícito de oferta
+  // nunca se descarta. No depender de que sid/tracking sean el último campo.
+  const origenBusqueda = /^search(?:-[a-z]+)?$/.test(fragmento.get('polycard_client') || '') &&
+    (fragmento.get('sid') === 'search' || fragmento.get('searchVariation') === productoId ||
+      (Boolean(fragmento.get('tracking_id')) &&
+        /^(grid|stack)$/.test(fragmento.get('search_layout') || '') && fragmento.get('type') === 'product'));
+  return origenBusqueda && fragmento.getAll('wid').length === 1 &&
     fragmento.get('wid')?.toUpperCase().replace(/-/g, '') === itemId;
 }
 
@@ -85,18 +91,26 @@ async function consultarPrecioMercadoLibreOmkar(urlExacta, ids, apiKey, request 
   // una oferta fijada por item sigue exigiendo ese item exacto.
   const fichaUsuarioExacta = !referencia.itemId && /^MLAU\d{6,}$/.test(referencia.productoId || '') &&
     detalle?.id === referencia.productoId && productoDevuelto;
+  // Las ofertas antiguas pueden omitir su asociación al catálogo. El item
+  // solicitado sigue siendo prueba de identidad, pero nunca se ignora una
+  // asociación contradictoria que sí haya sido informada.
+  const itemExactoSinCatalogo = referencia.itemId && detalle?.id === referencia.itemId &&
+    [detalle.product_id, detalle.user_product_id, detalle.parent_product_id].every(id => id == null || id === '');
   if (detalle?.site !== 'MLA' || (!/^MLA\d{6,}$/.test(detalle.id) && !fichaUsuarioExacta) ||
       (referencia.itemId && detalle.id !== referencia.itemId) ||
-      (referencia.productoId && !productoDevuelto) ||
+      (referencia.productoId && !productoDevuelto && !itemExactoSinCatalogo) ||
       typeof detalle.title !== 'string' || !detalle.title.trim()) {
     throw new Error('El servicio de precios devolvió una publicación distinta.');
   }
 
+  // Un precio visible puede ser el último de una publicación pausada. La
+  // evidencia explícita de stock cero prevalece sobre el rótulo InStock.
+  if (detalle.availability === 'OutOfStock' || detalle.stock?.has_stock === false ||
+      (Number.isFinite(detalle.stock?.available_quantity) && detalle.stock.available_quantity <= 0)) {
+    throw new Error('Este producto no está disponible. Elegí otra variante o cambiá el enlace.');
+  }
   const actual = detalle.price?.current;
   if (actual?.currency !== 'ARS' || !Number.isFinite(actual.amount) || actual.amount <= 0) {
-    if (detalle.availability === 'OutOfStock') {
-      throw new Error('Este producto no está disponible. Elegí otra variante o cambiá el enlace.');
-    }
     throw new Error('La publicación no devolvió un precio principal válido en pesos.');
   }
   const anterior = detalle.price?.previous;
