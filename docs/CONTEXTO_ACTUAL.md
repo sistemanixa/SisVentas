@@ -1,3 +1,13 @@
+# PUBLICADO v3.23.16 · Orden manual administrativa · 08/12/2026
+
+Fuente a9250e5a1039fa801590397ee3bf4b5c717e70b5 sincronizada en origin/main y rama de integración. Corrige el bloqueo de Yanina al crear una orden manual con su permiso de Administrativo. No se modificaron cuentas ni permisos reales; sólo manual-order y recuperación propia. Las demás operaciones conservan restricciones.
+
+Producción: cotizador-orden-manual-2316 al100%, imagen2514d56823eefe71de8ecd0ae6f35479ff6cb70db8e0d23dfea9c227c5366c8d; base efectiva/ML intactos salvo tres hojas comerciales,265JS/796 referencias sin faltantes,49 tags conservados. Rules0bf2117d94f5dc2fe3e1f0bcfd2285465cabe395cf19dd44499e64f1588a99d0 confirmadas por GET tras respuesta incierta del único PUT, sin repetirlo. Nixa compras-nixa-orden-manual-2316 al100%, misma imagen a7d487, pin canónico9ddf766a0779659bb8a6f6a8217392fa8115d0818e033dec1857d4b6f42d20ac. Cohorte48 y ambos scopes firmados/CAS/readback íntegros; readiness genuina operacional/stock, sonda401 y admisión de compras reanudada. Cero órdenes o escrituras de negocio como prueba.
+
+Hosting16:788 archivos/6 cargas desde Git limpio;16 activos críticos reales byte-exactos, tipos y siete cabeceras correctas. Script oficial confirmó web/marcador/SW/Firebase v3.23.16-firebase. No se recargó una sesión ajena con trabajo pendiente.
+
+Native10/10 SDK/Rules/UI390/1280 y focales41/41. Puerta completa:13.999 casos,13.838 PASS,2 FAIL,5 cancelados,154 SKIP. Siete resultados adversos durante pausas prolongadas de PC (80 minutos o más), con vencimientos de pruebas/lease; logs preservados sin declararlos verdes. Recontrol de las cinco familias SIN cambios ni plazos nuevos:42/42 PASS,0fail/cancel/skip en57,2s. Ambos recorridos conservaron HEAD/índice/4.292 fuentes y checkout limpio idénticos. Se aceptó la puerta más ese recontrol explícito. Evidencias y operadores privados fuera de Git. Esta entrada cierra los pendientes de la candidata siguiente.
+
 # Candidata v3.23.16 · Orden manual de Administrativo · 07/12/2026
 
 El rol Administrativo tiene ordenes habilitado, indiceRevision9 y acciones.ordenes.editar=true. La pantalla permitía abrir la orden, pero cliente, emisor y Rules del nuevo protocolo exigían admin. Se habilita sólo manual-order y su resolución del mismo usuario para administrativo con permiso vigente; el resto de operaciones comerciales conserva sus restricciones. Perfil activo, módulo/acción, revisión, reset, sesión propia y revalidación final obligatorios. Contrato de aprobación administrativo limitado a una orden nueva y stock pendiente; no ventas ni listas. No se modificaron permisos ni cuentas reales.
