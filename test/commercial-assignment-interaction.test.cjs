@@ -21,3 +21,5 @@ for(const type of ['venta','presupuesto'])test(type+': explica selección actual
  select.value='one';select.onchange();assert.equal(save.disabled,true);assert.match(status.textContent,/ya es responsable/);
  select.value='two';select.onchange();await save.onclick();assert.equal(f.writes(),1);assert.equal(f.record.creadorOriginalNombre,'Autora');
 });
+
+for(const type of ['venta','presupuesto'])test(type+': responsable inferido permite vincular identidad sin reasignar a otra persona',async()=>{const f=assignment(type);delete f.record.responsableUid;f.record._svOwnerUid='one';await f.c.SVCommercialDocument.assignDialog(type,'demo');const select=f.nodes.find(n=>n.tag==='select'),save=f.nodes.find(n=>n.textContent==='Asignar');assert.equal(select.value,'one');assert.equal(save.disabled,false);await save.onclick();assert.equal(f.writes(),1);assert.equal(f.record.responsableUid,'one');assert.equal(f.record.creadorOriginalNombre,'Autora');});
