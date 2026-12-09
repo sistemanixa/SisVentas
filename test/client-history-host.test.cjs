@@ -67,3 +67,24 @@ test('fresh authorized revision updates retained page instead of keeping stale r
  assert.ok(f.calls.at(-1).cursor,'selected second page remains selected');
  assert.equal(f.host.canRetainView('historialcliente'),true);
 });
+
+
+test('bootstrap credentials eligibility retains hidden ordinary history without IO and revocation clears it',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');let options;
+ const root={document:{readyState:'complete',hidden:false},navigator:{onLine:true},currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},location:{hash:'#/historialcliente'},PERMISOS_ROLES:{admin:{indiceRevision:1}},permisoModulo:()=>true,tienePermiso:()=>true,SVDomainReads:{allows:()=>true},SVClientHistoryAudience:{plan:()=>({originals:'all'})},SV_CLIENT_HISTORY_ROLLOUT:{schema:1,enabled:true},SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},SVClientHistoryServiceReader:{create:()=>({})},SVClientHistoryTimelineReader:{create:()=>({reset(){}})},SVClientHistoryCredentialsContext:{create:()=>({})},SVClientHistoryCredentialsHost:{create:()=>({begin(){},reset(){},dispose(){}})},SVClientHistoryHost:{install:(_,value)=>{options=value;return {dispose(){}};}}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../js/modules/client-history-bootstrap.v1.js'),'utf8'),{window:root});
+ let secrets=0;const f=fixture(true,{canReadCredentials:()=>options.canReadCredentials(),canRetainCredentials:()=>options.canRetainCredentials?options.canRetainCredentials():options.canReadCredentials(),openCredentials:()=>{secrets++;}});
+ root.document=f.root.document;await f.host.open('c');
+ const body=f.elements.get('hc-ventas-body'),row=body.children[0],reads=f.calls.length;
+ assert.equal(options.canReadCredentials(),true);
+ f.root.document.hidden=true;f.listeners.visibilitychange();
+ assert.equal(options.canReadCredentials(),false,'hidden cannot authorize secret reads');
+ assert.equal(f.host.canRetainView('historialcliente'),true);
+ assert.equal(body.children[0],row);
+ await f.host.load('ventas');await f.root.switchHistTab('credenciales');
+ assert.equal(f.calls.length,reads,'hidden performs no history IO');assert.equal(secrets,0);
+ root.tienePermiso=()=>false;f.listeners.visibilitychange();
+ assert.equal(f.host.canRetainView('historialcliente'),false);
+ assert.notEqual(body.children[0],row);assert.equal(f.elements.get('hc-total').textContent,'—');
+ assert.equal(f.calls.length,reads);assert.equal(secrets,0);
+});
