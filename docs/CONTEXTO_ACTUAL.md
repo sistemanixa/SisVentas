@@ -1,3 +1,7 @@
+# Publicación correctiva v3.23.18 verificada · 09/12/2026
+
+Fuente Hosting 39ebc5c97a38756018652d387a729464249436c9, origin/main sincronizado. 804 activos públicos; 31 verificaciones web byte-exactas aprobadas. Script oficial confirmó web, marcador, Service Worker y Firebase v3.23.18-firebase. Buscadores clásicos restaurados exclusivamente en Venta y Presupuesto; otros consumidores, backend, Rules y retención sin cambios. Recontrol final limpio Cold3+Classic2:5/5PASS,0fallos/skip/cancel; cada ancho recorre ambos formularios. Se conserva la puerta general exit1 y sus recontroles documentados debajo, sin declarar una suite completa posterior verde. No afirmar que las pestañas humanas ya recargaron. Pendiente siguiente bloque: conflicto propio de guardado OT.
+
 # Cierre focal de restauración18 · 09/12/2026
 
 Puerta vigente ejecutada íntegra sobre2a81ff88 limpio, fuentes iguales antes/después:14240tests,14073PASS,13FAIL,0cancel,154skip. Se preserva exit1: diez fallos eran fixtures de fan-in/extracción histórica (no cambios financieros) y tres aún buscaban el diálogo17 deliberadamente retirado. Referencia histórica ahora extrae la misma función real de una línea; fan-in espera productos restaurados. Recontroles financieros44/44PASS. Pruebas actualizadas conservan importes, IVA, ceros,16duplicados, permisos, un único commit, recuperación de ACK y stock exactos.
