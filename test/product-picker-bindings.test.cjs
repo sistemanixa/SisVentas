@@ -9,6 +9,9 @@ test('Manual sólo incorpora el costo confirmado para el proveedor capturado',()
   assert.throws(()=>manual(item,{providerKey:'b'},'a'),/verificado/);
   assert.throws(()=>manual(item,{providerKey:'a'},'a','other'),/verificado/);
   assert.throws(()=>manual({...item,quote:null},{providerKey:'a'},'a'),/verificado/);
+  assert.equal(manual({...item,selection:{productKey:'p'}},{providerKey:'a'},'a').costoUnitario,129);
+  assert.throws(()=>manual({...item,selection:{productKey:'p'}},{providerKey:'a'},'a','offer'),/verificado/);
+  for(const invalid of [null,'','../offer'])assert.throws(()=>manual({...item,selection:{productKey:'p',offerKey:invalid}},{providerKey:'a'},'a'),/verificado/);
 });
 test('Distribuidora conserva PVP y referencia del proveedor como importes distintos',()=>{
   const ref={amount:90,currency:'USD',providerKey:'a',providerName:'Proveedor',priceDate:'2026-12-08'};

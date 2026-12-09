@@ -1,3 +1,9 @@
+# Candidata · Selección de producto en orden manual · 09/12/2026
+
+Bloqueo reproducido con datos sintéticos: el backend manual verifica una oferta única del proveedor capturado y devuelve selection.productKey e incorporation.providerKey, sin offerKey. El binding cliente exigía offerKey y rechazaba la respuesta legítima antes de incorporar. Corrección focal: offerKey ausente es válido en Manual; si aparece debe ser técnico y cualquier oferta esperada explícita conserva igualdad exacta. Contexto de proveedor, precio ARS, costo finito y límites existentes siguen vigentes. No cambios de backend, Rules, permisos ni datos reales.
+
+Prueba compuesta nueva usa Source, autoridad, Facts/Quote, HTTP, Remote, Core y binding reales; falló antes del arreglo y pasa después. Incluye administrativo con permiso de edición, costo revisado con nuevo consentimiento, costo cero/ausente, proveedor ajeno, duplicados, revocación y cambio de sesión/contexto. 62/62 pruebas focales, sintaxis y diff-check pasan. No se ejecutó puerta general ni navegador de este arreglo. Diseño visual manual se trabaja por separado; publicación pendiente de integrar ambos alcances y validar. Producción permanece19 según el cierre siguiente.
+
 # Publicación y vinculación histórica confirmadas · 09/12/2026
 
 Titular autorizó expresamente publicar19 tras bloqueo de revisión automática por falta de permiso explícito de producción. Hosting fuente6ff8a597e5c55a585f0624e3b73cdd202f91b120:805activos,31/31 comprobaciones web; script oficial sincronizó web/SW/marcador/Firebase19. Por UI real de administrador, asignación histórica confirmada con aviso Responsable actualizado; lectura puntual posterior verificó responsableUid persistido y perfil vendedor activo con venta/detalle habilitados. Sin cambios de finanzas ni Rules. Vinculación adicional de reclamo solicitada pendiente de precisar conservación de sus registros derivados; no ejecutada.
