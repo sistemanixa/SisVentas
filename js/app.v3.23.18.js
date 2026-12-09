@@ -57095,6 +57095,7 @@ function navegarAProductoDesdeFila(evento, elemento) {
 // posicionado con getBoundingClientRect() para no ser cortado
 // por ningún ancestro con overflow.
 var _prodDropTR = null;
+var _prodDropScrollBaseline = new WeakMap();
 var _svProductSelection = null, _svProductSelectionSequence = 0, _svPickerDocuments = new WeakMap(), _svProductContinuationEpoch = 0;
 function _svPickerDocumentId(owner,existing){if(existing)return String(existing);var id=_svPickerDocuments.get(owner);if(!id){if(typeof window.crypto?.randomUUID!=='function')throw Error('No se pudo identificar el documento de selección.');id='draft_'+window.crypto.randomUUID();_svPickerDocuments.set(owner,id);}return id;}
 function _svCloseProductSelection() {
@@ -57217,6 +57218,9 @@ function _crearDropGlobal() {
     var drop = document.getElementById('prod-drop-global');
     if (!drop || drop.style.display === 'none' || document.querySelector('dialog[data-sv-camera][open]')) return;
     if (drop.contains(e.target)) return;
+    var scrolling=e.target===document?(document.scrollingElement||document.documentElement||document.body):e.target;
+    var baseline=_prodDropScrollBaseline.get(e.target);
+    if(baseline&&Number(scrolling?.scrollTop||0)===baseline.top&&Number(scrolling?.scrollLeft||0)===baseline.left)return;
     drop.style.display = 'none';
     if(!_svLegacyReviewOpen)_svCancelLegacySelection();
   }, true);
@@ -57237,6 +57241,10 @@ function abrirSelectorProducto(selectorEl) {
   }
 
   _prodDropTR = tr;
+  _prodDropScrollBaseline=new WeakMap();
+  for(var ancestor=selectorEl;ancestor;ancestor=ancestor.parentElement)_prodDropScrollBaseline.set(ancestor,{top:Number(ancestor.scrollTop||0),left:Number(ancestor.scrollLeft||0)});
+  var docScroll=document.scrollingElement||document.documentElement||document.body;
+  _prodDropScrollBaseline.set(document,{top:Number(docScroll.scrollTop||0),left:Number(docScroll.scrollLeft||0)});
 
   // Posicionar bajo el botón
   var rect = selectorEl.getBoundingClientRect();
