@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "status": "local-foundation-not-connected",
+  "baseCommit": "506101901035c7e09aec4ea48e14b74e18173b15",
+  "activeApp": "v3.23.16",
+  "scope": {
+    "deploy": false,
+    "realDataWrites": false,
+    "uiMigration": false
+  },
+  "owners": {
+    "integration": "CEO",
+    "core": "Integración y Refactorización",
+    "contract": "Arquitectura de Software",
+    "remoteSources": "Backend y DevOps",
+    "interface": "Frontend y UX/UI"
+  },
+  "sequence": [
+    "Validate the shared core independently",
+    "Implement authorized bounded search and remote point verification",
+    "Migrate normal and advanced Sale and Budget together",
+    "Migrate other consumers with their existing domain policies"
+  ],
+  "sources": {
+    "verify": "Store.readAsUser is an existing remote point-read precedent; selector endpoint and role-specific policy still required",
+    "pricing": "Reuse canonical quote calculation with only the permitted current dependencies; no local catalog fallback",
+    "search": "No general authorized indexed product-search endpoint verified"
+  },
+  "consumers": [
+    {
+      "quote": "Canonical sale price and actual document currency policy",
+      "phase": 1,
+      "group": "Venta, Presupuesto y Asistente"
+    },
+    {
+      "quote": "Selected supplier, original currency, unit cost and agreed retail price",
+      "phase": 2,
+      "group": "Compras Exterior y orden manual"
+    },
+    {
+      "quote": "Own operation policy; physical changes stay in their commands",
+      "phase": 2,
+      "group": "OT y Kits"
+    },
+    {
+      "quote": "Identity-only where the existing flow requires no price",
+      "phase": 2,
+      "group": "Stock oficina y Relevamientos"
+    },
+    {
+      "quote": "Authorized catalog and supplier policy; preserve final issue validation",
+      "phase": 2,
+      "group": "Distribuidora listas y comprobantes"
+    },
+    {
+      "quote": "Preserve stored snapshots; no new editing capability",
+      "phase": 2,
+      "group": "Historical simulator and read-only documents"
+    }
+  ],
+  "invariants": [
+    "No reads when constructing the selector",
+    "Bounded pages: up to25 opening suggestions and up to50 search results",
+    "Canonical product and supplier identity, never DOM price as authority",
+    "Remote verification on selection and again when accepting a changed quote",
+    "139 to129 to128 requires successive explicit review",
+    "Required quotes cannot be null; price-free flows must be named explicitly",
+    "Canonical decimal comparison with declared currencies, bases and conversion-rate types",
+    "Invalidate responses on context epoch changes and closure",
+    "Consume each result before synchronous local incorporation; never repeat an uncertain incorporation",
+    "Do not recalculate agreed existing rows or write stock from the selector",
+    "Share one selection session between normal and advanced presentation",
+    "No polling or mass supplier-price updates"
+  ],
+  "pending": [
+    "Authorized search index and source endpoint",
+    "Remote quote adapter and per-consumer authorization",
+    "Normal and advanced UI migration",
+    "Full integrated UI and official release gate"
+  ]
+}
