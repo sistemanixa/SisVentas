@@ -4,7 +4,8 @@
   const text=value=>typeof value==='string'&&value.trim().length>0&&value.length<=160;
   const tech=value=>text(value)&&/^[A-Za-z0-9_-]+$/.test(value)&&!['constructor','prototype','__proto__'].includes(value);
   function manual(item,detail,providerKey,offerKey){
-    if(!keys(detail,['providerKey'])||!tech(providerKey)||detail.providerKey!==providerKey||!tech(item.selection.offerKey)||
+    if(!keys(detail,['providerKey'])||!tech(providerKey)||detail.providerKey!==providerKey||
+      (item.selection.offerKey!==undefined&&!tech(item.selection.offerKey))||
       (offerKey!==undefined&&item.selection.offerKey!==offerKey)||!item.quote||item.quote.currency!=='ARS')throw new Error('El costo del proveedor no está verificado.');
     const cost=Number(item.quote.amount);
     if(!Number.isFinite(cost)||cost<0)throw new Error('Costo inválido.');
