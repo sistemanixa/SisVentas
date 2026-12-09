@@ -3,8 +3,15 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const C=require('../scripts/lib/purchase-closed-shape-fields.cjs'),Material=require('../cotizador/commercial-models/purchase-material-item-shape.v1.js'),Sim=require('../cotizador/commercial-models/purchase-simulator-dto.v1.js');
 function accepts(spec,value){const newData={isString:()=>typeof value==='string',isNumber:()=>typeof value==='number'&&Number.isFinite(value),isBoolean:()=>typeof value==='boolean',exists:()=>value!==null&&value!==undefined,val:()=>value};const ctx=vm.createContext({newData});return vm.runInContext('String.prototype.matches=function(pattern){return pattern.test(String(this));};'+C.scalarType(spec),ctx);}
 test('los esquemas reales generan sólo hojas y arrays de proveedores acotados',()=>{
- const materials=C.collect({type:'object',fields:Material.fields},['items','$line']),sim=C.collect(Sim.shape,['simuladorParaguay']);assert.equal(materials.length,136);assert.equal(sim.length,210);for(const name of ['busOutbound','busReturn','airportOutbound','airportReturn','parking','foodTotal'])assert.equal(sim.filter(f=>f.parts.join('/')==='simuladorParaguay/parameters/'+name).length,1);
+ const materials=C.collect({type:'object',fields:Material.fields},['items','$line']),sim=C.collect(Sim.shape,['simuladorParaguay']);assert.equal(materials.length,136);assert.equal(sim.length,216);for(const name of ['busOutbound','busReturn','airportOutbound','airportReturn','parking','foodTotal'])assert.equal(sim.filter(f=>f.parts.join('/')==='simuladorParaguay/parameters/'+name).length,1);
  for(const field of [...materials,...sim]){assert(!['items','simuladorParaguay'].includes(field.parts.at(-1)));assert(!field.type.includes('(?:'));assert(!field.parts.includes('$any'));assert(Object.isFrozen(field));}
+ const expectedOffers={offerKey:{max:160,nullable:false},offerLink:{max:2048,nullable:true},offerCode:{max:160,nullable:true}};
+ const offerLeaves=sim.filter(field=>Object.hasOwn(expectedOffers,field.parts.at(-1)));assert.equal(offerLeaves.length,6);
+ for(const bucket of ['rows','extras'])for(const [name,{max,nullable}]of Object.entries(expectedOffers)){
+  const field=offerLeaves.find(candidate=>candidate.parts.length===4&&candidate.parts[1]===bucket&&candidate.parts[3]===name);assert.ok(field,bucket+'/'+name);
+  const route=new RegExp('^'+field.tokens.join('/')+'$');assert(route.test('simuladorParaguay/'+bucket+'/0/'+name));assert(!route.test('simuladorParaguay/'+bucket+'/0/'+name+'/extra'));
+  const fieldSpec=Sim.shape.fields[bucket].items.fields[name];assert.equal(accepts(fieldSpec,'x'.repeat(max)),true);assert.equal(accepts(fieldSpec,'x'.repeat(max+1)),false);assert.equal(accepts(fieldSpec,{}),false);assert.equal(accepts(fieldSpec,null),nullable);
+ }
  const supplier=materials.find(f=>f.parts.at(-1)==='codigoProveedor');assert.equal(supplier.tokens.at(-2),'(0|[1-9]|[12][0-9])');assert(new RegExp('^'+supplier.tokens.join('/')+'$').test('items/0/proveedores/29/codigoProveedor'));assert(!new RegExp('^'+supplier.tokens.join('/')+'$').test('items/0/proveedores/30/codigoProveedor'));
  const paths=sim.map(f=>f.parts.join('/'));assert(!paths.includes('simuladorParaguay/rows'));assert(!paths.includes('simuladorParaguay/parameters'));assert(paths.some(p=>p.endsWith('/source/note')));
 });

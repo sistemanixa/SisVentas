@@ -15,7 +15,7 @@ function mount(host,{adapter,session}){
   if(!root.SVProductSelector?.open){status.textContent='No está disponible el buscador de productos. Volvé a intentar.';return;}
   const opener=host.querySelector('[data-add]'),turn=epoch;let chosen=null;
   productPicker=root.SVProductSelector.open({title:'Agregar stock',opener,consumer:'stock-oficina',
-   captureContext:()=>{const s=session();return {allowed:!destroyed&&turn===epoch&&authorized(),epoch:turn,uid:s.uid,role:s.role,sessionEpoch:s.revision};},
+   captureContext:()=>{const s=session();return {allowed:!destroyed&&turn===epoch&&authorized(),epoch:s.revision,viewEpoch:turn,uid:s.uid,role:s.role,sessionEpoch:s.revision,permissionRevision:root.PERMISOS_ROLES?.[s.role]?.indiceRevision??null};},
    getContext:()=>({documentId:'office-stock'}),
    onAdd:item=>{if(destroyed||turn!==epoch||!authorized())throw Error('El módulo cambió.');chosen={key:item.selection.productKey,productKey:item.selection.productKey,code:item.code,name:item.name,unitLabel:item.unit,photo:'',inventory:null};},
    onClose:()=>{if(chosen&&!destroyed&&turn===epoch&&authorized())void open(chosen,true);}});

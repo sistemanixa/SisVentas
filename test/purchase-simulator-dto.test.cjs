@@ -13,7 +13,7 @@ const PurchasePDF=require('../js/modules/purchase-pdf-import');
 
 function realRows(){
   const file=fs.readFileSync(path.join(__dirname,'../js/modules/purchase-orders.js'),'utf8');
-  const begin=file.indexOf('    var rows=(list.items||[])',file.indexOf('window.ocAbrirSimuladorParaguay ='));
+  const begin=file.indexOf('    var materialRows=',file.indexOf('window.ocAbrirSimuladorParaguay ='));
   const end=file.indexOf('    if(!window.SVPurchasePDF)',begin);
   assert.ok(begin>0&&end>begin);
   const reference=Preparation.currentLocalReference([
@@ -27,7 +27,7 @@ function realRows(){
     origenVentaItem:{qty:4,costoUnitarioAntesPreparacion:3000}
   };
   const ctx={
-    list:{items:[item]},isPurchasableMaterialItem:()=>true,findProduct:()=>({proveedores:[{
+    list:{items:[item]},gatheredView:null,isPurchasableMaterialItem:()=>true,providerMaster:()=>null,findProduct:()=>({proveedores:[{
       proveedorKey:'paraguay',nombre:'Paraguay ficticio',monedaOriginal:'USD',precioOriginal:2,actualizado:'2026-12-05'
     }]}),window:{obtenerCostoItemVenta:()=>12000}
   };

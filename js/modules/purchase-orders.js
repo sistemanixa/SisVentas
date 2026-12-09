@@ -1972,38 +1972,6 @@
     });
   }
 
-  function openManualOrder() {
-    state.manualItems = [];
-    var modal = ensureModal('oc-manual-modal', '900px');
-    document.getElementById('oc-manual-modal-title').innerHTML = '<i class="ti ti-plus" style="margin-right:7px"></i>Nueva orden manual';
-    renderManualOrder();
-    modal.style.display = 'flex';applyCommercialPending();
-  }
-
-  function renderManualOrder() {
-    var body = document.getElementById('oc-manual-modal-body');
-    if (!body) return;
-    var providerOptionsHtml = (window.proveedoresData || []).filter(function (p) { return p && p.nombre && p.activo !== false; }).sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre)); }).map(function (p) { return '<option value="' + attr(p.fbKey || p.id || p.nombre) + '" data-name="' + attr(p.nombre) + '">' + esc(p.nombre) + '</option>'; }).join('');
-    var productsHtml = productList().filter(function (p) { return !isLabor(p); }).sort(function (a, b) { return String(a.nombre || '').localeCompare(String(b.nombre || '')); }).map(function (p) { return '<option value="' + attr(p.fbKey || p.codigo) + '">' + esc((p.codigo || '') + ' · ' + (p.nombre || '')) + '</option>'; }).join('');
-    body.innerHTML = '<div class="form-grid"><div class="fg"><label>Proveedor</label><select class="search-input" id="oc-manual-provider"><option value="">— Seleccionar proveedor cargado —</option>' + providerOptionsHtml + '</select></div><div class="fg"><label>Fecha</label><input class="search-input" type="date" id="oc-manual-date" value="' + today() + '"></div></div>' +
-      '<div style="display:flex;gap:7px;margin:12px 0"><select class="search-input" id="oc-manual-product" style="flex:1"><option value="">— Agregar producto —</option>' + productsHtml + '</select><button class="btn" onclick="ocAgregarItemManual()"><i class="ti ti-plus"></i> Agregar</button></div>' +
-      '<div id="oc-manual-items"></div><div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-primary" onclick="ocGuardarOrdenManual()"><i class="ti ti-device-floppy"></i> Guardar borrador</button></div>';
-    renderManualItems();
-  }
-
-  function renderManualItems() {
-    var target = document.getElementById('oc-manual-items');
-    if (!target) return;
-    target.innerHTML = state.manualItems.length ? '<table><thead><tr><th>Material</th><th class="tr">Cantidad</th><th class="tr">Costo unit.</th><th></th></tr></thead><tbody>' + state.manualItems.map(function (item, index) { return '<tr><td><strong>' + esc(item.codigo) + '</strong> · ' + esc(item.descripcion) + '</td><td class="tr"><input class="search-input oc-manual-qty" data-index="' + index + '" type="number" min="1" value="' + item.cantidadOrdenada + '" style="width:75px;text-align:right"></td><td class="tr"><input class="search-input oc-manual-cost" data-index="' + index + '" type="number" min="0" step="0.01" value="' + item.costoUnitario + '" style="width:115px;text-align:right"></td><td><button class="btn btn-sm btn-icon" onclick="ocQuitarItemManual(' + index + ')"><i class="ti ti-trash"></i></button></td></tr>'; }).join('') + '</tbody></table>' : '<div style="padding:24px;text-align:center;color:var(--text3)">Agregá los materiales que necesitás comprar.</div>';
-  }
-
-
-
-
-
-  function saveManualOrder(){return saveManualOrderV2();
-  }
-
   function syncManualInputsV2() {
     document.querySelectorAll('.oc-manual-qty').forEach(function (input) {
       var item = state.manualItems[parseInt(input.dataset.index, 10)];
@@ -2412,7 +2380,6 @@
   window.ocEditarOrdenActual = editActiveOrder;
   window.ocEliminarOrdenActual = deleteActiveOrder;
   window.ocAnularOrdenActual = cancelReceivedOrder;
-  window.ocAgregarItemManual = addManualItemV2;
   window.ocAbrirSelectorManual = openManualProductPicker;
   window.ocQuitarItemManualV2 = removeManualItemV2;
   window.ocGuardarOrdenManualV2 = saveManualOrderV2;

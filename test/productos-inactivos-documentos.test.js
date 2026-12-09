@@ -32,23 +32,23 @@ test('la validación rechaza maestros inactivos y admite renglones históricos s
  assert.match(avisos.at(-1),/inactivo/);
 });
 
-test('los dos buscadores excluyen inactivos y la selección vuelve a validar',()=>{
- const drop=block('function _renderDropGlobal(','function _selProdGlobal(');
- const select=block('function _selProdGlobal(','var _ventaMonedaActual');
- const avanzada=block('function abrirBusquedaAvanzada(','function cerrarBusquedaAvanzada(')+block('function renderBusqAvanz(','function seleccionarProdAvanz(');
- assert.match(drop,/Object\.values\(prodData\)\.filter\(productoEstaActivo\)/);
- assert.match(avanzada,/filter\(productoEstaActivo\)/);
- assert.match(avanzada,/if \(!productoEstaActivo\(p\)\) return false/);
- assert.match(select,/if \(prod && !productoEstaActivo\(prod\)\)/);
- assert.match(select,/productoSeleccionNueva = '1'/);
+test('los buscadores comparten selector remoto y guardar revalida el maestro original',()=>{
+ const picker=block('function _svOpenProductRow(','function abrirSelectorProducto(');
+ assert.match(picker,/_svOpenVerifiedProduct/);
+ assert.match(picker,/_svApplyVerifiedProductRow/);
+ assert.doesNotMatch(picker,/Object\.values\(prodData\)/);
+ const fresh=block('async function _svFreshProductPoints(','function _svApplyVerifiedProductRow(');
+ assert.match(fresh,/reader\.get\('sisventas\/productos\/'/);
+ assert.match(fresh,/if\(!productoEstaActivo\(product\)\)/);
+ assert.doesNotMatch(fresh,/fbGet|prodData/);
 });
 
 test('guardar una operación nueva y convertir un presupuesto vuelven a controlar el estado',()=>{
  const venta=block('async function confirmarVenta(','function cerrarConfirmacionVenta(');
  const presupuesto=block('async function guardarPresupuesto(','function abrirNuevoPresupuesto(');
  const transicion=block("if (accion === 'convertir_venta')", "if (accion === 'ver_venta')");
- assert.match(venta,/validarProductosActivosDocumento\(referenciasProductoDesdeFilas\(filasNuevasVenta\), 'guardar la venta'\)/);
- assert.match(presupuesto,/validarProductosActivosDocumento\(referenciasProductoDesdeFilas\(filasPptoDocumento\), 'guardar el presupuesto'\)/);
+ assert.match(venta,/_svFreshProductPoints\(filasNuevasVenta,'ventas\.'/);assert.match(venta,/_svAssertProductPoints\(productPointsVenta\)/);
+ assert.match(presupuesto,/_svFreshProductPoints\(filasPptoDocumento,'presupuestos\.'/);assert.match(presupuesto,/_svAssertProductPoints\(productPointsPpto\)/);
  assert.match(transicion,/validarProductosActivosDocumento\(p\.items \|\| p\.detalle \|\| p\.productos \|\| \[\], 'convertir el presupuesto en venta'\)/);
  assert.match(venta,/window\._ventaEditandoFbKey \? filas\.filter/);
  assert.match(presupuesto,/window\._pptoEditandoFbKey && tr\.dataset\.productoSeleccionNueva !== '1'/);

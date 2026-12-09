@@ -15006,7 +15006,8 @@ function agregarProductoVenta() {
     selector.scrollIntoView({ block:'nearest', inline:'nearest' });
     // El scroll dispara el cierre global de selectores. Abrir recién después
     // de que termine ese evento evita que el buscador aparezca y desaparezca.
-    setTimeout(function() { abrirSelectorProducto(selector); }, 80);
+    var continuationEpoch=_svProductContinuationEpoch,stillCurrent=window.svCapturarContextoOperacion?.();
+    setTimeout(function() { if(continuationEpoch!==_svProductContinuationEpoch||window._ventaGuardadoEnCurso||(stillCurrent&&!stillCurrent())||!selector.isConnected||!document.querySelector('#page-venta.active'))return;abrirSelectorProducto(selector); }, 80);
   }
 }
 
@@ -15077,6 +15078,8 @@ function _ventaMostrarProcesoPantalla(textoInicial) {
 }
 
 async function confirmarVenta() {
+  _svProductContinuationEpoch++;
+  _svCloseProductSelection();
   var fechaElegidaComercial = await window.SVCommercialDocument.dateChoice('venta');
   if (window._ventaGuardadoEnCurso) {
     notify('La venta ya se está guardando');
@@ -48235,6 +48238,8 @@ function actualizarValoresPpto() {
 
 
 async function guardarPresupuesto(modo) {
+  _svProductContinuationEpoch++;
+  _svCloseProductSelection();
   var contextoGuardadoPpto = window.SVCommercialOwnership?.captureWriteContext?.();
   var contextoPptoVigente = function(){return !contextoGuardadoPpto || window.SVCommercialOwnership?.isWriteContext(contextoGuardadoPpto) === true;};
   var fechaElegidaComercial = await window.SVCommercialDocument.dateChoice('presupuesto');
@@ -57089,7 +57094,7 @@ function navegarAProductoDesdeFila(evento, elemento) {
 // posicionado con getBoundingClientRect() para no ser cortado
 // por ningún ancestro con overflow.
 var _prodDropTR = null;
-var _svProductSelection = null, _svProductSelectionSequence = 0, _svPickerDocuments = new WeakMap();
+var _svProductSelection = null, _svProductSelectionSequence = 0, _svPickerDocuments = new WeakMap(), _svProductContinuationEpoch = 0;
 function _svPickerDocumentId(owner,existing){if(existing)return String(existing);var id=_svPickerDocuments.get(owner);if(!id){if(typeof window.crypto?.randomUUID!=='function')throw Error('No se pudo identificar el documento de selección.');id='draft_'+window.crypto.randomUUID();_svPickerDocuments.set(owner,id);}return id;}
 function _svCloseProductSelection() {
   var previous=_svProductSelection;_svProductSelection=null;_prodDropTR=null;
@@ -57173,7 +57178,8 @@ function _svOpenProductRow(tr,expanded,opener) {
   var selection=_svOpenVerifiedProduct({title:'Buscar producto',consumer,opener:opener||document.activeElement,expanded:!!expanded,advancedFilters:true,captureContext:capture,getContext:()=>({documentId:_svPickerDocumentId(body,editKey()),currency:currency(),operation:editKey()?'edit':'create'}),onAdd:function(item){
     _svApplyVerifiedProductRow(tr,item,currency());
     if(budget)_pptoAsegurarFilaVacia();
-    setTimeout(function(){if(!capture().allowed||_svProductSelection)return;if(budget)agregarProductoPresupuesto();else agregarProductoVenta();},120);
+    var continuationEpoch=_svProductContinuationEpoch;
+    setTimeout(function(){if(continuationEpoch!==_svProductContinuationEpoch||!capture().allowed||_svProductSelection||(budget?window._pptoGuardadoEnCurso:window._ventaGuardadoEnCurso))return;if(budget)agregarProductoPresupuesto();else agregarProductoVenta();},120);
   }});
   if(selection){selection.row=tr;selection.capture=capture;_prodDropTR=tr;}
 }
@@ -57345,7 +57351,8 @@ function agregarProductoPresupuesto() {
   var selector = fila && fila.querySelector('.prod-selector');
   if (selector && typeof abrirSelectorProducto === 'function') {
     selector.scrollIntoView({ block:'nearest', inline:'nearest' });
-    setTimeout(function() { abrirSelectorProducto(selector); }, 80);
+    var continuationEpoch=_svProductContinuationEpoch,stillCurrent=window.svCapturarContextoOperacion?.();
+    setTimeout(function() { if(continuationEpoch!==_svProductContinuationEpoch||window._pptoGuardadoEnCurso||(stillCurrent&&!stillCurrent())||!selector.isConnected||!document.querySelector('#page-presupuesto.active'))return;abrirSelectorProducto(selector); }, 80);
   }
 }
 

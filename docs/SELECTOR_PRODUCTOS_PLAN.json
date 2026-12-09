@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "status": "final-integration-pending-purchase-gather-verification",
+  "status": "locally-validated-final-release-gate-pending",
   "baseCommit": "506101901035c7e09aec4ea48e14b74e18173b15",
   "activeApp": "v3.23.17",
   "scope": {
@@ -29,7 +29,8 @@
     "core": "Integración y Refactorización",
     "contract": "Arquitectura de Software",
     "remoteSources": "Backend y DevOps",
-    "interface": "Frontend y UX/UI"
+    "interface": "Frontend y UX/UI",
+    "qa": "QA y Pruebas"
   },
   "sequence": [
     "Validate the shared core independently",
@@ -38,7 +39,7 @@
     "Migrate other consumers with their existing domain policies"
   ],
   "sources": {
-    "verify": "Store.readAsUser is an existing remote point-read precedent; selector endpoint and role-specific policy still required",
+    "verify": "Authenticated Firebase REST point checks or an explicitly authorized server projection, with fresh identity/context/quote checks; no SDK cache fallback",
     "pricing": "Reuse canonical quote calculation with only the permitted current dependencies; no local catalog fallback",
     "search": "Separated internal/public derived indexes, bounded queries, role/reset Rules; eventual candidates never authorize incorporation",
     "transport": "Prefer client-to-Firebase authenticated REST without cache fallback for data already authorized by Rules; explicit reduced API only when required by the existing permission boundary",
@@ -91,9 +92,8 @@
     "No polling or mass supplier-price updates"
   ],
   "pending": [
-    "Complete server source, authorization and identity collision checks",
-    "Compose index lanes and simulator schema with the exact published Rules precursor",
-    "Integrate budget gathering and append with source/preparation CAS",
-    "Full integrated browser, Native Rules, official release gate and publication"
+    "Run the current official regression gate on the clean final commit",
+    "Deploy the two index functions and reconcile both bounded index lanes before enabling search",
+    "Publish paired Rules/Nixa, signed deployment metadata, backend traffic and byte-exact Hosting, then verify the public version"
   ]
 }

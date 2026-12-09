@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto'),{createRequire}=require('node:module'),{chromium}=require('playwright');
 const sourceRoot=path.resolve(process.env.SV_OT_ORIGINAL_PRODUCT_SOURCE_ROOT||path.join(__dirname,'..'));
 const fromSource=createRequire(path.join(sourceRoot,'index.js'));
+const Picker=require('./helpers/ot-shared-picker-native.cjs');
 const {start}=fromSource('./test/fixtures/commercial-full-app.cjs');
 const {apply}=fromSource('./test/helpers/labor-ui-flow.cjs');
 const {digest}=fromSource('./cotizador/labor-guard');
@@ -70,7 +71,7 @@ async function openCorrection(page){
   const button=page.getByRole('button',{name:'Cambiar producto',exact:true});await button.waitFor({state:'visible'});await button.click();await page.locator('dialog.sv-ot-original-product-correction').waitFor({state:'visible'});
 }
 async function choose(page,code,quantity){
-  const dialog=page.locator('dialog.sv-ot-original-product-correction');await dialog.getByLabel('Buscar producto correcto').fill(code);await dialog.getByRole('button',{name:code+' · Producto '+code.slice(2),exact:true}).click();await dialog.getByLabel('Cantidad correcta').fill(String(quantity));return dialog;
+  const dialog=page.locator('dialog.sv-ot-original-product-correction');const picker=await Picker.pick(page,dialog.getByRole('button',{name:'Buscar producto',exact:true}),'Producto correcto',code);await picker.waitFor({state:'detached'});await dialog.getByLabel('Cantidad correcta').fill(String(quantity));return dialog;
 }
 async function acknowledgedView(page,count,quantity){
   await page.waitForFunction(expected=>__moduleAudit.notes.filter(note=>note==='Producto corregido en la OT, la venta y el stock').length>=expected,count);
@@ -88,15 +89,19 @@ for(const width of [390,1280])test('admin corrects original installed OT product
     // The command adapter may not exist until the integration is frozen. This
     // test intentionally fails instead of accepting writes with a fake handler.
     http=installCommand(local);await prepareIndexes(local.backend);
+    const read=async key=>local.backend.get(key)??null,Policy=fromSource('./cotizador/ot-installed-product-policy'),Quote=fromSource('./cotizador/commercial-models/ot-product-quote.v1');
+    const identity={uid:'u',claims:{uid:'u'}},ref=fromSource('./cotizador/product-picker-ot-reference').create({read,readAsUser:read,queryProductsAsUser:async(field,value)=>{const products=await read('sisventas/productos');return Object.fromEntries(Object.entries(products).filter(([,product])=>product[field]===value).slice(0,2));},authorizeCorrection:actor=>Policy.authority(read,actor),quoteProduct:Quote.quoteProduct});
+    const pickerReads=Picker.installRoutes(local.server,sourceRoot,{consumer:'ot-correccion',products:async()=>[{key:'p17',code:'P-17',name:'Producto 17',amount:150}],reference:body=>ref.reference(identity,body)});
     const writer=await fetch(local.url+'/js/core/sale-writer.v1.js?v=original-correction');assert.equal(writer.status,200);assert.equal(sha(Buffer.from(await writer.arrayBuffer())),sha(fs.readFileSync(path.join(sourceRoot,'js/core/sale-writer.v1.js'))));
     browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(7000);await page.addInitScript(()=>localStorage.setItem('nixa_dark','1'));
     await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===1);
     await page.evaluate(()=>{__moduleAuditSourceControl.release('productos');__moduleAuditSourceControl.release('empleados');fbCargarProductos();fbCargarEmpleados();showPage('ordentrabajo');svCargarDatosDePaginaActual('ordentrabajo');});
     await page.waitForFunction(()=>window._otsDatosCargados&&otData.length===1&&Object.keys(prodData||{}).length>=16&&!document.querySelector('#page-ordentrabajo.sv-data-pending'));
+    await Picker.bindPicker(page);
     await page.locator('#ot-filtro-estado').selectOption({label:'Todos los estados'});await page.getByRole('button',{name:'Abrir orden de trabajo',exact:true}).click();await page.locator('#ot-wizard-301').waitFor({state:'visible'});
     await page.getByRole('button',{name:/^[✓\s]*2 Materiales$/}).click();await openCorrection(page);
-    const beforeFirst=local.backend.commits.length;let dialog=await choose(page,'P-17',2);const at=performance.now();await dialog.getByRole('button',{name:'Confirmar corrección',exact:true}).click();await dialog.waitFor({state:'detached'});await acknowledgedView(page,1,2);await page.getByRole('button',{name:'Cambiar producto',exact:true}).waitFor({state:'visible'});
+    const beforeFirst=local.backend.commits.length;let dialog=await choose(page,'P-17',2);assert.deepEqual(pickerReads.slice(0,3).map(r=>r.route),['referencia-ot','buscar','verificar']);assert.equal(pickerReads[2].command.productKey,'p17');const at=performance.now();await dialog.getByRole('button',{name:'Confirmar corrección',exact:true}).click();await dialog.waitFor({state:'detached'});await acknowledgedView(page,1,2);await page.getByRole('button',{name:'Cambiar producto',exact:true}).waitFor({state:'visible'});
     t.diagnostic('Fictitious replacement ACK '+Math.round(performance.now()-at)+' ms');assert.equal(http.responses.at(-1).status,200);assert.equal(local.backend.commits.length,beforeFirst+1);
     let saved=local.backend.get(rootOT),sale=local.backend.get('sisventas/ventas/'+saleKey),oldStock=local.backend.get('sisventas/inventario_operativo/p0'),newStock=local.backend.get('sisventas/inventario_operativo/p17');
     assert.equal(saved.materiales[0].productoKey,'p17');assert.equal(saved.materiales[0].qty,2);assert.equal(saved.materiales[0].entregada,2);assert.equal(saved.materiales[0].instalada,2);assert.equal(sale.items[0].qty,2);assert.equal(sale.items[0].punit,150);assert.equal(sale.items[0].costoUnitarioCompra,37);assert.equal(sale.total,1800);assert.deepEqual(sale.items.slice(1),original.sale.items.slice(1));

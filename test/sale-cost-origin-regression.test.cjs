@@ -20,6 +20,7 @@ test('real sale row mapper cannot confirm an unresolved anonymous cost', () => {
   const context = {
     filas: [{ dataset: {}, querySelector: selector => fields[selector] || null }],
     _ventaMonedaActual: 'ARS',
+    productPointsVenta: new Map(), // Fresh reader returned no identifiable master for this anonymous fixture.
     window: { SVSaleCosts: Costs.create({ obtenerProductoPorCodigoVenta: () => null }) },
     _redondearPrecioActual: value => value,
     obtenerProductoPorCodigoVenta: () => null,

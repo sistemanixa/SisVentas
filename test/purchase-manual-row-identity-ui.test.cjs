@@ -34,14 +34,16 @@ function fixture({sameSku=false,hold=false}={}){
    'oc-manual-product-search':element(),'oc-manual-product-results':element()};
  const document={activeElement:null,body:{appendChild(){}},getElementById:id=>nodes[id]||null,
    querySelector:query=>query==='#oc-manual-save'?button:null,querySelectorAll:query=>selectors.get(query)||[]};
+ let picker;
  const window={currentUserUid:'fixture_admin',proveedoresData:[],notify:message=>notices.push(message),
+   SVProductSelector:{open(options){picker=options;}},
    SVPurchaseCommercial:{hasPending:()=>false,async execute(kind,input,snapshot){
      calls.push({kind,input:structuredClone(input),snapshot});
    }}};
  const context=vm.createContext({window,document,state,commercialSnapshots:captures,PATH_ORDERS:'sisventas/ordenes',
    manualRowOrigins:new WeakMap(),manualEditCapture:null,crypto:webcrypto,TextEncoder,setTimeout(){},
    ensureModal:()=>modal,applyCommercialPending(){},nextOrderNumber:()=> 'OC-0012',today:()=> '2026-12-05',
-   esc:String,attr:String,productList:()=>[{fbKey:'n',codigo:'N',nombre:'Nuevo'}],providersFor:()=>[],
+   esc:String,attr:String,captureReadContext:()=>({uid:window.currentUserUid,role:'admin',revision:1}),sameReadContext:()=>true,
    async openOrder(key){opened.push(key);}});
  vm.runInContext(read('js/core/purchase-source-snapshot.v1.js'),context);
  const digest=window.SVPurchaseSourceSnapshot.digest,gate=Promise.withResolvers(),entered=Promise.withResolvers();
@@ -51,7 +53,12 @@ function fixture({sameSku=false,hold=false}={}){
    between('  async function commercialBusy(','  var PATH_ORDERS'),
    between('  function syncManualInputsV2(','  function unlinkDeletedOrder('),
  ].join('\n'),context,{filename:'purchase-orders.actual.js'});
- return {context,state,capture,captures,raw,second,window,button,opened,calls,notices,provider,date,selectors,digest,gate,entered};
+ function addVerified(){
+   context.openManualProductPicker(nodes['oc-manual-product-search']);
+   assert.equal(picker.getContext().providerKey,'provider');
+   picker.onAdd(null,{productoKey:'n',codigo:'N',descripcion:'Nuevo',unidad:'Unidad',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:18});
+ }
+ return {context,state,capture,captures,raw,second,window,button,opened,calls,notices,provider,date,selectors,digest,gate,entered,addVerified};
 }
 
 for(const sameSku of [false,true])test('quitar primera fila conserva índice y huella RAW con SKU repetido='+sameSku,async()=>{
@@ -72,17 +79,17 @@ for(const sameSku of [false,true])test('quitar primera fila conserva índice y h
 test('agregar fila en edición marca nueva y el alta no serializa identificadores',async()=>{
  const f=fixture();
  f.context.editActiveOrder();
- f.context.addManualItemV2('n');
+ f.addVerified();
  await f.context.saveManualOrderV2();
  assert.equal(f.calls.length,1);
- assert.deepEqual(f.calls[0].input.items.at(-1),{productKey:'n',quantity:1,unitCost:0,newRow:true});
+ assert.deepEqual(f.calls[0].input.items.at(-1),{productKey:'n',quantity:1,unitCost:18,newRow:true});
  f.context.openManualOrderV2();
- f.context.addManualItemV2('n');
+ f.addVerified();
  await f.context.saveManualOrderV2();
  assert.equal(f.calls.length,2);
  assert.equal(f.calls[1].kind,'manual-order');
  assert.equal(f.calls[1].snapshot,undefined);
- assert.deepEqual(f.calls[1].input.items,[{productKey:'n',quantity:1,unitCost:0}]);
+ assert.deepEqual(f.calls[1].input.items,[{productKey:'n',quantity:1,unitCost:18}]);
 });
 
 for(const [label,mutate] of [

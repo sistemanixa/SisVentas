@@ -6,7 +6,7 @@ for(const [width,lateSession]of [[390,false],[1280,false],[390,true]])test('cold
  const local=await start(sourceRoot,{count:2,paymentAmount:25,currentPrices:true,startPage:'venta'}),held=[],requests=[];let browser;
  // Only fictitious setup. The app and its genuine readiness/source machinery
  // receive the same existing sources; no readiness flags or actions are faked.
- const {apply}=at('../test/helpers/labor-ui-flow.cjs');apply(local.backend.state,{'sisventas/stock/preserved':{cantidad:7},'sisventas/inventario_operativo/preserved':{general:7,reservado:0,enCompra:0}});
+ const {apply}=at('../test/helpers/labor-ui-flow.cjs');apply(local.backend.state,{'sisventas/config/tipoCambio':{oficial:1000,dolarConversion:'oficial'},'sisventas/config/preferencias':{margenProductoDefault:30},'sisventas/stock/preserved':{cantidad:7},'sisventas/inventario_operativo/preserved':{general:7,reservado:0,enCompra:0}});
  const before={sales:structuredClone(local.backend.get('sisventas/ventas')),payments:structuredClone(local.backend.get('sisventas/pagos')),stock:structuredClone(local.backend.get('sisventas/stock')),inventory:structuredClone(local.backend.get('sisventas/inventario_operativo'))};
  try{
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});page.setDefaultTimeout(8000);const origin=new URL(local.url).origin;
@@ -15,7 +15,7 @@ for(const [width,lateSession]of [[390,false],[1280,false],[390,true]])test('cold
   await page.goto(local.url);await page.locator('#page-venta.active').waitFor();await page.evaluate(()=>{__moduleAuditSourceControl.release('productos');__moduleAuditSourceControl.release('empleados');});await page.waitForFunction(()=>SVDataReadiness.statusFor('venta').ready&&document.querySelector('#vf-numero-preview')?.value==='Se asigna al guardar',undefined,{timeout:8000});
   assert.equal(await page.locator('#vf-numero-preview').inputValue(),'Se asigna al guardar');
   await page.locator('#cli-inp').fill('Cliente');await page.locator('#busq-drop-global').getByText('Cliente ficticio',{exact:false}).first().click();await page.locator('#venta-empleado').selectOption({index:1});
-  await page.getByRole('button',{name:'Buscar producto',exact:true}).click();await page.locator('#prod-drop-global').waitFor({state:'visible'});await page.locator('#prod-drop-inp').fill('P-0');await page.locator('#prod-drop-list .prod-drop-item[data-cod="P-0"]').click();
+  await page.locator('#det-body .prod-selector').first().click();const picker=page.getByRole('dialog',{name:'Buscar producto',exact:true});await picker.getByRole('searchbox').fill('P-0');await picker.locator('[data-results] button').filter({hasText:'P-0'}).click();await picker.getByRole('button',{name:'Aceptar y agregar',exact:true}).click();await picker.waitFor({state:'detached'});
   assert.equal(await page.locator('#det-body .prod-sel-cod').first().textContent(),'P-0');
   const commission=page.locator('#venta-generar-comision');if(await commission.isChecked())await commission.uncheck();
   local.setPhase('save');await page.getByRole('button',{name:'Confirmar venta',exact:true}).click();await page.locator('#modal-venta-confirmada').waitFor({state:'visible'});

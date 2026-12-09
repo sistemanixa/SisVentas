@@ -14,7 +14,7 @@ function setup(kind, options={}){
   const sale={fbKey:'sale',id:'V-DEMO',cliente:'Cliente ficticio',clienteFbKey:'client',total:100,totalPagado:100,estadoPago:'pago_total',comisionHabilitada:true,...options.sale};
   const sales=options.sales||[sale];
   const rowNodes={'.prod-sel-cod':{textContent:'P-DEMO'},'.desc-txt-clean':{textContent:'Producto ficticio'},'.price':{value:'100',dataset:{}},'.qty':{value:'1'},'.disc':{value:'0'}};
-  const row={dataset:{},querySelector:selector=>rowNodes[selector]||null};
+  const row={dataset:{productoFbKey:'fixture-product'},querySelector:selector=>rowNodes[selector]||null};
   let paymentCalls=0, generationCalls=0, saleWrites=0, closed=0;
   const c={
     console, Date, Math, Object, Array, Promise, String, Number, parseFloat, parseInt,
@@ -48,7 +48,7 @@ function setup(kind, options={}){
     async fbGuardarVenta(venta){saleWrites++;events.push('sale');return {fbKey:venta.fbKey};},
     mostrarConfirmacionVenta(){events.push('sale-confirmed');},mostrarDomicilioOperacionSeleccionado(){},_hide(){},_set(){},iniciarNuevaVenta(){events.push('new-sale');}
   };
-  c.window=c;
+  c.window=c;require('./helpers/sale-save-points-fixture.cjs')(c,{products:[{fbKey:'fixture-product',codigo:'P-DEMO',activo:true,unidad:'Unidad'}]});
   for(const [id,value]of Object.entries({'ccp-fecha':'2026-10-19','ccp-medio':'Efectivo','cob-venta':'V-DEMO','cob-medio':'Efectivo','cob-fecha':'2026-10-19','cli-inp':'Cliente ficticio','id-cli':'C-DEMO','cli-fbkey':'client'}))node(id).value=value;
   node('venta-generar-comision').checked=sale.comisionHabilitada;
   nodes['ccp-guardar']=button;

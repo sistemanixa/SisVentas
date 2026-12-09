@@ -39,17 +39,16 @@ test('la baja de un domicilio preserva los documentos históricos', () => {
   assert.match(app, /updatesBaja\[FB_PATHS\.clientes \+ '\/' \+ cli\.fbKey \+ '\/activo'\] = false/);
 });
 
-test('la carga de productos continúa automáticamente en venta y presupuesto', () => {
-  assert.match(app, /var esFilaVenta = !!\(filaSeleccionada && filaSeleccionada\.closest\('#det-body'\)\)/);
-  assert.match(app, /if \(esFilaPpto\) agregarProductoPresupuesto\(\)/);
-  assert.match(app, /else agregarProductoVenta\(\)/);
+const Continuity=require('./helpers/product-picker-continuity.cjs');
+test('la carga de productos continúa automáticamente en venta y presupuesto', async () => {
+ for(const kind of ['sale','budget']){const f=Continuity.fixture(),row=f.row(kind);Continuity.connectRows(f,row,kind);f.c.abrirSelectorProducto(row.opener);await Continuity.addFirst(f);assert.equal(row.price.value,'139');assert.equal(JSON.parse(row.tr.dataset.itemComercial).costoUnitarioCompra,40);while(f.timers.length)f.timers.shift()();assert.equal(f.sessions.length,2);assert.equal(f.sessions[1].config.consumer,kind==='sale'?'venta':'presupuesto');assert.equal(row.body.children.length,2);assert.equal(row.body.children[0],row.tr);assert.equal(row.body.children[1].querySelector('.prod-sel-cod').textContent,'');f.c._svCloseProductSelection();}
 });
-
-test('kits y OT mantienen el selector listo para cargar el siguiente producto', () => {
-  assert.match(app, /buscarKit\.value = ''; buscarKit\.focus\(\)/);
-  assert.match(app, /filtrarSelectorKit\(''\)/);
-  assert.match(app, /buscarOT\.value = ''; buscarOT\.focus\(\)/);
-  assert.match(app, /otFiltrarSelectorProductos\(''\)/);
+test('kits y OT mantienen el selector listo para cargar el siguiente producto', async () => {
+ for(const kind of ['kit','ot']){const f=Continuity.fixture(),owner=f.document.createElement('section');f.document.body.appendChild(owner);
+  if(kind==='kit'){owner.id='kit-form-view';f.c._kitComponentesActual=[];f.c._kitEditandoFbKey=null;f.c._svKitCostCaptures=new WeakMap();f.c.renderComponentesKit=()=>{};f.c.calcKitTotales=()=>{};require('node:vm').runInContext(Continuity.section('var _svKitPicker =','function guardarKit()'),f.c);f.c.abrirSelectorProductoKit();}
+  else{owner.id='ot-selector-prod-modal';owner.style.display='flex';f.c.otActualId='OT';f.c.otData=[{fbKey:'OT',estado:'abierta',materiales:[]}];f.c._otGuardandoDestinoAdicional=false;f.c._otCarritoAdicional=[];f.c.otRenderCarritoAdicional=()=>{};f.c.otEstaCerrada=()=>false;Continuity.loadFunctions(f,['otPuedeCorregirProductos']);require('node:vm').runInContext(Continuity.section('var _svOTAdditionalPicker=null;','function otRenderCarritoAdicional()'),f.c);f.c.otAgregarAlCarrito();}
+  await Continuity.addFirst(f);await new Promise(setImmediate);assert.equal(f.sessions.length,2);assert.equal(f.sessions[1].config.consumer,kind==='kit'?'kits':'ot-adicional');assert.deepEqual(f.sessions[1].config.disabledProductKeys,['P']);assert.equal(kind==='kit'?f.c._kitComponentesActual.length:f.c._otCarritoAdicional.length,1);assert.equal(f.calls.filter(c=>c.kind==='verify').length,1);f.c._svCloseProductSelection();
+ }
 });
 
 test('la ficha del cliente permite agregar otro domicilio', () => {

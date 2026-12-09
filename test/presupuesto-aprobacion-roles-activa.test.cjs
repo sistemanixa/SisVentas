@@ -63,7 +63,9 @@ function fixture(options = {}) {
     svCrearProgresoBoton:() => ({actualizar(){},finalizar(){lifecycle.progressFinished++;}})
   };
   c.window = c;
-  load(c,['guardarPresupuesto']);
+  // This approval fixture has no DOM product rows.
+  c._svProductPointChecks=new WeakMap();
+  load(c,['_svFreshProductPoints','_svAssertProductPoints','guardarPresupuesto']);
   return {c,config,original,nodes,writes,notices,lifecycle,async save(mode = 'aprobado_int') {
     await c.guardarPresupuesto(mode);
     await settle();

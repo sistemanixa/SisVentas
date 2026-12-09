@@ -29,7 +29,7 @@ test('role changes while capability response is pending prevent reservation and 
  const f=fixture(),gate=deferred(),originalFetch=f.root.fetch,before=f.backend.get('sisventas');let entered;const waiting=new Promise(resolve=>{entered=resolve;});f.root.fetch=async(url,options)=>{if(url.endsWith('/capacidades')){entered();await gate.promise;}return originalFetch(url,options);};
  const pending=f.root._svCargaOperacion_moverVentaAPresupuesto('FIXTURE');await waiting;f.root.currentRole='tecnico';gate.resolve();await pending;assert.equal(f.reserved(),0);assert.equal(f.backend.commands.length,0);assert.deepEqual(f.backend.get('sisventas'),before);
 });
-for(const failing of ['productos','empleados'])test('real form requirement fan-in never reports ready after '+failing+' failure',async()=>{
+for(const failing of ['clientes','empleados'])test('real form requirement fan-in never reports ready after '+failing+' failure',async()=>{
  const gate=deferred(),entered=[],ready=[];const loaders=Object.fromEntries(Forms.requirements('venta').map(name=>[name,async()=>{entered.push(name);if(name===failing){await gate.promise;throw Error('fixture missing '+name);}}]));
- const pending=Promise.all(Forms.loaders('venta',loaders).map(load=>load())).then(()=>ready.push(true));await Promise.resolve();assert.equal(entered.length,3);assert.equal(entered.includes('ventas'),false);assert.equal(ready.length,0);gate.resolve();await assert.rejects(pending,/fixture missing/);assert.equal(ready.length,0);
+ const pending=Promise.all(Forms.loaders('venta',loaders).map(load=>load())).then(()=>ready.push(true));await Promise.resolve();assert.equal(entered.length,2);assert.equal(entered.includes('productos'),false);assert.equal(entered.includes('ventas'),false);assert.equal(ready.length,0);gate.resolve();await assert.rejects(pending,/fixture missing/);assert.equal(ready.length,0);
 });
