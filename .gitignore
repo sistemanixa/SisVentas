@@ -3,3 +3,6 @@ cotizador/node_modules/
 .DS_Store
 Thumbs.db
 tmp/
+
+cloud-functions/product-picker-index/node_modules/
+cloud-functions/product-picker-index/.env

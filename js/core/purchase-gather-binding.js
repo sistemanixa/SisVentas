@@ -1,0 +1,7 @@
+(function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SVPurchaseGatherBinding=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+ function create({remote,commercial,current}){if(typeof remote?.list!=='function'||typeof remote?.reuse!=='function'||typeof commercial?.gatherSources!=='function'||typeof current!=='function')throw TypeError('Falta el circuito de reunión de compras.');
+  return Object.freeze({list:input=>remote.list(input),async apply(input){if(!current())throw Error('La sesión cambió.');if(input.preparationKey===null&&input.sources?.length===1&&input.sources[0].kind==='sale'){const result=await remote.reuse({source:input.sources[0]});if(!current())throw Error('La sesión cambió.');if(result?.committed!==true||result.reused!==true||typeof result.preparationKey!=='string')throw Error('No se pudo verificar la preparación existente.');return result;}
+   const receipt=await commercial.gatherSources(input);if(!current())throw Error('La sesión cambió después del guardado. Verificá el mismo intento.');if(receipt?.committed!==true||typeof receipt.operationId!=='string'||!/^[-A-Za-z0-9_]{8,120}$/.test(receipt.operationId))throw Error('No se confirmó la preparación. Verificá el mismo intento.');return{committed:true,preparationKey:input.preparationKey??(input.sources.some(s=>s.kind==='sale')?'CJ_':'ST_')+receipt.operationId,operationId:receipt.operationId};}});
+ }
+ return Object.freeze({create});
+});

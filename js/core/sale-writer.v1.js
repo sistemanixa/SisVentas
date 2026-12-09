@@ -5,7 +5,7 @@
  const protectedFields=['pagos','totalPagado','factura','facturas','comisionGenerada','comisionesGeneradas','comisionHabilitada','comisionados','empleado','empleadoUid','comisionadoPrincipalUid','comisionadoSecundarioUid'];
  const calculate=Economics.calculate;
  function create(root){
-  function prepare(record,baseline,stockContext,{preserveOriginalItems=false}={}){
+  function prepare(record,baseline,stockContext,{preserveOriginalItems=false,productPoints}={}){
    if(!record||typeof record!=='object'||Array.isArray(record))throw Error('La venta no es válida.');
    if(record._svPagedSummary||record._svPagedCollectionRecord||record._svPageRow||baseline?._svPagedSummary||baseline?._svPagedCollectionRecord)throw Error('Abrí la ficha completa antes de guardar una venta.');
    if(!root.SVSaleCosts)throw Error('Recargá la aplicación antes de guardar la venta.');
@@ -40,7 +40,7 @@
      if(Object.hasOwn(baseline,key))next[key]=clone(baseline[key]);else delete next[key];
     }
    }
-   if(Object.hasOwn(next,'items'))next=root.SVSaleCosts.prepare(next,baseline,stockContext);
+   if(Object.hasOwn(next,'items'))next=root.SVSaleCosts.prepare(next,baseline,stockContext,{productPoints});
    else if(!baseline)throw Error('La venta necesita ítems con costo.');
    const economics=value=>JSON.stringify({items:Object.values(value?.items||{}).map(i=>[i.qty??i.cantidad,i.punit??i.precio??i.precioUnitario,i.disc??i.descuento]),general:value?.descuentoGeneral??value?.descuentoPct??value?.porcentajeDescuento??0,conIva:value?.conIva});
    if(Object.hasOwn(next,'items')&&(!baseline||economics({...baseline,...next})!==economics(baseline)))next=calculate(next,baseline);
@@ -53,8 +53,8 @@
   function session(){const uid=root.currentUserUid,role=root.currentRole,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;const check=()=>{if(!uid||!role||root._impersonacionOriginal||auth&&(!user||user.uid!==uid)||uid!==root.currentUserUid||role!==root.currentRole||auth!==root.fbAuth||user!==root.fbAuth?.currentUser||db!==root.fbDB||revision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||epoch!==root._svOperacionesSesionEpoch)throw Error('La sesión cambió o se modificó el contexto. Volvé a abrir la venta.');};check();return check;}
   // Todos los documentos comerciales terminan aquí. Los vínculos se confirman
   // en la misma escritura existente; no se separan venta, OT y presupuesto.
-  async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose}={}){
-   const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline);check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:purpose==='ot-additional-products'});check();
+  async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={}){
+   const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:purpose==='ot-additional-products',productPoints});check();
    const localContext=confirmLocal?root.SVCommercialOwnership?.captureWriteContext?.('ventas'):null;
    if(transaction){
     const result=await root.fbRunTransaction(transaction.ref,current=>{check();return transaction.apply(current,clone(next));});check();return result;
@@ -94,16 +94,16 @@
    else root.SVCommercialOwnership?.refresh?.('ventas');
    return {...next,fbKey:key};
   }
-  async function save(record,baseline){
+  async function save(record,baseline,{productPoints}={}){
    const check=session(),key=record?.fbKey;
    if(key){const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();baseline=prepared.baseline||prepared.record;}
-   const stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline);check();const next=prepare(record,baseline,stockContext);check();
+   const stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{productPoints});check();
    if(key){
     if(!baseline||!root.SVGuardedWrites)throw Error('No está listo el guardado protegido de la venta.');
     const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true);check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
    }
    const ref=root.fbPush(root.fbRef(root.fbDB,root.FB_PATHS?.ventas||'sisventas/ventas'));
-   return commit({record:next,key:ref.key});
+   return commit({record:next,key:ref.key,productPoints});
   }
   return Object.freeze({prepare,commit,save,calculate});
  }

@@ -9,7 +9,7 @@ function application(){const calls=[],source=functionSource('svCargarDatosDePagi
 test('venta y presupuesto usan la misma declaración para solicitar datos y esperar directorio',()=>{
  for(const [page,records]of [['venta','ventas'],['presupuesto','presupuestos']]){
   const {c,calls}=application();c.svCargarDatosDePaginaActual(page);
-  assert.deepEqual(calls,page==='venta'?['fbCargarClientes','fbCargarProductos','fbCargarEmpleados','fbCargarClientesUnificados']:['fbCargarClientes','fbCargarProductos','fbCargarPresupuestos','fbCargarEmpleados','fbCargarClientesUnificados']);
+  assert.deepEqual(calls,page==='venta'?['fbCargarClientes','fbCargarEmpleados','fbCargarClientesUnificados']:['fbCargarClientes','fbCargarPresupuestos','fbCargarEmpleados','fbCargarClientesUnificados']);
   const context={URL,window:{SVCommercialFormData:Contract,addEventListener(){}},document:{addEventListener(){}},requestAnimationFrame(){}};
   vm.runInNewContext(fs.readFileSync('js/core/data-readiness.js','utf8'),context);const load=context.window.SVDataReadiness;
   assert.deepEqual(Array.from(load.requirementsFor(page)),Contract.requirements(page));
@@ -22,7 +22,7 @@ test('venta y presupuesto usan la misma declaración para solicitar datos y espe
 });
 
 test('el contrato no se puede alterar desde un consumidor ni omitir un cargador necesario',()=>{
- const keys=Contract.requirements('venta');keys.pop();assert.equal(Contract.requirements('venta').length,3);
+ const keys=Contract.requirements('venta');keys.pop();assert.equal(Contract.requirements('venta').length,2);
  assert.throws(()=>Contract.loaders('venta',{clientes(){}}),/preparar/);assert.equal(Contract.requirements('otro'),null);
 });
 

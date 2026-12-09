@@ -10,6 +10,7 @@ async function readAuthority({read,request}){
  const cfg=checked.cfg,currentProfile=checked.profile;
  if(currentProfile?.activo!==true||currentProfile.rol!==request.role||!cfg||!(manual?Own.moduleAllowed('administrativo','ordenes',{administrativo:cfg})&&cfg.acciones?.ordenes?.editar===true:['balancecompra','ordenes','detalle'].every(module=>Own.moduleAllowed('admin',module,{admin:cfg})))||request.permissionRevision!==cfg.indiceRevision)throw fail();
  if(manual&&resolve){const original=await read('sv_purchase_requests/'+request.input?.targetOperationId);if(original?.actorUid!==request.actorUid||original.kind!=='manual-order'||original.role!=='administrativo')throw fail();}
+ if(request.kind==='gather-sources'&&request.input?.sources?.some(s=>s.kind==='budget')&&!Own.moduleAllowed('admin','presupuesto',{admin:cfg}))throw fail();
  const reset=await read('sv_access_resets/'+request.actorUid),version=reset?.version??null;
  if(reset?.required===true||(request.accessVersion??null)!==version)throw fail();
  return{role:request.role,permissionRevision:cfg.indiceRevision,accessVersion:version,permissionDigest:F.digest(cfg),profile:structuredClone(currentProfile),permissions:structuredClone(cfg),reset:structuredClone(reset)};

@@ -12,3 +12,5 @@
 .rel-detail-loading{display:flex;align-items:center;gap:8px;color:var(--text3)}
 .rel-detail-loading::before{content:"";width:12px;height:12px;flex:0 0 12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:rel-detail-spin .7s linear infinite}
 @keyframes rel-detail-spin{to{transform:rotate(360deg)}}
+
+.rel-product-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rel-product-choice>select{grid-column:1/-1;margin-top:0!important}.rel-product-choice [data-pick-product]{grid-column:1/-1}.rel-product-choice button{min-height:44px;white-space:normal}

@@ -14,6 +14,7 @@
   else{const saved=snapshots.get(snapshot),domain=kind==='prepare-sale'?'ventas':(['confirm','apply-costs','save-materials','cancel-preparation','discard-preparation','close-purchase','joint-split','materialize-split'].includes(kind)||kind==='recover-journal'&&input.target==='list')?'listas_materiales':'ordenes',id=kind==='recover-journal'?input.key:domain==='ventas'?input.saleKey:domain==='ordenes'?input.orderKey:input.listKey;if(!saved||saved.authorityRevision!==actor.authorityRevision||saved.path!=='sisventas/'+domain+'/'+id)throw fail();expectedHash=saved.expectedHash;}
   return writer.execute({kind,input:{...structuredClone(input),expectedHash}});
  }
+ async function gatherSources(input){const actor=await ready();if(actor.role!=='admin'||!input||!Array.isArray(input.sources)||input.sources.length<1||input.sources.length>20)throw fail();const expectedHash=input.preparationKey===null?await Snapshot.digest(null):input.expectedPreparationHash;if(typeof expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(expectedHash))throw fail();return writer.execute({kind:'gather-sources',input:{...structuredClone(input),expectedHash}});}
  async function resolvePending(){await ready();return writer.resolvePending();}
  function watchActive(callback){
   if(!sdk||typeof callback!=='function')throw fail();
@@ -28,5 +29,5 @@
   catch(error){stop();throw error;}return stop;
  }
 
- return Object.freeze({install,capture,execute,resolvePending,hasPending,watchActive});
+ return Object.freeze({install,capture,execute,gatherSources,resolvePending,hasPending,watchActive});
 });

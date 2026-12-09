@@ -1,12 +1,28 @@
 {
   "schema": 1,
-  "status": "local-foundation-not-connected",
+  "status": "final-integration-pending-purchase-gather-verification",
   "baseCommit": "506101901035c7e09aec4ea48e14b74e18173b15",
-  "activeApp": "v3.23.16",
+  "activeApp": "v3.23.17",
   "scope": {
-    "deploy": false,
+    "deploy": "authorized-pending-verification",
     "realDataWrites": false,
-    "uiMigration": false
+    "uiMigration": "local-candidates-not-published",
+    "purchaseGather": {
+      "sources": [
+        "sale",
+        "budget"
+      ],
+      "defaultTab": "sale",
+      "budgetDestination": "stock",
+      "appendEditable": true,
+      "convertBudget": false,
+      "reserveForBudget": false
+    },
+    "travelUI": {
+      "removeLegacyRoundTripNotices": true,
+      "removeDuplicateTravelTotalInput": true,
+      "keepGreenTotalAndStoredAmounts": true
+    }
   },
   "owners": {
     "integration": "CEO",
@@ -24,7 +40,9 @@
   "sources": {
     "verify": "Store.readAsUser is an existing remote point-read precedent; selector endpoint and role-specific policy still required",
     "pricing": "Reuse canonical quote calculation with only the permitted current dependencies; no local catalog fallback",
-    "search": "No general authorized indexed product-search endpoint verified"
+    "search": "Separated internal/public derived indexes, bounded queries, role/reset Rules; eventual candidates never authorize incorporation",
+    "transport": "Prefer client-to-Firebase authenticated REST without cache fallback for data already authorized by Rules; explicit reduced API only when required by the existing permission boundary",
+    "checkedAt": "Direct mode records the local completion time of successful remote verification, not server time or a lock; freshness comes from the authenticated network reads and final write validation"
   },
   "consumers": [
     {
@@ -73,9 +91,9 @@
     "No polling or mass supplier-price updates"
   ],
   "pending": [
-    "Authorized search index and source endpoint",
-    "Remote quote adapter and per-consumer authorization",
-    "Normal and advanced UI migration",
-    "Full integrated UI and official release gate"
+    "Complete server source, authorization and identity collision checks",
+    "Compose index lanes and simulator schema with the exact published Rules precursor",
+    "Integrate budget gathering and append with source/preparation CAS",
+    "Full integrated browser, Native Rules, official release gate and publication"
   ]
 }

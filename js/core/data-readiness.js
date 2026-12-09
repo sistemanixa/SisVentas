@@ -115,7 +115,7 @@
     stockoficina:['officeStock'],kits:['kits'],
     dashboard:['clientes','productos','ventas','pagos'],
     productos:['productos'],catalogo:['productos'],actualizadorprecios:['productos','proveedores'],
-    clientes:['clientes'],venta:['clientes','productos','empleados'],presupuesto:['clientes','productos','presupuestos','empleados'],
+    clientes:['clientes'],venta:['clientes','empleados'],presupuesto:['clientes','presupuestos','empleados'],
     detalle:['ventas','clientes','pagos'],cobranzas:['ventas','clientes','pagos'],cuentacorriente:['ventas','clientes','pagos'],
     gastos:['gastos','empleados'],comisiones:['gastos','empleados','ventas'],
     ordentrabajo:['ordenes_trabajo','clientes','productos'],

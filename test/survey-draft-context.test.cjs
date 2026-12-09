@@ -18,7 +18,7 @@ function fixture(options={}){
   notify:message=>notices.push(message),addEventListener:(name,fn)=>(windowEvents[name]||=[]).push(fn),scrollTo(){},scrollY:0};
  const document={hidden:false,visibilityState:'visible',getElementById:id=>id==='page-relevamientos'?page:id==='rel-draft-status'?status:null,addEventListener:(name,fn)=>(events[name]||=[]).push(fn)};
  const context={window,document,indexedDB,navigator:{onLine:true},crypto:crypto.webcrypto,console,Date,Promise};vm.createContext(context);
- vm.runInContext(source.replace(/\}\)\(\);\s*$/,'window.__surveyTest={open,save,persist,local,context:draftContext,setQueue(value){saveQueue=value;},seed(value){draft=value;loadedOwner=owner();loadedContext=draftContext();},getDraft(){return draft;},getBusy(){return busy;}};})();'),context);
+ vm.runInContext(source.replace(/\}\)\(\);\s*$/,'window.__surveyTest={open,save,persist,local,chooseSurveyProduct,context:draftContext,setQueue(value){saveQueue=value;},seed(value){draft=value;loadedOwner=owner();loadedContext=draftContext();},getDraft(){return draft;},getBusy(){return busy;}};})();'),context);
  const hooks=window.__surveyTest;
  function emit(name,detail={}){return Promise.all((events[name]||[]).map(fn=>fn({detail})));}
  function emitUI(name,target){return Promise.all((events[name]||[]).map(fn=>fn({target})));}
@@ -52,7 +52,7 @@ test('la época de datos cambia antes de abrir una transacción IDB o enviar al 
  const q=fixture(),wait=deferred();q.hooks.seed(sample('REL-A'));q.hooks.setQueue(wait.promise);const task=q.hooks.save();q.window._svDataEpoch++;wait.resolve();await task;assert.equal(q.sets.length,0);assert.equal(q.transactions.length,0);
 });
 test('dos aperturas con respuestas inversas conservan sólo el borrador del actor vigente',async()=>{
- const f=fixture({hold:'get'});const first=f.hooks.open();await settle();f.actorB();const second=f.hooks.open();await settle();f.release(1);await second;assert.equal(f.hooks.getDraft().id,'REL-B');const ready=f.page.innerHTML;f.release(0);await first;assert.equal(f.hooks.getDraft().id,'REL-B');assert.equal(f.page.innerHTML,ready);assert.equal(f.products(),1);
+ const f=fixture({hold:'get'});const first=f.hooks.open();await settle();f.actorB();const second=f.hooks.open();await settle();f.release(1);await second;assert.equal(f.hooks.getDraft().id,'REL-B');const ready=f.page.innerHTML;f.release(0);await first;assert.equal(f.hooks.getDraft().id,'REL-B');assert.equal(f.page.innerHTML,ready);assert.equal(f.products(),0,'Abrir el formulario no debe descargar el catálogo del selector');
 });
 test('salir durante la apertura impide repintar y no carga productos fuera de pantalla',async()=>{
  const f=fixture({holdOpen:true});const task=f.hooks.open();f.active(false);await f.emit('sisventas:page-changed',{page:'dashboard'});f.releaseOpen();await task;assert.equal(f.transactions.length,1);assert.equal(f.hooks.getDraft(),null);assert.equal(f.products(),0);
@@ -116,4 +116,20 @@ test('una imagen que termina oculta conserva el borrador y libera los controles 
  const f=fixture(),photo=deferred(),draft=sample('REL-A');f.hooks.seed(draft);f.window.svPrepararAdjuntoImagen=()=>photo.promise;
  const task=f.emitUI('change',{closest:()=>f.page,dataset:{photo:'otro.necesidad'},files:[{name:'ficticia.png'}]});await settle();f.document.hidden=true;f.document.visibilityState='hidden';photo.resolve({data:'data:image/png;base64,AA=='});await task;
  assert.equal(draft.items['otro.necesidad'].photo,undefined);assert.deepEqual(f.controls.map(c=>c.disabled),[false,false]);assert.equal(f.transactions.length,0);assert.deepEqual(f.notices,[]);
+});
+
+
+test('elegir producto usa verificación compartida y conserva el renglón hasta el alta explícita',()=>{
+ const f=fixture();const draft=sample();draft.services=['alarma'];draft.items={'alarma.central':{value:'previous',label:'Central acordada',note:'Conservar nota'}};f.hooks.seed(draft);let captured;
+ f.window.SVProductSelector={open:options=>{captured=options;return {close(){}};}};
+ f.hooks.chooseSurveyProduct({dataset:{pickProduct:'alarma.central',productKind:'central'},closest:()=>null});
+ assert.equal(captured.consumer,'relevamientos');assert.equal(captured.getContext().kind,'central');assert.equal(captured.captureContext().allowed,true);
+ assert.equal(draft.items['alarma.central'].value,'previous');assert.equal(f.products(),0);
+ captured.onAdd({selection:{productKey:'verified'},name:'Central verificada',unit:'unidad',quote:null,checkedAt:1});
+ assert.equal(draft.items['alarma.central'].value,'verified');assert.equal(draft.items['alarma.central'].label,'Central verificada');assert.equal(draft.items['alarma.central'].note,'Conservar nota');
+});
+test('una selección pendiente no cambia el relevamiento después de cambiar de cuenta',()=>{
+ const f=fixture();const draft=sample();f.hooks.seed(draft);let captured;f.window.SVProductSelector={open:options=>{captured=options;}};
+ f.hooks.chooseSurveyProduct({dataset:{pickProduct:'alarma.central',productKind:'central'},closest:()=>null});f.actorB();
+ assert.equal(captured.captureContext().allowed,false);assert.throws(()=>captured.onAdd({selection:{productKey:'late'},name:'Tardío'}),/cambió/);assert.equal(draft.items['alarma.central'],undefined);
 });

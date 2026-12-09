@@ -722,7 +722,7 @@
     if(!validExteriorDraftCapture(value))throw Error('No se pudo verificar la revisión del borrador.');
     exteriorDraftViews.set(listKey,{context,value:structuredClone(value)});exteriorDraftStatusViews.set(listKey,{context,known:true,error:false,status:value.draft?.status??null});return structuredClone(value);
   }
-  async function runExteriorDirect(action,list,snapshot,reviewRevision,documents){
+  async function runExteriorDirect(action,list,snapshot,reviewRevision,documents,expectedSourceRevision){
     var context=captureReadContext(),api=window.SVPurchaseExteriorDirect;
     function check(){if(!sameReadContext(context)||window.currentRole!=='admin'||!window.permisoModulo?.('balancecompra'))throw Error('La sesión o los permisos cambiaron. Volvé a abrir la preparación.');}
     check();if(!api||typeof api[action]!=='function')throw Error('El circuito directo de compra exterior todavía no está disponible. No se aplicaron valores.');
@@ -731,7 +731,7 @@
     if(!Number.isSafeInteger(reviewRevision)||reviewRevision<0)throw Error('La revisión de la preparación necesita revisión.');
     var captured=exteriorDraftView(list);
     if(['discarded','committed'].includes(captured?.draft?.status)||list.simuladorParaguay?.exteriorAppliedAt!=null||list.compraConfirmacion||materialListLocked(list))throw Error('Esta compra tiene valores registrados. Se conserva para consulta.');
-    var input={listKey:list.fbKey,expectedRevision:reviewRevision};if(snapshot!==undefined)input.snapshot=structuredClone(snapshot);if(documents)input.documents=structuredClone(documents);
+    var input={listKey:list.fbKey,expectedRevision:reviewRevision};if(expectedSourceRevision!==undefined)input.expectedSourceRevision=expectedSourceRevision;if(snapshot!==undefined)input.snapshot=structuredClone(snapshot);if(documents)input.documents=structuredClone(documents);
     var result=await api[action](input);check();
     if(result?.committed!==true||typeof result.operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(result.operationId)||result.projected!==true)throw Error('No se confirmó la operación. Conservá la preparación y verificá el mismo intento.');
     var capturedAfter=await captureExteriorDraft(list.fbKey);check();
@@ -763,7 +763,7 @@
     if(result.kind==='exterior-draft-discard'){if(list.origen==='conjunta')await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
     renderBalanceCompra();return {...result,simulator:structuredClone(captured.draft.simulator),documents:structuredClone(captured.draft.documents||{})};
   }
-  async function saveExteriorPreparationDraft(list,snapshot,reviewRevision){
+  async function saveExteriorPreparationDraft(list,snapshot,reviewRevision,expectedSourceRevision){
     if(snapshot?.version!==6)throw Error('Reabrí la preparación para guardar con el circuito actualizado.');
     if(snapshot.exteriorAppliedAt!=null)throw Error('Un borrador no puede aplicar valores a la venta.');
     var clean=structuredClone(snapshot),imported=clean.pdfImport,documents;delete clean.pdfImport;
@@ -771,7 +771,7 @@
       if(!/^[a-f0-9]{64}$/.test(imported.id)||!Number.isSafeInteger(imported.size)||imported.size<=0||imported.size>2*1024*1024||!/^data:(application\/pdf|image\/(jpeg|png|webp));base64,/.test(imported.data))throw Error('El comprobante no tiene un formato válido.');
       documents={[imported.id]:imported};
     }
-    await runExteriorDirect('saveDraft',list,clean,reviewRevision,documents);
+    await runExteriorDirect('saveDraft',list,clean,reviewRevision,documents,expectedSourceRevision);
     var persisted=exteriorDraftView(list)?.draft?.simulator;
     if(!persisted||persisted.version!==6)throw Error('El borrador se guardó pero falta confirmar su revisión. Volvé a abrirlo antes de continuar.');
     return structuredClone(persisted);
@@ -812,6 +812,14 @@
     if (!state.activeList) return;
     var list=state.activeList;
     var draftCapture;try{draftCapture=await captureExteriorDraft(list.fbKey);}catch(error){window.notify(window.SVGuardedWrites?.errorMessage(error)||error.message);return;}if(state.activeList!==list)return;
+    var gatheredView;
+    if(Array.isArray(list.gatherAdditions)&&list.gatherAdditions.length&&(!draftCapture.draft||draftCapture.draft.status==='draft')){
+      try{
+        if(typeof window.SVPurchaseGatherDraftView?.view!=='function')throw Error('Actualizá SisVentas antes de revisar los orígenes agregados.');
+        gatheredView=window.SVPurchaseGatherDraftView.view({list,draft:draftCapture.draft??null});
+        if(gatheredView.expectedDraftRevision!==draftCapture.revision)throw Error('El borrador cambió. Volvé a abrirlo.');
+      }catch(error){window.notify(error.message);return;}
+    }
     var reviewDraftRevision=draftCapture.revision;
     var useLegacyPlanner=(materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6);
     function simulatorCurrent(){return state.activeList===list && window.permisoModulo('balancecompra') && !!useLegacyPlanner===!!((materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6));}
@@ -822,12 +830,13 @@
     if(!simulatorCurrent())return;
     loadMaterialQuote();
     if((!materialListLocked(list)&&!list.compraConfirmacion||list.simuladorParaguay&&list.simuladorParaguay.version>=6)&&!window.SVExteriorPreparation){
-      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.23.9';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.23.17';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
       catch(e){window.notify('No se pudo cargar la preparación de compra. Reintentá.');return;}
     }
     if(!simulatorCurrent())return;
     var sale=saleRef(list.ventaFbKey||list.ventaId)||{};
-    var rows=(list.items||[]).filter(function(i){return isPurchasableMaterialItem(i)&&i.incluir&&i.cantidadNecesaria>0;}).map(function(i){
+    var materialRows=gatheredView?.materials??list.items??[];
+    var rows=materialRows.filter(function(i){return isPurchasableMaterialItem(i)&&i.incluir&&i.cantidadNecesaria>0;}).map(function(i){
       var product=findProduct(i)||{};
       var raw=typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(product):(product.proveedores||[]);
       var pv=raw.find(function(p){return (i.proveedorKey&&p.proveedorKey===i.proveedorKey)||String(p.nombre||p.proveedor||'')===i.proveedor;})||{};
@@ -838,8 +847,16 @@
     });
     if(!window.SVPurchasePDF){try{if(window.SVSessionAssets)await window.SVSessionAssets.load('purchasePDF');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/purchase-pdf-import.js?v=3.23.9';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}catch(e){if(window.notify)window.notify('No se pudo cargar la importación PDF. Reintentá.');return;}}
     if(!simulatorCurrent())return;
-    (useLegacyPlanner?window.SVParaguayPlanner:window.SVExteriorPreparation).open({direct:true,readOnly:window.currentRole!=='admin',localSavings:purchaseLocalSavings,previousExpenses:window.SVExteriorPreparation?.previousExpenses?.(list,state.lists),rates:materialRates,openOrders:function(){window.showPage('ordenes');showOrdersTab('orders');},customer:balancePurchaseTitle(list),available:function(row){return Number((state.inventory[row.productKey||row.code]||{}).general)||0;},providers:(window.proveedoresData||[]).filter(function(p){return p.activo!==false;}).map(function(p){return {proveedorKey:String(p.fbKey||p.id||''),nombre:p.nombre,web:p.web||p.url||p.portal||p.sitio||'',activo:p.activo,exterior:typeof window.origenProveedorProducto==='function'?!!window.origenProveedorProducto(p).exterior:/paraguay|flytec|nissei/i.test(p.nombre||'')};}),saleId:list.ventaId||list.numero,stockOnly:list.origen==='stock_paraguay',rows:rows,saved:draftCapture.draft?.simulator||list.simuladorParaguay,closedLabel:draftCapture.draft?.status==='discarded'?'Preparación descartada · venta y stock conservados':draftCapture.draft?.status==='committed'?'Compra cerrada · valores registrados':materialListLocked(list)||list.simuladorParaguay?.exteriorAppliedAt!=null?'Histórico de compra · valores conservados':'Lista para preparar · vista previa sin aplicar',closed:materialListLocked(list)||!!list.compraConfirmacion||list.simuladorParaguay?.exteriorAppliedAt!=null||['discarded','committed'].includes(draftCapture.draft?.status),isClosed:function(){return materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list);},
-      catalog:productList().filter(function(p){return !isLabor(p);}).map(function(p){return {key:String(p.fbKey||p.codigo),code:p.codigo||'',description:p.nombre||'',detail:p.descripcion||'',stock:typeof window.stockOperativoProducto==='function'?Number(window.stockOperativoProducto(p).general)||0:0,providers:providersFor(p).map(function(v){var raw=(typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(p):p.proveedores||[]).find(function(x){return x.proveedorKey===v.proveedorKey||String(x.nombre||x.proveedor)===v.nombre;})||{};var units=typeof window.metrosPorPresentacionProducto==='function'?Number(window.metrosPorPresentacionProducto(p))||1:1;return Object.assign({},v,{costo:v.costo/units,usd:v.usd/units});})};}),
+    var savedSimulator=gatheredView?.simulator||draftCapture.draft?.simulator||list.simuladorParaguay;
+    var usedProducts=new Set();
+    [rows,savedSimulator?.rows||[],savedSimulator?.extras||[]].forEach(function(group){
+      group.forEach(function(row){
+        var product=window.prodData?.[row.productKey]||window.obtenerProductoPorCodigoVenta?.(row.code,{productoKey:row.productKey});
+        if(product&&!isLabor(product))usedProducts.add(product);
+      });
+    });
+    (useLegacyPlanner?window.SVParaguayPlanner:window.SVExteriorPreparation).open({direct:true,documentId:list.fbKey,gatherSources:window.SVPurchaseGatherSourceClient?.available()===true?function(onSaved){return openGatherSources(list.fbKey,onSaved);}:null,readOnly:window.currentRole!=='admin',localSavings:purchaseLocalSavings,previousExpenses:window.SVExteriorPreparation?.previousExpenses?.(list,state.lists),rates:materialRates,openOrders:function(){window.showPage('ordenes');showOrdersTab('orders');},customer:balancePurchaseTitle(list),available:function(row){return Number((state.inventory[row.productKey||row.code]||{}).general)||0;},providers:(window.proveedoresData||[]).filter(function(p){return p.activo!==false;}).map(function(p){return {proveedorKey:String(p.fbKey||p.id||''),nombre:p.nombre,web:p.web||p.url||p.portal||p.sitio||'',activo:p.activo,exterior:typeof window.origenProveedorProducto==='function'?!!window.origenProveedorProducto(p).exterior:/paraguay|flytec|nissei/i.test(p.nombre||'')};}),saleId:list.ventaId||list.numero,stockOnly:list.origen==='stock_paraguay',rows:rows,saved:savedSimulator,gatherReview:gatheredView?.message,closedLabel:draftCapture.draft?.status==='discarded'?'Preparación descartada · venta y stock conservados':draftCapture.draft?.status==='committed'?'Compra cerrada · valores registrados':materialListLocked(list)||list.simuladorParaguay?.exteriorAppliedAt!=null?'Histórico de compra · valores conservados':'Lista para preparar · vista previa sin aplicar',closed:materialListLocked(list)||!!list.compraConfirmacion||list.simuladorParaguay?.exteriorAppliedAt!=null||['discarded','committed'].includes(draftCapture.draft?.status),isClosed:function(){return materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list);},
+      catalog:Array.from(usedProducts).map(function(p){return {key:String(p.fbKey||p.codigo),code:p.codigo||'',description:p.nombre||'',detail:p.descripcion||'',stock:typeof window.stockOperativoProducto==='function'?Number(window.stockOperativoProducto(p).general)||0:0,providers:providersFor(p).map(function(v){var raw=(typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(p):p.proveedores||[]).find(function(x){return x.proveedorKey===v.proveedorKey||String(x.nombre||x.proveedor)===v.nombre;})||{};var units=typeof window.metrosPorPresentacionProducto==='function'?Number(window.metrosPorPresentacionProducto(p))||1:1;return Object.assign({},v,{costo:v.costo/units,usd:v.usd/units});})};}),
       discardDraft:function(){return runExteriorDirect('discardDraft',list,undefined,reviewDraftRevision);},
       reviewClose:function(snapshot){var model=window.SVPurchaseExteriorClosePlan;if(typeof model?.countBusinessRecords!=='function')throw Error('Falta revisar el alcance del cierre.');return model.countBusinessRecords({listKey:list.fbKey,list,simulator:snapshot});},
       closeExteriorPurchase:function(snapshot){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');return runExteriorDirect('closeExteriorPurchase',list,snapshot,reviewDraftRevision);},
@@ -849,7 +866,7 @@
       documents:Object.assign({},list.comprobantesCompra||{},draftCapture.draft?.documents||{}),
       sources:list.sources||[],ungroup:list.origen==='conjunta'&&!materialListLocked(list)&&!list.splitManifest?function(){return ungroupJointPurchase(list);}:null,
       initial:{revenue:list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.revenue;},0):list.origen==='stock_paraguay'?0:typeof window._rentIngresoNetoVenta==='function'?window._rentIngresoNetoVenta(sale):'',baseline:draftCapture.draft?.simulator?.parameters?.baseline??list.simuladorParaguay?.parameters?.baseline??(list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.baseline;},0):list.origen==='stock_paraguay'?0:typeof window._rentCostoVenta==='function'?window._rentCostoVenta(sale):'')},
-      saveDraft:async function(data){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');var persisted=await saveExteriorPreparationDraft(list,data,reviewDraftRevision);if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');reviewDraftRevision=exteriorDraftView(list).revision;return persisted;}
+      saveDraft:async function(data){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');var persisted=await saveExteriorPreparationDraft(list,data,reviewDraftRevision,gatheredView?.expectedSourceRevision);if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');reviewDraftRevision=exteriorDraftView(list).revision;return persisted;}
     });
   };
 
@@ -1646,16 +1663,22 @@
     return !!sale&&!['instalado','con_garantia'].includes(String(sale.estadoInst||'').trim().toLowerCase());
   }
   function jointSaleFingerprint(sale){return JSON.stringify({items:sale&&sale.items||[],total:sale&&sale.total||0,descuento:sale&&sale.descuento||0});}
+  function openGatherSources(preparationKey,onSaved){
+    var source=window.SVPurchaseGatherSourceClient, gather=window.SVPurchaseGatherSources;
+    if(source?.available()!==true||!gather)return false;
+    var context=captureReadContext();
+    function current(){return sameReadContext(context)&&window.currentRole==='admin'&&!!window.permisoModulo?.('balancecompra');}
+    if(!current())return false;
+    gather.open({source,current,preparationKey,onSaved:async function(result){
+      if(!current())return;
+      onSaved?.();
+      await openMaterialList({fbKey:result.preparationKey});
+    }});
+    return true;
+  }
   window.ocNuevaCompraConjunta=async function(){
+    if(openGatherSources(null))return;
     if(!window.permisoModulo||!window.permisoModulo('balancecompra')||state.releasingDiscardedSales||cancellationsInFlight.size)return;
-    var context=captureReadContext(),finish;
-    state.releasingDiscardedSales=true;
-    try{
-      var pending=state.lists.filter(function(list){return list.origen==='conjunta'&&(!list.desagrupada&&exteriorDraftStatus(list)==='discarded'||list.desagrupada&&state.lists.some(child=>child.splitBase?.jointKey===list.fbKey));});
-      if(pending.length)finish=window.SisVentas?.carga?.mostrar?.('Liberando ventas de preparaciones descartadas…');
-      for(var list of pending){await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
-      if(!sameReadContext(context)||!window.permisoModulo('balancecompra'))return;
-    }catch(error){window.notify(error.message);return;}finally{state.releasingDiscardedSales=false;if(typeof finish==='function')finish();}
     var candidates=state.lists.filter(jointEligible),modal=ensureModal('oc-joint','900px'),body=document.getElementById('oc-joint-body');
     document.getElementById('oc-joint-title').textContent='Una compra · varias ventas';
     body.innerHTML='<p>Elegí qué ventas vas a comprar juntas. Podés sumar extras para stock dentro de la compra.</p><p>Los precios negociados se conservan. Los gastos del viaje o envío se cargan una sola vez en la compra conjunta.</p>'+candidates.map(function(l,i){return '<label style="display:flex;align-items:center;gap:14px;padding:16px;border-bottom:1px solid var(--border)"><input type="checkbox" data-joint="'+i+'"><span><strong>'+esc(l.ventaId)+' · '+esc(l.cliente)+'</strong><br><small>'+esc(l.numero)+' · '+(l.items||[]).filter(function(x){return x.incluir&&x.cantidadComprar>0;}).length+' productos pendientes</small></span></label>';}).join('')+'<p role="status" data-joint-status></p><button class="btn btn-primary" data-joint-create>Preparar compra conjunta</button>';
@@ -1981,10 +2004,6 @@
   function saveManualOrder(){return saveManualOrderV2();
   }
 
-  function manualSearchText(value) {
-    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  }
-
   function syncManualInputsV2() {
     document.querySelectorAll('.oc-manual-qty').forEach(function (input) {
       var item = state.manualItems[parseInt(input.dataset.index, 10)];
@@ -2018,53 +2037,26 @@
     if (count) count.textContent = state.manualItems.length + ' material' + (state.manualItems.length === 1 ? '' : 'es');
   }
 
-  function searchManualProductsV2(query) {
-    var results = document.getElementById('oc-manual-product-results');
-    if (!results) return;
-    var q = manualSearchText(query).trim();
-    var providerSelect = document.getElementById('oc-manual-provider');
-    var providerKey = providerSelect ? providerSelect.value : '';
-    var products = productList().filter(function (product) {
-      if (!product || isLabor(product)) return false;
-      if (!q) return true;
-      var providerNames = providersFor(product).map(function (pv) { return pv.nombre; }).join(' ');
-      return manualSearchText([product.codigo, product.nombre, product.descripcion, product.categoria, product.marca, providerNames].join(' ')).indexOf(q) >= 0;
-    }).sort(function (a, b) { return String(a.nombre || '').localeCompare(String(b.nombre || '')); }).slice(0, 50);
-    results.innerHTML = products.length ? products.map(function (product) {
-      var providers = providersFor(product);
-      var candidate = providers.find(function (pv) { return providerKey && String(pv.proveedorKey || pv.nombre) === String(providerKey); }) || providers[0] || null;
-      var key = product.fbKey || product.codigo || '';
-      var already = state.manualItems.some(function (item) { return String(item.productoKey || item.codigo) === String(key) || (item.codigo && item.codigo === product.codigo); });
-      var imageHtml = product.imagenUrl
-        ? '<span style="width:46px;height:46px;flex:0 0 46px;border-radius:9px;overflow:hidden;background:var(--bg3);border:0.5px solid var(--border2);display:grid;place-items:center"><img src="' + attr(product.imagenUrl) + '" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span style="display:none;width:100%;height:100%;place-items:center;color:var(--text3)"><i class="ti ti-photo"></i></span></span>'
-        : '<span style="width:46px;height:46px;flex:0 0 46px;border-radius:9px;background:var(--bg3);border:0.5px solid var(--border2);display:grid;place-items:center;color:var(--text3)"><i class="ti ti-photo"></i></span>';
-      return '<button type="button" data-product-key="' + attr(key) + '" onclick="ocSeleccionarProductoManual(\'' + attr(key) + '\')" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:0;border-bottom:0.5px solid var(--border);background:transparent;color:var(--text);text-align:left;cursor:pointer;font-family:inherit">' +
-        '<span style="min-width:0;display:flex;align-items:center;gap:10px">' + imageHtml + '<span style="min-width:0"><strong style="font-size:12px;color:var(--blue)">' + esc(product.codigo || 'Sin código') + '</strong><span style="font-size:13px;margin-left:8px">' + esc(product.nombre || product.descripcion || 'Sin nombre') + '</span><small style="display:block;color:var(--text3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(product.categoria || 'Sin categoría') + (candidate ? ' · ' + esc(candidate.nombre) : '') + '</small></span></span>' +
-        '<span style="flex-shrink:0;text-align:right;font-size:12px"><strong>' + (candidate && candidate.costo ? money(candidate.costo) : 'Sin costo') + '</strong><small style="display:block;color:' + (already ? 'var(--green)' : 'var(--blue)') + ';margin-top:3px">' + (already ? 'Sumar otra unidad' : 'Agregar') + '</small></span></button>';
-    }).join('') : '<div style="padding:20px;text-align:center;color:var(--text3);font-size:12px">No se encontraron productos.</div>';
-    results.style.display = '';
-  }
-
-  function hideManualProductResultsV2() {
-    var results = document.getElementById('oc-manual-product-results');
-    if (results) results.style.display = 'none';
-  }
-
-  function addManualItemV2(productKey) {
-    syncManualInputsV2();
-    var product = productList().find(function (p) { return String(p.fbKey || p.codigo) === String(productKey || ''); });
-    if (!product) return;
-    window.advertirStockProveedorFavorito?.(product);
-    var providerSelect = document.getElementById('oc-manual-provider');
-    var providerKey = providerSelect ? providerSelect.value : '';
-    var candidate = providersFor(product).find(function (p) { return String(p.proveedorKey || p.nombre) === String(providerKey); }) || null;
-    var existing = state.manualItems.find(function (item) { return String(item.productoKey || item.codigo) === String(product.fbKey || product.codigo) || (item.codigo && item.codigo === product.codigo); });
-    if (existing) existing.cantidadOrdenada = (parseFloat(existing.cantidadOrdenada) || 0) + 1;
-    else state.manualItems.push({ productoKey: product.fbKey || '', codigo: product.codigo || '', descripcion: product.nombre || '', imagenUrl: product.imagenUrl || '', unidad: product.unidad || 'Unidad', cantidadOrdenada: 1, cantidadRecibida: 0, costoUnitario: candidate ? candidate.costo : 0 });
-    renderManualItemsV2();
-    var input = document.getElementById('oc-manual-product-search');
-    if (input) { input.value = ''; input.focus(); }
-    hideManualProductResultsV2();
+  function openManualProductPicker(opener) {
+    var provider = document.getElementById('oc-manual-provider');
+    if(!provider?.value){window.notify?.('Elegí un proveedor antes de buscar.');provider?.focus();return;}
+    if(!window.SVProductSelector){window.notify?.('No se pudo abrir el buscador de productos.');return;}
+    var context=captureReadContext(),turn=state.epoch,rows=state.manualItems,providerKey=provider.value;
+    var documentId=state.editingOrderKey||'new';
+    function current(){return opener.isConnected&&provider.isConnected&&provider.value===providerKey&&
+      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask;}
+    window.SVProductSelector.open({consumer:'compra-manual',opener,advancedFilters:true,
+      captureContext:()=>({allowed:current(),epoch:turn,uid:context.uid,role:context.role,revision:context.revision??null}),
+      getContext:()=>({documentId,providerKey}),
+      onAdd:(_item,line)=>{
+        if(!current()||!line)throw Error('La orden cambió.');
+        syncManualInputsV2();
+        var existing=rows.find(row=>row.productoKey?row.productoKey===line.productoKey:row.codigo===line.codigo);
+        if(existing)existing.cantidadOrdenada=(parseFloat(existing.cantidadOrdenada)||0)+1;
+        else rows.push(line);
+        renderManualItemsV2();
+      }
+    });
   }
 
   function removeManualItemV2(index) {
@@ -2091,8 +2083,8 @@
     if (body) body.style.cssText = 'display:flex;flex-direction:column;min-height:0;height:min(68vh,620px);overflow:hidden';
     document.getElementById('oc-manual-modal-title').innerHTML = '<i class="ti ti-plus" style="margin-right:7px"></i>Nueva orden manual';
     var providerOptionsHtml = (window.proveedoresData || []).filter(function (p) { return p && p.nombre && p.activo !== false; }).sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre)); }).map(function (p) { return '<option value="' + attr(p.fbKey || p.id || p.nombre) + '" data-name="' + attr(p.nombre) + '">' + esc(p.nombre) + '</option>'; }).join('');
-    body.innerHTML = '<div style="flex:0 0 auto"><div class="form-grid"><div class="fg"><label>Proveedor</label><select class="search-input" id="oc-manual-provider" onchange="ocBuscarProductoManual((document.getElementById(\'oc-manual-product-search\')||{}).value||\'\')"><option value="">— Seleccionar proveedor cargado —</option>' + providerOptionsHtml + '</select></div><div class="fg"><label>Fecha</label><input class="search-input" type="date" id="oc-manual-date" value="' + today() + '"></div></div>' +
-      '<div style="position:relative;margin:12px 0"><label style="display:block;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px">Agregar producto</label><div style="position:relative"><i class="ti ti-search" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text3)"></i><input class="search-input" id="oc-manual-product-search" placeholder="Buscar por código, nombre, categoría o proveedor…" autocomplete="off" onfocus="ocBuscarProductoManual(this.value)" oninput="ocBuscarProductoManual(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var b=document.querySelector(\'#oc-manual-product-results [data-product-key]\');if(b)b.click()}" style="width:100%;padding-left:34px"></div><div id="oc-manual-product-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;max-height:270px;overflow:auto;background:var(--bg2);border:0.5px solid var(--border2);border-radius:var(--radius);box-shadow:0 10px 28px rgba(0,0,0,.28)"></div></div></div>' +
+    body.innerHTML = '<div style="flex:0 0 auto"><div class="form-grid"><div class="fg"><label>Proveedor</label><select class="search-input" id="oc-manual-provider"><option value="">— Seleccionar proveedor cargado —</option>' + providerOptionsHtml + '</select></div><div class="fg"><label>Fecha</label><input class="search-input" type="date" id="oc-manual-date" value="' + today() + '"></div></div>' +
+      '<button type="button" class="btn" id="oc-manual-product-search" onclick="ocAbrirSelectorManual(this)">Buscar y agregar producto</button>' +
       '<div id="oc-manual-items" style="flex:1 1 auto;min-height:0;overflow:auto;padding-right:3px"></div>' +
       '<div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;margin-top:10px;border-top:0.5px solid var(--border);background:var(--bg2)"><span id="oc-manual-items-count" style="font-size:12px;color:var(--text3)">0 materiales</span><button class="btn btn-primary" id="oc-manual-save" onclick="ocGuardarOrdenManualV2()"><i class="ti ti-device-floppy"></i> Guardar borrador</button></div>';
     renderManualItemsV2();
@@ -2421,8 +2413,7 @@
   window.ocEliminarOrdenActual = deleteActiveOrder;
   window.ocAnularOrdenActual = cancelReceivedOrder;
   window.ocAgregarItemManual = addManualItemV2;
-  window.ocBuscarProductoManual = searchManualProductsV2;
-  window.ocSeleccionarProductoManual = addManualItemV2;
+  window.ocAbrirSelectorManual = openManualProductPicker;
   window.ocQuitarItemManualV2 = removeManualItemV2;
   window.ocGuardarOrdenManualV2 = saveManualOrderV2;
   window.ocMigrarLegacy = migrateLegacy;

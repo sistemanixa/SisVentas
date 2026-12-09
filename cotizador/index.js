@@ -56,6 +56,7 @@ const dashboardBudgetNotices=dashboardReadsEnabled?require('./dashboard-budget-n
 const dashboardCommercialActivity=dashboardReadsEnabled?require('./dashboard-commercial-activity-reader-proposal').createReader({auth:firebaseAuth,db:dashboardReadDb,enabled:true,getLegacyContext:()=>dashboardLegacyContext,getAsOfDay:dashboardAsOfDay}):null;
 const userDirectory = require('./user-directory').createUserDirectory({auth:businessAuth,db,enabled:process.env.USER_DIRECTORY_ENABLED==='true'});
 const chatOperations = require('./chat-operations').createChatOperations({auth:businessAuth,db,enabled:process.env.USER_DIRECTORY_ENABLED==='true',headerStore:process.env.CHAT_HEADERS_ENABLED==='true'?require('./chat-header-store').createChatHeaderStore({databaseURL:DATABASE_URL,isReady:async()=>(await db.ref('sv_chat_headers_config/ready').get()).val()===true,accessToken:async()=>(await admin.app().options.credential.getAccessToken()).access_token}):null});
+const productPickerService=require('./product-picker-runtime').create({auth:businessAuth,databaseURL:DATABASE_URL,accessToken:async()=>(await admin.app().options.credential.getAccessToken()).access_token,enabled:process.env.PRODUCT_PICKER_ENABLED==='true',cursorKey:/^[A-Za-z0-9+/]{43}=$/.test(process.env.PRODUCT_PICKER_CURSOR_KEY_BASE64||'')?Buffer.from(process.env.PRODUCT_PICKER_CURSOR_KEY_BASE64,'base64'):undefined});
 const distributorDocuments=require('./distributor-documents').createDistributorDocuments({auth:businessAuth,db,enabled:process.env.DISTRIBUTOR_DOCUMENTS_ENABLED==='true'});
 const clientAccountScope=require('./client-account-scope').create({auth:firebaseAuth,db,guard:laborRuntime.guard,queryReader:laborRuntime.store.query,enabled:process.env.CLIENT_ACCOUNTS_ENABLED==='true'});
 const clientAccountDocuments=require('./client-account-documents').create({auth:businessAuth,db,enabled:process.env.CLIENT_ACCOUNTS_ENABLED==='true'});
@@ -134,7 +135,9 @@ const purchaseProjector=purchaseProjectionEventsEnabled?require('./purchase-rela
 let purchaseProjectionOidc;
 const purchaseProjectionEvent=require('./purchase-projection-event').create({observe:meta=>{if(meta.event==='purchase_probe')console.info(JSON.stringify(meta));else console.warn('[PurchaseProjection]',meta);},enabled:purchaseProjectionEventsEnabled,contract:process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true'?'purchase-changes':'joint',projector:{process:operationId=>purchaseChangeDispatcher.process(operationId)},audience:process.env.PURCHASE_PROJECTION_EVENT_AUDIENCE,caller:process.env.PURCHASE_PROJECTION_EVENT_CALLER,instance:process.env.PURCHASE_PROJECTION_EVENT_INSTANCE,source:process.env.PURCHASE_PROJECTION_EVENT_SOURCE,readEventBody:(req,limit)=>readBody(req,limit),verifyToken:async(token,audience)=>{purchaseProjectionOidc ||= new (require('google-auth-library').OAuth2Client)();return (await purchaseProjectionOidc.verifyIdToken({idToken:token,audience})).getPayload();}});
 const purchaseCommercialEventsEnabled=process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true';
-const purchaseCommercialIssuer=purchaseCommercialEventsEnabled?require('./purchase-commercial-issuer').create({guard:laborRuntime.guard,store:laborRuntime.store,planner:require('./purchase-business-planner').plan,enabled:true}):null;
+const purchaseGatherEnabled=process.env.PURCHASE_GATHER_ENABLED==='true';
+const purchaseGatherService=require('./purchase-gather-runtime').create({auth:businessAuth,databaseURL:DATABASE_URL,accessToken:async()=>(await admin.app().options.credential.getAccessToken()).access_token,readAuthority:path=>laborRuntime.store.read(path),enabled:purchaseGatherEnabled&&purchaseCommercialEventsEnabled&&laborScopedEnabled&&process.env.LABOR_SCOPED_READ_ONLY!=='true',cursorKey:/^[A-Za-z0-9+/]{43}=$/.test(process.env.PRODUCT_PICKER_CURSOR_KEY_BASE64||'')?Buffer.from(process.env.PRODUCT_PICKER_CURSOR_KEY_BASE64,'base64'):undefined});
+const purchaseCommercialIssuer=purchaseCommercialEventsEnabled?require('./purchase-commercial-issuer').create({guard:laborRuntime.guard,store:laborRuntime.store,planner:input=>require('./purchase-business-planner').plan({...input,gatherEnabled:purchaseGatherEnabled}),enabled:true}):null;
 const purchaseCommercialProjector=purchaseCommercialEventsEnabled?require('./purchase-commercial-projector').create({guard:laborRuntime.guard,store:laborRuntime.store,enabled:true}):null;
 const purchaseChangeDispatcher=purchaseProjectionEventsEnabled?(purchaseCommercialEventsEnabled?require('./purchase-change-dispatcher').create({store:laborRuntime.store,joint:purchaseProjector,commercial:purchaseCommercialProjector,enabled:true}):purchaseProjector):null;
 function purchaseCommercialEvent(contract,projector){return require('./purchase-projection-event').create({observe:meta=>{if(meta.event==='purchase_probe')console.info(JSON.stringify(meta));},enabled:purchaseCommercialEventsEnabled,contract,projector,audience:process.env.PURCHASE_COMMERCIAL_EVENT_AUDIENCE||process.env.PURCHASE_PROJECTION_EVENT_AUDIENCE,caller:process.env.PURCHASE_COMMERCIAL_EVENT_CALLER||process.env.PURCHASE_PROJECTION_EVENT_CALLER,instance:process.env.PURCHASE_PROJECTION_EVENT_INSTANCE,source:process.env.PURCHASE_PROJECTION_EVENT_SOURCE,readEventBody:(req,limit)=>readBody(req,limit),verifyToken:async(token,audience)=>{purchaseProjectionOidc ||= new (require('google-auth-library').OAuth2Client)();return (await purchaseProjectionOidc.verifyIdToken({idToken:token,audience})).getPayload();}});}
@@ -2339,6 +2342,22 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');
     try{if(req.method!=='POST')throw Object.assign(Error('Método no permitido'),{statusCode:405});const actor=await laborWriteGateway.authorize(req),body=await readBody(req,2*1024*1024);send(res,200,await otLifecycle.execute(actor,body));}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el circuito de OT. Revisá su estado antes de reintentar.',...(error.code?{code:error.code}:{}),...(error.svLaborAttempted===false||error.code==='SV_OT_LIFECYCLE_DISABLED'?{svLaborAttempted:false}:{})});}return;
+  }
+  if(purchaseGatherService.paths.includes(pathname)){
+    res.setHeader('Cache-Control','private, no-store');
+    const controller=new AbortController(),abort=()=>controller.abort(),close=()=>{if(!res.writableEnded)abort();};
+    req.once('aborted',abort);res.once('close',close);
+    try{if(req.method!=='POST')throw Object.assign(Error('Método no permitido'),{statusCode:405});const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(19000)]),body=await readBody(req,8192);send(res,200,await purchaseGatherService.handle({method:req.method,path:pathname,query:Object.fromEntries(requestUrl.searchParams),headers:req.headers,signal,body}));}
+    catch(error){if(!res.destroyed)send(res,error.statusCode||503,{ok:false,code:error.code||'SV_PURCHASE_GATHER_READ',mensaje:error.statusCode?error.message:'No se pudieron consultar los orígenes de compra.'});}
+    finally{req.removeListener('aborted',abort);res.removeListener('close',close);}return;
+  }
+  if(productPickerService.paths.includes(pathname)){
+    res.setHeader('Cache-Control','private, no-store');
+    const controller=new AbortController(),abort=()=>controller.abort(),close=()=>{if(!res.writableEnded)abort();};
+    req.once('aborted',abort);res.once('close',close);
+    try{const body=await readBody(req,8192),signal=AbortSignal.any([controller.signal,AbortSignal.timeout(19000)]);send(res,200,await productPickerService.handle({method:req.method,url:req.url,headers:req.headers,signal},body));}
+    catch(error){if(!res.destroyed)send(res,error.statusCode||503,{ok:false,code:error.code||'SV_PRODUCT_PICKER_REMOTE',mensaje:error.statusCode?error.message:'No se pudo completar la consulta de productos.'});}
+    finally{req.removeListener('aborted',abort);res.removeListener('close',close);}return;
   }
   if(pathname==='/inventario/contar-desde-ot'){
     res.setHeader('Cache-Control','private, no-store');

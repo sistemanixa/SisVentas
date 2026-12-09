@@ -28,9 +28,9 @@ function apply(item,ref,fallback,used=0){
  const total=round(stockQty*ref.unit+remaining*Number(fallback||0));
  return {...item,costoUnitarioCompra:total/qty,costoTotalCompra:total,costoUnitarioPresupuestado:total/qty,costoVersion:1,costoOrigen:'stock_ultimo_ingreso_final',costoCapturadoEn:Date.now(),costoStockReferencia:{orden:ref.order,numero:ref.number,fecha:ref.stamp,cantidad:stockQty,costoUnitario:ref.unit,cantidadFueraStock:remaining}};
 }
-async function load(root,record,baseline){
+async function load(root,record,baseline,{productPoints}={}){
  const previous=Object.values(baseline?.items||{}),used=new Set(),products=new Map();
- for(const item of Object.values(record.items||{})){const index=previous.findIndex((p,i)=>!used.has(i)&&String(p.cod||p.codigo||p.pid)===String(item.cod||item.codigo||item.pid));if(index>=0){used.add(index);continue;}if(item.costoStockReferencia||item.preparacionCompra||item.compraExteriorAplicada||item.costoOrigen==='correccion_manual_autorizada')continue;const product=root.obtenerProductoPorCodigoVenta?.(item.cod||item.codigo,item);if(product&&!root.esProductoManoDeObra?.(product))products.set(String(product.fbKey||product.codigo),product);}
+ for(const item of Object.values(record.items||{})){const index=previous.findIndex((p,i)=>!used.has(i)&&String(p.cod||p.codigo||p.pid)===String(item.cod||item.codigo||item.pid));if(index>=0){used.add(index);continue;}if(item.costoStockReferencia||item.preparacionCompra||item.compraExteriorAplicada||item.costoOrigen==='correccion_manual_autorizada')continue;const product=productPoints instanceof Map?productPoints.get(String(item.productoFbKey||item.productoKey||item.pid||''))||null:root.obtenerProductoPorCodigoVenta?.(item.cod||item.codigo,item);if(product&&!root.esProductoManoDeObra?.(product))products.set(String(product.fbKey||product.codigo),product);}
  if(!products.size||!root.fbGet||!root.fbDB)return root.SisVentasCompras?.state;
  const uid=root.currentUserUid,role=root.currentRole,db=root.fbDB,check=()=>{if(uid!==root.currentUserUid||role!==root.currentRole||db!==root.fbDB)throw Error('La sesión cambió. Volvé a abrir la venta.');};
  const state={inventory:{},orders:[],loaded:{inventario_operativo:true}},status=root.SVDataReadiness?.beginSource('inventario_operativo','costo-stock-guardado');

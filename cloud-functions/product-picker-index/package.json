@@ -1,0 +1,7 @@
+{
+  "name": "sisventas-product-picker-index",
+  "private": true,
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": { "firebase-admin": "12.7.0", "firebase-functions": "5.1.1" }
+}

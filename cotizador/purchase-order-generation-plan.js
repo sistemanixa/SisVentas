@@ -21,7 +21,7 @@ function buildPlannedOrders(list,sim) {
     if(list.origen==='conjunta'){
       var combined=[],active=(sim.rows||[]).filter(function(r){return r.include&&Number(r.qty)>0;});
       (list.sources||[]).forEach(function(source){var rows=(sim.rows||[]).filter(function(r){return r.sourceListId===source.listId;}),result=Object.assign({},sim.result);['remoteAllocation','onsiteAllocation'].forEach(function(k){result[k]=rows.filter(function(r){return r.include&&Number(r.qty)>0;}).map(function(r){return Number((sim.result[k]||[])[active.indexOf(r)])||0;});});
-        var child=Object.assign({},source,{fbKey:list.fbKey+'_'+safeKey(source.listId),numero:list.numero,items:(list.items||[]).filter(function(i){return i.sourceListId===source.listId;})});
+        var child=Object.assign({},source,{fbKey:list.fbKey+'_'+safeKey(source.listId),numero:list.numero,items:(list.items||[]).concat(list.gatherMaterialItems||[]).filter(function(i){return i.sourceListId===source.listId||source.listId===list.fbKey&&!i.sourceListId;})});
         if(rows.some(function(r){return Number(r.qty)>0||Number(r.existing)>0;}))combined=combined.concat(buildPlannedOrders(child,Object.assign({},sim,{rows:rows,result:result,extras:[]})).map(function(order){order.listaMaterialesId=list.fbKey;order.listaOrigenId=source.listId;return order;}));
       });
       if((sim.extras||[]).length)combined=combined.concat(buildPlannedOrders({fbKey:list.fbKey,numero:list.numero,items:[]},Object.assign({},sim,{rows:[]})));

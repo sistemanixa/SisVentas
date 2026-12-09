@@ -8,9 +8,10 @@ const ManualRows=require('./purchase-manual-row-identity');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fail=()=>Object.assign(Error('La preparación de compra cambió. Volvé a revisarla.'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});
 const condition=(path,value)=>value==null?{path,present:false}:{path,present:true,value};
-async function planChecked({request,read,query,actor,stamp}){
+async function planChecked({request,read,query,actor,stamp,gatherEnabled=false}){
  if(!request||request.schema!==1||!key(request.operationId)||!key(actor)||!Number.isSafeInteger(stamp)||stamp<=0||!request.input||typeof request.input!=='object')throw fail();
  const body=request.input,preconditions=[];
+ if(request.kind==='gather-sources'){if(gatherEnabled!==true)throw fail();const {expectedHash,...raw}=body;const gather=require('./purchase-gather-plan').input(raw);if(expectedHash!==F.sourceDigest(null)&&gather.preparationKey===null||gather.preparationKey!==null&&expectedHash!==gather.expectedPreparationHash)throw fail();const result=await require('./purchase-gather-plan').plan({request:{...request,input:gather},read,query,actor,stamp});if(result.reused)throw Object.assign(fail(),{code:'SV_PURCHASE_GATHER_REUSED',preparationKey:result.preparationKey});return result;}
  if(typeof body.expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedHash))throw fail();
  if(require('./purchase-split-recovery-input').KINDS.includes(request.kind))return require('./purchase-split-recovery-input').plan({request,read,query,actor,stamp});
  if(request.kind==='discard-preparation')return require('./purchase-discarded-preparation-plan').plan({request,read,query});

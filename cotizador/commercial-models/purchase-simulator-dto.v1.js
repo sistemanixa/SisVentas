@@ -38,6 +38,7 @@
   // current preparer merges them into each row before taking a v6 snapshot.
   const row=object({
     ...fields('key productKey description provider providerKey referenceDate sourceListId saleLabel',text),
+    offerKey:{type:'string',max:160},offerLink:union({type:'string',max:2048},nil),offerCode:union({type:'string',max:160},nil),
     code:union(text,number),sourceLine:union(text,level),
     ...fields('needed existing sourceQty localUnitARS qty requestedQty usd originalUsd agreed weight maxQty',numberInput),
     baselinePart:union(number,nil),baselineUnit:number,unitCostARS:number,
@@ -120,7 +121,7 @@
       }
       case 'number': if(typeof value==='number'&&Number.isFinite(value))return;break;
       case 'integer': if(Number.isSafeInteger(value)&&value>=spec.minimum)return;break;
-      case 'string': if(typeof value==='string')return;break;
+      case 'string': if(typeof value==='string'&&(spec.max===undefined||value.length<=spec.max))return;break;
       case 'decimal-string': if(typeof value==='string'&&((spec.allowEmpty&&value==='')||(decimal.test(value)&&Number.isFinite(Number(value)))))return;break;
       case 'pattern-string': if(typeof value==='string'&&new RegExp(spec.pattern).test(value))return;break;
       case 'boolean': if(typeof value==='boolean')return;break;

@@ -1,8 +1,8 @@
 (function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SVCommercialFormData=api;})(typeof window==='object'?window:globalThis,function(){
  'use strict';
  const pages=Object.freeze({
-  venta:Object.freeze(['clientes','productos','empleados']),
-  presupuesto:Object.freeze(['clientes','productos','presupuestos','empleados']),
+  venta:Object.freeze(['clientes','empleados']),
+  presupuesto:Object.freeze(['clientes','presupuestos','empleados']),
   catalogo:Object.freeze(['productos'])
  });
  function requirements(page){return pages[page]?pages[page].slice():null;}

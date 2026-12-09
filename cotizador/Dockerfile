@@ -100,3 +100,5 @@ COPY ot-additional-products-policy.js ./
 COPY claim-delete-links.js claim-delete-command.js claim-delete-http-adapter.js claim-delete-policy.js claim-child-documentary-removal.js ./
 
 COPY ot-delete-compound-projection.js ot-delete-compound-runtime.js ot-delete-stock-wire.js ot-delete-stock-transport.js ot-delete-stock-reversal-model.js ot-delete-stock-readiness.js ot-delete-stock-commit-protocol.js ot-delete-stock-sdk-transport.js ot-delete-stock-sdk-worker.js ot-delete-compound-command.js ot-delete-compound-plan.js ot-delete-prepare.js ot-delete-product-coverage.js ot-delete-stock-bindings.js ./
+
+COPY product-picker-authority.js product-picker-facts.js product-picker-http.js product-picker-identity.js product-picker-ot-reference.js product-picker-rtdb-reader.js product-picker-runtime.js product-picker-search-model.js product-picker-source.js purchase-gather-draft-view.js purchase-gather-plan.js purchase-gather-reader.js purchase-gather-runtime.js purchase-gather-source.js ./
