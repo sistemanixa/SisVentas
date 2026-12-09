@@ -1,3 +1,7 @@
+# Publicación y vinculación histórica confirmadas · 09/12/2026
+
+Titular autorizó expresamente publicar19 tras bloqueo de revisión automática por falta de permiso explícito de producción. Hosting fuente6ff8a597e5c55a585f0624e3b73cdd202f91b120:805activos,31/31 comprobaciones web; script oficial sincronizó web/SW/marcador/Firebase19. Por UI real de administrador, asignación histórica confirmada con aviso Responsable actualizado; lectura puntual posterior verificó responsableUid persistido y perfil vendedor activo con venta/detalle habilitados. Sin cambios de finanzas ni Rules. Vinculación adicional de reclamo solicitada pendiente de precisar conservación de sus registros derivados; no ejecutada.
+
 # Vinculación histórica puntual v3.23.19 · 09/12/2026
 
 El titular autorizó vincular SP-89049 a Ignacio Pezzente. La lectura puntual confirmó venta antigua sin responsableUid; listado resuelve nombre histórico, lectura original exige identidad canónica. Se corrigió sólo el veto de UI: la identidad inferida preselecciona, pero únicamente responsableUid persistido cuenta como asignación completa. Servidor, autorización y escritor existentes intactos; no se cambia a otra persona para eludir el formulario.33 pruebas focales aprobaron conservación de creador/comisiones/importes, concurrencia y permisos, incluidas dos regresiones de identidad inferida. Sintaxis, diff y validación local de versión pasan. No se afirma una nueva puerta completa; se conserva la anterior y sus límites. Publicación y reparación de datos aún pendientes.
