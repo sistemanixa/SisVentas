@@ -9,7 +9,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function setup(kind, options={}){
   const generation=deferred(), events=[], notices=[], timers=[], stages=[];
   const nodes={};
-  const node=id=>nodes[id]||(nodes[id]={value:'',dataset:{},style:{},files:[],innerHTML:'',checked:false,focus(){}});
+  const node=id=>id==='modal-busq-avanz'?null:nodes[id]||(nodes[id]={value:'',dataset:{},style:{},files:[],innerHTML:'',checked:false,focus(){}});
   const button={tagName:'BUTTON',disabled:false,innerHTML:'Registrar',dataset:{}};
   const sale={fbKey:'sale',id:'V-DEMO',cliente:'Cliente ficticio',clienteFbKey:'client',total:100,totalPagado:100,estadoPago:'pago_total',comisionHabilitada:true,...options.sale};
   const sales=options.sales||[sale];

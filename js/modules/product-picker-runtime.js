@@ -5,7 +5,7 @@
  else{
   root.SVProductPickerRuntime=api;let instance,base;
   const current=()=>{const next=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor;if(!instance||base!==next){instance?.close();base=next;instance=api.create({root,baseUrl:base});}return instance;};
-  root.SVProductSelector=Object.freeze({open:options=>current().open(options),referenceOT:options=>current().referenceOT(options),close:()=>instance?.close()});
+  root.SVProductSelector=Object.freeze({open:options=>current().open(options),openLegacySelection:options=>current().openLegacySelection(options),referenceOT:options=>current().referenceOT(options),close:()=>instance?.close()});
  }
 })(typeof window==='object'?window:globalThis,function(){
  'use strict';
@@ -55,7 +55,23 @@
    'distribuidora-lista':(item,detail,context)=>bindings.distributorList(item,detail,context.currency)
   };
   const picker=core.createProductPicker({source:tracked,quotePolicyByConsumer:policies,incorporationByConsumer:incorporation}),view=host.create({picker,document});
-  return Object.freeze({open(options){if(!Object.hasOwn(policies,options?.consumer))throw Error('Este formulario no admite el selector.');return view.open(options);},close:()=>view.close(),referenceOT:request=>{if(!tracked.referenceOT)throw Error('No está disponible la referencia de la OT.');return tracked.referenceOT(request);}});
+  function openLegacySelection({candidate,consumer,captureContext,getContext,onAdd}){
+   if(!['venta','presupuesto'].includes(consumer)||!candidate||typeof candidate.productKey!=='string')throw Error('Producto inválido.');
+   const {productKey,code,name,unit,indicativeQuote}=candidate;
+   const hint=structuredClone({productKey,code,name,unit,indicativeQuote});
+   const headless=core.createProductPicker({
+    source:{search:async()=>({items:[hint],nextCursor:null}),verify:tracked.verify},
+    quotePolicyByConsumer:{[consumer]:policies[consumer]},incorporationByConsumer:{[consumer]:incorporation[consumer]}
+   }).openProductPicker({consumer,captureContext,getContext,onAdd});
+   let started=false;
+   return Object.freeze({async select(){
+    if(started)return {status:'ignored'};
+    started=true;
+    const result=await headless.search('');
+    return result.status==='results'?headless.select(result.items[0].resultRef):result;
+   },acceptReview:headless.acceptReview,close:headless.close});
+  }
+  return Object.freeze({open(options){if(!Object.hasOwn(policies,options?.consumer))throw Error('Este formulario no admite el selector.');return view.open(options);},openLegacySelection,close:()=>view.close(),referenceOT:request=>{if(!tracked.referenceOT)throw Error('No está disponible la referencia de la OT.');return tracked.referenceOT(request);}});
  }
  return {create,projectContext,currentAuthority,createSource};
 });

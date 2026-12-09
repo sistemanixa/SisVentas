@@ -5,7 +5,7 @@ function generic(){const c={};load(c,['_ventaEsConsumidorFinalGenerico']);return
 for(const name of ['CONSUMIDOR FINAL','consumidor final',' Consumidor   Final '])test('genérico comercial sin ficha: '+name,()=>assert.equal(generic()({cliente:name}),true));
 for(const change of [{cliente:'Persona identificada',condicionIVA:'Consumidor Final'},{cliente:'Consumidor final SRL'},{clienteFbKey:'real'},{clienteKey:'real'},{clienteId:'17'},{idCliente:'0001'},{clientePrincipalKey:'real'},{domicilioFbKey:'home'},{cuit:'20-12345678-1'},{dniCliente:'12345678'},{documentoCliente:{numero:123}}])test('no confunde identificado con genérico: '+JSON.stringify(change),()=>assert.equal(generic()({cliente:'CONSUMIDOR FINAL',...change}),false));
 function fixture({editing=true,name='CONSUMIDOR FINAL',refs={},address='',clients=[]}={}){
- const nodes={},notices=[],captured=[];let reservations=0;const get=id=>nodes[id]||(nodes[id]={value:'',textContent:'',dataset:{},style:{},classList:{contains:()=>true},focus(){}});
+ const nodes={},notices=[],captured=[];let reservations=0;const get=id=>id==='modal-busq-avanz'?null:nodes[id]||(nodes[id]={value:'',textContent:'',dataset:{},style:{},classList:{contains:()=>true},focus(){}});
  const fields={'.prod-sel-cod':{textContent:'P-TEST'},'.desc-txt-clean':{textContent:'Producto ficticio'},'.price':{value:'100',dataset:{}},'.qty':{value:'2'},'.disc':{value:'0'}};
  const row={dataset:{productoFbKey:'fixture-product'},querySelector:selector=>fields[selector]||null};
  get('cli-inp').value=name;get('id-cli').value=refs.idCliente||'';get('cli-fbkey').value=refs.clienteFbKey||'';get('cli-dir-hidden').value=address;get('venta-empleado').value='__admin__';
