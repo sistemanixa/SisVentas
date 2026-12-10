@@ -1,3 +1,10 @@
+# PUBLICADO v3.24.3 · Ventas no instaladas y carga de Compras · 10/12/2026
+
+Autorización explícita titular:'dalepublicalasolución'. Publicado desde3fbf097c8e2b3c227f42e6b585e59738b93246a0 (mainFF). Hostingae89f01060c15546,813activos/9cargas; contratoRAWGit3edd76248096610b711b778fcceca9b5313649bdb8ebeb61a1b98b8819890681.22activosHTTP200 conSHAexacto/cabecerasverificadas; scriptoficial confirmóweb/version/SW/Firebase v3.24.3-firebase. No backend/Rules/IAM/DNS/retención cambiados: siguen servidor242/e897 yRules1b3. Ningúnnegocioreal creado/recibido/borrado como prueba.
+
+Puerta oficial COMPLETAexit0:14500casos=14345PASS+155condicionales,0FAIL/0cancel,6lotes. Antes/después4441entradasGitidénticas, HEAD3fb,indexSHA17ee467d3c4637dfe563b6e531effca11c9ca542ed0588095ed29396f2f95aae; TAPprivado30b9cde5dc089a659923f52c5e353869ca7bfee8a774305fb7f368e9c91eebfd. Es una corrida completa nueva verde, no la constancia compuesta242. Focales52+41 yChrome2preview/2readlifecycle tienenalcancespropios ysolapanconpuerta; no sumarlos.
+
+UIreal8765en243 mostró11ventasnoinstaladas enSumarVictoria,0seleccionadas,ⓘconproductos/cantidades. Se dejómisma ventana/preparaciónguardada; no pulsóSumar. CandidatoRAW$keyprevio siguióvacío yseconservacomoRED: soluciónfinalusaCommercialPagescronológicoexistente, nuncaqueryRAWventas. Validaciónalconfirmar conservaSDK/authority/CAS/lineas/materialesprevios. Límites: no operaciónrealdeSumarporRoot; pipelineBuilder/Materializer/Wire/Projection(conectorExterior)probado conRAMficticia, no nuevaNativeRulesclaim.
 # Candidata243 autorizada · Ventas no instaladas · 10/12/2026
 
 Titular autorizó explícitamente publicar solución243. Criterio: mostrar ventas no instaladas sin exigirpreparación/cotización previa. DirectusaelíndicecronológicoexistenteCommercialPagesall/sales(limit26,startAt), config/coveragefresh yhashRAWpuntualdecandidatos; presupuestoDESCintacto. CandidatoanteriorporRAW$keydesc fallóenUIreal(0+VerMás0); conservado comoRED/noafirmarresueltoaquellaversión. R2finalIAB243real mostró11ventasnoinstaladas con0seleccionadas;ⓘV910231 mostróproductos/cantidades sinGETextra/ningúnguardado.
