@@ -1,12 +1,12 @@
 'use strict';
-(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.SVPurchaseApprovedWritesFactory=factory;})(typeof window==='object'?window:globalThis,function create({sdk,db,session,descriptor,makeId,timeoutMs=30000,subscribeSessionEnd=()=>()=>{}}){
- if(!sdk||typeof sdk.update!=='function'||typeof sdk.onValue!=='function'||typeof sdk.ref!=='function'||typeof session!=='function'||!descriptor||typeof makeId!=='function')throw Error('El guardado de Compras no está preparado.');
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.SVPurchaseApprovedWritesFactory=factory;})(typeof window==='object'?window:globalThis,function create({sdk,db,session,descriptor,makeId,allowed,timeoutMs=30000,subscribeSessionEnd=()=>()=>{}}){
+ if(!sdk||typeof sdk.update!=='function'||typeof sdk.onValue!=='function'||typeof sdk.ref!=='function'||typeof session!=='function'||!descriptor||typeof allowed!=='function'||typeof makeId!=='function')throw Error('El guardado de Compras no está preparado.');
  const wire=typeof module==='object'&&module.exports?require('./purchase-approved-wire.v1'):globalThis.SVPurchaseApprovedWire;
  if(typeof wire?.buildPatch!=='function')throw Error('El guardado de Compras no está preparado.');
  let busy=false;
  const fail=(message,code)=>Object.assign(Error(message),{code});
  const canonical=value=>value==null?'null':typeof value!=='object'?JSON.stringify(value):'{'+Object.keys(value).filter(key=>value[key]!=null).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
- const current=()=>{const value=session();if(!value?.uid||!['admin','administrativo'].includes(value.role)||!Number.isSafeInteger(value.permissionRevision)||value.permissionRevision<0||!value.authorityRevision)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');return JSON.stringify([value.uid,value.role,value.permissionRevision,value.accessVersion??null,value.authorityRevision]);};
+ const current=()=>{const value=session();if(!value?.uid||typeof value.role!=='string'||!Number.isSafeInteger(value.permissionRevision)||value.permissionRevision<0||!value.authorityRevision)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');return JSON.stringify([value.uid,value.role,value.permissionRevision,value.accessVersion??null,value.authorityRevision,canonical(value.permissions)]);};
  function bounded(promise){let timer,stop=()=>{};const ended=new Promise((_,reject)=>{stop=subscribeSessionEnd(()=>reject(fail('La sesión cambió.','SV_PURCHASE_SESSION')));});return Promise.race([promise,ended,new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('El guardado sigue pendiente. Volvé a revisar esta misma operación.','SV_PURCHASE_APPROVAL_PENDING')),timeoutMs);})]).finally(()=>{clearTimeout(timer);stop();});}
  function wait(path,captured,accept=value=>value!==null){return new Promise((resolve,reject)=>{
   let stop=()=>{},stopSession=()=>{},done=false,timer;
@@ -17,7 +17,7 @@
  async function execute({kind,input}){
   if(busy)throw fail('Ya se está guardando esta compra.','SV_PURCHASE_BUSY');busy=true;
   try{
-   const captured=current(),actor=session(),prior=descriptor.get(actor.uid);if(actor.role!=='admin'&&kind!=='manual-order')throw fail('No tenés permiso para esta operación de Compras.','SV_PURCHASE_SESSION');
+   const captured=current(),actor=session(),prior=descriptor.get(actor.uid);if(!allowed(actor,kind,input))throw fail('Tu rol no permite esta acción de Compras. Revisá los permisos en Roles.','SV_PURCHASE_DENIED');
    if(prior&&(prior.kind!==kind||canonical(prior.input)!==canonical(input)))throw fail('Primero resolvé el guardado pendiente.','SV_PURCHASE_UNRESOLVED');
    const pending=prior||{operationId:makeId(),kind,input:JSON.parse(JSON.stringify(input)),phase:'request'};
    if(!/^[A-Za-z0-9_-]{8,160}$/.test(pending.operationId))throw fail('La operación no es válida.','SV_PURCHASE_INPUT');
@@ -27,11 +27,13 @@
    if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
    // Approval and receipt are point listeners, never polling or HTTP fallback.
    const approval=await wait('sv_purchase_approvals/'+pending.operationId,captured);
+   if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
    if(![1,2].includes(approval.schema)||approval.operationId!==pending.operationId||approval.actorUid!==actor.uid)throw fail('No se pudo verificar el guardado.','SV_PURCHASE_APPROVAL_INVALID');
    if(approval.status==='rejected'){descriptor.remove(actor.uid);throw fail(approval.message||'La compra requiere revisión.','SV_PURCHASE_APPROVAL_REJECTED');}
    if(!['committing','projecting'].includes(pending.phase)){
     pending.phase='committing';descriptor.set(actor.uid,pending);
     const patch=wire.buildPatch(approval);
+    if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
     try{await bounded(sdk.update(sdk.ref(db),patch));}catch(error){/* A lost acknowledgement must be resolved by receipt, never a new write. */}
    }
    const receipt=await wait('sv_purchase_receipts/'+pending.operationId,captured);
@@ -46,7 +48,7 @@
  async function resolvePending(){
   if(busy)throw fail('Ya se está verificando esta compra.','SV_PURCHASE_BUSY');busy=true;
   try{
-   const captured=current(),actor=session(),pending=descriptor.get(actor.uid);if(actor.role!=='admin'&&pending&&pending.kind!=='manual-order')throw fail('No tenés permiso para esta operación de Compras.','SV_PURCHASE_SESSION');if(!pending)return{pending:false};
+   const captured=current(),actor=session(),pending=descriptor.get(actor.uid);if(pending&&!allowed(actor,'resolve',{targetOperationId:pending.operationId},pending))throw fail('Tu rol no permite esta acción de Compras. Revisá los permisos en Roles.','SV_PURCHASE_DENIED');if(!pending)return{pending:false};
    if(!pending.resolutionId){pending.resolutionId=makeId();if(pending.resolutionId===pending.operationId||!/^[A-Za-z0-9_-]{8,160}$/.test(pending.resolutionId))throw fail('La verificación no es válida.','SV_PURCHASE_INPUT');descriptor.set(actor.uid,pending);}
    const id=pending.resolutionId,path='sv_purchase_requests/'+id;
    if(typeof sdk.get!=='function')throw fail('No se puede verificar el guardado todavía.','SV_PURCHASE_NOT_READY');

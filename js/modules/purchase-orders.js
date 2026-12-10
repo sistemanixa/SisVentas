@@ -3,12 +3,26 @@
 
   var commercialSnapshots=new Map();
   var manualRowOrigins=new WeakMap(),manualEditCapture=null;
+  function purchaseActionAllowed(kind,input){
+    try{return window.SVPurchaseActionPolicy?.allowed({role:window.currentRole,permissions:window.PERMISOS_ROLES,kind:kind,input:input||{}})===true;}catch(_){return false;}
+  }
+  function purchaseActionError(kind,input){
+    var policy=window.SVPurchaseActionPolicy,key=policy?.action?.(kind,input||{}),label=policy?.actions?.[key]||'realizar esta acción en Compras';
+    return Object.assign(Error('No tenés permiso para '+label.charAt(0).toLowerCase()+label.slice(1)+'.'),{code:'SV_PURCHASE_DENIED'});
+  }
+  function requirePurchaseAction(kind,input){if(purchaseActionAllowed(kind,input))return true;window.notify?.(purchaseActionError(kind,input).message);return false;}
+  function canVerifyPurchasePending(){try{return window.SVPurchaseCommercial?.hasPending?.()===true&&window.SVPurchaseCommercial?.canResolvePending?.()===true;}catch(_){return false;}}
+  function uncertainPurchaseError(error){return ['SV_PURCHASE_APPROVAL_PENDING','SV_PURCHASE_REQUEST_UNCONFIRMED'].includes(error?.code)&&window.SVPurchaseCommercial?.hasPending?.()===true;}
+  function applyPurchaseActionVisibility(){
+    document.querySelectorAll('[data-purchase-kind]').forEach(function(button){var kind=button.dataset.purchaseKind;if(kind==='manual-form')kind=state.editingOrderKey?'edit-order':'manual-order';var input=kind==='order-status'?{status:button.dataset.purchaseStatus}:kind==='recover-journal'?{target:'order'}:{};button.hidden=kind==='resolve'?!canVerifyPurchasePending():!purchaseActionAllowed(kind,input);});
+  }
   async function commercialRun(kind,input,path){
+    if(!purchaseActionAllowed(kind,input))throw purchaseActionError(kind,input);
     if(state.purchaseCommercialPending)throw Error('Hay una compra actualizándose. Esperá su confirmación.');
     if(!window.SVPurchaseCommercial?.execute)throw Error('Recargá para preparar el guardado de Compras.');
     var snapshot=path?commercialSnapshots.get(path):undefined;
     if(path&&!snapshot)throw Error('Volvé a abrir la compra antes de guardar.');
-    state.commercialUncertain=false;try{return await window.SVPurchaseCommercial.execute(kind,input,snapshot);}catch(error){state.commercialUncertain=!!window.SVPurchaseCommercial.hasPending?.();applyCommercialPending();throw error;}
+    state.commercialUncertain=false;try{return await window.SVPurchaseCommercial.execute(kind,input,snapshot);}catch(error){state.commercialUncertain=uncertainPurchaseError(error);applyCommercialPending();throw error;}
   }
   function applyCommercialPending(){
     var ownPending=!!window.SVPurchaseCommercial?.hasPending?.(),pending=state.purchaseCommercialPending===true||ownPending;
@@ -17,9 +31,11 @@
       if(pending&&!button.disabled){button.dataset.purchasePendingDisabled='true';button.disabled=true;}
       else if(!pending&&button.dataset.purchasePendingDisabled==='true'){delete button.dataset.purchasePendingDisabled;button.disabled=false;}
     });
-    document.querySelectorAll('#oc-order-modal-body,#oc-manual-modal-body,#oc-material-list-modal-body,#balance-compra-content').forEach(body=>{var note=body.querySelector('[data-commercial-pending]');if(pending&&!note){note=document.createElement('p');note.dataset.commercialPending='true';note.setAttribute('role','status');note.textContent='Actualizando compra…';body.prepend(note);}else if(!pending&&note)note.remove();if(note){var verify=note.querySelector('button');if(ownPending&&state.commercialUncertain&&!verify){verify=document.createElement('button');verify.type='button';verify.className='btn btn-sm';verify.textContent='Verificar guardado';verify.onclick=verifyCommercialPending;note.append(' ',verify);}else if((!ownPending||!state.commercialUncertain)&&verify)verify.remove();}});
+    document.querySelectorAll('#oc-order-modal-body,#oc-manual-modal-body,#oc-material-list-modal-body,#balance-compra-content').forEach(body=>{var note=body.querySelector('[data-commercial-pending]');if(pending&&!note){note=document.createElement('p');note.dataset.commercialPending='true';note.setAttribute('role','status');note.textContent='Actualizando compra…';body.prepend(note);}else if(!pending&&note)note.remove();if(note){var verify=note.querySelector('button');if(ownPending&&state.commercialUncertain&&canVerifyPurchasePending()&&!verify){verify=document.createElement('button');verify.type='button';verify.className='btn btn-sm';verify.textContent='Verificar guardado';verify.dataset.purchaseKind='resolve';verify.onclick=verifyCommercialPending;note.append(' ',verify);}else if((!ownPending||!state.commercialUncertain||!canVerifyPurchasePending())&&verify)verify.remove();}});
+    applyPurchaseActionVisibility();
   }
   async function verifyCommercialPending(){
+    if(!canVerifyPurchasePending()){window.notify?.('No tenés permiso para verificar esta operación pendiente.');return;}
     try{await commercialBusy('verifyingPurchase','[data-commercial-pending] button',async()=>{var result=await window.SVPurchaseCommercial.resolvePending();state.commercialUncertain=false;applyCommercialPending();if(result.committed){closeOrderDetail();window.notify('Guardado confirmado. Volvé a abrir la compra para ver su estado.');}else window.notify('No se realizó el guardado. Podés revisar los datos y guardar.');});}catch(error){window.notify(error.message);applyCommercialPending();}
   }
   async function commercialBusy(key,selector,task){
@@ -1231,11 +1247,12 @@
   function renderPageShell() {
     if (!purchasePageVisible('ordenes')) return;
     var page = document.getElementById('page-ordenes');
-    if (!page || page.dataset.purchaseV2 === '1') return;
+    if (!page) return;if(page.dataset.purchaseV2 === '1'){applyPurchaseActionVisibility();return;}
     page.dataset.purchaseV2 = '1';
     page.innerHTML =
       '<div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px"><button type="button" class="metric" data-order-metric="month" onclick="ocVerTarjetaCompra(\'month\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Compras del mes</div><div class="m-value" id="oc2-total">$0</div><div class="m-sub">órdenes no canceladas</div></button><button type="button" class="metric" data-order-metric="enCompra" onclick="ocVerTarjetaCompra(\'enCompra\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">En compra</div><div class="m-value" id="oc2-buy" style="color:var(--amber)">0</div><div class="m-sub">unidades pendientes</div></button><button type="button" class="metric" data-order-metric="reservado" onclick="ocVerTarjetaCompra(\'reservado\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Reservado para obras</div><div class="m-value" id="oc2-reserved" style="color:var(--blue)">0</div><div class="m-sub">recibido con destino</div></button><button type="button" class="metric" data-order-metric="general" onclick="ocVerTarjetaCompra(\'general\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Stock general operativo</div><div class="m-value" id="oc2-general" style="color:var(--green)">0</div><div class="m-sub">controlado desde ahora</div></button></div>' +
-      '<div class="card"><div class="card-head"><div style="display:flex;gap:7px"><button class="btn btn-sm oc2-tab active" data-tab="orders" onclick="ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Órdenes por proveedor</button><button class="btn btn-sm oc2-tab" data-tab="lists" onclick="ocShowTab(\'lists\')"><i class="ti ti-list-check"></i> Listas de materiales</button></div><div style="display:flex;gap:7px;flex-wrap:wrap"><select id="oc2-filter" class="search-input btn-sm" onchange="renderOrdenesFiltradas()"><option value="">Todos los estados</option><option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="recepcion_parcial">Recepción parcial</option><option value="recibida">Recibida</option><option value="cancelada">Cancelada</option></select><button class="btn btn-sm" onclick="iniciarRecorridoNovedad(\'compras\')" title="Conocer el circuito de compras"><i class="ti ti-route"></i> Recorrido</button><button class="btn btn-sm btn-primary" data-tour="orden-manual" onclick="abrirNuevaOrden()"><i class="ti ti-plus"></i> Orden manual</button></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 16px 12px" id="oc2-product-searchbar"><input class="search-input" id="oc2-product-search" type="search" aria-label="Buscar proveedor, producto o número de orden" placeholder="Buscar proveedor, producto o N° de orden…" oninput="renderOrdenesFiltradas()" style="flex:1;min-width:0;width:100%"></div><div id="oc2-orders"></div><div id="oc2-lists" style="display:none"></div></div>';
+      '<div class="card"><div class="card-head"><div style="display:flex;gap:7px"><button class="btn btn-sm oc2-tab active" data-tab="orders" onclick="ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Órdenes por proveedor</button><button class="btn btn-sm oc2-tab" data-tab="lists" onclick="ocShowTab(\'lists\')"><i class="ti ti-list-check"></i> Listas de materiales</button></div><div style="display:flex;gap:7px;flex-wrap:wrap"><select id="oc2-filter" class="search-input btn-sm" onchange="renderOrdenesFiltradas()"><option value="">Todos los estados</option><option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="recepcion_parcial">Recepción parcial</option><option value="recibida">Recibida</option><option value="cancelada">Cancelada</option></select><button class="btn btn-sm" onclick="iniciarRecorridoNovedad(\'compras\')" title="Conocer el circuito de compras"><i class="ti ti-route"></i> Recorrido</button><button class="btn btn-sm btn-primary" data-tour="orden-manual" data-purchase-kind="manual-order" onclick="abrirNuevaOrden()"><i class="ti ti-plus"></i> Orden manual</button></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 16px 12px" id="oc2-product-searchbar"><input class="search-input" id="oc2-product-search" type="search" aria-label="Buscar proveedor, producto o número de orden" placeholder="Buscar proveedor, producto o N° de orden…" oninput="renderOrdenesFiltradas()" style="flex:1;min-width:0;width:100%"></div><div id="oc2-orders"></div><div id="oc2-lists" style="display:none"></div></div>';
+    applyPurchaseActionVisibility();
   }
 
   function purchasePage(rows, scope, signature) {
@@ -1830,10 +1847,10 @@
     document.getElementById('oc-order-modal-title').innerHTML = '<i class="ti ti-shopping-cart" style="margin-right:7px"></i>' + esc(order.numero || 'Orden') + ' · ' + esc(orderProviderSummary(order));
     var body = document.getElementById('oc-order-modal-body');
     var legacyPending=!!(order.recepcionPendiente||order.cancelacionPendiente||order.generacionPendiente);
-    var editableReceipt = !legacyPending && order.estado !== 'recibida' && order.estado !== 'cancelada';
+    var editableReceipt = !legacyPending && order.estado !== 'recibida' && order.estado !== 'cancelada' && purchaseActionAllowed('receipt',{orderKey:order.fbKey});
     var hasReceipts = (order.items || []).some(function (item) { return (parseFloat(item.cantidadRecibida) || 0) > 0; });
-    var editableReconciliation = !legacyPending && hasReceipts && order.estado !== 'cancelada';
-    var editableOrder = !legacyPending && !hasReceipts && order.estado !== 'recibida' && order.estado !== 'cancelada';
+    var editableReconciliation = !legacyPending && hasReceipts && order.estado !== 'cancelada' && purchaseActionAllowed('order-reconcile',{orderKey:order.fbKey});
+    var editableOrder = !legacyPending && !hasReceipts && order.estado !== 'recibida' && order.estado !== 'cancelada' && purchaseActionAllowed('edit-order',{orderKey:order.fbKey});
     body.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' + statusBadge(order.estado,order.anulada) + (order.ventaId ? '<span class="badge b-blue">Destino: ' + esc(order.ventaId) + ' · ' + esc(order.cliente || '') + '</span>' : '<span class="badge b-green">Destino: stock general</span>') + '</div>' +
       '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">En cada material indicá el proveedor efectivo, el costo real y la cantidad recibida. La diferencia se calcula mientras escribís.</div>' +
       '<div class="table-wrap"><table id="oc-order-items-table" data-sv-column-key="ordenes:detalle-conciliacion"><thead><tr><th>Material</th><th class="tr">Ordenado</th><th class="tr">Recibido</th><th class="tr">Pendiente</th><th>Proveedor real</th><th class="tr">Compra presup.</th><th class="tr">Compra real</th><th class="tr">Resultado</th>' + (editableReceipt ? '<th class="tr">Recibir ahora</th>' : '') + '</tr></thead><tbody>' +
@@ -1853,16 +1870,16 @@
       }).join('') + '</tbody></table></div>' +
       '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div><strong>Total: ' + money(order.total || order.monto) + '</strong><div style="font-size:11px;color:var(--text3)">Los materiales recibidos para una venta quedan reservados; los manuales ingresan al stock general operativo.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
         (hasReceipts ? '<button class="btn" onclick="ocImprimirOrdenActual()"><i class="ti ti-file-description"></i> Ver comprobante</button>' : '') +
-        (editableReconciliation ? '<button class="btn btn-primary" onclick="ocGuardarConciliacionActual()"><i class="ti ti-device-floppy"></i> Guardar cambios</button>' : '') +
-        (editableOrder ? '<button class="btn" onclick="ocEditarOrdenActual()"><i class="ti ti-edit"></i> Editar</button>' : '') +
-        (order.cancelacionPendiente ? '<button class="btn" onclick="ocCambiarEstadoOrden(\'cancelada\')">Reintentar cancelación pendiente</button>' : '') +
-        (order.estado === 'borrador' ? '<button class="btn" onclick="ocCambiarEstadoOrden(\'enviada\')"><i class="ti ti-send"></i> Marcar enviada</button>' : '') +
-        (editableReceipt ? '<button class="btn btn-primary" onclick="ocRegistrarRecepcion()"><i class="ti ti-package-import"></i> Registrar recepción</button>' : '') +
-        (order.estado !== 'cancelada' && order.estado !== 'recibida' ? '<button class="btn" style="color:var(--red)" onclick="ocCambiarEstadoOrden(\'cancelada\')">Cancelar</button>' : '') +
-        (order.estado==='borrador'?'<button class="btn" style="color:var(--red)" onclick="ocEliminarOrdenActual()"><i class="ti ti-trash"></i> Eliminar borrador</button>':'') +
-        (['recibida','recepcion_parcial'].includes(order.estado)?'<button class="btn" style="color:var(--red)" onclick="ocAnularOrdenActual()">Anular compra</button>':'') +
+        (editableReconciliation ? '<button class="btn btn-primary" data-purchase-kind="order-reconcile" onclick="ocGuardarConciliacionActual()"><i class="ti ti-device-floppy"></i> Guardar cambios</button>' : '') +
+        (editableOrder ? '<button class="btn" data-purchase-kind="edit-order" onclick="ocEditarOrdenActual()"><i class="ti ti-edit"></i> Editar</button>' : '') +
+        (order.cancelacionPendiente ? '<button class="btn" data-purchase-kind="order-status" data-purchase-status="cancelada" onclick="ocCambiarEstadoOrden(\'cancelada\')">Reintentar cancelación pendiente</button>' : '') +
+        (order.estado === 'borrador' ? '<button class="btn" data-purchase-kind="order-status" data-purchase-status="enviada" onclick="ocCambiarEstadoOrden(\'enviada\')"><i class="ti ti-send"></i> Marcar enviada</button>' : '') +
+        (editableReceipt ? '<button class="btn btn-primary" data-purchase-kind="receipt" onclick="ocRegistrarRecepcion()"><i class="ti ti-package-import"></i> Registrar recepción</button>' : '') +
+        (order.estado !== 'cancelada' && order.estado !== 'recibida' ? '<button class="btn" style="color:var(--red)" data-purchase-kind="order-status" data-purchase-status="cancelada" onclick="ocCambiarEstadoOrden(\'cancelada\')">Cancelar</button>' : '') +
+        (order.estado==='borrador'?'<button class="btn" style="color:var(--red)" data-purchase-kind="order-delete" onclick="ocEliminarOrdenActual()"><i class="ti ti-trash"></i> Eliminar borrador</button>':'') +
+        (['recibida','recepcion_parcial'].includes(order.estado)?'<button class="btn" style="color:var(--red)" data-purchase-kind="order-cancel-received" onclick="ocAnularOrdenActual()">Anular compra</button>':'') +
       '</div></div>';
-    if(legacyPending){body.querySelectorAll('button[onclick]').forEach(button=>{if(!/ocImprimirOrdenActual/.test(button.getAttribute('onclick')||''))button.disabled=true;});var recovery=document.createElement('p');recovery.setAttribute('role','status');recovery.textContent='Hay una operación anterior sin terminar. ';var verify=document.createElement('button');verify.type='button';verify.className='btn btn-primary';verify.dataset.purchaseJournal='true';verify.textContent='Verificar operación pendiente';verify.onclick=recoverLegacyOrder;recovery.appendChild(verify);body.prepend(recovery);}
+    if(legacyPending){body.querySelectorAll('button[onclick]').forEach(button=>{if(!/ocImprimirOrdenActual/.test(button.getAttribute('onclick')||''))button.disabled=true;});var recovery=document.createElement('p');recovery.setAttribute('role','status');recovery.textContent='Hay una operación anterior sin terminar. ';var verify=document.createElement('button');verify.type='button';verify.className='btn btn-primary';verify.dataset.purchaseJournal='true';verify.dataset.purchaseKind='recover-journal';verify.textContent='Verificar operación pendiente';verify.onclick=recoverLegacyOrder;recovery.appendChild(verify);body.prepend(recovery);}
     modal.style.display = 'flex';applyCommercialPending();
     close.focus({preventScroll:true});
     setTimeout(function () {
@@ -1871,11 +1888,12 @@
   }
 
   async function recoverLegacyOrder(){
-    var order=state.activeOrder;if(!order)return;
+    var order=state.activeOrder;if(!order||!requirePurchaseAction('recover-journal',{target:'order',key:order.fbKey}))return;
     try{await commercialBusy('journalRecoveryBusy','[data-purchase-journal]',()=>commercialRun('recover-journal',{target:'order',key:order.fbKey},PATH_ORDERS+'/'+order.fbKey));if(state.activeOrder===order)await openOrder(order.fbKey);window.notify('Operación anterior verificada.');}catch(error){window.notify(error.message);}
   }
   async function changeOrderStatus(status){
-    var order=state.activeOrder;if(!order)return;if(status==='cancelada'&&!await window.svConfirm('¿Cancelar cantidades pendientes? Lo recibido conserva su destino.'))return;
+    var order=state.activeOrder;if(!order||!requirePurchaseAction('order-status',{orderKey:order.fbKey,status:status}))return;if(status==='cancelada'&&!await window.svConfirm('¿Cancelar cantidades pendientes? Lo recibido conserva su destino.'))return;
+    if(!requirePurchaseAction('order-status',{orderKey:order.fbKey,status:status})||state.activeOrder!==order)return;
     try{await commercialBusy('orderStatusBusy','#oc-order-modal [onclick*="ocCambiarEstadoOrden"]',()=>commercialRun('order-status',{orderKey:order.fbKey,status},PATH_ORDERS+'/'+order.fbKey));if(state.activeOrder===order)await openOrder(order.fbKey);}catch(error){window.notify(error.message);}
   }
 
@@ -1907,7 +1925,7 @@
   }
 
   async function saveActiveReconciliation(){
-    var order=state.activeOrder;if(!order)return;
+    var order=state.activeOrder;if(!order||!requirePurchaseAction('order-reconcile',{orderKey:order.fbKey}))return;
     try{var changes=Array.from(document.querySelectorAll('#oc-order-modal-body tr[data-order-index]')).filter(row=>Number(order.items[Number(row.dataset.orderIndex)]?.cantidadRecibida)>0).map(row=>({index:Number(row.dataset.orderIndex),unitCost:Number(row.querySelector('.oc-real-cost')?.value),providerKey:row.querySelector('.oc-item-provider')?.value||''}));
       if(!changes.length)throw Error('No hay productos recibidos para conciliar.');
       await commercialBusy('reconciliationBusy','#oc-order-modal [onclick*="ocGuardarConciliacionActual"]',()=>commercialRun('order-reconcile',{orderKey:order.fbKey,changes},PATH_ORDERS+'/'+order.fbKey));if(state.activeOrder===order)await openOrder(order.fbKey);window.notify('Costos conciliados.');
@@ -1939,6 +1957,7 @@
   function registerReceipt() {
     var order = state.activeOrder;
     if (!order || !order.fbKey) return;
+    if(!requirePurchaseAction('receipt',{orderKey:order.fbKey}))return;
     if(order.recepcionPendiente){finishReceipt(order,[]).catch(function(e){window.notify(e.message);});return;}
     var rows = Array.from(document.querySelectorAll('#oc-order-modal-body tr[data-order-index]'));
     var movements = [];
@@ -1961,10 +1980,11 @@
     if (!movements.length) { if (typeof window.notify === 'function') window.notify('Indicá qué cantidades llegaron'); return; }
     if (movements.some(function (m) { return !m.proveedorKey; })) { if (typeof window.notify === 'function') window.notify('Elegí el proveedor real de cada material recibido'); return; }
     if (movements.some(function (m) { return !(m.costoUnitarioReal > 0); })) { if (typeof window.notify === 'function') window.notify('Indicá el costo unitario real de cada material recibido'); return; }
-    finishReceipt(order,movements).catch(function(error){if(typeof window.notify==='function')window.notify('Recepción pendiente: '+error.message+'. Reabrí la orden y presioná Registrar recepción para reintentar sin duplicar stock.');});
+    finishReceipt(order,movements).catch(function(error){if(typeof window.notify==='function')window.notify(uncertainPurchaseError(error)&&canVerifyPurchasePending()?'Recepción sin confirmar. Usá Verificar guardado para revisar esta misma operación.':error.message);});
   }
 
   async function finishReceipt(order,movements){
+    if(!purchaseActionAllowed('receipt',{orderKey:order?.fbKey}))throw purchaseActionError('receipt');
     if(order.recepcionPendiente)throw Error('Hay una recepción histórica pendiente. Conservá esta orden para revisar esa misma operación.');
     return commercialBusy('receiptBusy','#oc-order-modal [onclick*="ocRegistrarRecepcion"]',async()=>{
       await commercialRun('receipt',{orderKey:order.fbKey,lines:movements.map(m=>({index:m.index,quantity:m.qty,unitCost:m.costoUnitarioReal,providerKey:m.proveedorKey}))},PATH_ORDERS+'/'+order.fbKey);
@@ -2013,13 +2033,14 @@
   }
 
   function openManualProductPicker(opener) {
+    if(!requirePurchaseAction(state.editingOrderKey?'edit-order':'manual-order'))return;
     var provider = document.getElementById('oc-manual-provider');
     if(!provider?.value){window.notify?.('Elegí un proveedor antes de buscar.');provider?.focus();return;}
     if(typeof window.abrirSelectorProductoManual!=='function'){window.notify?.('No se pudo abrir el buscador de productos.');return;}
     var context=captureReadContext(),turn=state.epoch,rows=state.manualItems,providerKey=provider.value;
     var documentId=state.editingOrderKey||'new';
     function sameContext(){return opener.isConnected&&provider.isConnected&&provider.value===providerKey&&
-      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask&&(state.editingOrderKey||'new')===documentId;}
+      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask&&(state.editingOrderKey||'new')===documentId&&purchaseActionAllowed(state.editingOrderKey?'edit-order':'manual-order');}
     function current(){return sameContext()&&opener.getClientRects().length>0;}
     window.abrirSelectorProductoManual({opener,
       captureContext:()=>({allowed:current(),epoch:turn,uid:context.uid,role:context.role,revision:context.revision??null}),
@@ -2058,6 +2079,11 @@
   }
 
   function openManualOrderV2() {
+    if(!requirePurchaseAction('manual-order'))return;
+    return renderManualOrderFormV2();
+  }
+
+  function renderManualOrderFormV2() {
     if (state.manualSavePending) { window.notify('Esperá a que termine el guardado de la orden.'); return; }
     state.manualSaveCompleted = false;
     state.editingOrderKey = null;
@@ -2078,13 +2104,14 @@
     body.innerHTML = '<div style="flex:0 0 auto"><div class="form-grid"><div class="fg"><label>Proveedor</label><select class="search-input" id="oc-manual-provider"><option value="">— Seleccionar proveedor cargado —</option>' + providerOptionsHtml + '</select></div><div class="fg"><label>Fecha</label><input class="search-input" type="date" id="oc-manual-date" value="' + today() + '"></div></div>' +
       '<button type="button" class="btn" id="oc-manual-product-search" onclick="ocAbrirSelectorManual(this)">Buscar y agregar producto</button>' +
       '<div id="oc-manual-items" style="flex:1 1 auto;min-height:0;overflow:auto;padding-right:3px"></div>' +
-      '<div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;margin-top:10px;border-top:0.5px solid var(--border);background:var(--bg2)"><span id="oc-manual-items-count" style="font-size:12px;color:var(--text3)">0 materiales</span><button class="btn btn-primary" id="oc-manual-save" onclick="ocGuardarOrdenManualV2()"><i class="ti ti-device-floppy"></i> Guardar borrador</button></div>';
+      '<div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;margin-top:10px;border-top:0.5px solid var(--border);background:var(--bg2)"><span id="oc-manual-items-count" style="font-size:12px;color:var(--text3)">0 materiales</span><button class="btn btn-primary" id="oc-manual-save" data-purchase-kind="manual-form" onclick="ocGuardarOrdenManualV2()"><i class="ti ti-device-floppy"></i> Guardar borrador</button></div>';
     renderManualItemsV2();
     modal.style.display = 'flex';applyCommercialPending();
     setTimeout(function () { var input = document.getElementById('oc-manual-product-search'); if (input) input.focus(); }, 120);
   }
 
   function saveManualOrderV2(){
+    if(!requirePurchaseAction(state.editingOrderKey?'edit-order':'manual-order'))return Promise.resolve();
     if(state.manualSaveCompleted)return Promise.resolve();if(state.manualSaveTask)return state.manualSaveTask;
     state.manualSaveTask=(async()=>{var uid=window.currentUserUid,epoch=state.epoch;try{syncManualInputsV2();var provider=document.getElementById('oc-manual-provider'),date=document.getElementById('oc-manual-date')?.value||today(),key=state.editingOrderKey;
       if(!provider?.value||!state.manualItems.length)throw Error('Elegí un proveedor y los productos.');
@@ -2107,6 +2134,7 @@
   }
 
   function editActiveOrder() {
+    if(!requirePurchaseAction('edit-order',{orderKey:state.activeOrder?.fbKey}))return;
     var order = state.activeOrder;
     if (!order || !order.fbKey) return;
     var captured=commercialSnapshots.get(PATH_ORDERS+'/'+order.fbKey);
@@ -2115,7 +2143,7 @@
       if (typeof window.notify === 'function') window.notify('No se puede editar una orden que ya tiene recepciones');
       return;
     }
-    openManualOrderV2();
+    renderManualOrderFormV2();
     state.editingOrderKey = order.fbKey;
     manualEditCapture=captured;
     state.manualItems = JSON.parse(JSON.stringify(captured.value.items));
@@ -2136,6 +2164,7 @@
     var saveButton = document.getElementById('oc-manual-save');
     if (saveButton) saveButton.innerHTML = '<i class="ti ti-device-floppy"></i> Guardar cambios';
     renderManualItemsV2();
+    applyPurchaseActionVisibility();
   }
 
   function unlinkDeletedOrder(order) {
@@ -2146,11 +2175,12 @@
   async function deleteActiveOrder() {
     var order = state.activeOrder;
     if (!order || !order.fbKey || state.orderDeletePending) return;
-    if (window.tienePermiso && !window.tienePermiso('ordenes.eliminar')) { window.notify('No tenés permiso para eliminar órdenes.'); return; }
+    if(!requirePurchaseAction('order-delete',{orderKey:order.fbKey}))return;
     if (order.recepcionPendiente || order.cancelacionPendiente || order.generacionPendiente || String(order.fbKey).startsWith('plan_')) { window.notify('Completá la recepción pendiente o cancelá la orden; conserva su trazabilidad.'); return; }
     var valid = window.svCapturarContextoOperacion ? window.svCapturarContextoOperacion() : function(){ return true; };
     if (!await window.svConfirm('¿Eliminar definitivamente '+(order.numero || 'esta orden')+' y sus vínculos? Se comprobarán juntos el stock y los costos antes de guardar.')) return;
     if (!valid() || state.activeOrder !== order) { window.notify('La pantalla o la sesión cambió. Volvé a abrir la orden.'); return; }
+    if(!requirePurchaseAction('order-delete',{orderKey:order.fbKey}))return;
     var modal = document.getElementById('oc-order-modal'), button = modal && modal.querySelector && modal.querySelector('[onclick="ocEliminarOrdenActual()"]');
     var label = button && button.innerHTML;
     state.orderDeletePending = true;
@@ -2175,10 +2205,10 @@
 
   async function cancelReceivedOrder(){
     var order=state.activeOrder;if(!order||!order.fbKey||state.orderDeletePending)return;
-    if(window.tienePermiso&&!window.tienePermiso('ordenes.eliminar')){window.notify('No tenés permiso para anular compras.');return;}
+    if(!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
     var valid=window.svCapturarContextoOperacion?window.svCapturarContextoOperacion():function(){return true;};
     if(!await window.svConfirm('¿Anular '+(order.numero||'esta compra')+'? Se revertirá el stock recibido y se conservará la orden como anulada.'))return;
-    if(!valid()||state.activeOrder!==order)return;
+    if(!valid()||state.activeOrder!==order||!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
     var modal=document.getElementById('oc-order-modal'),button=modal&&modal.querySelector('[onclick="ocAnularOrdenActual()"]');
     state.orderDeletePending=true;if(button){button.disabled=true;button.textContent='Anulando…';}
     try{

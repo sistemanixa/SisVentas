@@ -36,9 +36,9 @@ function selector(consumer,price,incorporation,bind,offerKey){
 test('la orden manual verifica la oferta y conserva el costo de un renglón existente',async()=>{
   const row={productoKey:'p',codigo:'P',cantidadOrdenada:2,costoUnitario:37},state={manualItems:[row],epoch:1,editingOrderKey:'orden'};
   const provider={value:'proveedor',isConnected:true},requests=[];let options;
-  const env={state,window:{abrirSelectorProductoManual(value){options=value;}},document:{getElementById:()=>provider},
+  const env={state,window:{currentRole:'admin',PERMISOS_ROLES:{admin:{indiceVersion:2,indiceRevision:3,indiceModulos:{ordenes:true},acciones:{ordenes:{editarOrden:true,crearManual:false}}}},SVPurchaseActionPolicy:require('../js/core/purchase-action-policy.v1'),abrirSelectorProductoManual(value){options=value;}},document:{getElementById:()=>provider},
     captureReadContext:()=>({uid:'fixture',role:'admin',revision:3}),sameReadContext:()=>true,syncManualInputsV2(){},renderManualItemsV2(){}};
-  const open=vm.runInNewContext(block('purchase-orders.js','  function openManualProductPicker(','  function removeManualItemV2(')+'\nopenManualProductPicker',env);
+  const open=vm.runInNewContext(block('purchase-orders.js','  function purchaseActionAllowed(','  async function commercialRun(')+block('purchase-orders.js','  function openManualProductPicker(','  function removeManualItemV2(')+'\nopenManualProductPicker',env);
   open({isConnected:true,getClientRects:()=>[{}]});
   assert(options,'the actual Manual caller must use the classic entrypoint');
   const runtime=require('../js/modules/product-picker-runtime').create({core:require('../js/core/product-picker'),bindings,

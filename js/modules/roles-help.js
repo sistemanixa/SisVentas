@@ -28,7 +28,7 @@
     tesoreria:'Consulta de movimientos de tesorería. Realizar pagos requiere su autorización específica.',
     proveedores:'Consulta de proveedores. Editar sus fichas y eliminar registros se autorizan por separado.',
     balancecompra:'Consulta y planificación de compras de exterior, con costos y comparación comercial.',
-    ordenes:'Consulta de órdenes de compra a proveedores. Editarlas y eliminarlas tienen permisos separados.',
+    ordenes:'Cada acción se habilita por separado: crear, editar, marcar enviada, recibir mercadería, conciliar costos, cancelar, eliminar borradores, anular recepciones y revisar operaciones anteriores. Ver el módulo no autoriza estas operaciones.',
     creditofiscal:'Consulta de comprobantes fiscales de ARCA recibidos y emitidos. Eliminar períodos tiene un permiso específico.',
     facturas:'Consulta y conciliación de facturas emitidas. Las acciones habilitan carga externa, recuperación fiscal y notas de crédito.',
     garantias:'Consulta y seguimiento de garantías de productos y equipos.',

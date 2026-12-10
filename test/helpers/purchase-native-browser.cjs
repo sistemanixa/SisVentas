@@ -26,7 +26,7 @@ async function purchaseNativeBrowser({
     ['/sdk-app.js', path.resolve(path.dirname(firebasePackage), 'node_modules/firebase/firebase-app-compat.js')],
     ['/sdk-db.js', path.resolve(path.dirname(firebasePackage), 'node_modules/firebase/firebase-database-compat.js')],
     ...['css/app.css', 'css/surface-scroll.css', 'js/core/operational-read-model.js',
-      'js/core/purchase-source-snapshot.v1.js', 'js/core/purchase-approved-wire.v1.js',
+      'js/core/purchase-action-policy.v1.js','js/core/purchase-source-snapshot.v1.js', 'js/core/purchase-approved-wire.v1.js',
       'js/core/purchase-approved-writes.js', 'js/core/purchase-commercial.js',
       'js/modules/purchase-orders.js'].map(file => ['/' + file, path.resolve(sourceRoot, file)])
   ]);
@@ -179,7 +179,7 @@ function installBrowserFixture({ config, host, port, uid, role, permissionConfig
         fixtureSdk: sdk, fbDB: db, fbRef: sdk.ref, fbGet: sdk.get, fbOnValue: sdk.onValue,
         fbAuth: { currentUser: { uid, getIdTokenResult: async () => ({ claims: {} }) } },
         isAuthenticated: true, currentUserUid: uid, currentRole: role, currentUser: 'Usuario ficticio',
-        PERMISOS_ROLES: { [role]: permissionConfig || { indiceRevision: permissionRevision } },
+        PERMISOS_ROLES: { [role]: permissionConfig || { indiceRevision: permissionRevision, indiceVersion:2,indiceModulos:{ordenes:true,balancecompra:true,detalle:true} } },
         permisoModulo: () => true, tienePermiso: () => true, svConfirm: preview ? window.svConfirm : async () => true,
         notify(message) { notes.push(message); document.querySelector('#notice').textContent = message; },
         proveedoresData: masters.providers ?? [{ fbKey: 'provider', nombre: 'Proveedor ficticio', activo: true }],

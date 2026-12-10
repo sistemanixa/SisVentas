@@ -25463,6 +25463,8 @@ function cargarPermisosRoles(opciones) {
 var _svRolesCerrarCarga = null;
 var _svRolesCargaId = 0;
 var _svRolesListos = false;
+var _svRolesLoadedRaw = null, _svRolesGuardando = false;
+function _svRolesFingerprint(value){if(value==null)return 'null';if(typeof value!=='object')return JSON.stringify(value);return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+_svRolesFingerprint(value[key])).join(',')+'}';}
 function renderTablaRoles() {
   var cont = document.getElementById('cfg-roles-tabla');
   if (!cont) return;
@@ -25494,6 +25496,7 @@ function renderTablaRoles() {
       if (!vigente()) return;
       clearTimeout(timer);
       var data = snap.val();
+      _svRolesLoadedRaw = structuredClone(data);
       if (data) aplicarPermisosRolesGuardados(data);
       _renderTablaRolesUI();
       _svRolesListos = true;
@@ -25505,7 +25508,7 @@ function renderTablaRoles() {
 
 // Las dos decisiones comerciales sensibles quedan visibles desde el primer
 // ingreso a Roles; no dependen de descubrir una fila plegada.
-var ROLES_MODULOS_EXPANDIDOS = { detalle:true, presupuesto:true };
+var ROLES_MODULOS_EXPANDIDOS = { detalle:true, presupuesto:true, ordenes:true };
 
 function _renderTablaRolesUI() {
   var cont = document.getElementById('cfg-roles-tabla');
@@ -25538,7 +25541,7 @@ function _renderTablaRolesUI() {
     });
   }
   function valorAccion(permiso, rol) { return window.svValorPermisoRol(permiso, rol); }
-  var html = '<div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="btn btn-sm" onclick="expandirAccionesRoles(true)">Expandir todo</button><button type="button" class="btn btn-sm" onclick="expandirAccionesRoles(false)">Contraer todo</button></div><input type="search" id="cfg-roles-buscar" placeholder="Buscar módulo o acción…" aria-label="Buscar módulo o acción" oninput="filtrarTablaRoles(this.value)" style="width:100%;margin-bottom:12px"><div style="overflow-x:auto"><table data-sv-role-matrix="1" style="width:100%;font-size:13px">';
+  var html = '<style>[data-sv-role-matrix] th{background:var(--bg2)}[data-sv-role-matrix] th:first-child,[data-sv-role-matrix] td:first-child{position:sticky;left:0;z-index:1;background:inherit}[data-sv-role-matrix] thead th:first-child{background:var(--bg2);z-index:2}@media(max-width:600px){[data-sv-role-matrix] th:first-child,[data-sv-role-matrix] td:first-child{min-width:180px!important;max-width:180px;white-space:normal;overflow-wrap:anywhere}}</style><div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="btn btn-sm" onclick="expandirAccionesRoles(true)">Expandir todo</button><button type="button" class="btn btn-sm" onclick="expandirAccionesRoles(false)">Contraer todo</button></div><input type="search" id="cfg-roles-buscar" placeholder="Buscar módulo o acción…" aria-label="Buscar módulo o acción" oninput="filtrarTablaRoles(this.value)" style="width:100%;margin-bottom:12px"><div style="overflow-x:auto"><table data-sv-role-matrix="1" style="width:100%;font-size:13px">';
   html += '<thead><tr><th style="text-align:left;padding:8px 12px;font-weight:600;min-width:220px">Módulo / acción</th>';
   roles.forEach(function(r){ html += '<th style="text-align:center;padding:8px 12px;font-weight:600">'+rolLabels[r]+'</th>'; });
   html += '</tr></thead><tbody>';
@@ -25553,7 +25556,7 @@ function _renderTablaRolesUI() {
       var checked = permisoConfiguradoParaRol(mod.id, r);
       var disabled = mod.id === 'dashboard' ? 'disabled title="Siempre visible"' : '';
       html += '<td style="text-align:center;padding:8px">';
-      html += '<label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)"><input type="checkbox" data-rol="'+r+'" data-mod="'+mod.id+'" onchange="actualizarAccionesModuloRol(this)" '+(checked?'checked':'')+' '+disabled+' style="width:16px;height:16px;cursor:pointer;accent-color:var(--blue)"> Ver</label>';
+      html += '<label style="display:inline-flex;align-items:center;min-height:44px;gap:5px;font-size:11px;color:var(--text2)"><input type="checkbox" data-rol="'+r+'" data-mod="'+mod.id+'" onchange="actualizarAccionesModuloRol(this)" '+(checked?'checked':'')+' '+disabled+' style="width:16px;height:16px;cursor:pointer;accent-color:var(--blue)"> Ver</label>';
       html += '</td>';
     });
     html += '</tr>';
@@ -25565,7 +25568,7 @@ function _renderTablaRolesUI() {
         var admin = r === 'admin';
         var margenSoloAdmin = false;
         var bloqueado = !moduloVisible;
-        html += '<td style="text-align:center;padding:7px"><input type="checkbox" data-rol="'+r+'" data-perm="'+permiso+'" data-parent-mod="'+mod.id+'" '+(valorAccion(permiso,r)?'checked':'')+' '+(bloqueado?'disabled':'')+' style="width:15px;height:15px;accent-color:var(--green);cursor:'+(bloqueado?'not-allowed':'pointer')+'"></td>';
+        html += '<td style="text-align:center;padding:4px"><label style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="'+escapeHTML((accionesCatalogo[permiso].label||permiso)+' — '+rolLabels[r])+'" data-rol="'+r+'" data-perm="'+permiso+'" data-parent-mod="'+mod.id+'" '+(valorAccion(permiso,r)?'checked':'')+' '+(bloqueado?'disabled':'')+' style="width:18px;height:18px;accent-color:var(--green);cursor:'+(bloqueado?'not-allowed':'pointer')+'"></label></td>';
       });
       html += '</tr>';
     });
@@ -25623,11 +25626,13 @@ function actualizarAccionesModuloRol(chkModulo) {
 }
 
 function guardarPermisosRoles() {
+  if(_svRolesGuardando)return;
+  if(currentRole!=='admin'||window._impersonacionOriginal){notify('Volvé a tu cuenta de Administrador para configurar Roles.');return;}
   if (!_svRolesListos) { notify('Esperá a que terminen de cargar los permisos'); return; }
   var checks = document.querySelectorAll('#cfg-roles-tabla input[type=checkbox]');
   var roles = ['admin','administrativo','vendedor','tecnico_vendedor','tecnico'];
   var nuevos = { _version: PERMISOS_VERSION_ACTUAL };
-  roles.forEach(function(r){ nuevos[r] = { bloqueados:[], permitidos:[], acciones:{} }; });
+  roles.forEach(function(r){ nuevos[r] = Object.assign({},structuredClone(_svRolesLoadedRaw?.[r]||{}),{bloqueados:[],permitidos:[],acciones:structuredClone(_svRolesLoadedRaw?.[r]?.acciones||{})}); });
   checks.forEach(function(chk) {
     var rol = chk.dataset.rol;
     if (!rol || !nuevos[rol]) return;
@@ -25648,12 +25653,19 @@ function guardarPermisosRoles() {
   });
   if (!window.fbDB) { notify('Sin conexión: no se guardaron los permisos.'); return; }
   if(window.SVPermissionIndex)nuevos=window.SVPermissionIndex.build(nuevos,['stockoficina'],PERMISOS_ROLES);
-  return window.fbSet(window.fbRef(window.fbDB,window.svRutaPermisos()), nuevos)
-    .then(function(){
-      aplicarPermisosRolesGuardados(nuevos);
-      notify('✓ Permisos guardados — aplican al próximo login');
-    })
-    .catch(function(){ notify('No se pudieron guardar los permisos. Se conserva la configuración anterior.'); });
+  Object.keys(_svRolesLoadedRaw||{}).forEach(function(key){if(key!=='_version'&&!roles.includes(key))nuevos[key]=structuredClone(_svRolesLoadedRaw[key]);});
+  if(typeof window.fbRunTransaction!=='function'){notify('Recargá para guardar los permisos con seguridad.');return;}
+  var uid=currentUserUid,user=window.fbAuth?.currentUser,epoch=window._svOperacionesSesionEpoch||0,base=_svRolesFingerprint(_svRolesLoadedRaw);
+  _svRolesGuardando=true;
+  return window.fbRunTransaction(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual){
+    if(uid!==currentUserUid||user!==window.fbAuth?.currentUser||currentRole!=='admin'||window._impersonacionOriginal||epoch!==(window._svOperacionesSesionEpoch||0)||base!==_svRolesFingerprint(actual))return;
+    return nuevos;
+  },{applyLocally:false}).then(function(result){
+    if(!result.committed){notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');return false;}
+    _svRolesLoadedRaw=structuredClone(result.snapshot.val());
+    if(uid===currentUserUid&&user===window.fbAuth?.currentUser&&epoch===(window._svOperacionesSesionEpoch||0))aplicarPermisosRolesGuardados(_svRolesLoadedRaw);
+    notify('✓ Permisos guardados');return true;
+  }).catch(function(){notify('No se pudieron confirmar los permisos. Volvé a cargar Roles antes de reintentar.');return false;}).finally(function(){_svRolesGuardando=false;});
 }
 
 async function restaurarPermisosDefault() {

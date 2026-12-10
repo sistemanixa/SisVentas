@@ -30,7 +30,7 @@ module.exports=async function fixture(options={}){
   dispatchEvent(event){for(const fn of events.get(event.type)||[])fn(event);return true;}};
  const denyLegacy=name=>(...args)=>{legacy.push({name,args});throw Error('Legacy business writer must not run');};
  let sequence=0,releaseRequest;const requestGate=options.holdRequest?new Promise(resolve=>releaseRequest=resolve):Promise.resolve();
- const root={document,currentUserUid:'fixture_admin',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},fbDB:{},
+ const root={document,currentUserUid:'fixture_admin',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{ordenes:true},acciones:{ordenes:{crearManual:true}}}},SVPurchaseActionPolicy:require('../../js/core/purchase-action-policy.v1'),fbDB:{},
   fbAuth:{currentUser:{uid:'fixture_admin',getIdTokenResult:async()=>({claims:{}})}},
   crypto:{randomUUID:()=> 'manual_fixture_'+(++sequence)},sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   CustomEvent:class{constructor(type){this.type=type;}},notify:message=>notes.push(message),

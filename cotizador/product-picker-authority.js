@@ -1,6 +1,7 @@
 'use strict';
 const M=require('./product-picker-search-model');
 const DomainReads=require('./domain-read-policy');
+const PurchaseActions=require('./commercial-models/purchase-action-policy.v1');
 const fail=()=>Object.assign(Error('No tenés permiso vigente para seleccionar productos en este formulario.'),{statusCode:403,code:'SV_PRODUCT_PICKER_DENIED'});
 const CONSUMERS=Object.freeze({venta:{module:'venta',quoted:true},presupuesto:{module:'presupuesto',quoted:true},asistente:{module:'asistente',quoted:true,itemType:true},kits:{module:'kits',cost:true,itemType:true},'ot-adicional':{module:'ordentrabajo',quoted:true,physical:true,ot:true},'ot-correccion':{module:'ordentrabajo',quoted:true,physical:true,ot:true,correction:true},'compra-manual':{module:'ordenes',manual:true},'compra-exterior':{module:'ordenes',exterior:true},'distribuidora-comprobante':{distributor:true,document:true,serverProjection:true},'distribuidora-lista':{distributor:true,list:true,serverProjection:true},'stock-oficina':{module:'stockoficina',physical:true,identity:true},relevamientos:{module:'relevamientos',identity:true}});
 function context(consumer,c){const cfg=CONSUMERS[consumer];if(!cfg||!M.plain(c))throw fail();const allowed=['documentId','field','category','brand',...(cfg.quoted||cfg.distributor?['currency']:[]),...(cfg.quoted&&!cfg.ot||cfg.cost?['operation']:[]),...(consumer==='relevamientos'?['kind']:[]),...(consumer==='asistente'?['itemType']:[]),...(cfg.manual?['providerKey']:[]),...(cfg.ot?['otKey']:[]),...(cfg.correction?['rowIndex']:[]),...(cfg.list?['ownerUid']:[]),...(cfg.exterior?['productKey','method','providerKey']:[])];if(Object.keys(c).some(k=>!allowed.includes(k)))throw fail();
@@ -26,7 +27,7 @@ async function capture({actor,consumer,options,read,verifyActor}){const cfg=CONS
  if(consumer==='stock-oficina'&&(!['admin','administrativo'].includes(profile.rol)||!moduleAllowed(permission,'productos')||permission.acciones?.stock?.ajustar===false))throw fail();
  if(['venta','presupuesto','asistente'].includes(consumer)){const group=consumer==='venta'?'ventas':'presupuestos',name=selected.operation==='edit'?'editar':'crear',defaults=group==='ventas'&&name==='crear'?null:name==='editar'?['admin','administrativo']:['admin','administrativo','vendedor','tecnico_vendedor'];if(!action(permission,profile.rol,group,name,defaults)||consumer==='asistente'&&!moduleAllowed(permission,'presupuesto'))throw fail();}
  if(cfg.cost&&!action(permission,profile.rol,'kits','editar',['admin','administrativo']))throw fail();
- if(cfg.manual&&!(profile.rol==='admin'||profile.rol==='administrativo'&&permission.acciones?.ordenes?.editar===true))throw fail();
+ if(cfg.manual&&!['manual-order','edit-order'].some(kind=>PurchaseActions.allowed({role:profile.rol,permissions:permission,kind})))throw fail();
  if(cfg.exterior&&(profile.rol!=='admin'||['ordenes','balancecompra','detalle'].some(m=>!moduleAllowed(permission,m))||!action(permission,profile.rol,'productos','verProveedoresExterior',['admin','administrativo'])))throw fail();
  if(cfg.ot&&!action(permission,profile.rol,'ot','corregirMateriales',['admin','administrativo']))throw fail();
  if(cfg.correction&&(profile.rol!=='admin'||!moduleAllowed(permission,'venta')||!action(permission,profile.rol,'ventas','editar',['admin'])))throw fail();

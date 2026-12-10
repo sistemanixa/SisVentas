@@ -35,7 +35,7 @@ function fixture({sameSku=false,hold=false}={}){
  const document={activeElement:null,body:{appendChild(){}},getElementById:id=>nodes[id]||null,
    querySelector:query=>query==='#oc-manual-save'?button:null,querySelectorAll:query=>selectors.get(query)||[]};
  let picker;
- const window={currentUserUid:'fixture_admin',proveedoresData:[],notify:message=>notices.push(message),
+ const window={currentUserUid:'fixture_admin',currentRole:'admin',SVPurchaseActionPolicy:require(path.join(root,'js/core/purchase-action-policy.v1')),PERMISOS_ROLES:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{ordenes:true},acciones:{ordenes:{crearManual:true,editarOrden:true}}}},proveedoresData:[],notify:message=>notices.push(message),
    abrirSelectorProductoManual(options){picker=options;},
    SVPurchaseCommercial:{hasPending:()=>false,async execute(kind,input,snapshot){
      calls.push({kind,input:structuredClone(input),snapshot});
@@ -49,6 +49,7 @@ function fixture({sameSku=false,hold=false}={}){
  const digest=window.SVPurchaseSourceSnapshot.digest,gate=Promise.withResolvers(),entered=Promise.withResolvers();
  if(hold)window.SVPurchaseSourceSnapshot={async digest(value){entered.resolve();await gate.promise;return digest(value);}};
  vm.runInContext([
+   between('  function purchaseActionAllowed(','  async function commercialRun('),
    between('  async function commercialRun(','  function applyCommercialPending('),
    between('  async function commercialBusy(','  var PATH_ORDERS'),
    between('  function syncManualInputsV2(','  function unlinkDeletedOrder('),

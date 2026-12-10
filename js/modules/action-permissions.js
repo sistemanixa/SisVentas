@@ -159,8 +159,7 @@
     'usuarios.eliminar':          { modulo:'usuarios', admin:true },
     'proveedores.editar':         { modulo:'proveedores', roles:['admin','administrativo'] },
     'proveedores.eliminar':       { modulo:'proveedores', admin:true },
-    'ordenes.editar':             { modulo:'ordenes', roles:['admin','administrativo'] },
-    'ordenes.eliminar':           { modulo:'ordenes', admin:true },
+    // Las acciones de órdenes provienen del mismo contrato que el servidor.
     'informes.editar':            { modulo:'informes', roles:['admin','administrativo','tecnico_vendedor','tecnico'] },
     'informes.eliminar':          { modulo:'informes', admin:true },
     'equipos.eliminar':           { modulo:'equipos', admin:true },
@@ -178,7 +177,7 @@
     'registros.eliminar':        { validar:function(ctx){
       var coleccion = String((ctx.args||[])[0]||'');
       var porColeccion = {
-        gastos:'gastos.eliminar', proveedores:'proveedores.eliminar', ordenes:'ordenes.eliminar',
+        gastos:'gastos.eliminar', proveedores:'proveedores.eliminar', ordenes:'ordenes.eliminarBorrador',
         informes:'informes.eliminar', equipos:'equipos.eliminar', usuarios:'usuarios.eliminar',
         tickets:'soporte.eliminar', remitos:'remitos.eliminar', servicios:'servicios.eliminar',
         vacaciones:'vacaciones.eliminar'
@@ -195,6 +194,7 @@
   PERMISOS_ACCION['dashboard.novedades']={modulo:'dashboard',label:'Ver novedades',roles:['admin','administrativo','vendedor','tecnico_vendedor','tecnico']};
   PERMISOS_ACCION['empleados.verComisionesPendientes']={modulo:'ctaemp',label:'Ver comisiones pendientes',roles:['admin']};
   var widgetsLegacy={"metricasGlobales":"metricas_globales","rentabilidad":"rentabilidad","miActividad":"mi_actividad","misOT":"mis_ots","grafico":"grafico_barras","otsPendientes":"ots_pendientes","chat":"btn_chat","asistente":"btn_ia"};
+  Object.entries(window.SVPurchaseActionPolicy?.actions||{}).forEach(function([key,label]){PERMISOS_ACCION['ordenes.'+key]={modulo:'ordenes',label,admin:true};});
   window.SISVENTAS_PERMISOS_ACCION = PERMISOS_ACCION;
   function overrideAccion(role, permiso){
     var cfg = ((window.PERMISOS_ROLES || {})[role] || (window.PERMISOS_DEFAULT || {})[role] || {});
@@ -207,6 +207,7 @@
   }
   window.svValorPermisoRol = function(permiso, role) {
     var regla=PERMISOS_ACCION[permiso];if(!regla)return false;
+    if(permiso.startsWith('ordenes.'))return window.SVPurchaseActionPolicy?.value({role,permissions:window.PERMISOS_ROLES||window.PERMISOS_DEFAULT,action:permiso.slice(8)})===true;
     var override=overrideAccion(role,permiso);if(override!==undefined)return override;
     var widget=widgetsLegacy[String(permiso).replace(/^dashboard\./,'')];
     var legacy=widget && (window.DASH_WIDGETS_CONFIG||{})[widget];
@@ -316,7 +317,7 @@
     ['restaurarPermisosDefault','configuracion.editar'],
     ['editarUsuario','usuarios.editar'],
     ['editarProveedor','proveedores.editar'],
-    ['editarOrden','ordenes.editar'],
+    ['editarOrden','ordenes.editarOrden'],
     ['editarInforme','informes.editar']
   ];
 

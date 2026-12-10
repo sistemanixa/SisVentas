@@ -1,4 +1,5 @@
 'use strict';
+const Policy=require('../js/core/purchase-action-policy.v1');
 
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
@@ -21,7 +22,7 @@ function createFixtureWriter(options) {
 }
 
 const operationId = 'purchase_fixture_01';
-const actor = { uid: 'fixture-admin', role: 'admin', permissionRevision: 1, authorityRevision: 'session-1' };
+const actor = { uid: 'fixture-admin', role: 'admin', permissions:{indiceVersion:2,indiceModulos:{ordenes:true,balancecompra:true,detalle:true}},permissionRevision: 1, authorityRevision: 'session-1' };
 const action = { kind: 'manual-order', input: { expectedHash: 'a'.repeat(64) } };
 const requestPath = 'sv_purchase_requests/' + operationId;
 const approvalPath = 'sv_purchase_approvals/' + operationId;
@@ -63,7 +64,7 @@ function fixture(commit = 'accepted') {
   };
   function writer() {
     return createFixtureWriter({
-      sdk, db: {}, session: () => signedIn ? actor : null, timeoutMs: 60,
+      sdk, db: {}, session: () => signedIn ? actor : null,allowed:(actor,kind,input,original)=>Policy.allowed({role:actor.role,permissions:actor.permissions,kind,input,original}), timeoutMs: 60,
       subscribeSessionEnd(callback) {
         sessionListeners.add(callback);
         return () => sessionListeners.delete(callback);

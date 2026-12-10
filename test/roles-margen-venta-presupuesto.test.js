@@ -27,6 +27,6 @@ test('los controles y detalles consultan el permiso, no el nombre fijo del rol',
 });
 
 test('Ventas y Presupuestos muestran sus acciones sensibles al abrir Roles', () => {
-  assert.match(app, /ROLES_MODULOS_EXPANDIDOS\s*=\s*\{\s*detalle:true,\s*presupuesto:true\s*\}/);
+  assert.match(app, /ROLES_MODULOS_EXPANDIDOS\s*=\s*\{\s*detalle:true,\s*presupuesto:true(?:\s*,\s*ordenes:true)?\s*\}/);
   assert.ok(index.indexOf('js/modules/action-permissions.js') < index.indexOf('js/' + appActivo));
 });

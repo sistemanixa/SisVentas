@@ -1,9 +1,10 @@
 'use strict';
+const Policy=require('../js/core/purchase-action-policy.v1');
 const test=require('node:test'),assert=require('node:assert/strict'),create=require('../js/core/purchase-approved-writes');
 function fixture(){
- const f={sessionEnds:new Set(),listeners:new Map(),writes:[],descriptors:new Map(),session:{uid:'actor',role:'admin',permissionRevision:1,accessVersion:null,authorityRevision:1},http:0};
+ const f={sessionEnds:new Set(),listeners:new Map(),writes:[],descriptors:new Map(),session:{uid:'actor',role:'admin',permissions:{indiceVersion:2,indiceModulos:{ordenes:true,balancecompra:true,detalle:true}},permissionRevision:1,accessVersion:null,authorityRevision:1},http:0};
  const sdk={ref:(_db,path='')=>path,onValue:(path,fn)=>{f.listeners.set(path,fn);return()=>f.listeners.delete(path);},get:async(path)=>({val:()=>f.remote?.[path]??null}),update:async(_ref,patch)=>{f.writes.push(structuredClone(patch));if(f.failCommit&&f.writes.length===2)throw Error('lost ACK');}};
- f.api=create({sdk,db:{},subscribeSessionEnd:callback=>{f.sessionEnds.add(callback);return()=>f.sessionEnds.delete(callback);},session:()=>f.session,descriptor:{get:u=>f.descriptors.get(u),set:(u,d)=>f.descriptors.set(u,structuredClone(d)),remove:u=>f.descriptors.delete(u)},makeId:()=> 'operation1',timeoutMs:50});
+ f.api=create({sdk,db:{},subscribeSessionEnd:callback=>{f.sessionEnds.add(callback);return()=>f.sessionEnds.delete(callback);},session:()=>f.session,allowed:(actor,kind,input,original)=>Policy.allowed({role:actor.role,permissions:actor.permissions,kind,input,original}),descriptor:{get:u=>f.descriptors.get(u),set:(u,d)=>f.descriptors.set(u,structuredClone(d)),remove:u=>f.descriptors.delete(u)},makeId:()=> 'operation1',timeoutMs:50});
  f.emit=(path,value)=>f.listeners.get(path)?.({val:()=>value});f.approval=require('./helpers/purchase-approved-protocol-fixture.cjs')({operationId:'operation1',uid:'actor'}).approval;return f;
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -17,7 +18,7 @@ test('lost commit ACK retains operation and retry only listens, never sends anot
 });
 test('different action cannot replace an unresolved operation, session switch sends no commit',async()=>{
  const f=fixture(),first=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.session={uid:'other',authorityRevision:1};f.emit('sv_purchase_approvals/operation1',f.approval);await assert.rejects(first,{code:'SV_PURCHASE_SESSION'});assert.equal(f.writes.length,1);
- f.session={uid:'actor',role:'admin',permissionRevision:1,accessVersion:null,authorityRevision:1};await assert.rejects(()=>f.api.execute({kind:'receipt',input:{orderKey:'different'}}),{code:'SV_PURCHASE_UNRESOLVED'});
+ f.session={uid:'actor',role:'admin',permissions:{indiceVersion:2,indiceModulos:{ordenes:true,balancecompra:true,detalle:true}},permissionRevision:1,accessVersion:null,authorityRevision:1};await assert.rejects(()=>f.api.execute({kind:'receipt',input:{orderKey:'different'}}),{code:'SV_PURCHASE_UNRESOLVED'});
 });
 
 test('committed receipt keeps descriptor until projection and rejects unauthenticated terminal approval',async()=>{
