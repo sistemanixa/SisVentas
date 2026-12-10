@@ -1,3 +1,7 @@
+# LOCAL · Guardado Roles con caché inicial vacía · 10/12/2026
+
+Titular eligió casillas en Roles y guardar abortó sin commit con aviso de conflicto/sesión. Corrección candidata usa svTransaccionConEstadoActual real: escucha puntual antes del CAS, liberada al terminar; conserva comparación RAW, identidad/rol/epoch y rechaza cambios concurrentes. Fixture ahora simula callback null mientras no esté caliente y usa helper real;10/10 Node pasan, syntax y diffcheck correctos. No guardado real ni publicación. Ventana lateral conserva selección; recarga bloqueada por revisión automática por riesgo de perder borrador, pendiente autorización titular para recargar/restaurar antes de guardar. Native2 compiló pero no completó primer receipt; seam backend posterior sólo Node, no activar acciones nuevas todavía.
+
 # LOCAL · Permisos dinámicos de Órdenes de compra · 10/12/2026
 
 Titular pidió casillas de Roles para las operaciones de Compras antes de decidir a quién habilitar. Causa de OC-0059: Administrativo podía crear manual pero SDK/Authority/Rules sólo aceptaban admin para receipt; UI mostraba el botón y calificaba el rechazo previo a request como recepción pendiente/sesión. No se reintentó la recepción ni se escribió stock como prueba.

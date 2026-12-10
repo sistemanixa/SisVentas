@@ -25657,10 +25657,11 @@ function guardarPermisosRoles() {
   if(typeof window.fbRunTransaction!=='function'){notify('Recargá para guardar los permisos con seguridad.');return;}
   var uid=currentUserUid,user=window.fbAuth?.currentUser,epoch=window._svOperacionesSesionEpoch||0,base=_svRolesFingerprint(_svRolesLoadedRaw);
   _svRolesGuardando=true;
-  return window.fbRunTransaction(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual){
-    if(uid!==currentUserUid||user!==window.fbAuth?.currentUser||currentRole!=='admin'||window._impersonacionOriginal||epoch!==(window._svOperacionesSesionEpoch||0)||base!==_svRolesFingerprint(actual))return;
+  function vigente(){return uid===currentUserUid&&user===window.fbAuth?.currentUser&&currentRole==='admin'&&!window._impersonacionOriginal&&epoch===(window._svOperacionesSesionEpoch||0);}
+  return svTransaccionConEstadoActual(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual){
+    if(!vigente()||base!==_svRolesFingerprint(actual))return;
     return nuevos;
-  },{applyLocally:false}).then(function(result){
+  },vigente).then(function(result){
     if(!result.committed){notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');return false;}
     _svRolesLoadedRaw=structuredClone(result.snapshot.val());
     if(uid===currentUserUid&&user===window.fbAuth?.currentUser&&epoch===(window._svOperacionesSesionEpoch||0))aplicarPermisosRolesGuardados(_svRolesLoadedRaw);
