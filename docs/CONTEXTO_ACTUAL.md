@@ -1,3 +1,9 @@
+# Candidato aislado: permisos por acción de Compras · 10/12/2026
+
+Authority, EventContract y verificación de identidad del selector Manual usan el modelo purchase-action-policy.v1 copiado literalmente de integración, byteidéntico cliente/servidor. Cinco roles internos necesitan módulo vigente y la acción correspondiente; resolve relee operación original propia y autoriza su acción actual. Se conservan reseteos, revisión de permisos y digest/contexto del emisor. Exterior mantiene módulos y veto de costo anteriores. Fixture del emisor usa kind real apply-costs en lugar del kind inventado fixture, rechazado ahora por el mapper cerrado.
+
+40pruebas Node focales PASS, incluidas emisión Guard real, revocación concurrente, rechazo/replay, contrato del evento, selector y cuatro pruebas nuevas de roles/acciones/resolve/reset. No permisos asignados, Rules aplicadas ni despliegue. Prototipo Rules permanece fuera de este commit: primera composición desde baseline8413 excede10MiB en89.499B, por lo que las acciones nuevas NO se declaran operativas hasta integrar, cerrar Rules y probar autorización nativa.
+
 # PUBLICADO v3.24.1 · 10/12/2026
 
 Fuente pública 5f1823efacdc009621cc40cb3d1f9639d858a1a8, main actualizado por fast-forward. Buscador Manual reutiliza el clásico real de Presupuesto/Venta, con costo de proveedor verificado y revisión vigente; CUA local8765 comprobó clic/escritura, avanzada y cierre sin crear órdenes. Gather lista mediante REST del propio usuario y resuelve RAW5 con borrador canónico6 sin reescribir históricos.
