@@ -1,3 +1,9 @@
+# Candidato aislado: orígenes directos y borrador vigente · 10/12/2026
+
+Rama codex/purchase-gather-direct-draft: lector cliente GET autenticado con usuario actual, consultas por clave descendente de hasta26 registros, páginas25, cursores RAM ligados a sesión/permisos/preparación y plazo20s, presupuesto agregado2MiB y pool3 puntos. No lee reseteos privados ni usa fallback al servidor ante403. Modelo puro compartido byteidéntico cliente/servidor permite resolver borrador canónico6 antes de validar versión; conserva los bloqueos estructurales y el RAW histórico5. Plan, Source y Reader alineados sin nuevas reglas ni escrituras incidentales.
+
+Validación focal: 19pruebas existentes PASS y8nuevas PASS, incluyendo planner real RAW5+draft6, denegaciones por cierre/descarte/revisión, sale discovery, huellas canónicas, 56 claves numéricas descendentes sin saltos,403sin fallback, cambio de sesión y preabort0lecturas. Syntax/diff-check sin errores. No acredita rendimiento de red real, ventana local, aprobación aplicada ni despliegue. Pendiente integración Runtime/activos por CEO, prueba local con usuario, puerta vigente y publicación coordinada frontend/backend; producción no modificada por este candidato.
+
 # Puerta completa y publicación autorizada v3.24.0 · 09/12/2026
 
 Puerta oficial sobre f03c8c3d94a3a4072b1e5dddf20f91bb6a265f84 limpio:14313tests,14159PASS,0FAIL,0cancel,154skip,exit0 y fuentes idénticas antes/después. Native aislado1280 con Runtime.create sin source inyectada,ServiceAuth/Remote/BackendHTTP genuinos y AbortSignal.any ausente:1/1PASS,búsqueda→revisión→alta129;segunda búsqueda cancelada sin alta extra,0negocio/externos y14activos idénticos. Runner portable añadido después de puerta sólo como prueba, sin cambios a activos; ejecución previa conserva atribución exacta a los hashes de esos activos. No se afirma que esta prueba demuestre cuál API falta en el IAB del titular.
