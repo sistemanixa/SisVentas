@@ -56,7 +56,7 @@
   };
   const picker=core.createProductPicker({source:tracked,quotePolicyByConsumer:policies,incorporationByConsumer:incorporation}),view=host.create({picker,document});
   function openLegacySelection({candidate,consumer,captureContext,getContext,onAdd}){
-   if(!['venta','presupuesto'].includes(consumer)||!candidate||typeof candidate.productKey!=='string')throw Error('Producto inválido.');
+   if(!['venta','presupuesto','compra-manual'].includes(consumer)||!candidate||typeof candidate.productKey!=='string')throw Error('Producto inválido.');
    const {productKey,code,name,unit,indicativeQuote}=candidate;
    const hint=structuredClone({productKey,code,name,unit,indicativeQuote});
    const headless=core.createProductPicker({

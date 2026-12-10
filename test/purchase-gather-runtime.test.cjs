@@ -1,66 +1,22 @@
 'use strict';
-const assert=require('node:assert/strict');
-const {test}=require('node:test');
-const {create}=require('../js/modules/purchase-gather-runtime');
-const gather=require('../js/modules/purchase-gather-sources');
-const binding=require('../js/core/purchase-gather-binding');
-const hash='a'.repeat(64);
-const sale={kind:'sale',key:'v1',sourceHash:hash};
-const budget={kind:'budget',key:'p1',sourceHash:hash};
+const assert=require('node:assert/strict'),{test}=require('node:test');
+const {create}=require('../js/modules/purchase-gather-runtime'),gather=require('../js/modules/purchase-gather-sources'),binding=require('../js/core/purchase-gather-binding');
+const Direct=require('../js/core/purchase-gather-direct-source'),Snapshot=require('../js/core/purchase-source-snapshot.v1'),DraftView=require('../js/core/purchase-gather-draft-view'),Simulator=require('../js/core/purchase-simulator-dto.v1'),State=require('../js/core/purchase-gather-list-state.v1'),Keys=require('../js/core/firebase-key-order.v1');
+const hash='a'.repeat(64),sale={kind:'sale',key:'v1',sourceHash:hash};
 function fixture(respond,options={}){
-  const requests=[],writes=[],headers=[];
-  const root={SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},fbAuth:{currentUser:{uid:'actor'}},
-    currentUserUid:'actor',currentRole:'admin',_svOperacionesSesionEpoch:1,permisoModulo:()=>true,PERMISOS_ROLES:{admin:{indiceRevision:2}},
-    SVPurchaseGatherSources:gather,SVPurchaseGatherBinding:binding,
-    SVPurchaseCommercial:{async gatherSources(input){writes.push(input);return {committed:true,operationId:'fixture_op'};}},
-    SVServiceAuth:{async headers(input){headers.push(input);return {...input,Authorization:'Bearer fixture'};}}};
-  const source=create({root,fetchImpl:async(url,init)=>{
-    requests.push({url,path:new URL(url).pathname,body:JSON.parse(init.body),auth:init.headers.Authorization});
-    return respond(url,init);
-  },...options});
-  return {source,requests,writes,headers,root};
+ const requests=[],reads=[],writes=[],headers=[];
+ const parent={origen:'stock_paraguay',estado:'preparacion',_svReadRevision:1};
+ const budget={id:'Ppto',cliente:'Stock',items:[{codigo:'P',qty:1}]};
+ const permission={indiceVersion:2,indiceRevision:2,indiceModulos:{balancecompra:true,ordenes:true,detalle:true,presupuesto:true}};
+ const data=new Map([['sv_chat_roles/actor',{activo:true,rol:'admin'}],['sv_permisos/admin',permission],['sisventas/listas_materiales/prep',parent],['sisventas/presupuestos',{p1:budget}]]);
+ const root={SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},fbApp:{options:{databaseURL:'https://firebase.fixture.invalid/'}},fbDB:{},fbAuth:{currentUser:{uid:'actor',getIdToken:async()=>'fixture-id-token'}},crypto:globalThis.crypto,
+ currentUserUid:'actor',currentRole:'admin',_svOperacionesSesionEpoch:1,permisoModulo:()=>true,PERMISOS_ROLES:{admin:permission},SVPurchaseGatherSources:gather,SVPurchaseGatherBinding:binding,SVPurchaseGatherDirectSource:Direct,SVPurchaseSourceSnapshot:Snapshot,SVPurchaseGatherDraftView:DraftView,SVPurchaseSimulatorDTO:Simulator,SVPurchaseGatherListState:State,SVFirebaseKeyOrder:Keys,
+ SVPurchaseCommercial:{async gatherSources(input){writes.push(input);return{committed:true,operationId:'fixture_op'};}},SVServiceAuth:{async headers(input){headers.push(input);return{...input,Authorization:'Bearer fixture'};}}};
+ const source=create({root,fetchImpl:async(url,init)=>{const u=new URL(url);if(u.origin==='https://firebase.fixture.invalid'){assert.equal(init.method,'GET');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');assert.equal(u.searchParams.get('auth'),'fixture-id-token');const p=decodeURIComponent(u.pathname).slice(1,-5);reads.push(p);assert(!p.startsWith('sv_access_resets'));return options.directRespond?options.directRespond(u,init):Response.json(data.get(p)??null);}requests.push({url,path:u.pathname,body:JSON.parse(init.body),auth:init.headers.Authorization});return respond(url,init);},...(options.requestMs?{requestMs:options.requestMs}:{})});
+ return{source,requests,reads,writes,headers,root,parent,budget,data};
 }
-test('componer es pasivo y la venta única usa sólo el endpoint de reutilización',async()=>{
-  const f=fixture(()=>Response.json({ok:true,committed:true,reused:true,preparationKey:'old',preparationHash:hash}));
-  assert.equal(f.source.available(),true);
-  assert.deepEqual([f.requests.length,f.headers.length,f.writes.length],[0,0,0]);
-  const result=await f.source.apply({preparationKey:null,expectedPreparationHash:null,sources:[sale]});
-  assert.equal(result.preparationKey,'old');
-  assert.deepEqual(f.requests,[{url:'https://fixture.invalid/compras/reunir/reutilizar',path:'/compras/reunir/reutilizar',body:{source:sale},auth:'Bearer fixture'}]);
-  assert.equal(f.writes.length,0);
-});
-test('listar preserva el ámbito y confirmar presupuesto usa sólo el writer comercial',async()=>{
-  const f=fixture(()=>Response.json({ok:true,items:[{source:{kind:'budget',key:'p1'},label:'Ppto',detail:'Stock',sourceHash:hash}],nextCursor:null,preparationHash:hash}));
-  const list=await f.source.list({kind:'budget',preparationKey:'prep',cursor:null,limit:25});
-  assert.equal(list.preparationHash,hash);
-  assert.deepEqual(f.requests[0].body,{kind:'budget',preparationKey:'prep',cursor:null,limit:25});
-  const input={preparationKey:'prep',expectedPreparationHash:hash,sources:[budget]};
-  assert.equal((await f.source.apply(input)).preparationKey,'prep');
-  assert.deepEqual(f.writes,[input]);
-  assert.equal(f.requests.length,1);
-});
-test('403 no reintenta ni usa el writer y no expone el mensaje remoto',async()=>{
-  const f=fixture(()=>Response.json({message:'private'},{status:403}));
-  await assert.rejects(f.source.list({kind:'sale',cursor:null,limit:25}),error=>/sesión o permiso/.test(error.message)&&!/private/.test(error.message));
-  assert.equal(f.requests.length,1);
-  assert.equal(f.writes.length,0);
-});
-test('cancelación y cambio de sesión mientras se esperan credenciales no hacen POST',async()=>{
-  const f=fixture(()=>assert.fail('POST tardío'));
-  let release;
-  const controller=new AbortController();
-  f.root.SVServiceAuth.headers=()=>new Promise(resolve=>{release=resolve;});
-  const pending=f.source.list({kind:'sale',limit:25,signal:controller.signal});
-  controller.abort();release({});
-  await assert.rejects(pending,{name:'AbortError'});
-  const stale=f.source.list({kind:'sale',limit:25});
-  f.root._svOperacionesSesionEpoch++;release({});
-  await assert.rejects(stale,/sesión/);
-  assert.deepEqual([f.requests.length,f.writes.length],[0,0]);
-});
-test('el plazo cubre el body y el esquema rechaza campo imprevisto',async()=>{
-  const stalled=fixture(()=>new Response(new ReadableStream(),{headers:{'content-type':'application/json'}}),{requestMs:12});
-  await assert.rejects(stalled.source.list({kind:'sale',limit:25}),/demoró/);
-  const open=fixture(()=>Response.json({ok:true,items:[],nextCursor:null,extra:true}));
-  await assert.rejects(open.source.list({kind:'sale',limit:25}),/no confirmó/);
-});
+test('componer es pasivo y la venta única usa sólo el endpoint de reutilización',async()=>{const f=fixture(()=>Response.json({ok:true,committed:true,reused:true,preparationKey:'old',preparationHash:hash}));assert.equal(f.source.available(),true);assert.deepEqual([f.requests.length,f.reads.length,f.headers.length,f.writes.length],[0,0,0,0]);assert.equal((await f.source.apply({preparationKey:null,expectedPreparationHash:null,sources:[sale]})).preparationKey,'old');assert.deepEqual(f.requests,[{url:'https://fixture.invalid/compras/reunir/reutilizar',path:'/compras/reunir/reutilizar',body:{source:sale},auth:'Bearer fixture'}]);assert.equal(f.writes.length,0);});
+test('listar directamente preserva el ámbito sin POST y confirmar presupuesto usa sólo el writer comercial',async()=>{const f=fixture(()=>assert.fail('No servidor para listar'));const list=await f.source.list({kind:'budget',preparationKey:'prep',cursor:null,limit:25});const parentHash=await Snapshot.digest(f.parent),sourceHash=await Snapshot.digest(f.budget);assert.equal(list.preparationHash,parentHash);assert.equal(list.items.length,1);assert.equal(list.items[0].source.key,'p1');assert.equal(list.items[0].sourceHash,sourceHash);assert.deepEqual(f.requests,[]);assert.equal(f.reads.filter(p=>p==='sisventas/presupuestos').length,1);const input={preparationKey:'prep',expectedPreparationHash:parentHash,sources:[{kind:'budget',key:'p1',sourceHash}]};assert.equal((await f.source.apply(input)).preparationKey,'prep');assert.deepEqual(f.writes,[input]);assert.deepEqual(f.requests,[]);});
+test('403 en reutilización no reintenta ni usa el writer ni expone el mensaje remoto',async()=>{const f=fixture(()=>Response.json({message:'private'},{status:403}));await assert.rejects(f.source.apply({preparationKey:null,expectedPreparationHash:null,sources:[sale]}),e=>/sesión o permiso/.test(e.message)&&!/private/.test(e.message));assert.equal(f.requests.length,1);assert.equal(f.writes.length,0);});
+test('cancelación y cambio de sesión mientras se esperan credenciales directas no hacen lecturas ni POST',async()=>{const f=fixture(()=>assert.fail('POST tardío'));let release;const controller=new AbortController();f.root.fbAuth.currentUser.getIdToken=()=>new Promise(resolve=>{release=resolve;});const pending=f.source.list({kind:'sale',limit:25,signal:controller.signal});controller.abort();release('fixture-id-token');await assert.rejects(pending,{name:'AbortError'});const stale=f.source.list({kind:'sale',limit:25});f.root._svOperacionesSesionEpoch++;release('fixture-id-token');await assert.rejects(stale,/sesión/);assert.deepEqual([f.requests.length,f.reads.length,f.writes.length],[0,0,0]);});
+test('el plazo de reutilización cubre el body y el esquema rechaza campo imprevisto',async()=>{const stalled=fixture(()=>new Response(new ReadableStream(),{headers:{'content-type':'application/json'}}),{requestMs:12});await assert.rejects(stalled.source.apply({preparationKey:null,expectedPreparationHash:null,sources:[sale]}),/demoró/);const open=fixture(()=>Response.json({ok:true,committed:true,reused:true,preparationKey:'old',preparationHash:hash,extra:true}));await assert.rejects(open.source.apply({preparationKey:null,expectedPreparationHash:null,sources:[sale]}),/no confirmó/);});

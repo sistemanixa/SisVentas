@@ -9,6 +9,8 @@
   function create({root:app=root,fetchImpl=app.fetch?.bind(app),requestMs=20000}={}){
     if(!Number.isInteger(requestMs)||requestMs<1||requestMs>20000)throw TypeError('Plazo del servicio inválido.');
     const encoder=new TextEncoder();
+    let direct;
+    function directReader(){return direct||(direct=app.SVPurchaseGatherDirectSource.create({root:app,fetchImpl,requestMs}));}
     function session(){
       const user=app.fbAuth?.currentUser,uid=app.currentUserUid,role=app.currentRole,epoch=app._svOperacionesSesionEpoch??0;
       const revision=app.PERMISOS_ROLES?.[role]?.indiceRevision;
@@ -25,7 +27,7 @@
     }
     function available(){
       return !!session()&&!!baseUrl()&&[fetchImpl,app.SVServiceAuth?.headers,app.SVPurchaseGatherSources?.createClient,
-        app.SVPurchaseGatherBinding?.create,app.SVPurchaseCommercial?.gatherSources].every(fn=>typeof fn==='function');
+        app.SVPurchaseGatherBinding?.create,app.SVPurchaseCommercial?.gatherSources,app.SVPurchaseGatherDirectSource?.create].every(fn=>typeof fn==='function');
     }
     function bind(){
       if(!available())throw denied();
@@ -72,17 +74,11 @@
         }finally{clearTimeout(timer);signal.removeEventListener('abort',rejectAbort);void reader?.cancel().catch(()=>{});}
       }
       const remote={
-        async list({kind,preparationKey,cursor,limit,signal}){
-          if(!['sale','budget'].includes(kind)||preparationKey!=null&&!key(preparationKey)||
-            cursor!=null&&(typeof cursor!=='string'||cursor.length>1024)||!Number.isInteger(limit)||limit<1||limit>25)throw invalid();
-          if(kind==='budget'&&app.permisoModulo?.('presupuesto')!==true)throw denied();
-          const data=await post('/compras/reunir/fuentes',{kind,...(preparationKey?{preparationKey}:{}),cursor:cursor??null,limit},signal);
-          if(!exact(data,['ok','items','nextCursor',...(preparationKey?['preparationHash']:[])])||data.ok!==true||
-            !Array.isArray(data.items)||data.items.length>limit||(data.nextCursor!==null&&(typeof data.nextCursor!=='string'||data.nextCursor.length>1024))||
-            (preparationKey&&!hash(data.preparationHash))||data.items.some(item=>!exact(item,['source','label','detail','sourceHash'])||
-              !exact(item.source,['kind','key'])||item.source.kind!==kind||!key(item.source.key)||!hash(item.sourceHash)||
-              typeof item.label!=='string'||typeof item.detail!=='string'))throw invalid();
-          const {ok,...result}=data;return result;
+        async list(input){
+          if(!current())throw denied();
+          const page=await directReader().list(input);
+          if(!current())throw denied();
+          return page;
         },
         async reuse({source}){
           if(!exact(source,['kind','key','sourceHash'])||source.kind!=='sale'||!key(source.key)||!hash(source.sourceHash))throw invalid();

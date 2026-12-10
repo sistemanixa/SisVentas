@@ -2008,12 +2008,12 @@
   function openManualProductPicker(opener) {
     var provider = document.getElementById('oc-manual-provider');
     if(!provider?.value){window.notify?.('Elegí un proveedor antes de buscar.');provider?.focus();return;}
-    if(!window.SVProductSelector){window.notify?.('No se pudo abrir el buscador de productos.');return;}
+    if(typeof window.abrirSelectorProductoManual!=='function'){window.notify?.('No se pudo abrir el buscador de productos.');return;}
     var context=captureReadContext(),turn=state.epoch,rows=state.manualItems,providerKey=provider.value;
     var documentId=state.editingOrderKey||'new';
     function current(){return opener.isConnected&&provider.isConnected&&provider.value===providerKey&&
-      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask;}
-    window.SVProductSelector.open({consumer:'compra-manual',opener,advancedFilters:true,
+      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask&&opener.getClientRects().length>0;}
+    window.abrirSelectorProductoManual({opener,
       captureContext:()=>({allowed:current(),epoch:turn,uid:context.uid,role:context.role,revision:context.revision??null}),
       getContext:()=>({documentId,providerKey}),
       onAdd:(_item,line)=>{

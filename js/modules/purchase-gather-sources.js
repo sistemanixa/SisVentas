@@ -109,7 +109,7 @@
             catch(error){check.checked=session.has(item);status.textContent=error.message;}};
           const text=document.createElement('span');text.textContent=item.label+' · '+item.detail;label.append(check,text);results.append(label);
         }
-        status.textContent=page.items.length?session.count()+' seleccionados':'No hay orígenes disponibles.';
+        status.textContent=page.items.length?session.count()+' seleccionados':page.nextCursor?'No hay orígenes disponibles en esta página. Usá Ver más.':'No hay orígenes disponibles.';
       }catch(error){if(!closed&&generation===turn)status.textContent=error.message;}
     }
     find('h2').textContent=dialog.getAttribute('aria-label');
