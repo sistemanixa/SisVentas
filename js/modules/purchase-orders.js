@@ -1979,8 +1979,15 @@
     });
     document.querySelectorAll('.oc-manual-cost').forEach(function (input) {
       var item = state.manualItems[parseInt(input.dataset.index, 10)];
-      if (item) item.costoUnitario = Number(input.value);
+      if (item) item.costoUnitario = String(input.value??'').trim()==='' ? null : Number(input.value);
     });
+  }
+
+  function validateManualCostsV2() {
+    var invalid=state.manualItems.findIndex(function(row){return row.costoUnitario==null||String(row.costoUnitario).trim()===''||!Number.isFinite(Number(row.costoUnitario))||Number(row.costoUnitario)<0;});
+    if(invalid<0)return;
+    document.querySelector('.oc-manual-cost[data-index="'+invalid+'"]')?.focus({preventScroll:true});
+    throw Error('Ingresá un costo unitario válido para cada producto. Puede ser cero si lo indicás expresamente.');
   }
 
   function renderManualItemsV2() {
@@ -1998,7 +2005,7 @@
       return '<div style="display:grid;grid-template-columns:minmax(180px,1fr) 82px 126px 36px;gap:9px;align-items:center;padding:10px 4px;border-bottom:0.5px solid var(--border)">' +
         '<div style="min-width:0;display:flex;align-items:center;gap:10px">' + imageHtml + '<span style="min-width:0"><strong style="font-size:12px;color:var(--blue)">' + esc(item.codigo) + '</strong><span style="display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + attr(item.descripcion) + '">' + esc(item.descripcion) + '</span></span></div>' +
         '<div><label style="font-size:9px;color:var(--text3)">CANT.</label><input class="search-input oc-manual-qty" data-index="' + index + '" type="number" min="1" value="' + item.cantidadOrdenada + '" style="width:100%;text-align:right"></div>' +
-        '<div><label style="font-size:9px;color:var(--text3)">COSTO UNIT.</label><input class="search-input oc-manual-cost" data-index="' + index + '" type="number" min="0" step="0.01" value="' + item.costoUnitario + '" style="width:100%;text-align:right"></div>' +
+        '<div><label style="font-size:9px;color:var(--text3)">COSTO UNIT.</label><input class="search-input oc-manual-cost" data-index="' + index + '" type="number" min="0" step="0.01" placeholder="Ingresá el costo" value="' + (item.costoUnitario==null?'':attr(item.costoUnitario)) + '" style="width:100%;text-align:right"></div>' +
         '<button class="btn btn-sm btn-icon" onclick="ocQuitarItemManualV2(' + index + ')" title="Quitar"><i class="ti ti-trash"></i></button></div>';
     }).join('') : '<div style="padding:28px;text-align:center;color:var(--text3)"><i class="ti ti-package" style="display:block;font-size:26px;margin-bottom:7px"></i>Buscá arriba los materiales que necesitás comprar.</div>';
     var count = document.getElementById('oc-manual-items-count');
@@ -2011,11 +2018,27 @@
     if(typeof window.abrirSelectorProductoManual!=='function'){window.notify?.('No se pudo abrir el buscador de productos.');return;}
     var context=captureReadContext(),turn=state.epoch,rows=state.manualItems,providerKey=provider.value;
     var documentId=state.editingOrderKey||'new';
-    function current(){return opener.isConnected&&provider.isConnected&&provider.value===providerKey&&
-      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask&&opener.getClientRects().length>0;}
+    function sameContext(){return opener.isConnected&&provider.isConnected&&provider.value===providerKey&&
+      turn===state.epoch&&rows===state.manualItems&&sameReadContext(context)&&!state.manualSaveTask&&(state.editingOrderKey||'new')===documentId;}
+    function current(){return sameContext()&&opener.getClientRects().length>0;}
     window.abrirSelectorProductoManual({opener,
       captureContext:()=>({allowed:current(),epoch:turn,uid:context.uid,role:context.role,revision:context.revision??null}),
       getContext:()=>({documentId,providerKey}),
+      onEditProduct:function(productKey){
+        if(!current())return false;
+        if(typeof window._svOpenManualProductEditor!=='function'){window.notify?.('No se pudo abrir la edición del producto.');return false;}
+        syncManualInputsV2();
+        var modal=document.getElementById('oc-manual-modal');if(!modal?.isConnected)return false;
+        var scrolls=[modal,...Array.from(modal.querySelectorAll?.('*')||[])].map(function(node){return {node:node,top:node.scrollTop||0,left:node.scrollLeft||0};}),returned=false;
+        function restore(){
+          if(returned||!sameContext()||document.getElementById('oc-manual-modal')!==modal)return false;
+          returned=true;modal.style.display='flex';window.svSincronizarPilaModales?.();
+          scrolls.forEach(function(saved){if(saved.node.isConnected){saved.node.scrollTop=saved.top;saved.node.scrollLeft=saved.left;}});
+          opener.focus({preventScroll:true});return true;
+        }
+        modal.style.display='none';window.svSincronizarPilaModales?.();
+        try{if(window._svOpenManualProductEditor(productKey,restore)!==true){restore();return false;}return true;}catch(error){restore();window.notify?.('No se pudo abrir la edición del producto.');return false;}
+      },
       onAdd:(_item,line)=>{
         if(!current()||!line)throw Error('La orden cambió.');
         syncManualInputsV2();
@@ -2023,6 +2046,7 @@
         if(existing)existing.cantidadOrdenada=(parseFloat(existing.cantidadOrdenada)||0)+1;
         else rows.push(line);
         renderManualItemsV2();
+        if(!existing&&line.costoUnitario==null)window.requestAnimationFrame?.(function(){if(!current())return;var index=rows.indexOf(line);if(index>=0)document.querySelector('.oc-manual-cost[data-index="'+index+'"]')?.focus({preventScroll:true});});
       }
     });
   }
@@ -2064,6 +2088,7 @@
     if(state.manualSaveCompleted)return Promise.resolve();if(state.manualSaveTask)return state.manualSaveTask;
     state.manualSaveTask=(async()=>{var uid=window.currentUserUid,epoch=state.epoch;try{syncManualInputsV2();var provider=document.getElementById('oc-manual-provider'),date=document.getElementById('oc-manual-date')?.value||today(),key=state.editingOrderKey;
       if(!provider?.value||!state.manualItems.length)throw Error('Elegí un proveedor y los productos.');
+      validateManualCostsV2();
       var input={providerKey:provider.value,date,items:state.manualItems.map(row=>({productKey:row.productoKey||row.codigo,quantity:Number(row.cantidadOrdenada),unitCost:Number(row.costoUnitario)}))};
       if(key)input.orderKey=key;else input.number=nextOrderNumber();
       var rows=state.manualItems.slice(),captured=manualEditCapture;
@@ -2072,6 +2097,7 @@
           if(!captured||commercialSnapshots.get(PATH_ORDERS+'/'+key)!==captured||!window.SVPurchaseSourceSnapshot?.digest)throw Error('Volvé a abrir la orden antes de editarla.');
           await Promise.all(rows.map(async(row,index)=>{var origin=manualRowOrigins.get(row);if(origin){if(origin.capture!==captured)throw Error('Volvé a abrir la orden antes de editarla.');input.items[index].sourceIndex=origin.index;input.items[index].sourceHash=await window.SVPurchaseSourceSnapshot.digest(captured.value.items[origin.index]);}else input.items[index].newRow=true;}));
           syncManualInputsV2();
+          validateManualCostsV2();
           if(uid!==window.currentUserUid||epoch!==state.epoch||state.editingOrderKey!==key||manualEditCapture!==captured||commercialSnapshots.get(PATH_ORDERS+'/'+key)!==captured)throw Error('La sesión o la orden cambió. Volvé a abrirla.');
           if(state.manualItems.length!==rows.length||rows.some((row,index)=>state.manualItems[index]!==row||Number(row.cantidadOrdenada)!==input.items[index].quantity||Number(row.costoUnitario)!==input.items[index].unitCost)||provider.value!==input.providerKey||(document.getElementById('oc-manual-date')?.value||today())!==input.date)throw Error('Los datos cambiaron durante la preparación. Revisalos antes de guardar.');
         }

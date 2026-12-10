@@ -32,7 +32,7 @@
   function identity(row){return JSON.stringify([row.productKey,row.offerKey??null]);}
   function displayed(row,policy){
     let price=null;
-    if(policy.quotePolicy==='required'&&row.indicativeQuote!=null)try{price=quote(row.indicativeQuote,policy);}catch(_){/* Sin importe indicativo verificable. */}
+    if(policy.quotePolicy!=='none'&&row.indicativeQuote!=null)try{price=quote(row.indicativeQuote,policy);}catch(_){/* Sin importe indicativo verificable. */}
     return {unit:key(row.unit)?row.unit:null,quote:price,code:row.code,name:row.offerKey?null:row.name};
   }
   function sameDecimal(a,b){const x=decimal(a),y=decimal(b);return x.n*y.d===y.n*x.d;}
@@ -49,8 +49,8 @@
     const quotePolicies=new Map(Object.entries(copy(quotePolicyByConsumer)));
     const bindings=new Map(Object.entries(incorporationByConsumer));
     if([...bindings].some(([consumer,validate])=>!quotePolicies.has(consumer)||typeof validate!=='function'))throw new TypeError('Contrato de incorporación inválido.');
-    if(!quotePolicies.size||[...quotePolicies.values()].some(policy=>!['required','none'].includes(policy?.quotePolicy)||
-      (policy.quotePolicy==='required'&&[policy.bases,policy.currencies].some(values=>!Array.isArray(values)||!values.length||!values.every(key)))||
+    if(!quotePolicies.size||[...quotePolicies].some(([consumer,policy])=>!['required','none','optional'].includes(policy?.quotePolicy)||(policy.quotePolicy==='optional'&&consumer!=='compra-manual')||
+      (policy.quotePolicy!=='none'&&[policy.bases,policy.currencies].some(values=>!Array.isArray(values)||!values.length||!values.every(key)))||
       (policy.rateKinds!==undefined&&(!Array.isArray(policy.rateKinds)||!policy.rateKinds.every(key)))))throw new TypeError('Política de cotización inválida.');
     return {openProductPicker};
 

@@ -6,9 +6,9 @@
   function manual(item,detail,providerKey,offerKey){
     if(!keys(detail,['providerKey'])||!tech(providerKey)||detail.providerKey!==providerKey||
       (item.selection.offerKey!==undefined&&!tech(item.selection.offerKey))||
-      (offerKey!==undefined&&item.selection.offerKey!==offerKey)||!item.quote||item.quote.currency!=='ARS')throw new Error('El costo del proveedor no está verificado.');
-    const cost=Number(item.quote.amount);
-    if(!Number.isFinite(cost)||cost<0)throw new Error('Costo inválido.');
+      (offerKey!==undefined&&item.selection.offerKey!==offerKey)||(item.quote!==null&&(!item.quote||item.quote.currency!=='ARS')))throw new Error('El costo del proveedor no está verificado.');
+    const cost=item.quote===null?null:Number(item.quote.amount);
+    if(cost!==null&&(!Number.isFinite(cost)||cost<0))throw new Error('Costo inválido.');
     return {productoKey:item.selection.productKey,codigo:item.code,descripcion:item.name,unidad:item.unit,cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:cost};
   }
   function localReference(value){

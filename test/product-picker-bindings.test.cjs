@@ -8,7 +8,7 @@ test('Manual sólo incorpora el costo confirmado para el proveedor capturado',()
   assert.equal(manual(item,{providerKey:'a'},'a').costoUnitario,129);
   assert.throws(()=>manual(item,{providerKey:'b'},'a'),/verificado/);
   assert.throws(()=>manual(item,{providerKey:'a'},'a','other'),/verificado/);
-  assert.throws(()=>manual({...item,quote:null},{providerKey:'a'},'a'),/verificado/);
+  assert.equal(manual({...item,quote:null},{providerKey:'a'},'a').costoUnitario,null);
   assert.equal(manual({...item,selection:{productKey:'p'}},{providerKey:'a'},'a').costoUnitario,129);
   assert.throws(()=>manual({...item,selection:{productKey:'p'}},{providerKey:'a'},'a','offer'),/verificado/);
   for(const invalid of [null,'','../offer'])assert.throws(()=>manual({...item,selection:{productKey:'p',offerKey:invalid}},{providerKey:'a'},'a'),/verificado/);

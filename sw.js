@@ -1,17 +1,17 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.24.1';
+const CACHE = 'sisventas-v3.24.2';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
   './js/core/product-picker-firebase-rest.js?v=3.23.17',
   './js/core/product-picker-direct-facts.js?v=3.23.17',
   './js/core/product-picker-direct-source.js?v=3.24.0',
-  './js/core/product-picker.js?v=3.23.17',
-  './js/core/product-picker-bindings.js?v=3.24.0',
-  './js/core/product-picker-remote.js?v=3.24.0',
+  './js/core/product-picker.js?v=3.24.2',
+  './js/core/product-picker-bindings.js?v=3.24.2',
+  './js/core/product-picker-remote.js?v=3.24.2',
   './js/modules/product-picker-host.js?v=3.24.1',
-  './js/modules/product-picker-runtime.js?v=3.24.1',
+  './js/modules/product-picker-runtime.js?v=3.24.2',
   './js/core/purchase-gather-binding.js?v=3.23.17',
   './js/core/purchase-gather-draft-view.js?v=3.23.17',
   './js/core/purchase-gather-list-state.v1.js?v=3.24.1',
@@ -209,7 +209,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/app.v3.24.1.js',
+  './js/app.v3.24.2.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -219,7 +219,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.24.1.js',
+  './js/core/version.v3.24.2.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
