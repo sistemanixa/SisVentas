@@ -25,10 +25,21 @@ const source=fs.readFileSync(active,'utf8');
 function fn(name){const start=source.indexOf('function '+name+'(');const end=source.indexOf('\n}',start)+2;return (source.slice(start-6,start)==='async '?'async ':'')+source.slice(start,end);}
 test('un rechazo al guardar Roles conserva configuración local y no anuncia éxito',async()=>{
  let notifications=[],applied=0;
- const sandbox={_svRolesListos:true,document:{querySelectorAll:()=>[]},PERMISOS_VERSION_ACTUAL:1,PERMISOS_ROLES:{anterior:true},aplicarPermisosRolesGuardados:()=>applied++,notify:m=>notifications.push(m),window:{fbDB:{},svRutaPermisos:()=> 'sv_permisos',fbRef:(_,p)=>p,fbSet:async()=>{throw Error('denegado');}}};
- vm.runInNewContext(fn('guardarPermisosRoles'),sandbox);
- await sandbox.guardarPermisosRoles();
- assert.equal(applied,0);assert.equal(sandbox.PERMISOS_ROLES.anterior,true);
+ const indexModel=require('../js/core/permission-index.js');
+ const raw=indexModel.build({_version:1,admin:{acciones:{ventas:{corregirCosto:true}}}},['stockoficina']);
+ const before=structuredClone(raw),uid='admin_ficticio';
+ let attempts=0,retired=0;
+ const sandbox={_svRolesListos:true,_svRolesGuardando:false,_svRolesLoadedRaw:raw,currentRole:'admin',currentUserUid:uid,
+  document:{querySelectorAll:()=>[]},structuredClone,setTimeout,clearTimeout,PERMISOS_VERSION_ACTUAL:1,PERMISOS_ROLES:raw,
+  aplicarPermisosRolesGuardados:()=>applied++,notify:m=>notifications.push(m),
+  window:{SVPermissionIndex:indexModel,fbAuth:{currentUser:{uid}},fbDB:{},svRutaPermisos:()=> 'sv_permisos',fbRef:(_,p)=>p,
+   fbOnValue(path,callback){assert.equal(path,'sv_permisos');queueMicrotask(callback);return()=>retired++;},
+   async fbRunTransaction(path,transform,options){attempts++;assert.equal(path,'sv_permisos');assert.equal(options.applyLocally,false);
+    assert.equal(transform(null),undefined);assert.equal(transform(raw).admin.indiceRevision,raw.admin.indiceRevision+1);throw Error('denegado');}}};
+ vm.runInNewContext(['_svRolesFingerprint','svTransaccionConEstadoActual','svPostventaEsperar','guardarPermisosRoles'].map(fn).join('\n'),sandbox);
+ assert.equal(await sandbox.guardarPermisosRoles(),false);
+ assert.equal(attempts,1);assert.equal(retired,1);assert.equal(sandbox._svRolesGuardando,false);
+ assert.equal(applied,0);assert.deepEqual(sandbox.PERMISOS_ROLES,before);
  assert.equal(notifications.length,1);assert.match(notifications[0],/No se pudieron/);
 });
 test('un rechazo al restaurar Roles conserva configuración anterior',async()=>{

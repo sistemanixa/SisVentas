@@ -884,14 +884,18 @@
       if(listKey){listKey='';listBaseline=null;selected={...cartDraft.productos};purchases=structuredClone(cartDraft.comprasFinales);panel.querySelector('[data-name]').value=cartDraft.nombre;}
       panel.querySelector('[data-add-context]').hidden=true;renderLists();renderProducts();
     }
-    openListProductPicker=function(opener,requestedKey,quantity,afterAdd){
-      if(!valid()||busy)return;
-      if(!root.SVProductSelector){root.notify?.('No se pudo abrir el buscador de productos.');return;}
+    let verifyingListProduct=false;
+    openListProductPicker=async function(opener,requestedKey,quantity,afterAdd){
+      if(!valid()||busy||verifyingListProduct)return;
+      if(!root.verificarSeleccionProductoClasico){root.notify?.('No se pudo abrir el buscador de productos.');return;}
       const rows=selected,details=purchases,documentId=listKey||'new';
       const current=()=>valid()&&!busy&&selected===rows&&purchases===details&&(listKey||'new')===documentId;
-      root.SVProductSelector.open({consumer:'distribuidora-lista',opener,advancedFilters:true,
-        initialQuery:requestedKey?(products[requestedKey]?.codigo||products[requestedKey]?.nombre||''):'',
-        captureContext:()=>({allowed:current(),epoch:session,uid:actor,role}),
+      const product=products[requestedKey];if(!eligible(product))return;
+      const agreed=saleAmounts(product,exchangeRate()).usd;
+      verifyingListProduct=true;
+      try{await root.verificarSeleccionProductoClasico({consumer:'distribuidora-lista',
+        candidate:{productKey:requestedKey,code:String(product.codigo||requestedKey),name:String(product.nombre||'Producto'),unit:'Unidad',indicativeQuote:Number.isFinite(agreed)&&agreed>0?{amount:agreed,currency:'USD',basis:'unit-sale'}:null},
+        captureContext:()=>({allowed:current(),epoch:root._svOperacionesSesionEpoch||0,viewEpoch:session,uid:actor,role}),
         getContext:()=>({documentId,currency:'USD'}),
         onAdd:(_item,line)=>{
           if(!current()||!line||!eligible(products[line.productKey])||(requestedKey&&line.productKey!==requestedKey))throw Error('El producto o la lista cambió.');
@@ -905,9 +909,13 @@
           rows[key]=quantity??Math.min(9999,(Number(rows[key])||0)+1);
           renderProducts();afterAdd?.();
         }
-      });
+      });}catch(error){if(current())root.notify?.(error.message);}finally{verifyingListProduct=false;}
     };
-    panel.querySelector('[data-add-products]').onclick=event=>openListProductPicker(event.currentTarget);
+    panel.querySelector('[data-add-products]').onclick=()=>{
+      panel.querySelector('[data-add-context]').hidden=false;
+      panel.querySelector('[data-add-title]').textContent='Agregando productos a: '+(panel.querySelector('[data-name]').value||'Nueva lista');
+      showView(false);panel.querySelector('[data-search]').focus();
+    };
     panel.querySelector('[data-return-list]').onclick=()=>showView(true);
     panel.querySelector('[data-confirm-products]').onclick=async()=>{if(busy)return;showView(true);await panel.querySelector('[data-save]').onclick();};
     panel.querySelectorAll('[data-nav]').forEach(button => button.onclick = () => {

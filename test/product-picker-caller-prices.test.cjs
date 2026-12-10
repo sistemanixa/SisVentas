@@ -33,7 +33,7 @@ test('Exterior conserva la oferta actual hasta recibir una verificada para el mi
   const open=extract('exterior-preparation.js','    function openExtraSearch(','    frame.addEventListener(\'change\'',{
     current:()=>true,busy:false,frozen:false,blocked:()=>false,extraPicker:null,stockOnly:false,owner:'actor',sessionEpoch:1,
     sessionRole:'admin',sessionPermissionRevision:1,ctx:{documentId:'list'},dirty:false,status:'',render(){},
-    frame:{querySelector:()=>null},root:{SVProductSelector:{open(options){picker=options;return {};}}}
+    frame:{querySelector:()=>null},root:{abrirSelectorProductoClasico(options){picker=options;return {};}}
   },'openExtraSearch');
   open({isConnected:true},true,row,'exterior');
   assert.deepEqual({...picker.getContext()},{documentId:'list',productKey:'p',method:'exterior'});

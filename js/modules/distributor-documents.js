@@ -58,14 +58,19 @@
    };
    host.querySelector('[data-back]').onclick=()=>{read();if(!dirty()){renderList();return;}const box=host.querySelector('[data-message]');box.innerHTML='Hay cambios sin emitir. <button class="btn btn-sm" data-discard>Descartar y volver</button>';box.querySelector('[data-discard]').onclick=renderList;};
    host.querySelector('[data-add]').onclick=event=>{
-    if(!root.SVProductSelector){host.querySelector('[data-message]').textContent='No se pudo abrir el buscador de productos. Recargá y reintentá.';return;}
+    if(!root.SVCatalogProductPicker||!root.verificarSeleccionProductoClasico){host.querySelector('[data-message]').textContent='No se pudo abrir el buscador de productos. Recargá y reintentá.';return;}
     const stamp=epoch,record=draft,opener=event.currentTarget,guard=root.svCapturarContextoOperacion?.();
     const isCurrent=()=>stamp===epoch&&owner===root.currentUserUid&&draft===record&&opener.isConnected&&!saving&&
       (!guard||guard())&&root.SVDistribuidora?.allowed('comprobantes')===true;
-    productPicker=root.SVProductSelector.open({consumer:'distribuidora-comprobante',title:'Agregar producto al comprobante',opener,advancedFilters:true,
-      captureContext:()=>({allowed:isCurrent(),epoch,uid:root.currentUserUid}),
+    let pending=false;
+    const originalCurrency=record.currency;
+    root.SVCatalogProductPicker.open({currency:originalCurrency,products:options.products.map(p=>({...p,image:p.image||root.prodData?.[p.id]?.imagenUrl||''})),onSelect:async id=>{
+      const product=options.products.find(p=>p.id===id);if(!product||pending||!isCurrent()||record.currency!==originalCurrency)return;
+      pending=true;const amount=product[originalCurrency.toLowerCase()];
+      try{await root.verificarSeleccionProductoClasico({consumer:'distribuidora-comprobante',
+      candidate:{productKey:id,code:String(product.code||''),name:String(product.name||'Producto'),unit:String(product.unit||'Unidad'),indicativeQuote:Number.isFinite(amount)&&amount>0?{amount,currency:originalCurrency,basis:'unit-sale'}:null},
+      captureContext:()=>({allowed:isCurrent()&&record.currency===originalCurrency,epoch:root._svOperacionesSesionEpoch||0,viewEpoch:stamp,uid:root.currentUserUid}),
       getContext:()=>({documentId:record.id,currency:record.currency}),
-      onClose:()=>{productPicker=null;},
       onAdd:(_item,line)=>{
         if(!isCurrent()||!line)throw new Error('El comprobante cambió.');
         const previous=record.items.find(item=>item.id===line.id);
@@ -74,7 +79,9 @@
         else{host.querySelector('[data-message]').textContent='El comprobante admite hasta 50 productos diferentes.';return;}
         renderLines();update();
       }
-    });
+      });}catch(error){if(isCurrent())host.querySelector('[data-message]').textContent=error.message;}finally{pending=false;}
+    }});
+    productPicker={close:()=>root.SVCatalogProductPicker.close()};
    };
    host.querySelector('[data-refresh]').onclick=async()=>{const stamp=epoch;try{const result=await transport('/opciones');if(stamp!==epoch||owner!==root.currentUserUid)return;options=result;for(const i of draft.items){const p=options.products.find(p=>p.id===i.id);i.unitPrice=p?.[draft.currency.toLowerCase()]||0;i.warranty=p?.warranty;capturePrice(i,draft.currency,options.rate);}renderLines();update();host.querySelector('[data-message]').textContent='Precios actualizados. Revisá el total antes de emitir.';}catch(e){host.querySelector('[data-message]').textContent=e.message;}};
    host.querySelector('[data-preview]').onclick=()=>{read();const issues=warrantyIssues(draft);if(issues.length){host.querySelector('[data-message]').textContent=issues.join(' · ');return;}if(!draft.client.name.trim()||!draft.items.length||draft.items.some(i=>!Number.isInteger(i.qty)||i.qty<1||i.qty>999||!(i.unitPrice>0))){host.querySelector('[data-message]').textContent='Completá el cliente y revisá productos, cantidades y precios.';return;}showDocument({...draft,total:total(draft.items),company:options.company,rate:options.rate},true);};renderLines();update();

@@ -52,5 +52,5 @@ test('Venta y Presupuesto verifican sin abrir el host y conservan costo y revisi
   assert.equal(missing.status,'review');
   assert.equal(missing.review.prior,null);
   assert.equal(picked.length,2);
-  assert.throws(()=>runtime.openLegacySelection({...options,consumer:'kits'}),/inválido/);
+  assert.throws(()=>runtime.openLegacySelection({...options,consumer:'unsupported-consumer'}),/inválido/);
 });

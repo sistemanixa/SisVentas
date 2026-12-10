@@ -1393,21 +1393,93 @@ function calcKitTotales() {
   var inputPrecio=document.getElementById('kit-precio-final');if(inputPrecio&&document.activeElement!==inputPrecio)inputPrecio.value=precioVenta.toFixed(2);
 }
 
-var _svKitPicker = null;
-function abrirSelectorProductoKit() {
-  var owner=document.getElementById('kit-form-view'),components=_kitComponentesActual,formKey=String(_kitEditandoFbKey||'new'),opener=document.activeElement;
-  var documentKey=()=>String(_kitEditandoFbKey||'new')+':'+JSON.stringify(_kitComponentesActual.map(c=>[c.pid,c.codigo,c.cantidad,c.costo]));
-  var permission=()=>!!window.permisoModulo?.('kits')&&!!window.tienePermiso?.('kits.'+(formKey==='new'?'crear':'editar'));
-  var capture=_svProductSelectionScope(owner,permission,documentKey,()=>components===_kitComponentesActual&&owner.getClientRects().length>0),again=false,resumeCapture=null;
-  if(!capture().allowed){notify('No se puede agregar un componente en este kit.');return;}
-  _svKitPicker=_svOpenVerifiedProduct({title:'Agregar componente al kit',consumer:'kits',opener,expanded:true,advancedFilters:true,disabledProductKeys:components.map(c=>String(c.pid||'')),captureContext:capture,getContext:()=>({documentId:_svPickerDocumentId(components,_kitEditandoFbKey),operation:_kitEditandoFbKey?'edit':'create'}),onAdd:function(item){
-    var cost=_svVerifiedQuote(item,'ARS');
-    if(components.some(c=>c.pid===item.selection.productKey||c.codigo===item.code))throw Error('El componente ya está agregado al kit.');
-    var component={pid:item.selection.productKey,codigo:item.code,nombre:item.name,costo:cost,cantidad:1};
-    _svKitCostCaptures.set(component,{costo:cost,productoNoEncontrado:false});components.push(component);renderComponentesKit();calcKitTotales();resumeCapture=_svProductSelectionScope(owner,permission,documentKey,()=>components===_kitComponentesActual&&owner.getClientRects().length>0);again=true;
-  },onClose:function(){_svKitPicker=null;if(again){queueMicrotask(function(){if(resumeCapture?.().allowed)abrirSelectorProductoKit();});}}});
+function svEsperarCatalogoSelectorAnterior(signal) {
+  return new Promise(function(resolve,reject){
+    var events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:page-changed'];
+    function finish(error){document.removeEventListener('sisventas:data-state-changed',update);events.forEach(event=>document.removeEventListener(event,retire));signal?.removeEventListener('abort',abort);if(error)reject(error);else resolve();}
+    function retire(){finish(Error('El formulario o la sesión cambió.'));}
+    function abort(){finish(signal.reason);}
+    function update(){var state=window.SVDataReadiness?.status(['productos']);if(state?.errors.length)finish(Error('No se pudieron cargar los productos.'));else if(state?.ready)finish();}
+    if(signal?.aborted){abort();return;}
+    if(!window.SVDataReadiness||!svPuedeLeerDominio('productos')){finish(Error('El catálogo no está disponible para esta cuenta.'));return;}
+    document.addEventListener('sisventas:data-state-changed',update);events.forEach(event=>document.addEventListener(event,retire));signal?.addEventListener('abort',abort,{once:true});
+    try{fbCargarProductos();update();}catch(error){finish(error);}
+  });
 }
-function cerrarSelectorProductoKit() {_svKitPicker?.handle?.close();_svKitPicker=null;}
+function _svCargarCatalogoSelectorAnterior(modal, inputId, render) {
+  if (!modal) return;
+  var turn=modal._svClassicCatalogTurn=Symbol(), vigente=svCapturarContextoOperacion();
+  modal._svClassicCatalogAbort?.abort();
+  var controller=modal._svClassicCatalogAbort=new AbortController();
+  var input=document.getElementById(inputId), list=document.getElementById(inputId==='kit-sel-buscar'?'kit-sel-lista':'ot-sel-prod-lista');
+  function current(){return modal._svClassicCatalogTurn===turn&&modal.style.display!=='none'&&vigente();}
+  if(window.SVDataReadiness?.status(['productos']).ready){render(input?.value||'');return;}
+  if(list)list.textContent='Cargando productos…';
+  svEsperarCatalogoSelectorAnterior(controller.signal).then(function(){
+    if(!current())return;
+    if(window.SVDataReadiness?.status(['productos']).ready)render(input?.value||'');
+    else if(list)list.textContent='No se pudieron cargar los productos. Cerrá y volvé a abrir el selector.';
+  },function(){if(current()&&list)list.textContent='No se pudieron cargar los productos. Cerrá y volvé a abrir el selector.';});
+}
+function abrirSelectorProductoKit() {
+  var modal = document.getElementById('kit-selector-modal');
+  if (modal) modal.style.display = 'flex';
+  _svCargarCatalogoSelectorAnterior(modal, 'kit-sel-buscar', filtrarSelectorKit);
+  document.getElementById('kit-sel-buscar')?.focus({preventScroll:true});
+}
+
+function cerrarSelectorProductoKit() {
+  var modal = document.getElementById('kit-selector-modal');
+  if (modal) { modal.style.display = 'none'; modal._svClassicCatalogTurn=Symbol(); modal._svClassicCatalogAbort?.abort(); }
+}
+
+function filtrarSelectorKit(texto) {
+  var cont = document.getElementById('kit-sel-lista');
+  if (!cont) return;
+  if (!window.SVDataReadiness?.status(['productos']).ready) return;
+  var lista = Object.values(prodData||{});
+  if (texto) {
+    var f = texto.toLowerCase();
+    lista = lista.filter(function(p){
+      return (p.nombre||'').toLowerCase().includes(f) || (p.codigo||'').toLowerCase().includes(f);
+    });
+  }
+  lista = lista.slice(0, 50); // limitar resultados
+  if (!lista.length) { cont.innerHTML = '<div style="text-align:center;color:var(--text3);padding:16px">Sin resultados</div>'; return; }
+  cont.innerHTML = lista.map(function(p) {
+    var yaAgregado = _kitComponentesActual.some(function(c){ return c.pid === p.fbKey || c.codigo === p.codigo; });
+    return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px;border-bottom:0.5px solid var(--border);'+(yaAgregado?'opacity:.4':'cursor:pointer')+'" '+
+      (yaAgregado?'':'onclick="agregarComponenteKit(\''+p.fbKey+'\')"') + '>' +
+      '<div><div style="font-size:13px">'+escapeHTML(p.nombre||'')+'</div><div style="font-size:11px;color:var(--text3)">'+escapeHTML(p.codigo||'')+' · $'+Math.round(_cfgVmCostoActualArs(p)).toLocaleString('es-AR')+'</div></div>' +
+      (yaAgregado ? '<span style="font-size:11px;color:var(--text3)">Ya agregado</span>' : '<i class="ti ti-plus" style="color:var(--blue)"></i>') +
+    '</div>';
+  }).join('');
+}
+
+async function agregarComponenteKit(pid) {
+  var modal=document.getElementById('kit-selector-modal'),owner=document.getElementById('kit-form-view'),components=_kitComponentesActual;
+  var turn=modal?._svClassicCatalogTurn,formKey=String(_kitEditandoFbKey||'new');
+  var p=Object.values(prodData||{}).find(product=>product.fbKey===pid);
+  if(!p||!modal||modal.style.display==='none'||modal._svVerifyingProduct||typeof window.verificarSeleccionProductoClasico!=='function')return;
+  var capture=_svProductSelectionScope(owner,()=>!!window.permisoModulo?.('kits')&&!!window.tienePermiso?.('kits.'+(formKey==='new'?'crear':'editar')),
+    ()=>String(_kitEditandoFbKey||'new')+':'+JSON.stringify(_kitComponentesActual.map(c=>[c.pid,c.codigo,c.cantidad,c.costo])),
+    ()=>components===_kitComponentesActual&&modal._svClassicCatalogTurn===turn&&modal.style.display!=='none');
+  modal._svVerifyingProduct=true;
+  try{await window.verificarSeleccionProductoClasico({consumer:'kits',captureContext:capture,
+    candidate:{productKey:pid,code:String(p.codigo||''),name:String(p.nombre||p.descripcion||'Producto'),unit:String(p.unidad||'Unidad'),
+      indicativeQuote:{amount:_cfgVmCostoActualArs(p),currency:'ARS',basis:'unit-cost'}},
+    getContext:()=>({documentId:_svPickerDocumentId(components,_kitEditandoFbKey),operation:_kitEditandoFbKey?'edit':'create'}),
+    onAdd:function(item){
+      if(!capture().allowed||components.some(c=>c.pid===item.selection.productKey||c.codigo===item.code))throw Error('El componente ya está agregado o el kit cambió.');
+      var cost=_svVerifiedQuote(item,'ARS');
+      var component={pid:item.selection.productKey,codigo:item.code,nombre:item.name,costo:cost,cantidad:1};
+      _svKitCostCaptures.set(component,{costo:cost,productoNoEncontrado:false});components.push(component);
+      renderComponentesKit();calcKitTotales();
+      var search=document.getElementById('kit-sel-buscar');if(search){search.value='';search.focus({preventScroll:true});}
+      filtrarSelectorKit('');
+    }});
+  }catch(error){notify(error.message);}finally{modal._svVerifyingProduct=false;}
+}
 
 function guardarKit() {
   if (_kitComponentesActual.some(function(c){return componenteKitVigente(c).productoNoEncontrado;})){notify('Hay componentes que ya no se encuentran en Productos. Revisalos antes de guardar');return;}
@@ -11632,10 +11704,10 @@ const APP_CONFIG = Object.freeze({
   DEMO_MODE: false,
   VERSION: 'v3.24.2-firebase',
   READ_MODELS_REQUIRED: true,
-  RELEASE_NOTES: Object.freeze(['Compras conserva los precios acordados y el historial al preparar, recibir y cerrar pedidos.','La papelera cancela preparaciones sin movimientos pendientes y avisa cuando hace falta revisarlas.','Las operaciones interrumpidas se recuperan sin duplicar stock.','Los documentos repetidos se reconocen por su contenido.']),
+  RELEASE_NOTES: Object.freeze(['Roles permite habilitar por separado las acciones de Órdenes de compra.','Se recuperan los controles habituales de búsqueda de productos en los formularios.','Compras de exterior vuelve a mostrar el proveedor como desplegable simple.','Al sumar ventas o presupuestos, el botón de información muestra sus productos.']),
   RELEASE_FEATURE: Object.freeze({page:'balancecompra',actionLabel:'Ver Compras'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.24.2',date:'10/12/2026',title:'Proveedor del producto en órdenes de compra',notes:Object.freeze(['Todos los productos siguen visibles en la búsqueda. Si falta vincular el proveedor, podés abrir el producto y volver a la misma orden sin perder los renglones.','Si el proveedor ya está vinculado pero no tiene precio, completá el costo en la orden antes de guardarla.'])}),
+ Object.freeze({version:'v3.24.2',date:'10/12/2026',title:'Permisos y productos de Compras',notes:Object.freeze(['Se recuperan los buscadores habituales y el proveedor desplegable de Compras exterior, conservando las verificaciones al elegir.','Al sumar ventas o presupuestos a una preparación podés consultar sus productos desde el botón de información.','Roles permite elegir por separado crear, editar, recibir, conciliar, cancelar y eliminar órdenes de compra.','Si falta vincular el proveedor de un producto, podés abrirlo y volver a la misma orden sin perder los renglones.','Si el proveedor ya está vinculado pero no tiene precio, completá el costo en la orden antes de guardarla.'])}),
  Object.freeze({version:'v3.24.0',date:'09/12/2026',title:'Compatibilidad de búsqueda de productos',notes:Object.freeze(['Búsqueda compatible con más navegadores, conservando cancelación y tiempos de espera.','Compras de exterior y listas aceptan precios verificados que no tienen fecha de actualización.'])}),
  Object.freeze({version:'v3.23.20',date:'09/12/2026',title:'Buscador clásico en orden manual',notes:Object.freeze(['Búsqueda simple y avanzada con la presentación habitual también en órdenes manuales.','Se corrigió la incorporación del producto con el costo verificado del proveedor elegido.'])}),
  Object.freeze({version:'v3.23.19',date:'09/12/2026',title:'Vinculación de responsables históricos',notes:Object.freeze(['Administrador puede confirmar el responsable de una venta antigua aunque figure identificado por su nombre.','Se conservan el creador original, las comisiones y los importes.'])}),
@@ -49679,7 +49751,7 @@ function otAbrirSelectorProductos() {
   var instalado = document.getElementById('ot-adicional-instalado');if(instalado)instalado.checked=false;
   var modal = document.getElementById('ot-selector-prod-modal');
   if (modal) modal.style.display = 'flex';
-  otFiltrarSelectorProductos('');
+  _svCargarCatalogoSelectorAnterior(modal,'ot-sel-prod-buscar',otFiltrarSelectorProductos);
   otRenderCarritoAdicional();
   otActualizarAccionesDestinoAdicional();
   otCargarVentaDestinoAdicional(actual);
@@ -49720,30 +49792,55 @@ function otActualizarAccionesDestinoAdicional() {
 }
 
 function otCerrarSelectorProductos() {
-  _svOTAdditionalPicker?.handle?.close();_svOTAdditionalPicker=null;
   var modal = document.getElementById('ot-selector-prod-modal');
-  if (modal) modal.style.display = 'none';
+  if (modal) { modal.style.display = 'none'; modal._svClassicCatalogTurn=Symbol(); modal._svClassicCatalogAbort?.abort(); }
 }
 
-var _svOTAdditionalPicker=null;
 function otFiltrarSelectorProductos(texto) {
-  var cont=document.getElementById('ot-sel-prod-lista');if(!cont)return;
-  cont.replaceChildren();var button=document.createElement('button');button.type='button';button.className='btn';button.textContent='Buscar producto';button.onclick=function(){otAgregarAlCarrito();};cont.appendChild(button);
+  var cont = document.getElementById('ot-sel-prod-lista');
+  if (!cont) return;
+  if (!window.SVDataReadiness?.status(['productos']).ready) return;
+  var lista = Object.values(prodData||{}).filter(function(p){ return productoEstaActivo(p) && !p.esManoDeObra; });
+  if (texto) {
+    var f = texto.toLowerCase();
+    lista = lista.filter(function(p){
+      return (p.nombre||'').toLowerCase().includes(f) || (p.codigo||'').toLowerCase().includes(f);
+    });
+  }
+  lista = lista.slice(0, 30);
+  if (!lista.length) { cont.innerHTML = '<div style="text-align:center;color:var(--text3);padding:16px">Sin resultados</div>'; return; }
+  cont.innerHTML = lista.map(function(p) {
+    var precioArs = precioVentaCanonicoProducto(p).precioARS;
+    return '<div style="display:flex;align-items:center;gap:10px;padding:8px;border-bottom:0.5px solid var(--border);cursor:pointer" onclick="otAgregarAlCarrito(\''+p.fbKey+'\')">' +
+      imagenProductoItemHTML({pid:p.fbKey,codigo:p.codigo,imagenUrl:p.imagenUrl}, 'ot-selector-miniatura') +
+      '<div style="flex:1;min-width:0;overflow-wrap:anywhere"><div style="font-size:13px">'+escapeHTML(p.nombre||'')+'</div><div style="font-size:11px;color:var(--text3)">'+escapeHTML(p.codigo||'')+' · $'+Math.round(precioArs).toLocaleString('es-AR')+'</div></div>' +
+      '<i class="ti ti-plus" style="color:var(--blue)"></i>' +
+    '</div>';
+  }).join('');
 }
-function otAgregarAlCarrito() {
+
+async function otAgregarAlCarrito(pid) {
   var modal=document.getElementById('ot-selector-prod-modal'),ot=(otData||[]).find(o=>o.fbKey===otActualId||o.id===otActualId);
-  if(!modal||modal.style.display==='none'||!ot||_otGuardandoDestinoAdicional)return;
-  if(_svOTAdditionalPicker?.active){_svOTAdditionalPicker.handle?.setExpanded(true);return;}
-  var cart=_otCarritoAdicional,key=String(ot.fbKey||ot.id),input=document.getElementById('ot-sel-prod-buscar');
-  var permission=()=>typeof permisoModulo==='function'&&permisoModulo('ordentrabajo')&&otPuedeCorregirProductos(ot);
-  var documentKey=()=>String(otActualId)+':'+cart.map(c=>c.pid+':'+c.cantidad+':'+c.precio).join('|');
-  var capture=_svProductSelectionScope(modal,permission,documentKey,()=>modal.style.display!=='none'&&cart===_otCarritoAdicional&&!_otGuardandoDestinoAdicional),again=false,resume=null;
-  _svOTAdditionalPicker=_svOpenVerifiedProduct({title:'Agregar producto a la OT',consumer:'ot-adicional',opener:input||document.activeElement,expanded:true,advancedFilters:true,initialQuery:input?.value||'',disabledProductKeys:cart.map(c=>c.pid),captureContext:capture,getContext:()=>({documentId:key,currency:'ARS',otKey:key}),onAdd:function(item){
-    var amount=_svVerifiedQuote(item,'ARS');if(item.quote.basis!=='unit-sale')throw Error('No se pudo verificar el precio de venta.');
-    if(cart.some(c=>c.pid===item.selection.productKey))throw Error('El producto ya está agregado. Ajustá su cantidad en la lista.');
-    cart.push({pid:item.selection.productKey,codigo:item.code,nombre:item.name,precio:amount,cantidad:1});otRenderCarritoAdicional();if(input)input.value='';
-    resume=_svProductSelectionScope(modal,permission,documentKey,()=>modal.style.display!=='none'&&cart===_otCarritoAdicional&&!_otGuardandoDestinoAdicional);again=true;
-  },onClose:function(){_svOTAdditionalPicker=null;if(again&&resume?.().allowed)queueMicrotask(function(){if(resume().allowed&&!_svProductSelection)otAgregarAlCarrito();});}});
+  var p=Object.values(prodData||{}).find(product=>product.fbKey===pid);
+  if(!p||!ot||!modal||modal.style.display==='none'||_otGuardandoDestinoAdicional||modal._svVerifyingProduct||
+    typeof window.verificarSeleccionProductoClasico!=='function')return;
+  var cart=_otCarritoAdicional,key=String(ot.fbKey||ot.id),turn=modal._svClassicCatalogTurn;
+  var capture=_svProductSelectionScope(modal,()=>permisoModulo('ordentrabajo')&&otPuedeCorregirProductos(ot),
+    ()=>String(otActualId)+':'+cart.map(c=>c.pid+':'+c.cantidad+':'+c.precio).join('|'),
+    ()=>modal._svClassicCatalogTurn===turn&&modal.style.display!=='none'&&cart===_otCarritoAdicional&&!_otGuardandoDestinoAdicional);
+  modal._svVerifyingProduct=true;
+  try{await window.verificarSeleccionProductoClasico({consumer:'ot-adicional',captureContext:capture,
+    candidate:{productKey:pid,code:String(p.codigo||''),name:String(p.nombre||p.descripcion||'Producto'),unit:String(p.unidad||'Unidad'),
+      indicativeQuote:{amount:precioVentaCanonicoProducto(p).precioARS,currency:'ARS',basis:'unit-sale'}},
+    getContext:()=>({documentId:key,currency:'ARS',otKey:key}),onAdd:function(item){
+      if(!capture().allowed||item.quote?.basis!=='unit-sale')throw Error('La OT o el precio cambiaron.');
+      var amount=_svVerifiedQuote(item,'ARS'),existing=cart.find(c=>c.pid===item.selection.productKey);
+      if(existing){if(existing.precio!==amount)throw Error('El precio cambió. Revisá el renglón antes de agregar más unidades.');existing.cantidad++;}
+      else cart.push({pid:item.selection.productKey,codigo:item.code,nombre:item.name,precio:amount,cantidad:1});
+      otRenderCarritoAdicional();var input=document.getElementById('ot-sel-prod-buscar');
+      if(input){input.value='';input.focus({preventScroll:true});}otFiltrarSelectorProductos('');
+    }});
+  }catch(error){notify(error.message);}finally{modal._svVerifyingProduct=false;}
 }
 
 function otRenderCarritoAdicional() {
@@ -57128,6 +57225,7 @@ function _svProductSelectionScope(owner, permission, currentDocument, valid) {
   return function(){return {allowed:!!user&&!!db&&user.uid===uid&&user===window.fbAuth?.currentUser&&uid===window.currentUserUid&&db===window.fbDB&&role===window.currentRole&&Number.isSafeInteger(revision)&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&epoch===(window._svOperacionesSesionEpoch||0)&&!window._impersonacionOriginal&&(!guard||guard())&&owner?.isConnected===true&&currentDocument()===documentKey&&valid()&&permission(),epoch,uid:uid||'',role:role||'',permissionRevision:revision??null,documentKey,owner:token};};
 }
 function _svOpenVerifiedProduct(options) {
+  if(options?.consumer==='asistente')return abrirSelectorProductoClasico(options);
   var api=window.SVProductSelector;
   if(typeof api?.open!=='function'){notify('El buscador de productos todavía no está disponible. Volvé a abrirlo.');return null;}
   _svCloseProductSelection();
@@ -57287,6 +57385,7 @@ function abrirSelectorProducto(selectorEl, manualContext) {
 }
 
 function _renderDropGlobal(filtro) {
+  if(_svManualClassicContext?.session){if(!_svManualClassicContext.initialized){_svManualClassicContext.initialized=true;filtro=_svManualClassicContext.initialQuery||filtro;var input=document.getElementById('prod-drop-inp');if(input)input.value=filtro;}return _svRenderClassicResults(filtro,false);}
   var listEl = document.getElementById('prod-drop-list');
   if (!listEl || !prodData) return;
   var f = _prodNormalizarBusqueda(filtro);
@@ -57321,6 +57420,118 @@ function _renderDropGlobal(filtro) {
     '</div>';
   }).join('') : '<div style="padding:14px;font-size:12px;color:var(--text3);text-align:center">Sin resultados</div>';
   if(_svManualClassicContext)listEl.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><small style="display:block;color:var(--text3);margin-bottom:8px">Precio público · Costo del proveedor al elegir</small><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
+}
+
+function _svClassicProducts() {
+  var context=_svManualClassicContext;
+  return Object.values(context?.getProducts?context.getProducts():prodData||{});
+}
+function _svFinishClassicContext(context) {
+  if(!context||context.closed)return;
+  var actor=context.actor;
+  context.closed=true;
+  if(_svManualClassicContext===context){_svManualClassicContext=null;_prodDropTR=null;var drop=document.getElementById('prod-drop-global');if(drop)drop.style.display='none';cerrarBusquedaAvanzada(false);}
+  try{context.session?.close();}catch(_){}
+  try{context.onClose?.();}catch(_){}
+  if(actor&&actor.uid===window.currentUserUid&&actor.user===window.fbAuth?.currentUser&&actor.db===window.fbDB&&actor.role===window.currentRole&&actor.epoch===(window._svOperacionesSesionEpoch||0)&&actor.revision===window.PERMISOS_ROLES?.[actor.role]?.indiceRevision&&!window._impersonacionOriginal&&context.opener?.isConnected&&!context.opener.disabled)context.opener.focus({preventScroll:true});
+}
+function abrirSelectorProductoClasico(options) {
+  if(!options?.opener?.isConnected||!options.captureContext?.().allowed)return null;
+  if(typeof window.SVProductSelector?.openClassicSession!=='function'){notify('No se pudo abrir el buscador de productos.');return null;}
+  _svCloseProductSelection();
+  var context=Object.assign({},options,{closed:false,sequence:0,results:[],actor:{uid:window.currentUserUid,user:window.fbAuth?.currentUser,db:window.fbDB,role:window.currentRole,epoch:window._svOperacionesSesionEpoch||0,revision:window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision}});
+  var capture=function(){var authority=options.captureContext();return Object.assign({},authority,{allowed:authority.allowed===true&&!context.closed&&_svManualClassicContext===context&&options.opener.isConnected});};
+  context.captureContext=capture;
+  _svManualClassicContext=context;
+  try{context.session=window.SVProductSelector.openClassicSession({consumer:options.consumer,captureContext:capture,getContext:options.getContext,onAdd:function(item,line){if(!capture().allowed)throw Error('La selección cambió.');options.onAdd(item,line);}});}catch(error){_svFinishClassicContext(context);notify(error.message||'No se pudo abrir el buscador.');return null;}
+  abrirSelectorProducto(options.opener,context);
+  var layer=document.getElementById('prod-drop-global');if(layer)layer.style.zIndex=String(_svClassicLayerZ(options.opener));
+  if(options.expanded)abrirBusquedaAvanzada(options.opener);
+  return {close:function(){_svFinishClassicContext(context);}};
+}
+function _svClassicLayerZ(opener) {
+  var highest=9998;
+  if(typeof getComputedStyle==='function')for(var node=opener;node;node=node.parentElement){var value=Number(getComputedStyle(node).zIndex);if(Number.isFinite(value))highest=Math.max(highest,value);}
+  return highest+1;
+}
+async function _svRunClassicVerification(context,pending) {
+  try{
+    var result=await pending;
+    while(result.status==='review'){
+      if(!context.captureContext().allowed)return {status:'discarded'};
+      var prior=result.review.prior,current=result.review.current,approved;
+      _svLegacyReviewOpen=true;
+      try{approved=await svConfirm('Producto: '+String(result.item?.code||'')+' — '+String(result.item?.name||'')+' · '+String(result.item?.unit||'')+(result.item?.incorporation?.providerName?'\nProveedor: '+result.item.incorporation.providerName:'')+'\nAnterior: '+(prior?prior.currency+' '+prior.amount:'Precio a verificar')+'\nVerificado: '+(current?current.currency+' '+current.amount:'Sin precio')+'\n¿Aceptás el valor verificado?',{titulo:'Revisar producto',textoAceptar:'Aceptar valor verificado',textoCancelar:'Volver'});}finally{_svLegacyReviewOpen=false;}
+      if(!approved||!context.captureContext().allowed)return {status:'cancelled'};
+      result=await context.session.acceptReview(result.reviewRef);
+    }
+    if(result.status==='added'&&_svManualClassicContext===context)_svFinishClassicContext(context);
+    return result;
+  }catch(error){if(context.captureContext().allowed)notify(error.message||'No se pudo verificar el producto.');return {status:'error',error:error};}
+}
+async function verificarSeleccionProductoClasico(options) {
+  if(!options?.captureContext?.().allowed)return {status:'discarded'};
+  var context=Object.assign({},options),selection;
+  try{
+    selection=window.SVProductSelector.openLegacySelection(options);context.session=selection;
+    return await _svRunClassicVerification(context,selection.select());
+  }finally{selection?.close();}
+}
+function _svClassicResultHTML(row,index,advanced) {
+  var product=_svClassicProducts().find(function(value){return String(value.fbKey||value.productKey||value.key||value.id||'')===row.productKey;});
+  var quote=row.indicativeQuote,price=quote?quote.currency+' '+Number(quote.amount).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}):'Precio a verificar';
+  var knownStock=product?.stock??product?.inventory?.general;
+  var stock=typeof knownStock==='number'&&Number.isFinite(knownStock)?knownStock:product&&typeof stockOperativoProducto==='function'?stockOperativoProducto(product).general:null;
+  var detail=String(product?.descripcion||product?.detail||''),description=detail&&detail!==row.name&&detail!=='-'?'<div style="font-size:11px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px">'+escapeHTML(detail)+'</div>':'';
+  var dated=product&&(Array.isArray(product.proveedores)||product.precioActualizadoEn||product.actualizadoEn||product.fechaActualizacionPrecio),age=dated&&typeof estadoVigenciaPrecioProducto==='function'?estadoVigenciaPrecioProducto(product):null;
+  var badge=age?'<span class="badge '+(age.vigente?'b-green':'b-amber')+'" style="font-size:9px;margin-left:4px">'+escapeHTML(age.vigente?'Precio vigente':age.texto)+'</span>':'';
+  var offer=row.offerKey?'<span class="badge b-blue" style="font-size:9px;margin-left:4px">Oferta '+(index+1)+'</span>':'';
+  var identity=['stock-oficina','relevamientos'].includes(_svManualClassicContext?.consumer);
+  var amount=identity?'':escapeHTML(price)+(row.offerKey?'<small style="display:block">Costo de la oferta</small>':'');
+  var stockLabel=stock===null?'Stock a verificar':stock>0?Number(stock)+(advanced?' sobrante real':' sobrante'):advanced?'Compra a demanda':'a comprar';
+  var style=advanced?'display:flex;align-items:center;padding:10px 12px;border-radius:var(--radius);cursor:pointer;margin-bottom:4px;border:0.5px solid var(--border)':'padding:8px 12px;cursor:pointer;border-bottom:0.5px solid var(--border)';
+  return '<div class="prod-drop-item" data-classic-result="'+index+'" data-pid="'+escapeHTML(row.productKey)+'" data-cod="'+escapeHTML(row.code)+'" data-desc="'+escapeHTML(row.name)+'" onmousedown="_selProdGlobal(this)" style="'+style+'">'+imagenProductoItemHTML({pid:row.productKey,cod:row.code,imagenUrl:product?.imagenUrl||product?.image||product?.photo||row.image||''},advanced?'prod-list-thumb':'prod-drop-thumb')+'<div style="min-width:0;flex:1"><div style="font-size:13px;font-weight:500;color:var(--text)">'+escapeHTML(row.code)+' — '+escapeHTML(row.name)+badge+offer+'</div>'+description+'</div><div style="font-size:11px;color:var(--text3);white-space:nowrap;margin-left:8px">'+amount+(amount?' · ':'')+'<span style="color:'+(stock>0?'var(--green)':'var(--text3)')+'">'+stockLabel+'</span></div></div>';
+}
+async function _svRenderClassicResults(query,advanced) {
+  var context=_svManualClassicContext;
+  if(!context?.session||context.closed)return;
+  var sequence=++context.sequence,list=document.getElementById(advanced?'ba-resultados':'prod-drop-list'),counter=document.getElementById('ba-contador');
+  if(!list)return;
+  list.textContent='Buscando productos…';
+  var category=document.getElementById('ba-cat')?.value||'',brand=document.getElementById('ba-marca')?.value||'';
+  var filters=advanced?{field:document.getElementById('ba-campo')?.value||'principales',...(category?{category}:{}),...(brand?{brand}:{})}:{};
+  try{
+    var result=await context.session.search(query,filters);
+    if(context!==_svManualClassicContext||context.closed||sequence!==context.sequence)return;
+    if(result.status==='discarded'){_svFinishClassicContext(context);return;}
+    if(result.status!=='results')return;
+    context.results=result.items;context.hasMore=result.hasMore;context.advanced=advanced;
+    list.innerHTML=result.items.length?result.items.map(function(row,index){return _svClassicResultHTML(row,index,advanced);}).join(''):'<div style="padding:14px;color:var(--text3)">Sin resultados</div>';
+    if(result.hasMore)list.insertAdjacentHTML('beforeend','<button type="button" class="btn btn-sm" onclick="_svLoadMoreClassic()">Ver más</button>');
+    if(!advanced)list.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
+    if(counter)counter.textContent=result.items.length+' productos'+(result.hasMore?' · Afiná la búsqueda':'');
+  }catch(error){if(context===_svManualClassicContext&&!context.closed&&sequence===context.sequence)list.textContent=error.message||'No se pudo buscar. Volvé a intentar.';}
+}
+async function _svLoadMoreClassic() {
+  var context=_svManualClassicContext;
+  if(!context?.session||!context.hasMore||context.loading)return;
+  context.loading=true;
+  var sequence=context.sequence,list=document.getElementById(context.advanced?'ba-resultados':'prod-drop-list'),scroll=list?.scrollTop||0;
+  try{
+    var result=await context.session.loadMore();
+    if(context!==_svManualClassicContext||context.closed||sequence!==context.sequence||result.status!=='results'||!list)return;
+    context.results=context.results.concat(result.items);context.hasMore=result.hasMore;
+    list.innerHTML=context.results.map(function(row,index){return _svClassicResultHTML(row,index,context.advanced);}).join('');
+    if(result.hasMore)list.insertAdjacentHTML('beforeend','<button type="button" class="btn btn-sm" onclick="_svLoadMoreClassic()">Ver más</button>');
+    if(!context.advanced)list.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
+    list.scrollTop=scroll;
+  }catch(error){if(context===_svManualClassicContext&&!context.closed)notify(error.message||'No se pudo completar la búsqueda.');}finally{context.loading=false;}
+}
+async function _svSelectClassicResult(item) {
+  var context=_svManualClassicContext,row=context?.results?.[Number(item.dataset.classicResult)];
+  if(!row||!context.captureContext().allowed||context.checking)return;
+  context.checking=true;
+  try{return await _svRunClassicVerification(context,context.session.select(row.resultRef));}finally{context.checking=false;}
 }
 
 var _svManualProductEditorReturn=null;
@@ -57388,9 +57599,10 @@ async function _svSelectManualClassic(item){
 }
 
 var _svLegacySelection = null, _svLegacyReviewOpen = false, _svLegacySelectionRow = null, _svLegacySelectionKey = null;
-function _svCancelLegacySelection(){_svLegacySelection?.close();_svLegacySelection=null;_prodDropTR=null;_svManualClassicContext=null;}
+function _svCancelLegacySelection(){if(_svManualClassicContext?.session){_svFinishClassicContext(_svManualClassicContext);return;}_svLegacySelection?.close();_svLegacySelection=null;_prodDropTR=null;_svManualClassicContext=null;}
 document.addEventListener('keydown',function(event){if(event.key!=='Escape'||_svLegacyReviewOpen)return;var drop=document.getElementById('prod-drop-global'),advanced=document.getElementById('modal-busq-avanz');if(_svLegacySelection||advanced||drop?.style.display==='block'){_svCancelLegacySelection();if(drop)drop.style.display='none';cerrarBusquedaAvanzada();}});
 async function _selProdGlobal(item) {
+  if(_svManualClassicContext?.session)return _svSelectClassicResult(item);
   if(_svManualClassicContext)return _svSelectManualClassic(item);
   var tr=_prodDropTR,budget=!!tr?.closest('#pp-body'),sale=!!tr?.closest('#det-body');
   if(!budget&&!sale)return;
@@ -57561,7 +57773,7 @@ function abrirBusquedaAvanzada(tr) {
   if (prev) prev.remove();
 
   // Construir listas únicas de categorías y marcas, normalizadas
-  var productos = Object.values(prodData || {}).filter(productoEstaActivo);
+  var productos = _svClassicProducts().filter(productoEstaActivo);
   var cats  = [...new Set(productos.map(function(p){ return (p.categoria||'').trim().toUpperCase(); }).filter(Boolean))].sort();
   var marcas = [...new Set(productos.map(function(p){ return (p.marca||'').trim().toUpperCase(); }).filter(Boolean))].sort();
 
@@ -57569,6 +57781,7 @@ function abrirBusquedaAvanzada(tr) {
   overlay.id = 'modal-busq-avanz';
   overlay.setAttribute('data-sv-escape-owner','true');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+  if(_svManualClassicContext?.session)overlay.style.zIndex=String(_svClassicLayerZ(_svManualClassicContext.opener)+1);
   overlay.innerHTML =
     '<div style="background:var(--bg2);border-radius:var(--radius-lg);width:100%;max-width:700px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,.4)">' +
       // Header
@@ -57627,6 +57840,7 @@ function programarRenderBusqAvanz() {
 }
 
 function renderBusqAvanz() {
+  if(_svManualClassicContext?.session)return _svRenderClassicResults(document.getElementById('ba-texto')?.value||'',true);
   var texto  = ((document.getElementById('ba-texto')||{}).value||'').trim().toLowerCase();
   var cat    = ((document.getElementById('ba-cat')||{}).value||'').trim().toUpperCase();
   var marca  = ((document.getElementById('ba-marca')||{}).value||'').trim().toUpperCase();

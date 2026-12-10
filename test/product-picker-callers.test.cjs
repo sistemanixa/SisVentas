@@ -31,7 +31,7 @@ function selector(consumer,price,incorporation,bind,offerKey){
     }
   });
   return {api:{open(options){session=openProductPicker(options);return session;}},requests,
-    async select(){const results=await session.search('Producto');return session.select(results.items[0].resultRef);}};
+    async select(){const results=await session.search('Producto');return session.select(results.items[0].resultRef);},async verify(options){session=openProductPicker(options);const result=await this.select();session.close();return result;}};
 }
 test('la orden manual verifica la oferta y conserva el costo de un renglón existente',async()=>{
   const row={productoKey:'p',codigo:'P',cantidadOrdenada:2,costoUnitario:37},state={manualItems:[row],epoch:1,editingOrderKey:'orden'};
@@ -57,7 +57,7 @@ test('Exterior usa la oferta verificada y registra la referencia local del mismo
   const fixture=selector('compra-exterior',23,{providerKey:'py',providerName:'PY',method:'exterior',priceDate:'',converted:false,
     offerLink:'https://fixture.invalid/p',offerCode:'P-1',localReference:{amount:30000,currency:'ARS',providerKey:'ar',providerName:'AR',priceDate:''}},bindings.exterior,'offer');
   const extras=[];
-  const env={root:{SVProductSelector:fixture.api},current:()=>true,busy:false,frozen:false,blocked:()=>false,extraPicker:null,extraSequence:0,
+  const env={root:{abrirSelectorProductoClasico:fixture.api.open},current:()=>true,busy:false,frozen:false,blocked:()=>false,extraPicker:null,extraSequence:0,
     stockOnly:false,owner:'fixture',sessionEpoch:1,sessionRole:'admin',ctx:{documentId:'lista'},sessionPermissionRevision:3,
     d:{extras},dirty:false,status:'',render(){},frame:{querySelector:()=>null}};
   const open=vm.runInNewContext(block('exterior-preparation.js','    function openExtraSearch(','    frame.addEventListener(\'change\'')+'\nopenExtraSearch',env);
@@ -71,14 +71,14 @@ test('Exterior usa la oferta verificada y registra la referencia local del mismo
 test('el comprobante incorpora garantía y precio en la moneda del borrador',async()=>{
   const warranty={state:'si',months:12,start:'entrega',serialRequired:true};
   const fixture=selector('distribuidora-comprobante',101,{warranty},(item,detail,options)=>bindings.documentLine(item,detail,options.currency));
-  const button={isConnected:true},draft={id:'doc',currency:'USD',items:[]};
-  const env={epoch:3,draft,owner:'fixture',saving:false,productPicker:null,options:{rate:1000},host:{querySelector:()=>button},
-    root:{currentUserUid:'fixture',SVProductSelector:fixture.api,SVDistribuidora:{allowed:()=>true}},renderLines(){},update(){}};
+  const button={isConnected:true},draft={id:'doc',currency:'USD',items:[]};let catalog;
+  const env={epoch:3,draft,owner:'fixture',saving:false,productPicker:null,options:{rate:1000,products:[{id:'p',code:'P',name:'Producto',usd:101}]},host:{querySelector:()=>button},
+    root:{currentUserUid:'fixture',verificarSeleccionProductoClasico:options=>fixture.verify(options),SVCatalogProductPicker:{open(options){catalog=options;},close(){}},SVDistribuidora:{allowed:()=>true}},renderLines(){},update(){}};
   const priceHelpers=block('distributor-documents.js','  const agreedPrices=','  function closeProductPicker(');
   const addHandler=block('distributor-documents.js',"   host.querySelector('[data-add]').onclick=event=>","   host.querySelector('[data-refresh]')");
   vm.runInNewContext(priceHelpers+addHandler,env);
   button.onclick({currentTarget:button});
-  assert.equal((await fixture.select()).status,'added');
+  await catalog.onSelect('p');
   assert.equal(fixture.requests[0].context.options.currency,'USD');
   assert.equal(draft.items[0].unitPrice,101);
   assert.deepEqual(draft.items[0].warranty,warranty);
@@ -87,17 +87,15 @@ test('la lista registra PVP y referencia, y conserva la captura de una cantidad 
   const fixture=selector('distribuidora-lista',101,{providerReference:{amount:65,currency:'USD',providerKey:'py',providerName:'PY',priceDate:''}},
     (item,detail,options)=>bindings.distributorList(item,detail,options.currency));
   const selected={},purchases={};
-  const env={selected,purchases,listKey:'lista',openListProductPicker:null,valid:()=>true,busy:false,root:{SVProductSelector:fixture.api},
-    generation:1,session:1,actor:'fixture',role:'distribuidora',products:{p:{codigo:'P'}},eligible:p=>!!p,renderProducts(){}};
-  vm.runInNewContext(block('paraguay-shopping-access.js','    openListProductPicker=function','    panel.querySelector(\'[data-add-products]\')'),env);
-  env.openListProductPicker({isConnected:true},'p',2);
-  assert.equal((await fixture.select()).status,'added');
+  const env={selected,purchases,listKey:'lista',openListProductPicker:null,valid:()=>true,busy:false,root:{verificarSeleccionProductoClasico:options=>fixture.verify(options)},
+    generation:1,session:1,actor:'fixture',role:'distribuidora',products:{p:{codigo:'P'}},eligible:p=>!!p,saleAmounts:()=>({usd:101}),exchangeRate:()=>1000,renderProducts(){}};
+  vm.runInNewContext(block('paraguay-shopping-access.js','    let verifyingListProduct=false;','    panel.querySelector(\'[data-add-products]\')'),env);
+  await env.openListProductPicker({isConnected:true},'p',2);
   assert.equal(selected.p,2);
   assert.equal(purchases.p.precioVentaUnitarioUSD,101);
   assert.equal(purchases.p.precioProveedorInicialUSD,65);
   purchases.p.precioVentaUnitarioUSD=88;
-  env.openListProductPicker({isConnected:true},'p',3);
-  assert.equal((await fixture.select()).status,'added');
+  await env.openListProductPicker({isConnected:true},'p',3);
   assert.equal(selected.p,3);
   assert.equal(purchases.p.precioVentaUnitarioUSD,88);
 });

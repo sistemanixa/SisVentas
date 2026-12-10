@@ -81,9 +81,9 @@
   function chooseSurveyProduct(button){
     const context=draftContext(),original=draft,key=button.dataset.pickProduct,kind=button.dataset.productKind,epoch=formEpoch;
     if(!context.valid()||!ownsDraft(context)||!['central','comunicador','grabador'].includes(kind))return;
-    if(!window.SVProductSelector?.open){window.notify('No está disponible el buscador de productos. Volvé a intentar.');return;}
+    if(typeof window.abrirSelectorProductoClasico!=='function'){window.notify('No está disponible el buscador de productos. Volvé a intentar.');return;}
     const live=()=>draft===original&&formEpoch===epoch&&context.valid()&&ownsDraft(context);
-    productPicker=window.SVProductSelector.open({title:button.closest('label')?.textContent?.trim()||'Elegir producto',opener:button,consumer:'relevamientos',
+    productPicker=window.abrirSelectorProductoClasico({title:button.closest('label')?.textContent?.trim()||'Elegir producto',opener:button,consumer:'relevamientos',
       captureContext:()=>({allowed:live(),epoch,uid:context.uid,sessionEpoch:window._svOperacionesSesionEpoch||0,role:window.currentRole}),
       getContext:()=>({documentId:original.id,kind}),
       onAdd:selection=>{if(!live())throw Error('El relevamiento cambió.');const item=original.items[key]||(original.items[key]={});item.value=selection.selection.productKey;item.label=selection.name;persist();},

@@ -5,6 +5,7 @@
  const fail=(code,message)=>Object.assign(Error(message),{code:'SV_PURCHASE_GATHER_'+code});
  const review=()=>fail('REVIEW','La preparación o los orígenes cambiaron. Volvé a consultar.');
  const denied=()=>fail('DENIED','Cambió tu sesión o permiso. Volvé a abrir Compras.');
+ const forbidden=()=>fail('FORBIDDEN','El acceso a estos orígenes no está habilitado. Revisá los permisos de Compras y del origen elegido.');
  const roots={sale:'sisventas/ventas',budget:'sisventas/presupuestos'};
  const moduleAllowed=(p,m)=>p?.indiceModulos?.[m]===true&&!Object.values(p.bloqueados||{}).includes(m);
  function create({root:app=globalThis,fetchImpl=app.fetch?.bind(app),snapshot=app.SVPurchaseSourceSnapshot,draftView=app.SVPurchaseGatherDraftView,simulator=app.SVPurchaseSimulatorDTO,state=app.SVPurchaseGatherListState,compareKeys=app.SVFirebaseKeyOrder?.compareKeys,now=Date.now,newCursor=()=>app.crypto.randomUUID(),requestMs=20000}={}){
@@ -39,7 +40,7 @@
      if(query){if(!Object.values(roots).includes(path)||query.limitToLast!==limit+1||query.orderBy!=='$key'||Object.keys(query).some(k=>!['orderBy','limitToLast','endAt'].includes(k))||query.endAt!==undefined&&!key(query.endAt))throw review();}else if(!point)throw review();
      const url=new URL(path+'.json',captured.base);url.searchParams.set('auth',token);for(const[k,v]of Object.entries(query||{}))url.searchParams.set(k,JSON.stringify(v));
      const response=await Promise.race([fetchImpl(url.href,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error',signal}),aborted]);check();
-     if(!response.ok){void response.body?.cancel().catch(()=>{});throw [401,403].includes(response.status)?denied():fail('READ','No se pudieron consultar los orígenes.');}
+     if(!response.ok){void response.body?.cancel().catch(()=>{});throw response.status===401?denied():response.status===403?forbidden():fail('READ','No se pudieron consultar los orígenes.');}
      if(!response.body||Number(response.headers.get('content-length'))>2*1024*1024)throw review();
      const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='';
      try{for(;;){const chunk=await Promise.race([reader.read(),aborted]);check();if(chunk.done)break;bytes+=chunk.value.byteLength;if(bytes>2*1024*1024)throw review();text+=decoder.decode(chunk.value,{stream:true});}text+=decoder.decode();}
@@ -50,7 +51,9 @@
      const [profile,permission]=await Promise.all([get('sv_chat_roles/'+captured.uid),get('sv_permisos/admin')]);
      // Reset/access-version enforcement belongs to the existing Rules on every
      // authenticated read. This reader never acquires access to private resets.
-     if(profile?.activo!==true||profile.rol!=='admin'||permission?.indiceVersion!==2||permission.indiceRevision!==captured.revision||!['balancecompra','ordenes','detalle',...(kind==='budget'?['presupuesto']:[])].every(m=>moduleAllowed(permission,m)))throw denied();
+     if(profile?.activo!==true||profile.rol!=='admin'||permission?.indiceVersion!==2||permission.indiceRevision!==captured.revision)throw denied();
+     if(!['balancecompra','ordenes','detalle',...(kind==='budget'?['presupuesto']:[])].every(m=>moduleAllowed(permission,m))||
+      permission.acciones?.ventas?.corregirCosto===false)throw forbidden();
      return snapshot.digest([profile,permission]);
     };
     const authorityHash=await readAuthority();check();
@@ -58,7 +61,7 @@
     async function validateList(listKey,list){
      model.structural(list);
      const p='sv_purchase_exterior_drafts/'+listKey,revision=await get(p+'/revision');let draft=null;
-     if(revision!==null){const names=['schema','flow','status','sourceReadRevision','simulator'],values=[];for(const n of names)values.push(await get(p+'/'+n));draft={revision,...Object.fromEntries(names.map((n,i)=>[n,values[i]]))};}
+     if(revision!==null){const names=['schema','flow','status','sourceReadRevision','simulator'],values=await Promise.all(names.map(name=>get(p+'/'+name)));draft={revision,...Object.fromEntries(names.map((n,i)=>[n,values[i]]))};}
      const c='sv_purchase_exterior_draft_counters/'+listKey+'/revision',counter=await get(c);
      model.resolve({list,draft,counter:counter===null?null:{revision:counter}});
      if(await get(p+'/revision')!==revision||await get(c)!==counter)throw review();
@@ -84,7 +87,12 @@
      }}catch(error){if(error?.code==='SV_PURCHASE_GATHER_REVIEW')return null;throw error;}
      if(parent?.gatherSources?.some(s=>s.kind===kind&&s.key===id)||kind==='sale'&&(parent?.ventaFbKey===id||parent?.sources?.some(s=>s.ventaFbKey===id)))return null;
      const label=String(row.id||row.numero||id),detail=String(row.cliente||row.nombreCliente||'');if(label.length>160||detail.length>256)return null;
-     return{source:{kind,key:id},label,detail,sourceHash:await snapshot.digest(row)};
+     const products=Array.isArray(row.items)?row.items.slice(0,200).filter(plain).map(item=>{
+      const name=[item.descripcion,item.nombre,item.name,item.desc,item.codigo,item.cod].find(value=>typeof value==='string'&&value.trim());
+      const quantity=Number(item.qty??item.cantidad??item.cant);
+      return name?{name:name.trim().slice(0,160),quantity:Number.isFinite(quantity)&&quantity>0?quantity:null}:null;
+     }).filter(Boolean):[];
+     return{source:{kind,key:id},label,detail,sourceHash:await snapshot.digest(row),products};
     }
     await Promise.all(Array.from({length:Math.min(3,batch.length)},async()=>{while(position<batch.length){const i=position++;results[i]=await candidate(...batch[i]);}}));
     const items=results.filter(Boolean);

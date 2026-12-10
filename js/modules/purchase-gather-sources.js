@@ -34,7 +34,11 @@
         const items=page.items.map(item=>{
           if(item.source?.kind!==kind||!key(item.source.key)||!hash(item.sourceHash)||
             typeof item.label!=='string'||typeof item.detail!=='string')throw Error('Origen de compra inválido.');
-          return {kind,key:item.source.key,sourceHash:item.sourceHash,label:item.label,detail:item.detail};
+          const products=item.products??[];
+          if(!Array.isArray(products)||products.length>200||products.some(product=>typeof product?.name!=='string'||!product.name.trim()||product.name.length>160||
+            product.quantity!==null&&(!Number.isFinite(product.quantity)||product.quantity<=0)))throw Error('El detalle de productos no está disponible.');
+          return {kind,key:item.source.key,sourceHash:item.sourceHash,label:item.label,detail:item.detail,
+            products:products.map(({name,quantity})=>({name,quantity}))};
         });
         if(new Set(items.map(identity)).size!==items.length)throw Error('La consulta repitió orígenes de compra.');
         visible.clear();
@@ -102,12 +106,38 @@
         const page=await session.list(kind,after);
         if(!page||closed||generation!==turn)return;
         cursor=page.nextCursor;more.hidden=!cursor;
-        for(const item of page.items){
+        for(const [index,item] of page.items.entries()){
+          const row=document.createElement('div');row.className='sv-gather-candidate';
           const label=document.createElement('label'),check=document.createElement('input');
           check.type='checkbox';check.checked=session.has(item);
           check.onchange=()=>{try{if(!session.choose(item,check.checked))check.checked=session.has(item);updateAction();status.textContent=session.count()+' seleccionados';}
             catch(error){check.checked=session.has(item);status.textContent=error.message;}};
-          const text=document.createElement('span');text.textContent=item.label+' · '+item.detail;label.append(check,text);results.append(label);
+          const text=document.createElement('span');text.textContent=item.label+' · '+item.detail;label.append(check,text);
+          const info=document.createElement('button'),preview=document.createElement('div');
+          info.type='button';info.className='btn btn-icon';info.textContent='ⓘ';
+          preview.className='sv-gather-products';
+          info.setAttribute('aria-label','Ver productos de '+item.label);
+          const previewId='purchase-gather-products-'+generation+'-'+index;
+          preview.setAttribute('id',previewId);
+          info.setAttribute('aria-controls',previewId);
+          const lines=document.createElement('ul');
+          for(const product of item.products){
+            const line=document.createElement('li');
+            line.textContent=product.name+(product.quantity===null?'':' × '+product.quantity);
+            lines.append(line);
+          }
+          if(item.products.length)preview.append(lines);
+          else preview.textContent='Este origen no tiene productos para mostrar.';
+          let pinned=false,hovered=false,focused=false;
+          function reveal(){const visible=pinned||hovered||focused;preview.hidden=!visible;info.setAttribute('aria-expanded',String(visible));}
+          info.onpointerenter=event=>{if(event.pointerType==='mouse'){hovered=true;reveal();}};
+          info.onpointerleave=()=>{hovered=false;reveal();};
+          info.onfocus=()=>{if(info.matches(':focus-visible')){focused=true;reveal();}};
+          info.onblur=()=>{focused=false;reveal();};
+          info.onclick=()=>{pinned=!pinned;if(!pinned){hovered=false;focused=false;}reveal();};
+          info.onkeydown=event=>{if(event.key==='Escape'&&!preview.hidden){event.preventDefault();event.stopPropagation();pinned=hovered=focused=false;reveal();}};
+          reveal();
+          row.append(label,info,preview);results.append(row);
         }
         status.textContent=page.items.length?session.count()+' seleccionados':page.nextCursor?'No hay orígenes disponibles en esta página. Usá Ver más.':'No hay orígenes disponibles.';
       }catch(error){if(!closed&&generation===turn)status.textContent=error.message;}

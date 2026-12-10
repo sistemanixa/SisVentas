@@ -5,7 +5,7 @@
  else{
   root.SVProductPickerRuntime=api;let instance,base;
   const current=()=>{const next=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor;if(!instance||base!==next){instance?.close();base=next;instance=api.create({root,baseUrl:base});}return instance;};
-  root.SVProductSelector=Object.freeze({open:options=>current().open(options),openLegacySelection:options=>current().openLegacySelection(options),referenceOT:options=>current().referenceOT(options),close:()=>instance?.close()});
+  root.SVProductSelector=Object.freeze({open:options=>current().open(options),openLegacySelection:options=>current().openLegacySelection(options),openClassicSession:options=>current().openClassicSession(options),referenceOT:options=>current().referenceOT(options),close:()=>instance?.close()});
  }
 })(typeof window==='object'?window:globalThis,function(){
  'use strict';
@@ -56,22 +56,24 @@
   };
   const picker=core.createProductPicker({source:tracked,quotePolicyByConsumer:policies,incorporationByConsumer:incorporation}),view=host.create({picker,document});
   function openLegacySelection({candidate,consumer,captureContext,getContext,onAdd}){
-   if(!['venta','presupuesto','compra-manual'].includes(consumer)||!candidate||typeof candidate.productKey!=='string')throw Error('Producto inválido.');
-   const {productKey,code,name,unit,indicativeQuote}=candidate;
-   const hint=structuredClone({productKey,code,name,unit,indicativeQuote});
+   if(!Object.hasOwn(policies,consumer)||!candidate||typeof candidate.productKey!=='string')throw Error('Producto inválido.');
+   const {productKey,code,name,unit,indicativeQuote,offerKey}=candidate;
+   const hint=structuredClone({productKey,code,name,unit,indicativeQuote,...(offerKey?{offerKey}:{})});
    const headless=core.createProductPicker({
-    source:{search:async()=>({items:[hint],nextCursor:null}),verify:tracked.verify},
-    quotePolicyByConsumer:{[consumer]:policies[consumer]},incorporationByConsumer:{[consumer]:incorporation[consumer]}
+    source:{search:async request=>consumer==='compra-exterior'&&!offerKey?tracked.search(request):({items:[hint],nextCursor:null}),verify:tracked.verify},
+    quotePolicyByConsumer:{[consumer]:policies[consumer]},incorporationByConsumer:Object.hasOwn(incorporation,consumer)?{[consumer]:incorporation[consumer]}:{}
    }).openProductPicker({consumer,captureContext,getContext,onAdd});
    let started=false;
    return Object.freeze({async select(){
     if(started)return {status:'ignored'};
     started=true;
     const result=await headless.search('');
-    return result.status==='results'?headless.select(result.items[0].resultRef):result;
+    if(result.status!=='results')return result;
+    if(result.items.length!==1||result.hasMore)throw Error('Elegí un proveedor con una única oferta vigente para este producto.');
+    return headless.select(result.items[0].resultRef);
    },acceptReview:headless.acceptReview,close:headless.close});
   }
-  return Object.freeze({open(options){if(!Object.hasOwn(policies,options?.consumer))throw Error('Este formulario no admite el selector.');return view.open(options);},openLegacySelection,close:()=>view.close(),referenceOT:request=>{if(!tracked.referenceOT)throw Error('No está disponible la referencia de la OT.');return tracked.referenceOT(request);}});
+  return Object.freeze({open(options){if(!Object.hasOwn(policies,options?.consumer))throw Error('Este formulario no admite el selector.');return view.open(options);},openLegacySelection,openClassicSession(options){if(!Object.hasOwn(policies,options?.consumer))throw Error('Este formulario no admite el selector.');return picker.openProductPicker(options);},close:()=>view.close(),referenceOT:request=>{if(!tracked.referenceOT)throw Error('No está disponible la referencia de la OT.');return tracked.referenceOT(request);}});
  }
  return {create,projectContext,currentAuthority,createSource};
 });

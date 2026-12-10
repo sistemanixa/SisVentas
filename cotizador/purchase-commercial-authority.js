@@ -13,6 +13,6 @@ async function readAuthority({read,request}){
  if(effective.kind==='gather-sources'&&effective.input?.sources?.some(s=>s.kind==='budget')&&!Own.moduleAllowed('admin','presupuesto',{admin:cfg}))throw fail();
  const reset=await read('sv_access_resets/'+request.actorUid),version=reset?.version??null;
  if(reset?.required===true||(request.accessVersion??null)!==version)throw fail();
- return{role:request.role,permissionRevision:cfg.indiceRevision,accessVersion:version,permissionDigest:F.digest(cfg),profile:structuredClone(currentProfile),permissions:structuredClone(cfg),reset:structuredClone(reset)};
+ return{role:request.role,permissionRevision:cfg.indiceRevision,accessVersion:version,purchaseAction:Policy.action(effective.kind,effective.input),permissionDigest:F.digest(cfg),profile:structuredClone(currentProfile),permissions:structuredClone(cfg),reset:structuredClone(reset)};
 }
 module.exports=Object.freeze({readAuthority});
