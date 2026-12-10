@@ -1,3 +1,9 @@
+# Candidato aislado: proveedor Manual no vinculado · 10/12/2026
+
+Rama codex/manual-provider-optional sobre main1b48: Facts valida primero proveedor maestro vigente, devuelve409/SV_PRODUCT_PICKER_PROVIDER_MISSING cuando no está vinculado, mantiene revisión ante ofertas ambiguas y devuelve quote:null sólo para proveedor vinculado sin costo positivo. Disponibilidad sin_stock no bloquea por sí sola la selección Manual. HTTP conserva exclusivamente el código cerrado y Remote lo acepta únicamente con409, sin transportar mensajes arbitrarios. Source.search, Exterior y permisos no cambian.
+
+36pruebas focales PASS, incluyendo Runtime.openLegacySelection real sin fuente inyectada, ambos modos AbortSignal.any, precio cambiante/revisión, proveedor ausente/ambiguo/inactivo, permiso revocado y contexto retirado. Pruebas backend acreditan costo nulo sin sustituir PVP. Pendientes: integración Core/Bindings/UI para ingreso explícito del costo, aviso con navegación y retorno, revisión local8765 y eventual publicación coordinada por CEO. Ningún guardado real, despliegue ni cambio Rules realizado desde esta rama.
+
 # PUBLICADO v3.24.1 · 10/12/2026
 
 Fuente pública 5f1823efacdc009621cc40cb3d1f9639d858a1a8, main actualizado por fast-forward. Buscador Manual reutiliza el clásico real de Presupuesto/Venta, con costo de proveedor verificado y revisión vigente; CUA local8765 comprobó clic/escritura, avanzada y cierre sin crear órdenes. Gather lista mediante REST del propio usuario y resuelve RAW5 con borrador canónico6 sin reescribir históricos.

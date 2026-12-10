@@ -15,7 +15,17 @@ async function build({consumer,options,product,productKey,offerKey,read,quotePro
  const snapshots=new Map(),get=async path=>{if(!snapshots.has(path))snapshots.set(path,structuredClone(await read(path)));return snapshots.get(path);};
  const context={tipoCambioConfig:await get('sisventas/config/tipoCambio'),preferences:await get('sisventas/config/preferencias'),legacyExchangeRate:null};
  const selection={productKey};let quote,incorporation,display;
- if(['compra-manual','compra-exterior'].includes(consumer)){
+ if(consumer==='compra-manual'){
+ if(!M.key(options.providerKey)||options.productKey&&options.productKey!==productKey||offerKey!==undefined&&offerKey!==null)throw fail('La selección manual requiere el proveedor y producto previstos.');
+ const master=await get('sisventas/proveedores/'+options.providerKey);
+ if(!master||master.activo===false)throw fail('El proveedor ya no está activo.');
+ const name=String(master.nombre||'');if(!name||name.length>160)throw fail('La identidad del proveedor cambió.');
+ const matches=offers(product).filter(x=>x.providerKey===options.providerKey);
+ if(!matches.length)throw Object.assign(Error('El proveedor no está vinculado al producto.'),{code:'SV_PRODUCT_PICKER_PROVIDER_MISSING',statusCode:409});
+ if(matches.length!==1)throw fail('La oferta del proveedor requiere revisión.');
+ quote=null;incorporation={providerKey:options.providerKey};
+ if(matches.length===1){const priced=await quoteProduct(product,context,{allowLabor:true,requirePrice:false,requireCost:false,selectedOffer:matches[0].offer});if(positive(priced.selectedUnitCostARS))quote={amount:priced.selectedUnitCostARS,currency:'ARS',basis:'unit-cost'};}
+ }else if(['compra-exterior'].includes(consumer)){
  if(options.productKey&&options.productKey!==productKey)throw fail('Elegí una oferta del producto previsto.');
  const list=offers(product),matches=consumer==='compra-manual'?list.filter(x=>x.providerKey===options.providerKey):offerKey?list.filter(x=>x.offerKey===offerKey&&(!options.providerKey||x.providerKey===options.providerKey)):[];
  const chosen=matches.length===1?matches[0]:null;
