@@ -33,12 +33,18 @@
     if(typeof fields?.[field]!=='string')throw fail('INPUT','Campo de búsqueda inválido.');
     return (!category||row.category===category.trim().toUpperCase())&&(!brand||row.brand===brand.trim().toUpperCase())&&q.terms.every(word=>fields[field].includes(word));
   }
+  function combineSignals(signals){
+    if(typeof AbortSignal.any==='function')return{signal:AbortSignal.any(signals),dispose(){}};
+    const controller=new AbortController(),listeners=[];
+    for(const signal of signals){if(controller.signal.aborted)break;if(signal.aborted){controller.abort(signal.reason);break;}const abort=()=>controller.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});listeners.push([signal,abort]);}
+    return{signal:controller.signal,dispose(){for(const [signal,abort]of listeners)signal.removeEventListener('abort',abort);listeners.length=0;}};
+  }
   function create({firebase,capture,verifyProduct,remote,compareKeys,modelHashes,now=Date.now,newCursor=()=>root.crypto.randomUUID(),requestMs=20000}){
     if([firebase?.get,capture,verifyProduct,compareKeys,newCursor].some(fn=>typeof fn!=='function')||
       !/^[a-f0-9]{64}$/.test(modelHashes?.internal??'')||!Number.isInteger(requestMs)||requestMs<1||requestMs>20000)throw TypeError('Fuente directa incompleta.');
     const cursors=new Map();
     async function withRequest(signal,task){
-      const deadline=new AbortController(),combined=signal?AbortSignal.any([signal,deadline.signal]):deadline.signal;
+      const deadline=new AbortController(),composed=signal?combineSignals([signal,deadline.signal]):null,combined=composed?composed.signal:deadline.signal;
       combined.throwIfAborted();
       const timer=setTimeout(()=>deadline.abort(Object.assign(Error('La consulta demoró demasiado.'),{code:'PRODUCT_QUERY_TIMEOUT'})),requestMs);
       let cancel;
@@ -53,7 +59,7 @@
         return result;
       }
       try{return await Promise.race([task(read,combined),interrupted]);}
-      finally{clearTimeout(timer);combined.removeEventListener('abort',cancel);}
+      finally{clearTimeout(timer);combined.removeEventListener('abort',cancel);composed?.dispose();}
     }
     async function contextFor(request,read,signal){
       const scope=await capture({consumer:request.consumer,context:request.context,read,signal});

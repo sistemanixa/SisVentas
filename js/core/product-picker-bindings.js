@@ -15,7 +15,7 @@
     if(value===null)return null;
     if(!keys(value,['amount','currency','providerKey','providerName','priceDate'])||value.currency!=='ARS'||
       typeof value.amount!=='number'||!Number.isFinite(value.amount)||value.amount<=0||!tech(value.providerKey)||
-      !text(value.providerName)||typeof value.priceDate!=='string'||value.priceDate.length>32)throw new Error('Referencia local inválida.');
+      !text(value.providerName)||(value.priceDate!==null&&(typeof value.priceDate!=='string'||value.priceDate.length>32)))throw new Error('Referencia local inválida.');
     return {amount:value.amount,currency:'ARS',basis:'current',providerKey:value.providerKey,provider:value.providerName,priceDate:value.priceDate};
   }
   function offerLink(value){
@@ -27,7 +27,7 @@
   }
   function exterior(item,detail){
     if(!keys(detail,['providerKey','providerName','method','priceDate','converted','localReference','offerLink','offerCode'])||!tech(detail.providerKey)||!text(detail.providerName)||
-      !['local','exterior'].includes(detail.method)||typeof detail.priceDate!=='string'||detail.priceDate.length>32||
+      !['local','exterior'].includes(detail.method)||(detail.priceDate!==null&&(typeof detail.priceDate!=='string'||detail.priceDate.length>32))||
       typeof detail.converted!=='boolean'||!item.quote||item.quote.currency!==(detail.method==='exterior'?'USD':'ARS')||
       !tech(item.selection.offerKey)||!(detail.offerCode===null||text(detail.offerCode)))throw new Error('La oferta del proveedor no está verificada.');
     const amount=Number(item.quote.amount);
@@ -54,7 +54,7 @@
     const reference=detail.providerReference;
     if(reference!==null&&(!keys(reference,['amount','currency','providerKey','providerName','priceDate'])||
       reference.currency!=='USD'||!Number.isFinite(reference.amount)||reference.amount<=0||
-      !tech(reference.providerKey)||!text(reference.providerName)||typeof reference.priceDate!=='string'||reference.priceDate.length>32))throw new Error('Referencia del proveedor inválida.');
+      !tech(reference.providerKey)||!text(reference.providerName)||(reference.priceDate!==null&&(typeof reference.priceDate!=='string'||reference.priceDate.length>32))))throw new Error('Referencia del proveedor inválida.');
     return {productKey:item.selection.productKey,code:item.code,name:item.name,unit:item.unit,
       agreedPublicPrice:{amount:publicPrice,currency},providerReference:reference&&{...reference}};
   }

@@ -18,6 +18,12 @@
     }
     return Object.assign(new Error(code==='SV_PRODUCT_PICKER_DENIED'?'La consulta autorizada de productos no está disponible.':'No se pudo completar la consulta de productos.'),{code});
   }
+  function combineSignals(signals){
+    if(typeof AbortSignal.any==='function')return{signal:AbortSignal.any(signals),dispose(){}};
+    const controller=new AbortController(),listeners=[];
+    for(const signal of signals){if(controller.signal.aborted)break;if(signal.aborted){controller.abort(signal.reason);break;}const abort=()=>controller.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});listeners.push([signal,abort]);}
+    return{signal:controller.signal,dispose(){for(const [signal,abort]of listeners)signal.removeEventListener('abort',abort);listeners.length=0;}};
+  }
   function create({baseUrl,searchPath='/productos/selector/buscar',verifyPath='/productos/selector/verificar',referenceOTPath='/productos/selector/referencia-ot',projectContext,requestMs=20000,fetchImpl=root.fetch?.bind(root),headers=root.SVServiceAuth?.headers?.bind(root.SVServiceAuth)}){
     const base=new URL(baseUrl);
     if(!['http:','https:'].includes(base.protocol)||base.protocol==='http:'&&!['127.0.0.1','localhost','[::1]'].includes(base.hostname)||
@@ -31,7 +37,8 @@
     if(!Number.isInteger(requestMs)||requestMs<1||requestMs>20000)throw new TypeError('Plazo del selector inválido.');
     async function request(url,body,callerSignal){
       const deadline=new AbortController();
-      const signal=callerSignal?AbortSignal.any([callerSignal,deadline.signal]):deadline.signal;
+      const composed=callerSignal?combineSignals([callerSignal,deadline.signal]):null;
+      const signal=composed?composed.signal:deadline.signal;
       signal.throwIfAborted();
       const timer=setTimeout(()=>deadline.abort(Object.assign(new Error('La consulta de productos demoró demasiado. Volvé a intentar.'),{code:'PRODUCT_QUERY_TIMEOUT'})),requestMs);
       let rejectAbort,reader;
@@ -71,6 +78,7 @@
       }finally{
         clearTimeout(timer);
         signal.removeEventListener('abort',rejectAbort);
+        composed?.dispose();
         void reader?.cancel().catch(()=>{});
       }
     }
