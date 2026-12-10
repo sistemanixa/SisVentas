@@ -34,19 +34,25 @@ function selector(consumer,price,incorporation,bind,offerKey){
     async select(){const results=await session.search('Producto');return session.select(results.items[0].resultRef);}};
 }
 test('la orden manual verifica la oferta y conserva el costo de un renglón existente',async()=>{
-  const fixture=selector('compra-manual',99,{providerKey:'proveedor'},(item,detail,options)=>bindings.manual(item,detail,options.providerKey),'offer');
   const row={productoKey:'p',codigo:'P',cantidadOrdenada:2,costoUnitario:37},state={manualItems:[row],epoch:1,editingOrderKey:'orden'};
-  const provider={value:'proveedor',isConnected:true};
-  const env={state,window:{SVProductSelector:fixture.api},document:{getElementById:()=>provider},
+  const provider={value:'proveedor',isConnected:true},requests=[];let options;
+  const env={state,window:{abrirSelectorProductoManual(value){options=value;}},document:{getElementById:()=>provider},
     captureReadContext:()=>({uid:'fixture',role:'admin',revision:3}),sameReadContext:()=>true,syncManualInputsV2(){},renderManualItemsV2(){}};
   const open=vm.runInNewContext(block('purchase-orders.js','  function openManualProductPicker(','  function removeManualItemV2(')+'\nopenManualProductPicker',env);
-  open({isConnected:true});
-  assert.equal((await fixture.select()).status,'added');
-  assert.equal(fixture.requests[0].context.options.documentId,'orden');
-  assert.equal(fixture.requests[0].context.options.providerKey,'proveedor');
+  open({isConnected:true,getClientRects:()=>[{}]});
+  assert(options,'the actual Manual caller must use the classic entrypoint');
+  const runtime=require('../js/modules/product-picker-runtime').create({core:require('../js/core/product-picker'),bindings,
+    host:{create:()=>({open(){assert.fail('Manual classic must not open the shared host');}})},
+    source:{search(){assert.fail('presentation must not trigger remote search');},async verify(request){requests.push(request);return{selection:{productKey:'p'},code:'P',name:'Producto',unit:'Unidad',quote:{amount:99,currency:'ARS',basis:'unit-cost'},checkedAt:1,incorporation:{providerKey:'proveedor'}};}}});
+  const selection=runtime.openLegacySelection({consumer:'compra-manual',candidate:{productKey:'p',code:'P',name:'Producto',unit:'Unidad',indicativeQuote:null},...options});
+  const review=await selection.select();assert.equal(review.status,'review');assert.equal(row.cantidadOrdenada,2);assert.equal(row.costoUnitario,37);
+  assert.equal((await selection.acceptReview(review.reviewRef)).status,'added');
+  assert.equal(requests[0].context.options.documentId,'orden');
+  assert.equal(requests[0].context.options.providerKey,'proveedor');
   assert.equal(row.cantidadOrdenada,3);
   assert.equal(row.costoUnitario,37);
 });
+
 test('Exterior usa la oferta verificada y registra la referencia local del mismo renglón',async()=>{
   const fixture=selector('compra-exterior',23,{providerKey:'py',providerName:'PY',method:'exterior',priceDate:'',converted:false,
     offerLink:'https://fixture.invalid/p',offerCode:'P-1',localReference:{amount:30000,currency:'ARS',providerKey:'ar',providerName:'AR',priceDate:''}},bindings.exterior,'offer');

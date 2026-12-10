@@ -13,7 +13,7 @@ function between(first,last){
 }
 function element(value=''){
  return {value,innerHTML:'',textContent:'',style:{},dataset:{},options:[],disabled:false,
-   isConnected:true,setAttribute(){},removeAttribute(){},focus(){}};
+   isConnected:true,getClientRects:()=>[{}],setAttribute(){},removeAttribute(){},focus(){}};
 }
 
 function fixture({sameSku=false,hold=false}={}){
@@ -36,7 +36,7 @@ function fixture({sameSku=false,hold=false}={}){
    querySelector:query=>query==='#oc-manual-save'?button:null,querySelectorAll:query=>selectors.get(query)||[]};
  let picker;
  const window={currentUserUid:'fixture_admin',proveedoresData:[],notify:message=>notices.push(message),
-   SVProductSelector:{open(options){picker=options;}},
+   abrirSelectorProductoManual(options){picker=options;},
    SVPurchaseCommercial:{hasPending:()=>false,async execute(kind,input,snapshot){
      calls.push({kind,input:structuredClone(input),snapshot});
    }}};
@@ -56,6 +56,7 @@ function fixture({sameSku=false,hold=false}={}){
  function addVerified(){
    context.openManualProductPicker(nodes['oc-manual-product-search']);
    assert.equal(picker.getContext().providerKey,'provider');
+   assert.equal(picker.captureContext().allowed,true);
    picker.onAdd(null,{productoKey:'n',codigo:'N',descripcion:'Nuevo',unidad:'Unidad',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:18});
  }
  return {context,state,capture,captures,raw,second,window,button,opened,calls,notices,provider,date,selectors,digest,gate,entered,addVerified};
