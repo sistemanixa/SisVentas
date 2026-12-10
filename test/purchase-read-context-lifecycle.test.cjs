@@ -108,3 +108,22 @@ test('same-context session and role notifications do not reopen valid summary li
  f.document.dispatchEvent(new Event('sisventas:session-changed'));f.document.dispatchEvent(new Event('sisventas:role-changed'));
  assert.equal(f.watches.length,previous);assert.equal(f.watches.filter(w=>w.active).length,4);f.app.reset();
 });
+
+test('permission revision refresh restarts summary reads after a stale callback without visiting Orders',()=>{
+ const f=fixture();f.app.start();const old=f.watches.slice();f.window.PERMISOS_ROLES.admin.indiceRevision++;
+ old.find(w=>w.p===Model.index+'/listas_materiales').next({val:()=>assert.fail('retired summary inspected')});
+ assert.equal(f.app.state.started,false);f.document.dispatchEvent(new Event('sisventas:permissions-changed'));
+ assert.equal(f.app.state.started,true);assert.equal(f.watches.filter(w=>w.active).length,4);
+ const count=f.watches.length;f.document.dispatchEvent(new Event('sisventas:permissions-changed'));assert.equal(f.watches.length,count,'unchanged policy must not duplicate listeners');
+ for(const w of old)assert.equal(w.stopCalls,1);f.app.reset();
+});
+test('entering Exterior directly starts its own material list reads after retirement',()=>{
+ const f=fixture();const event=new Event('sisventas:page-changed');event.detail={page:'balancecompra'};f.document.dispatchEvent(event);
+ assert.equal(f.app.state.started,true);assert.equal(f.watches.filter(w=>w.active).length,4);
+ f.emit(Model.index+'/listas_materiales',index('listas_materiales',{victoria:{numero:'LV-1',origen:'venta',estado:'preparacion',ts:1},bianca:{numero:'LV-2',origen:'venta',estado:'preparacion',ts:2},closed:{numero:'LV-3',origen:'venta',estado:'completada',ts:3}}));
+ assert.equal(f.app.state.lists.length,3);assert.equal(f.app.state.loaded.listas_materiales,true);f.app.reset();
+});
+test('permission refresh cannot restart purchases after access was revoked',()=>{
+ const f=fixture();f.app.start();f.window.PERMISOS_ROLES.admin.indiceRevision++;f.window.svPuedeLeerDominio=()=>false;f.document.dispatchEvent(new Event('sisventas:permissions-changed'));
+ assert.equal(f.app.state.started,false);assert.equal(f.watches.filter(w=>w.active).length,0);
+});

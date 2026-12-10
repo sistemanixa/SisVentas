@@ -42,7 +42,7 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
   });
   await page.goto(local.url);await page.waitForFunction(()=>window.fixtureBootReady&&document.querySelector('#page-dashboard.active'));
   await page.addScriptTag({content:'window.__observePurchaseRetiredReplay='+observeRetiredReplay.toString()+';'});
-  await page.evaluate(()=>showPage('ordenes'));await page.waitForFunction(()=>window.SisVentasCompras&&['ordenes','listas_materiales','inventario_operativo'].every(domain=>SisVentasCompras.state.loaded[domain])&&SisVentasCompras.state.purchaseCommercialPending===false);
+  await page.evaluate(()=>showPage('balancecompra'));await page.waitForFunction(()=>window.SisVentasCompras&&['ordenes','listas_materiales','inventario_operativo'].every(domain=>SisVentasCompras.state.loaded[domain])&&SisVentasCompras.state.purchaseCommercialPending===false);
   const count=()=>page.evaluate(()=>__purchaseReadProbe.entries.length);
   const active=()=>page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>e.active).map(e=>e.path).sort());
   const assertFour=async()=>assert.deepEqual(await active(),[...purchasePaths].sort());
@@ -120,7 +120,7 @@ for(const width of [390,1280])test('full index Purchases read lifecycle '+width,
    assert.equal(await page.evaluate(()=>__purchaseReadProbe.entries.filter(e=>!e.active).every(e=>e.stops===1)),true,'exactly one unsubscribe per retired source');
   }
   for(const field of ['epoch','revision','database']){
-   await page.evaluate(field=>{if(field==='epoch')window._svOperacionesSesionEpoch=(window._svOperacionesSesionEpoch||0)+1;if(field==='revision')PERMISOS_ROLES[currentRole].indiceRevision++;if(field==='database')window.fbDB={fixture:true};document.dispatchEvent(new Event('sisventas:session-changed'));},field);
+   await page.evaluate(field=>{if(field==='epoch')window._svOperacionesSesionEpoch=(window._svOperacionesSesionEpoch||0)+1;if(field==='revision')PERMISOS_ROLES[currentRole].indiceRevision++;if(field==='database')window.fbDB={fixture:true};document.dispatchEvent(new Event(field==='revision'?'sisventas:permissions-changed':'sisventas:session-changed'));},field);
    await page.waitForFunction(()=>['ordenes','listas_materiales','inventario_operativo'].every(d=>SisVentasCompras.state.loaded[d]));await assertFour();await replayRetired(field);
   }
   await page.evaluate(role=>{currentRole='tecnico';PERMISOS_ROLES.tecnico=role;document.dispatchEvent(new Event('sisventas:role-changed'));},deniedRole);

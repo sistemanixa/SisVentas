@@ -2459,6 +2459,7 @@
     if (event.detail && event.detail.page === 'ordenes') { start(); renderAll(); }
     var next=event.detail&&event.detail.page;
     if(next==='balancecompra'){
+      start();
       if(!exteriorPageEntered){exteriorTab=exteriorRequestsReturn&&sameReadContext(exteriorRequestsReturn)?'requests':'current';exteriorRequestsReturn=null;exteriorPageEntered=true;}
       renderBalanceCompra();
     }else{
@@ -2469,5 +2470,5 @@
   document.addEventListener('visibilitychange',function(){if(document.hidden){stopExteriorDraftStatuses(true);stopExteriorDraftCards(true);suspendExteriorRequests();}else if(purchasePageVisible('balancecompra'))renderBalanceCompra();});
   document.addEventListener('sisventas:purchase-write-status',applyCommercialPending);
   document.addEventListener('sisventas:session-ended', reset);
-  ['sisventas:session-changed','sisventas:role-changed'].forEach(function(name){document.addEventListener(name,function(){if(state.started&&sameReadContext(state.readContext)&&canReadPurchases())return;reset();start();});});
+  ['sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'].forEach(function(name){document.addEventListener(name,function(){if(state.started&&sameReadContext(state.readContext)&&canReadPurchases())return;reset();start();});});
 })();
