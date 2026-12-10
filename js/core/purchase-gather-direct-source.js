@@ -6,6 +6,7 @@
  const review=()=>fail('REVIEW','La preparación o los orígenes cambiaron. Volvé a consultar.');
  const denied=()=>fail('DENIED','Cambió tu sesión o permiso. Volvé a abrir Compras.');
  const forbidden=()=>fail('FORBIDDEN','El acceso a estos orígenes no está habilitado. Revisá los permisos de Compras y del origen elegido.');
+ const SALE_PAGES='sv_commercial_pages/v1/pages/all/sales',SORT=/^[0-9]{8}_[a-f0-9]+$/;
  const roots={sale:'sisventas/ventas',budget:'sisventas/presupuestos'};
  const moduleAllowed=(p,m)=>p?.indiceModulos?.[m]===true&&!Object.values(p.bloqueados||{}).includes(m);
  function create({root:app=globalThis,fetchImpl=app.fetch?.bind(app),snapshot=app.SVPurchaseSourceSnapshot,draftView=app.SVPurchaseGatherDraftView,simulator=app.SVPurchaseSimulatorDTO,state=app.SVPurchaseGatherListState,compareKeys=app.SVFirebaseKeyOrder?.compareKeys,now=Date.now,newCursor=()=>app.crypto.randomUUID(),requestMs=20000}={}){
@@ -35,9 +36,9 @@
     const token=await Promise.race([captured.user.getIdToken(),aborted]);check();if(typeof token!=='string'||!token)throw denied();
     async function get(path,query){
      check();
-     const own=['sv_chat_roles/'+captured.uid,'sv_permisos/admin'];
+     const own=['sv_chat_roles/'+captured.uid,'sv_permisos/admin','sv_commercial_pages_config','sv_commercial_pages/v1/coverage'];
      const point=own.includes(path)||/^sisventas\/(ventas|presupuestos|listas_materiales)\/[-A-Za-z0-9_]{1,120}$/.test(path)||/^sv_purchase_exterior_drafts\/[-A-Za-z0-9_]{1,120}\/(revision|schema|flow|status|sourceReadRevision|simulator)$/.test(path)||/^sv_purchase_exterior_draft_counters\/[-A-Za-z0-9_]{1,120}\/revision$/.test(path);
-     if(query){if(!Object.values(roots).includes(path)||query.limitToLast!==limit+1||query.orderBy!=='$key'||Object.keys(query).some(k=>!['orderBy','limitToLast','endAt'].includes(k))||query.endAt!==undefined&&!key(query.endAt))throw review();}else if(!point)throw review();
+     if(query){if(path===SALE_PAGES){if(query.limitToFirst!==limit+1||query.orderBy!=='$key'||Object.keys(query).some(k=>!['orderBy','limitToFirst','startAt'].includes(k))||query.startAt!==undefined&&(!query.startAt.endsWith(' ')||!SORT.test(query.startAt.slice(0,-1))||query.startAt.length>769))throw review();}else if(path!==roots.budget||query.limitToLast!==limit+1||query.orderBy!=='$key'||Object.keys(query).some(k=>!['orderBy','limitToLast','endAt'].includes(k))||query.endAt!==undefined&&!key(query.endAt))throw review();}else if(!point)throw review();
      const url=new URL(path+'.json',captured.base);url.searchParams.set('auth',token);for(const[k,v]of Object.entries(query||{}))url.searchParams.set(k,JSON.stringify(v));
      const response=await Promise.race([fetchImpl(url.href,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error',signal}),aborted]);check();
      if(!response.ok){void response.body?.cancel().catch(()=>{});throw response.status===401?denied():response.status===403?forbidden():fail('READ','No se pudieron consultar los orígenes.');}
@@ -57,6 +58,8 @@
      return snapshot.digest([profile,permission]);
     };
     const authorityHash=await readAuthority();check();
+    async function pageAuthority(){const [config,coverage]=await Promise.all([get('sv_commercial_pages_config'),get('sv_commercial_pages/v1/coverage')]);if(config?.schema!==1||config.ready!==true||coverage?.schema!==1||coverage.ready!==true||!key(coverage.generation)||config.generation!==coverage.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<0)throw fail('INDEX','El listado de ventas requiere actualizarse antes de continuar.');return {generation:coverage.generation,revision:coverage.revision};}
+    const index=kind==='sale'?await pageAuthority():null;
     const drafts=new Map();
     async function validateList(listKey,list){
      model.structural(list);
@@ -70,20 +73,26 @@
     const parent=preparationKey?await get('sisventas/listas_materiales/'+preparationKey):null;
     if(preparationKey)await validateList(preparationKey,parent);
     const preparationHash=preparationKey?await snapshot.digest(parent):null;check();
-    const bind=await snapshot.digest([captured.uid,captured.base,captured.epoch,captured.revision,authorityHash,kind,preparationKey,preparationHash,limit,'descending']);check();
+    const bind=await snapshot.digest([captured.uid,captured.base,captured.epoch,captured.revision,authorityHash,kind,preparationKey,preparationHash,limit,kind==='sale'?'commercial-date-ascending':'key-descending',index]);check();
     for(const[id,value]of cursors)if(value.expires<=now())cursors.delete(id);
     const previous=cursor===null?null:cursors.get(cursor);
     if(cursor!==null&&(!previous||previous.bind!==bind||previous.expires<=now()))throw review();
-    const last=previous?.last,block=await get(roots[kind],{orderBy:'$key',limitToLast:limit+1,...(last?{endAt:last}:{})});
+    const last=previous?.last,block=kind==='sale'?await get(SALE_PAGES,{orderBy:'$key',limitToFirst:limit+1,...(last?{startAt:last+' '}:{})}):await get(roots.budget,{orderBy:'$key',limitToLast:limit+1,...(last?{endAt:last}:{})});
     if(block!==null&&!plain(block)||Object.keys(block||{}).length>limit+1)throw review();
-    const candidates=Object.entries(block||{}).sort(([a],[b])=>compareKeys(b,a)).filter(([k])=>!last||compareKeys(k,last)<0),batch=candidates.slice(0,limit),results=Array(batch.length);
+    const candidates=kind==='sale'?Object.entries(block||{}).sort(([a],[b])=>a<b?-1:a>b?1:0).filter(([k])=>!last||k>last):Object.entries(block||{}).sort(([a],[b])=>compareKeys(b,a)).filter(([k])=>!last||compareKeys(k,last)<0),batch=candidates.slice(0,limit),results=Array(batch.length);
     const end=batch.length?batch[batch.length-1][0]:last,scanned=batch.length;let position=0;
     async function candidate(id,row){
-     check();if(!key(id)||!plain(row))throw review();
+     check();if(!plain(row))throw review();
+     if(kind==='sale'){
+      if(!SORT.test(id)||id.length>768||row.sort!==id||!key(row.key)||typeof row.installation!=='string')throw fail('INDEX','El listado de ventas requiere revisión.');
+      if(['instalado','con_garantia'].includes(row.installation.trim().toLowerCase())||row.cancelled===true)return null;
+      const summary=row;id=summary.key;row=await get(roots.sale+'/'+id);if(!plain(row))throw fail('INDEX','Una venta del listado ya no está disponible.');
+      if(String(row.estadoInst||'').trim().toLowerCase()!==summary.installation.trim().toLowerCase())throw fail('INDEX','Cambió el estado de instalación. Actualizá los orígenes.');
+     }else if(!key(id))throw review();
      try{if(kind==='budget')model.validBudget(row);else{
-      if(row.eliminado||row.anulado||row.anulada||['instalado','con_garantia'].includes(String(row.estadoInst||'').toLowerCase()))return null;
-      const listKey=row.listaMaterialesId||'venta_'+id;if(!key(listKey))return null;const originalList=await get('sisventas/listas_materiales/'+listKey);
-      await validateList(listKey,originalList);if(originalList.ventaFbKey!==id||originalList.origen!=='venta')return null;
+      if(row.eliminado||row.anulado||row.anulada||['instalado','con_garantia'].includes(String(row.estadoInst||'').trim().toLowerCase()))return null;
+      // Discovery is read-only: preparing materials, quotations and CAS belong to the selected-sale command.
+      // Existing preparation state is deliberately not an admission condition for showing a sale.
      }}catch(error){if(error?.code==='SV_PURCHASE_GATHER_REVIEW')return null;throw error;}
      if(parent?.gatherSources?.some(s=>s.kind===kind&&s.key===id)||kind==='sale'&&(parent?.ventaFbKey===id||parent?.sources?.some(s=>s.ventaFbKey===id)))return null;
      const label=String(row.id||row.numero||id),detail=String(row.cliente||row.nombreCliente||'');if(label.length>160||detail.length>256)return null;
@@ -98,6 +107,7 @@
     const items=results.filter(Boolean);
     if(preparationKey&&await snapshot.digest(await get('sisventas/listas_materiales/'+preparationKey))!==preparationHash)throw review();
     for(const[listKey,value]of drafts)if(await get('sv_purchase_exterior_drafts/'+listKey+'/revision')!==value.revision||await get('sv_purchase_exterior_draft_counters/'+listKey+'/revision')!==value.counter)throw review();
+    if(kind==='sale'&&await snapshot.digest(await pageAuthority())!==await snapshot.digest(index))throw fail('INDEX','El listado de ventas cambió. Volvé a consultar.');
     if(await readAuthority()!==authorityHash)throw denied();check();
     const hasMore=candidates.length>limit||scanned===limit||last&&Object.keys(block||{}).length===limit+1;let nextCursor=null;
     if(hasMore&&end){const id=newCursor();if(!key(id)||cursors.has(id))throw review();while(cursors.size>=64)cursors.delete(cursors.keys().next().value);cursors.set(id,{bind,last:end,expires:now()+300000});nextCursor=id;}

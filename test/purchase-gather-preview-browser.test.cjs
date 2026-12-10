@@ -36,6 +36,9 @@ for(const width of [390,1280])test('Gather product preview in Chromium '+width,{
    const values={
     'sv_chat_roles/actor':{activo:true,rol:'admin'},'sv_permisos/admin':permission,
     'sisventas/ventas':null,'sisventas/presupuestos':{budget},
+    'sv_commercial_pages_config':{schema:1,ready:true,generation:'fixture-generation'},
+    'sv_commercial_pages/v1/coverage':{schema:1,ready:true,generation:'fixture-generation',revision:1},
+    'sv_commercial_pages/v1/pages/all/sales':null,
     'sisventas/listas_materiales/prep':{origen:'stock_paraguay',estado:'preparacion',_svReadRevision:1}
    };
    Object.assign(window,{
@@ -50,6 +53,7 @@ for(const width of [390,1280])test('Gather product preview in Chromium '+width,{
      const url=new URL(raw),key=url.pathname.slice(1,-5);
      if(url.origin!=='https://firebase.fixture.invalid'||init.method!=='GET'||url.searchParams.get('auth')!=='fixture-token')throw Error('Transporte inesperado');
      reads.push(key);
+     if(key==='sv_commercial_pages/v1/pages/all/sales'&&(url.searchParams.get('limitToFirst')!=='26'||url.searchParams.get('orderBy')!=='"$key"'))throw Error('Consulta de ventas sin límite cronológico');
      if(['sisventas/ventas','sisventas/presupuestos'].includes(key)&&url.searchParams.get('limitToLast')!=='26')throw Error('Consulta sin límite');
      if(Object.hasOwn(values,key))return Response.json(values[key]);
      if(/^sv_purchase_exterior_draft(?:s|_counters)\/prep\/revision$/.test(key))return Response.json(null);
@@ -73,6 +77,7 @@ for(const width of [390,1280])test('Gather product preview in Chromium '+width,{
   await button.waitFor();
   const initial=await page.evaluate(()=>({reads:[...qa.reads],scroll:scrollY}));
   assert.equal(initial.reads.filter(key=>key==='sisventas/presupuestos').length,1);
+  assert.equal(initial.reads.filter(key=>key==='sisventas/ventas').length,0,'sales use the existing chronological summary, never raw collection paging');
   assert.equal(await preview.isVisible(),false);
   const size=await button.boundingBox();
   assert(size.width>=44&&size.height>=44);

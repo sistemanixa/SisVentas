@@ -88,10 +88,45 @@
           const {ok,...result}=data;return result;
         }
       };
-      const binding=app.SVPurchaseGatherBinding.create({remote,commercial:app.SVPurchaseCommercial,current});
+      async function prepareSources(input){
+        const validKey=value=>key(value)&&value.length<=120;
+        if(!exact(input,['preparationKey','expectedPreparationHash','sources'])||!(input.preparationKey===null||validKey(input.preparationKey))||!(input.preparationKey===null?input.expectedPreparationHash===null:hash(input.expectedPreparationHash))||!Array.isArray(input.sources)||input.sources.length<1||input.sources.length>20||Object.keys(input.sources).length!==input.sources.length)throw invalid();
+        const identities=new Set();for(const source of input.sources){if(!exact(source,['kind','key','sourceHash'])||!['sale','budget'].includes(source.kind)||!validKey(source.key)||!hash(source.sourceHash)||identities.has(source.kind+':'+source.key))throw invalid();identities.add(source.kind+':'+source.key);}
+        const api=app.SVPurchaseCommercial,sales=input.sources.filter(source=>source.kind==='sale'),tickets=new Map();
+        if(sales.length&&[api?.capture,api?.execute,app.SVPurchaseSourceSnapshot?.digest].some(fn=>typeof fn!=='function'))throw invalid();
+        if(sales.length&&input.preparationKey!==null){if(typeof api?.capture!=='function')throw invalid();const parent=await api.capture('sisventas/listas_materiales/'+input.preparationKey);if(!current())throw denied();if(parent.expectedHash!==input.expectedPreparationHash)throw Error('La preparación cambió. Volvé a consultar los orígenes.');}
+        // Capture every selected sale before issuing the first explicit command.
+        for(const source of sales){const ticket=await api.capture('sisventas/ventas/'+source.key);if(!current())throw denied();if(ticket.expectedHash!==source.sourceHash)throw Error('La venta cambió. Volvé a consultar los orígenes.');tickets.set(source.key,ticket);}
+        if(sales.length&&api.hasPending?.())throw Error('Hay una compra pendiente. Verificá el mismo intento antes de continuar.');
+        const sources=input.sources.map(source=>({...source}));
+        for(const source of sources.filter(source=>source.kind==='sale')){
+          if(!current())throw denied();
+          const before=tickets.get(source.key),original=before.value;
+          if(!original||original.eliminado||original.anulado||original.anulada||['instalado','con_garantia'].includes(String(original.estadoInst||'').toLowerCase()))throw invalid();
+          if(!original.listaMaterialesId){
+            const receipt=await api.execute('prepare-sale',{saleKey:source.key},before);if(!current())throw denied();
+            if(receipt?.committed!==true||!key(receipt.operationId))throw Error('La preparación sigue pendiente. Verificá el mismo intento.');
+            const after=await api.capture('sisventas/ventas/'+source.key);if(!current())throw denied();
+            const expected={...original,listaMaterialesId:'venta_'+source.key,compraEstado:'preparacion',_svPurchaseOperation:receipt.operationId};
+            const expectedHash=await app.SVPurchaseSourceSnapshot.digest(expected);if(!current())throw denied();
+            if(after.expectedHash!==expectedHash)throw Error('La venta cambió durante la preparación. Volvé a consultar los orígenes.');
+            source.sourceHash=after.expectedHash;
+          }
+        }
+        // No business change, even on an already prepared sibling sale, is silently accepted.
+        for(const source of sources.filter(source=>source.kind==='sale')){const fresh=await api.capture('sisventas/ventas/'+source.key);if(!current())throw denied();if(fresh.expectedHash!==source.sourceHash)throw Error('La venta cambió. Volvé a consultar los orígenes.');}
+        return {...input,sources};
+      }
+      const binding=app.SVPurchaseGatherBinding.create({remote,commercial:app.SVPurchaseCommercial,current,prepareSources,maxEmptyPages:3});
       return app.SVPurchaseGatherSources.createClient({...binding,available:current});
     }
-    return Object.freeze({available,list:input=>bind().list(input),apply:input=>bind().apply(input)});
+    async function list(input){
+      const controller=new AbortController(),caller=input?.signal,abort=()=>controller.abort(caller.reason);
+      if(caller?.aborted)abort();else caller?.addEventListener('abort',abort,{once:true});
+      const timer=setTimeout(()=>controller.abort(Error('La consulta de Compras demoró demasiado. Volvé a intentar.')),requestMs);
+      try{return await bind().list({...input,signal:controller.signal});}finally{clearTimeout(timer);caller?.removeEventListener('abort',abort);}
+    }
+    return Object.freeze({available,list,apply:input=>bind().apply(input)});
   }
   if(typeof module==='object'&&module.exports)module.exports={create};
   else root.SVPurchaseGatherSourceClient=create();
