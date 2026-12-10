@@ -70,6 +70,12 @@ function installRoutes(server, sourceRoot, { consumer, products, reference }) {
 }
 
 async function bindPicker(page) {
+  // Standalone correction fixture loads the same verification/review functions as the active app.
+  if(!await page.evaluate(()=>typeof window.verificarSeleccionProductoClasico==='function')){
+    const {functionSource}=require('./app-functions.cjs');
+    await page.addScriptTag({content:'var _svManualClassicContext=null;var _svLegacyReviewOpen=false;var _svDialogoCola=Promise.resolve();var _svModalSyncPendiente=false;'+['_svModalEsVisible','svSincronizarPilaModales','_svCrearDialogoSistema','svDialogoSistema','svConfirm','_svRunClassicVerification','verificarSeleccionProductoClasico'].map(functionSource).join('\n')});
+  }
+
   for (const [globalName, filename] of modules) {
     if (!await page.evaluate(name => !!window[name], globalName)) await page.addScriptTag({ url: new URL('/fixture-ot-picker/' + filename, page.url()).href });
   }
@@ -91,10 +97,22 @@ async function pick(page, opener, title, code, {continuous = false, query = code
 }
 
 async function pickAdditional(page, code) {
-  const picker = await pick(page, page.locator('#ot-sel-prod-lista').getByRole('button', { name: 'Buscar producto', exact: true }), 'Agregar producto a la OT', code, {continuous:true});
-  await page.locator('#ot-sel-prod-carrito input').waitFor({ state: 'attached' });
-  await picker.getByRole('button', { name: 'Cancelar', exact: true }).click();
-  await picker.waitFor({ state: 'detached' });
+ const modal=page.locator('#ot-selector-prod-modal'),input=modal.locator('#ot-sel-prod-buscar');
+ await input.click();await input.fill(code);
+ await modal.locator('#ot-sel-prod-lista [onclick^="otAgregarAlCarrito("]').filter({hasText:code}).first().click();
+ await page.locator('#ot-sel-prod-carrito input').waitFor({state:'attached'});
+ await page.waitForFunction(()=>document.querySelector('#ot-sel-prod-buscar').value===''&&!document.querySelector('#ot-selector-prod-modal')._svVerifyingProduct);
 }
 
-module.exports = { installRoutes, bindPicker, pick, pickAdditional };
+async function pickCorrection(page, code, {query=code}={}) {
+ const dialog=page.locator('dialog.sv-ot-original-product-correction');
+ const search=dialog.getByRole('searchbox',{name:'Buscar producto correcto',exact:true});
+ await search.click();await search.fill(query);
+ await dialog.locator('[aria-label="Productos del catálogo"]').getByRole('button').filter({hasText:code+' ·'}).click();
+ const review=page.locator('.sv-system-dialog-overlay');await review.waitFor({state:'visible'});
+ await review.getByRole('button',{name:'Aceptar valor verificado',exact:true}).click();
+ await review.waitFor({state:'detached'});
+ await page.waitForFunction(code=>Array.from(document.querySelectorAll('dialog p')).some(p=>p.textContent.startsWith('Seleccionado: '+code+' ·')),code);
+ return dialog;
+}
+module.exports = { installRoutes, bindPicker, pick, pickAdditional, pickCorrection };

@@ -3,6 +3,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {join}=require('node:path');
 const {createProductPicker}=require('../js/core/product-picker');
 const {exterior}=require('../js/core/product-picker-bindings');
+const {functionSource}=require('./helpers/app-functions.cjs');
+const {createDocument,Element}=require('./helpers/exterior-tabs-dom.cjs');
 
 function fixture({missing=false}={}){
   const source=fs.readFileSync(join(__dirname,'../js/modules/exterior-preparation.js'),'utf8');
@@ -11,7 +13,9 @@ function fixture({missing=false}={}){
     assert(start>=0&&end>start);return source.slice(start,end);
   }
   let focused=0,renders=0,saves=0,reads=0,session;
-  const opener={isConnected:true};
+  const document=createDocument(),opener=document.createElement('button');document.body.appendChild(opener);
+  if(!Element.prototype.getBoundingClientRect)Element.prototype.getBoundingClientRect=function(){return{left:10,right:310,top:10,bottom:50,width:300,height:40};};
+  if(!Element.prototype.insertAdjacentHTML)Element.prototype.insertAdjacentHTML=function(_,html){const holder=this.doc.createElement('div');holder.innerHTML=html;for(const child of [...holder.children])this.appendChild(child);};
   const returnedFocus={focus(options){assert.deepEqual({...options},{preventScroll:true});focused++;}};
   const rows=[{code:'VENTA',qty:3}],d={rows,extras:[]};
   const quote={amount:294058,currency:'ARS',basis:'unit-cost'};
@@ -37,15 +41,20 @@ function fixture({missing=false}={}){
     busy:false,frozen:false,readOnly:false,reopenRequired:false,projectionPending:false,projectionError:false,
     dirty:false,status:'',extraSequence:0,extraPicker:null,stockOnly:true,d,ctx:{documentId:'stock-list',saveDraft(){saves++;}},
     render(){renders++;},frame:{querySelector:()=>returnedFocus},Date:{now:()=>123},
-    root:{SVProductSelector:{open(options){session=core.openProductPicker(options);return session;}}}};
+    document,prodData:{},console,setTimeout,clearTimeout,_svManualClassicContext:null,_svLegacySelection:null,_svLegacyReviewOpen:false,_svProductSelection:null,_prodDropTR:null,_prodDropScrollBaseline:new WeakMap(),_busqAvanzTR:null,_busqAvanzTimer:null,
+    escapeHTML:String,imagenProductoItemHTML:()=>'',notify(){},
+    root:{prodData:{},innerWidth:1280,innerHeight:900,SVProductSelector:{openClassicSession(options){session=core.openProductPicker(options);return session;}}}};
+  c.window=c.root;
   vm.createContext(c);
+  for(const name of ['_svClassicProducts','_svFinishClassicContext','_svClassicLayerZ','abrirSelectorProductoClasico','_svRunClassicVerification','_svClassicResultHTML','_svRenderClassicResults','_svSelectClassicResult','_crearDropGlobal','abrirSelectorProducto','_renderDropGlobal','cerrarBusquedaAvanzada','_svCancelLegacySelection','_svCloseProductSelection'])vm.runInContext(functionSource(name),c);
+  c.root.abrirSelectorProductoClasico=c.abrirSelectorProductoClasico;
   vm.runInContext(slice('    const ownRecovery=()=>','    const mayClosePurchase=')+
     slice('    function openExtraSearch(','    frame.addEventListener(\'change\''),c);
   async function add(){
     c.openExtraSearch(opener,false);
     if(!session)return null;
-    const result=await session.search('producto');
-    try{return await session.select(result.items[0].resultRef);}
+    await new Promise(setImmediate);
+    try{const result=await c._svSelectClassicResult(document.getElementById('prod-drop-list').querySelector('[data-classic-result]'));if(result?.status==='error')throw result.error;return result;}
     finally{session.close();session=null;}
   }
   return {c,d,rows,add,counts:()=>({focused,renders,saves,reads})};

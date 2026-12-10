@@ -121,7 +121,7 @@ test('una imagen que termina oculta conserva el borrador y libera los controles 
 
 test('elegir producto usa verificación compartida y conserva el renglón hasta el alta explícita',()=>{
  const f=fixture();const draft=sample();draft.services=['alarma'];draft.items={'alarma.central':{value:'previous',label:'Central acordada',note:'Conservar nota'}};f.hooks.seed(draft);let captured;
- f.window.SVProductSelector={open:options=>{captured=options;return {close(){}};}};
+ f.window.abrirSelectorProductoClasico=options=>{captured=options;return {close(){}};};
  f.hooks.chooseSurveyProduct({dataset:{pickProduct:'alarma.central',productKind:'central'},closest:()=>null});
  assert.equal(captured.consumer,'relevamientos');assert.equal(captured.getContext().kind,'central');assert.equal(captured.captureContext().allowed,true);
  assert.equal(draft.items['alarma.central'].value,'previous');assert.equal(f.products(),0);
@@ -129,7 +129,7 @@ test('elegir producto usa verificación compartida y conserva el renglón hasta 
  assert.equal(draft.items['alarma.central'].value,'verified');assert.equal(draft.items['alarma.central'].label,'Central verificada');assert.equal(draft.items['alarma.central'].note,'Conservar nota');
 });
 test('una selección pendiente no cambia el relevamiento después de cambiar de cuenta',()=>{
- const f=fixture();const draft=sample();f.hooks.seed(draft);let captured;f.window.SVProductSelector={open:options=>{captured=options;}};
+ const f=fixture();const draft=sample();f.hooks.seed(draft);let captured;f.window.abrirSelectorProductoClasico=options=>{captured=options;};
  f.hooks.chooseSurveyProduct({dataset:{pickProduct:'alarma.central',productKind:'central'},closest:()=>null});f.actorB();
  assert.equal(captured.captureContext().allowed,false);assert.throws(()=>captured.onAdd({selection:{productKey:'late'},name:'Tardío'}),/cambió/);assert.equal(draft.items['alarma.central'],undefined);
 });

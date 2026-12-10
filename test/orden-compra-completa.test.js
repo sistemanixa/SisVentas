@@ -9,8 +9,9 @@ assert(source.includes('ocGuardarConciliacionActual()'),
   'Una conciliación recibida debe poder corregirse y guardarse.');
 assert(source.includes("window.ocGuardarConciliacionActual = saveActiveReconciliation"),
   'La acción de guardar conciliación debe estar expuesta a la interfaz.');
-assert(source.includes("'<button class=\"btn\" style=\"color:var(--red)\" onclick=\"ocEliminarOrdenActual()\""),
-  'Toda OC debe ofrecer la acción de eliminar.');
+assert(source.includes("'<button class=\"btn\" style=\"color:var(--red)\" data-purchase-kind=\"order-delete\" onclick=\"ocEliminarOrdenActual()\""),
+  'La acción de eliminar borrador debe declarar su permiso canónico.');
+assert(source.includes('data-purchase-kind="order-cancel-received"') && source.includes('ocAnularOrdenActual()'), 'La recepción conserva la acción separada de anulación con su permiso.');
 assert(!source.includes('No se puede eliminar una orden con materiales recibidos'),
   'La eliminación no debe quedar bloqueada por recepciones.');
 assert(source.includes('width:794px;min-height:1123px'),

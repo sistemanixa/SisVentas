@@ -16,7 +16,7 @@ for(const width of [390,1280])test('admin saves and corrects a commercial row on
   await page.evaluate(async()=>{__moduleAuditSourceControl.release('productos');__moduleAuditSourceControl.release('empleados');fbCargarProductos();fbCargarEmpleados();showPage('ordentrabajo');svCargarDatosDePaginaActual('ordentrabajo');});
   await page.waitForFunction(()=>window._otsDatosCargados&&otData.length===1&&Object.keys(prodData||{}).length>=16&&!document.querySelector('#page-ordentrabajo.sv-data-pending'));
   await Picker.bindPicker(page);await page.evaluate(async()=>{await verOT('closed-fixture');otWizardIr('materiales');});
-  await page.locator('#ot-btn-agregar-productos').click();await Picker.pickAdditional(page,'P-0');a.deepEqual(pickerReads.map(r=>r.route),['buscar','verificar']);a.equal(pickerReads[1].command.productKey,'p0');
+  await page.locator('#ot-btn-agregar-productos').click();await Picker.pickAdditional(page,'P-0');a.deepEqual(pickerReads.map(r=>r.route),['verificar']);a.equal(pickerReads[0].command.productKey,'p0');
   const addStarted=performance.now();await page.locator('#ot-btn-venta-original').click();await page.waitForFunction(()=>__moduleAudit.notes.some(n=>n.includes('Productos agregados a la OT')));
   t.diagnostic('Fictitious local add ACK '+Math.round(performance.now()-addStarted)+' ms');a.equal(local.backend.commits.length,1);let savedOrder=local.backend.get('sisventas/ordenes_trabajo/closed-fixture'),savedSale=local.backend.get('sisventas/ventas/fixture0');
   a.equal(savedOrder.materiales.length,2);a.equal(savedSale.items.length,17);a.match(savedOrder.materiales[1].correccionMaterialId,/^mfix_[a-f0-9]{32}$/);const marker=savedOrder.materiales[1].correccionMaterialId;

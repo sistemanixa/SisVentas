@@ -6,13 +6,13 @@ for(const width of [390,1280])test('stock uses a verified selection without load
  try{const page=await browser.newPage({viewport:{width,height:850}});let unexpected=0;
  await page.route('**/*',route=>route.request().url()==='http://127.0.0.1/selector-stock'?route.fulfill({contentType:'text/html',body:'<!doctype html><main id="host"></main>'}):(unexpected++,route.abort()));
  await page.goto('http://127.0.0.1/selector-stock');await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../js/modules/office-stock.js'),'utf8')});
- await page.evaluate(()=>{window.calls={catalog:0,save:0,detail:0,opens:0};window.actor={uid:'ficticio',revision:1,role:'administrativo',active:true,allowed:true};window.SVProductSelector={open(options){calls.opens++;window.selection=options;return{close(){options.onClose();}};}};
+ await page.evaluate(()=>{window.calls={catalog:0,save:0,detail:0,opens:0};window.actor={uid:'ficticio',revision:1,role:'administrativo',active:true,allowed:true};window.SVProductSelector={openClassicSession(options){calls.opens++;window.selection=options;const resultRef={};return{clearSearch(){},async search(){return{status:"results",items:[{name:"Verificado",code:"P-FICTICIO",resultRef}],hasMore:false};},async select(ref){if(ref!==resultRef)throw Error("Resultado incorrecto");options.onAdd({selection:{productKey:"verified-product"},code:"P-FICTICIO",name:"Verificado",unit:"unidad",quote:null,checkedAt:1});return{status:"added"};},close(){}};}};
  window.view=SVOfficeStock.mount(document.getElementById('host'),{session:()=>actor,adapter:{list:async()=>({rows:[]}),products:()=>{calls.catalog++;throw Error('No catalogue');},detail:async()=>{calls.detail++;return{inventory:{general:4,reservado:0},expectedHash:'fictional'};},save:async()=>{calls.save++;throw Error('No writes');}}});});
  await page.getByRole('button',{name:'Agregar stock',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>({consumer:selection.consumer,context:selection.getContext(),calls})),{consumer:'stock-oficina',context:{documentId:'office-stock'},calls:{catalog:0,save:0,detail:0,opens:1}});
- await page.evaluate(()=>selection.onClose());assert.equal(await page.locator('dialog').count(),0);
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();await page.locator('dialog').waitFor({state:'detached'});
  await page.getByRole('button',{name:'Agregar stock',exact:true}).click();
- await page.evaluate(()=>{selection.onAdd({selection:{productKey:'verified-product'},code:'P-FICTICIO',name:'Verificado',unit:'unidad',quote:null,checkedAt:1});selection.onClose();});
+ await page.getByRole('searchbox',{name:'Buscar producto para agregar stock'}).fill('P-FICTICIO');await page.getByRole('button',{name:'Verificado · P-FICTICIO',exact:true}).click();
  await page.getByLabel('Cantidad a agregar').waitFor();assert.equal(await page.evaluate(()=>calls.detail),1);assert.equal(await page.evaluate(()=>calls.save),0);
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
  await page.getByRole('button',{name:'Agregar stock',exact:true}).click();

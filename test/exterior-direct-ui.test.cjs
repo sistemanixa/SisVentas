@@ -19,6 +19,7 @@ function fixture(){
   const revision=draft.revision;if(action==='discardDraft'){counter={schema:1,status:'discarded',revision,operationId};draft=null;}
   return{committed:true,projected:true,operationId,draftRevision:revision,kind:{saveDraft:'exterior-draft-save',discardDraft:'exterior-draft-discard',closeExteriorPurchase:'exterior-close'}[action],listKey:input.listKey};
  };
+ require('./helpers/purchase-action-ui-fixture.cjs').configure(root);
  root.SVPurchaseCommercial={capture:async path=>{reads.push(path);assert.equal(path,'sisventas/listas_materiales/L');return{value:clone(business.list),expectedHash:'a'.repeat(64)};},execute:async(kind,input,snapshot)=>{assert.equal(kind,'discard-preparation');assert.equal(input.listKey,'L');assert.deepEqual(snapshot.value,business.list);commercialCalls.push(kind);business.list=null;return{committed:true,projected:true};},hasPending:()=>false};
  root.SVPurchaseExteriorDirect=api;root.SVPurchaseExteriorClosePlan={countBusinessRecords:()=>({records:5,maxRecords:64,overLimit:false})};
  const document={addEventListener(){},getElementById:()=>null,querySelectorAll:()=>[]};

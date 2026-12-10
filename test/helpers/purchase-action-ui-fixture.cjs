@@ -1,0 +1,5 @@
+'use strict';
+const vm=require('node:vm'),Policy=require('../../js/core/purchase-action-policy.v1.js');
+function configure(window){window.SVPurchaseActionPolicy=Policy;window.currentRole??='admin';window.PERMISOS_ROLES??={};window.PERMISOS_ROLES[window.currentRole]??={indiceRevision:1};Object.assign(window.PERMISOS_ROLES[window.currentRole],{indiceVersion:2,indiceModulos:{ordenes:true,balancecompra:true,detalle:true},bloqueados:[],acciones:{ventas:{corregirCosto:true}}});return window;}
+function install(context,source){configure(context.window);const start=source.indexOf('  function purchaseActionAllowed('),end=source.indexOf('  async function commercialRun(',start);if(start<0||end<start)throw Error('Actual purchase action guards missing');vm.runInContext(source.slice(start,end),context);}
+module.exports={configure,install};

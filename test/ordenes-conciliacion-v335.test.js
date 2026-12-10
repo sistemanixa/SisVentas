@@ -20,9 +20,10 @@ test('la recepción exige proveedor y costo final y conserva la comparación pre
   const notices = [], commands = [];
   const context = {state:{activeOrder:order},
     document:{querySelectorAll:()=>[{dataset:{orderIndex:'0'},querySelector:key=>fields[key]}]},
-    window:{notify:message=>notices.push(message)},
+    window:{notify:message=>notices.push(message),currentRole:'admin',SVPurchaseActionPolicy:require('../js/core/purchase-action-policy.v1.js'),PERMISOS_ROLES:{admin:{indiceVersion:2,indiceModulos:{ordenes:true},acciones:{ordenes:{registrarRecepcion:true}}}}},
     finishReceipt:async (_,movements)=>commands.push(movements.map(m=>[m.qty,m.costoUnitarioReal,m.proveedorKey]))};
-  vm.runInNewContext(purchaseOrders.slice(start,end),context);
+  const guards=purchaseOrders.slice(purchaseOrders.indexOf('  function purchaseActionAllowed('),purchaseOrders.indexOf('  function canVerifyPurchasePending('));
+  vm.runInNewContext(guards+purchaseOrders.slice(start,end),context);
   context.registerReceipt();
   assert.match(notices.at(-1),/Elegí el proveedor real/);
   fields['.oc-item-provider'].value='received';
@@ -32,6 +33,10 @@ test('la recepción exige proveedor y costo final y conserva la comparación pre
   fields['.oc-real-cost'].value='12.5';
   context.registerReceipt();
   assert.deepEqual(JSON.parse(JSON.stringify(commands)), [[[1,12.5,'received']]]);
+  context.window.PERMISOS_ROLES.admin.acciones.ordenes.registrarRecepcion=false;
+  context.registerReceipt();
+  assert.equal(commands.length,1,'revoked receipt action cannot dispatch another command');
+  assert.match(notices.at(-1),/No tenés permiso/);
   assert.match(purchaseOrders, /ocActualizarResultadoCompra\(this\)/);
 
   const {plan,lines}=fixture(),result=await plan('receipt',{lines});

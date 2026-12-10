@@ -71,7 +71,7 @@ async function openCorrection(page){
   const button=page.getByRole('button',{name:'Cambiar producto',exact:true});await button.waitFor({state:'visible'});await button.click();await page.locator('dialog.sv-ot-original-product-correction').waitFor({state:'visible'});
 }
 async function choose(page,code,quantity){
-  const dialog=page.locator('dialog.sv-ot-original-product-correction');const picker=await Picker.pick(page,dialog.getByRole('button',{name:'Buscar producto',exact:true}),'Producto correcto',code);await picker.waitFor({state:'detached'});await dialog.getByLabel('Cantidad correcta').fill(String(quantity));return dialog;
+  const dialog=page.locator('dialog.sv-ot-original-product-correction');await Picker.pickCorrection(page,code);await dialog.getByLabel('Cantidad correcta').fill(String(quantity));return dialog;
 }
 async function acknowledgedView(page,count,quantity){
   await page.waitForFunction(expected=>__moduleAudit.notes.filter(note=>note==='Producto corregido en la OT, la venta y el stock').length>=expected,count);
@@ -101,7 +101,7 @@ for(const width of [390,1280])test('admin corrects original installed OT product
     await Picker.bindPicker(page);
     await page.locator('#ot-filtro-estado').selectOption({label:'Todos los estados'});await page.getByRole('button',{name:'Abrir orden de trabajo',exact:true}).click();await page.locator('#ot-wizard-301').waitFor({state:'visible'});
     await page.getByRole('button',{name:/^[✓\s]*2 Materiales$/}).click();await openCorrection(page);
-    const beforeFirst=local.backend.commits.length;let dialog=await choose(page,'P-17',2);assert.deepEqual(pickerReads.slice(0,3).map(r=>r.route),['referencia-ot','buscar','verificar']);assert.equal(pickerReads[2].command.productKey,'p17');const at=performance.now();await dialog.getByRole('button',{name:'Confirmar corrección',exact:true}).click();await dialog.waitFor({state:'detached'});await acknowledgedView(page,1,2);await page.getByRole('button',{name:'Cambiar producto',exact:true}).waitFor({state:'visible'});
+    const beforeFirst=local.backend.commits.length;let dialog=await choose(page,'P-17',2);assert.deepEqual(pickerReads.slice(0,3).map(r=>r.route),['referencia-ot','verificar','verificar']);assert.equal(pickerReads[2].command.productKey,'p17');const at=performance.now();await dialog.getByRole('button',{name:'Confirmar corrección',exact:true}).click();await dialog.waitFor({state:'detached'});await acknowledgedView(page,1,2);await page.getByRole('button',{name:'Cambiar producto',exact:true}).waitFor({state:'visible'});
     t.diagnostic('Fictitious replacement ACK '+Math.round(performance.now()-at)+' ms');assert.equal(http.responses.at(-1).status,200);assert.equal(local.backend.commits.length,beforeFirst+1);
     let saved=local.backend.get(rootOT),sale=local.backend.get('sisventas/ventas/'+saleKey),oldStock=local.backend.get('sisventas/inventario_operativo/p0'),newStock=local.backend.get('sisventas/inventario_operativo/p17');
     assert.equal(saved.materiales[0].productoKey,'p17');assert.equal(saved.materiales[0].qty,2);assert.equal(saved.materiales[0].entregada,2);assert.equal(saved.materiales[0].instalada,2);assert.equal(sale.items[0].qty,2);assert.equal(sale.items[0].punit,150);assert.equal(sale.items[0].costoUnitarioCompra,37);assert.equal(sale.total,1800);assert.deepEqual(sale.items.slice(1),original.sale.items.slice(1));

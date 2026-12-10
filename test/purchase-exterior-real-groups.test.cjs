@@ -50,7 +50,7 @@ function fixture(){
   exteriorDraftStatus:list=>contexts.get(list.fbKey)??null,exteriorDraftView:()=>null,exteriorCardSimulator:()=>null,exteriorCardSimulators:new Map(),
   exteriorDraftStatusViews:new Map(),captureReadContext:()=>({user:'fixture'}),sameReadContext:()=>true,saleRef:key=>sales[key]??null,fmtDate:String,esc:text,attr:text,money:n=>String(n),materialListLocked:()=>true,
   products:[],productList:()=>[],balancePendingCosts:()=>'',wirePurchaseSavingsInfo(){}};
- vm.createContext(ctx);
+ vm.createContext(ctx);require('./helpers/purchase-action-ui-fixture.cjs').install(ctx,source);
  vm.runInContext(section('  function applyCommercialPending(','  async function verifyCommercialPending('),ctx);
  vm.runInContext(section('  function balanceFinalizado(','  function balancePendingCosts('),ctx);
  vm.runInContext(section('  function balanceIndicadores(','  function balanceTieneCompraExterior('),ctx);

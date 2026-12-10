@@ -26,6 +26,7 @@ module.exports=async function fixture(options={}){
  const sdk={ref:(_db,path='')=>path,get:async path=>{reads.push(path);if(path==='sisventas/ventas/sale')await saleGate;const value=await backend.read(path);return{val:()=>value};},
   onValue(path,next,error){const set=callbacks.get(path)||new Set(),sub={next,error};callbacks.set(path,set);set.add(sub);queueMicrotask(async()=>{if(!set.has(sub))return;if(options.rejectProjectionWait&&path.startsWith('sv_purchase_pending/'))return error(Error('Fictitious projection wait unavailable'));const value=await backend.read(path);if(set.has(sub))next({val:()=>value});});return()=>set.delete(sub);},
   async update(_ref,patch){const request=Object.keys(patch).some(path=>path.startsWith('sv_purchase_requests/'));attempts.push({request,patch:structuredClone(patch)});if(options.rejectRequest&&request)throw Error('Fictitious precommit refusal');const updated=await backend.update(patch);emit(updated);if(options.loseCommitAck&&!request)throw Error('Fictitious lost business ACK');}};
+ require('./purchase-action-ui-fixture.cjs').configure(root);
  root.SVPurchaseCommercial=Commercial.create(root);root.SVPurchaseCommercial.install(sdk);
  vm.runInNewContext(fs.readFileSync(require.resolve('../../js/modules/purchase-orders.js'),'utf8'),{window:root,document,console,setTimeout,clearTimeout,structuredClone,Map,Date,Promise,fetch:root.fetch},{filename:'purchase-orders.actual.js'});
  const state=root.SisVentasCompras.state;root.ocAbrirSimuladorParaguay=()=>opened.push(state.activeList.fbKey);
