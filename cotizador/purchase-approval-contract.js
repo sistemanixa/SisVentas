@@ -1,19 +1,26 @@
 'use strict';
 const Graph=require('./sale-delete-target-index'),Manifest=require('./purchase-scalar-manifest');
+const Policy=require('./commercial-models/purchase-action-policy.v1');
+const purposes=Object.freeze({crearManual:['purchase-order'],editarOrden:['purchase-order'],marcarEnviada:['purchase-order'],registrarRecepcion:['purchase-receipt'],conciliarCostos:['purchase-costs'],cancelarBorrador:['purchase-order'],eliminarBorrador:['purchase-delete'],anularRecepcion:['purchase-delete'],recuperarOperacion:['purchase-order','purchase-receipt']});
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const fail=()=>Object.assign(Error('La aprobación de compra no es válida.'),{code:'SV_PURCHASE_APPROVAL_CONTRACT',statusCode:409});
 function lookup(rows,entry){const tree={};rows.forEach((row,index)=>{let node=tree;const parts=row.path.split('/');for(const part of parts.slice(0,-1))node=node[part]||(node[part]={});node[parts.at(-1)]=entry(row,String(index));});return tree;}
 const chain=rows=>rows.map((row,index)=>({...structuredClone(row),...(index?{previousSlot:String(index-1)}:{})}));
 function create({operationId,actorUid,authority,purpose='purchase-costs',targets,records,preconditions=[],stamp,ttl=60000,schema=1}){
- if(!key(operationId)||!key(actorUid)||!['admin','administrativo'].includes(authority?.role)||!Number.isSafeInteger(authority.permissionRevision)||authority.permissionRevision<0||!(authority.accessVersion===null||Number.isSafeInteger(authority.accessVersion)&&authority.accessVersion>=0)||!Number.isSafeInteger(stamp)||stamp<=0||!Number.isSafeInteger(ttl)||ttl<1||ttl>60000||!Number.isSafeInteger(stamp+ttl))throw fail();
+ if(!key(operationId)||!key(actorUid)||!Policy.roles.includes(authority?.role)||!Number.isSafeInteger(authority.permissionRevision)||authority.permissionRevision<0||!(authority.accessVersion===null||Number.isSafeInteger(authority.accessVersion)&&authority.accessVersion>=0)||!Number.isSafeInteger(stamp)||stamp<=0||!Number.isSafeInteger(ttl)||ttl<1||ttl>60000||!Number.isSafeInteger(stamp+ttl))throw fail();
  if(![1,2].includes(schema))throw fail();
  const limit=schema===2?4096:512;
  Manifest.targets(targets,false,limit);
  if(!['purchase-costs','purchase-receipt','purchase-order','purchase-delete','purchase-sale-link'].includes(purpose))throw fail();
  if(preconditions.length)Manifest.conditions(preconditions,limit);
  if(!Array.isArray(records)||!records.length||records.length>(schema===2?64:21))throw fail();
- if(authority.role==='administrativo'&&(schema!==2||purpose!=='purchase-order'||records.filter(r=>r.path.startsWith('sisventas/ordenes/')&&r.beforePresent===false).length!==1||records.some(r=>!r.path.startsWith('sisventas/inventario_operativo/')&&!(r.path.startsWith('sisventas/ordenes/')&&r.beforePresent===false))))throw fail();
+ const action=authority.purchaseAction;
+ if(action!=null){if(schema!==2||!Object.hasOwn(purposes,action)||!purposes[action].includes(purpose)||!Policy.moduleAllowed(authority.role,authority.permissions)||!Policy.value({role:authority.role,permissions:authority.permissions,action}))throw fail();}
+ else if(authority.role!=='admin'&&authority.role!=='administrativo')throw fail();
+ if(action==='crearManual'||action==null&&authority.role==='administrativo'){
+  if(schema!==2||purpose!=='purchase-order'||records.filter(r=>r.path.startsWith('sisventas/ordenes/')&&r.beforePresent===false).length!==1||records.some(r=>!r.path.startsWith('sisventas/inventario_operativo/')&&!(r.path.startsWith('sisventas/ordenes/')&&r.beforePresent===false)))throw fail();
+ }
  const seen=new Set();
  for(const record of records){
   if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||seen.has(record.path)||!key(record.path.split('/').at(-1))||typeof record.beforePresent!=='boolean'||record.beforePresent&&!hash(record.beforeSourceHash)||!record.beforePresent&&record.beforeSourceHash!==null||!(record.afterSourceHash===null||hash(record.afterSourceHash)))throw fail();

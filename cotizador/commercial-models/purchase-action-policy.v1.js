@@ -7,7 +7,7 @@
  const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  function config(role,permissions){return plain(permissions?.[role])?permissions[role]:permissions;}
  function moduleAllowed(role,permissions,module='ordenes'){const cfg=config(role,permissions);return roles.includes(role)&&plain(cfg)&&cfg.indiceVersion===2&&cfg.indiceModulos?.[module]===true&&!Object.values(cfg.bloqueados||{}).includes(module);}
- function value({role,permissions,action}){if(!roles.includes(role)||!Object.hasOwn(actions,action))return false;const cfg=config(role,permissions),group=cfg?.acciones?.ordenes;if(plain(group)&&Object.hasOwn(group,action))return group[action]===true;
+ function value({role,permissions,action}){if(!roles.includes(role)||!Object.hasOwn(actions,action))return false;const cfg=config(role,permissions),group=cfg?.acciones?.ordenes;if(group!==undefined&&(!plain(group)||Object.keys(group).some(key=>!Object.hasOwn(actions,key)&&!['editar','eliminar'].includes(key))))return false;if(plain(group)&&Object.hasOwn(group,action))return group[action]===true;
   if(action==='crearManual'&&role==='administrativo')return group?.editar===true;
   if(role!=='admin')return false;
   if(action==='eliminarBorrador'&&group?.eliminar===false)return false;
