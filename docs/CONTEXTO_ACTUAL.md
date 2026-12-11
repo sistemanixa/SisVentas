@@ -6469,3 +6469,5 @@ Publicado v3.24.7 desde91563f05b941ecdd0524d067117fdb4f9caa413a; Hosting817activ
 
 
 11/12/2026 · v3.24.8: extras esperan lectura puntual del producto con token propio/Rules, timeout10s, sin fallback a precio viejo. Mismo mapeo catalogProduct para contexto inicial y producto fresco; inserta o sustituye DTO del contexto sin alterar catálogo global ni filas previas. Espera antes de cerrar selector, evita doble clic y altas tardías por sesión/documento retirados. Búsqueda/apertura siguen locales. Sin publicación backend/Rules ni datos reales de prueba. Sintaxis/coherencia/diff; sin suite global por petición del titular.
+
+Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activos/7cargas; web,SW,marcador y Firebase confirmados. Sólo sintaxis/diff/coherencia; sin suite global ni alta real de producto por pedido del titular. No hay cambios de datos/servidor/Rules. Preparación del titular no recargada para conservar su edición.
