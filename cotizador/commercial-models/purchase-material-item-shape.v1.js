@@ -13,6 +13,13 @@ for(const field of ['unidad','proveedor','proveedorCompra','proveedorCompraReal'
 for(const field of ['proveedorKey','proveedorCompraKey','proveedorCompraRealKey','ventaDestinoFbKey'])snapshot[field]=key;
 for(const field of ['qty','cantidad','cant','punit','precio','precioUnitario','sub','subtotal','descuento','disc','iva','costo','costoCompra','compra','precioCompra','precio_compra','costoUnitario','costoTotal','costoUnitarioCompra','costoTotalCompra','costoCompraAnterior','costoUnitarioAntesPreparacion','costoUnitarioPresupuestado','costoTotalPresupuestado','cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','precioAcordadoCompra','cotizacionCompra','costoUnitarioUSD','costoUSD'])snapshot[field]=money;
 for(const field of ['esManoDeObra','esManoObra','adicionalOT','stockPendiente','comisionCostoHistoricoPendiente'])snapshot[field]=bool;
+// Fields emitted by the current sale writer are historical snapshot metadata.
+// They never substitute for the freshly verified supplier purchase quotation.
+snapshot.cotizacionTipo=text(64);snapshot.cotizacionUsada=money;
+snapshot.monedaOriginal=text(64);snapshot.precioUsdOriginal=money;
+snapshot.descripcionPersonalizada=text(4096);snapshot.imagenUrl=text(4*1024*1024+64);
+snapshot.orden=Object.freeze({type:'integer',min:0,max:9999});
+snapshot.precioActualizadoEn=stamp;snapshot.precioVigencia=text(200);
 snapshot.costoVersion=enumeration(1);snapshot.costoCapturadoEn=stamp;
 snapshot.costoStockReferencia=object({orden:key,numero:text(160),fecha:stamp,cantidad:number,costoUnitario:number,cantidadFueraStock:number});
 snapshot.correccionMaterialId=Object.freeze({type:'mfix'});snapshot.correccionMaterialOTKey=key;

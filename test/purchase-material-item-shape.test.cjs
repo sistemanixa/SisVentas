@@ -65,3 +65,10 @@ test('SaleWriter/SaleCosts/Stock/garantía/corrección OT REALES producen snapsh
  for(const [kind,raw]of Object.entries(fixtures)){const item=material();item.cantidadNecesaria=Number(raw.qty);item.cantidadComprar=Number(raw.qty);item.origenVentaItem=structuredClone(raw);const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:raw});assert.deepEqual(item,before,kind);assert.deepEqual(item.origenVentaItem,raw,kind);}
  assert.equal(fixtures.stock.costoStockReferencia.cantidad,1);assert.equal(fixtures.stock.costoStockReferencia.cantidadFueraStock,1);assert.equal(fixtures.stock.garantiaConfig.meses,12);assert.match(fixtures.corrected.correccionMaterialId,/^mfix_[a-f0-9]{32}$/);
 });
+
+test('snapshots preserve the current sale quote/display fields without using them as purchase authority',()=>{
+ const metadata={cotizacionTipo:'',cotizacionUsada:0,monedaOriginal:'',precioUsdOriginal:0,descripcionPersonalizada:'Título elegido',imagenUrl:'https://images.invalid/product.webp',orden:0,precioActualizadoEn:1797000000000,precioVigencia:'Precio vigente'};
+ const item=material();Object.assign(item.origenVentaItem,metadata);const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:structuredClone(item.origenVentaItem)});assert.deepEqual(item,before);assert.equal(item.costoUnitario,12.35);
+ for(const [field,value]of [['cotizacionTipo',{}],['cotizacionUsada',-1],['monedaOriginal',[]],['precioUsdOriginal',Infinity],['orden',-1],['precioActualizadoEn',{}],['descripcionPersonalizada',true],['imagenUrl',{}],['precioVigencia',[]]]){const bad=structuredClone(before);bad.origenVentaItem[field]=value;review(()=>Shape.validateMaterial(bad));}
+ const changed=structuredClone(before.origenVentaItem);changed.cotizacionUsada=1;review(()=>Shape.validateMaterial(before,{originalSaleItem:changed}));
+});
