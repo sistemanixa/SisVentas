@@ -224,6 +224,7 @@
     if (target) target.innerHTML = purchaseDifferenceLabel(parseFloat(row.dataset.budgetUnit) || 0, parseFloat(input.value) || 0);
   }
 
+  function catalogProduct(p){return {key:String(p.fbKey||p.codigo),code:p.codigo||'',description:p.nombre||'',detail:p.descripcion||'',stock:typeof window.stockOperativoProducto==='function'?Number(window.stockOperativoProducto(p).general)||0:0,providers:providersFor(p).map(function(v){var raw=(typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(p):p.proveedores||[]).find(function(x){return x.proveedorKey===v.proveedorKey||String(x.nombre||x.proveedor)===v.nombre;})||{};var units=typeof window.metrosPorPresentacionProducto==='function'?Number(window.metrosPorPresentacionProducto(p))||1:1;return Object.assign({},v,{costo:v.costo/units,usd:v.usd/units});})};}
   function providersFor(product) {
     if (!product) return [];
     var raw = typeof window.proveedoresVinculadosProducto === 'function'
@@ -846,7 +847,7 @@
     if(!simulatorCurrent())return;
     loadMaterialQuote();
     if((!materialListLocked(list)&&!list.compraConfirmacion||list.simuladorParaguay&&list.simuladorParaguay.version>=6)&&!window.SVExteriorPreparation){
-      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.24.5';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.24.8';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
       catch(e){window.notify('No se pudo cargar la preparación de compra. Reintentá.');return;}
     }
     if(!simulatorCurrent())return;
@@ -872,7 +873,19 @@
       });
     });
     (useLegacyPlanner?window.SVParaguayPlanner:window.SVExteriorPreparation).open({direct:true,documentId:list.fbKey,gatherSources:window.SVPurchaseGatherSourceClient?.available()===true?function(onSaved){return openGatherSources(list.fbKey,onSaved);}:null,readOnly:window.currentRole!=='admin',localSavings:purchaseLocalSavings,previousExpenses:window.SVExteriorPreparation?.previousExpenses?.(list,state.lists),rates:materialRates,openOrders:function(){window.showPage('ordenes');showOrdersTab('orders');},customer:balancePurchaseTitle(list),available:function(row){return Number((state.inventory[row.productKey||row.code]||{}).general)||0;},providers:(window.proveedoresData||[]).filter(function(p){return p.activo!==false;}).map(function(p){return {proveedorKey:String(p.fbKey||p.id||''),nombre:p.nombre,web:p.web||p.url||p.portal||p.sitio||'',activo:p.activo,exterior:typeof window.origenProveedorProducto==='function'?!!window.origenProveedorProducto(p).exterior:/paraguay|flytec|nissei/i.test(p.nombre||'')};}),saleId:list.ventaId||list.numero,stockOnly:list.origen==='stock_paraguay',rows:rows,saved:savedSimulator,gatherReview:gatheredView?.message,closedLabel:draftCapture.draft?.status==='discarded'?'Preparación descartada · venta y stock conservados':draftCapture.draft?.status==='committed'?'Compra cerrada · valores registrados':materialListLocked(list)||list.simuladorParaguay?.exteriorAppliedAt!=null?'Histórico de compra · valores conservados':'Lista para preparar · vista previa sin aplicar',closed:materialListLocked(list)||!!list.compraConfirmacion||list.simuladorParaguay?.exteriorAppliedAt!=null||['discarded','committed'].includes(draftCapture.draft?.status),isClosed:function(){return materialListLocked(state.lists.find(function(x){return x.fbKey===list.fbKey;})||list);},
-      catalog:Array.from(usedProducts).map(function(p){return {key:String(p.fbKey||p.codigo),code:p.codigo||'',description:p.nombre||'',detail:p.descripcion||'',stock:typeof window.stockOperativoProducto==='function'?Number(window.stockOperativoProducto(p).general)||0:0,providers:providersFor(p).map(function(v){var raw=(typeof window.proveedoresVinculadosProducto==='function'?window.proveedoresVinculadosProducto(p):p.proveedores||[]).find(function(x){return x.proveedorKey===v.proveedorKey||String(x.nombre||x.proveedor)===v.nombre;})||{};var units=typeof window.metrosPorPresentacionProducto==='function'?Number(window.metrosPorPresentacionProducto(p))||1:1;return Object.assign({},v,{costo:v.costo/units,usd:v.usd/units});})};}),
+      catalog:Array.from(usedProducts).map(catalogProduct),
+      readCatalogProduct:async function(key){
+        if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||!simulatorCurrent())throw Error('La preparación cambió.');
+        var captured=captureReadContext(),controller=new AbortController(),timer=setTimeout(function(){controller.abort();},10000);
+        try{
+          var reader=window.SVProductPickerFirebaseREST.create({databaseURL:window.fbApp.options.databaseURL,getUser:function(){return window.fbAuth?.currentUser;}});
+          var reply=await reader.get('sisventas/productos/'+key,{signal:controller.signal});
+          if(!sameReadContext(captured)||!simulatorCurrent())throw Error('La sesión o la preparación cambió.');
+          var product=reply.value;
+          if(!product||typeof product!=='object'||Array.isArray(product)||product.fbKey&&product.fbKey!==key||isLabor(product)||!window.productoEstaActivo?.(product))throw Error('El producto ya no está disponible para comprar.');
+          return catalogProduct(Object.assign({},product,{fbKey:key}));
+        }finally{clearTimeout(timer);controller.abort();}
+      },
       discardDraft:function(){return runExteriorDirect('discardDraft',list,undefined,reviewDraftRevision);},
       reviewClose:function(snapshot){var model=window.SVPurchaseExteriorClosePlan;if(typeof model?.countBusinessRecords!=='function')throw Error('Falta revisar el alcance del cierre.');return model.countBusinessRecords({listKey:list.fbKey,list,simulator:snapshot});},
       closeExteriorPurchase:function(snapshot){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');return runExteriorDirect('closeExteriorPurchase',list,snapshot,reviewDraftRevision);},

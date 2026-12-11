@@ -6466,3 +6466,6 @@ Publicado v3.24.6 desde c707375ed7ffac8f162dd213c9dcd7ec1c43ec43: Hosting816acti
 11/12/2026 · v3.24.7: ahorro original-acordado usando priceDifferenceTotals existente, dinámico entre Exterior/Local con equivalentes ARS/USD/USDT. Faltantes se indican parcial y negativos como mayor costo. Ahorro por proveedor agrega referencia local USD/unidad. Sólo presentación; no modifica precios/base/guardados. Sin suite global por pedido expreso.
 
 Publicado v3.24.7 desde91563f05b941ecdd0524d067117fdb4f9caa413a; Hosting817activos/6cargas y web/SW/marcador/Firebase confirmados. Sólo sintaxis/diff/coherencia; sin suite completa ni operación real por pedido expreso. Precio/cantidad originales conservados; ahorro central usa cálculo existente y su cotización actual. No recargada edición abierta del titular.
+
+
+11/12/2026 · v3.24.8: extras esperan lectura puntual del producto con token propio/Rules, timeout10s, sin fallback a precio viejo. Mismo mapeo catalogProduct para contexto inicial y producto fresco; inserta o sustituye DTO del contexto sin alterar catálogo global ni filas previas. Espera antes de cerrar selector, evita doble clic y altas tardías por sesión/documento retirados. Búsqueda/apertura siguen locales. Sin publicación backend/Rules ni datos reales de prueba. Sintaxis/coherencia/diff; sin suite global por petición del titular.

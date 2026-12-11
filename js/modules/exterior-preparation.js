@@ -683,10 +683,14 @@
       if(typeof root.abrirSelectorProductoClasico!=='function'){root.notify?.('No se pudo abrir el buscador de productos.');return;}
       const available=()=>current()&&!busy&&!frozen&&!blocked()&&opener.isConnected;
       extraPicker=root.abrirSelectorProductoClasico({consumer:'compra-exterior',opener,expanded,advancedFilters:true,localCatalog:!row,
-        onSelectProduct:productKey=>{
+        onSelectProduct:async productKey=>{
           if(!available())return;
-          const product=(ctx.catalog||[]).find(p=>String(p.key)===String(productKey));
-          if(!product){root.notify?.('No se encontró el producto en el catálogo cargado.');return;}
+          if(typeof ctx.readCatalogProduct!=='function')throw Error('Recargá para leer el precio actualizado.');
+          const product=await ctx.readCatalogProduct(String(productKey));
+          if(!available())return;
+          if(!product||String(product.key)!==String(productKey))throw Error('No se pudo leer el producto actualizado.');
+          const index=(ctx.catalog||[]).findIndex(p=>String(p.key)===String(productKey));
+          if(index<0)ctx.catalog.push(product);else ctx.catalog[index]=product;
           const options=product.providers||[],pv=options.find(p=>p.exterior&&p.activo!==false&&p.disponible!==false)||options.find(p=>p.activo!==false&&p.disponible!==false);
           const added={key:'extra-'+Date.now()+'-'+(++extraSequence),productKey:product.key,code:product.code,description:product.description,method:'local',destination:'stock',include:false,qty:1,agreed:'',reference:{amount:0,currency:'ARS'}};
           selectProvider(added,pv);const local=currentLocalReference(options,Date.now(),owner);if(local)added.localReference=local;
