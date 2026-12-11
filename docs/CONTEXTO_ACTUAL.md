@@ -6454,3 +6454,5 @@ Publicación completada v3.24.4: fuente e1341bdf6b04bde6950c7c74e30828eb7aaaf60c
 
 
 11/12/2026 · v3.24.5 puntual solicitada: Extras para stock usa búsqueda síncrona en catálogo ya autorizado/cargado con control clásico literal y agregado local histórico (proveedor/costo/moneda). Catálogo del contexto incluye productos cargados; cero nuevas lecturas. Otros consumidores, cambios de proveedor y guardado mantienen sus circuitos. Sin suite completa ni auditoría por pedido expreso; sintaxis/coherencia/diff antes de publicar.
+
+Publicado v3.24.5: commit73854862182ad6d2941dce7292e9edca1c0f3506, Hosting815activos/7cargas; web/SW/marcador/Firebase confirmados por script oficial. Validación sólo sintaxis/diff/coherencia, sin suite global ni recorrido de negocio por pedido expreso. No se recargó la preparación abierta para evitar perder edición.
