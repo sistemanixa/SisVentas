@@ -6464,3 +6464,5 @@ Publicado v3.24.6 desde c707375ed7ffac8f162dd213c9dcd7ec1c43ec43: Hosting816acti
 
 
 11/12/2026 · v3.24.7: ahorro original-acordado usando priceDifferenceTotals existente, dinámico entre Exterior/Local con equivalentes ARS/USD/USDT. Faltantes se indican parcial y negativos como mayor costo. Ahorro por proveedor agrega referencia local USD/unidad. Sólo presentación; no modifica precios/base/guardados. Sin suite global por pedido expreso.
+
+Publicado v3.24.7 desde91563f05b941ecdd0524d067117fdb4f9caa413a; Hosting817activos/6cargas y web/SW/marcador/Firebase confirmados. Sólo sintaxis/diff/coherencia; sin suite completa ni operación real por pedido expreso. Precio/cantidad originales conservados; ahorro central usa cálculo existente y su cotización actual. No recargada edición abierta del titular.
