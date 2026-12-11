@@ -6461,3 +6461,6 @@ Publicado v3.24.5: commit73854862182ad6d2941dce7292e9edca1c0f3506, Hosting815act
 11/12/2026 · v3.24.6 solicitada, presentación/exportación de Exterior: Compartir en fila Lista/Tarjetas; grupos ordenados por proveedor conservando índices y filas originales; ahorro total USD frente a costo local (cotización del formulario, sin gastos, no cambia importes); exportación suma sólo filas de mismo producto/proveedor/moneda/precio/enlace/destino. Validación puntual sin suite global por pedido del titular.
 
 Publicado v3.24.6 desde c707375ed7ffac8f162dd213c9dcd7ec1c43ec43: Hosting816activos/6cargas; script oficial confirmó web, marcador, SW y Firebase. Comprobación puntual en RAM:30+26 consolida56; ahorro120000ARS/1000menos99USD por56=1176USD y referencia ausente=>null. Sintaxis/diff/coherencia correctos; sin suite completa ni recorrido real de guardado/exportación por petición de rapidez. Sin escritura de negocio ni recarga del formulario abierto.
+
+
+11/12/2026 · v3.24.7: ahorro original-acordado usando priceDifferenceTotals existente, dinámico entre Exterior/Local con equivalentes ARS/USD/USDT. Faltantes se indican parcial y negativos como mayor costo. Ahorro por proveedor agrega referencia local USD/unidad. Sólo presentación; no modifica precios/base/guardados. Sin suite global por pedido expreso.
