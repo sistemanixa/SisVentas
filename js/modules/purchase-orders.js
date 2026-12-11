@@ -846,7 +846,7 @@
     if(!simulatorCurrent())return;
     loadMaterialQuote();
     if((!materialListLocked(list)&&!list.compraConfirmacion||list.simuladorParaguay&&list.simuladorParaguay.version>=6)&&!window.SVExteriorPreparation){
-      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.23.17';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+      try{if(window.SVSessionAssets)await window.SVSessionAssets.load('preparation');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/exterior-preparation.js?v=3.24.5';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
       catch(e){window.notify('No se pudo cargar la preparación de compra. Reintentá.');return;}
     }
     if(!simulatorCurrent())return;
@@ -864,7 +864,7 @@
     if(!window.SVPurchasePDF){try{if(window.SVSessionAssets)await window.SVSessionAssets.load('purchasePDF');else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/purchase-pdf-import.js?v=3.23.9';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}catch(e){if(window.notify)window.notify('No se pudo cargar la importación PDF. Reintentá.');return;}}
     if(!simulatorCurrent())return;
     var savedSimulator=gatheredView?.simulator||draftCapture.draft?.simulator||list.simuladorParaguay;
-    var usedProducts=new Set();
+    var usedProducts=new Set(Object.values(window.prodData||{}).filter(function(p){return !isLabor(p);}));
     [rows,savedSimulator?.rows||[],savedSimulator?.extras||[]].forEach(function(group){
       group.forEach(function(row){
         var product=window.prodData?.[row.productKey]||window.obtenerProductoPorCodigoVenta?.(row.code,{productoKey:row.productKey});

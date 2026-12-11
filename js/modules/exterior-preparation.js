@@ -673,7 +673,16 @@
       if(!current()||busy||frozen||blocked())return;
       if(typeof root.abrirSelectorProductoClasico!=='function'){root.notify?.('No se pudo abrir el buscador de productos.');return;}
       const available=()=>current()&&!busy&&!frozen&&!blocked()&&opener.isConnected;
-      extraPicker=root.abrirSelectorProductoClasico({consumer:'compra-exterior',opener,expanded,advancedFilters:true,
+      extraPicker=root.abrirSelectorProductoClasico({consumer:'compra-exterior',opener,expanded,advancedFilters:true,localCatalog:!row,
+        onSelectProduct:productKey=>{
+          if(!available())return;
+          const product=(ctx.catalog||[]).find(p=>String(p.key)===String(productKey));
+          if(!product){root.notify?.('No se encontró el producto en el catálogo cargado.');return;}
+          const options=product.providers||[],pv=options.find(p=>p.exterior&&p.activo!==false&&p.disponible!==false)||options.find(p=>p.activo!==false&&p.disponible!==false);
+          const added={key:'extra-'+Date.now()+'-'+(++extraSequence),productKey:product.key,code:product.code,description:product.description,method:'local',destination:'stock',include:false,qty:1,agreed:'',reference:{amount:0,currency:'ARS'}};
+          selectProvider(added,pv);const local=currentLocalReference(options,Date.now(),owner);if(local)added.localReference=local;
+          d.extras.push(added);dirty=true;status='Producto agregado · '+d.extras.length+' en el pedido';render();frame.querySelector('[data-search]')?.focus({preventScroll:true});
+        },
         getProducts:()=>Object.values(root.prodData||{}).concat(ctx.catalog||[]),
         title:row?'Verificar oferta del producto':stockOnly?'Agregar productos':'Agregar extras para stock',
         captureContext:()=>({allowed:available(),epoch:sessionEpoch??0,uid:owner,role:sessionRole,revision:sessionPermissionRevision??null}),
