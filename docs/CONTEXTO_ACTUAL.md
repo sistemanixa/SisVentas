@@ -1,3 +1,7 @@
+## Kits y reclamos · 13/12/2026
+
+Edición y eliminación de kits comprueban sesión, permisos y original en la transacción del kit. Los documentos de ventas y saldos físicos se conservan en la prueba. La creación y numeración no cambiaron. 126 pruebas locales. En resolución de visita se rechazan vínculos contradictorios entre OT, venta y reclamo, 112 pruebas locales. Sigue pendiente el otro camino de cierre desde la pantalla de Reclamos y la validación nativa.
+
 ## Baja de clientes · 13/12/2026
 
 Se revisa sesión y base tras la confirmación. La eliminación de la ficha espera los movimientos visibles y se cancela si hay rechazo o faltan claves. 58 casos de pruebas locales, sin borrados reales. El conjunto aún depende de las listas locales y los movimientos individuales pueden tener resultados parciales. Pendientes la política de baja con historial y el cierre conjunto en base de datos.

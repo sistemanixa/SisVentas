@@ -93,9 +93,9 @@
   }
 
   async function independent(path,record,allowed,remove){
-    const route=/^\/?sisventas\/(agenda|presupuestos)\/([^/.#$\[\]\x00-\x1f\x7f]{1,160})$/.exec(path);
+    const route=/^\/?sisventas\/(agenda|presupuestos|kits)\/([^/.#$\[\]\x00-\x1f\x7f]{1,160})$/.exec(path);
     const budget=route?.[1]==='presupuestos';
-    if(!route||budget&&!remove||!budget&&!/^[-_a-zA-Z0-9]{1,160}$/.test(route[2])||
+    if(!route||(budget||route[1]==='kits')&&!remove||!budget&&!/^[-_a-zA-Z0-9]{1,160}$/.test(route[2])||
        ['__proto__','constructor','prototype'].includes(route[2])||!record||typeof record!=='object'||Array.isArray(record)||
        (record.fbKey!==undefined&&record.fbKey!==route[2])||
        (budget&&['_svPagedSummary','_svListSummary','_svPagedCollectionRecord','_svPageRow'].some(key=>record[key]))||typeof allowed!=='function')

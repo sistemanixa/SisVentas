@@ -1199,6 +1199,7 @@ function editarClienteById(el) {
 var KITS_DATA = {};
 var _kitComponentesActual = []; // [{pid, codigo, nombre, costo, cantidad}]
 var _kitEditandoFbKey = null;
+var _svKitEdicion = null;
 var _svKitCostCaptures = new WeakMap();
 
 function cargarKits() {
@@ -1302,6 +1303,7 @@ function calcularStockDisponibleKit(kit) {
 function filtrarKits(v) { renderTablaKits(v); }
 
 function abrirNuevoKit() {
+  _svKitEdicion=null;
   _kitEditandoFbKey = null;
   _kitComponentesActual = [];
   _set2('kit-nombre','');
@@ -1318,6 +1320,8 @@ function abrirNuevoKit() {
 function editarKit(fbKey) {
   var k = KITS_DATA[fbKey];
   if (!k) return;
+  if(!window.permisoModulo('kits')||!window.tienePermiso('kits.editar')||window._impersonacionOriginal)return;
+  _svKitEdicion={clave:fbKey,registro:structuredClone(k),sesion:svCapturarContextoOperacion(),db:window.fbDB};
   _kitEditandoFbKey = fbKey;
   _kitComponentesActual = (k.componentes||[]).map(componenteKitVigente);
   _set2('kit-nombre', k.nombre||'');
@@ -1333,6 +1337,7 @@ function editarKit(fbKey) {
 }
 
 function volverListaKits() {
+  _svKitEdicion=null;
   _hide('kit-form-view');
   _block('kits-list-view');
   renderTablaKits();
@@ -1547,9 +1552,16 @@ function guardarKit() {
   };
 
   if (_kitEditandoFbKey) {
-    kit.codigo = KITS_DATA[_kitEditandoFbKey].codigo;
-    return window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/kits/'+_kitEditandoFbKey), kit)
-      .then(function(){ notify('✓ Kit actualizado'); volverListaKits(); });
+    var contexto=_svKitEdicion,guard=window.SVGuardedWrites;
+    function vigente(){return contexto&&contexto===_svKitEdicion&&contexto.clave===_kitEditandoFbKey&&
+      contexto.sesion()&&contexto.db===window.fbDB&&!window._impersonacionOriginal&&
+      window.permisoModulo('kits')&&window.tienePermiso('kits.editar');}
+    if(!vigente()||!guard||!/^[-a-zA-Z0-9_]+$/.test(contexto.clave)){notify('Volvé a abrir el kit para revisar los cambios.');return;}
+    return guard.conditionalUpdate('sisventas/kits/'+contexto.clave,function(actual){
+      return vigente()&&guard.equal(actual,contexto.registro);
+    },kit).then(function(){
+      if(vigente()){notify('✓ Kit actualizado');volverListaKits();}
+    }).catch(function(error){if(vigente())notify(guard.errorMessage(error));});
   } else {
     var maxNum = Object.values(KITS_DATA).reduce(function(max,k){
       var n = parseInt((k.codigo||'').replace('KIT-',''))||0;
@@ -1562,11 +1574,16 @@ function guardarKit() {
 }
 
 async function eliminarKit(fbKey) {
-  var k = KITS_DATA[fbKey];
-  if (!k) return;
-  if (!await svConfirm('¿Eliminar el kit "'+k.nombre+'"? Esta acción no se puede deshacer.')) return;
-  window.fbRemove(window.fbRef(window.fbDB, 'sisventas/kits/'+fbKey))
-    .then(function(){ notify('Kit eliminado'); });
+  if(!/^[-a-zA-Z0-9_]+$/.test(fbKey)||!Object.hasOwn(KITS_DATA,fbKey))return;
+  var db=window.fbDB,session=svCapturarContextoOperacion(),guard=window.SVGuardedWrites;
+  function vigente(){return db===window.fbDB&&session()&&!window._impersonacionOriginal&&window.permisoModulo('kits')&&window.tienePermiso('kits.eliminar');}
+  if(!db||!guard||!vigente())return;
+  var original=structuredClone(KITS_DATA[fbKey]);
+  if(!await svConfirm('¿Eliminar el kit "'+original.nombre+'"? Esta acción no se puede deshacer.')||!vigente())return;
+  try{
+    await guard.removeRecord('sisventas/kits/'+fbKey,original,vigente);
+    if(vigente())notify('Kit eliminado');
+  }catch(error){if(vigente())notify(guard.errorMessage(error));}
 }
 
 function poblarSelectCategorias() {
