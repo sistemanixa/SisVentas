@@ -1,3 +1,7 @@
+## Personal · 13/12/2026
+
+Vacaciones protege el formulario ante doble envío, cambio de sesión y reapertura. Eliminar empleado revisa la sesión tras confirmar y consulta cuenta y haberes. Las consultas previas y las listas locales de ventas y OT todavía no impiden altas concurrentes de relaciones. Falta resolver la eliminación en la base. 92 casos Node pasaron con datos de prueba.
+
 ## OT y relaciones · 13/12/2026
 
 Integración opcional de entrega, rendición y devolución con actualización conjunta de la OT y su índice de relaciones. Pasaron 99 casos Node con almacenamiento simulado. El servicio queda sin rutas ni activación. El circuito directo anterior sigue sin demostrar la actualización de ese índice. Quedan pendientes la escritura condicional en Firebase y la prueba de concurrencia con Compras.

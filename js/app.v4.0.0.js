@@ -41863,6 +41863,9 @@ function calcDiasVac() {
 }
 
 function guardarPeriodoVac() {
+  if(!window.tienePermiso('vacaciones.editar')){notify('No tenés permiso para editar vacaciones.');return;}
+  if(typeof svCapturarContextoOperacion!=='function'||!window.fbDB){notify('Actualizá SisVentas antes de guardar vacaciones.');return;}
+  var vigente=svCapturarContextoOperacion(),database=window.fbDB;
   var fkey = window._modalVacEmpKey || (document.getElementById('vac-emp-sel')?document.getElementById('vac-emp-sel').value:'');
   var desde=document.getElementById('vac-desde').value, hasta=document.getElementById('vac-hasta').value;
   var dias=parseInt(document.getElementById('vac-dias').value)||0;
@@ -41874,15 +41877,25 @@ function guardarPeriodoVac() {
     obs:document.getElementById('vac-obs').value, ts:Date.now()
   };
   var periodoKey=window._modalVacPeriodoKey;
+  var formulario=document.getElementById('vac-desde');
+  if(formulario._vacGuardando)return formulario._vacGuardando;
+  if(!vigente()||!window.tienePermiso('vacaciones.editar'))return;
   var operacion=periodoKey
-    ? window.fbUpdate(window.fbRef(window.fbDB,'sisventas/vacaciones/'+periodoKey),payload)
-    : window.fbPush(window.fbRef(window.fbDB,'sisventas/vacaciones'),payload);
-  return operacion.then(function(){
+    ? window.fbUpdate(window.fbRef(database,'sisventas/vacaciones/'+periodoKey),payload)
+    : window.fbPush(window.fbRef(database,'sisventas/vacaciones'),payload);
+  var guardado=operacion.then(function(){
+    if(!vigente()||!window.tienePermiso('vacaciones.editar')||window._modalVacPeriodoKey!==periodoKey)return;
+    var empleadoActual=window._modalVacEmpKey||(document.getElementById('vac-emp-sel')?document.getElementById('vac-emp-sel').value:'');
+    if(empleadoActual!==fkey||document.getElementById('vac-desde')!==formulario)return;
+    if(formulario.value!==desde||document.getElementById('vac-hasta').value!==hasta||
+       Number(document.getElementById('vac-dias').value)!==dias||document.getElementById('vac-obs').value!==payload.obs)return;
     notify(periodoKey?'✓ Período actualizado':'✓ Período registrado');
     window._modalVacPeriodoKey=null;
     cerrarModalNuevoGenerico();
     renderModuloVacaciones();
-  });
+  }).finally(function(){if(formulario._vacGuardando===guardado)delete formulario._vacGuardando;});
+  formulario._vacGuardando=guardado;
+  return guardado;
 }
 
 function _normalizarNombreVacaciones(valor) {
@@ -42700,19 +42713,28 @@ async function eliminarProductoPorId(pid, desdeDetalle) {
 
 async function eliminarEmpleado(fbKey) {
   if (!window.tienePermiso('empleados.eliminar')) { notify('Solo el administrador puede eliminar empleados'); return; }
-  var emp = Object.values(empData||{}).find(function(e){ return (e.fbKey||String(e.id)) === String(fbKey); });
+  if(typeof svCapturarContextoOperacion!=='function'||!window.fbDB||typeof window.fbGet!=='function'||typeof window.fbRef!=='function'||typeof window.fbRemove!=='function'){notify('Actualizá SisVentas para comprobar la baja del empleado.');return;}
+  var key=String(fbKey||'');if(!key||/[.#$\[\]\/\x00-\x1f\x7f]/.test(key)||['__proto__','constructor','prototype'].includes(key)){notify('Referencia de empleado inválida.');return;}
+  var vigente=svCapturarContextoOperacion(),database=window.fbDB;
+  function actual(){return vigente()&&window.tienePermiso('empleados.eliminar');}
+  var emp = Object.values(empData||{}).find(function(e){ return (e.fbKey||String(e.id)) === key; });
   if (!emp) { notify('Empleado no encontrado'); return; }
   var nombre = String(emp.nombre || '').trim().toLowerCase();
-  var tieneVentas = (ventasList||[]).some(function(v){ return String(v.empleadoFbKey||'') === String(fbKey) || String(v.empleado||v.vendedor||'').trim().toLowerCase() === nombre; });
-  var tieneOT = (otData||[]).some(function(ot){ return String(ot.tecnicoFbKey||ot.empleadoFbKey||'') === String(fbKey) || String(ot.tecnico||'').trim().toLowerCase() === nombre; });
-  if (tieneVentas || tieneOT) {
-    notify('No se puede eliminar porque tiene ventas u órdenes históricas. Desactivá el empleado para conservar la trazabilidad.');
-    return;
-  }
-  if (!await svConfirm('¿Eliminar empleado "' + ((emp||{}).nombre||'') + '"?')) return;
-  window.fbRemove(window.fbRef(window.fbDB, 'sisventas/empleados/' + fbKey))
-    .then(function(){ notify('Empleado eliminado'); })
-    .catch(function(e){ notify('Error: ' + e.message); });
+  function vinculoComercial(){return (ventasList||[]).some(function(v){return String(v.empleadoFbKey||'')===key||String(v.empleado||v.vendedor||'').trim().toLowerCase()===nombre;})||(otData||[]).some(function(ot){return String(ot.tecnicoFbKey||ot.empleadoFbKey||'')===key||String(ot.tecnico||'').trim().toLowerCase()===nombre;});}
+  function conservar(){notify('No se puede eliminar porque tiene referencias históricas. Desactivá el empleado para conservar la trazabilidad.');}
+  if(vinculoComercial()){conservar();return;}
+  if (!await svConfirm('¿Eliminar empleado "' + (emp.nombre||'') + '"?')) return;
+  if(!actual())return;
+  if(vinculoComercial()){conservar();return;}
+  try{
+    var snapshots=await Promise.all(['ctaemp','haberes'].map(function(domain){return window.fbGet(window.fbRef(database,'sisventas/'+domain+'/'+key));}));
+    if(!actual())return;
+    var vinculado=snapshots.some(function(snapshot){var value=snapshot.val();return value!=null&&(typeof value!=='object'||Object.keys(value).some(function(k){return value[k]!=null;}));});
+    if(vinculado||vinculoComercial()){conservar();return;}
+    if(!actual())return;
+    await window.fbRemove(window.fbRef(database,'sisventas/empleados/'+key));
+    if(actual())notify('Empleado eliminado');
+  }catch(error){if(actual())notify('No se pudo comprobar o eliminar el empleado. Conservá su ficha y volvé a intentar.');}
 }
 // INFORMES TÉCNICOS
 
