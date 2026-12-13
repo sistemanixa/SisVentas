@@ -3148,10 +3148,14 @@ async function chatAdminLimpiar() {
   if (!window.tienePermiso('chat.limpiar')) return;
   var canal = _chatCanal;
   if (!canal || canal === 'directos') { notify('Abrí una conversación específica para poder limpiarla'); return; }
+  var actual=svCapturarContextoOperacion(),db=window.fbDB;
+  function vigente(){return actual()&&window.fbDB===db&&!window._impersonacionOriginal&&canal===_chatCanal&&chatPuedeAccederCanal(canal)&&window.tienePermiso('chat.limpiar');}
+  if(!vigente())return;
   if (!await svConfirm('¿Eliminar solamente los mensajes de la conversación abierta "' + canal + '"? Esta acción no se puede deshacer.')) return;
   if (!window.fbDB || !window.fbRemove) return;
-  window.SVChatReadModel.clear(canal)
-    .then(function() { notify('✓ Canal "' + canal + '" limpiado'); });
+  if(!vigente())return;
+  return window.SVChatReadModel.clear(canal)
+    .then(function() { if(vigente())notify('✓ Canal "' + canal + '" limpiado'); });
 }
 
 function chatAbrir() {
@@ -3675,7 +3679,7 @@ function chatEnviar() {
     inp.value = ''; chatInputCambio(inp); return chatAdminLimpiar();
   }
   if (_chatCanal === 'directos') { notify('Elegí primero a quién enviar el mensaje'); return; }
-  var canalEnvio = _chatCanal;
+  var canalEnvio = _chatCanal, sesionEnvio=svCapturarContextoOperacion(), baseEnvio=window.fbDB;
   inp.value=''; inp.style.height='';
   chatInputCambio(inp);
   var msg = { texto: texto, autor: currentUser||'', autorUid:window.fbAuth?.currentUser?.uid||'', rol: currentRole||'', ts: Date.now(), canal: _chatCanal };
@@ -3686,7 +3690,8 @@ function chatEnviar() {
     chatCancelReply();
   }
   return window.SVChatReadModel.send(canalEnvio, msg).catch(function() {
-    if (_chatCanal === canalEnvio && !inp.value) inp.value = texto;
+    if(!sesionEnvio()||window.fbDB!==baseEnvio||window._impersonacionOriginal||!chatPuedeAccederCanal(canalEnvio))return;
+    if (_chatCanal === canalEnvio && document.getElementById('chat-input')===inp && !inp.value) inp.value = texto;
     notify('No se pudo enviar el mensaje. Revisá la conexión y reintentá.');
   });
 }
@@ -4117,6 +4122,10 @@ function chatEnviarArchivo(input) {
   if (estado) { estado.hidden = false; estado.textContent = 'Subiendo ' + file.name + '…'; }
   var usuarioAdjunto = window.fbAuth && window.fbAuth.currentUser;
   if (!usuarioAdjunto) { if (estado) estado.textContent = 'Iniciá sesión nuevamente para adjuntar archivos'; return; }
+  var capturada=svCapturarContextoOperacion(),db=window.fbDB,almacen=window.fbStorage;
+  function vigente(){return capturada()&&db===window.fbDB&&almacen===window.fbStorage&&!window._impersonacionOriginal&&chatPuedeAccederCanal(canalDestino);}
+  function comprobar(){if(!vigente())throw Error('Sesión finalizada');}
+  if(!vigente())return;
   var nombre = 'chat/' + usuarioAdjunto.uid + '/' + Date.now() + '_' + file.name.replace(/[^a-zA-Z0-9.]/g,'_');
   // Usar los nombres correctos expuestos en window
   var storageFn = window.storageRef || window.fbStorageRef;
@@ -4125,12 +4134,14 @@ function chatEnviarArchivo(input) {
   if (!storageFn || !uploadFn || !getDlFn) { notify('Error: funciones de Storage no disponibles'); return; }
   var ref = storageFn(window.fbStorage, nombre);
   return chatSubirConLimite(ref, file, estado).then(function(snap) {
+    comprobar();
     if (estado) estado.textContent = 'Obteniendo enlace de ' + file.name + '…';
     return chatObtenerEnlaceConLimite(getDlFn, snap.ref);
   }).then(function(url) {
+    comprobar();
     if (estado) estado.textContent = 'Esperando confirmación del envío de ' + file.name + '…';
     timerConfirmacion = setTimeout(function() {
-      if (estado) estado.textContent = file.name + ': el servidor aún no confirmó el mensaje. Puede enviarse al recuperar la conexión; no lo reenvíes todavía.';
+      if (vigente()&&estado) estado.textContent = file.name + ': el servidor aún no confirmó el mensaje. Puede enviarse al recuperar la conexión; no lo reenvíes todavía.';
     }, 45000);
     var esImagen = /^image\//i.test(file.type || '') || /\.(jpe?g|png|webp)$/i.test(file.name || '');
     return window.SVChatReadModel.send(canalDestino, {
@@ -4148,13 +4159,15 @@ function chatEnviarArchivo(input) {
       canal:   canalDestino
     });
   }).then(function() {
+    if(!vigente())return;
     chatMostrarEnvioConfirmado(estado, file.name);
     notify('✓ Adjunto enviado');
   }).catch(function(e){
+    if(!vigente())return;
     var mensaje = 'No se pudo enviar ' + file.name + ': ' + (e.code || e.message || 'Error de conexión');
     if (estado) estado.textContent = mensaje;
     notify(mensaje);
-  }).finally(function() { clearTimeout(timerConfirmacion); if (input && input.value !== undefined) input.value = ''; });
+  }).finally(function() { clearTimeout(timerConfirmacion); if (vigente() && input && input.value !== undefined) input.value = ''; });
 }
 
 function chatMostrarEnvioConfirmado(estado, nombre) {
