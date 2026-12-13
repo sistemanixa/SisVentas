@@ -1,4 +1,8 @@
-# Operaciones que consultan servidor · candidata v3.24.9
+# Conexiones de SisVentas
+
+Para v4, consultar [el cuadro de acciones por módulo y transporte](V4_OPERATION_MAP.md#dependencias-por-módulo). El inventario histórico siguiente identifica las rutas de la versión anterior.
+
+## Operaciones que consultan servidor · candidata v3.24.9
 
 Estado de revisión: 13/12/2026. Este inventario estático describe llamadas presentes en el código de la candidata 543c9a81; no acredita tráfico real ni retirada de servicios. La migración directa de OT, Reclamos, Órdenes y Exterior sigue en preparación. Los servicios externos de extracción de documentos, imágenes, tasas o emisión fiscal se distinguen de la escritura de negocio en Firebase.
 

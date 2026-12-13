@@ -29,6 +29,14 @@ function build(){
   if(!ops.length)throw Error('Falta módulo '+m);
   out.push('|'+[m,ops.length,ops.filter(o=>o.writer).length,ops.filter(o=>o.status==='pending').map(o=>o.id.split('.')[1]).join(', ')||'—'].join('|')+'|');
  }
+ out.push('','## Dependencias por módulo','','Los nombres de las acciones coinciden con el registro. Las columnas muestran el transporte identificado en el código. Una ruta mixta puede usar el servidor según el caso. La clasificación por sí sola no demuestra tráfico real. Las acciones locales pueden usar datos cargados antes.','','|Módulo|Servidor propio|Mixto o pendiente de distinguir|Servicio externo|Firebase|Local|','|---|---|---|---|---|---|');
+ const channels=['server','mixed','external','firebase','local'];
+ for(const m of modules){
+  const ops=registry.list(m);
+  const cells=channels.map(t=>ops.filter(o=>o.transport===t).map(o=>o.id.split('.')[1]).sort().join(', ')||'—');
+  out.push('|'+[m,...cells].join('|')+'|');
+ }
+ out.push('|**Total**|'+channels.map(t=>rows.filter(o=>o.transport===t).length).join('|')+'|');
  out.push('','## Operaciones','','|ID|Lector o vista|Escritor|Canal|Dependencias|Estado|','|---|---|---|---|---|---|');
  for(const o of [...rows].sort((a,b)=>a.id<b.id?-1:1)){
   o.sources.forEach(read);

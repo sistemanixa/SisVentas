@@ -60,6 +60,59 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |vacaciones|2|1|guardar|
 |venta|6|5|guardar, confirmar-cambios, asignar-responsable|
 
+## Dependencias por módulo
+
+Los nombres de las acciones coinciden con el registro. Las columnas muestran el transporte identificado en el código. Una ruta mixta puede usar el servidor según el caso. La clasificación por sí sola no demuestra tráfico real. Las acciones locales pueden usar datos cargados antes.
+
+|Módulo|Servidor propio|Mixto o pendiente de distinguir|Servicio externo|Firebase|Local|
+|---|---|---|---|---|---|
+|actualizadorprecios|—|guardar-url|—|—|consultar|
+|agenda|—|eliminar, guardar, reprogramar|—|consultar|—|
+|asistente|—|aprendizaje|dictado|—|consultar|
+|balancecompra|—|close-exterior-purchase, close-purchase, confirm, discard-draft, discard-preparation, joint-split, materialize-split, recover-journal, save-draft, save-materials|—|cancelar-preparacion|consultar|
+|caja|—|guardar|—|consultar|—|
+|catalogo|—|consultar-stock-interno, publicar-proyeccion, solicitudes|—|promociones|consultar, seleccionar-productos|
+|clientes|—|eliminar, guardar|—|consultar|—|
+|cobranzas|anular, registrar|—|—|consultar|—|
+|comisiones|generar|—|—|—|consultar|
+|configuracion|—|consultar, guardar, roles|actualizar-dolar|—|—|
+|creditofiscal|—|eliminar-periodo|—|—|consultar|
+|ctaemp|—|consultar, eliminar, guardar|—|—|—|
+|cuentacorriente|—|guardar-pago, ventas-pendientes|—|—|consultar|
+|dashboard|horas-personales|—|—|—|consultar|
+|detalle|—|comision|—|—|consultar|
+|distribuidora|consultar, emitir-comprobante|consultar-listas|—|editar-producto|—|
+|empleados|revisar-liquidacion|ajustar-bonificacion, eliminar, pagar-bonificacion|—|consultar|—|
+|equipos|—|guardar|—|consultar|—|
+|estadisticas|—|—|—|—|consultar|
+|facturas|—|eliminar-periodo, factura-externa|emitir, probar-tfapp|—|consultar|
+|garantias|—|guardar|—|consultar|—|
+|gastos|crear-administrativo, editar-administrativo|corregir-pago, eliminar, guardar-completo, pagar, reembolsar|—|consultar|—|
+|informes|—|guardar|—|consultar|—|
+|kits|—|consultar, eliminar, guardar|—|—|consultar-disponible|
+|notificaciones|modificar-chat|consultar|preferencias-push|enviar-mensaje, limpiar-chat, marcar-leido|—|
+|ordenes|—|edit-order, manual-order, order-cancel-received, order-delete, order-reconcile, order-status, receipt, recover-journal|analizar-pdf|consultar, desvincular|—|
+|ordentrabajo|archivar, close, conservar-vinculo, corregir-producto, crear-desde-venta|checklist, custody, delivery, firma, firma-tecnico, guardar, guardar-nota, return|—|consultar, entrega-manual|—|
+|presupuesto|—|eliminar, generar-enlace, guardar, revocar-enlace, ver-propuesta|—|consultar|—|
+|procesos|—|consultar|—|—|—|
+|productos|ajustar-stock-oficina, consultar-stock-oficina|consultar-procedencia-stock, consultar-stock, eliminar, guardar|importar-url|consultar, editar-ficha, registrar-recuento|—|
+|proveedores|—|eliminar, guardar|actualizar-cotizacion|consultar, guardar-lote|consultar-disponibilidad|
+|proyectos|consultar, modificar, subir-foto|presentacion|—|—|—|
+|relevamientos|—|guardar|—|—|consultar|
+|remitos|—|guardar|—|consultar|—|
+|rentabilidad|—|—|—|—|consultar|
+|reportes|—|—|—|—|consultar|
+|servicios|—|guardar|—|consultar|—|
+|sesion|diagnostico, verificar-pendiente|cerrar, iniciar|—|—|—|
+|soporte|desvincular, eliminar|cerrar-visita, close-unresolved, crear, guardar-ticket, vincular|—|diagnose, note, remote-close|consultar|
+|tablero|—|—|—|—|consultar|
+|tareas|—|consultar|—|—|—|
+|tesoreria|—|—|—|—|consultar|
+|usuarios|administrar-acceso, directorio|guardar|—|consultar|—|
+|vacaciones|—|guardar|—|consultar|—|
+|venta|eliminar, preparar-eliminacion|asignar-responsable, guardar|—|confirmar-cambios, consultar|—|
+|**Total**|28|93|8|34|20|
+
 ## Operaciones
 
 |ID|Lector o vista|Escritor|Canal|Dependencias|Estado|
@@ -222,15 +275,15 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |sesion.iniciar|[obtenerContextoSesionSisVentas](../js/app.v4.0.0.js#L13841)|[doLogin](../js/app.v4.0.0.js#L13858)|mixed|FirebaseAuth, permisos|mapped|
 |sesion.verificar-pendiente|[pending](../js/core/labor-write-recovery.js#L15)|—|server|FirebaseAuth|pending|
 |soporte.cerrar-visita|[spRenderLista](../js/app.v4.0.0.js#L36619)|[spCerrarReclamoRespetandoVenta](../js/app.v4.0.0.js#L42906)|mixed|reclamos|pending|
-|soporte.close-unresolved|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|mixed|reclamos, readDerived, compareWithCoverage|pending|
+|soporte.close-unresolved|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|mixed|reclamos, readDerived, compareWithCoverage|pending|
 |soporte.consultar|[spRenderLista](../js/app.v4.0.0.js#L36619)|—|local|reclamos|mapped|
 |soporte.crear|[spRenderLista](../js/app.v4.0.0.js#L36619)|[spGuardarNuevo](../js/app.v4.0.0.js#L36788)|mixed|reclamos|pending|
 |soporte.desvincular|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35158)|[detachClaimChild](../js/core/financial-commands.js#L159)|server|reclamos, ventas, ordenesTrabajo|mapped|
-|soporte.diagnose|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
+|soporte.diagnose|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
 |soporte.eliminar|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35158)|[deleteClaim](../js/core/financial-commands.js#L156)|server|reclamos, ventas, ordenesTrabajo|mapped|
 |soporte.guardar-ticket|[spRenderLista](../js/app.v4.0.0.js#L36619)|[guardarTicket](../js/app.v4.0.0.js#L37614)|mixed|tickets|pending|
-|soporte.note|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
-|soporte.remote-close|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
+|soporte.note|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
+|soporte.remote-close|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
 |soporte.vincular|[spRenderLista](../js/app.v4.0.0.js#L36619)|[_guardarVinculoReclamoExistente](../js/app.v4.0.0.js#L37227)|mixed|reclamos|pending|
 |tablero.consultar|[renderTablero](../js/app.v4.0.0.js#L52373)|—|local|ordenesTrabajo|mapped|
 |tareas.consultar|—|—|mixed|tareas|pending|
