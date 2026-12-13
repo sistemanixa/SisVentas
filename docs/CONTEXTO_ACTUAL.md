@@ -1,3 +1,7 @@
+## Cambios de estado de personal y Roles · 13/12/2026
+
+La baja y la reactivación verifican sesión y acceso vigente al módulo Empleados, conservan los datos actuales de la ficha en la transacción y agregan una entrada al historial numérico. Un error de comunicación no elimina el adjunto. El adjunto sigue en una escritura separada y puede requerir conciliación tras un corte. No se cambió el permiso de eliminación física. 104 casos locales con Firebase simulado. Roles descarta confirmaciones de una base o usuario anterior, 38 casos locales. Sin cambios en producción.
+
 ## Proyección comercial en navegador · 13/12/2026
 
 La prueba ampliada encontró que la copia incluida en purchase-canonical-projections aún calculaba la venta sin avanzar su revisión. Se actualizó la copia y se protege su igualdad con el modelo. 496 pruebas Node pasaron, una comparación histórica optativa omitida. Chrome local 6/6 con persistencia simulada. La matriz reproducible de dependencias demuestra que la revisión de venta no alcanza para autorizar la operación completa.

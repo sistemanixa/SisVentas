@@ -42110,8 +42110,13 @@ function abrirModalEstadoEmpleado(fbKey, estadoActual) {
 
 async function confirmarEstadoEmpleado(fbKey, nuevoEstado, motivo, fecha, obs) {
   if (!window.fbDB) { notify('Sin conexión'); return; }
+  if(typeof fbKey!=='string'||!fbKey||/[.#$\[\]\/\x00-\x1f\x7f]/.test(fbKey)||typeof nuevoEstado!=='boolean')return;
+  var base=window.fbDB,sesion=svCapturarContextoOperacion();
+  function vigente(){return sesion()&&window.fbDB===base&&!window._impersonacionOriginal&&permisoModulo('empleados');}
+  if(!vigente()){notify('No tenés acceso a Empleados.');return;}
   var emp = Object.values(empData||{}).find(function(e){ return e.fbKey===fbKey; });
   if (!emp) return;
+  if((emp.activo!==false)===nuevoEstado){notify('El estado del empleado ya cambió. Volvé a abrir su ficha.');return;}
   if (!motivo || !fecha) { notify('Completá motivo y fecha'); return; }
   var boton = document.getElementById('emp-estado-confirmar');
   if (boton && boton.disabled) return;
@@ -42131,20 +42136,39 @@ async function confirmarEstadoEmpleado(fbKey, nuevoEstado, motivo, fecha, obs) {
   try {
     if (file) {
       var documento = await _leerDocumentoGestion(file);
-      await window.fbSet(window.fbRef(window.fbDB, 'sv_rrhh_adjuntos/' + fbKey + '/' + docKey), documento);
+      if(!vigente()||currentRole!=='admin'||document.getElementById('emp-estado-confirmar')!==boton)return;
+      await window.fbSet(window.fbRef(base, 'sv_rrhh_adjuntos/' + fbKey + '/' + docKey), documento);
       entrada.adjuntos = [{ key:docKey, nombre:documento.nombre, tipo:documento.tipo }];
     }
-    var historial = emp.historial ? Object.values(emp.historial) : [];
-    historial.push(entrada);
-    await window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/empleados/'+fbKey), {
-      activo: nuevoEstado,
-      historial: historial
-    });
+    if(!vigente()||document.getElementById('emp-estado-confirmar')!==boton)return;
+    var result=await svTransaccionConEstadoActual(window.fbRef(base,'sisventas/empleados/'+fbKey),function(actual){
+      if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||
+         (actual.activo!==false)===nuevoEstado||actual.nombre!==emp.nombre)return;
+      var previo=actual.historial;
+      if(previo!=null&&typeof previo!=='object')return;
+      var historial;
+      if(!previo||Array.isArray(previo)){
+        historial=(previo||[]).concat([entrada]);
+      }else{
+        var claves=Object.keys(previo);
+        if(claves.some(function(k){return !/^(0|[1-9][0-9]*)$/.test(k);}))return;
+        var indice=claves.reduce(function(n,k){return Math.max(n,Number(k)+1);},0);
+        if(!Number.isSafeInteger(indice))return;
+        historial=Object.assign({},previo);historial[indice]=entrada;
+      }
+      return Object.assign({},actual,{activo:nuevoEstado,historial:historial});
+    },vigente);
+    if(!vigente()||document.getElementById('emp-estado-confirmar')!==boton)return;
+    if(!result.committed){
+      if(docKey&&entrada.adjuntos&&window.fbRemove)await window.fbRemove(window.fbRef(base,'sv_rrhh_adjuntos/'+fbKey+'/'+docKey));
+      if(vigente())notify('La ficha cambió. Volvé a abrirla antes de confirmar.');
+      return;
+    }
     document.getElementById('modal-nuevo').classList.remove('open');
     notify(nuevoEstado ? '✓ '+emp.nombre+' reactivado' : '✓ '+emp.nombre+' dado de baja ('+motivo+')');
   } catch (error) {
-    if (docKey && entrada.adjuntos && window.fbRemove) window.fbRemove(window.fbRef(window.fbDB, 'sv_rrhh_adjuntos/' + fbKey + '/' + docKey)).catch(function(){});
-    notify('No se pudo guardar el cambio: ' + error.message);
+    // Una respuesta perdida puede corresponder a un estado ya confirmado.
+    if(vigente()&&document.getElementById('emp-estado-confirmar')===boton)notify('No se pudo confirmar el cambio. Revisá el legajo antes de reintentar.');
   } finally {
     if (boton) { boton.disabled = false; boton.textContent = nuevoEstado ? 'Confirmar alta' : 'Confirmar baja'; }
   }

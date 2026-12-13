@@ -35,6 +35,13 @@ function context(overrides = {}) {
       fbUpdate(path,data) { calls.push(['update',path,data]); return Promise.resolve(); }, fbRemove(path) { calls.push(['remove',path]); return Promise.resolve(); }},
     ventasPagosPersistirActualizarPago(key, data) { calls.push(['payment-update',key,data]); return Promise.resolve(); }
   };
+  base.svCapturarContextoOperacion=()=>()=>true;
+  base.permisoModulo=key=>key==='empleados';
+  base.svTransaccionConEstadoActual=async(path,transform,current)=>{
+    const next=current()&&transform(structuredClone(base.empData.e1));
+    if(!next)return {committed:false};
+    calls.push(['update',path,next]);return {committed:true};
+  };
   const ctx = vm.createContext(Object.assign(base, overrides));
   vm.runInContext(functions,ctx);
   return {ctx,calls,input};
