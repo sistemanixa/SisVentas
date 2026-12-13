@@ -3,6 +3,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {create}=require('./helpers/arca-period-fixture.cjs');
 test('emitidos USD conservan cotización y originales y convierten una sola vez',()=>{
  const {ctx}=create(),csv='Fecha de Emisión;Tipo de Comprobante;Número Desde;Nro. Doc. Receptor;Moneda;Tipo Cambio;Imp. Neto Gravado Total;Total IVA;Imp. Total\r\n04/12/2026;1;3;42;USD;1.645,00;100,00;21,00;121,00\r\n';
+ for(const code of ['US$','U$S','USD','DOL'])assert.equal(ctx.fvMontoFirmado(ctx.fvParsearCSV(csv.replace('USD',code))[0],'total'),199045);
+ assert.equal(ctx.fvEsUSD('US'),false);
  const [r]=ctx.fvParsearCSV(csv);
  assert.equal(r.tipoCambio,1645);assert.equal(ctx.fvMontoFirmado(r,'total'),199045);assert.equal(ctx.fvMontoFirmado(r,'neto'),164500);assert.equal(ctx.fvMontoFirmado(r,'totalIVA'),34545);
  assert.equal(ctx.fvMontoFirmado({...r,tipo:'3'},'total'),-199045);assert.equal(r.total,121);

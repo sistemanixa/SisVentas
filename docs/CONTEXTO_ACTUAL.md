@@ -6473,3 +6473,5 @@ Publicado v3.24.7 desde91563f05b941ecdd0524d067117fdb4f9caa413a; Hosting817activ
 Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activos/7cargas; web,SW,marcador y Firebase confirmados. Sólo sintaxis/diff/coherencia; sin suite global ni alta real de producto por pedido del titular. No hay cambios de datos/servidor/Rules. Preparación del titular no recargada para conservar su edición.
 
 13/12/2026 · v3.24.9 preparada sobre e242cbd0. Emitidos USD convierten al tipo de cambio guardado. Importación rechaza USD sin tasa válida. Exterior usa el catálogo para referencias faltantes en la vista de preparación, conserva precios capturados y retira la separación manual. Se conserva la recuperación de preparaciones descartadas. Sin cambios de datos ni de cierre de stock. Prueba rápida solicitada, 35 casos locales y validación local de versión, sin suite completa. Publicación pendiente de verificación externa.
+
+13/12/2026 · v3.24.9 d400141f publicada, 819 activos y nueve comprobaciones HTTP coincidentes, aviso confirmado. v3.24.10 completa las variantes U$S y US$ en emitidos con prueba CSV. Sin cambios de importes originales ni de stock.
