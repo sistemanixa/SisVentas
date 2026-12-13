@@ -81,7 +81,10 @@
      catalog[sku]=product;
      if(moving.has(kind)){
       [stock,summary]=await Promise.all([read(actor,stockPath+sku),read(actor,mirrorPath+sku)]);
-      if(!stock||!summary||stock.general!==summary.general||(stock.stockFlowRevision??0)!==(summary.stockFlowRevision??0)||
+      if(!stock||!summary||stock.general!==summary.general||!Number.isSafeInteger(stock.stockFlowRevision)||
+       stock.stockFlowRevision<0||stock.stockFlowRevision>=Number.MAX_SAFE_INTEGER||
+       stock.stockFlowRevision!==summary.stockFlowRevision||
+       ['reservado','consumido','asignaciones','rendicionesOT'].some(k=>Object.hasOwn(stock,k)||Object.hasOwn(summary,k))||
        !Number.isSafeInteger(stock._svReadRevision)||stock._svReadRevision<0||stock._svReadRevision>=Number.MAX_SAFE_INTEGER||
        stock._svReadRevision!==summary._svReadRevision||stock._svReadOperation!==summary._svReadOperation)throw review();
       inventory[sku]=stock;

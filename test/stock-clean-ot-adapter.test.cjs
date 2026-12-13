@@ -72,3 +72,20 @@ test('v4 informa el faltante acumulado entre filas del mismo producto sin guarda
  assert.deepEqual(f.state,before);assert.equal(f.writes.length,0);
  assert.equal((await f.api.resolve({otKey:'ot'})).status,'none');
 });
+test('Revisión física de original y resumen explícita, sin reservas heredadas',async()=>{
+ for(const mutate of [
+   f=>{delete f.state.get(sku).stockFlowRevision;delete f.state.get(mirror).stockFlowRevision;},
+   f=>{f.state.get(sku).stockFlowRevision=0;delete f.state.get(mirror).stockFlowRevision;},
+   f=>{f.state.get(sku).reservado=1;},
+   f=>{f.state.get(mirror).asignaciones={p:true};}
+ ]){
+  const f=fixture();mutate(f);
+  await assert.rejects(f.api.save(await f.api.prepare(prepare),lines),{code:'SV_STOCK_OT_REVIEW'});
+  assert.equal(f.writes.length,0);
+ }
+ const f=fixture();
+ for(const path of [sku,mirror])f.state.get(path).stockFlowRevision=0;
+ await f.api.save(await f.api.prepare(prepare),lines);
+ assert.equal(f.writes[0][sku+'/stockFlowRevision'],1);
+ assert.equal(f.writes[0][mirror+'/stockFlowRevision'],1);
+});
