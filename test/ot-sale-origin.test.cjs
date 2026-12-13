@@ -27,3 +27,16 @@ test('an already ready OT origin is unavailable after permission removal or offl
 test('control real de OT no confunde pendiente o restringido con inexistente',()=>{const{load}=require('./helpers/app-functions.cjs');for(const status of ['unrequested','loading','error','restricted','missing','ambiguous']){const c=load({_svResolverClienteRegistro:()=>({}),otResolverOrigen:()=> 'venta',otBuscarVentaOrigen:()=>null,_otResolverDireccionCliente:()=> 'Dirección ficticia',otNotasNormalizadas:()=>[],otFotoUrlDeNota:()=>'',otFirmaUrl:()=>'',otEstaCerrada:()=>false,SVOTSaleOrigin:{state:()=>({status,message:'Fallo ficticio'})},document:{getElementById:()=>null},otCustodiaValidarCierre:()=>({ok:true})},['auditarIntegridadOT']);const result=c.auditarIntegridadOT({cliente:'Cliente ficticio',tecnico:'Persona ficticia',checks:{uno:[true]}});assert.equal(result.bloqueos.some(b=>b.area==='Venta'),['missing','ambiguous'].includes(status));if(['unrequested','loading','error'].includes(status))assert.equal(result.listaParaCerrar,false);}});
 
 test('Administrativo material access is scoped to the technical OT and refresh revalidates it',async()=>{const f=fixture();f.ot.fbKey='ot-fiction';f.r.currentRole='administrativo';f.r.PERMISOS_ROLES.administrativo={indiceRevision:1};f.r.tienePermiso=()=>true;let n=0;f.r.SVCommercialOwnership={request:async(domain,path)=>{assert.equal(path,'registro/sale-fiction?para=materiales-ot&ot=ot-fiction');n++;return{record:{id:'V-FICTICIA'},projection:'ot-material-origin-v1'};}};await f.api.open(f.ot);assert.equal(f.api.state(f.ot).status,'ready');await f.api.refresh(f.ot);assert.equal(n,2);f.r.SVCommercialOwnership.request=async()=>({record:{id:'V-FICTICIA'}});await f.api.refresh(f.ot);assert.equal(f.api.state(f.ot).record,null);});
+test('abrir OT archivada retira la escucha vigente y no vuelve a consultar su venta',async()=>{
+ const f=fixture();let stops=0;
+ f.r.fbOnValue=()=>()=>stops++;
+ await f.api.open(f.ot);
+ const archived={...f.ot,eliminado:true};
+ f.events['sisventas:ot-opened']({detail:{ot:archived}});
+ assert.equal(stops,1);
+ for(const method of ['ensure','open','refresh']){
+  assert.deepEqual(await f.api[method](archived),{status:'unrequested',record:null});
+ }
+ assert.deepEqual(f.reads,['sisventas/ventas/sale-fiction']);
+ assert.equal(f.api.state(archived).record,null);
+});

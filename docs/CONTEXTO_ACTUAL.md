@@ -1,3 +1,7 @@
+# OT archivadas · candidata v3.24.9 · 13/12/2026
+
+Integrados el lector de archivadas y el tratamiento de origen de venta sin consulta. Pasaron 58 pruebas Node en cinco archivos de stock y origen. Falta conectar escritura y confirmación persistente, validar tras recarga en emulador, completar los cuatro circuitos y conciliar las existencias reales antes de la conversión. Producción sin cambios.
+
 # Continuidad candidata v3.24.9 · 13/12/2026
 
 Se incorpora docs/INVENTARIO_OPERACIONES_SERVIDOR.md, inventario estático de módulos/operaciones solicitado por el titular. No se retiró ningún servicio por documentarlo. El chat de Seguridad y Base de Datos quedó bloqueado por un aviso automático del servicio; un intento de recuperación exclusivamente documental también falló antes de herramientas. Sus artefactos privados permanecen guardados, sin trasladar la ejecución señalada a otro chat para eludir el control. Los otros cinco chats retomaron sus entregas independientes de modelos, UI y SDK de negocio.

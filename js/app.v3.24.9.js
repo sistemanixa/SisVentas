@@ -8571,6 +8571,7 @@ function fbCargarOTs() {
   }, function(error) {
     window._otsListenerActivo = false;
     window._otsCargaError = true;
+    if(document.getElementById('page-ordentrabajo')?.classList.contains('active')&&document.getElementById('ot-list-view')?.style.display!=='none')renderOTTabla();
     marcarDashboardDatosSucios();
     solicitarRenderDashboard(false);
     console.error('[OT] No se pudo iniciar la sincronización', error);
@@ -48906,7 +48907,15 @@ function otAbrirResumenTecnico(tecnico) {
 }
 window.otAbrirResumenTecnico = otAbrirResumenTecnico;
 
+function _svOTListReadStatus() {
+  var list=document.getElementById('ot-list-view');if(!list)return;
+  var notice=document.getElementById('ot-list-read-status'),failed=window._otsCargaError===true,loading=window._otsDatosCargados!==true;
+  if(!failed&&!loading){notice?.remove();return;}
+  if(!notice){notice=document.createElement('p');notice.id='ot-list-read-status';list.prepend(notice);}
+  notice.setAttribute('role',failed?'alert':'status');notice.textContent=failed?'No se pudo actualizar el listado de OT. Los datos visibles pueden estar desactualizados; volvé a cargarlo antes de abrir una orden.':'Consultando órdenes de trabajo…';
+}
 function renderOTTabla(filtro) {
+  _svOTListReadStatus();
   // La agenda debe comparar con el día local de la empresa. Usar UTC podía
   // hacer aparecer como "de hoy" una OT programada para mañana.
   var hoy = (typeof svFechaLocalISO === 'function')
@@ -49109,7 +49118,7 @@ function _renderOTVistaAdmin(filtro, hoy) {
       '</td>' +
     '</tr>';
   }).join('');
-  if (!rows.length) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text3);padding:20px">Sin órdenes</td></tr>';
+  if (!rows.length) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text3);padding:20px">'+(window._otsCargaError===true?'No se pudo cargar el listado.':window._otsDatosCargados!==true?'Consultando órdenes de trabajo…':'Sin órdenes para estos filtros.')+'</td></tr>';
 }
 
 function filtrarOT(v) { renderOTTabla(v); }
@@ -49441,7 +49450,7 @@ function otRenderProductosAdicionales(materiales, indicesMostrados) {
 }
 
 function _svOTListReturnCurrent(ticket) {
-  return !!ticket&&ticket.user===window.fbAuth?.currentUser&&ticket.user?.uid===ticket.uid&&ticket.uid===window.currentUserUid&&ticket.db===window.fbDB&&ticket.role===window.currentRole&&ticket.revision===window.PERMISOS_ROLES?.[ticket.role]?.indiceRevision&&ticket.epoch===(window._svOperacionesSesionEpoch||0)&&!window._impersonacionOriginal&&ticket.page===document.querySelector('.page.active');
+  return !!ticket&&ticket.page?.id==='page-ordentrabajo'&&ticket.user===window.fbAuth?.currentUser&&ticket.user?.uid===ticket.uid&&ticket.uid===window.currentUserUid&&ticket.db===window.fbDB&&ticket.role===window.currentRole&&ticket.revision===window.PERMISOS_ROLES?.[ticket.role]?.indiceRevision&&ticket.epoch===(window._svOperacionesSesionEpoch||0)&&!window._impersonacionOriginal&&ticket.page===document.querySelector('.page.active');
 }
 function _svRememberOTListReturn(id) {
   var list=document.getElementById('ot-list-view');if(!list||list.style.display==='none')return;
@@ -49473,6 +49482,34 @@ function abrirOTConCarga(id) {
   }).catch(function(error) { notify('No se pudo abrir la OT: ' + error.message); });
 }
 
+function _svOTViewReadCurrent(ticket) {
+  return !!ticket&&ticket.user===window.fbAuth?.currentUser&&ticket.user?.uid===ticket.uid&&ticket.uid===window.currentUserUid&&ticket.db===window.fbDB&&ticket.role===window.currentRole&&ticket.revision===window.PERMISOS_ROLES?.[ticket.role]?.indiceRevision&&ticket.epoch===(window._svOperacionesSesionEpoch||0)&&!window._impersonacionOriginal&&ticket.page===document.querySelector('.page.active')&&ticket.route===window.location?.hash&&!document.hidden&&window._otsDatosCargados===true&&window._otsCargaError!==true&&window.svPuedeLeerDominio?.('ordenesTrabajo')===true;
+}
+async function _svLoadOTViewRecord(key) {
+  if(typeof key!=='string'||!key||/[.#$\[\]\/]/.test(key))throw Error('La identidad de la OT requiere revisión.');
+  var api=window.SVRecordLists,ticket={uid:window.currentUserUid,user:window.fbAuth?.currentUser,db:window.fbDB,role:window.currentRole,revision:window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision,epoch:window._svOperacionesSesionEpoch||0,page:document.querySelector('.page.active'),route:window.location?.hash};
+  var current=function(){if(!_svOTViewReadCurrent(ticket))throw Object.assign(Error('La sesión o la vista de OT cambió.'),{name:'AbortError'});};
+  current();if(typeof api?.detail!=='function'||typeof api?.close!=='function')throw Error('El lector de OT todavía no está disponible. Conservá el listado y volvé a intentar.');
+  var summary=(otData||[]).find(function(row){return row.fbKey===key;});
+  if(!summary)throw Error('La OT ya no está en el listado autorizado.');
+  var revision=summary._svListRevision??0;api.close('ordenes_trabajo',false);
+  var original=await api.detail('ordenes_trabajo',key);current();
+  if(!original||typeof original!=='object'||Array.isArray(original)||original._svListSummary===true||original.fbKey!=null&&original.fbKey!==key||!Number.isSafeInteger(original._svListRevision??0)||(original._svListRevision??0)<revision)throw Error('El original de la OT cambió. Actualizá el listado antes de abrirlo.');
+  return original;
+}
+function _svResetArchivedOTView() {
+  for(var entry of window._svArchivedOTControls||[]){if(!entry.node.isConnected)continue;entry.node.disabled=entry.disabled;entry.node.readOnly=entry.readOnly;entry.node.title=entry.title;}
+  window._svArchivedOTControls=[];document.getElementById('ot-archived-notice')?.remove();
+}
+function _svApplyArchivedOTView(ot) {
+  if(ot?.eliminado!==true)return;
+  var host=document.getElementById('ot-detalle-view');if(!host)return;
+  var notice=document.getElementById('ot-archived-notice');if(!notice){notice=document.createElement('p');notice.id='ot-archived-notice';notice.setAttribute('role','status');notice.textContent='OT archivada. Se conservan los materiales y la custodia; podés resolver rendiciones y devoluciones pendientes con tus permisos actuales.';host.prepend(notice);}
+  var nodes=['ot-det-cliente','ot-det-venta','ot-det-dir','ot-det-tecnico','ot-det-fecha','ot-det-hora','ot-det-duracion','ot-det-tipovisita','ot-det-prioridad','ot-det-obs','ot-det-obs-tecnico','btn-completar-ot'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+  for(var id of ['checklist-preparacion','checklist-instalacion','checklist-verificacion']){var checklist=document.getElementById(id);if(checklist&&host.contains(checklist))nodes=nodes.concat(Array.from(checklist.querySelectorAll('input,button')));}
+  var saved=window._svArchivedOTControls||(window._svArchivedOTControls=[]);
+  for(var node of nodes){if(saved.some(function(entry){return entry.node===node;}))continue;saved.push({node,disabled:node.disabled,readOnly:node.readOnly,title:node.title});node.disabled=true;node.title='OT archivada: los datos de la visita se conservan.';}
+}
 async function verOT(id) {
   var ot = otData.find(function(o){ return o.fbKey === id; })
         || otData.find(function(o){ return o.id === id; });
@@ -49487,11 +49524,12 @@ async function verOT(id) {
   var aperturaCompleta = false;
   try {
   if (!vigenteApertura()) return;
-  if(window.SVOTFields&&!window._impersonacionOriginal){try{var originalFieldsOT=ot;ot=await window.SVOTFields.load(ot);if(!vigenteApertura())return;var originalFieldsIndex=otData.indexOf(originalFieldsOT);if(originalFieldsIndex>=0)otData[originalFieldsIndex]=ot;}catch(error){if(!vigenteApertura())return;}}
+  if(ot.eliminado!==true&&window.SVOTFields&&!window._impersonacionOriginal){try{var originalFieldsOT=ot;ot=await window.SVOTFields.load(ot);if(!vigenteApertura())return;var originalFieldsIndex=otData.indexOf(originalFieldsOT);if(originalFieldsIndex>=0)otData[originalFieldsIndex]=ot;}catch(error){if(!vigenteApertura())return;}}
   var checklistOriginal = ot;
   var checklistTask = window.SVOTChecklist ? window.SVOTChecklist.load(ot,{retainIdentity:true}).then(function(value){ return {value:value}; },function(error){ return {error:error}; }) : null;
   var checklistReconstruido = normalizarChecklistOT(ot);
-  if (window.SVOTSaleOrigin && (ot.ventaId || ot.ventaFbKey || ot.ventaKey || ot.idVenta || ot.venta)) {
+  if(ot.eliminado===true)window.SVOTSaleOrigin?.reset?.();
+  if (ot.eliminado!==true && window.SVOTSaleOrigin && (ot.ventaId || ot.ventaFbKey || ot.ventaKey || ot.idVenta || ot.venta)) {
     await window.SVOTSaleOrigin.open(ot);
   }
   if (!vigenteApertura()) return;
@@ -49752,8 +49790,10 @@ async function verOT(id) {
     otRenderProductosAdicionales(materiales, indicesMostrados);
   }
 
+  _svResetArchivedOTView();
   aplicarVistaTecnicoOT();
-  window.SVOTFieldsUI?.bind(ot);
+  _svApplyArchivedOTView(ot);
+  if(ot.eliminado!==true)window.SVOTFieldsUI?.bind(ot);
   var auditEl = document.getElementById('ot-audit');
   if (auditEl) auditEl.innerHTML = [...(ot.audit||[]),...(window.SVOTChecklist?.history(ot)||[])].reverse().map(function(e) {
     return '<div style="display:flex;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--border)">' +
@@ -51940,13 +51980,13 @@ async function otGuardarChecklistDirecto(ot, fase, indice, valor) {
 }
 function toggleChecklistFase(fase) {
   var ot = otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
-  if (!ot || !CHECKLISTS[fase]) return;
+  if (!ot || ot.eliminado===true || !CHECKLISTS[fase]) return;
   normalizarChecklistOT(ot);
   return otGuardarChecklistDirecto(ot,fase,null,!ot.checks[fase].every(Boolean));
 }
 function toggleCheckOT(otId, fase, idx) {
   var ot = otData.find(function(o){ return o.id === otId || o.fbKey === otId; });
-  if (!ot || !CHECKLISTS[fase] || !Number.isInteger(idx) || idx < 0 || idx >= CHECKLISTS[fase].length) return;
+  if (!ot || ot.eliminado===true || !CHECKLISTS[fase] || !Number.isInteger(idx) || idx < 0 || idx >= CHECKLISTS[fase].length) return;
   normalizarChecklistOT(ot);
   return otGuardarChecklistDirecto(ot,fase,idx,!ot.checks[fase][idx]);
 }
@@ -51990,6 +52030,7 @@ function actualizarProgreso(ot, soloChecklist) {
 async function completarOT() {
   const ot = otData.find(o => o.id === otActualId || o.fbKey === otActualId);
   if (!ot) return;
+  if(ot.eliminado===true){notify('La OT archivada conserva su cierre; resolvé sólo la custodia pendiente.');return;}
   if (otEstaCerrada(ot)) {
     notify('Esta OT ya está finalizada.');
     return;
@@ -58296,8 +58337,8 @@ async function guardarGestionCategoria(accion,boton) {
  function record(domain,id){if(domain==='ordenes_trabajo')return (otData||[]).find(r=>r.fbKey===id||r.id===id);if(domain==='reclamos')return SP_DATA[id];return (gastosData||[]).find(r=>r.fbKey===id);}
  function expose(domain,id,value){const row=Object.assign({fbKey:id},value);if(domain==='ordenes_trabajo'){const i=otData.findIndex(r=>r.fbKey===id);if(i>=0)otData[i]=row;}else if(domain==='reclamos')SP_DATA[id]=row;else{const i=gastosData.findIndex(r=>r.fbKey===id);if(i>=0)gastosData[i]=row;}}
  function wrap(name,domain,resolve=args=>args[0]){const original=window[name];if(typeof original!=='function')throw Error('Falta la acción '+name);let token=0;
-  window[name]=function(...args){const requested=resolve(args),row=record(domain,requested);if(!row||!row._svListSummary)return original.apply(this,args);const key=row.fbKey||requested,current=++token,self=this;
-   const task=async()=>{const full=await api.detail(domain,key);if(current!==token)return;expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
+  window[name]=function(...args){const requested=resolve(args),row=record(domain,requested);if(!row||!row._svListSummary&&!(domain==='ordenes_trabajo'&&name==='verOT'))return original.apply(this,args);const key=row.fbKey||requested,current=++token,self=this;
+   const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
    const result=window.SisVentas?.carga?.ejecutar?window.SisVentas.carga.ejecutar('Cargando detalle…',task):task();return Promise.resolve(result).catch(error=>{if(error.name!=='AbortError')notify('No se pudo abrir el detalle: '+error.message);});
   };
  }
