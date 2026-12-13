@@ -1,4 +1,4 @@
-const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),{webcrypto}=require('node:crypto');
+const test=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const Stock=require('../js/modules/ot-stock-consumption.v1');
 const {load}=require('./helpers/app-functions.cjs');
 const inventory=()=>({general:8,reservado:5,consumido:0,asignaciones:{own:{reservado:2,consumido:0},other:{reservado:3,consumido:0}}});
@@ -29,9 +29,62 @@ test('adicional nuevo no toma la reserva del material original de la misma venta
 test('adicional reinstalado utiliza únicamente su reserva devuelta',()=>{const first=Stock.plan(inventory(),command({additional:true})),reversed=Stock.plan(first,command({before:1,target:0,revision:1,additional:true})),again=Stock.plan(reversed,command({before:0,target:1,revision:2,additional:true}));assert.equal(again.general,7);assert.equal(again.reservado,5);assert.equal(again.consumido,1);});
 
 test('servicios adicionales no crean consumo físico',()=>{const c={window:{otCustodiaEsMaterialControlable:()=>false},_otCarritoAdicional:[{codigo:'MO',nombre:'Instalación',cantidad:1,precio:10}],svFechaLocalISO:()=> '2026-10-27',currentUser:'Ficticio',_redondearPrecioActual:x=>x};load(c,['otEstadoNormalizado','otEstaCerrada','otMaterialesConAdicionales']);const m=c.otMaterialesConAdicionales({materiales:[]},'original',{fbKey:'own'})[0];assert.equal(m.stockPendiente,undefined);assert.equal(m.custodiaActiva,false);assert.equal(m.instalada,0);assert.equal(m.sub,10);});
-const purchase=fs.readFileSync('js/modules/purchase-orders.js','utf8');
-function inventoryActions(i){const c={Promise,Math,Number,Object,parseFloat,Date,findProduct:()=>({fbKey:'p'}),safeKey:x=>x,transactionInventory:async(_,fn)=>fn(i)};vm.createContext(c);const a=purchase.indexOf('  function releaseOTLeftovers('),b=purchase.indexOf('  function start()',a);vm.runInContext(purchase.slice(a,b),c);return c;}
-test('recepción después de corregir adicional libera sólo su reserva una vez',async()=>{const first=Stock.plan(inventory(),command({additional:true})),i=Stock.plan(first,command({before:1,target:0,revision:1,additional:true})),ctx=inventoryActions(i),ot={ventaFbKey:'own'},rows=[{material:{cod:'M',stockRegistro:'r',devuelta:0},cantidad:1}];await ctx.receiveOTReturns(ot,rows);assert.equal(i.general,8);assert.equal(i.asignaciones.own.reservado,2);assert.equal(i.rendicionesOT.r.enReserva,0);await ctx.receiveOTReturns(ot,rows);assert.equal(i.general,8);assert.equal(i.asignaciones.own.reservado,2);});
-test('cierre conserva la devolución bajo custodia hasta recepción',async()=>{const first=Stock.plan(inventory(),command({additional:true})),i=Stock.plan(first,command({before:1,target:0,revision:1,additional:true})),ctx=inventoryActions(i);await ctx.releaseOTLeftovers({ventaFbKey:'own',materiales:[{cod:'M'}]});assert.equal(i.asignaciones.own.reservado,1);assert.equal(i.rendicionesOT.r.enReserva,1);assert.equal(i.reservado,4);});
+const Adapter=require('../js/core/stock-clean-ot-adapter.v1');
+const Lists=require('../js/core/record-list-model');
+function devolucion(){
+ const stock={general:7,stockFlowRevision:3,_svReadRevision:5,_svReadOperation:'prev'};
+ const ot={id:'OT-1',eliminado:true,stockFlowRevision:2,_svListRevision:4,_svListOperation:'old',
+  materiales:{0:{productoKey:'p',vendida:1,entregada:1,instalada:0,devueltaPendiente:1,devuelta:0,adicional:true,costo:25},
+              1:{productoKey:'q',vendida:2,entregada:2,instalada:1,devueltaPendiente:1}}};
+ const db={sisventas:{config:{stockFlow:{ready:true,schema:1,cutId:'cut'}},
+  productos:{p:{unidad:'Unidad',service:false}},ordenes_trabajo:{ot,otra:structuredClone(ot)},
+  inventario_operativo:{p:stock,q:structuredClone(stock)},
+  compras_resumen:{inventario_operativo:{p:structuredClone(stock),q:structuredClone(stock)}},
+  listados_resumen:{ordenes_trabajo:{ot:Lists.summary('ordenes_trabajo',ot)}}}};
+ const actor={uid:'demo',role:'admin',permissionRevision:2,accessVersion:null,name:'Ficticio'};
+ let writes=0,seq=0,revision=2;
+ const adapter=Adapter.create({capture:()=>actor,current:a=>a.permissionRevision===revision,
+  operationId:()=> 'recibir_'+(++seq),now:()=>1000,isService:(_,p)=>p.service,
+  readFresh:async path=>structuredClone(path.split('/').reduce((v,k)=>v?.[k],db)??null),
+  update:async patch=>{
+   writes++;
+   for(const [path,value] of Object.entries(patch)){
+    const parts=path.split('/'),last=parts.pop();
+    const parent=parts.reduce((v,k)=>v[k]??={},db);
+    parent[last]=structuredClone(value);
+   }
+  }});
+ const lines=[{rowKey:'0',productKey:'p',quantity:1}];
+ return {data:db.sisventas,writes:()=>writes,revoke:()=>revision++,
+  prepare:(expectedRevision=2)=>adapter.prepare({otKey:'ot',kind:'returnReceived',expectedRevision}),
+  save:handle=>adapter.save(handle,lines)};
+}
+test('recepción de adicional archivado acredita una sola vez y aísla las demás filas y OT',async()=>{
+ const f=devolucion(),db=f.data,before=structuredClone(db),handle=await f.prepare();
+ assert.equal((await f.save(handle)).status,'committed');
+ const after=structuredClone(db);
+ assert.equal(db.inventario_operativo.p.general,8);
+ assert.equal(db.inventario_operativo.p.stockFlowRevision,4);
+ assert.equal(db.compras_resumen.inventario_operativo.p.general,8);
+ const ot=db.ordenes_trabajo.ot;
+ assert.equal(ot.materiales[0].devueltaPendiente,0);assert.equal(ot.materiales[0].devuelta,1);
+ assert.equal(ot.materiales[0].costo,25);assert.equal(ot.eliminado,true);
+ assert.deepEqual(ot.materiales[1],before.ordenes_trabajo.ot.materiales[1]);
+ assert.deepEqual(db.ordenes_trabajo.otra,before.ordenes_trabajo.otra);
+ assert.deepEqual(db.inventario_operativo.q,before.inventario_operativo.q);
+ assert.deepEqual(db.compras_resumen.inventario_operativo.q,before.compras_resumen.inventario_operativo.q);
+ await assert.rejects(f.save(handle),{code:'SV_STOCK_OT_REVIEW'});
+ await assert.rejects(f.prepare(2),{code:'SV_STOCK_OT_REVIEW'});
+ await assert.rejects(f.save(await f.prepare(3)),{code:'SV_STOCK_CLEAN_QUANTITY'});
+ assert.equal(f.writes(),1);assert.deepEqual(db,after);
+});
+test('OT archivada conserva la custodia al preparar recepción y al perder vigencia el permiso',async()=>{
+ const f=devolucion(),before=structuredClone(f.data),handle=await f.prepare();
+ assert.equal(f.data.ordenes_trabajo.ot.materiales[0].devueltaPendiente,1);
+ assert.deepEqual(f.data,before);
+ f.revoke();
+ await assert.rejects(f.save(handle),{code:'SV_STOCK_SESSION'});
+ assert.equal(f.writes(),0);assert.deepEqual(f.data,before);
+});
 test('transacción con caché fría espera el valor del servidor antes de consumir',async()=>{const x=runtime(),tx=x.w.fbRunTransaction;x.w.fbRunTransaction=async(p,fn)=>{assert.equal(fn(null),null);return tx(p,fn);};const m={cod:'M',instalada:1},ot={fbKey:'ot',ventaFbKey:'own',materiales:[m]};await Stock.sync(x.w,ot,{instalada:0},m);assert.equal(x.inv().consumido,1);});
 test('inventario inexistente nunca confirma una instalación sin consumo',async()=>{const x=runtime();x.w.fbRunTransaction=async(_,fn)=>({committed:fn(null)===null});const m={cod:'M',instalada:1};await assert.rejects(Stock.sync(x.w,{fbKey:'ot',ventaFbKey:'own',materiales:[m]},{instalada:0},m),/No se confirmó/);assert.equal(m.stockRevision,undefined);});

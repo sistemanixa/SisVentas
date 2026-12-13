@@ -21,7 +21,7 @@ function fixture(capability=v2,preview=dto,{routeMissing=false}={}){
 }
 test('prepara por clave sin guardar y expone sólo datos de confirmación',async()=>{
  const f=fixture(),preview=await f.api.prepareOTDelete('ot');
- assert.deepEqual(preview,{version:2,mode:'linked',otLabel:'OT ficticia',saleLabel:'Venta ficticia',keeperLabel:null,returnsStock:true,preservesInstalled:true});
+ assert.deepEqual(preview,{version:2,mode:'linked',otLabel:'OT ficticia',saleLabel:'Venta ficticia',keeperLabel:null,preservesReturned:true,returnsStock:true,preservesInstalled:true});
  assert.deepEqual(f.calls,[['/operaciones/ot/eliminar/preparar',{otKey:'ot'}]]);
  await assert.rejects(f.api.deletePreparedOT({...preview}),{code:'SV_OT_DELETE_SOURCE'});
  f.root.fbAuth.currentUser={uid:'u'};

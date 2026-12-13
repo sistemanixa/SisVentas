@@ -21,9 +21,23 @@ function historyFixture(){
 
 test('integración activa hidrata antes del recibo y ancla filas aun con adjunto del gasto',()=>{
   const {source}=require('./helpers/active-app.js').readActiveApp();
-  assert.match(source,/const full=await api\.detail\(domain,key\)/);
-  assert.match(source,/expose\(domain,key,full\);const out=original\.apply/);
-  assert.match(source,/data-payment-actor=/);
+  const start=source.indexOf(' function wrap(name,domain,resolve=args=>args[0])');
+  const end=source.indexOf("\n wrap('verOT'",start);
+  assert.ok(start>=0&&end>start,'wrapper real de detalle disponible');
+  const row={fbKey:'g1',_svListSummary:true},full={...gasto,fbKey:'g1',pagos:[pago]},events=[];
+  let release;
+  const window={verPagosGasto(key){events.push(['open',key]);assert.equal(row._svListSummary,undefined);return 'detalle';}};
+  const context={window,api:{detail(domain,key){events.push(['read',domain,key]);return new Promise(resolve=>{release=resolve;});},open(domain,key){events.push(['watch',domain,key]);}},record:()=>row,expose(domain,key,value){events.push(['expose',domain,key]);for(const k of Object.keys(row))delete row[k];Object.assign(row,value);},notify:assert.fail};
+  vm.runInNewContext(source.slice(start,end)+"\nwrap('verPagosGasto','gastos');",context);
+  const pending=window.verPagosGasto('g1');
+  assert.deepEqual(events,[['read','gastos','g1']]);
+  release(full);
+  return pending.then(result=>{
+    assert.equal(result,'detalle');
+    assert.deepEqual(events,[['read','gastos','g1'],['expose','gastos','g1'],['open','g1'],['watch','gastos','g1']]);
+    assert.match(source,/expose\(domain,key,full\);const out=original\.apply/);
+    assert.match(source,/data-payment-actor=/);
+  });
 });
 
 test('historial asíncrono agrega recibos después del detalle, sólo efectivo vigente y una sola vez',async()=>{

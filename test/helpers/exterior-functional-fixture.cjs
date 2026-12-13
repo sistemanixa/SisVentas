@@ -7,7 +7,7 @@ const clone=structuredClone;
 async function fixture(){
  const list={fbKey:'L',estado:'preparacion',origen:'venta',ventaFbKey:'S',simuladorParaguay:{version:6,parameters:{usd:100,usdMode:'manual',usdtExchange:'manual'}},items:[{linea:0,productoKey:'P',codigo:'A',cantidadNecesaria:1,cantidadComprar:1,usarExistente:0,incluir:true,descripcion:'Producto ficticio',proveedorKey:'F',proveedor:'Proveedor ficticio',costoUnitario:500}]};
  const sale={id:'V1',cliente:'Cliente ficticio',subtotal:1000,iva:210,total:1210,descuento:0,observaciones:'Cambio de otro usuario',audit:{antiguo:{accion:'Venta editada'}},pagos:[{id:'pago-original'}],comisionados:['empleado-original'],items:[{productoKey:'P',cod:'A',qty:1,punit:1000,sub:1000,costoUnitarioCompra:500,costoTotalCompra:500,costoUnitarioPresupuestado:500,costoTotalPresupuestado:500}]};
- const inventory={P:{general:7,reservado:2,consumido:1,enCompra:3,asignaciones:{ajena:{reservado:2,consumido:1,liberado:0}},operaciones:{pasada:50}}};
+ const inventory={P:{general:7,stockFlowRevision:3,enCompra:3,operaciones:{pasada:50}}};
  const business={listas_materiales:{L:clone(list)},ventas:{S:clone(sale)},inventario_operativo:clone(inventory),ordenes:{},pagos:{original:{ventaFbKey:'S',monto:10}},comisiones:{original:{ventaFbKey:'S',monto:5}}};
  const snapshot=Prep.calculateDraft({parameters:{usd:100,usdMode:'manual',payment:'USD',usdtExchange:'manual',remoteTotalARS:0,revenue:1000,baseline:500},rows:[{key:'P|0|F',productKey:'P',code:'A',description:'Producto ficticio',sourceLine:0,method:'exterior',providerKey:'F',provider:'Proveedor ficticio',needed:1,existing:0,qty:1,agreed:2,baselineUnit:500}],extras:[],chosen:'remote'});
  let draft=null,opened,sequence=0;const calls=[],commits=[],reads=[],notices=[];

@@ -1,10 +1,11 @@
 'use strict';
+const {installOTPointReader}=require('./helpers/ot-point-reader-setup.cjs');
 const {test}=require('node:test'),a=require('node:assert/strict'),{chromium}=require('playwright'),{start}=require('./fixtures/commercial-full-app.cjs'),{apply}=require('./helpers/labor-ui-flow.cjs');
 for(const width of [390,1280])test('full local OT checklist keeps a narrow Firebase write and confirmed progress '+width,{timeout:30000},async()=>{
  const local=await start({count:1});let browser;const warnings=[];
  const row={fbKey:'fictional',id:'OT-FICTICIA',ventaFbKey:'fixture0',ventaId:'V-FIXTURE-0',origen:'venta',cliente:'Ejemplo ficticio',estado:'pendiente',fecha:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),materiales:[],checks:{preparacion:Array(5).fill(false),instalacion:Array(3).fill(false),verificacion:Array(6).fill(false)},progreso:0,audit:[{accion:'OT creada'}]};
  apply(local.backend.state,{'sisventas/ordenes_trabajo/fictional':Object.fromEntries(Object.entries(row).filter(([k])=>k!=='fbKey'))});const before=structuredClone(local.backend.state.sisventas);
- try{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage({viewport:{width,height:1000}});page.on('console',msg=>{if(['error','warning'].includes(msg.type()))warnings.push(msg.text());});page.setDefaultTimeout(8000);await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url);await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length>0);
+ try{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage({viewport:{width,height:1000}});page.on('console',msg=>{if(['error','warning'].includes(msg.type()))warnings.push(msg.text());});page.setDefaultTimeout(8000);await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url);await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length>0);await installOTPointReader(page);
   // The active app and checklist model/adapter are genuine. Only the SDK port
   // stores fictional data in memory; exact authorization is tested separately
   // against the Java RTDB emulator, without a financial service or real rows.

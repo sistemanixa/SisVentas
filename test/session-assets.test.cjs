@@ -84,6 +84,7 @@ function simulator(locked=false){
  vm.runInContext(section('  function exteriorDraftView(','  var exteriorDraftCardObserver='),context);
  vm.runInContext(section('  function validExteriorDraftCapture(','  function stopExteriorDraftCard('),context);
  vm.runInContext(section('  async function captureExteriorDraft(','  async function runExteriorDirect('),context);
+ vm.runInContext(section('  function catalogProduct(p)','  function providersFor(product)'),context);
  vm.runInContext(snippet,context);
  return{window,state,loaded,opened,reads,writes,notices,run:window.ocAbrirSimuladorParaguay};
 }

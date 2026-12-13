@@ -110,7 +110,7 @@ for(const width of [390,1280]){
    page.setDefaultTimeout(8000);
    await page.addInitScript(()=>localStorage.setItem('nixa_dark','1'));
    await page.goto(local.url,{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===1);
+   await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===1);await require('./helpers/ot-point-reader-setup.cjs').installOTPointReader(page);
    await page.evaluate(()=>{
     __moduleAuditSourceControl.release('productos');
     __moduleAuditSourceControl.release('empleados');

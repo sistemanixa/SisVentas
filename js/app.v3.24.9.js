@@ -33712,7 +33712,7 @@ async function eliminarVenta(fbKey) {
     ? '\n\nLa factura y su nota de crédito seguirán visibles en el historial fiscal, pero se quitará su vínculo con esta venta.'
     : '';
   var avisoReclamo = reclamoVinculado ? '\n\nEl reclamo y su historial se conservarán. Se retirarán la venta, la OT con sus registros de trabajo y su visita de Agenda.' : '';
-  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Si hay materiales entregados sin instalar, se deshará esa entrega y el stock volverá a su estado anterior.') + ' Esta acción no se puede deshacer.')) return;
+  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea. Registrá la recepción cuando el material vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
   if (!contextoInicial()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
 
@@ -35200,8 +35200,10 @@ async function eliminarOT(fbKey, button) {
       if (preview.saleLabel) details.push('La venta ' + preview.saleLabel + ', sus cobros, importes y comisiones se conservan.');
       if (preview.keeperLabel) details.push('La OT ' + preview.keeperLabel + ' se conserva vinculada a la venta.');
       details.push('Se retira la visita de Agenda de esta OT.');
-      if (preview.returnsStock) details.push('Se devuelve únicamente el stock descontado que sigue sin instalar y pendiente de devolución.');
-      if (preview.preservesInstalled) details.push('El material ya instalado permanece consumido.');
+      if (preview.returnsStock || preview.preservesInstalled || preview.preservesReturned) {
+        notify('Esta OT conserva custodia. El archivo protegido todavía no está disponible.');
+        return;
+      }
       if (!await svConfirm(details.join(' ') + ' Esta acción no se puede deshacer.', {titulo:'Eliminar solo la OT ' + preview.otLabel,textoAceptar:'Eliminar solo la OT'})) return;
       if (!check()) return;
       result = await commands.deletePreparedOT(preview);
@@ -35212,6 +35214,19 @@ async function eliminarOT(fbKey, button) {
     if (!original) { notify('La OT no está disponible. Actualizá el listado.'); return; }
     if (original.fbKey != null && original.fbKey !== fbKey) throw Error('La referencia de la OT requiere revisión.');
     var record = Object.assign({}, original, { fbKey: fbKey });
+    var conservaCustodia = record.custodiaIniciada || record.custodiaRendida || record.stockTransition || record.remitosEntrega && Object.keys(record.remitosEntrega).length ||
+      [record.materiales, record.items].some(function(rows) {
+        return Object.values(rows || {}).some(function(row) {
+          return row && (row.stockRegistro || row.custodiaActiva || row.custodiaClasificada ||
+            ['entregada','instalada','cantidadInstalada','devuelta','devueltaPendiente','enTecnico','danada','faltante'].some(function(field) {
+              return row[field] != null && Number(row[field]) !== 0;
+            }));
+        });
+      });
+    if (conservaCustodia) {
+      notify('Esta OT conserva custodia. El archivo protegido todavía no está disponible.');
+      return;
+    }
     var reclamoVinculado = await spLeerReclamoParaDesvincular(record, preparation.read);
     if (!check()) return;
     if (preview.mode === 'legacy-claim' && !reclamoVinculado) throw Error('El vínculo con el reclamo cambió. Volvé a abrir la OT.');
@@ -35248,8 +35263,8 @@ async function eliminarOT(fbKey, button) {
     if (!result) { notify('La eliminación protegida de OT todavía no está habilitada. No se eliminó la OT.'); return; }
     committed = true;
     if (!check()) return;
-    otData = (otData || []).map(function(item){return item&&item.fbKey===fbKey?Object.assign({},item,record,{eliminado:true}):item;});
-    notify('OT archivada. Los materiales entregados y sus devoluciones se conservan.');
+    otData = (otData || []).filter(function(item){return item && item.fbKey!==fbKey;});
+    notify('OT eliminada.');
     volverListaOT();
   } catch (error) {
     if (check()) notify(committed ? 'La OT quedó eliminada. Actualizá el listado; no repitas la operación.' : 'No se eliminó la OT: ' + error.message);
@@ -58338,6 +58353,7 @@ async function guardarGestionCategoria(accion,boton) {
  function expose(domain,id,value){const row=Object.assign({fbKey:id},value);if(domain==='ordenes_trabajo'){const i=otData.findIndex(r=>r.fbKey===id);if(i>=0)otData[i]=row;}else if(domain==='reclamos')SP_DATA[id]=row;else{const i=gastosData.findIndex(r=>r.fbKey===id);if(i>=0)gastosData[i]=row;}}
  function wrap(name,domain,resolve=args=>args[0]){const original=window[name];if(typeof original!=='function')throw Error('Falta la acción '+name);let token=0;
   window[name]=function(...args){const requested=resolve(args),row=record(domain,requested);if(!row||!row._svListSummary&&!(domain==='ordenes_trabajo'&&name==='verOT'))return original.apply(this,args);const key=row.fbKey||requested,current=++token,self=this;
+   if(domain==='ordenes_trabajo'&&name==='verOT'&&row._svListSummary!==true&&row._svPagedSummary!==true&&key===window.otActualId&&window.SVClientHistoryOriginalRuntime?.claimsPointView('ordentrabajo')===true)return original.apply(self,args);
    const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
    const result=window.SisVentas?.carga?.ejecutar?window.SisVentas.carga.ejecutar('Cargando detalle…',task):task();return Promise.resolve(result).catch(error=>{if(error.name!=='AbortError')notify('No se pudo abrir el detalle: '+error.message);});
   };

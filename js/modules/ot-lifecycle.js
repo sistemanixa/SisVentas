@@ -4,7 +4,20 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const fields={close:['conformidadCliente','nombreConformidad','observacionesCierre'],custody:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'],return:['materiales'],delivery:['entregas']};
 return function create(root){
  const busy=new Set(),preparations=new WeakMap(),confirmed=new Map(),intents=new Map();
- let direct;
+ let direct, directRetired=false;
+ const retired=()=>Object.assign(Error('El circuito directo de OT se cerró. Volvé a abrir la OT.'),{code:'SV_OT_DIRECT_RETIRED'});
+ // El puente físico no implementa el cierre comercial. Elegir la ruta antes de preparar.
+ function physical(kind){return !!direct&&['delivery','custody','return'].includes(kind);}
+ function route(kind){
+  if(!Object.hasOwn(fields,kind))throw Error('Operación de OT no reconocida.');
+  if(kind!=='close'&&directRetired&&!direct)throw retired();
+  return physical(kind)?'direct':'service';
+ }
+ function uninstallDirect(){
+  if(!direct)return;
+  direct=undefined;
+  directRetired=true;
+ }
  function identity(){return{uid:root.currentUserUid,user:root.fbAuth?.currentUser,role:root.currentRole,db:root.fbDB,epoch:root._svOperacionesSesionEpoch||0,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision};}
  function same(c){const n=identity();return !root._impersonacionOriginal&&c.uid&&n.user?.uid===n.uid&&Object.keys(n).every(k=>n[k]===c[k]);}
  function startDirectTest({enabled,fetch}={}){
@@ -22,7 +35,9 @@ return function create(root){
   const db=root.fbDB,databaseURL=root.fbApp?.options?.databaseURL,storage=root.sessionStorage;
   if(!db||!databaseURL||!storage)throw Error('No está lista la sesión de OT.');
   const capture=()=>({...identity(),name:root.currentUser,accessVersion:accessVersion()});
-  const current=actor=>db===root.fbDB&&databaseURL===root.fbApp?.options?.databaseURL&&
+  const active=()=>direct===installed;
+  const checkActive=()=>{if(!active())throw retired();};
+  const current=actor=>active()&&db===root.fbDB&&databaseURL===root.fbApp?.options?.databaseURL&&
    Object.is(actor.accessVersion,accessVersion())&&same(actor)&&root.navigator?.onLine!==false;
   async function readConfirmed(otKey){
    const actor=capture();if(!current(actor))throw Error('La sesión cambió.');
@@ -31,13 +46,20 @@ return function create(root){
    return result;
   }
   const session=root.SVStockCleanOTSession.create({sessionStorage:storage,databaseURL,readFresh,
-   update:patch=>root.fbUpdate(root.fbRef(db),patch),capture,current,isService,operationId:()=>root.crypto.randomUUID(),
+   update:async patch=>{
+    checkActive();
+    await root.fbUpdate(root.fbRef(db),patch);
+    // A retired caller must recover the submitted operation from persisted evidence.
+    checkActive();
+   },capture,current,isService,operationId:()=>root.crypto.randomUUID(),
    readConfirmed});
-  direct=Object.freeze({
-   prepare:async (...args)=>{await refreshAccess?.();return session.prepare(...args);},
-   save:async (ot,draft,options)=>{if(!options?.prepared)await refreshAccess?.();return session.save(ot,draft,options);},
-   resolve:async (...args)=>{await refreshAccess?.();return session.resolve(...args);}
+  const installed=Object.freeze({
+   prepare:async (...args)=>{await refreshAccess?.();checkActive();const result=await session.prepare(...args);checkActive();return result;},
+   save:async (ot,draft,options)=>{if(!options?.prepared)await refreshAccess?.();checkActive();return session.save(ot,draft,options);},
+   resolve:async (...args)=>{await refreshAccess?.();checkActive();return session.resolve(...args);}
   });
+  direct=installed;
+  directRetired=false;
  }
  function signature(ot){return typeof root.otHuellaDetalle==='function'?root.otHuellaDetalle(ot):JSON.stringify(ot);}
  // Presentation acknowledgement only. It never authorizes a write or replaces
@@ -46,7 +68,7 @@ return function create(root){
  function snapshotStatus(ot){const id=ot?.fbKey,pending=intents.get(id),saved=confirmed.get(id);if(pending&&same(pending))return 'pending';if(saved&&!same(saved)){confirmed.delete(id);return null;}return saved?(saved.signature===signature(ot)?'confirmed':'changed'):null;}
  function refreshNotice(id,showUnknown=false){if(!root.otHuellaDetalle||!root._otDetalleHuella||!root.document)return;const current=(root.otData||[]).find(o=>o.fbKey===id);if(!current||![current.fbKey,current.id].includes(root.otActualId))return;const detail=root.document.getElementById('ot-detalle-view'),notice=root.document.getElementById('ot-aviso-cambio-externo');if(!notice||detail?.style.display!=='block')return;const status=snapshotStatus(current),next=signature(current);if(status==='confirmed'){root._otDetalleHuella=next;notice.style.display='none';}else if((status==='changed'||showUnknown&&status===null)&&next!==root._otDetalleHuella)notice.style.display='flex';}
  async function prepare(context,{kind='custody'}={}){
-  if(direct)return direct.prepare(context,{kind});
+  if(route(kind)==='direct')return direct.prepare(context,{kind});
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
   const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
@@ -60,10 +82,11 @@ return function create(root){
   preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
-  if(direct){
+  if(route(kind)==='direct'){
+   const installed=direct;
    const actor=identity();
-   const result=await direct.save(context,draft,{kind,prepared});
-   if(!same(actor))throw Object.assign(Error('El guardado se confirmó. Volvé a abrir la OT.'),{confirmed:true});
+   const result=await installed.save(context,draft,{kind,prepared});
+   if(direct!==installed||!same(actor))throw Object.assign(Error('El guardado se confirmó. Volvé a abrir la OT.'),{confirmed:true});
    rememberSnapshot(result.ot);
    return result;
   }
@@ -105,8 +128,18 @@ return function create(root){
    return {confirmed:true,ot,saleStatus};
   }finally{busy.delete(context.fbKey);const validIntent=same(intents.get(context.fbKey)||{});intents.delete(context.fbKey);refreshNotice(context.fbKey,validIntent);root._otGuardandoLocalHasta=Date.now()+500;}
  }
+ async function resolve(ot){
+  if(!direct)throw Error('No está listo el circuito directo de OT.');
+  const installed=direct;
+  const actor=identity();
+  if(!same(actor))throw Error('La sesión cambió. Volvé a abrir la OT.');
+  const result=await installed.resolve(ot);
+  if(direct!==installed)throw retired();
+  if(!same(actor))throw Error('La sesión cambió. Volvé a abrir la OT.');
+  if(result.status==='committed'&&result.ot)rememberSnapshot(result.ot);
+  return result;
+ }
  for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
- return Object.freeze({save,prepare,snapshotStatus,rememberSnapshot,installDirect,startDirectTest,
-  resolve:async ot=>{if(!direct)throw Error('No está listo el circuito directo de OT.');const result=await direct.resolve(ot);if(result.ot)rememberSnapshot(result.ot);return result;}});
+ return Object.freeze({save,prepare,resolve,route,snapshotStatus,rememberSnapshot,installDirect,uninstallDirect,startDirectTest});
 };
 });

@@ -1,4 +1,4 @@
-(function(root,factory){'use strict';const api=typeof module==='object'&&module.exports?factory(require('./purchase-order-models.v1'),require('./operational-read-model'),require('./stock-clean-commit.v1')):factory(root.SVPurchaseOrderModels,root.SVOperationalReadModel,root.SVStockCleanCommit);if(typeof module==='object'&&module.exports)module.exports=api;else root.SVPurchaseOrderReceiptAdapter=api;})(globalThis,function(Models,Projection,Commit){
+(function(root,factory){'use strict';const api=typeof module==='object'&&module.exports?factory(require('./purchase-order-models.v1'),require('./operational-read-model'),require('./stock-clean-commit.v1'),()=>require('./stock-model-digest')):factory(root.SVPurchaseOrderModels,root.SVOperationalReadModel,root.SVStockCleanCommit,()=>root.SVStockImages);if(typeof module==='object'&&module.exports)module.exports=api;else root.SVPurchaseOrderReceiptAdapter=api;})(globalThis,function(Models,Projection,Commit,images){
  'use strict';
  const orderPath='sisventas/ordenes/',stockPath='sisventas/inventario_operativo/',summary='sisventas/compras_resumen/';
  const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v)&&!['__proto__','prototype','constructor'].includes(v);
@@ -42,7 +42,32 @@
    const plan=await models.plan('receipt',{operationId:id,orderKey,order,sale,inventory,lines:input,stamp,actor:uid});active(actor,uid);
    Object.assign(patch,compose(orderPath+orderKey,order,plan.order,id));
    for(const[productKey,value]of Object.entries(plan.inventory)){if(!Object.hasOwn(inventory,productKey))throw review();Object.assign(patch,compose(stockPath+productKey,inventory[productKey],value,id));}
-   if(sale){const projected=await projectSale({saleKey:order.ventaFbKey,before:copy(sale),after:copy(plan.sale),operationId:id,readFresh:path=>original(path)});active(actor,uid);if(!projected||!projected.patch||!same(projected.patch['sisventas/ventas/'+order.ventaFbKey],plan.sale))throw error('SV_OC_RECEIPT_SALE_PROJECTION_REQUIRED','La proyección de venta no corresponde al costo calculado.');for(const[path,value]of Object.entries(projected.patch)){if(Object.hasOwn(patch,path))throw review();patch[path]=copy(value);}for(const[path,value]of Object.entries(projected.preconditions||{})){if(Object.hasOwn(preconditions,path)&&!same(preconditions[path],value))throw review();preconditions[path]=copy(value);}}
+   if(sale){
+    const salePath='sisventas/ventas/'+order.ventaFbKey;
+    const changes=[orderPath+orderKey,...Object.keys(plan.inventory).map(k=>stockPath+k)]
+     .map(path=>({path,before:copy(originals[path]),after:copy(patch[path])}));
+    changes.push({path:salePath,before:copy(sale),after:copy(plan.sale)});
+    const digests=images();
+    if(typeof digests?.sourceDigest!=='function')throw review();
+    const expected={};
+    for(const change of changes)expected[change.path]=await digests.sourceDigest(change.after);
+    active(actor,uid);
+    const projected=await projectSale({saleKey:order.ventaFbKey,before:copy(sale),after:copy(plan.sale),
+     operationId:id,actor:uid,stamp,lines:copy(input),changes,readFresh:async path=>copy(await original(path))});
+    active(actor,uid);
+    if(!projected?.patch||!same(projected.patch[salePath],plan.sale))
+     throw error('SV_OC_RECEIPT_SALE_PROJECTION_REQUIRED','La proyección de venta no corresponde al costo calculado.');
+    if(projected.scope!=='complete-OC-source-changes'||!same(expected,projected.sourceAfter))throw review();
+    for(const [path,value] of Object.entries(projected.patch)){
+     if(path.startsWith('sisventas/')&&path!==salePath&&!Object.hasOwn(patch,path))throw review();
+     if(Object.hasOwn(patch,path)&&!same(patch[path],value))throw review();
+     patch[path]=copy(value);
+    }
+    for(const [path,value] of Object.entries(projected.preconditions||{})){
+     if(Object.hasOwn(preconditions,path)&&!same(preconditions[path],value))throw review();
+     preconditions[path]=copy(value);
+    }
+   }
    preconditions['sisventas/config/stockFlow']={schema:1,ready:true,cutId};
    // The complete marker may contain reviewed technical metadata; bind the
    // actual original rather than pretending those fields do not exist.

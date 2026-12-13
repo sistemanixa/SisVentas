@@ -214,7 +214,7 @@
       relink?.kind!=='preserve-existing-keeper'||relink.removeKey!==otKey||relink.keepKey!==keeper.key||
       relink.expectedRemoveHash!==data.expectedHash||relink.expectedKeepHash!==keeper.expectedHash))throw unavailable();
    const preview=Object.freeze({version:2,mode:data.mode,otLabel:data.ot.label,saleLabel:data.sale?.label||null,
-    keeperLabel:duplicate?keeper.label:null,returnsStock:data.stock.rows.some(row=>row.held>0),preservesInstalled:data.stock.rows.some(row=>row.installed>0)});
+    keeperLabel:duplicate?keeper.label:null,...(data.stock.rows.some(row=>row.received>0)?{preservesReturned:true}:{}),returnsStock:data.stock.rows.some(row=>row.held>0),preservesInstalled:data.stock.rows.some(row=>row.installed>0)});
    preparedOTDeletes.set(preview,{session,otKey,expectedHash:data.expectedHash,saleKey:data.sale?.key,keeper:duplicate?keeper:null});
    return preview;
   }

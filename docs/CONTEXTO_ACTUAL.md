@@ -1,3 +1,9 @@
+# Integración de stock y pruebas de concurrencia · 13/12/2026
+
+Candidata v3.24.9 en codex/stock-clean-v1, sin despliegue ni migración. Ver docs/PUERTOS_NEGOCIO.md. La suite inicial bd33612f tuvo 14.405 aprobadas, 116 fallidas, 4 canceladas y 155 omitidas. Repeticiones focales con correcciones de lector y de datos de prueba, sin considerar verde la suite completa. Versión local coherente. Faltan validación integral y prueba de sesión con la configuración de corte.
+
+La compactación léxica reversible de la propuesta física OT ahorró 251.505 bytes. En el emulador, 10.226.701 bytes y 259.059 libres. La primera compilación excedió 120 s. Con el ayudante local de 300 s se completó en 166 s. El ensayo de scripts/stock-clean-delivery-race.cjs confirmó que dos entregas simultáneas del mismo SKU dejan un solo descuento tanto para la misma OT como para dos OT. No atribuir el resultado a OC, Exterior ni Reclamos. El generador de reglas completo y el respaldo real siguen pendientes. Antes de publicar se deben conectar los validadores de escrituras condicionales y probar el conjunto completo sin perder custodia, importes ni documentos.
+
 # Compras Exterior y saldo único · 13/12/2026
 
 Modelo de cierre de servidor alineado con cliente y validadores experimentales de revisión, resumen y operación actual. Arquitectura repitió las ocho familias con 87/87 y 19 adicionales. Tras integrar, selección ampliada Node de Exterior con 251 aprobadas, cero fallos y una omitida (8c0b). Las cifras se solapan. Pendiente comprobar en emulador el circuito completo con permisos, proyecciones y escrituras simultáneas. Sin publicación ni conversión de datos reales.

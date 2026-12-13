@@ -27,7 +27,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(profile?.activo!==true||profile.rol!=='admin'||permissions?.indiceVersion!==2||permissions.indiceModulos?.venta!==true||permissions.acciones?.ventas?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('venta'))throw fail('Se requiere administrador con permiso ventas.eliminar.');
   return {profile,permissions};
  }
- async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false){
+ async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false,archiveOT=false){
   const salePath='sisventas/ventas/'+saleKey,sale=await read(salePath);
   if(!sale)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
   const original=structuredClone(sale);delete original.fbKey;
@@ -49,7 +49,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if(permissions?.indiceModulos?.ordentrabajo!==true||permissions.acciones?.ot?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('ordentrabajo'))throw Object.assign(Error('La cascada requiere permiso para eliminar la OT vinculada.'),{statusCode:403,code:'SV_SALE_DELETE_OT_PERMISSION'});
    for(const ot of Object.values(complete.ordenes_trabajo))if(ot.ventaFbKey!==saleKey||['ventaKey','ventaGeneradaFbKey','ventaOrigenFbKey'].some(field=>Object.hasOwn(ot,field)&&ot[field]!==saleKey))throw Object.assign(Error('El vínculo técnico de la OT requiere revisión antes de eliminar la venta.'),{statusCode:409,code:'SV_SALE_DELETE_RELATION_REVIEW'});
   }
-  const reversal=undoUnperformedDelivery===true
+  const reversal=!archiveOT&&undoUnperformedDelivery===true
    ?await Reversal.prepare({read,saleKey,orders:complete.ordenes_trabajo,assertPristine:Activity.assertNoPhysicalOT})
    :{verified:new Set(),inventory:{},patch:{}};
   snapshot.inventory=reversal.inventory;
@@ -74,13 +74,13 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
    cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
   }
-  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true});
+  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,archiveOT?new Set(Object.keys(complete.ordenes_trabajo)):reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true});
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;
    for(const [id,row]of Object.entries(rows)){
 
-    patch['sisventas/'+domain+'/'+key(id)]=null;
+    patch['sisventas/'+domain+'/'+key(id)]=archiveOT&&domain==='ordenes_trabajo'?{...structuredClone(row),eliminado:true}:null;
     if(domain==='ordenes_trabajo'){
      for(const value of [id,row.id,row.otId,row.numero].filter(Boolean))for(const field of ['otKey','otId','otNumero']){
       const claims=await query('sisventas/reclamos',field,value)||{};snapshot['claim/'+id+'/'+field+'/'+value]=claims;
@@ -115,6 +115,16 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   }
   return {patch,snapshot};
  }
+ // Prepared producer only: never routed through the legacy execute/claims.
+ // Archived OTs retain every physical/documentary field in the SAME source.
+ async function prepareStockCleanCascade(input){
+  const fields=['read','query','saleKey','actor','timestamp','expectedHash','operationId','permissions'];
+  if(!input||typeof input!=='object'||Object.keys(input).some(k=>!fields.includes(k))||typeof input.read!=='function'||typeof input.query!=='function'||!Number.isSafeInteger(input.timestamp)||input.timestamp<=0||!input.actor?.uid||input.actor.role!=='admin'||input.actor.viewing||input.actor.realUid&&input.actor.realUid!==input.actor.uid||!input.permissions||input.permissions.indiceVersion!==2||input.permissions.indiceModulos?.venta!==true||input.permissions.acciones?.ventas?.eliminar===false||Object.values(input.permissions.bloqueados||{}).includes('venta'))throw fail('Falta autoridad o revisión para preparar la eliminación sin movimiento físico.');
+  key(input.saleKey);key(input.operationId);
+  const result=await plan(input.read,input.query,input.saleKey,input.actor,input.timestamp,input.expectedHash,input.operationId,input.permissions,false,null,false,true);
+  if(Object.keys(result.patch).some(p=>p==='sisventas/inventario_operativo'||p.startsWith('sisventas/inventario_operativo/')))throw fail('La eliminación limpia no puede modificar inventario.');
+  return result;
+ }
  async function execute(actor,body){
   Fence.assertReady(guard,store);
   if(!enabled)throw fail('La eliminación coordinada todavía no está habilitada.');
@@ -146,6 +156,6 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(!Targeted.isProvider(store.saleDeleteTargetedEvidence)&&digest(await access(path=>store.read(path),actor))!==digest(captured))throw fail('Los permisos cambiaron. Consultá la operación antes de repetirla.');
   return result;
  }
- return {prepareCascade:plan,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
+ return {prepareCascade:plan,prepareStockCleanCascade,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
 }
 module.exports={createSaleDeleteCommand};

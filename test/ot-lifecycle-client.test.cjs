@@ -18,3 +18,27 @@ test('one-use prepared server hash removes the redundant original SDK read and p
 test('prepared hashes reject the wrong server original key, revision or malformed hash',async()=>{for(const field of ['otKey','otRevision','expectedOTHash']){const f=fixture();withPreparedSource(f,data=>{data[field]=field==='otRevision'?99:'wrong';});await assert.rejects(f.api.prepare(f.context(),{kind:'close'}),/OT cambió/);assert.equal(f.posts.length,0);}});
 test('a preparation cannot cross session, role, kind, context revision or be forged from its visible fields',async()=>{for(const kind of ['session','role','kind','revision','forged']){const f=fixture();withPreparedSource(f);const context=f.context();let prepared=await f.api.prepare(context,{kind:'close'});if(kind==='session')f.root.fbAuth.currentUser={uid:'fiction'};if(kind==='role')f.root.currentRole='admin';if(kind==='revision')context._svListRevision++;if(kind==='forged')prepared={...prepared};f.root.fbGet=()=>assert.fail('No fallback read after invalid preparation');await assert.rejects(f.api.save(context,context,{kind:kind==='kind'?'return':'close',prepared}),/preparación.*cambió/);assert.equal(f.posts.length,0);}});
 test('old readiness responses retain the original SDK read while a rejected prepared attempt never falls back',async()=>{const f=fixture(),send=f.root.fetch;f.root.fetch=async(url,args)=>args.method==='GET'?{ok:true,json:async()=>({ok:true,ready:true,version:1,atomicStock:true})}:send(url,args);const context=f.context(),prepared=await f.api.prepare(context,{kind:'close'});let reads=0,read=f.root.fbGet;f.root.fbGet=async(...args)=>{reads++;return read(...args);};await f.api.save(context,{conformidadCliente:'conforme'},{kind:'close',prepared});assert.equal(reads,2);const g=fixture();withPreparedSource(g);const p=await g.api.prepare(g.context(),{kind:'close'});g.root.fetch=async()=>({ok:false,status:409,json:async()=>({mensaje:'El plazo terminó',code:'SV_LABOR_LEASE_EXPIRED',svLaborAttempted:false})});g.root.fbGet=()=>assert.fail('No fallback SDK');await assert.rejects(g.api.save(g.context(),{},{kind:'close',prepared:p}),error=>error.code==='SV_LABOR_LEASE_EXPIRED');assert.equal(g.posts.length,0);});
+test('el puente físico no absorbe el cierre comercial ni deriva a HTTP al fallar',async()=>{
+ const f=fixture(),calls=[];
+ Object.assign(f.root,{fbApp:{options:{databaseURL:'https://fixture.invalid'}},sessionStorage:{},fbUpdate:assert.fail,
+  SVStockCleanOTSession:{create:()=>({prepare:async()=>{throw Error('Sin lectura vigente');},save:assert.fail})}});
+ const service=f.root.fetch;
+ f.root.fetch=async (url,init)=>{
+  calls.push(url);
+  if(init.method==='GET')return {ok:true,json:async()=>({ok:true,ready:true,version:1})};
+  return service(url,init);
+ };
+ f.api.installDirect({readFresh:assert.fail,isService:()=>false,accessVersion:()=>null});
+ for(const kind of ['delivery','return','custody']){
+  assert.equal(f.api.route(kind),'direct');
+  await assert.rejects(f.api.prepare(f.context(),{kind}),/Sin lectura vigente/);
+ }
+ assert.throws(()=>f.api.route('typo'));
+ assert.equal(calls.length,0);
+ const ot=f.context(),kind='close';
+ assert.equal(f.api.route(kind),'service');
+ const prepared=await f.api.prepare(ot,{kind});
+ const result=await f.api.save(ot,{...ot,conformidadCliente:'conforme',nombreConformidad:'Ficticio',observacionesCierre:''},{kind,prepared});
+ assert.equal(result.ot.estado,'completada');
+ assert.deepEqual(calls.map(url=>new URL(url).pathname),['/ot/ciclo/disponible','/ot/ciclo']);
+});

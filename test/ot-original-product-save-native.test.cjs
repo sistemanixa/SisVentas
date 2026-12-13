@@ -95,7 +95,7 @@ for(const width of [390,1280])test('admin corrects original installed OT product
     const writer=await fetch(local.url+'/js/core/sale-writer.v1.js?v=original-correction');assert.equal(writer.status,200);assert.equal(sha(Buffer.from(await writer.arrayBuffer())),sha(fs.readFileSync(path.join(sourceRoot,'js/core/sale-writer.v1.js'))));
     browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(7000);await page.addInitScript(()=>localStorage.setItem('nixa_dark','1'));
-    await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===1);
+    await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===1);await require('./helpers/ot-point-reader-setup.cjs').installOTPointReader(page);
     await page.evaluate(()=>{__moduleAuditSourceControl.release('productos');__moduleAuditSourceControl.release('empleados');fbCargarProductos();fbCargarEmpleados();showPage('ordentrabajo');svCargarDatosDePaginaActual('ordentrabajo');});
     await page.waitForFunction(()=>window._otsDatosCargados&&otData.length===1&&Object.keys(prodData||{}).length>=16&&!document.querySelector('#page-ordentrabajo.sv-data-pending'));
     await Picker.bindPicker(page);

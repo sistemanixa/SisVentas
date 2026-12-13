@@ -48,11 +48,11 @@ test('real coordinated cascade retires account members and all three history sou
 test('double click while original is loading starts one confirmation and command',async()=>{const f=await fixture(),get=f.root.fbGet;let release;const held=new Promise(resolve=>release=resolve);let calls=0,confirmations=0;f.root.fbGet=async path=>{calls++;await held;return get(path);};f.root.svConfirm=async()=>{confirmations++;return true;};const first=f.root.eliminarVenta('s'),second=f.root.eliminarVenta('s');release();await Promise.all([first,second]);assert.equal(calls,1);assert.equal(confirmations,1);assert.equal(f.backend.commits.length,1);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
 test('leaving the sales route during original lookup never starts a destructive command',async()=>{const f=await fixture(),get=f.root.fbGet;f.root.location={hash:'#/detalle'};f.root.fbGet=async path=>{const value=await get(path);f.root.location.hash='#/clientes';return value;};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,0);assert.equal(f.calls.length,0);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
 
-for(const approved of [false,true])test('admin deletion uses one confirmation including stock restoration '+approved,async()=>{
+for(const approved of [false,true])test('admin deletion confirms once and never requests stock restoration '+approved,async()=>{
  const f=await fixture(),attempts=[],confirmations=[];f.root.svConfirm=async(message)=>{confirmations.push(message);return approved;};
  f.root.SVFinancialCommands.deleteSale=async(key,record,options)=>{attempts.push({key,options});return {ventaKey:key};};
- await f.root.eliminarVenta('s');assert.equal(confirmations.length,1);assert.match(confirmations[0],/stock volverá a su estado anterior/);assert.equal(attempts.length,approved?1:0);
- if(approved){assert.equal(attempts[0].options.undoUnperformedDelivery,true);assert(f.ui.includes('deleted'));}else assert(!f.ui.includes('deleted'));
+ await f.root.eliminarVenta('s');assert.equal(confirmations.length,1);assert.match(confirmations[0],/Esta acción no repone stock.*la eliminación se bloquea/);assert.equal(attempts.length,approved?1:0);
+ if(approved){assert.equal(attempts[0].options,undefined);assert(f.ui.includes('deleted'));}else assert(!f.ui.includes('deleted'));
  assert.equal(f.backend.commits.length,0);
 });
 for(const code of ['SV_LABOR_COMMIT_UNKNOWN','SV_SALE_DELETE_ACTIVITY','SV_SALE_DELETE_AUTH'])test('another rejection never offers physical undo '+code,async()=>{
@@ -60,11 +60,22 @@ for(const code of ['SV_LABOR_COMMIT_UNKNOWN','SV_SALE_DELETE_ACTIVITY','SV_SALE_
  await f.root.eliminarVenta('s');assert.equal(confirmations,1);assert.equal(attempts,1);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);
 });
 test('session change during admin confirmation never starts deletion or stock restoration',async()=>{const f=await fixture();let confirmations=0,attempts=0;f.root.svConfirm=async()=>{confirmations++;f.root.currentUserUid='other';return true;};f.root.SVFinancialCommands.deleteSale=async()=>{attempts++;return {ventaKey:'s'};};await f.root.eliminarVenta('s');assert.equal(confirmations,1);assert.equal(attempts,0);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);});
-for(const general of [0,1,5])test('one admin confirmation restores delivered stock to original '+general,async()=>{
+for(const general of [0,1,5])test('delivered custody blocks deletion without changing stock, sale or OT at balance '+general,async()=>{
  const f=await fixture(),original={general,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
  const delivered=require('../cotizador/ot-physical-confirmation-model').confirm({kind:'delivery',inventory:original,productKey:'x',otKey:'ot',rowKey:'0',allocation:'s',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
  const order={id:'OT-FICTICIA',ventaFbKey:'s',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Técnico',materiales:[{productoKey:'x',productoFbKey:'x',pid:'P-X',cod:'P-X',desc:'Ficticio',qty:3,punit:12,sub:36,disc:0,costoCapturadoEn:1,costoOrigen:'original',costoTotalCompra:21,costoUnitarioCompra:7,costoUnitarioPresupuestado:7,costoVersion:1,esManoDeObra:false,garantiaConfig:{tipo:'proveedor',meses:12},garantiaLinea:'proveedor',imagenUrl:'https://fixture.invalid/product.png',orden:0,vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:delivered.receipt,stockRevision:delivered.revision,entregadoEn:1}],remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-FICTICIA',items:[{index:0,productoKey:'x',ventaFbKey:'s',cantidad:2}]}},audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
- apply(f.backend.state,{'sisventas/ordenes_trabajo/ot':order,'sisventas/inventario_operativo/x':delivered.inventory});let confirmations=0;f.root.svConfirm=async()=>{confirmations++;return true;};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,1,JSON.stringify(f.messages));assert.equal(confirmations,1);const stock=f.backend.get('sisventas/inventario_operativo/x');assert.equal(stock.general,original.general);assert.equal(stock.reservado,original.reservado);assert.deepEqual(stock.asignaciones,original.asignaciones);assert.equal(f.backend.get('sisventas/ventas/s'),null);assert.equal(f.backend.get('sisventas/ordenes_trabajo/ot'),null);const posts=f.calls.filter(c=>c.url.endsWith('/comerciales/ventas/eliminar'));assert.equal(posts.length,1);assert.equal(posts[0].body.undoUnperformedDelivery,true);
+ apply(f.backend.state,{'sisventas/ordenes_trabajo/ot':order,'sisventas/inventario_operativo/x':delivered.inventory});const before=structuredClone(f.backend.state.sisventas);
+ let confirmations=0;f.root.svConfirm=async()=>{confirmations++;return true;};
+ await f.root.eliminarVenta('s');
+ assert.equal(f.backend.commits.length,0);
+ assert.equal(confirmations,1);
+ assert.deepEqual(f.backend.state.sisventas,before);
+ assert(!f.ui.includes('deleted'));
+ assert(!f.ui.includes('returned'));
+ assert.match(f.messages.at(-1),/conserva materiales o trazas físicas/);
+ const posts=f.calls.filter(c=>c.url.endsWith('/comerciales/ventas/eliminar'));
+ assert.equal(posts.length,1);
+ assert.equal(Object.hasOwn(posts[0].body,'undoUnperformedDelivery'),false);
 });
 
 for(const existing of [true,false])test('sale checks the original claim and chooses its corresponding protected command '+existing,async()=>{
