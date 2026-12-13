@@ -6,8 +6,9 @@
   'use strict';
   const unavailable = () => Object.assign(Error('El circuito directo de OT no está listo.'), {code:'SV_OT_DIRECT_HOST'});
 
-  async function install(root, {signal, confirmCut, expectedCutId} = {}) {
+  async function install(root, {signal, confirmCut, expectedCutId, joint} = {}) {
     signal?.throwIfAborted();
+    if (joint !== undefined && (typeof joint !== 'function' || expectedCutId === undefined)) throw unavailable();
     if (confirmCut !== undefined && typeof confirmCut !== 'function') throw unavailable();
     if (expectedCutId !== undefined &&
         (typeof expectedCutId !== 'string' || !/^[-A-Za-z0-9_]{1,128}$/.test(expectedCutId) ||
@@ -65,7 +66,7 @@
     }
     signal?.throwIfAborted();
     if (!current(actor)) throw unavailable();
-    lifecycle.installDirect(port);
+    lifecycle.installDirect(joint === undefined ? port : {...port, joint});
   }
 
   return Object.freeze({install});

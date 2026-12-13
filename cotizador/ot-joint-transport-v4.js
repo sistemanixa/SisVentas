@@ -1,0 +1,63 @@
+'use strict';
+const Joint=require('./ot-joint-commit-v4');
+const Model=require('./ot-lifecycle-model');
+const Assigned=require('./ot-personal-scope');
+const F=require('./sale-financial-dependencies-model');
+const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
+const fields='at,cutId,expectedRevision,hash,kind,lines,operationId,otKey';
+const deny=()=>{throw Error('Contexto de OT no disponible');};
+function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh,atomicCommit,now}){
+ if(!databaseURL||[businessAuth?.verifyIdToken,Adapter?.create,isService,readAsUser,readFresh,atomicCommit].some(fn=>typeof fn!=='function'))
+  throw TypeError('Faltan los puertos de OT');
+ return async function handle(req,pathname,body){
+  if(req.method!=='POST'||pathname!=='/v4/ot/materials')return {status:404,body:{}};
+  const intent=structuredClone(body?.intent),operationId=intent?.operationId;
+  if(!key(operationId))return {status:400,body:{}};
+  const reply=(status,state)=>({status,body:{action:'ot-materials',operationId,status:state}});
+  if(body.databaseURL!==databaseURL||!key(body.cutId)||body.cutId!==intent.cutId||
+   Object.keys(body).sort().join(',')!=='cutId,databaseURL,intent'||Object.keys(intent).sort().join(',')!==fields||
+   !key(intent.otKey)||!Array.isArray(intent.lines)||intent.lines.length>100)return reply(409,'rejected');
+  const header=String(req.headers?.authorization||'').match(/^Bearer\s+(\S+)$/i);
+  if(!header)return reply(401,'rejected');
+  let claims;
+  try{claims=await businessAuth.verifyIdToken(header[1]);}catch{return reply(401,'rejected');}
+  if(!key(claims?.uid)||claims.svPasswordChangeRequired===true)return reply(401,'rejected');
+  const uid=claims.uid;
+  let dispatched=false,conflict=false;
+  try{
+   const profilePath='sv_chat_roles/'+uid,profile=await readFresh(profilePath);
+   if(!key(profile?.rol)||profile.activo!==true)deny();
+   const cfgPath='sv_permisos/'+profile.rol,dirPath='sv_chat_directorio/'+uid;
+   const [cfg,directory]=await Promise.all([readFresh(cfgPath),readFresh(dirPath)]);
+   if(!Number.isSafeInteger(cfg?.indiceRevision)||typeof directory?.nombre!=='string'||!directory.nombre.trim())deny();
+   const actor={uid,role:profile.rol,permissionRevision:cfg.indiceRevision,name:directory.nombre,accessVersion:claims.svAccessVersion??null};
+   const confirm=Joint.create({Adapter,isService,now,authenticatedActor:async()=>actor,readFresh,
+    authorize:async({original,otKey,readFresh:raw})=>{
+     const visible=await readAsUser('sisventas/ordenes_trabajo/'+otKey,{uid,claims});
+     if(!original||F.sourceDigest(visible)!==F.sourceDigest(original)||!key(original.ventaFbKey)||
+        !await raw('sisventas/ventas/'+original.ventaFbKey))deny();
+     for(const [path,value] of [[profilePath,profile],[cfgPath,cfg],[dirPath,directory]])
+      if(F.sourceDigest(await raw(path))!==F.sourceDigest(value))deny();
+     if(['tecnico','tecnico_vendedor'].includes(actor.role)){
+      const link=await raw('sv_empleado_uid/'+uid);
+      if(!key(link?.perfilFbKey))deny();
+      const account=await raw('sv_usuarios/'+link.perfilFbKey);
+      if(account?.uid!==uid||account.activo===false||!key(account.empleadoFbKey))deny();
+      const employee=await raw('sisventas/empleados/'+account.empleadoFbKey);
+      if(!employee||employee.activo===false||!['tecnicoFbKey','empleadoFbKey','tecnicoKey'].some(k=>key(original[k]))||
+         !Assigned.assigned(original,{...employee,fbKey:account.empleadoFbKey},{}))deny();
+     }
+     return {allowed:true,closed:Model.closed(original)};
+    },
+    atomicCommit:async plan=>{
+     if(dispatched||plan.operationId!==operationId||plan.preconditions['sisventas/config/stockFlow']?.cutId!==intent.cutId)deny();
+     dispatched=true;
+     try{return await atomicCommit(plan);}catch(e){conflict=e?.code==='SV_OT_JOINT_CONFLICT';throw e;}
+    }});
+   const result=await confirm(intent);
+   if(dispatched&&result.committed===true&&result.operationId===operationId)return reply(200,'committed');
+   return reply(503,'unknown');
+  }catch{return !dispatched||conflict?reply(409,'rejected'):reply(503,'unknown');}
+ };
+}
+module.exports={create};

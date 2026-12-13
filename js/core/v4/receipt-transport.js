@@ -25,7 +25,7 @@
     check();
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
     try{
-     const response=await root.fetch(serviceOrigin+route+action,{method:'POST',headers,
+     const response=await root.fetch(serviceOrigin+(action==='ot-materials'?'/v4/ot/materials':route+action),{method:'POST',headers,
       body:JSON.stringify({databaseURL,cutId,intent}),signal:controller.signal,redirect:'error',
       cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
      const ack=await response.json();
@@ -40,6 +40,16 @@
    create(context){
     const send=connect(context);
     return Joint.client(intent=>send('confirm',intent)).create(context);
+   },
+   otMaterials(context){
+    const send=connect(context);
+    return async intent=>{
+     try{return await send('ot-materials',intent);}
+     catch(e){
+      if(e?.code==='SV_OC_RECEIPT_CONFLICT')throw Object.assign(Error('OT rechazada'),{code:'VALIDATION_FAILED'});
+      throw e;
+     }
+    };
    },
    cancellation(context){
     const send=connect(context);

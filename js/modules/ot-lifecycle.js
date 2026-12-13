@@ -29,7 +29,7 @@ return function create(root){
    current:actor=>same(actor)&&root.fbApp?.options?.databaseURL===databaseURL&&root.navigator?.onLine!==false});
   installDirect(port);
  }
- function installDirect({readFresh,isService,accessVersion,refreshAccess}){
+ function installDirect({readFresh,isService,accessVersion,refreshAccess,joint}){
   if(direct||!root.SVStockCleanOTSession?.create||typeof readFresh!=='function'||typeof isService!=='function'||
    typeof accessVersion!=='function'||typeof root.fbRef!=='function'||typeof root.fbUpdate!=='function')throw Error('No está listo el circuito directo de OT.');
   const db=root.fbDB,databaseURL=root.fbApp?.options?.databaseURL,storage=root.sessionStorage;
@@ -45,7 +45,7 @@ return function create(root){
    if(!current(actor))throw Error('La sesión cambió.');
    return result;
   }
-  const session=root.SVStockCleanOTSession.create({sessionStorage:storage,databaseURL,readFresh,
+  const session=root.SVStockCleanOTSession.create({sessionStorage:storage,databaseURL,readFresh,joint,
    update:async patch=>{
     checkActive();
     await root.fbUpdate(root.fbRef(db),patch);

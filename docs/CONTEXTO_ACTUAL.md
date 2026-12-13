@@ -1,3 +1,7 @@
+## OT y relaciones · 13/12/2026
+
+Integración opcional de entrega, rendición y devolución con actualización conjunta de la OT y su índice de relaciones. Pasaron 99 casos Node con almacenamiento simulado. El servicio queda sin rutas ni activación. El circuito directo anterior sigue sin demostrar la actualización de ese índice. Quedan pendientes la escritura condicional en Firebase y la prueba de concurrencia con Compras.
+
 ## Recuperación por base y ventas · 13/12/2026
 
 En codex/v4 los intentos de guardado quedan separados por base y cuenta. Se conserva la clave de sesión previa para la base habitual. Pasaron 47 casos Node. El alta de venta guarda clave y huellas técnicas antes de enviar y coteja el original al recuperar. Pasaron 32 casos de venta y anticipo en memoria, incluido el formulario completo con recarga simulada. Falta comprobar el corte con Firebase. Compras continúa inactiva porque el emulador rechazó numChildren en la propuesta experimental. Sin publicación ni migración.

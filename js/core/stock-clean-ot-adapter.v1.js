@@ -11,8 +11,9 @@
  const kinds=new Set(['delivery','installation','returnPending','returnReceived','custody']);
  const moving=new Set(['delivery','returnReceived']);
  const fail=(code,message)=>Object.assign(Error(message),{code});
- function create({readFresh,update,capture,current,operationId,isService,now=Date.now,pendingStorage,databaseId}){
+ function create({readFresh,update,joint,capture,current,operationId,isService,now=Date.now,pendingStorage,databaseId}){
   if([readFresh,update,capture,current,operationId,isService,now].some(fn=>typeof fn!=='function'))throw TypeError('Faltan los puertos de OT.');
+  if(joint!==undefined&&typeof joint!=='function')throw TypeError('Falta la confirmación conjunta de OT.');
   const prepared=new WeakMap(),busy=new Set(),memory=new Map();
   const scope=(actor,otKey)=>JSON.stringify([actor.uid,otKey]);
   const retired=()=>fail('SV_STOCK_SESSION','La sesión cambió.');
@@ -107,7 +108,14 @@
     // Persist before dispatch so reloading during a write cannot lose the intent.
     remember(scopeKey,intent);
     let result;
-    try{result=await io.commit({cutId,operationId:op,patch});}
+    try{
+     const writer=joint===undefined?io:Commit.create({readFresh,current:()=>current(actor),update:async()=>{
+      const ack=await joint({otKey,kind,cutId,operationId:op,at,expectedRevision:original.stockFlowRevision??0,
+       lines:input,expectedPatch:structuredClone(patch)});
+      if(ack?.committed!==true||ack.operationId!==op)throw uncertain();
+     }});
+     result=await writer.commit({cutId,operationId:op,patch});
+    }
     catch(error){if(error?.code!=='SV_STOCK_WRITE_UNCONFIRMED')forget(scopeKey,intent);throw error;}
     forget(scopeKey,intent);
     return result;
