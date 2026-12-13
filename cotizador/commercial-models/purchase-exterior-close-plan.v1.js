@@ -150,10 +150,10 @@
         check(record(row));
         if(sold&&row.purchaseExcluded===true)continue;
         check(key(row.productKey));
-        products.add(row.productKey);
         const qty=quantityDecimal(row.qty),sourceId=sold?(row.sourceListId||listKey):'';
         if(sold)check(sourceIds.has(sourceId));
         if(qty.n===0n){check(sold);continue;}
+        products.add(row.productKey);
         check(key(row.providerKey));
         groups.add(orderGroup(sourceId,sold?'venta':'extra_stock',row.providerKey));
       }
@@ -188,7 +188,7 @@
     for(const source of sources)nextSales.set(source.id,copy(source.sale));
 
     function stock(product){
-      if(!stockDeltas.has(product))stockDeltas.set(product,{use:0,extra:0,hold:new Map(),extraCosts:[]});
+      if(!stockDeltas.has(product))stockDeltas.set(product,{received:0,extra:0,extraCosts:[]});
       return stockDeltas.get(product);
     }
     function agreement(r,c){
@@ -234,7 +234,7 @@
         ['stock','local','exterior'].includes(r.method)&&(r.method!=='stock'||received===0)&&
         !(Number(resolved.item.cantidadCompraReal||0)>0||resolved.item.compraExteriorAplicada||resolved.item.preparacionCompra));
       const inv=stock(resolved.product);
-      inv.use=addUnits(inv.use,existing);inv.hold.set(source.saleKey,addUnits(inv.hold.get(source.saleKey)||0,needed));
+      inv.received=addUnits(inv.received,received);
       const line={index,sourceListId:sourceId,ventaKey:source.saleKey,lineIndex:slot,productKey:r.productKey,existing,received,
         existingDecimal:Quote.encode(existingDecimal),receivedDecimal:Quote.encode(receivedDecimal),neededDecimal:Quote.encode(neededDecimal)};
       if(received>0){
@@ -295,26 +295,15 @@
     }
     for(const [product,delta]of stockDeltas){
       check(Object.hasOwn(inventory,product));
-      const before=inventory[product],current=before??{general:0,reservado:0,enCompra:0,consumido:0};
-      check(record(current)&&!current.operaciones?.[operationId]);
-      const [general,reserved]=numbers([current.general,current.reservado]);
-      check(general>=delta.use);
+      const received=addUnits(delta.received,delta.extra);
+      if(received===0)continue;
+      const before=inventory[product],current=before??{general:0};
+      check(record(current)&&!['reservado','consumido','asignaciones','rendicionesOT'].some(field=>Object.hasOwn(current,field))&&!current.operaciones?.[operationId]);
+      check(before===null||Number.isSafeInteger(current.stockFlowRevision)&&current.stockFlowRevision>=0&&current.stockFlowRevision<Number.MAX_SAFE_INTEGER);
+      const [general]=numbers([current.general]);
       const next=copy(current);
-      next.general=addUnits(general,-delta.use,delta.extra);
-      next.reservado=addUnits(reserved,...delta.hold.values());
-      if(delta.hold.size){
-        check(!present(next.asignaciones)||record(next.asignaciones));
-        next.asignaciones={...next.asignaciones};
-        for(const [saleKey,quantity]of delta.hold){
-          const prior=Object.hasOwn(next.asignaciones,saleKey)?next.asignaciones[saleKey]:{reservado:0,consumido:0,liberado:0};
-          check(record(prior));
-          const ledger=numbers([prior.reservado??0,prior.consumido??0,prior.liberado??0]);
-          // Legacy reservations or deliveries for this sale have no new draft provenance.
-          check(ledger.every(value=>value===0));
-          const source=sources.find(candidate=>candidate.saleKey===saleKey);
-          next.asignaciones[saleKey]={...prior,reservado:quantity,ventaId:source.sale.id||''};
-        }
-      }
+      next.general=addUnits(general,received);
+      next.stockFlowRevision=(before===null?0:current.stockFlowRevision)+1;
       if(delta.extraCosts.length){
         const latest=delta.extraCosts.at(-1),id=extraOrders.get(latest.groupKey);
         // Preserve the existing stock-reference convention, tied to one actual receipt.
@@ -322,7 +311,6 @@
         next.costoReferenciaStock={unit:Money.sum(referenceRows.map(row=>row.cents/100))/addUnits(...referenceRows.map(row=>row.quantity)),
           order:id,number:id,stamp,receipt:operationId,basis:'costo_final_con_gastos'};
       }
-      next.operaciones={...next.operaciones,[operationId]:stamp};
       append('sisventas/inventario_operativo/'+product,before,next);
     }
     const updated=new Set(lineProof.filter(r=>r.ventaKey&&r.received>0).map(r=>r.sourceListId));

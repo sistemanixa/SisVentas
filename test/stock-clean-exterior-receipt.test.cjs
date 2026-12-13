@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Plan=require('../js/core/purchase-exterior-close-plan.v1');
+const ServerPlan=require('../cotizador/commercial-models/purchase-exterior-close-plan.v1');
 // Mismos datos de compra que purchase-exterior-close-model, con saldo único ya conciliado.
 function purchase(count=1,{withStock=true,payment='USD'}={}){
  const base={listKey:'list',operationId:'operation_exterior',expectedDraftRevision:2,actorUid:'demo',stamp:100,date:'2026-12-05'};
@@ -27,6 +28,7 @@ for(const count of [1,61])test('cierre exterior con saldo único y '+count+' SKU
  const input=purchase(count,{withStock:count===1});
  const initial=structuredClone(input);
  const result=Plan.plan(input);
+ assert.deepEqual(ServerPlan.plan(structuredClone(initial)),result);
  const after=path=>result.records.find(r=>r.path===path).after;
  assert.deepEqual(input,initial);
  for(const [sku,before] of Object.entries(initial.inventory)){
@@ -48,6 +50,6 @@ test('el cierre rechaza inventario sin conciliar o sin revisión',()=>{
   const input=purchase();
   if(field==='sinRevision')delete input.inventory.P0.stockFlowRevision;
   else input.inventory.P0[field]=field==='reservado'||field==='consumido'?1:{};
-  assert.throws(()=>Plan.plan(input),{code:'SV_EXTERIOR_CLOSE_REVIEW'});
+  for(const model of [Plan,ServerPlan])assert.throws(()=>model.plan(input),{code:'SV_EXTERIOR_CLOSE_REVIEW'});
  }
 });

@@ -14,7 +14,7 @@ function setup(count=1,{withStock=true,payment='USD'}={}){
   const productKey='P'+index;rows.push({productKey,code:productKey,sourceLine:index,method:'exterior',providerKey:'provider',provider:'Proveedor',needed:3,existing:1,qty:2,agreed:'23.75'});
   items.push({linea:index,productoKey:productKey,codigo:productKey,cantidadNecesaria:3,descripcion:'Producto '+index});
   saleItems.push({productoKey:productKey,cod:productKey,qty:3,punit:910,sub:2730,costoUnitarioPresupuestado:157.25,costoTotalPresupuestado:471.75});
-  inventory[productKey]={general:2,reservado:4,consumido:1,enCompra:3,asignaciones:{sale_ajena:{reservado:4,consumido:1,liberado:0}},operaciones:{pasada:50}};
+  inventory[productKey]={general:2,enCompra:3,stockFlowRevision:1,operaciones:{pasada:50}};
  }
  const extras=withStock?[{productKey:'PX',code:'PX',description:'Extra',qty:2,agreed:'36.32',method:'exterior',providerKey:'provider',provider:'Proveedor'}]:[];
  if(withStock)inventory.PX=null;
@@ -25,15 +25,16 @@ function setup(count=1,{withStock=true,payment='USD'}={}){
  const orders=Object.fromEntries(Plan.orderKeysFor({...base,list,simulator}).map(id=>[id,null]));
  return {...base,list,draft,simulator,sales:{sale},providers:{provider:{activo:true,nombre:'Proveedor'}},inventory,orders};
 }
-test('cierre único acredita reservas, extras, costos reales y preserva PVP/OT/pagos',()=>{
+test('cierre único suma sólo lo recibido al saldo y preserva extras, costos reales, PVP/OT/pagos',()=>{
  const input=setup(),before=structuredClone(input),result=Plan.plan(input);
  assert.deepEqual(input,before);assert.equal(result.schema,4);assert.equal(result.kind,'exterior-close');
  assert.equal(result.receipt.committed,true);
  const at=path=>result.records.find(r=>r.path===path).after;
  const inv=at('sisventas/inventario_operativo/P0'),extra=at('sisventas/inventario_operativo/PX'),sale=at('sisventas/ventas/sale'),list=at('sisventas/listas_materiales/list');
- assert.deepEqual([inv.general,inv.reservado,inv.enCompra,inv.consumido],[1,7,3,1]);
- assert.deepEqual(inv.asignaciones.sale_ajena,before.inventory.P0.asignaciones.sale_ajena);
- assert.equal(inv.asignaciones.sale.reservado,3);assert.equal(extra.general,2);assert.equal(extra.reservado,0);assert.equal(extra.enCompra,0);
+ assert.deepEqual([inv.general,inv.enCompra,inv.stockFlowRevision],[4,3,2]);
+ assert.deepEqual(inv.operaciones,before.inventory.P0.operaciones);
+ for(const field of ['reservado','consumido','asignaciones','rendicionesOT'])assert.equal(Object.hasOwn(inv,field),false);
+ assert.equal(extra.general,2);assert.equal(extra.stockFlowRevision,1);assert.equal(Object.hasOwn(extra,'reservado'),false);assert.equal(extra.enCompra,before.inventory.PX?.enCompra);
  assert.equal(sale.total,before.sales.sale.total);assert.deepEqual(sale.pagos,before.sales.sale.pagos);
  assert.deepEqual(sale.comisionados,before.sales.sale.comisionados);
  assert.equal(sale.items[0].costoUnitarioPresupuestado,157.25);assert.equal(sale.items[0].costoTotalPresupuestado,471.75);
@@ -70,15 +71,19 @@ test('prorrateo al centavo deja los residuos en orden determinista y extras sepa
 test('stock existente no entra como mercadería ni modifica un renglón que no se compró',()=>{
  const input=setup(1,{withStock:false}), row=input.simulator.rows[0];Object.assign(row,{method:'stock',existing:3,qty:0});
  input.inventory.P0.general=3;input.orders={};
- const result=Plan.plan(input),inv=result.records.find(x=>x.path==='sisventas/inventario_operativo/P0').after,sale=result.records.find(x=>x.path==='sisventas/ventas/sale').after;
- assert.deepEqual([inv.general,inv.reservado,inv.enCompra],[0,7,3]);
+ const before=structuredClone(input),result=Plan.plan(input),sale=result.records.find(x=>x.path==='sisventas/ventas/sale').after;
+ assert.equal(result.records.some(x=>x.path.startsWith('sisventas/inventario_operativo/')),false);
+ assert.equal(Object.keys(result.patch).some(x=>x.startsWith('sisventas/inventario_operativo/')),false);
+ assert.deepEqual(input,before);
+ assert.deepEqual([input.inventory.P0.general,input.inventory.P0.enCompra,input.inventory.P0.stockFlowRevision],[3,3,1]);
  assert.deepEqual(sale.items,input.sales.sale.items);
+ for(const field of ['subtotal','total','iva','pagos','comisionados'])assert.deepEqual(sale[field],before.sales.sale[field],field);
  assert.equal(sale.items[0].origenCompra,undefined);
 });
 test('falta, doble línea, originales aplicados, cantidades no representables y repetición se rechazan',()=>{
  const mutations=[
   x=>x.simulator.rows[0].qty=1,x=>x.simulator.rows.push({...x.simulator.rows[0]}),
-  x=>x.inventory.P0.general=0,x=>x.list.aplicacionExteriorId='hist',
+  x=>x.inventory.P0.stockFlowRevision=-1,x=>x.list.aplicacionExteriorId='hist',
   x=>x.sales.sale.items[0].cantidadCompraReal=1,x=>x.simulator.rows[0].agreed='0.1234567',
   x=>x.inventory.P0.operaciones[x.operationId]=100,x=>x.draft.revision=3,
   x=>x.orders[Object.keys(x.orders)[0]]={estado:'recibida'},x=>x.simulator.rows[0].productKey='otro'
@@ -90,7 +95,7 @@ test('copias de browser y servidor son idénticas',()=>{
   assert.ok(fs.readFileSync(require.resolve('../js/core/'+name)).equals(fs.readFileSync(require.resolve('../cotizador/commercial-models/'+name))));
 });
 
-test('compra conjunta comparte SKU y verifica destino por venta sin restar stock dos veces',()=>{
+test('compra conjunta comparte SKU y suma cada recepción una vez sin reservar stock existente',()=>{
  const x=setup(1,{withStock:false}),parent=x.list,one=x.simulator.rows[0];
  const first={...structuredClone(parent),fbKey:'childA',compraConjuntaId:'list'},second={...structuredClone(parent),fbKey:'childB',compraConjuntaId:'list',ventaFbKey:'saleB'};
  x.children={childA:first,childB:second};x.sales.saleB={...structuredClone(x.sales.sale),id:'V2'};
@@ -99,12 +104,12 @@ test('compra conjunta comparte SKU y verifica destino por venta sin restar stock
  x.draft.simulator=x.simulator;
  x.orders=Object.fromEntries(Plan.orderKeysFor(x).map(key=>[key,null]));
  const result=Plan.plan(x),after=result.records.find(r=>r.path==='sisventas/inventario_operativo/P0').after;
- assert.deepEqual([after.general,after.reservado,after.enCompra],[0,10,3]);
- assert.equal(after.asignaciones.sale.reservado,3);assert.equal(after.asignaciones.saleB.reservado,3);
- assert.equal(after.asignaciones.sale_ajena.reservado,4);
+ assert.deepEqual([after.general,after.enCompra,after.stockFlowRevision],[6,3,2]);
+ assert.equal(Object.hasOwn(after,'asignaciones'),false);assert.equal(Object.hasOwn(after,'reservado'),false);
  assert.deepEqual(result.records.filter(r=>r.path.startsWith('sisventas/ordenes/')).map(r=>r.after.ventaFbKey),['sale','saleB']);
  x.inventory.P0.general=1;
- assert.throws(()=>Plan.plan(x));
+ const lower=Plan.plan(x).records.find(r=>r.path==='sisventas/inventario_operativo/P0').after;
+ assert.deepEqual([lower.general,lower.enCompra,lower.stockFlowRevision],[5,3,2]);
 });
 test('cada hoja mutada tiene inversa escalar que reconstruye el RAW',()=>{
  const x=setup(),copy=structuredClone(x.simulator);copy.parameters.remoteOther='1.00';delete copy.parameters.extraLogisticsUSD;
@@ -137,16 +142,18 @@ test('cada hoja mutada tiene inversa escalar que reconstruye el RAW',()=>{
  assert.equal(seen.size,Object.keys(result.patch).length);
 });
 
-test('venta con compra anterior o asignación previa de esa venta necesita revisión',()=>{
+test('venta con compra anterior o inventario legado necesita revisión sin borrar sus campos',()=>{
  const prior=[
   x=>x.sales.sale.ordenesCompraIds=['old'],x=>x.sales.sale.recepcionesAplicadas={legacy:10},
   x=>x.sales.sale.compraEstado='ordenada',x=>x.sales.sale.aplicacionExteriorId='legacy',
   x=>x.sales.sale.conciliacionCompraActualizadaEn=10,x=>x.sales.sale.items[0].cantidad=4,
   x=>x.sales.sale.items[0].cant='no numérico',x=>x.sales.sale.subtotal=Infinity,
-  x=>x.inventory.P0.asignaciones.sale={reservado:1,consumido:0,liberado:0},
-  x=>x.inventory.P0.asignaciones.sale={reservado:0,consumido:1,liberado:0},
-  x=>x.inventory.P0.asignaciones.sale={reservado:0,consumido:0,liberado:1},
-  x=>x.inventory.P0.asignaciones.sale={reservado:'NaN'}
+  x=>x.inventory.P0.reservado=0,x=>x.inventory.P0.consumido=0,x=>x.inventory.P0.rendicionesOT={},
+  x=>x.inventory.P0.asignaciones={sale:{reservado:0,consumido:0,liberado:0}},
+  x=>x.inventory.P0.asignaciones={sale:{reservado:1,consumido:0,liberado:0}},
+  x=>x.inventory.P0.asignaciones={sale:{reservado:0,consumido:1,liberado:0}},
+  x=>x.inventory.P0.asignaciones={sale:{reservado:0,consumido:0,liberado:1}},
+  x=>x.inventory.P0.asignaciones={sale:{reservado:'NaN'}}
  ];
  for(const mutate of prior){
   const x=setup();mutate(x);
@@ -156,9 +163,9 @@ test('venta con compra anterior o asignación previa de esa venta necesita revis
  }
  const valid=setup();Object.assign(valid.sales.sale.items[0],{cantidad:'3',cant:3});
  valid.sales.sale.compraEstado='preparacion';
- valid.inventory.P0.asignaciones.sale={reservado:0,consumido:0,liberado:0,otro:'preservar'};
  const result=Plan.plan(valid),inv=result.records.find(r=>r.path==='sisventas/inventario_operativo/P0').after;
- assert.deepEqual(inv.asignaciones.sale,{reservado:3,consumido:0,liberado:0,otro:'preservar',ventaId:'V1'});
+ assert.deepEqual([inv.general,inv.enCompra,inv.stockFlowRevision],[4,3,2]);
+ assert.equal(Object.hasOwn(inv,'asignaciones'),false);
 });
 
 test('borrador separado exige la revisión independiente y no se inyecta al original Graph',()=>{
@@ -371,7 +378,9 @@ test('certificados de cantidades atan el stock existente y recibido a los microu
  assert.deepEqual(line.existingDecimal,{n:1,d:10});
  assert.deepEqual(line.receivedDecimal,{n:2,d:10});
  assert.deepEqual(line.neededDecimal,{n:3,d:10});
- assert.equal(result.records.find(r=>r.path==='sisventas/inventario_operativo/P0').after.reservado,4.3);
+ const balance=result.records.find(r=>r.path==='sisventas/inventario_operativo/P0').after;
+ assert.deepEqual([balance.general,balance.enCompra,balance.stockFlowRevision],[2.2,3,2]);
+ assert.equal(Object.hasOwn(balance,'reservado'),false);
  for(const mutate of [
   invalid=>invalid.simulator.rows[0].existing='00.10',
   invalid=>invalid.simulator.rows[0].qty='2e-1',
@@ -390,7 +399,8 @@ test('certificados de cantidades atan el stock existente y recibido a los microu
  row.qty='0.0';
  row.method='stock';
  x.orders={};
- const [stock]=Plan.plan(x).certificate.lines;
+ const stockOnly=Plan.plan(x),[stock]=stockOnly.certificate.lines;
+ assert.equal(stockOnly.records.some(r=>r.path.startsWith('sisventas/inventario_operativo/')),false);
  assert.deepEqual(stock.existingDecimal,{n:3,d:10});
  assert.deepEqual(stock.receivedDecimal,{n:0,d:1});
  assert.deepEqual(stock.neededDecimal,{n:3,d:10});

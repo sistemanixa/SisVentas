@@ -1,3 +1,7 @@
+# Compras Exterior y saldo único · 13/12/2026
+
+Modelo de cierre de servidor alineado con cliente y validadores experimentales de revisión, resumen y operación actual. Arquitectura repitió las ocho familias con 87/87 y 19 adicionales. Tras integrar, selección ampliada Node de Exterior con 251 aprobadas, cero fallos y una omitida (8c0b). Las cifras se solapan. Pendiente comprobar en emulador el circuito completo con permisos, proyecciones y escrituras simultáneas. Sin publicación ni conversión de datos reales.
+
 # Ensayo de restauración de stock · 13/12/2026
 
 Rama codex/stock-clean-v1. El ensayo calcula la reversión en memoria y exige que sigan coincidiendo productos y resúmenes antes de devolver los cambios. Pasaron 193 pruebas específicas. En el emulador RTDB se convirtió y restauró un conjunto ficticio de 170 productos con acceso administrativo de prueba y comparación completa. Por separado se verificó la restitución exacta en memoria mediante lecturas de producción, sin escrituras. Antes del corte faltan respaldo verificado, pausa de escritores, validación de operaciones simultáneas y pruebas integrales de los cuatro módulos. Sin activación ni publicación.
