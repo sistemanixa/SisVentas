@@ -1,0 +1,118 @@
+'use strict';
+// Experimental, local transport only. Server entry point is deliberately not registered.
+const {randomUUID}=require('node:crypto');
+const {isDeepStrictEqual:same}=require('node:util');
+const {digest}=require('./labor-guard');
+const {createLaborRtdbStore}=require('./labor-rtdb-store');
+const Graph=require('./sale-delete-target-index');
+const Joint=require('./purchase-receipt-joint-v4');
+const Transport=require('./purchase-receipt-transport-v4');
+const TTL=5000,RESERVE=1000,MAX_BYTES=256*1024;
+const writer={saleDeleteRelationsWriterVersion:1,saleFinancialWriterVersion:1,clientAccountsWriterVersion:1,clientHistoryWriterVersion:1};
+const conflict=()=>Object.assign(Error('Precondición de recepción pendiente de revisión.'),{code:'SV_OC_RECEIPT_CONFLICT'});
+const unknown=()=>Object.assign(Error('Comprobar el mismo recibo.'),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+const equalKeys=(obj,keys)=>same(Object.keys(obj).sort(),[...keys].sort());
+const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v)&&!['constructor','__proto__','prototype'].includes(v);
+function scope(plan,orderKey){
+ const {actor:{uid},patch,preconditions:before,operationId}=plan;
+ const order='sisventas/ordenes/'+orderKey,profile='sv_chat_roles/'+uid,role=before[profile]?.rol;
+ const skuPaths=Object.keys(patch).filter(p=>p.startsWith('sisventas/inventario_operativo/'));
+ if(!key(uid)||!key(orderKey)||!key(operationId)||!key(role)||!skuPaths.length||skuPaths.length>100||
+    skuPaths.some(p=>!key(p.split('/')[2])||p.split('/').length!==3)||
+    !before[order]||(!before[order].ventaFbKey&&before[order].ventaId))throw conflict();
+ const mirror=p=>p.replace('sisventas/','sisventas/compras_resumen/');
+ const writes=[order,mirror(order),...skuPaths.flatMap(p=>[p,mirror(p)]),Graph.recordPath(order),Graph.ROOT+'/coverage'];
+ const reads=[...writes,profile,'sv_permisos/'+role,'sv_access_resets/'+uid,'sisventas/config/stockFlow',Graph.CONFIG];
+ if(reads.length>64||Buffer.byteLength(JSON.stringify(plan))>MAX_BYTES)throw conflict();
+ const link=before[order].ventaFbKey;
+ if(link){
+  const sale='sisventas/ventas/'+link;
+  const targets=Object.keys(patch),inputs=Object.keys(before);
+  const derived=p=>['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/','sv_purchase_exterior_source_shapes/'].some(prefix=>p.startsWith(prefix)&&p.length>prefix.length);
+  const dependency=p=>['sv_commercial_pages_config','sv_client_accounts_config'].includes(p)||
+   ['sv_client_accounts/v1/','sv_labor_indexes/paymentRefs_v1/','sisventas/pagos/'].some(prefix=>p.startsWith(prefix));
+  if(!key(link)||inputs.length>64||targets.length>256||
+     ![...writes,sale,Graph.recordPath(sale)].every(p=>Object.hasOwn(patch,p))||
+     ![...reads,sale,Graph.recordPath(sale)].every(p=>Object.hasOwn(before,p))||
+     targets.some(p=>!writes.includes(p)&&p!==sale&&!derived(p))||
+     inputs.some(p=>!reads.includes(p)&&p!==sale&&!derived(p)&&!dependency(p)))throw conflict();
+  return inputs;
+ }
+ if(!equalKeys(patch,writes)||!equalKeys(before,reads))throw conflict();
+ return reads;
+}
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now}){
+ const url=new URL(databaseURL);
+ if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
+   url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
+   typeof accessToken!=='function'||typeof businessAuth?.verifyIdToken!=='function')throw Error('Sólo ensayo local.');
+ const store=createLaborRtdbStore({databaseURL,accessToken,now,requestMs:1500,
+  fetchImpl:(url,opts)=>fetchImpl(url,{...opts,redirect:'error'})});
+ return async function handle(req,pathname,input){
+  if(pathname!=='/v4/purchase/receipt/confirm'||req.method!=='POST')return {status:404,body:{}};
+  const body=structuredClone(input),intent=body?.intent;
+  let identity;
+  const auth={verifyIdToken:async token=>{
+   const claims=await businessAuth.verifyIdToken(token);
+   identity={uid:claims.uid,claims};return claims;
+  }};
+  async function atomicCommit(plan){
+   const paths=scope(plan,intent.orderKey),operationId=plan.operationId;
+   if(identity.uid!==plan.actor.uid||operationId!==intent.operationId)throw conflict();
+   const opId='oc4_'+digest([identity.uid,intent.orderKey,operationId]);
+   const hash=digest({operationId,patch:plan.patch,preconditions:plan.preconditions});
+   const receiptPath='sv_labor_receipts/'+opId;
+   const lease={opId,fence:randomUUID(),actorUid:'sv-labor-service',mode:'server',digest:hash,expiresAt:now()+TTL};
+   const actor={uid:lease.actorUid,mode:lease.mode,operation:'oc-receipt-standalone-v4',opId,...writer};
+   let acquired=false,submitted=false,done=false;
+   const live=()=>{if(now()+RESERVE>=lease.expiresAt)throw conflict();};
+   const ack={committed:true,operationId};
+   try{
+    await store.acquire(lease,writer);acquired=true;live();
+    const rows=await Promise.allSettled(paths.map(p=>store.read(p)));
+    live();
+    const snapshot=new Map();
+    for(const [i,p] of paths.entries()){
+     const r=rows[i];
+     if(r.status!=='fulfilled'||!same(r.value,plan.preconditions[p]))throw conflict();
+     snapshot.set(p,r.value);
+    }
+    const readFresh=async p=>{
+     if(!snapshot.has(p))throw conflict();
+     return structuredClone(snapshot.get(p));
+    };
+    const repeat=Joint.create({readFresh,Adapter,Projection,Joint:binding,now,authenticatedActor:async()=>identity,
+     atomicCommit:async next=>{
+      if(submitted||!same(next,plan))throw conflict();
+      const receipt={fence:lease.fence,digest:hash,actorUid:lease.actorUid,result:ack,confirmedAt:now()};
+      const patch={...next.patch,[receiptPath]:receipt,sv_labor_guard:null};
+      const Shape=require('./purchase-exterior-source-shape-authority');
+      actor.purchaseSourceShapeProof=Shape.prepare(Shape.entries(plan.patch),patch,lease);
+      live();submitted=true;
+      await store.commit(patch,lease,actor);
+      done=true;
+      return ack;
+     }});
+    const result=await repeat(intent);
+    if(!done||!result.committed)throw unknown();
+    return ack;
+   }catch(e){
+    if(submitted){
+     const saved=await store.read(receiptPath).catch(()=>null);
+     if(saved?.digest===hash&&saved.actorUid===lease.actorUid&&saved.fence===lease.fence&&same(saved.result,ack)){
+      done=true;return ack;
+     }
+     throw unknown();
+    }
+    if(!acquired)throw unknown();
+    throw conflict();
+   }finally{
+    if(acquired&&!done)await store.abort(lease).catch(()=>{});
+   }
+  }
+  const serve=Transport.create({businessAuth:auth,databaseURL,Adapter,Projection,Joint:binding,now,atomicCommit,
+   readFresh:p=>store.read(p)});
+  return serve(req,pathname,body);
+ };
+}
+module.exports={createLocalTrial};

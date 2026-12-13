@@ -2,8 +2,9 @@
 const {fixture,set}=require('./purchase-order-receipt-persistence.fixture.cjs');
 const {fixture:linked}=require('../purchase-order-sale-projection.test.cjs');
 const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1'),Projection=require('../../js/core/purchase-order-sale-projection.v1'),Joint=require('../../js/core/v4/receipt-joint'),Service=require('../../cotizador/purchase-receipt-joint-v4'),G=require('../../cotizador/sale-delete-target-index'),Operational=require('../../js/core/operational-read-model'),F=require('../../cotizador/sale-financial-dependencies-model');
-async function capture(kind){
+async function capture(kind,configure){
  const f=await fixture(),t=f.tree,plans=[];
+ if(configure)await configure(f);
  if(kind==='linked'){
   const src=await linked(),marker=t.sisventas.config.stockFlow;Object.assign(t,structuredClone(src.state));set(t,'sisventas/config/stockFlow',marker);
   for(const c of src.changes){const [,domain,key]=c.path.split('/');if(domain!=='ventas')set(t,'sisventas/compras_resumen/'+domain+'/'+key,Operational.summary(domain,c.before));}
