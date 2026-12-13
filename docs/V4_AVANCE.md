@@ -5,7 +5,7 @@ La rama codex/v4 es de desarrollo. No se aplicaron estos cambios a producción.
 | Frente | Evidencia | Pendiente |
 | --- | --- | --- |
 | Sesión y navegación | Sesión común, protección de envíos y retiro al cambiar identidad. 44 rutas abiertas a 390 y 1280 con datos de prueba. | Completar operaciones por rol y revalidar el conjunto final. |
-| Ventas y presupuestos | Conflictos de edición y borrado individual. Recuperación del anticipo de una venta existente en prueba. | Flujo integral de alta con anticipo y cascadas vinculadas. |
+| Ventas y presupuestos | Conflictos de edición y borrado individual. Recuperación de venta nueva y anticipo tras respuesta perdida en memoria. | Flujo integral de alta con anticipo y cascadas vinculadas. |
 | Finanzas | Ocho acciones conectadas. Dos operadores sobre la misma deuda produjeron un cobro en memoria. Caja recompone el día en memoria. Gastos, adelantos y períodos con pruebas locales. | Completar personal, relaciones fiscales, comprobantes y conciliación por moneda. |
 | Inventario | Dos decimales para cantidades nuevas fraccionarias. Históricos sin redondeo. Alta inicial y recuento existente con carreras entre operadores y OT en emulador. | Conversión del inventario, acceso de Oficina y competencia frente a recepción. |
 | OT y reclamos | Entrega y devolución con saldo único en modelos. Dos entregas en competencia confirmaron una en emulador. Recuperación de remitos manuales y firmas y bloqueo de edición de OT archivada en pruebas locales. | Cierre, documentos, vínculos, acciones de reclamos, montaje final. |

@@ -1,3 +1,7 @@
+## Recuperación por base y ventas · 13/12/2026
+
+En codex/v4 los intentos de guardado quedan separados por base y cuenta. Se conserva la clave de sesión previa para la base habitual. Pasaron 47 casos Node. El alta de venta guarda clave y huellas técnicas antes de enviar y coteja el original al recuperar. Pasaron 32 casos de venta y anticipo en memoria, incluido el formulario completo con recarga simulada. Falta comprobar el corte con Firebase. Compras continúa inactiva porque el emulador rechazó numChildren en la propuesta experimental. Sin publicación ni migración.
+
 ## Períodos, remitos y Caja · 13/12/2026
 
 Sobre 54a560f8 se agrupa el borrado del mes en una transacción del dominio fiscal cargado. Si hay datos de enlace o adjuntos reconocidos, se conserva todo el período. Se revalidan el mes y el acceso. Falta probar el volumen de escritura de la colección y relaciones inversas no visibles antes de producción. No se ejecutaron borrados reales. Remitos recupera por lectura el intento incierto con referencia y no limpia una referencia posterior. 26 pruebas de remitos, 61 de sesión, períodos y gastos. Dos pruebas de Caja en Chromium confirmaron el límite visible de dos decimales y el acuse. La carrera de movimiento y recomposición del saldo se simuló en memoria.

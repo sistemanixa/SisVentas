@@ -4,6 +4,7 @@
  const itemPrice=Economics.itemPrice;
  const protectedFields=['pagos','totalPagado','factura','facturas','comisionGenerada','comisionesGeneradas','comisionHabilitada','comisionados','empleado','empleadoUid','comisionadoPrincipalUid','comisionadoSecundarioUid'];
  const calculate=Economics.calculate;
+ const creationBusy=new WeakMap();
  function create(root){
   function prepare(record,baseline,stockContext,{preserveOriginalItems=false,productPoints}={}){
    if(!record||typeof record!=='object'||Array.isArray(record))throw Error('La venta no es válida.');
@@ -53,7 +54,7 @@
   function session(){const uid=root.currentUserUid,role=root.currentRole,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;const check=()=>{if(!uid||!role||root._impersonacionOriginal||auth&&(!user||user.uid!==uid)||uid!==root.currentUserUid||role!==root.currentRole||auth!==root.fbAuth||user!==root.fbAuth?.currentUser||db!==root.fbDB||revision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||epoch!==root._svOperacionesSesionEpoch)throw Error('La sesión cambió o se modificó el contexto. Volvé a abrir la venta.');};check();return check;}
   // Todos los documentos comerciales terminan aquí. Los vínculos se confirman
   // en la misma escritura existente; no se separan venta, OT y presupuesto.
-  async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={}){
+  async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={},onPlan){
    const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:purpose==='ot-additional-products',productPoints});check();
    const localContext=confirmLocal?root.SVCommercialOwnership?.captureWriteContext?.('ventas'):null;
    if(transaction){
@@ -88,24 +89,79 @@
     for(const p of Object.keys(relatedBaselines))if(!equal(clean(values[p]),clean(relatedBaselines[p])))throw Error('El reclamo o la OT cambió. Volvé a abrir la resolución para revisarlos.');
     if(baseline){if(!equal(clean(current),clean(baseline)))throw Error('La venta cambió. Volvé a abrirla antes de guardar.');}
     else if(current){if(equal(clean(current),data)){reused=true;return undefined;}throw Error('La venta ya existe; no se sobrescribió.');}
+    onPlan?.();
     return absolute;
    }});check();if(!result?.committed&&!reused)throw Error('No se confirmó el guardado de la venta.');
    if(localContext&&typeof root.SVCommercialOwnership?.confirmWrite==='function')root.SVCommercialOwnership.confirmWrite('ventas',{...next,fbKey:key},localContext);
    else root.SVCommercialOwnership?.refresh?.('ventas');
    return {...next,fbKey:key};
   }
-  async function save(record,baseline,{productPoints}={}){
+  const creationKey='sv.sale.create.v1:';
+  function creationScope(){
+   const check=session(),uid=root.currentUserUid,raw=root.fbApp?.options?.databaseURL||root.fbDB?.app?.options?.databaseURL;
+   let url;try{url=new URL(raw);}catch{throw Error('Falta identificar la base del alta de venta.');}
+   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.port||url.pathname!=='/')throw Error('La base del alta de venta necesita revisión.');
+   if(!root.sessionStorage||['getItem','setItem','removeItem'].some(k=>typeof root.sessionStorage[k]!=='function'))throw Object.assign(Error('No se pudo preparar la recuperación de la venta.'),{code:'SV_SALE_CREATE_STORAGE'});
+   const databaseId=url.hostname,slot=creationKey+databaseId+':'+uid;
+   return {uid,databaseId,slot,check,storage:root.sessionStorage};
+  }
+  function loadCreation(scope){
+   scope.check();let raw;try{raw=scope.storage.getItem(scope.slot);}catch{throw Object.assign(Error('No se pudo consultar el alta pendiente.'),{code:'SV_SALE_CREATE_STORAGE'});}
+   if(raw===null)return null;let meta;try{meta=JSON.parse(raw);}catch{throw Error('El alta pendiente necesita revisión.');}
+   if(!meta||Object.keys(meta).sort().join(',')!=='databaseId,inputHash,key,recordHash,schema,uid'||meta.schema!==1||meta.uid!==scope.uid||meta.databaseId!==scope.databaseId||!/^[A-Za-z0-9_-]{1,160}$/.test(meta.key)||['__proto__','prototype','constructor'].includes(meta.key)||!['inputHash','recordHash'].every(k=>/^[a-f0-9]{64}$/.test(meta[k])))throw Error('El alta pendiente necesita revisión.');
+   return meta;
+  }
+  async function creationHash(value){
+   if(typeof root.SVLaborWrites?.hash!=='function')throw Error('Falta la huella canónica del alta de venta.');
+   return root.SVLaborWrites.hash(value);
+  }
+  function creationInput(record){const value=clone(record);delete value.fbKey;delete value.id;delete value.ts;return value;}
+  function creationRecord(record){const value=clone(record);delete value.fbKey;for(const key of Object.keys(value))if(key.startsWith('_sv'))delete value[key];return value;}
+  function storeCreation(scope,meta){scope.check();try{if(scope.storage.getItem(scope.slot)!==null)throw Error();const raw=JSON.stringify(meta);scope.storage.setItem(scope.slot,raw);if(scope.storage.getItem(scope.slot)!==raw)throw Error();}catch{throw Object.assign(Error('No se pudo conservar la identidad del alta. No se envió.'),{code:'SV_SALE_CREATE_STORAGE'});}}
+  function clearCreation(scope,meta){scope.check();try{const current=loadCreation(scope);if(JSON.stringify(current)!==JSON.stringify(meta))throw Error();scope.storage.removeItem(scope.slot);if(scope.storage.getItem(scope.slot)!==null)throw Error();}catch{throw Object.assign(Error('La venta está confirmada; falta limpiar el alta pendiente. No repitas el envío.'),{code:'SV_SALE_CREATE_CLEANUP_REQUIRED',committed:true});}}
+  function hasPendingCreate(){return !!loadCreation(creationScope());}
+  async function resolveCreate(record){
+   const scope=creationScope(),meta=loadCreation(scope);if(!meta)return {status:'none'};
+   root.SVLaborWriteRecovery?.assertAvailable?.();
+   if(record&&await creationHash(creationInput(record))!==meta.inputHash)throw Object.assign(Error('Hay un alta anterior con otros datos. Verificá esa venta antes de crear otra.'),{code:'SV_SALE_CREATE_CHANGED'});
+   scope.check();
+   if(typeof root.SVCommercialOwnership?.request!=='function')throw Error('No está disponible la lectura autorizada del alta pendiente.');
+   const result=await root.SVCommercialOwnership.request('ventas','registro/'+meta.key);scope.check();
+   if(!result?.record||await creationHash(creationRecord(result.record))!==meta.recordHash)throw Object.assign(Error('El alta anterior sigue sin confirmarse o cambió. No se reenvió.'),{code:'SV_SALE_CREATE_UNCONFIRMED'});
+   scope.check();clearCreation(scope,meta);return {status:'committed',record:{...result.record,fbKey:meta.key}};
+  }
+  async function saveExisting(record,baseline,{productPoints}={}){
    const check=session(),key=record?.fbKey;
+   if(!key&&loadCreation(creationScope()))return (await resolveCreate(record)).record;
    if(key){const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();baseline=prepared.baseline||prepared.record;}
    const stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{productPoints});check();
    if(key){
     if(!baseline||!root.SVGuardedWrites)throw Error('No está listo el guardado protegido de la venta.');
     const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true);check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
    }
+   const scope=creationScope();
+   root.SVLaborWriteRecovery?.assertAvailable?.();
+   const inputHash=await creationHash(creationInput(record)),recordHash=await creationHash(creationRecord(next));scope.check();
    const ref=root.fbPush(root.fbRef(root.fbDB,root.FB_PATHS?.ventas||'sisventas/ventas'));
-   return commit({record:next,key:ref.key,productPoints});
+   const meta={schema:1,uid:scope.uid,databaseId:scope.databaseId,key:ref.key,inputHash,recordHash};
+   let planned=false;
+   let saved;try{saved=await commit({record:next,key:ref.key,productPoints},()=>{
+     // No queda un intento huérfano si falló la lectura inicial.
+     if(!planned){storeCreation(scope,meta);planned=true;}
+    });}catch(error){
+    // Sólo el rechazo definitivo del protocolo permite retirar este intento.
+    if(!planned)throw error;
+    if(error?.svLaborAttempted===false||error?.code==='SV_LABOR_REJECTED'||[400,401,403].includes(error?.statusCode)||error?.statusCode===409&&error?.code==='SV_CAS_CONFLICT'){scope.check();const current=loadCreation(scope);if(JSON.stringify(current)===JSON.stringify(meta)){scope.storage.removeItem(scope.slot);if(scope.storage.getItem(scope.slot)!==null)throw Object.assign(Error('No se pudo retirar el intento rechazado. No repitas el envío.'),{code:'SV_SALE_CREATE_STORAGE'});}}
+    throw error;
+   }scope.check();if(planned)clearCreation(scope,meta);return saved;
   }
-  return Object.freeze({prepare,commit,save,calculate});
+  function save(record,baseline,options={}){
+   if(record?.fbKey)return saveExisting(record,baseline,options);
+   const active=creationBusy.get(root);if(active){if(active.record===record)return active.promise;return Promise.reject(Object.assign(Error('Hay un alta en curso. Esperá su confirmación.'),{code:'SV_SALE_CREATE_PENDING'}));}
+   const entry={record,promise:null};creationBusy.set(root,entry);entry.promise=Promise.resolve().then(()=>saveExisting(record,baseline,options)).finally(()=>{if(creationBusy.get(root)===entry)creationBusy.delete(root);});return entry.promise;
+  }
+
+  return Object.freeze({prepare,commit,save,calculate,hasPendingCreate,resolveCreate});
  }
  return Object.freeze({create,protectedFields,calculate});
 });

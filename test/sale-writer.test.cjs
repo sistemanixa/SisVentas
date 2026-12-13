@@ -4,11 +4,12 @@ function fixture(){
  let sequence=0,writes=0,denied=false,cost=55;
  const data={},get=p=>p.split('/').filter(Boolean).reduce((v,k)=>v?.[k],data)??null;
  const put=(p,value)=>{const parts=p.split('/').filter(Boolean);let node=data;for(const key of parts.slice(0,-1))node=node[key]??={};node[parts.at(-1)]=structuredClone(value);};
- const root={currentUserUid:'operator',currentRole:'admin',currentUser:'Operador ficticio',document:{},FB_PATHS:{ventas:'sisventas/ventas'},fbDB:{},fbRef:(_,p)=>p,fbPush:()=>({key:'sale-'+(++sequence)}),fbGet:async p=>({val:()=>structuredClone(get(p))}),obtenerProductoPorCodigoVenta:code=>code==='P'?{compraARS:cost}:null,obtenerCostoUnitarioVenta:()=>cost};
+ const storage=new Map();
+ const root={fbApp:{options:{databaseURL:'https://sale-writer.fixture.invalid/'}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},currentUserUid:'operator',currentRole:'admin',currentUser:'Operador ficticio',document:{},FB_PATHS:{ventas:'sisventas/ventas'},fbDB:{},fbRef:(_,p)=>p,fbPush:()=>({key:'sale-'+(++sequence)}),fbGet:async p=>({val:()=>structuredClone(get(p))}),obtenerProductoPorCodigoVenta:code=>code==='P'?{compraARS:cost}:null,obtenerCostoUnitarioVenta:()=>cost};
  root.SVCommercialOwnership={clean:r=>structuredClone(r),stamp:r=>({...r,creadorOriginalUid:'operator',creadorOriginalNombre:'Operador ficticio'}),prepare:async(_domain,key,baseline)=>{if(denied)throw Error('Permission denied');return {record:structuredClone(get('sisventas/ventas/'+key)),baseline};},refresh(){}};
  root.window=root;vm.runInNewContext(fs.readFileSync('js/modules/commercial-document-controls.js','utf8'),root);
  root.SVSaleCosts=Costs.create(root);
- root.SVLaborWrites={atomic:async({paths,build})=>{if(denied)throw Error('Permission denied');const patch=build(Object.fromEntries(paths.map(p=>[p,structuredClone(get(p))])));if(!patch)return {committed:false};writes++;for(const [p,v]of Object.entries(patch))put(p,v);return {committed:true};}};
+ root.SVLaborWrites={hash:async value=>require('../cotizador/labor-guard').digest(value),atomic:async({paths,build})=>{if(denied)throw Error('Permission denied');const patch=build(Object.fromEntries(paths.map(p=>[p,structuredClone(get(p))])));if(!patch)return {committed:false};writes++;for(const [p,v]of Object.entries(patch))put(p,v);return {committed:true};}};
  root.SVGuardedWrites={save:async(path,baseline,record)=>{if(denied)throw Error('Permission denied');const current=get(path),clean=x=>{const n=structuredClone(x);delete n.fbKey;return n;};assert.deepEqual(clean(current),clean(baseline));const next={...current,...record};delete next.fbKey;put(path,next);writes++;return next;}};
  return {root,api:Writer.create(root),get,put,writes:()=>writes,cost:n=>cost=n,deny:()=>denied=true};
 }

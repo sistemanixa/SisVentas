@@ -8481,7 +8481,7 @@ function fbGuardarVenta(venta, baseEdicion, productPoints) {
     });
   }
   return ventasPagosPersistirGuardarVenta(venta, baseEdicion, productPoints).then(function(guardada) {
-    if (guardada && guardada.fbKey) venta.fbKey = guardada.fbKey;
+    if (guardada && guardada.fbKey) Object.assign(venta, guardada);
     notify(eraEdicion ? 'Venta guardada ✓' : 'Venta confirmada ✓');
     return guardada && guardada.fbKey || '';
   });
@@ -15505,7 +15505,7 @@ async function confirmarVenta() {
   }
   window.SVCommercialDocument.auditDate(nuevaVenta,fechaElegidaComercial);
   if (!await svAutorizarDescuentoVenta(nuevaVenta,ventaOriginalEditar)) return;
-  if (!ventaEditandoFbKey) {
+  if (!ventaEditandoFbKey && !window.SVSaleWriter?.hasPendingCreate?.()) {
     procesoPantallaVenta = _ventaMostrarProcesoPantalla('Reservando número de venta…');
     actualizarProcesoVenta('Reservando número de venta…');
     nuevaVenta.id = await reservarSiguienteVentaId();
