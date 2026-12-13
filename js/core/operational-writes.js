@@ -144,6 +144,49 @@
   function push(reference,value){if(arguments.length<2)return sdk.push(reference);const base=M.path(reference);if(!isCollection(base))return sdk.push(reference,value);const child=sdk.push(reference),plain=sdk.ref(root.fbDB,base+'/'+child.key),pending=set(plain,value).then(()=>plain);child.then=pending.then.bind(pending);child.catch=pending.catch.bind(pending);child.finally=pending.finally.bind(pending);return child;}
   async function multi(domain,ids,fn,options={}){if(!M.domains.includes(domain)||new Set(ids).size!==ids.length||ids.some(id=>!M.key(id)))throw Error('Selección inválida.');const paths=ids.map(id=>'sisventas/'+domain+'/'+id),result=await records(paths,records=>{const map=Object.fromEntries(ids.map((id,i)=>[id,records[paths[i]]]));const next=fn(map);if(next===undefined)return undefined;if(!next||typeof next!=='object'||Array.isArray(next)||ids.some(id=>!Object.hasOwn(next,id)||next[id]===undefined))throw Error('Falta un registro seleccionado; no se guardaron cambios.');return Object.fromEntries(ids.map((id,i)=>[paths[i],next[id]]));},{},options);const value=Object.fromEntries(ids.map((id,i)=>[id,result.values[paths[i]]]));return {committed:result.committed,snapshot:{val:()=>M.clone(value)}};}
   function install(options){if(installed)return;sdk=options.sdk;Object.assign(root,{fbSet:set,fbUpdate:update,fbPush:push,fbRemove:reference=>set(reference,null),fbRunTransaction:(reference,fn,options)=>{const path=M.path(reference);return M.recordPath(path)||isCollection(path)?transaction(reference,fn):sdk.runTransaction(reference,fn,options);}});installed=true;}
-  return Object.freeze({install,transaction,purchaseTransaction,purchaseCreateStock,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
+  // Solo saldos existentes. Las reglas verifican ambas revisiones en el mismo update.
+  async function recount(id,intent){
+   const check=capture(),db=root.fbDB,command=M.clone(intent);
+   const session=root.SVV4Session.bind(root),actor=session.capture();
+   function current(){
+    check();
+    if(db!==root.fbDB||!session.current(actor)||actor.role!=='admin'||actor.viewing||
+       command.uid!==actor.uid||!root.permisoModulo('ordenes')||!root.permisoModulo('productos'))throw Error('No tenés permiso para hacer el recuento.');
+   }
+   current();
+   if(!M.key(id)||!/^[-a-zA-Z0-9_]{1,100}$/.test(command.id)||command.expectedRevision==null)throw conflict();
+   const domain='inventario_operativo',source='sisventas/'+domain+'/'+id,mirror=M.index+'/'+domain+'/'+id;
+   const read=async()=>{
+    current();
+    const [row,summary]=await Promise.all([source,mirror].map(async p=>(await sdk.get(sdk.ref(db,p))).val()));
+    current();
+    if(!row||!summary||!Number.isSafeInteger(row[M.revision])||row[M.revision]<0||
+       row[M.revision]>=Number.MAX_SAFE_INTEGER||['general','stockFlowRevision',M.revision,M.operation].some(k=>row[k]!==summary[k]))throw conflict();
+    return row;
+   };
+   const result=row=>({committed:true,value:{...M.summary(domain,row),_svSummary:true}});
+   const before=await read(),planned=root.SVInventoryCountModel.plan(before,command);
+   const path='ajustesConteo',event=planned[path][command.id];
+   if(Object.hasOwn(before[path]||{},command.id)){
+    if(event.fecha!==command.ts||event.cantidadAnterior!==command.expectedGeneral||event.tipo!=='conteo_oficina')throw conflict();
+    return result(before);
+   }
+   if(before[M.revision]!==command.expectedReadRevision||before[M.operation]!==command.expectedReadOperation)throw conflict();
+   const fields={general:planned.general,stockFlowRevision:planned.stockFlowRevision,
+    [M.revision]:before[M.revision]+1,[M.operation]:command.id};
+   const patch={[source+'/actualizadoEn']:command.ts,[source+'/'+path+'/'+command.id]:event};
+   for(const p of [source,mirror])for(const [k,value] of Object.entries(fields))patch[p+'/'+k]=value;
+   current();
+   try{await sdk.update(sdk.ref(db),patch);}
+   catch(error){
+    const fresh=await read();
+    if(root.SVGuardedWrites.equal(fresh[path]?.[command.id],event))return result(fresh);
+    if(fresh[M.revision]!==before[M.revision]||fresh.stockFlowRevision!==before.stockFlowRevision)throw conflict();
+    throw error;
+   }
+   current();
+   return result({...before,...fields});
+  }
+  return Object.freeze({install,recount,transaction,purchaseTransaction,purchaseCreateStock,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
  };
 });

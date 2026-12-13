@@ -42,7 +42,19 @@ function predicate(index,record='$record'){
   ];
   return compactExpression(tests.join(' && ')).expression;
 }
-function compose(base){
+function requireRecountPath(base){
+  // A record replacement needs a grant at that record or an ancestor.
+  // A conditional expression is only a possible path. Native acceptance is still required.
+  for(const branch of branches){
+    const path=recordPath(base,branch);
+    const possible=Array.from({length:path.length+1},(_,i)=>
+      at(base.rules,path.slice(0,i))?.['.write']).some(v=>v===true||
+        (typeof v==='string' && v.trim()!=='' && v.trim()!=='false'));
+    if(!possible)throw Error('RECOUNT_RECORD_WRITE_UNAVAILABLE '+path.join('/'));
+  }
+}
+function compose(base,{requireRecount=false}={}){
+  if(requireRecount)requireRecountPath(base);
   const paths=branches.map(branch=>recordPath(base,branch));
   const candidate=structuredClone(base);
   const additions=paths.map((path,i)=>{
@@ -77,4 +89,4 @@ if(require.main===module){
     console.log(JSON.stringify({...report,inputSHA256:pin,inputBytes:bytes.length}));
   }catch(error){if(error.report)console.error(JSON.stringify(error.report));throw error;}
 }
-module.exports=Object.freeze({compose,predicate});
+module.exports=Object.freeze({compose,predicate,requireRecountPath});

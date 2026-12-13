@@ -1,3 +1,7 @@
+## Recuento por producto existente · 13/12/2026
+
+El cliente de recuento por campos pasó el emulador con 616571, incluidos respuesta perdida, repetición, competencia y entrega previa. [Estado y pendientes por frente](V4_AVANCE.md). Este resultado sustituye el rechazo de recuento sobre 835868 sólo para el candidato experimental. Sin migración ni despliegue.
+
 ## Cantidades de stock v4 · 13/12/2026
 
 La entrada de recuento y Oficina limita cantidades nuevas a dos decimales sin redondear registros anteriores. El recuento para unidades es entero. 129 pruebas focales aprobadas. Chrome a 390, 768 y 1280 confirmó que al escribir 2,759 queda 2,75 y cargar la búsqueda conserva el cambio. Transporte de prueba en memoria.

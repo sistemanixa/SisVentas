@@ -1,0 +1,24 @@
+{
+  "bytes": 10275490,
+  "patch": {
+    "sisventas/inventario_operativo/p/general": 7,
+    "sisventas/compras_resumen/inventario_operativo/p/general": 7,
+    "sisventas/inventario_operativo/p/stockFlowRevision": 3,
+    "sisventas/compras_resumen/inventario_operativo/p/stockFlowRevision": 3,
+    "sisventas/inventario_operativo/p/_svReadRevision": 2,
+    "sisventas/compras_resumen/inventario_operativo/p/_svReadRevision": 2,
+    "sisventas/inventario_operativo/p/_svReadOperation": "00000000-0000-4000-8000-000000000011",
+    "sisventas/compras_resumen/inventario_operativo/p/_svReadOperation": "00000000-0000-4000-8000-000000000011",
+    "sisventas/inventario_operativo/p/actualizadoEn": 1797170039060,
+    "sisventas/inventario_operativo/p/ajustesConteo/00000000-0000-4000-8000-000000000011": {
+      "tipo": "conteo_oficina",
+      "cantidadAnterior": 5,
+      "cantidadContada": 7,
+      "diferencia": 2,
+      "motivo": "Recuento de oficina",
+      "usuarioUid": "uid",
+      "usuario": "Ficticio",
+      "fecha": 1797170039060
+    }
+  }
+}
