@@ -46,10 +46,22 @@ El handle de preparación pertenece a la instancia y se consume una sola vez. El
 
 Si el commit no tiene confirmación, la instancia conserva el intento pendiente y bloquea otra preparación del mismo usuario y orden. `resolve(orderKey)` lee el evento de recepción existente y los marcadores de operación de los SKU; si coinciden resuelve el mismo intento sin un segundo update. La ausencia de evidencia se mantiene como desconocida. No se crea un ledger nuevo.
 
-El pendiente de este prototipo es **sólo de memoria de instancia**. No acredita recuperación tras recargar, cambiar de base o reiniciar sesión. Esa integración persistente sigue pendiente; no reemplazarla por reenvíos automáticos. El comparador condicional, la autorización real, timestamps, los vínculos físicos definitivos y el proyector de venta deben estar cerrados antes de activar.
+### Recuperación persistente después de recargar
+
+Para conservar el intento al recrear la instancia, pasar `pendingStorage` (interfaz síncrona `getItem/setItem/removeItem`) y `databaseId` técnico estable de la base. Por ejemplo, el host puede inyectar su `sessionStorage` autorizado para sobrevivir a una recarga de la misma pestaña. No se elige ni se accede automáticamente a un almacenamiento global. Sin ese puerto, el modo de memoria anterior sigue disponible y no se anuncia como persistente.
+
+El adaptador guarda y vuelve a leer el pendiente **antes de llamar** al puerto condicional. La clave se acota por base, UID y orden. El contenido tiene nueve campos técnicos: esquema, base, UID, orden, operación, corte, instante, SKU afectados y SHA256 del evento esperado. No conserva actor, patch, documentos, proveedores ni importes. El digest se calcula localmente con WebCrypto o `digestText` local inyectado; no es una autorización.
+
+Una nueva instancia con el mismo almacenamiento y contexto autorizado puede usar `resolve(orderKey)`. Valida el formato y ámbito del pendiente, busca el mismo evento de recepción y comprueba su UID, instante, contenido y marcadores existentes de los SKU. No reconstruye ni reenvía el patch. La evidencia suficiente confirma el intento y limpia exactamente su registro local; ausencia o discrepancia mantiene el estado desconocido y bloquea una nueva recepción para esa orden/usuario/base.
+
+Quota, almacenamiento ilegible o estado corrupto no habilitan un fallback silencioso a memoria. Una falla al guardar el pendiente impide enviar. Una falla al limpiarlo después de un ACK se informa con `committed:true`; no debe interpretarse como rechazo ni repetirse la recepción. Una instancia nueva puede terminar esa limpieza al verificar el recibo. Un rechazo condicional que acredita cero escrituras limpia su propio intento; un resultado incierto lo conserva.
+
+Se exige nuevamente el contexto y permiso actuales al resolver. No se trasladan intentos a otro UID, base u orden. El almacenamiento local no es un bloqueo transaccional entre pestañas: la no duplicación de escrituras concurrentes sigue dependiendo del puerto condicional genuino. Tampoco se promete durabilidad si el usuario borra el almacenamiento o cierra una sesión/tab cuyo proveedor lo elimina.
+
+El comparador condicional, la autorización real, timestamps, los vínculos físicos definitivos, la conexión del almacenamiento al host y el proyector de venta siguen pendientes de activación. No se reemplazan por hashes ni por una garantía de OT heredada.
 
 ## Validación
 
-`node --test test/purchase-order-receipt-adapter.test.cjs`
+`node --test test/purchase-order-receipt-adapter.test.cjs test/purchase-order-receipt-persistence.test.cjs`
 
-Nueve pruebas normales con RAM ficticia y módulos reales de modelo/proyección: confirmación de un único envío; espejo físico/operacional exacto; orden/saldo/espejo obsoleto; carrera tras últimas lecturas; ACK perdido o vacío; no enviado; contexto retirado y proyector de venta faltante. Ninguna ejecuta Rules, emulador, navegador, red, credenciales, datos reales ni publicación. Esta evidencia es de composición funcional, no de un commit Firebase autorizado.
+Veinte pruebas normales con RAM ficticia, almacenamiento JSON y módulos reales de modelo/proyección: confirmación de un único envío; espejo físico/operacional exacto; orden/saldo/espejo obsoleto; carrera tras últimas lecturas; ACK perdido o vacío; no enviado; contexto retirado, proyector de venta faltante, recuperación después de recrear la instancia con contexto nuevo, persistencia anterior al ACK/catch, ámbitos separados, almacenamiento fallido/corrupto y confirmación con limpieza pendiente. Ninguna ejecuta Rules, emulador, navegador, red, credenciales, datos reales ni publicación. Esta evidencia es de composición funcional, no de un commit Firebase autorizado.

@@ -1413,8 +1413,17 @@
     return data;
   }
   async function cancelExteriorPreparationScoped(id,uid,actor,stamp,progress,reviewRevision){
-    if(uid!==window.currentUserUid)throw Error('La sesión cambió.');progress('Actualizando preparación…');
-    var list=state.lists.find(function(row){return row.fbKey===id;});if(!list)throw Error('La preparación ya no está disponible.');return runExteriorDirect('discardDraft',list,undefined,reviewRevision);
+    if(uid!==window.currentUserUid)throw Error('La sesión cambió.');
+    var list=state.lists.find(function(row){return row.fbKey===id;});if(!list)throw Error('La preparación ya no está disponible.');
+    var preview=window.SVExteriorCancelPreview===true&&['localhost','127.0.0.1'].includes(window.location?.hostname);
+    if(!preview){
+      progress('Actualizando preparación…');
+      return runExteriorDirect('discardDraft',list,undefined,reviewRevision);
+    }
+    var local=window.SVPurchaseExteriorCancellation;
+    if(typeof local?.cancel!=='function')throw Error('La cancelación local todavía no está habilitada. No se modificó la preparación.');
+    progress('Verificando órdenes y preparación…');
+    return local.cancel({listKey:id});
   }
   const cancellationsInFlight=new Set();
   window.ocEliminarPreparacionExterior=async function(id,button){

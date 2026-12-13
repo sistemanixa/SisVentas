@@ -7,7 +7,16 @@ return function create(root){
  let direct;
  function identity(){return{uid:root.currentUserUid,user:root.fbAuth?.currentUser,role:root.currentRole,db:root.fbDB,epoch:root._svOperacionesSesionEpoch||0,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision};}
  function same(c){const n=identity();return !root._impersonacionOriginal&&c.uid&&n.user?.uid===n.uid&&Object.keys(n).every(k=>n[k]===c[k]);}
- function installDirect({readFresh,isService,accessVersion}){
+ function startDirectTest({enabled,fetch}={}){
+  const databaseURL=root.fbApp?.options?.databaseURL;
+  if(enabled!==true||!['127.0.0.1','localhost'].includes(root.location?.hostname)||
+   databaseURL!=='https://fixture.invalid/'||root.fbDB?.app!==root.fbApp||
+   typeof fetch!=='function')throw Error('El arranque de prueba de OT requiere una base ficticia.');
+  const port=root.SVOTFirebaseRead.create({databaseURL,fetch,capture:identity,
+   current:actor=>same(actor)&&root.fbApp?.options?.databaseURL===databaseURL&&root.navigator?.onLine!==false});
+  installDirect(port);
+ }
+ function installDirect({readFresh,isService,accessVersion,refreshAccess}){
   if(direct||!root.SVStockCleanOTSession?.create||typeof readFresh!=='function'||typeof isService!=='function'||
    typeof accessVersion!=='function'||typeof root.fbRef!=='function'||typeof root.fbUpdate!=='function')throw Error('No está listo el circuito directo de OT.');
   const db=root.fbDB,databaseURL=root.fbApp?.options?.databaseURL,storage=root.sessionStorage;
@@ -24,7 +33,11 @@ return function create(root){
   const session=root.SVStockCleanOTSession.create({sessionStorage:storage,databaseURL,readFresh,
    update:patch=>root.fbUpdate(root.fbRef(db),patch),capture,current,isService,operationId:()=>root.crypto.randomUUID(),
    readConfirmed});
-  direct=session;
+  direct=Object.freeze({
+   prepare:async (...args)=>{await refreshAccess?.();return session.prepare(...args);},
+   save:async (ot,draft,options)=>{if(!options?.prepared)await refreshAccess?.();return session.save(ot,draft,options);},
+   resolve:async (...args)=>{await refreshAccess?.();return session.resolve(...args);}
+  });
  }
  function signature(ot){return typeof root.otHuellaDetalle==='function'?root.otHuellaDetalle(ot):JSON.stringify(ot);}
  // Presentation acknowledgement only. It never authorizes a write or replaces
@@ -93,7 +106,7 @@ return function create(root){
   }finally{busy.delete(context.fbKey);const validIntent=same(intents.get(context.fbKey)||{});intents.delete(context.fbKey);refreshNotice(context.fbKey,validIntent);root._otGuardandoLocalHasta=Date.now()+500;}
  }
  for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
- return Object.freeze({save,prepare,snapshotStatus,rememberSnapshot,installDirect,
+ return Object.freeze({save,prepare,snapshotStatus,rememberSnapshot,installDirect,startDirectTest,
   resolve:async ot=>{if(!direct)throw Error('No está listo el circuito directo de OT.');const result=await direct.resolve(ot);if(result.ot)rememberSnapshot(result.ot);return result;}});
 };
 });
