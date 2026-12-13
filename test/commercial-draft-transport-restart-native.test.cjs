@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{create}=require('./helpers/commercial-transport-restart.cjs');
 const proofs=[],owned=[];
 async function form(page){return page.evaluate(()=>({client:document.getElementById('cli-inp').value,employee:document.getElementById('venta-empleado').value,rows:Array.from(document.querySelectorAll('#det-body tr')).map(row=>({text:row.textContent,fields:Array.from(row.querySelectorAll('input,select,textarea')).map(field=>({type:field.type,value:field.value}))}))}));}
-async function attempts(page){return page.evaluate(()=>JSON.parse(sessionStorage.getItem('sisventas:labor-write-attempts:v1')||'[]'));}
+async function attempts(page){return page.evaluate(()=>JSON.parse(sessionStorage.getItem(window.SVLaborWriteRecovery.STORAGE_KEY)||'[]'));}
 async function draft(page){return page.evaluate(()=>{svDrafts.flush();return Object.keys(localStorage).filter(key=>key.startsWith('sv:commercial-draft:v1:')).map(key=>({key,value:JSON.parse(localStorage.getItem(key))})).filter(row=>!row.value.deleted);});}
 async function setup(width,work,options={}){const local=await create(options);owned.push(local);let browser;try{
  browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(5000);await page.route('**/*',route=>route.request().url().startsWith(local.url)?route.continue():route.abort());await page.goto(local.url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===50);

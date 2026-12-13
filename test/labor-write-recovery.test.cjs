@@ -178,3 +178,46 @@ test('OT business409 no se persiste y tras recargar conserva rechazo genérico s
  const ended=assert.rejects(pending,{code:'SV_LABOR_SESSION'});await f.when(()=>api.state());api.clear();await ended;
  const fresh=fixture({storage:f.storage,status:'rejected'});fresh.root.SVLaborWriteRecovery.restore();await fresh.root.SVLaborWriteRecovery.check();assert.equal(fresh.storage.size,0);assert.equal(fresh.root.SVLaborWriteRecovery.state(),null);assert.equal(fresh.commands.length,0);
 });
+
+test('V4-58 una operación incierta queda ligada a su base al cambiar de sesión o recargar',async()=>{
+ const storage=new Map(),f=fixture({storage}),url='https://demo-a.firebaseio.com',db={app:{options:{databaseURL:url}}};
+ f.root.fbDB=db;
+ const service=f.root.SVLaborWriteRecovery;
+ const pending=f.root.fbRunTransaction(f.ref('sisventas/gastos/g'),g=>({...g,montoPagado:20}));
+ const rejected=assert.rejects(pending,{code:'SV_LABOR_SESSION'});
+ await f.when(()=>service.state());
+ const slot=service.STORAGE_KEY,meta=storage.get(slot);
+ f.root.fbDB={app:{options:{databaseURL:'https://demo-b.firebaseio.com'}}};
+ assert.equal((await service.check()).status,'none');await rejected;
+ assert.equal(f.queries.length,0);assert.equal(storage.get(slot),meta);
+ const next=fixture({storage});next.root.fbDB=f.root.fbDB;
+ assert.equal(next.root.SVLaborWriteRecovery.restore(),null);
+ next.root.fbDB=db;
+ assert.equal(next.root.SVLaborWriteRecovery.restore().id,f.commands[0].id);
+ assert.equal((await next.root.SVLaborWriteRecovery.check()).status,'confirmed');
+ assert.equal(next.queries.length,1);assert.equal(storage.size,0);assert.equal(next.commands.length,0);
+});
+test('V4-58 no consume una respuesta tardía después de cambiar de base',async()=>{
+ const f=fixture(),api=f.root.SVLaborWriteRecovery;
+ f.root.fbDB={app:{options:{databaseURL:'https://demo-a.firebaseio.com'}}};
+ const pending=f.root.fbRunTransaction(f.ref('sisventas/gastos/g'),g=>({...g,montoPagado:20}));
+ const rejected=assert.rejects(pending,{code:'SV_LABOR_SESSION'});
+ await f.when(()=>api.state());
+ const fetch=f.root.fetch;
+ f.root.fetch=async(...args)=>{const result=await fetch(...args);f.root.fbDB={app:{options:{databaseURL:'https://demo-b.firebaseio.com'}}};return result;};
+ await assert.rejects(api.check(),{code:'SV_LABOR_SESSION'});
+ assert.equal(api.restore(),null);await rejected;assert.equal(f.storage.size,1);assert.equal(f.commands.length,1);
+});
+
+test('V4-58 cambio de base antes del envío conserva la clave histórica únicamente en producción',async()=>{
+ const {root,storage}=fixture(),api=root.SVLaborWriteRecovery;
+ const original=api.STORAGE_KEY;
+ root.fbDB={app:{options:{databaseURL:'https://nixa-sisventas-default-rtdb.firebaseio.com/'}}};
+ assert.equal(api.STORAGE_KEY,original);
+ let sends=0;
+ const pending=api.execute({uid:root.currentUserUid,id:'attempt_101',digest:'a'.repeat(64)},()=>{sends++},()=>{});
+ root.fbDB={app:{options:{databaseURL:'http://localhost:9000'}}};
+ assert.notEqual(api.STORAGE_KEY,original);
+ await assert.rejects(pending,{code:'SV_LABOR_SESSION'});
+ assert.equal(sends,0);assert.equal(storage.size,0);
+});
