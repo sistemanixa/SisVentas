@@ -1,3 +1,9 @@
+# Continuidad candidata v3.24.9 · 13/12/2026
+
+Se incorpora docs/INVENTARIO_OPERACIONES_SERVIDOR.md, inventario estático de módulos/operaciones solicitado por el titular. No se retiró ningún servicio por documentarlo. El chat de Seguridad y Base de Datos quedó bloqueado por un aviso automático del servicio; un intento de recuperación exclusivamente documental también falló antes de herramientas. Sus artefactos privados permanecen guardados, sin trasladar la ejecución señalada a otro chat para eludir el control. Los otros cinco chats retomaron sus entregas independientes de modelos, UI y SDK de negocio.
+
+Pendientes de activación: composición completa de reglas, validación real con emulador y conexiones de los cuatro circuitos; lectura y conciliación de stock existente tras completar autenticación administrativa; respaldo, conversión única y corte. Las pruebas de modelo y demo no satisfacen esos pendientes. Producción sin cambios en este bloque.
+
 # LOCAL candidata v3.24.9 · Circuito único de stock · 12/12/2026
 
 Titular autorizó implementar stock sin reservas por venta y amplió a circuitos completos de OT, reclamos, órdenes de compra y Compras exterior directos Firebase; entregar inventario de operaciones que aún consultan servidor. Rama aislada codex/stock-clean-v1 sobre origin/main e242cbd0. Este bloque NO está publicado ni listo para corte. Producción conocida sigue v3.24.8, backend efectivo cotizador-purchase-recovery-1211/imagen3c7e882a, Rules158a3b66. Git y producción se registran por separado.
