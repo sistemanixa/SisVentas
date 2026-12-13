@@ -108,3 +108,29 @@ test('el cierre retira el puerto anterior y no cae al protocolo comercial',async
  t.api.dispose();a.equal(t.ui.uninstallReceiptSession(old),false);
  await a.rejects(old.prepare(t.f.request));a.equal(t.f.attempts,0);
 });
+const AnnulHost=require('../js/core/v4/receipt-annul-host');
+async function cancellationFixture({allowed=true,ready=true}={}){
+ const s=await setup({noPort:true,ready});
+ s.root.PERMISOS_ROLES.admin.acciones.ordenes.anularRecepcion=allowed;
+ s.root.SVReceiptAnnulSessionV4=require('../js/core/v4/receipt-annul-session');
+ const provider={cancellation:()=>a.fail};
+ let installed;
+ s.root.SisVentasCompras={installCancellation(port){installed=port;return port;},
+  uninstallCancellation(token){a.equal(token,installed);installed=null;}};
+ return {...s,provider,get installed(){return installed;}};
+}
+test('montaje explícito con permiso propio, retiro sin escritor de recepción',async()=>{
+ const s=await cancellationFixture();
+ const host=await AnnulHost.install(s.root,s.provider);
+ a.equal(host.current(),true);
+ const port=s.installed;
+ a.equal((await port.resolve(s.f.orderKey)).status,'none');
+ s.doc.dispatchEvent(new Event('sisventas:session-ended'));
+ a.equal(s.installed,null);a.equal(host.current(),false);
+ await a.rejects(port.resolve(s.f.orderKey));a.equal(s.f.attempts,0);
+});
+for(const input of [{allowed:false},{ready:false}])test('sin montaje '+JSON.stringify(input),async()=>{
+ const s=await cancellationFixture(input);
+ await a.rejects(AnnulHost.install(s.root,s.provider));
+ a.equal(s.installed,undefined);a.equal(s.f.attempts,0);
+});

@@ -193,3 +193,17 @@ test('sin identidad antes de enviar no crea solicitud',async()=>{
  const w=await wire();w.root.fbAuth.currentUser.getIdToken=async()=>{throw Error('retirada');};
  await a.rejects(w.run,{code:'SV_STOCK_WRITE_REJECTED'});a.equal(w.calls,0);
 });
+test('sesión de anulación recreada después de perder acuse en transporte',async()=>{
+ const w=await wire(await reversal()),values=new Map();
+ const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const create=()=>require('../js/core/v4/receipt-annul-session').create({
+  databaseId:'synthetic_invalid',cutId:'fixture-cut',storage,operationId:()=>w.body.operationId,
+  sendIntent:w.send,readFresh:w.options.readFresh,capture:w.f.options.capture,current:w.f.options.current});
+ w.f.mode('lost');
+ await a.rejects(create().submit(w.body),{code:'SV_OC_ANNUL_UNCONFIRMED'});
+ a.equal(values.size,1);a.ok(![...values.values()][0].includes(w.body.declaration.reason));
+ const result=await create().resolve(w.body.orderKey);
+ a.equal(result.status,'committed');a.equal(result.operationId,w.body.operationId);
+ a.equal(values.size,0);a.equal(w.calls,1);a.equal(w.f.writes,2);
+ a.equal(w.t.sisventas.inventario_operativo.product.general,10);
+});

@@ -20,3 +20,9 @@ El adaptador de servicio purchase-receipt-transport-v4.create requiere businessA
 El cliente usa SVServiceAuth y una sola solicitud sin redirección ni reintento. El plazo predeterminado de 20 segundos cubre la solicitud y la lectura de respuesta. Sólo se reconoce rechazo definitivo del servicio con la misma acción, ID y estado rejected en 401 o 409. Un fallo de conexión, acuse distinto o respuesta incierta conserva la intención. No se exponen errores internos.
 
 Las pruebas de transporte sustituyen fetch y Firebase por memoria. Ejercitan las funciones de autenticación del proyecto con identidad sintética. No hay rutas registradas, cambios de despliegue ni garantía de admisión en RTDB.
+
+## Montaje de anulación en revisión
+
+Orden de carga del navegador: autenticación del servicio, sesión v4, lector RTDB y política de compras, proyecciones canónicas, receipt-joint, receipt-transport, receipt-annul-session y receipt-annul-host. Una vez cargada la interfaz de compras y acreditado el escritor, el punto de composición puede invocar await SVReceiptAnnulHostV4.install(window, provider). El proveedor se crea con SVReceiptTransportV4.create desde configuración confiable. No hay instalación automática.
+
+El host requiere installCancellation(port) y uninstallCancellation(token) en SisVentasCompras. Cada sesión exige permiso específico de anulación, lectura actual de órdenes, identidad y base coincidentes y corte confirmado. Al cambiar sesión, permisos o base se retira. Volver a instalar explícitamente tras establecer el contexto nuevo. Las pruebas de montaje usan una interfaz sintética. La prueba de transporte usa el servicio y el plan reales sobre RAM, con pérdida de respuesta y nueva instancia de sesión.
