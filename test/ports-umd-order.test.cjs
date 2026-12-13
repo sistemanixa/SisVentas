@@ -94,3 +94,12 @@ test('las 38 fuentes del módulo canónico coinciden con las revisiones verifica
   assert.equal(crypto.createHash('sha256').update(body).digest('hex'),pin.sha256,pin.path);
  }
 });
+
+test('las proyecciones de compras solo incluyen las utilidades compartidas del guard',()=>{
+ const server=read('cotizador/labor-guard.js').replace(/\r\n/g,'\n');
+ const client=read('js/core/purchase-canonical-projections.v1.js').replace(/\r\n/g,'\n');
+ const functions=server.slice(server.indexOf('const failure='),server.indexOf('\n',server.indexOf('function put(')));
+ assert.equal(functions.split('\n').length,7);
+ const block=client.split('"cotizador/labor-guard.js":function(module,exports,require){\n')[1].split('\n},')[0];
+ assert.equal(block.trim(),"const crypto=require('node:crypto');\n"+functions+"\n\nmodule.exports={failure,copy,canonical,digest,parts,child,put};");
+});

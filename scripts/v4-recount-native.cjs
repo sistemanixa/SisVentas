@@ -43,7 +43,7 @@ function client(initial,n,read,send,byFields=false){
  };
  const port=Writer.create(host,Project);
  port.install({sdk:{ref:host.fbRef,get:async p=>{
-   assert.ok(p===source||(byFields&&p===summary));const row=await read(p);return {val:()=>structuredClone(row)};
+   assert.ok(p===source||(byFields&&(p===summary||p==='sisventas/productos/p')));const row=await read(p);return {val:()=>structuredClone(row)};
  },update:(_,patch)=>send(patch)}});
  host.SVOperationalWrites=port;
  vm.runInContext(fs.readFileSync(require.resolve('../js/core/guarded-writes'),'utf8'),host);
@@ -51,7 +51,7 @@ function client(initial,n,read,send,byFields=false){
   host.SVInventoryCountModel=Count;
   host.SVGuardedWrites=require('../js/core/guarded-writes');
   const view=at(initial,summary);
-  return cmd=>port.recount(source.split('/').at(-1),{...cmd,expectedReadRevision:view._svReadRevision,expectedReadOperation:view._svReadOperation});
+  return cmd=>port.recount(source.split('/').at(-1),{...cmd,expectedReadRevision:view?view._svReadRevision:cmd.expectedReadRevision,expectedReadOperation:view?view._svReadOperation:cmd.expectedReadOperation});
  }
  return async cmd=>{
    try{

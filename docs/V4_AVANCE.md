@@ -7,9 +7,9 @@ La rama codex/v4 es de desarrollo. No se aplicaron estos cambios a producción.
 | Sesión y navegación | Sesión común, protección de envíos y retiro al cambiar identidad. 44 rutas abiertas a 390 y 1280 con datos de prueba. | Completar operaciones por rol y revalidar el conjunto final. |
 | Ventas y presupuestos | Conflictos de edición y borrado individual. Recuperación del anticipo de una venta existente en prueba. | Flujo integral de alta con anticipo y cascadas vinculadas. |
 | Finanzas | Ocho acciones conectadas. Dos operadores sobre la misma deuda produjeron un cobro en memoria. | Validación integral de Caja, personal, fiscalidad, comprobantes y saldos. |
-| Inventario | Dos decimales para cantidades nuevas fraccionarias. Históricos sin redondeo. Recuento por producto existente y carreras con OT en emulador. | Alta inicial de SKU, conversión del inventario, acceso de Oficina y competencia frente a recepción. |
+| Inventario | Dos decimales para cantidades nuevas fraccionarias. Históricos sin redondeo. Alta inicial y recuento existente con carreras entre operadores y OT en emulador. | Conversión del inventario, acceso de Oficina y competencia frente a recepción. |
 | OT y reclamos | Entrega y devolución con saldo único en modelos. Dos entregas en competencia confirmaron una en emulador. | Cierre, documentos, vínculos, acciones de reclamos, montaje final. |
-| Compras y Exterior | Recepción, cálculo de anulación, proyecciones y recuperación de intentos en memoria. | Escritura condicional de toda la operación, interfaz de anulación, confirmación de Exterior y pruebas integrales. |
+| Compras y Exterior | Recepción y anulación declarada en navegador con datos ficticios, proyecciones y recuperación de intentos. | Escritura condicional de toda la operación, confirmación de Exterior y pruebas integrales. |
 | Publicación | Rama de desarrollo compartida. | Suite final, revisión local, respaldo, conversión, despliegue y confirmación de activos servidos. |
 
 ### Recuento sobre saldo existente

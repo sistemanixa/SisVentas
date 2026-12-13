@@ -72,12 +72,16 @@ async function run(emu,report){
  await require('./recount-mixed.cjs')(emu,db,a,report);
 }
 async function main(){
- const [mode,base,file]=process.argv.slice(2);
- const {tree,bytes}=build(base);
+ const [mode,base,file,flag]=process.argv.slice(2);
+ assert.ok(flag===undefined||flag==='--initial');
+ const initial=flag==='--initial'?require('./recount-initial-native.cjs'):null;
+ const {tree,bytes}=initial?require('./lib/recount-leaves.cjs').initialCandidate(base):build(base);
+ if(initial)assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex'),'a29201e1dec1b007be00a4e25807ef462831d71869de13c8ffbe47a087656f78');
  assert.ok(fs.readFileSync(file).equals(Buffer.from(JSON.stringify(tree))));
  const {canonical}=await C.fixtures();
  const patch=await prepare(canonical,1);
- if(mode==='--prepare'){console.log(JSON.stringify({bytes,patch},null,2));return;}
+ const alta=initial?await Promise.all([1,2].map(n=>initial.prepareInitial(canonical,n))):undefined;
+ if(mode==='--prepare'){console.log(JSON.stringify({bytes,patch,alta},null,2));return;}
  assert.equal(mode,'--native');
  process.env.SV_OT_FIELDS_RULES_BASE=path.resolve(file);
  const native=require('../test/helpers/ot-fields-native-rules-fixture.cjs');
@@ -85,7 +89,10 @@ async function main(){
  assert.equal(runtime.missing.length,0);
  const emu=await native.create({runtime,exactRules:true});
  const report={bytes,compileMs:Math.round(emu.rulesCompileMs)};
- try{await run(emu,report);}finally{await emu.close();console.log(JSON.stringify(report));}
+ try{
+  await run(emu,report);
+  if(initial)await initial.runInitial(emu,canonical,report.initial={});
+ }finally{await emu.close();console.log(JSON.stringify(report));}
 }
 if(require.main===module)main().catch(e=>{console.error(e.message.slice(0,280));process.exitCode=1;});
 module.exports={prepare,run};

@@ -1,7 +1,6 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const R=require('../v4-recount-native.cjs');
-const {predicate}=require('./v4-stock-revision-rules.cjs');
+const {createHash}=require('node:crypto');
 const common=['general','stockFlowRevision','_svReadRevision','_svReadOperation'];
 const history=['tipo','cantidadAnterior','cantidadContada','diferencia','motivo','usuarioUid','usuario','fecha'];
 const origin="root.child('sisventas/inventario_operativo').child($a)";
@@ -19,12 +18,18 @@ const auth=read=>and(["auth!=null","auth.token.svLaborService!==true","("+read+"
  "root.child('sisventas/config/stockFlow/schema').val()===1",
  "root.child('sisventas/config/stockFlow/cutId').isString()",
  product+'.exists()',product+".child('service').val()!==true"]);
-function recount(){
- const x='newData',h=entry(x),qty=v(x,'general'),old=v('data','general');
+function recount(initial=false){
+ const x='newData',h=entry(x),qty=v(x,'general'),old=initial?'0':v('data','general');
  const delta=v(h,'diferencia'),unit=product+".child('unidad')";
  const scaled='('+qty+'*100)',floor='('+scaled+'-'+scaled+'%1)';
- return and(['data.exists()',...common.map(k=>v('data',k)+'==='+v(mirror,k)),
-  "data.child('general').isNumber()",qty+'!=='+old,qty+'<=1000000000',
+ const prior=initial?[
+  '!data.exists()','!'+mirror+'.exists()',qty+'>0',delta+'==='+qty,
+  v(x,'stockFlowRevision')+'===1',v(x,'_svReadRevision')+'===1',
+  v(product,'esManoDeObra')+'!==true',
+  ...['tipo','categoria'].map(k=>"(!"+product+".child('"+k+"').exists()||("+product+".child('"+k+"').isString()&&!"+v(product,k)+".matches(/.*(servicio|mano de obra).*/i)))"),
+  ...['enCompra','codigo','descripcion','unidad','costoReferenciaStock','stockTransition'].map(k=>"!newData.child('"+k+"').exists()")
+ ]:['data.exists()',...common.map(k=>v('data',k)+'==='+v(mirror,k)),"data.child('general').isNumber()"];
+ return and([...prior,qty+'!=='+old,qty+'<=1000000000',
   '('+qty+'==='+floor+'/100||'+qty+'===('+floor+'+1)/100)',
   unit+'.isString()',unit+".val()!==''","(!"+unit+".val().matches(/^(unidad|unidades|u|un|ud|uds)$/i)||"+qty+'%1===0)',
   "newData.child('_svReadOperation').isString()",v(x,'_svReadOperation')+".matches(/^[a-zA-Z0-9_-]{1,100}$/)",
@@ -39,7 +44,8 @@ function recount(){
  ]);
 }
 function build(file){
- R.verifyFile(file);
+ const {predicate}=require('./v4-stock-revision-rules.cjs');
+ require('../v4-recount-native.cjs').verifyFile(file);
  const tree=JSON.parse(fs.readFileSync(file)),s=tree.rules.sisventas;
  const a=s.inventario_operativo.$a,b=s.compras_resumen.inventario_operativo.$a;
  const permit=auth(a['.read']),suffix='&&('+predicate(0,'$a')+')';
@@ -68,9 +74,20 @@ function build(file){
  assert.ok(bytes<=10*1024*1024);
  return {tree,bytes};
 }
-module.exports={build,common,history};
+function initialCandidate(file){
+ const raw=fs.readFileSync(file);
+ assert.equal(createHash('sha256').update(raw).digest('hex'),'616571e982d158968f1f79914db217de45766986dbcb75114292281054a1b658');
+ const tree=JSON.parse(raw),node=tree.rules.sisventas.inventario_operativo.$a;
+ const original=node['.validate'],known=recount();
+ assert.equal(original.split(known).length,2);
+ node['.validate']=original.replace(known,()=>'(data.exists()?'+known+':'+recount(true)+')');
+ const bytes=Buffer.byteLength(JSON.stringify(tree));
+ assert.ok(bytes<10*1024*1024);
+ return {tree,bytes};
+}
+module.exports={build,common,history,initialCandidate};
 if(require.main===module){
- const {tree,bytes}=build(process.argv[2]);
+ const {tree,bytes}=(process.argv[4]==='--initial'?initialCandidate:build)(process.argv[2]);
  fs.writeFileSync(process.argv[3],JSON.stringify(tree),{flag:'wx'});
  console.log({bytes});
 }

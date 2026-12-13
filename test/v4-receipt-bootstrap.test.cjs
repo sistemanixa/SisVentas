@@ -134,3 +134,36 @@ for(const input of [{allowed:false},{ready:false}])test('sin montaje '+JSON.stri
  await a.rejects(AnnulHost.install(s.root,s.provider));
  a.equal(s.installed,undefined);a.equal(s.f.attempts,0);
 });
+test('montaje y retiro sobre formulario real de órdenes',async()=>{
+ const s=await setup({noPort:true});
+ s.root.PERMISOS_ROLES.admin.acciones.ordenes.anularRecepcion=true;
+ let port;
+ s.root.SVReceiptAnnulSessionV4={create(options){return port=require('../js/core/v4/receipt-annul-session').create(options);}};
+ const host=await AnnulHost.install(s.root,{cancellation:()=>a.fail});
+ a.equal(host.current(),true);
+ a.equal((await port.resolve(s.f.orderKey)).status,'none');
+ s.doc.dispatchEvent(new Event('sisventas:session-ended'));
+ a.equal(s.ui.uninstallCancellation(port),false);
+ await a.rejects(port.resolve(s.f.orderKey));a.equal(s.f.attempts,0);
+});
+test('arranque independiente de anulación, sin permiso de recepción',async()=>{
+ const s=await setup({noPort:true,deny:true});
+ s.root.PERMISOS_ROLES.admin.acciones.ordenes.anularRecepcion=true;
+ s.root.SVReceiptAnnulSessionV4=require('../js/core/v4/receipt-annul-session');
+ s.root.SVReceiptAnnulHostV4=AnnulHost;
+ a.equal(await s.api.refresh(),false);a.equal(s.api.annulReady(),false);
+ let count=0;
+ s.root.SVReceiptConditionalV4={cancellation(){count++;return a.fail;}};
+ await Promise.all([s.api.refresh(),s.api.refresh()]);
+ await s.api.refresh();a.equal(s.api.annulReady(),true);a.equal(count,1);a.equal(s.installed.length,0);
+ s.root.SVReceiptConditionalV4=undefined;
+ a.equal(s.api.annulReady(),false);await s.api.refresh();a.equal(s.f.attempts,0);
+});
+test('corte no confirmado mantiene inactiva anulación',async()=>{
+ const s=await setup({noPort:true,ready:false});
+ s.root.PERMISOS_ROLES.admin.acciones.ordenes.anularRecepcion=true;
+ s.root.SVReceiptAnnulSessionV4=require('../js/core/v4/receipt-annul-session');
+ s.root.SVReceiptAnnulHostV4=AnnulHost;
+ s.root.SVReceiptConditionalV4={cancellation:a.fail};
+ await s.api.refresh();a.equal(s.api.annulReady(),false);a.equal(s.f.attempts,0);
+});

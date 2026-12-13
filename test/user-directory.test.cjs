@@ -122,3 +122,40 @@ test('cambio de rol no comparte ni acepta la respuesta del contexto anterior',as
  waiting[0]({ok:true,json:async()=>({ok:true,users:[{fbKey:'old'}]})});await rejected;
  waiting[1]({ok:true,json:async()=>({ok:true,users:[{fbKey:'new'}]})});assert.equal((await current).val().old,undefined);
 });
+
+test('V4-21 cambiar el rol de otra sesión retira la vista y cancela su operación antes del cierre remoto',async()=>{
+ const {root:r,events,user,listeners}=client();
+ const app={options:{databaseURL:'https://demo.invalid'}},screen={style:{},classList:{remove(){}},setAttribute(){}};
+ let signOuts=0,finish,patch;
+ const remote=new Promise(resolve=>{finish=resolve;});
+ Object.assign(events,{body:{classList:{add(){}}},getElementById:id=>id==='screen-app'?screen:null});
+ Object.assign(r,{window:r,document:events,CustomEvent,fbApp:app,isAuthenticated:true,currentUser:'Operario',
+  PERMISOS_ROLES:{tecnico:{indiceRevision:2}},fbSignOut:()=>{signOuts++;return remote;},
+  svDetenerEscuchasModulo(){},_cerrarInterfacesAlSalir(){},svReiniciarBanderasLectura(){},svReiniciarCargaInicial(){},_limpiarDatosSesionEnMemoria(){}});
+ r.fbAuth.app=r.fbDB.app=app;
+ require('./helpers/app-functions.cjs').load(r,['svCapturarContextoOperacion','_bloquearInterfazSinSesion','_cancelarAutenticacionParcial']);
+ await r.SVUserDirectory.profile(user);
+ const session=require('../js/core/v4/session').bind(r),actor=session.capture();
+ const receive=listeners.find(l=>l.p==='sv_chat_roles/worker').fn;
+ receive({val:()=>({rol:'tecnico',activo:true})});
+ assert.equal(session.current(actor),true);
+ const admin={document:new EventTarget(),fbDB:{},svRutaUsuarios:()=>'sv_usuarios',fbRef:(_,p)=>p,
+   usuariosData:[{fbKey:'w',uid:'worker'}],fbUpdate:async(_,changes)=>{patch=changes;}};
+ admin.window=admin;
+ vm.runInNewContext(fs.readFileSync('js/modules/chat-access.js','utf8'),admin);
+ await admin.guardarUsuarioConAccesoChat({nombre:'Operario',rol:'vendedor',activo:true},'w');
+ assert.equal(patch['sv_usuarios/w/rol'],'vendedor');
+ assert.equal(patch['sv_chat_roles/worker'].rol,'vendedor');
+ assert.equal(Object.keys(patch).some(k=>k.includes('/admin')),false);
+ receive({val:()=>patch['sv_chat_roles/worker']});
+ try{
+  assert.equal(actor.signal.aborted,true);
+  assert.equal(session.current(actor),false);
+  assert.throws(()=>session.capture(),{code:'SV_V4_SESSION'});
+  assert.equal(screen.inert,true);
+  assert.equal(screen.style.display,'none');
+  assert.equal(signOuts,1);
+  receive({val:()=>({rol:'tecnico',activo:true})});
+  assert.equal(r.isAuthenticated,false);
+ }finally{finish();session.dispose();}
+});

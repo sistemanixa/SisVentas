@@ -2,12 +2,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=process.env.SV_PURCHASE_SOURCE_ROOT||path.resolve(__dirname,'..'),source=fs.readFileSync(process.env.SV_PURCHASE_ORDERS_PATH||path.join(root,'js/modules/purchase-orders.js'),'utf8').replace(/\r\n/g,'\n'),Policy=require(path.join(root,'js/core/purchase-action-policy.v1'));
 function fn(name){const re=new RegExp('^  (?:async )?function '+name+'\\(','m'),match=re.exec(source);assert(match,'Actual UI function '+name);const start=match.index,line=source.slice(start,source.indexOf('\n',start));if(line.endsWith('}')){try{new vm.Script(line);return line;}catch(_){}}const ends=/^  }/gm;ends.lastIndex=start;for(let m;(m=ends.exec(source));){const text=source.slice(start,m.index+3);try{new vm.Script(text);return text;}catch(_){}}throw Error('Incomplete '+name);}
-const helpers=['purchaseActionAllowed','purchaseActionError','requirePurchaseAction','canVerifyPurchasePending','uncertainPurchaseError','applyPurchaseActionVisibility','commercialRun','applyCommercialPending','verifyCommercialPending','commercialBusy','captureReadContext','sameReadContext','currentReceiptSession','resolveReceiptForOrder','installReceiptSession'];
+const helpers=['purchaseActionAllowed','purchaseActionError','requirePurchaseAction','canVerifyPurchasePending','uncertainPurchaseError','applyPurchaseActionVisibility','commercialRun','applyCommercialPending','verifyCommercialPending','commercialBusy','captureReadContext','sameReadContext','currentReceiptSession','resolveReceiptForOrder','installReceiptSession','cancellationAvailable','cancellationResult'];
 const handlers=['recoverLegacyOrder','changeOrderStatus','saveActiveReconciliation','registerReceipt','finishReceipt','openManualProductPicker','openManualOrderV2','saveManualOrderV2','editActiveOrder','deleteActiveOrder','cancelReceivedOrder'];
 function fixture(actions={},role='vendedor'){
  const notes=[],io=[],cfg={indiceVersion:2,indiceRevision:7,indiceModulos:{ordenes:true,balancecompra:true,detalle:true},acciones:{ordenes:{...actions}},bloqueados:{}},state={activeOrder:{fbKey:'order',estado:'borrador',items:[{cantidadOrdenada:2,cantidadRecibida:0}]},manualItems:[],epoch:1,purchaseCommercialPending:false,commercialUncertain:false};
  const document={querySelector(){io.push('DOM');throw Error('Unexpected DOM access');},querySelectorAll(){io.push('DOM');throw Error('Unexpected DOM access');},getElementById(){io.push('DOM');throw Error('Unexpected DOM access');}};
- const c={state,document,structuredClone,receiptSession:null,receiptSessionDatabase:null,fbDB:{app:{options:{databaseURL:'https://permissions.fixture.invalid'}}},fbAuth:{currentUser:{uid:'actor'}},currentUserUid:'actor',commercialSnapshots:new Map([['sisventas/ordenes/order',{}]]),PATH_ORDERS:'sisventas/ordenes',currentRole:role,PERMISOS_ROLES:{[role]:cfg},SVPurchaseActionPolicy:Policy,notify:m=>notes.push(m),svConfirm:async()=>{io.push('confirm');return true;},SVPurchaseCommercial:{hasPending:()=>false,canResolvePending:()=>false,execute:async()=>{io.push('write');return{committed:true};},resolvePending:async()=>{io.push('resolve');return{committed:true};}},setTimeout,clearTimeout};c.window=c;vm.createContext(c);for(const name of [...helpers,...handlers])vm.runInContext(fn(name),c);return{c,state,cfg,notes,io,document};
+ const c={state,document,structuredClone,cancellationPort:null,cancellationContext:null,receiptSession:null,receiptSessionDatabase:null,fbDB:{app:{options:{databaseURL:'https://permissions.fixture.invalid'}}},fbAuth:{currentUser:{uid:'actor'}},currentUserUid:'actor',commercialSnapshots:new Map([['sisventas/ordenes/order',{}]]),PATH_ORDERS:'sisventas/ordenes',currentRole:role,PERMISOS_ROLES:{[role]:cfg},SVPurchaseActionPolicy:Policy,notify:m=>notes.push(m),svConfirm:async()=>{io.push('confirm');return true;},SVPurchaseCommercial:{hasPending:()=>false,canResolvePending:()=>false,execute:async()=>{io.push('write');return{committed:true};},resolvePending:async()=>{io.push('resolve');return{committed:true};}},setTimeout,clearTimeout};c.window=c;vm.createContext(c);for(const name of [...helpers,...handlers])vm.runInContext(fn(name),c);return{c,state,cfg,notes,io,document};
 }
 const denied=[['create',f=>f.c.openManualOrderV2()],['add',f=>f.c.openManualProductPicker({})],['save-new',f=>f.c.saveManualOrderV2()],['save-edit',f=>{f.state.editingOrderKey='order';return f.c.saveManualOrderV2();}],['edit',f=>f.c.editActiveOrder()],['sent',f=>f.c.changeOrderStatus('enviada')],['cancel',f=>f.c.changeOrderStatus('cancelada')],['receipt',f=>f.c.registerReceipt()],['receipt-direct',f=>assert.rejects(f.c.finishReceipt(f.state.activeOrder,[]),{code:'SV_PURCHASE_DENIED'})],['costs',f=>f.c.saveActiveReconciliation()],['delete',f=>f.c.deleteActiveOrder()],['annul',f=>f.c.cancelReceivedOrder()],['recover-old',f=>f.c.recoverLegacyOrder()],['resolve',f=>f.c.verifyCommercialPending()]];
 for(const [label,call]of denied)test('denied '+label+' stops before DOM, confirmation, capture or write',async()=>{const f=fixture();await call(f);assert.deepEqual(f.io,[]);if(label!=='receipt-direct')assert.match(f.notes.at(-1),/No tenés permiso/);});
@@ -40,33 +40,13 @@ test('actual order renderer without write grants has no receipt/cost controls or
 test('actual order renderer separates cost reconciliation from receipt and annulling stock',async()=>{const f=renderFixture({conciliarCostos:true},{received:true});await f.c.openOrder('order');const body=f.document.getElementById('oc-order-modal-body');assert(body.querySelector('.oc-real-cost'));assert.equal(body.querySelector('.oc-receive-now'),null);assert.equal(body.querySelector('[data-purchase-kind="order-reconcile"]').hidden,false);assert.equal(body.querySelector('[data-purchase-kind="order-cancel-received"]').hidden,true);});
 test('actual legacy journal recovery button has its own permission gate',async()=>{for(const allowed of [false,true]){const f=renderFixture({recuperarOperacion:allowed},{legacy:true});await f.c.openOrder('order');const button=f.document.querySelector('[data-purchase-journal]');assert(button);assert.equal(button.hidden,!allowed);}});
 
-test('La recepción y la anulación no se pisan si se confirma dos veces o cambia el estado mientras se consulta',async()=>{
- const {c,state}=fixture({anularRecepcion:true,registrarRecepcion:true});
- const order=state.activeOrder;
- order.estado='recepcion_parcial';
- const confirmations=[];
- let complete,writes=0;
- c.document.getElementById=()=>null;
- c.svConfirm=()=>new Promise(resolve=>confirmations.push(resolve));
- c.commercialRun=()=>{writes++;return new Promise(resolve=>{complete=resolve;});};
- state.receiptBusy=true;
- await c.cancelReceivedOrder();
- assert.equal(confirmations.length,0);
- state.receiptBusy=false;
- const obsolete=c.cancelReceivedOrder();
- state.receiptBusy=true;
- confirmations.shift()(true);
- await obsolete;
- assert.equal(writes,0);
- state.receiptBusy=false;
- const first=c.cancelReceivedOrder(),second=c.cancelReceivedOrder();
- confirmations.shift()(true);
- confirmations.shift()(true);
- await second;
- assert.equal(writes,1);
- await assert.rejects(c.finishReceipt(order,[]),/anulación/);
- complete({committed:true});
- await first;
- assert.equal(state.orderDeletePending,false);
- assert.equal(writes,1);
+test('La recepción y la anulación no se pisan durante resolución ni abren dos declaraciones',async()=>{
+ const {c,state}=fixture({anularRecepcion:true,registrarRecepcion:true}),order=state.activeOrder,resolutions=[];let forms=0;
+ c.cancellationPort={resolve:()=>new Promise(resolve=>resolutions.push(resolve)),submit:()=>assert.fail('No envío al abrir declaración')};c.cancellationContext=c.captureReadContext();
+ c.commercialSnapshots.set('sisventas/ordenes/order',{value:structuredClone(order),expectedHash:'a'.repeat(64)});
+ c.openCancellationDeclaration=()=>{forms++;};
+ state.receiptBusy=true;await c.cancelReceivedOrder();assert.equal(resolutions.length,0);
+ state.receiptBusy=false;const obsolete=c.cancelReceivedOrder();state.receiptBusy=true;resolutions.shift()({status:'none'});await obsolete;assert.equal(forms,0);
+ state.receiptBusy=false;const first=c.cancelReceivedOrder(),second=c.cancelReceivedOrder();assert.equal(resolutions.length,1);resolutions.shift()({status:'none'});await Promise.all([first,second]);assert.equal(forms,1);assert.equal(state.orderDeletePending,false);
+ state.orderAnnulSending=true;await assert.rejects(c.finishReceipt(order,[]),/anulación/);state.orderAnnulSending=false;state.orderAnnulUnconfirmed=true;state.orderAnnulPendingOrder=order.fbKey;await assert.rejects(c.finishReceipt(order,[]),/anulación/);
 });

@@ -1,0 +1,54 @@
+#oc-annul-receipt-modal .modal { padding: 0; overscroll-behavior: contain; }
+#oc-annul-receipt-modal .modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #101a2b;
+  border-bottom: 1px solid #293750;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+}
+#oc-annul-receipt-modal .modal-head button { min-width: 36px; min-height: 36px; }
+#oc-annul-receipt-modal .modal-head button i { display: none; }
+#oc-annul-receipt-modal .modal-head button::after { content: "×"; font-size: 22px; }
+#oc-annul-receipt-modal-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  color: #e2eaf6;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#oc-annul-receipt-modal-body > * { min-width: 0; margin: 0; }
+#oc-annul-receipt-modal-body > p { color: #b3c2da; }
+#oc-annul-receipt-modal-body label { display: grid; gap: 6px; font-size: 14px; align-items: center; }
+#oc-annul-receipt-modal-body label:has(input[type=checkbox]) { grid-template-columns: 20px 1fr; gap: 10px; cursor: pointer; }
+#oc-annul-receipt-modal-body input[type=checkbox] { width: 19px; height: 19px; margin: 0; accent-color: #77db91; }
+#oc-annul-receipt-modal-body :is(select,textarea,input[type=text]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #384963;
+  border-radius: 8px;
+  color: #f1f6ff;
+  background: #182439;
+  font: inherit;
+  font-size: 16px;
+}
+#oc-annul-receipt-modal-body textarea { min-height: 70px; resize: vertical; }
+#oc-annul-receipt-modal-body fieldset { padding: 10px 12px; border: 1px solid #33415b; border-radius: 10px; }
+#oc-annul-receipt-modal-body legend { padding: 0 5px; font-weight: 600; color: #b8ceeb; }
+#oc-annul-receipt-modal-body label + label { margin-top: 6px; }
+#oc-annul-receipt-modal-body label:has([data-annul-quantity]) { grid-template-columns: minmax(0,1fr) 92px; }
+#oc-annul-receipt-modal-body [data-annul-status] { color: #ffd68a; }
+#oc-annul-receipt-modal-body [data-annul-status]:empty,
+#oc-annul-receipt-modal-body [hidden] { display: none !important; }
+#oc-annul-receipt-modal-body .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+#oc-annul-receipt-modal-body .btn { min-height: 44px; }
+@media (max-width: 480px) {
+  #oc-annul-receipt-modal-body { padding: 14px; gap: 10px; }
+  #oc-annul-receipt-modal-body .btn { flex: 1 1 auto; }
+}

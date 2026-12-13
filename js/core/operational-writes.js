@@ -154,34 +154,46 @@
        command.uid!==actor.uid||!root.permisoModulo('ordenes')||!root.permisoModulo('productos'))throw Error('No tenés permiso para hacer el recuento.');
    }
    current();
-   if(!M.key(id)||!/^[-a-zA-Z0-9_]{1,100}$/.test(command.id)||command.expectedRevision==null)throw conflict();
+   const initial=command.expectedRevision===null;
+   if(!M.key(id)||!/^[-a-zA-Z0-9_]{1,100}$/.test(command.id)||command.expectedRevision===undefined||
+      (initial&&(command.expectedGeneral!==0||command.expectedReadRevision!==null||command.expectedReadOperation!==null)))throw conflict();
    const domain='inventario_operativo',source='sisventas/'+domain+'/'+id,mirror=M.index+'/'+domain+'/'+id;
    const read=async()=>{
     current();
     const [row,summary]=await Promise.all([source,mirror].map(async p=>(await sdk.get(sdk.ref(db,p))).val()));
     current();
+    if(initial&&row===null&&summary===null)return null;
     if(!row||!summary||!Number.isSafeInteger(row[M.revision])||row[M.revision]<0||
        row[M.revision]>=Number.MAX_SAFE_INTEGER||['general','stockFlowRevision',M.revision,M.operation].some(k=>row[k]!==summary[k]))throw conflict();
     return row;
    };
    const result=row=>({committed:true,value:{...M.summary(domain,row),_svSummary:true}});
-   const before=await read(),planned=root.SVInventoryCountModel.plan(before,command);
+   const before=await read();
+   if(initial&&before===null){
+    const product=(await sdk.get(sdk.ref(db,'sisventas/productos/'+id))).val();
+    current();
+    if(!product||product.service===true||product.esManoDeObra===true||root.esProductoManoDeObra?.(product)||
+       /SERVICIO|MANO DE OBRA/i.test([product.tipo,product.categoria].join(' '))||
+       typeof product.unidad!=='string'||!product.unidad.trim())throw conflict();
+    command.unitCount=/^(unidad|unidades|u|un|ud|uds)$/i.test(product.unidad.trim());
+   }
+   const planned=root.SVInventoryCountModel.plan(before,command);
    const path='ajustesConteo',event=planned[path][command.id];
-   if(Object.hasOwn(before[path]||{},command.id)){
+   if(Object.hasOwn(before?.[path]||{},command.id)){
     if(event.fecha!==command.ts||event.cantidadAnterior!==command.expectedGeneral||event.tipo!=='conteo_oficina')throw conflict();
     return result(before);
    }
-   if(before[M.revision]!==command.expectedReadRevision||before[M.operation]!==command.expectedReadOperation)throw conflict();
+   if(!initial&&(before[M.revision]!==command.expectedReadRevision||before[M.operation]!==command.expectedReadOperation))throw conflict();
    const fields={general:planned.general,stockFlowRevision:planned.stockFlowRevision,
-    [M.revision]:before[M.revision]+1,[M.operation]:command.id};
+    [M.revision]:initial?1:before[M.revision]+1,[M.operation]:command.id};
    const patch={[source+'/actualizadoEn']:command.ts,[source+'/'+path+'/'+command.id]:event};
    for(const p of [source,mirror])for(const [k,value] of Object.entries(fields))patch[p+'/'+k]=value;
    current();
    try{await sdk.update(sdk.ref(db),patch);}
    catch(error){
     const fresh=await read();
-    if(root.SVGuardedWrites.equal(fresh[path]?.[command.id],event))return result(fresh);
-    if(fresh[M.revision]!==before[M.revision]||fresh.stockFlowRevision!==before.stockFlowRevision)throw conflict();
+    if(root.SVGuardedWrites.equal(fresh?.[path]?.[command.id],event))return result(fresh);
+    if(fresh?.[M.revision]!==before?.[M.revision]||fresh?.stockFlowRevision!==before?.stockFlowRevision)throw conflict();
     throw error;
    }
    current();

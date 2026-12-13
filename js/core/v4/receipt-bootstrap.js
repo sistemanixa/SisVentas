@@ -14,7 +14,27 @@
   if(hosts.has(root))return hosts.get(root);
   const session=root.SVV4Session.bind(root),doc=root.document;
   let active=null,disposed=false,reason='waiting';
-  function retire(){
+  let annul=null;
+  function retireAnnul(){
+   const old=annul;annul=null;old?.host?.retire();
+  }
+  function refreshAnnul(){
+   const ui=root.SisVentasCompras,provider=root.SVReceiptConditionalV4;
+   if(annul?.attached()&&(!annul.host||annul.host.current()))return annul.task;
+   retireAnnul();
+   if(disposed||!ui?.installCancellation||!provider?.cancellation||
+      !root.SVReceiptAnnulHostV4?.install)return Promise.resolve(false);
+   const state={};annul=state;
+   state.attached=()=>!disposed&&annul===state&&ui===root.SisVentasCompras&&provider===root.SVReceiptConditionalV4;
+   state.task=Promise.resolve().then(()=>root.SVReceiptAnnulHostV4.install(root,provider,state.attached))
+    .then(host=>{
+     if(!state.attached()){host.retire();return false;}
+     state.host=host;return true;
+    }).catch(()=>{if(annul===state)retireAnnul();return false;});
+   return state.task;
+  }
+  function retire(){retireAnnul();retireReceipt();}
+  function retireReceipt(){
    const old=active;active=null;reason='waiting';
    if(old?.installed)old.ui.uninstallReceiptSession(old.installed);
   }
@@ -25,10 +45,14 @@
     session.canOpen(s.actor,'ordenes')&&session.canRead(s.actor,'ordenes')&&
     root.SVPurchaseActionPolicy?.allowed({role:s.actor.role,permissions:root.PERMISOS_ROLES,kind:'receipt',input:{}})===true;
   }
-  function refresh(){
+  async function refresh(){
+   const [receipt]=await Promise.all([refreshReceipt(),refreshAnnul()]);
+   return receipt;
+  }
+  function refreshReceipt(){
    if(disposed)return Promise.resolve(false);
    if(active&&eligible(active))return active.task;
-   retire();
+   retireReceipt();
    const ui=root.SisVentasCompras;
    if(!ui?.installReceiptSession||!ui.uninstallReceiptSession){reason='module';return Promise.resolve(false);}
    let actor;
@@ -69,7 +93,7 @@
     if(!s.installed)fail('SV_OC_INSTALL');
     reason='installed';return true;
    }).catch(e=>{
-    if(active===s){retire();reason=e?.code||'SV_OC_UNAVAILABLE';}
+    if(active===s){retireReceipt();reason=e?.code||'SV_OC_UNAVAILABLE';}
     return false;
    });
    return s.task;
@@ -77,14 +101,14 @@
   const end=['sisventas:session-ended','firebase-ready'];
   const renew=['sisventas:session-ready','sisventas:database-changed','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'];
   function changed(){retire();Promise.resolve().then(refresh);}
-  function retry(){if(!active)refresh();}
+  function retry(){if(!active||!annul)refresh();}
   function dispose(){
    disposed=true;retire();hosts.delete(root);
    for(const type of end)doc.removeEventListener(type,retire);
    for(const type of renew)doc.removeEventListener(type,changed);
    root.removeEventListener?.('online',retry);
   }
-  const api=Object.freeze({refresh,dispose,state:()=>reason});
+  const api=Object.freeze({refresh,dispose,state:()=>reason,annulReady:()=>annul?.host?.current()===true});
   hosts.set(root,api);
   for(const type of end)doc.addEventListener(type,retire);
   for(const type of renew)doc.addEventListener(type,changed);

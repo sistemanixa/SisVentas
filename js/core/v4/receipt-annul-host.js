@@ -8,7 +8,7 @@
  const hosts=new WeakMap(),marker='sisventas/config/stockFlow';
  const events=['sisventas:session-ended','sisventas:database-changed','sisventas:session-changed',
   'sisventas:role-changed','sisventas:permissions-changed','firebase-ready'];
- async function install(root,provider){
+ async function install(root,provider,attached=()=>true){
   const ui=root.SisVentasCompras,database=root.fbDB,user=root.fbAuth?.currentUser,doc=root.document;
   if(!ui?.installCancellation||!ui.uninstallCancellation||!provider?.cancellation||
     !root.SVReceiptAnnulSessionV4?.create||!root.crypto?.randomUUID)throw Error('Faltan dependencias de anulación');
@@ -17,7 +17,7 @@
   if(!/^https:\/\/[a-z0-9.-]+\/?$/i.test(databaseURL)||database?.app!==root.fbApp)throw Error('Base no disponible');
   let token,cutId,retired=false;
   function current(){
-   return !retired&&session.current(actor)&&!actor.viewing&&actor.uid===user?.uid&&root.fbAuth?.currentUser===user&&
+   return !retired&&attached()&&session.current(actor)&&!actor.viewing&&actor.uid===user?.uid&&root.fbAuth?.currentUser===user&&
     root.fbApp?.options?.databaseURL===databaseURL&&database===root.fbDB&&root.SisVentasCompras===ui&&
     session.canOpen(actor,'ordenes')&&session.canRead(actor,'ordenes')&&
     root.SVPurchaseActionPolicy?.allowed({role:actor.role,permissions:root.PERMISOS_ROLES,kind:'order-cancel-received'})===true;

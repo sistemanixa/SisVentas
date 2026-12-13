@@ -1,3 +1,9 @@
+## Alta de inventario y anulación de recepción · 13/12/2026
+
+El candidato experimental a29201e1 pasó el emulador RTDB con alta, dos altas simultáneas del mismo producto (una aceptada), espejo previo, repetición y respuesta perdida. Se conservan las pruebas de recuento con entrega OT. Sin cambios en producción. La pantalla de recepción y anulación explícita pasó a 390 y 1280 con transporte en memoria. La escritura condicional conjunta sigue desactivada hasta demostrarla en Firebase.
+
+La suite de f90ce089 registró 15031 aprobadas, 4 fallidas, 2 canceladas y 156 omitidas. Se ajustaron las referencias de Kits y de las utilidades de proyección, el orden de carga en Oficina y el escenario de compras. Las familias afectadas pasaron por separado. Repetir suite sobre la integración final. Ver [plan](V4_AVANCE.md).
+
 ## Recuento por producto existente · 13/12/2026
 
 El cliente de recuento por campos pasó el emulador con 616571, incluidos respuesta perdida, repetición, competencia y entrega previa. [Estado y pendientes por frente](V4_AVANCE.md). Este resultado sustituye el rechazo de recuento sobre 835868 sólo para el candidato experimental. Sin migración ni despliegue.
