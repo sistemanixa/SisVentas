@@ -1,3 +1,7 @@
+# Ensayo de conversión · 13/12/2026
+
+El plan de inventario calcula el disponible provisional, conserva enCompra y costos y prevé el recuento físico posterior. La revisión física ahora sobrevive en ambos modelos de resumen. Ensayo en memoria con cobertura completa en la lectura, sin cambios externos. Pruebas focales locales 162/162. Emulador de OT con reglas experimentales privadas: entrega, instalación, devolución pendiente, recepción y rendición con recuperación de acuse simulada. Esta evidencia no cubre los demás módulos. Antes del corte faltan el ensamblado, resolver la batería ampliada de Arquitectura, permisos y operaciones completas, detener escrituras antiguas, respaldo verificado y nueva lectura estable. No publicar ni ejecutar el plan por sí solo.
+
 # Integración local v3.24.9 · 13/12/2026
 
 Componentes de OT, Reclamos, Órdenes y Exterior en la candidata. 140 pruebas locales focales. El formulario simulado de OT generó una devolución aceptada en el emulador con reglas experimentales locales. La recuperación requiere normalización de listas numéricas y campos nulos. Falta validar el conjunto completo y conectar los módulos antes de activar. El recuento físico definitivo se hará después del cambio de circuito. No hubo escrituras ni publicación en producción. Arquitectura reúne las próximas entregas en una copia aislada.

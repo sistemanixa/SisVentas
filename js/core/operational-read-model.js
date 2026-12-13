@@ -22,7 +22,11 @@
  }
  function summary(domain,record){
   if(!domains.includes(domain)||!record||typeof record!=='object'||Array.isArray(record))throw Error('Registro operativo inválido.');
-  const out={[revision]:Number(record[revision])||0};if(record[operation]!=null)out[operation]=record[operation];for(const field of fields[domain])if(record[field]!=null){if(booleanOnly.includes(field)){if(record[field])out[field]=true;}else if(field==='compraConfirmacion'&&typeof record[field]==='object'){const compact={};for(const key of ['estado','fecha'])if(record[field][key]!=null)compact[key]=record[field][key];out[field]=compact;}else out[field]=strip(record[field]);}return out;
+  if(domain==='inventario_operativo'&&record.stockFlowRevision!=null&&
+    (!Number.isSafeInteger(record.stockFlowRevision)||record.stockFlowRevision<0||record.reservado!=null))throw Error('Revisión de stock incompatible.');
+  const out={[revision]:Number(record[revision])||0};
+  if(domain==='inventario_operativo'&&record.stockFlowRevision!=null)out.stockFlowRevision=record.stockFlowRevision;
+  if(record[operation]!=null)out[operation]=record[operation];for(const field of fields[domain])if(record[field]!=null){if(booleanOnly.includes(field)){if(record[field])out[field]=true;}else if(field==='compraConfirmacion'&&typeof record[field]==='object'){const compact={};for(const key of ['estado','fecha'])if(record[field][key]!=null)compact[key]=record[field][key];out[field]=compact;}else out[field]=strip(record[field]);}return out;
  }
  function plan(source,before,after,operationId){
   const p=recordPath(source);if(!p||p!==path(source))throw Error('El guardado debe identificar un registro operativo.');
