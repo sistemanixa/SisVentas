@@ -38,6 +38,13 @@ function setup(options={}){
   SisVentas:{carga:{mostrar:(message,settings)=>{const entry={message,settings,closed:0};calls.loaders.push(entry);calls.events.push('loading');return ()=>{entry.closed++;calls.events.push('loading-ended');};}}}
  };
  c.window=c;
+ const linkedSale={presupuestoFbKey:'budget-a',total:100,items:[{punit:100,costoUnitarioCompra:43}]};
+ c.SVGuardedWrites={removeRecord:async(path,baseline,allowed)=>{
+  const key=path.split('/').pop();
+  if(!allowed(persisted[key])||JSON.stringify(persisted[key])!==JSON.stringify(baseline))throw Error('El presupuesto cambió');
+  await c.fbRemove(path);
+  return {committed:true};
+ }};
  c.SVCommercialOwnership={
   captureWriteContext:()=>({user:c.fbAuth.currentUser,uid:c.currentUserUid,role:c.currentRole,revision:c.PERMISOS_ROLES[c.currentRole]?.indiceRevision}),
   isWriteContext:context=>!!context&&!!context.user&&context.user.uid===context.uid&&context.user===c.fbAuth.currentUser&&context.uid===c.currentUserUid&&context.role===c.currentRole&&context.revision===c.PERMISOS_ROLES[c.currentRole]?.indiceRevision,
@@ -45,8 +52,25 @@ function setup(options={}){
   refresh:()=>{calls.reads++;throw Error('No debe descargar de nuevo el listado');}
  };
  load(c,['_pptoEliminacionEnCurso','_eliminarPptoConConfirmacion','eliminarPptoDesdeTabla','eliminarPpto','pptoPersistirEliminar']);
- return {c,calls,nodes,persisted,revoke:()=>{allowed=false;}};
+ return {c,calls,nodes,persisted,linkedSale,revoke:()=>{allowed=false;}};
 }
+
+test('otra vista cambia el presupuesto durante la confirmación; la venta vinculada queda intacta',async()=>{
+ const waiting=deferred(),f=setup({confirm:()=>waiting.promise}),before=plain(f.linkedSale);
+ const deleting=f.c.eliminarPptoDesdeTabla('budget-a');await turn();
+ f.persisted['budget-a'].total=125;waiting.resolve();await deleting;
+ assert.deepEqual(f.calls.removed,[]);assert.match(f.calls.messages.at(-1),/presupuesto cambió/);
+ f.c.pptoData[0]=plain(f.persisted['budget-a']);
+ await f.c.eliminarPpto('budget-a');
+ assert.deepEqual(f.calls.removed,['sisventas/presupuestos/budget-a']);
+ assert.deepEqual(f.linkedSale,before);
+});
+test('sin removeRecord no se borra con el SDK genérico',async()=>{
+ const f=setup();delete f.c.SVGuardedWrites;
+ await f.c.eliminarPptoDesdeTabla('budget-a');
+ assert.deepEqual(f.calls.removed,[]);assert.ok(f.persisted['budget-a']);
+ assert.match(f.calls.messages.at(-1),/presupuesto completo/);
+});
 
 for(const entry of ['eliminarPptoDesdeTabla','eliminarPpto'])test(entry+' espera confirmación, muestra actividad y quita sólo la clave confirmada antes de avisar éxito',async()=>{
  const f=setup();await f.c[entry]('budget-a');

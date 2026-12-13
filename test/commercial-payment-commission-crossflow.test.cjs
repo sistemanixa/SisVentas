@@ -28,6 +28,35 @@ for(const missing of [false,true])test('real coordinated payment and system gene
  assert.equal(f.get('sisventas/ventas/v/responsableUid'),'autor-original-ficticio');
 });
 
+test('a lost advance receipt is recovered after recreating the browser without another payment or stock change',async()=>{
+ const f=await fixture(false),Recovery=require('../js/core/labor-write-recovery');
+ const actor={uid:'u',claims:{uid:'u'}},raw=f.command('advance-reload',40);
+ const storage=new Map(),requests=[];
+ const makeRoot=()=>({sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
+  fbAuth:{currentUser:{uid:'u'}},currentUserUid:'u',SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},
+  SVServiceAuth:{headers:async()=>({})},fetch:async(url,options)=>{
+   assert.equal(url,'https://fixture.invalid/laboral/operacion');
+   const receipt=JSON.parse(options.body);requests.push(receipt);
+   return Response.json(await f.gateway.resolve(actor,receipt));
+  }});
+ const before=f.get('sisventas/ventas/v'),stock=f.get('sisventas/inventario_operativo');
+ const digest=require('../cotizador/labor-guard').digest(raw),initial=Recovery.create(makeRoot());
+ const pending=initial.execute({uid:'u',id:raw.id,digest},async()=>{await f.payments.execute(actor,raw);throw Error('Lost ACK');},()=>{});
+ void pending.catch(()=>{});
+ for(let i=0;i<50&&initial.state()?.status!=='unknown';i++)await new Promise(r=>setImmediate(r));
+ assert.equal(initial.state()?.status,'unknown');
+ const reload=Recovery.create(makeRoot());
+ assert.equal(reload.restore()?.status,'unknown');
+ assert.deepEqual(await reload.check(),{status:'confirmed'});
+ assert.deepEqual(requests,[{id:raw.id,digest}]);
+ assert.equal(f.commits.length,1);
+ assert.equal(Object.keys(f.get('sisventas/ventas')).length,1);
+ assert.equal(Object.keys(f.get('sisventas/pagos')).length,1);
+ assert.equal(f.get('sisventas/ventas/v/totalPagado'),40);
+ assert.deepEqual(f.get('sisventas/ventas/v/items'),before.items);
+ assert.deepEqual(f.get('sisventas/inventario_operativo'),stock);
+});
+
 test('authenticated fixture event invokes real coordinated systemGenerate once across duplicate deliveries',async()=>{
  const f=await fixture(false),actor={uid:'u',claims:{uid:'u',name:'Cobrador ficticio'}};
  await f.payments.execute(actor,f.command('event-full-ficticio',100));

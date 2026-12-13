@@ -42,7 +42,7 @@
     return {db,active,check};
   }
   const pending=new Map();
-  async function transact(path,transform,verifyConflict){
+  async function transact(path,transform,verifyConflict,remove=false){
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
@@ -60,7 +60,7 @@
       if(!verifyConflict)throw conflict();
       // Una caché desactualizada puede abortar localmente. Verificar la misma base
       // mediante ETag sólo ante un aborto definitivo, nunca ante respuesta incierta.
-      const verified=await restTransaction(ref,apply);
+      const verified=await restTransaction(ref,apply,remove);
       if(!verified.committed){session.check();throw conflict();}
       return verified;
     }finally{if(pending.get(id)===session)pending.delete(id);}
@@ -92,11 +92,13 @@
     },false);
   }
 
-  // Sólo registros independientes. Las escrituras con proyecciones conservan su coordinador.
   async function independent(path,record,allowed,remove){
-    const route=/^\/?sisventas\/agenda\/([-_a-zA-Z0-9]{1,160})$/.exec(path);
-    if(!route||!record||typeof record!=='object'||Array.isArray(record)||
-       (record.fbKey!==undefined&&record.fbKey!==route[1])||typeof allowed!=='function')
+    const route=/^\/?sisventas\/(agenda|presupuestos)\/([^/.#$\[\]\x00-\x1f\x7f]{1,160})$/.exec(path);
+    const budget=route?.[1]==='presupuestos';
+    if(!route||budget&&!remove||!budget&&!/^[-_a-zA-Z0-9]{1,160}$/.test(route[2])||
+       ['__proto__','constructor','prototype'].includes(route[2])||!record||typeof record!=='object'||Array.isArray(record)||
+       (record.fbKey!==undefined&&record.fbKey!==route[2])||
+       (budget&&['_svPagedSummary','_svListSummary','_svPagedCollectionRecord','_svPageRow'].some(key=>record[key]))||typeof allowed!=='function')
       throw new Error('Revisá el registro y sus permisos antes de guardar.');
     const data=snapshot(record);
     delete data.fbKey;
@@ -107,7 +109,7 @@
       if(allowed(snapshot(current))!==true){refused=true;return undefined;}
       if(remove)return current&&equal(current,data)?null:undefined;
       return current===null?data:undefined;
-    },false).catch(err=>{
+    },budget,budget).catch(err=>{
       if(refused&&err.code==='SV_CONFLICT')throw denied();
       throw err;
     });
@@ -123,7 +125,7 @@
   // Las operaciones entre ventas y listas necesitan una única escritura condicional.
   // El SDK corta escrituras de más de 16 MB; REST admite hasta 256 MB y preserva
   // concurrencia con ETag. Reservar esto para aplicar/cancelar, nunca para borradores.
-  async function restTransaction(ref, transform){
+  async function restTransaction(ref, transform, remove=false){
     const {check:checkSession}=captureSession();
     if(root.SVOperationalWrites?.intersects(ref))return root.SVOperationalWrites.transaction(ref,transform);
     if(root.SVLaborWrites?.intersects(ref))return root.SVLaborWrites.restTransaction(ref,transform);
@@ -142,7 +144,7 @@
       checkSession();
       const next=transform(value);
       if(next===undefined)return {committed:false};
-      if(!next||typeof next!=='object')throw new Error('La operación no produjo datos válidos.');
+      if((next===null&&!remove)||(next!==null&&typeof next!=='object'))throw new Error('La operación no produjo datos válidos.');
       const body=JSON.stringify(next);
       if(new TextEncoder().encode(body).byteLength>128*1024*1024)throw new Error('La operación requiere procesamiento del servidor. No se guardaron cambios.');
       checkSession();
@@ -157,7 +159,7 @@
     }
     throw conflict();
   }
-  const api={equal,merge,createRecord,removeRecord,save,conditionalUpdate,conflict,restTransaction,errorMessage};
+  const api={equal,merge,createRecord,removeRecord,save,conditionalUpdate,conflict,restTransaction:(ref,transform)=>restTransaction(ref,transform),errorMessage};
   if(typeof module!=='undefined')module.exports=api;
   root.SVGuardedWrites=api;
 })(typeof window==='undefined'?globalThis:window);

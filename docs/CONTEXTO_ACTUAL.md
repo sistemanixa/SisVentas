@@ -1,3 +1,9 @@
+## Presupuestos y stock v4 · 13/12/2026
+
+El borrado individual de presupuesto compara el original capturado antes de confirmar. La cascada de cliente conserva su comportamiento previo. Pasaron 102 pruebas focales, incluidas pérdida de respuesta de un anticipo sobre venta existente y cambio de sesión. La prueba de anulación de compra comprueba la marca de ingreso por producto y permite calcular una reversión sin escribir. Pasaron 48 casos del modelo y las políticas relacionadas.
+
+En el emulador el perfil de Compras pudo leer el recuento pero recibió HTTP 401 al escribir. Los datos quedaron intactos. Aún falta una escritura válida y comprobar la carrera con OT. No hubo cambios en producción.
+
 ## Avance de integración v4 · 13/12/2026
 
 El arranque de recepción se conecta al cargar Compras y exige confirmación condicional antes de habilitarse. Aún falta el transporte para confirmar originales y proyecciones en conjunto. La anulación anterior ahora rechaza saldos con revisión física para conservar existencias y costos. Pendiente el reemplazo con evidencia del ingreso y la reversión.

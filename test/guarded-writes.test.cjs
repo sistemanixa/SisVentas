@@ -1,5 +1,34 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {merge,equal}=require('../js/core/guarded-writes');
+const {readFileSync}=fs;
+function budgetDeleteFixture(change){
+ const baseline={id:'P',total:20},writes=[];
+ let actor={uid:'u',getIdToken:async()=> 'token'},permitted=true;
+ const w={fbDB:{},currentUserUid:'u',fbAuth:{currentUser:actor},fbRef:(_,path)=>'https://fixture.invalid/'+path,
+  fbGet:async()=>({val:()=>null}),fbRunTransaction:async(ref,apply)=>{
+   assert.equal(apply(null),undefined);
+   return {committed:false};
+  },
+  fetch:async(url,options)=>{
+   if(options.method==='PUT'){
+    writes.push(options.body);
+    return {ok:true,json:async()=>null};
+   }
+   return {ok:true,headers:{get:()=> 'revision'},json:async()=>{
+    if(change==='actor')w.fbAuth.currentUser={...actor};
+    if(change==='permission')permitted=false;
+    return baseline;
+   }};
+  }};
+ vm.runInNewContext(readFileSync(require.resolve('../js/core/guarded-writes'),'utf8'),{window:w,URL,AbortSignal,TextEncoder});
+ return {writes,run:()=>w.SVGuardedWrites.removeRecord('sisventas/presupuestos/p',baseline,()=>permitted)};
+}
+test('a cold SDK cache verifies the same budget via ETag before deleting',async()=>{
+ const f=budgetDeleteFixture();assert.equal((await f.run()).committed,true);assert.deepEqual(f.writes,['null']);
+});
+for(const [change,code] of [['actor','SV_SESSION_CHANGED'],['permission','SV_DENIED']])test('budget delete rechecks '+change+' before the conditional retry',async()=>{
+ const f=budgetDeleteFixture(change);await assert.rejects(f.run(),{code});assert.deepEqual(f.writes,[]);
+});
 test('dos usuarios conservan cambios en campos diferentes',()=>{
  const base={nombre:'Inicial',venta:100,proveedores:[{precio:50}]};
  const afterA=merge(base,base,{nombre:'Nuevo',venta:100});

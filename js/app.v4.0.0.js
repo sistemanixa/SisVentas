@@ -34153,7 +34153,7 @@ async function _eliminarPptoConConfirmacion(ref) {
   if (!own?.captureWriteContext || !own?.isWriteContext || !own?.confirmDelete) return notify('Recargá la aplicación para confirmar la eliminación');
   var clave = p.fbKey;
   if (_pptoEliminacionEnCurso(clave)) return;
-  var operacion = {contexto:own.captureWriteContext('presupuestos')};
+  var operacion = {contexto:own.captureWriteContext('presupuestos'),base:JSON.parse(JSON.stringify(p))};
   if (!own.isWriteContext(operacion.contexto)) return;
   _pptoEliminaciones.set(clave, operacion);
   var vigente = function(){return _pptoEliminaciones.get(clave) === operacion && own.isWriteContext(operacion.contexto) && window.tienePermiso('presupuestos.eliminar');};
@@ -34165,7 +34165,7 @@ async function _eliminarPptoConConfirmacion(ref) {
     cerrarCarga = window.SisVentas.carga.mostrar('Eliminando presupuesto…', {persistirAlNavegar:true});
     var pagina = document.getElementById('page-presupuesto'), lista = document.getElementById('ppto-list-view');
     if (pagina?.classList.contains('active') && lista?.style.display !== 'none') renderPptoTabla();
-    await pptoPersistirEliminar(clave, operacion.contexto);
+    await pptoPersistirEliminar(clave, operacion.contexto, operacion.base);
     if (!vigente()) return;
     var detalle = buscarPptoPorRef(pptoActualId);
     // confirmDelete ya quitó el registro. El detalle conserva su clave técnica;
@@ -42481,7 +42481,7 @@ async function eliminarCliente(el) {
 
   // Presupuestos del cliente
   pptosCli.forEach(function(p) {
-    if (p.fbKey) promesas.push(pptoPersistirEliminar(p.fbKey));
+    if (p.fbKey) promesas.push(pptoPersistirEliminar(p.fbKey, null, null, 'cascada-cliente'));
   });
 
   // OT sueltas del cliente (sin venta asociada, ej. service/garantía directo)
@@ -46506,7 +46506,7 @@ async function pptoPersistirActualizar(fbKey, cambios) {
   }).then(function(resultado){window.SVCommercialOwnership?.refresh('presupuestos');return resultado;});
 }
 
-function pptoPersistirEliminar(fbKey, contextoGuardado) {
+function pptoPersistirEliminar(fbKey, contextoGuardado, baseEliminacion, origen) {
   var own = window.SVCommercialOwnership;
   if (!own?.captureWriteContext || !own?.isWriteContext || !own?.confirmDelete) return Promise.reject(new Error('Recargá la aplicación para confirmar la eliminación'));
   contextoGuardado = contextoGuardado || own.captureWriteContext('presupuestos');
@@ -46514,6 +46514,12 @@ function pptoPersistirEliminar(fbKey, contextoGuardado) {
     if (!own.isWriteContext(contextoGuardado) || !window.tienePermiso('presupuestos.eliminar')) throw new Error('La sesión o el permiso cambió antes de eliminar');
     if (typeof fbKey !== 'string' || !fbKey || /[.#$\[\]\/\x00-\x1f\x7f]/.test(fbKey)) throw new Error('Clave de presupuesto inválida');
     if (window.navigator?.onLine === false) throw new Error('Sin conexión. Volvé a intentar cuando vuelva Internet.');
+    if (origen !== 'cascada-cliente') {
+      if (!baseEliminacion || typeof window.SVGuardedWrites?.removeRecord !== 'function') throw Error('Abrí el presupuesto completo para eliminarlo de forma segura.');
+      return window.SVGuardedWrites.removeRecord(FB_PATHS.presupuestos + '/' + fbKey, baseEliminacion, function() {
+        return own.isWriteContext(contextoGuardado) && window.tienePermiso('presupuestos.eliminar');
+      });
+    }
     return pptoV3Invocar('remove', [fbKey], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
       return window.fbRemove(window.fbRef(window.fbDB, FB_PATHS.presupuestos + '/' + fbKey));
