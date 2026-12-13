@@ -6475,3 +6475,5 @@ Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activ
 13/12/2026 · v3.24.9 preparada sobre e242cbd0. Emitidos USD convierten al tipo de cambio guardado. Importación rechaza USD sin tasa válida. Exterior usa el catálogo para referencias faltantes en la vista de preparación, conserva precios capturados y retira la separación manual. Se conserva la recuperación de preparaciones descartadas. Sin cambios de datos ni de cierre de stock. Prueba rápida solicitada, 35 casos locales y validación local de versión, sin suite completa. Publicación pendiente de verificación externa.
 
 13/12/2026 · v3.24.9 d400141f publicada, 819 activos y nueve comprobaciones HTTP coincidentes, aviso confirmado. v3.24.10 completa las variantes U$S y US$ en emitidos con prueba CSV. Sin cambios de importes originales ni de stock.
+
+13/12/2026 · v3.24.10 3fe05bf1 confirmada en Hosting y Firebase. v3.24.11 extiende la importación para punto de miles sin coma decimal, con prueba de tasas en varios formatos y rechazo de caracteres sobrantes.
