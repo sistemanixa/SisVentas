@@ -25809,18 +25809,19 @@ function guardarPermisosRoles() {
   if(window.SVPermissionIndex)nuevos=window.SVPermissionIndex.build(nuevos,['stockoficina'],PERMISOS_ROLES);
   Object.keys(_svRolesLoadedRaw||{}).forEach(function(key){if(key!=='_version'&&!roles.includes(key))nuevos[key]=structuredClone(_svRolesLoadedRaw[key]);});
   if(typeof window.fbRunTransaction!=='function'){notify('Recargá para guardar los permisos con seguridad.');return;}
-  var uid=currentUserUid,user=window.fbAuth?.currentUser,epoch=window._svOperacionesSesionEpoch||0,base=_svRolesFingerprint(_svRolesLoadedRaw);
+  var uid=currentUserUid,user=window.fbAuth?.currentUser,epoch=window._svOperacionesSesionEpoch||0,base=_svRolesFingerprint(_svRolesLoadedRaw),dbRoles=window.fbDB;
   _svRolesGuardando=true;
-  function vigente(){return uid===currentUserUid&&user===window.fbAuth?.currentUser&&currentRole==='admin'&&!window._impersonacionOriginal&&epoch===(window._svOperacionesSesionEpoch||0);}
+  function vigente(){return dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser&&currentRole==='admin'&&!window._impersonacionOriginal&&epoch===(window._svOperacionesSesionEpoch||0);}
   return svTransaccionConEstadoActual(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual){
     if(!vigente()||base!==_svRolesFingerprint(actual))return;
     return nuevos;
   },vigente).then(function(result){
-    if(!result.committed){notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');return false;}
+    if(!result.committed){if(dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser)notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');return false;}
+    if(!vigente())return false;
     _svRolesLoadedRaw=structuredClone(result.snapshot.val());
     if(uid===currentUserUid&&user===window.fbAuth?.currentUser&&epoch===(window._svOperacionesSesionEpoch||0))aplicarPermisosRolesGuardados(_svRolesLoadedRaw);
     notify('✓ Permisos guardados');return true;
-  }).catch(function(){notify('No se pudieron confirmar los permisos. Volvé a cargar Roles antes de reintentar.');return false;}).finally(function(){_svRolesGuardando=false;});
+  }).catch(function(){if(vigente())notify('No se pudieron confirmar los permisos. Volvé a cargar Roles antes de reintentar.');return false;}).finally(function(){_svRolesGuardando=false;});
 }
 
 async function restaurarPermisosDefault() {

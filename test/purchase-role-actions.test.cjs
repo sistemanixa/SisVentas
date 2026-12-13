@@ -32,3 +32,18 @@ test('guardar Roles sólo persiste las casillas elegidas e incrementa revisión 
 test('otro cambio concurrente en Roles o el cierre de sesión no se sobrescriben',async()=>{
  for(const mutate of [(_w,a)=>{a.administrativo.indiceRevision++;a.administrativo.acciones.ordenes.eliminarBorrador=false;},w=>{w._svOperacionesSesionEpoch++;}]){const f=rolesFixture(mutate);assert.equal(await f.w.guardarPermisosRoles(),false);assert.equal(f.saved,null);assert.equal(f.applied,0);assert(f.notes.some(m=>/Recargá Roles/.test(m)));}
 });
+
+test('Roles descarta confirmación tardía después de cambiar la base o el usuario',async()=>{
+ for(const retire of [w=>{w.fbDB={};},w=>{w.currentUserUid='otro';}]){
+  const f=rolesFixture(),w=f.w,transaction=w.fbRunTransaction;
+  const before=structuredClone(w._svRolesLoadedRaw);
+  w.fbRunTransaction=async(...args)=>{const result=await transaction(...args);retire(w);return result;};
+  assert.equal(await w.guardarPermisosRoles(),false);
+  assert.equal(f.applied,0);assert.deepEqual(w._svRolesLoadedRaw,before);
+  assert.equal(f.notes.length,0);assert.equal(w._svRolesGuardando,false);
+ }
+});
+test('Roles cancela antes de escribir cuando cambia la conexión',async()=>{
+ const f=rolesFixture(w=>{w.fbDB={};});
+ assert.equal(await f.w.guardarPermisosRoles(),false);assert.equal(f.saved,null);
+});
