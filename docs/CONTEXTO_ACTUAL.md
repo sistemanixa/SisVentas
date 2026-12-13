@@ -1,3 +1,7 @@
+## Venta vinculada a una recepción · 13/12/2026
+
+Al cambiar el costo, los modelos v4 de recepción y conciliación avanzan la revisión de lectura de la venta y guardan el identificador de operación. En la recepción la imagen de origen coincide con la venta, incluido el paso de revisión implícita 0 a 1. Se verificaron 136 casos Node y otros 28 de recepción, anulación y borrado intercalado en memoria. Esta revisión no sustituye las demás precondiciones. El proveedor de confirmación de Compras sigue sin activarse.
+
 ## Personal · 13/12/2026
 
 Vacaciones protege el formulario ante doble envío, cambio de sesión y reapertura. Eliminar empleado revisa la sesión tras confirmar y consulta cuenta y haberes. Las consultas previas y las listas locales de ventas y OT todavía no impiden altas concurrentes de relaciones. Falta resolver la eliminación en la base. 92 casos Node pasaron con datos de prueba.

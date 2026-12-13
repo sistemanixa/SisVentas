@@ -1,7 +1,7 @@
 [
   {
     "path": "js/core/purchase-order-models.v1.js",
-    "sha256": "05f1ab99ffd29801b0eb99e62230557279dfa18df5fe3a3143affc2ee395c3f4"
+    "sha256": "5306a14aae565c898f73cd810de65046a102073691fe4237ba17833cc2194aa2"
   },
   {
     "path": "js/core/operational-read-model.js",

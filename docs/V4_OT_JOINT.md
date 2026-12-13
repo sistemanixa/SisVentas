@@ -26,6 +26,6 @@ El transporte es una excepción en evaluación. Falta acreditar el mecanismo de 
 | Entrega y devolución física de OT | OT y listado incrementan stockFlowRevision y _svListRevision. SKU y espejo incrementan stockFlowRevision y _svReadRevision. Graph incrementa cobertura. | Acreditado en el plan conjunto para registros existentes. |
 | Rendición | OT y listado avanzan. SKU y resumen permanecen intactos. | El saldo físico no debe cambiar. |
 | Exterior con dos SKU | Una orden nueva pasa de 0 a 1, lista de 2 a 3, venta de 3 a 4 y ambos SKU de 1 a 2 en _svReadRevision. | Las marcas de la venta no se mantienen en todos los circuitos. |
-| Recepción vinculada a venta | Costo de 14 a 16 y huella canónica diferente, sin _svReadRevision en ambos originales. | Impide usar esa revisión como condición universal de venta. |
+| Recepción vinculada a venta | Costo de 14 a 16 y huella canónica diferente. La recepción avanza _svReadRevision de 0 a 1. | Los demás escritores aún requieren comprobación independiente. |
 
 No sustituir las precondiciones completas por números de revisión. Para cada origen se necesita una generación que distinga borrado y recreación, una versión que cambie con cada escritura relevante y cobertura comprobada de todos los productores. Un índice de referencias no acredita todos los campos económicos.

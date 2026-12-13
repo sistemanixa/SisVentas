@@ -196,11 +196,11 @@ test('Exterior marca cada original del cierre y sus resúmenes operativos',async
   }
  }
 });
-test('la revisión de lectura por sí sola no distingue el cambio de costo en la venta vinculada',async()=>{
+test('la recepción vinculada incrementa la revisión y cambia la huella al cambiar el costo',async()=>{
  const {changes}=await require('./purchase-order-sale-projection.test.cjs').fixture();
  const sale=changes.find(c=>c.path==='sisventas/ventas/sale');
  a.deepEqual([sale.before.costoTotal,sale.after.costoTotal],[14,16]);
- a.equal(sale.before._svReadRevision,sale.after._svReadRevision);
+ a.equal(sale.after._svReadRevision,(sale.before._svReadRevision??0)+1);
  a.notEqual(require('../cotizador/sale-financial-dependencies-model').sourceDigest(sale.before),
   require('../cotizador/sale-financial-dependencies-model').sourceDigest(sale.after));
 });

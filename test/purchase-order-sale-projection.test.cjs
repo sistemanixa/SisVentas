@@ -57,3 +57,12 @@ if(require.main===module)test('sesión OC compone la recepción vinculada y recu
  const rebuilt=await Graph.prepare({...f.sources,'sisventas/ventas':{sale:f.after},'sisventas/ordenes':{order:f.changes[1].after}},{generation:f.generation});
  assert.equal(get(state,Graph.ROOT+'/coverage').sourceAccumulator,rebuilt.coverage.sourceAccumulator);
 });
+
+if(require.main===module)test('linked receipt advances the source revision once and binds it to the sale image',async()=>{
+ const f=await fixture(),projection=await Module.create()(f);
+ const sale=projection.patch[f.sourceSale],shape=projection.patch[Shape.recordPath(f.sourceSale)];
+ assert.equal(sale._svReadRevision,(f.before._svReadRevision??0)+1);
+ assert.equal(sale._svReadOperation,f.operationId);
+ assert.equal(shape.sourceRevision,sale._svReadRevision);
+ assert.deepEqual(shape,Shape.image(f.sourceSale,sale));
+});
