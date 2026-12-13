@@ -156,3 +156,31 @@ test('límite local de composición medido sobre JSON UTF-8',()=>{
  input.rules.padding={'.validate':'true'+' '.repeat(10485760)};
  assert.throws(()=>Rules.compose(input),error=>error.report.remaining<0);
 });
+test('composición con comodines compactados diferentes en origen y resumen',()=>{
+ const base=envelope();
+ const parents=[base.rules.sisventas,base.rules.sisventas.compras_resumen];
+ const names=['$a','$b'];
+ parents.forEach((p,i)=>{
+   const old=p.inventario_operativo.$record;
+   p.inventario_operativo={[names[i]]:old};
+ });
+ const {candidate,report}=Rules.compose(base);
+ const f=fixture();
+ const before=apply({},{[stock]:f.row(),[mirror]:f.summary()});
+ const next=apply(before,Project.plan(stock,f.row(),Count.plan(f.row(),cmd),'count_test'));
+ for(const [i,path] of [stock,mirror].entries()){
+   const record=report.additions[i].path;
+   const expression=get(candidate.rules,record)['.validate'];
+   assert.equal(expression,'(newData.hasChildren())&&('+Rules.predicate(i,names[i])+')');
+   const run=after=>new vm.Script(Rules.predicate(i,names[i])).runInNewContext({
+     data:snap(before,path),newData:snap(after,path),[names[i]]:'P'
+   });
+   assert.equal(run(next),true);
+   assert.equal(run(apply(next,{[path+'/stockFlowRevision']:3})),false);
+ }
+});
+test('rechaza ramas con más de un comodín de registro',()=>{
+ const base=envelope();
+ base.rules.sisventas.inventario_operativo.$a={'.validate':'false'};
+ assert.throws(()=>Rules.compose(base),/ambiguo/);
+});

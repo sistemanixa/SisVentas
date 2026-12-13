@@ -1,3 +1,9 @@
+## V4 en desarrollo · 13/12/2026
+
+Suite completa sobre e99f10c7 con 15.003 casos, 14.820 aprobados, 28 fallos y 155 omitidos. Tras integrar el incremento de revisión física en Oficina, su dependencia en Docker y correcciones de pruebas, pasaron 135 casos focales. El emulador confirmó una sola entrega ante dos operaciones simultáneas sobre el mismo producto. Ver [ensayo](v4/revision-fisica-conjunta.md) y [casos pendientes](V4_PENDING_CASES.md).
+
+Falta comprobar recuento contra entrega, conectar recepción y anulación con escritura condicional, completar los demás módulos y repetir la suite. La navegación y las pruebas con datos simulados no certifican los guardados en producción. Sin migración ni publicación.
+
 # Integración v4 en desarrollo · 13/12/2026
 
 Agenda, confirmación de ocho acciones financieras, edición de observaciones comerciales y lector de saldo común integrados en el arranque. Recuento con revisión de saldo en el mismo registro y protección frente a movimientos concurrentes. Domicilios preparado sin activar por cobertura pendiente de OT. Ver [operaciones](V4_OPERATION_MAP.md). No hay cambio de permisos ni de producción.

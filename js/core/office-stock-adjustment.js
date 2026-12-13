@@ -1,4 +1,4 @@
-(function(root,factory){'use strict';const api=factory(typeof module==='object'&&module.exports?require('./commercial-money.v1'):root.SVCommercialMoney);if(typeof module==='object'&&module.exports)module.exports=api;else root.SVOfficeStockAdjustment=api;})(typeof window==='object'?window:globalThis,function(Money){
+(function(root,factory){'use strict';const api=factory(typeof module==='object'&&module.exports?require('./commercial-money.v1'):root.SVCommercialMoney,typeof module==='object'&&module.exports?require("./v4/office-stock-read-model"):root.SVV4OfficeStockReadModel);if(typeof module==='object'&&module.exports)module.exports=api;else root.SVOfficeStockAdjustment=api;})(typeof window==='object'?window:globalThis,function(Money,Read){
 'use strict';
 const clone=v=>structuredClone(v),key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
@@ -14,8 +14,10 @@ function plan(current,command,actor,now,product){
  const signature={productKey:c.productKey,quantity:count,reason,uid:actor.uid},prior=current?.ajustesConteo?.[c.id];
  if(prior){if(!same(prior.command,signature))throw Error('El ajuste ya tiene otros datos.');return{inventory:clone(current),replayed:true};}
  if(!same(current,c.expected))throw Error('El stock cambió. Actualizá la cantidad antes de guardar.');
+ const physical=current!==null&&Object.hasOwn(current,'stockFlowRevision');
+ if(physical&&(!Read||Read.project(current).inventoryState!=='ready'||current.stockFlowRevision>=Number.MAX_SAFE_INTEGER))throw Error('El stock físico requiere revisión antes de contar.');
  const before=current===null?null:quantity(current.general);if(count===before)throw Error('La cantidad no cambió.');
- const inventory=current===null?{}:clone(current);inventory.general=count;inventory.ajustesConteo={...(inventory.ajustesConteo||{}),[c.id]:{tipo:'conteo_oficina',command:signature,cantidadAnterior:before,anteriorDesconocida:before===null,cantidadContada:count,motivo:reason,usuarioUid:actor.uid,usuario:actor.name||actor.uid,fecha:now}};
+ const inventory=current===null?{}:clone(current);inventory.general=count;if(current===null||physical)inventory.stockFlowRevision=current===null?1:current.stockFlowRevision+1;inventory.ajustesConteo={...(inventory.ajustesConteo||{}),[c.id]:{tipo:'conteo_oficina',command:signature,cantidadAnterior:before,anteriorDesconocida:before===null,cantidadContada:count,motivo:reason,usuarioUid:actor.uid,usuario:actor.name||actor.uid,fecha:now}};
  return{inventory,replayed:false};
 }
 return Object.freeze({plan,authorize,quantity});

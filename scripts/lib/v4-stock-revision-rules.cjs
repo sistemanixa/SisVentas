@@ -4,17 +4,26 @@ const fs=require('node:fs');
 const {createHash}=require('node:crypto');
 const {isDeepStrictEqual}=require('node:util');
 const {compactExpression}=require('./rtdb-rules-expression-compact.cjs');
-const paths=[
-  ['sisventas','inventario_operativo','$record'],
-  ['sisventas','compras_resumen','inventario_operativo','$record']
+const branches=[
+  ['sisventas','inventario_operativo'],
+  ['sisventas','compras_resumen','inventario_operativo']
 ];
 const at=(obj,path)=>path.reduce((node,k)=>node?.[k],obj);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const size=obj=>Buffer.byteLength(JSON.stringify(obj));
 const limit=10*1024*1024;
-function predicate(index){
+function recordPath(base,branch){
+  const parent=at(base.rules,branch);
+  const names=Object.keys(parent||{}).filter(k=>k.startsWith('$'));
+  if(!names.length) throw Error('Falta validación original en '+branch.join('/'));
+  if(names.length!==1 || !/^\$[a-zA-Z_][a-zA-Z0-9_]*$/.test(names[0]))
+    throw Error('Comodín de registro ambiguo o inválido en '+branch.join('/'));
+  return [...branch,names[0]];
+}
+function predicate(index,record='$record'){
+  if(!/^\$[a-zA-Z_][a-zA-Z0-9_]*$/.test(record))throw Error('Comodín inválido');
   const other="newData"+'.parent()'.repeat(index+2)+".child('"+
-    paths[1-index].slice(1,-1).join('/')+"').child($record)";
+    branches[1-index].slice(1).join('/')+"').child("+record+")";
   const get=(node,key)=>node+".child('"+key+"')";
   const value=(node,k)=>get(node,k)+'.val()';
   const old=k=>value('data',k),next=k=>value('newData',k);
@@ -34,13 +43,14 @@ function predicate(index){
   return compactExpression(tests.join(' && ')).expression;
 }
 function compose(base){
+  const paths=branches.map(branch=>recordPath(base,branch));
   const candidate=structuredClone(base);
   const additions=paths.map((path,i)=>{
     const node=at(candidate.rules,path);
     const prior=node?.['.validate'];
     if(!node || Array.isArray(node) || typeof prior!=='string'|| !prior.trim())
       throw Error('Falta validación original en '+path.join('/'));
-    const check=predicate(i);
+    const check=predicate(i,path.at(-1));
     if(prior.includes(check)) throw Error('Revisión física ya incorporada');
     node['.validate']='('+prior+')&&('+check+')';
     return {path:path.join('/'),addedBytes:Buffer.byteLength(node['.validate'])-Buffer.byteLength(prior)};

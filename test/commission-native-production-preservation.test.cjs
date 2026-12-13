@@ -43,7 +43,36 @@ function originalNativeContract(source){for(const edit of schema2Edits){assert.e
 // Published v3.21.12 changed only live-list pagination and direct inactive count-to-zero.
 // Reverse these two exact reviewed blocks; the original native hash below stays unchanged.
 const stock12=require('./helpers/reviewed-stock-v32112-blocks.json');
+// 54977695 changes the list, detail and DTO selection. Reconstruct cffdc959
+// before applying the two historical Stock12 checks, preserving their exact pins.
+const stockV4=require('./helpers/reviewed-stock-v4-reader.json');
+function beforeV4Reader(source){
+ assert.equal(stockV4.pairs.length,7);
+ for(const {before,after} of stockV4.pairs){
+  assert.equal(source.split(after).length,2,'Reviewed Office v4 reader block must occur exactly once');
+  source=source.replace(after,()=>before);
+ }
+ assert.equal(crypto.createHash('sha256').update(source).digest('hex'),stock12.sourceSha256,'Stock12 reconstruction');
+ return source;
+}
+// 35e171 changes the counter and Office serialization. Reconstruct the
+// reviewed e99f10c7 input before testing the reader and native Stock12 pins.
+const stockCount=require('./helpers/reviewed-stock-v4-count.json');
+function beforeCount(file,source){
+ const review=stockCount[file];
+ assert.equal(review.pairs.length,2);
+ for(const {after,before} of review.pairs){
+  assert.equal(source.split(after).length,2,'Reviewed Office count block must occur exactly once: '+file);
+  source=source.replace(after,()=>before);
+ }
+ return source;
+}
 function originalNativeStock(source){
+ source=beforeCount('office-stock.js',source);
+ return readerToNative(source);
+}
+function readerToNative(source){
+ source=beforeV4Reader(source);
  for(const edit of stock12.pairs){assert.equal(source.split(edit.after).length,2,'Reviewed Stock12 block must occur exactly once');source=source.replace(edit.after,()=>edit.before);}
  assert.equal(crypto.createHash('sha256').update(source).digest('hex'),native['office-stock.js'],'Any change outside the two reviewed Stock12 blocks must fail');
  return source;
@@ -52,6 +81,7 @@ function originalNativeStock(source){
 // Reverse only reviewed OT stock changes from ef1c0345 before earlier extensions.
 const otStockEdits = require('./helpers/reviewed-ot-delete-stock-blocks.json');
 function originalNativeSource(file,source){
+ if(file==='office-stock-model.js')source=beforeCount(file,source);
  for(const {before,after} of otStockEdits[file] || []){
   assert.equal(source.split(after).length,2,'Reviewed OT stock block must occur exactly once: '+file);
   source=source.replace(after,()=>before);
@@ -94,3 +124,38 @@ test('standalone runtime installs native OT-delete readiness and preserves produ
 test('prepared opt-in writers coexist with native runtime without enabling them by default',()=>{const {createLaborRuntime}=require('../cotizador/labor-runtime');const opts={db:{ref(){throw Error('No database reads expected');}},databaseURL:'https://fixture.invalid',accessToken:async()=>{throw Error('No credentials permitted');},enabled:true,readOnly:false,operationalSummaries:true,commercialPages:true,deleteEnvironment:{},dashboardBudgets:false,dashboardActivity:false,dashboardPolicyRenewal:false,clientAccounts:false,clientHistory:false,saleFinancialDependencies:false};const runtime=createLaborRuntime(opts);assert.equal(runtime.guard.saleFinancialDependencies,false);assert.equal(runtime.guard.clientAccounts,false);assert.equal(runtime.guard.clientHistory,false);assert.equal(runtime.capabilities().coordinated,true);assert.equal(runtime.capabilities().commercialPages,true);assert.equal(runtime.capabilities().clientHistory,false);assert.equal(typeof runtime.store.otDeleteOperationalReadiness.commitClaims,'function');const prepared=createLaborRuntime({...opts,saleFinancialDependencies:true,clientAccounts:true,clientHistory:true});assert.equal(prepared.guard.saleFinancialDependencies,true);assert.equal(prepared.guard.clientAccounts,true);assert.equal(prepared.guard.clientHistory,true);});
 test('optional native OT operational hook preserves prepared guard features',()=>{const {createLaborGuard}=require('../cotizador/labor-guard');const plain=createLaborGuard({store:{}}),native=createLaborGuard({store:{},otDeleteOperational:true,commercialPages:true,clientAccounts:true,clientHistory:true,saleFinancialDependencies:true});assert.equal(plain.affects('sisventas/ordenes_trabajo/fixture'),false);assert.equal(native.affects('sisventas/ordenes_trabajo/fixture'),true);assert.equal(native.clientHistory,true);assert.equal(native.saleFinancialDependencies,true);assert.throws(()=>createLaborGuard({store:{},otDeleteOperational:'true'}));});
 for(const mutate of [source=>source.replace('const pageSize=100','const pageSize=101'),source=>source+'\n// Unknown alteration',source=>source.replace('async function history(','async function unreviewedHistory(')])test('native Stock12 review rejects unknown change '+String(mutate),()=>{const source=fs.readFileSync(path.join(root,'office-stock.js'),'utf8').replace(/\r\n/g,'\n');assert.throws(()=>originalNativeStock(mutate(source)));});
+
+test('Office v4 reader matches the reviewed standalone input and helper',()=>{
+ const digest=file=>crypto.createHash('sha256').update(readNativeSource(file)).digest('hex');
+ assert.equal(crypto.createHash('sha256').update(beforeCount('office-stock.js',readNativeSource('office-stock.js'))).digest('hex'),'bb771c05aaf136f7b54be6cf6000e6860a940158e47381d6dc915c2fedb46cc1');
+ assert.equal(digest('office-stock-read-model.js'),'0dc6317ff417f3302bbda38921dd9820f13227c96a5d566af4fff3d574f13938');
+});
+test('each reviewed Office v4 reader edit rejects removal, mutation and duplication',()=>{
+ const source=beforeCount('office-stock.js',readNativeSource('office-stock.js'));
+ for(const {after} of stockV4.pairs){
+  for(const altered of ['',after.slice(1),after+after]){
+   const candidate=source.replace(after,()=>altered);
+   assert.notEqual(candidate,source);
+   assert.throws(()=>readerToNative(candidate),/Reviewed Office v4 reader block must occur exactly once/);
+  }
+ }
+});
+test('an unrelated change cannot pass the intermediate Stock12 hash',()=>{
+ assert.throws(()=>originalNativeStock(readNativeSource('office-stock.js')+'// extra'),/Stock12 reconstruction/);
+});
+
+for(const file of ['office-stock.js','office-stock-model.js']){
+ test('reviewed count changes preserve original chain: '+file,()=>{
+  const source=readNativeSource(file);
+  assert.equal(crypto.createHash('sha256').update(source).digest('hex'),stockCount[file].sha256);
+  originalNativeSource(file,source);
+  for(const {after} of stockCount[file].pairs){
+   for(const change of ['',after.slice(1),after+after]){
+    const candidate=source.replace(after,()=>change);
+    assert.notEqual(candidate,source);
+    assert.throws(()=>originalNativeSource(file,candidate),/Reviewed Office count block must occur exactly once/);
+   }
+  }
+  assert.throws(()=>originalNativeSource(file,source+'// extra'),file==='office-stock.js'?/Stock12 reconstruction/:/office-stock-model/);
+ });
+}

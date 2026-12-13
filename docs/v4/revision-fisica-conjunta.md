@@ -4,7 +4,24 @@
 
 El generador scripts/lib/v4-stock-revision-rules.cjs es una etapa de composición local para una base conjunta existente de OT y recuento. Agrega una conjunción a cada validación de registro de inventario y su resumen. Verifica que todo el resto del árbol permanezca idéntico. Conserva el texto anterior entre paréntesis y no agrega concesiones de lectura ni escritura. Usa el compactador léxico del proyecto para las dos expresiones nuevas.
 
-La base de código no contiene el JSON integrado de OT con las concesiones vigentes. scripts/stock-clean-delivery-race.cjs también recibe el candidato como insumo externo. El generador histórico ot-office-count-rules.cjs trata otra operación y no se usó para inferir permisos. Faltan la composición aprobada en formato JSON y su SHA256 para medir el conjunto y comprobar compatibilidad con sus validaciones anteriores. No se generó un archivo desplegable. No hay confirmación de autorización, compilación Firebase ni atomicidad remota.
+Se procesó la base experimental OT entregada para este ensayo en dos ejecuciones independientes con resultado idéntico. El archivo original conservó su SHA256. El candidato solo sirve para revisión local. La autorización de recuento no está acreditada ni fue añadida. No se ejecutaron Java ni el emulador.
+
+| Medición | Bytes |
+| --- | ---: |
+| Base experimental OT | 10.226.701 |
+| Incremento en el original | 1.873 |
+| Incremento en el resumen | 1.845 |
+| Incremento total | 3.718 |
+| Candidato compacto | 10.230.419 |
+| Presupuesto documental | 10.485.760 |
+| Margen | 255.341 |
+
+La comparación independiente de los JSON completos confirmó que solo cambiaron las dos cadenas .validate de inventario y resumen. Se conservaron todas las claves y los textos de validación anteriores como primer operando de cada conjunción. En esta base ambas ramas usan $a. El generador identifica cada comodín por separado y rechaza ramas ambiguas.
+
+- SHA256 de entrada 2b290dd4b5edb8d2000842afca88e50509bb0fd2d1047859c3c75e9ae988c040
+- SHA256 del candidato 8358686c95c2a03bbc33fd1d2884b483d8405503035a684d16086b8db6df7121
+- Archivos locales stock-joint.private.json, medicion.private.json y pruebas.tap.
+- Resultado de Node sobre d0ec76ab con 32 pruebas aprobadas, incluidas dos de composición con comodines. Estas pruebas comprueban modelos y expresiones locales. No acreditan que la base autorice el recuento ni que el candidato compile.
 
 ## Operaciones y dependencias
 
@@ -25,13 +42,15 @@ En el ensayo, un producto de 8 unidades con revisión física 3 y operativa 7 se
 
 ## Medición y reproducción
 
-La entrada de prueba es deliberadamente cerrada, con lecturas y escrituras deshabilitadas. El JSON compacto pasó de 264 a 4.022 bytes. El incremento fue 1.893 bytes en el original y 1.865 en el resumen. El margen de 10.481.738 bytes corresponde exclusivamente al ejemplo. No extrapolarlo al paquete real. Los ensayos evalúan las dos expresiones fijas con instantáneas en memoria mediante Node. No interpretan las reglas externas ni ejecutan el emulador.
+La entrada sintética de las pruebas unitarias es deliberadamente cerrada, con lecturas y escrituras deshabilitadas. El JSON compacto pasó de 264 a 4.022 bytes. El incremento fue 1.893 bytes en el original y 1.865 en el resumen. El margen de 10.481.738 bytes corresponde exclusivamente al ejemplo. No extrapolarlo al paquete real. Los ensayos evalúan las dos expresiones fijas con instantáneas en memoria mediante Node. No interpretan las reglas externas ni ejecutan el emulador.
 
-Desde la raíz de la copia aislada, ejecutar las pruebas y, cuando se disponga de la base aprobada, componer en una ruta local nueva.
+Desde la raíz de la copia aislada, ejecutar las pruebas y, componer en una ruta local nueva.
 
 ~~~text
 node --test --test-isolation=none test/inventory-count.test.cjs test/v4-recount.test.cjs test/v4-stock-revision-joint.test.cjs
 node scripts/lib/v4-stock-revision-rules.cjs BASE.json SHA256_DE_BASE SALIDA_NUEVA.json
 ~~~
 
-El CLI exige la huella de los bytes de entrada y no sobrescribe archivos. Requiere validaciones de texto en ambos nodos $record. Informa por separado tamaño de entrada, tamaño compacto, incremento, huellas y margen frente al presupuesto documental de 10 MiB. Una base con estructura distinta, sin las validaciones o fuera de presupuesto requiere revisión. El último paso pendiente es validar el candidato completo en el emulador con la misma huella, incluyendo permisos reales del protocolo sobre cuentas de prueba, recuento, OT, compras y repetición ante respuesta perdida.
+El CLI exige la huella de los bytes de entrada y no sobrescribe archivos. Requiere validaciones de texto en ambos nodos de registro con un solo comodín por rama. Informa por separado tamaño de entrada, tamaño compacto, incremento, huellas y margen frente al presupuesto documental de 10 MiB. Una base con estructura distinta, sin las validaciones o fuera de presupuesto requiere revisión. El último paso pendiente es validar el candidato completo en el emulador con la misma huella, incluyendo permisos reales del protocolo sobre cuentas de prueba, recuento, OT, compras y repetición ante respuesta perdida.
+
+Ensayo local del 13/12/2026. El emulador compiló el candidato SHA-256 8358686c95c2a03bbc33fd1d2884b483d8405503035a684d16086b8db6df7121 de 10.230.419 bytes. En dos entregas simultáneas sobre la misma OT y luego sobre OT distintas con el mismo producto, cada ensayo confirmó una sola entrega. El saldo pasó de 5 a 4. Queda pendiente verificar recuentos y compras junto con las entregas antes de activar este circuito.
