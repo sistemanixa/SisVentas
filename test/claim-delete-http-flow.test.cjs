@@ -38,6 +38,26 @@ test('unresolved close never removes a recorded payment or a material delivery',
   }finally{await f.close();}
  }
 });
+test('close-unresolved rejects an inverse OT that appears during final validation',async()=>{
+ const i=input();i.pagos={};i.presupuestos={};
+ const f=await fixture(i);
+ try{
+  let reads=0;
+  const path='sisventas/ordenes_trabajo',extra={id:'OT-EXTRA',reclamoKey:'claim',ventaFbKey:'sale',materiales:[]};
+  const query=f.runtime.store.query;
+  f.runtime.store.query=async(...args)=>{
+   if(args[0]===path&&args[1]==='reclamoKey'&&args[2]==='claim'&&++reads===2)f.set(path+'/extra',extra);
+   return query(...args);
+  };
+  const before=f.get('sisventas');
+  const result=await f.request({...f.claimBody(),mode:'close-unresolved'});
+  a.equal(result.status,409,JSON.stringify(result));
+  a.equal(reads,2);
+  a.equal(f.commits.length,0);
+  const expected=structuredClone(before);expected.ordenes_trabajo.extra=extra;
+  a.deepEqual(f.get('sisventas'),expected);
+ }finally{await f.close();}
+});
 test('a genuinely standalone claim uses one guarded commit without invented sales or OTs',async()=>{const f=await fixture({ventas:{},ordenes_trabajo:{},reclamos:{claim:{id:'R-FICTICIO',estado:'nuevo'}},agenda:{},pagos:{},presupuestos:{}});try{const r=await f.request(f.claimBody());a.equal(r.status,200,JSON.stringify(r));a.equal(f.get('sisventas/reclamos/claim'),null);a.equal(r.body.ventaKey,null);a.equal(f.commits.length,1);}finally{await f.close();}});
 for(const [name,mutate] of [['foreign claim',s=>s.ordenes_trabajo.ot.reclamoKey='foreign'],['foreign sale',s=>s.ordenes_trabajo.ot.ventaKey='foreign'],['manual calendar',s=>s.agenda.event.origen='manual'],['installed work',s=>s.ordenes_trabajo.ot.materiales[0].instalada=1],['missing reciprocal origin',s=>delete s.ventas.sale.reclamoKey]])test('claim cascade refuses '+name+' without changing any original',async()=>{const i=input();mutate(i);const f=await fixture(i);try{const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false,JSON.stringify(r));a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});
 test('a second OT found by the sale plan cannot escape the proven claim-root child set',async()=>{const i=input();i.ordenes_trabajo.extra={id:'OT-OTHER',ventaFbKey:'sale',materiales:[]};const f=await fixture(i);try{const before=f.get('sisventas'),r=await f.request(f.claimBody());a.equal(r.body.ok,false);a.equal(f.commits.length,0);a.deepEqual(f.get('sisventas'),before);}finally{await f.close();}});

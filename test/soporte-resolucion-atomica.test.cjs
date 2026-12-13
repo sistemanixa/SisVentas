@@ -34,3 +34,35 @@ for(const domain of ['reclamos/r','ordenes_trabajo/ot'])test('un cambio concurre
  assert.equal(f.b.commits.length,0);assert.equal(f.b.get('sisventas/reclamos/r').estado,'ot_activa');assert.equal(f.b.get('sisventas/'+domain).observacion,'Cambio concurrente');
  assert.equal(f.modal.removed,false);assert.equal(f.button.disabled,false);assert.deepEqual(f.b.get('sisventas/ventas/v'),f.sale);
 });
+for(const [path,field,value] of [
+ ['reclamos/r','otNumero','OT-DISTINTA'],['reclamos/r','ventaFbKey','otra-venta'],['ordenes_trabajo/ot','reclamoKey','otro-reclamo'],['ventas/v','otId','otra-ot']
+])test('el cierre rechaza el vínculo contradictorio '+path+'/'+field,async()=>{
+ const f=await fixture(),[domain,key]=path.split('/');
+ f.b.state.sisventas[domain][key][field]=value;
+ const before=structuredClone(f.b.get('sisventas'));
+ await f.run();
+ assert.equal(f.b.commands.length,0);
+ assert.equal(f.b.commits.length,0);
+ assert.deepEqual(f.b.get('sisventas'),before);
+ assert.match(f.messages.at(-1),/vinculada cambió/);
+});
+test('un adicional concurrente en la OT veta toda la resolución y conserva los cobros',async()=>{
+ const f=await fixture();
+ const extra={productoKey:'p',adicionalOT:true,qty:1,punit:20};
+ const payments=structuredClone(f.b.get('sisventas/pagos'));
+ f.b.setHook(()=>{f.b.state.sisventas.ordenes_trabajo.ot.materiales=[extra];});
+ await f.run();
+ assert.equal(f.b.commits.length,0);
+ assert.equal(f.b.get('sisventas/reclamos/r').estado,'ot_activa');
+ assert.deepEqual(f.b.get('sisventas/ordenes_trabajo/ot').materiales,[extra]);
+ assert.deepEqual(f.b.get('sisventas/ventas/v'),f.sale);
+ assert.deepEqual(f.b.get('sisventas/pagos'),payments);
+});
+
+test('el número de OT coincide aun si la venta lo guardó como texto',async()=>{
+ const f=await fixture();
+ f.b.state.sisventas.ordenes_trabajo.ot.numero=42;
+ f.b.state.sisventas.ventas.v.otNumero='42';
+ await f.run();
+ assert.equal(f.b.commits.length,1);
+});

@@ -43180,12 +43180,31 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
     var reclamoSnap = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/reclamos/' + reclamoKey));
     var reclamo = reclamoSnap.val();
     if (!reclamo || reclamo.estado === 'cerrado') throw new Error('El reclamo ya está cerrado o no existe.');
+    var revisarVinculo = function(){return new Error('La venta o la OT vinculada cambió. Volvé a abrir la resolución.');};
+    var coincide = function(record, fields, expected) {
+      return fields.every(function(field){return !record[field] || record[field] === expected;});
+    };
+    var ventaFields = ['ventaFbKey','ventaKey','ventaGeneradaFbKey'];
+    var reclamoFields = ['reclamoKey','reclamoFbKey','reclamoFBKey'];
+    var otFields = ['otKey','otFbKey','ordenTrabajoKey','ordenTrabajoFbKey'];
+    if (!coincide(reclamo,ventaFields,ventaKey)) throw revisarVinculo();
     var otLocal = _buscarOTCanonicaPorClave(reclamo.otKey, reclamo.otId || reclamo.otNumero);
     if (!otLocal || !otLocal.fbKey) throw new Error('No se encontró la OT vinculada.');
     var otSnap = await window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + otLocal.fbKey));
     var ot = Object.assign({}, otSnap.val(), {fbKey:otLocal.fbKey});
     if (!otEstaCerrada(ot)) throw new Error('La OT todavía no está finalizada.');
+    var idsOT=[ot.fbKey,ot.id,ot.otId,ot.numero].filter(function(v){return v!=null;}).map(function(v){return String(v).trim();});
+    function identificaOtraOT(registro){
+      return [registro.otId,registro.otNumero,registro.ordenTrabajoId].some(function(ref){
+        return ref!=null && String(ref).trim()!=='' && !idsOT.includes(String(ref).trim());
+      });
+    }
+    if (ot.eliminado===true || identificaOtraOT(reclamo) || !coincide(reclamo,otFields,ot.fbKey) ||
+        !coincide(ot,ventaFields,ventaKey) || !coincide(ot,reclamoFields,reclamoKey)) throw revisarVinculo();
     venta = await lectura.financialByKey(ventaKey);
+    if (!venta || venta.fbKey !== ventaKey || !coincide(venta,reclamoFields,reclamoKey) ||
+        !coincide(venta,otFields,ot.fbKey) ||
+        identificaOtraOT(venta)) throw revisarVinculo();
     if (spVentaTieneDefinicionComercial(venta)) throw new Error('La venta recibió cambios comerciales. Volvé a abrir la resolución para revisarlos.');
     var items = spIntegrarMaterialesOT(venta, ot).map(function(original, indice) {
       var item = Object.assign({}, original);
@@ -43239,6 +43258,8 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
     lectura.assertCurrent();if(!window.tienePermiso('soporte.resolver'))throw Error('El permiso cambió');
     var relatedBaselines={};relatedBaselines['sisventas/reclamos/'+reclamoKey]=reclamo;relatedBaselines[FB_PATHS.ordenesTrabajo+'/'+ot.fbKey]=ot;
     await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaKey,related:updates,relatedBaselines:relatedBaselines,partial:true});
+    lectura.assertCurrent();
+    if (!window.tienePermiso('soporte.resolver')) return;
     Object.assign(_svResolverVentaRegistro(ventaKey) || {}, ventaUpdate);
     SP_DATA[reclamoKey] = Object.assign({},reclamo,reclamoUpdate,{fbKey:reclamoKey});
     modal.remove();
