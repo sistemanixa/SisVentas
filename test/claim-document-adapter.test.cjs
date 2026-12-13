@@ -3,13 +3,13 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const API=require('../js/core/claim-document-adapter.v1');
 const Lists=require('../js/core/record-list-model'),Images=require('../js/core/stock-model-digest');
 const source='sisventas/reclamos/key',summary='sisventas/listados_resumen/reclamos/key';
-function setup(api=API){
+function setup(api=API,storage={}){
  const row={estado:'nuevo',cliente:'Cliente',creadorUid:'u',historial:[{texto:'Anterior',ts:1}],_svListRevision:1,_svListOperation:'old',pagos:{p:27.49},comisiones:12.23};
  const data={[source]:structuredClone(row),[summary]:Lists.summary('reclamos',row)};
  const request={claimKey:'key',kind:'note',note:'Control de servicio',expectedHash:Images.sourceDigest(row)};
  const actor={uid:'u',name:'Operador'};
  let writes=0,live=true,lose=false;
- const adapter=api.create({capture:()=>actor,current:a=>live&&actor===a,allowed:()=>live,operationId:()=>'op2',now:()=>42,
+ const reconnect=()=>api.create({...storage,capture:()=>actor,current:a=>live&&actor===a,allowed:()=>live,operationId:()=>'op2',now:()=>42,
   readFresh:async path=>data[path],
   compareAndUpdate:async ({preconditions,patch,operationId})=>{
    if(Object.entries(preconditions).some(([p,v])=>Images.sourceDigest(data[p])!==Images.sourceDigest(structuredClone(v))))return {committed:false,operationId};
@@ -22,7 +22,7 @@ function setup(api=API){
    if(lose)throw Error('Respuesta perdida');
    return {committed:true,operationId};
   }});
- return {data,adapter,request,actor,get writes(){return writes;},revoke:()=>live=false,lost:()=>lose=true};
+ return {data,adapter:reconnect(),reconnect,request,actor,get writes(){return writes;},revoke:()=>live=false,lost:()=>lose=true};
 }
 test('nota, diagnóstico y cierre remoto actualizan el original y el resumen en un lote',async()=>{
  for(const [kind,estado] of [['note','nuevo'],['diagnose','diagnostico'],['remote-close','cerrado']]){
@@ -110,4 +110,24 @@ test('la recuperación pertenece al autor y no confunde otra revisión con la op
  assert.equal((await a.resolve('key')).status,'unknown');
  await assert.rejects(a.prepare(f.request),{code:'SV_CLAIM_PENDING'});
  assert.equal(f.writes,1);
+});
+test('Recargar tras perder el acuse conserva la intención sin notas ni datos comerciales',async()=>{
+ const store=new Map();
+ const pendingStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const f=setup(API,{pendingStorage,databaseId:'demo.invalid'});
+ f.lost();
+ const result=await f.adapter.commit(await f.adapter.prepare(f.request));
+ assert.equal(result.status,'unknown');
+ assert.equal(store.size,1);
+ assert.doesNotMatch([...store.values()][0],/Control de servicio|Cliente|pagos|comisiones/);
+ const second=f.reconnect();
+ await assert.rejects(second.prepare(f.request),{code:'SV_CLAIM_PENDING'});
+ assert.equal((await second.resolve('key')).status,'committed');
+ assert.equal(store.size,0);
+ assert.equal(f.writes,1);
+});
+test('Sin almacenamiento de la intención se detiene antes del envío',async()=>{
+ const f=setup(API,{databaseId:'demo.invalid',pendingStorage:{getItem:()=>null,setItem(){throw Error('quota');},removeItem(){}}});
+ await assert.rejects(f.adapter.commit(await f.adapter.prepare(f.request)),{code:'SV_CLAIM_STORAGE'});
+ assert.equal(f.writes,0);
 });
