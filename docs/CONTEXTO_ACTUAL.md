@@ -1,3 +1,7 @@
+# Recepción y preparación de compras · 13/12/2026
+
+Integración sobre f6675db5. 53/53 focales de OC, orden de carga y revisión de Exterior. La revisión de cancelación es local y no confirma operaciones. Recepción exige transporte condicional. El modelo de estados y conciliación queda sin montaje y requiere persistencia de intentos. Producción sin cambios.
+
 # Integración de stock y pruebas de concurrencia · 13/12/2026
 
 Candidata v3.24.9 en codex/stock-clean-v1, sin despliegue ni migración. Ver docs/PUERTOS_NEGOCIO.md. La suite inicial bd33612f tuvo 14.405 aprobadas, 116 fallidas, 4 canceladas y 155 omitidas. Repeticiones focales con correcciones de lector y de datos de prueba, sin considerar verde la suite completa. Versión local coherente. Faltan validación integral y prueba de sesión con la configuración de corte.

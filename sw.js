@@ -120,6 +120,7 @@ const SHELL = [
   './js/core/purchase-exterior-order-coverage.v1.js?v=3.24.9',
   './js/core/purchase-exterior-cancel-projection.v1.js?v=3.24.9',
   './js/core/purchase-exterior-ports.v1.js?v=3.24.9',
+  './js/core/purchase-exterior-review.v1.js?v=3.24.9',
   './js/modules/ot-lifecycle.js?v=3.24.9',
   './js/core/ot-direct-host.v1.js?v=3.24.9',
   './js/core/ot-direct-bootstrap.v1.js?v=3.24.9',
