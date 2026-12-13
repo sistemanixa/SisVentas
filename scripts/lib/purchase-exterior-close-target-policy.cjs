@@ -10,7 +10,7 @@ const portNames=Object.freeze(['saleLine','saleTotal','inventory','order','listL
 const summaryFields=Object.freeze({
  ordenes:['numero','proveedor','proveedorKey','proveedorFinalResumen','proveedoresFinales','ventaId','ventaFbKey','cliente','listaMaterialesId','fecha','ts','estado','total','monto','totalRealRecibido','totalPresupuestadoRecibido','diferenciaCompra','generacionPendiente','cancelacionPendiente','recibidoEn','actualizadoEn','usuario','items','recepcionPendiente'],
  listas_materiales:['exteriorCloseOperationId','cerradaEn','cerradaPor','numero','nombreLista','origen','cliente','estado','ventaId','ventaFbKey','fecha','ts','ordenadaEn','usuario','compraConjuntaId','desagrupada','stockExistenteReservado','exteriorCanceladoEn','aplicacionExteriorId','aplicacionExteriorPendiente','cancelacionExteriorPendiente','cancelacionExteriorBloqueo','compraConfirmacion','ordenesIds','items','sources','simuladorParaguay'],
- inventario_operativo:['codigo','descripcion','unidad','general','reservado','enCompra','costoReferenciaStock']
+ inventario_operativo:['codigo','descripcion','unidad','general','stockFlowRevision','enCompra','costoReferenciaStock']
 });
 const excluded=Object.freeze(['audit','auditoria','comprobantesCompra','recepciones','operaciones','asignaciones','rendicionesOT','foto','imagen','imagenUrl','productoImagenUrl','imageUrl','fotoUrl','audioUrl','archivoUrl','archivoData','data','base64','pdf','snapshot','ventaOriginal','saleFingerprint']);
 const booleans=['recepcionPendiente','aplicacionExteriorPendiente','cancelacionExteriorPendiente'];

@@ -6,23 +6,23 @@ const c=(s,k)=>s+".child('"+k+"')",v=(s,k)=>c(s,k)+'.val()';
 const and=xs=>'('+xs.map(x=>'('+x+')').join(' && ')+')';
 const or=xs=>'('+xs.map(x=>'('+x+')').join(' || ')+')';
 function inventory({group,record,sourceOld,sourceNew}){
- const names=['beforeGeneralMicro','beforeReservedMicro','afterGeneralMicro','afterReservedMicro','existingMicro','saleReceivedMicro','extraReceivedMicro'];
- const a=v(group,'beforeGeneralMicro'),b=v(group,'beforeReservedMicro'),e=v(group,'existingMicro'),r=v(group,'saleReceivedMicro'),x=v(group,'extraReceivedMicro');
+ const names=['beforeGeneralMicro','beforeStockFlowRevision','afterGeneralMicro','afterStockFlowRevision','existingMicro','saleReceivedMicro','extraReceivedMicro'];
+ const a=v(group,'beforeGeneralMicro'),b=v(group,'beforeStockFlowRevision'),e=v(group,'existingMicro'),r=v(group,'saleReceivedMicro'),x=v(group,'extraReceivedMicro');
  return and([
   ...names.map(name=>N.integer(c(group,name))),
   v(record,'domain')+" === 'inventario_operativo'",v(group,'recordSlot')+' === '+v(record,'slot'),v(group,'slot')+' === '+v(record,'inventorySlot'),
   v(group,'path')+' === '+v(record,'path'),v(group,'productKey')+' === '+v(record,'key'),
   N.microFromSource(c(group,'beforeGeneralMicro'),c(sourceOld,'general'),{optional:true}),
-  N.microFromSource(c(group,'beforeReservedMicro'),c(sourceOld,'reservado'),{optional:true}),
   N.microFromSource(c(group,'afterGeneralMicro'),c(sourceNew,'general')),
-  N.microFromSource(c(group,'afterReservedMicro'),c(sourceNew,'reservado')),
-  e+' <= '+a,x+' <= '+N.MAX+' - ('+a+' - '+e+')',
-  e+' <= '+N.MAX+' - '+r,'('+e+' + '+r+') <= '+N.MAX+' - '+b,
-  v(group,'afterGeneralMicro')+' === ('+a+' - '+e+') + '+x,
-  v(group,'afterReservedMicro')+' === '+b+' + '+e+' + '+r,
-  // No economic permission for changing these counters, including missing->0.
-  or([and([sourceOld+'.exists()',c(sourceNew,'enCompra')+'.exists() === '+c(sourceOld,'enCompra')+'.exists()',v(sourceNew,'enCompra')+' === '+v(sourceOld,'enCompra')]),and(['!'+sourceOld+'.exists()',v(sourceNew,'enCompra')+' === 0'])]),
-  or([and([sourceOld+'.exists()',c(sourceNew,'consumido')+'.exists() === '+c(sourceOld,'consumido')+'.exists()',v(sourceNew,'consumido')+' === '+v(sourceOld,'consumido')]),and(['!'+sourceOld+'.exists()',v(sourceNew,'consumido')+' === 0'])])
+  or([and([sourceOld+'.exists()',b+' === '+v(sourceOld,'stockFlowRevision')]),and(['!'+sourceOld+'.exists()',b+' === 0'])]),
+  v(group,'afterStockFlowRevision')+' === '+b+' + 1',
+  v(group,'afterStockFlowRevision')+' === '+v(sourceNew,'stockFlowRevision'),
+  ...['reservado','asignaciones','rendicionesOT','consumido'].flatMap(k=>[sourceOld,sourceNew].map(node=>'!'+c(node,k)+'.exists()')),
+  '!'+c(group,'assignments')+'.exists()','!'+c(group,'assignmentBySale')+'.exists()',
+  e+' <= '+a,r+' <= '+N.MAX+' - '+a,x+' <= '+N.MAX+' - '+a+' - '+r,
+  '('+r+' + '+x+') > 0',
+  v(group,'afterGeneralMicro')+' === '+a+' + '+r+' + '+x,
+  v(sourceNew,'enCompra')+' === '+v(sourceOld,'enCompra')
  ]);
 }
 function saleDelta({group,record,graph,shape,sourceNew}){

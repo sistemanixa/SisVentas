@@ -49,16 +49,9 @@ function sameAssignment(group, assignment, price) {
 function priceLinks({receipt, price}) {
   const group = invAt(receipt, v(price, 'inventorySlot'));
   const line = collection(group, 'lines', v(price, 'inventoryLineSlot'));
-  const assignment = assignAt(group, v(price, 'assignmentSlot'));
-  const ownLine = collection(assignment, 'lines', v(price, 'assignmentLineSlot'));
   return and([
     slotOf(price, 'inventorySlot', 0, 63), slotOf(price, 'inventoryLineSlot'),
-    exists(group), inventoryEntry(group, line, price),
-    or([
-      and([absent(c(price, 'ventaKey')), absent(c(price, 'assignmentSlot')), absent(c(price, 'assignmentLineSlot'))]),
-      and([slotOf(price, 'assignmentSlot', 0, 63), slotOf(price, 'assignmentLineSlot'), sameAssignment(group, assignment, price),
-        exists(ownLine), equal(v(ownLine, 'slot'), v(price, 'assignmentLineSlot')), equal(v(ownLine, 'priceSlot'), v(price, 'slot'))])
-    ])
+    exists(group), inventoryEntry(group, line, price), absent(c(price, 'assignmentSlot')), absent(c(price, 'assignmentLineSlot'))
   ]);
 }
 
@@ -184,24 +177,16 @@ function group({receipt, group: entry, record, sourceOld, sourceNew, post, inten
 
 function inventory({receipt, record, target, intent, relative, sourceOld}) {
   const entry = invAt(receipt, v(record, 'inventorySlot'));
-  const own = assignAt(entry, v(target, 'assignmentSlot'));
-  const saleKey = v(own, 'saleKey'), op = v(intent, 'operationId');
-  const assignmentPath = field => "'asignaciones/' + " + saleKey + " + '/" + field + "'";
+  const op = v(intent, 'operationId');
   const value = v(target, 'value');
   return and([
     slotOf(record, 'inventorySlot', 0, 63), equal(v(entry, 'slot'), v(record, 'inventorySlot')),
     equal(v(entry, 'path'), v(record, 'path')), equal(v(entry, 'recordSlot'), v(record, 'slot')),
     or([
-      equal(relative, "'general'"), equal(relative, "'reservado'"),
-      and([or([equal(relative, "'enCompra'"), equal(relative, "'consumido'")]), absent(sourceOld), equal(value, '0')]),
+      equal(relative, "'general'"), equal(relative, "'stockFlowRevision'"),
       and([equal(relative, "'operaciones/' + " + op), equal(value, v(receipt, 'stamp'))]),
       and([v(entry, 'extraReceivedMicro') + ' > 0',
         or(['unit','order','number','stamp','receipt','basis'].map(field => equal(relative, "'costoReferenciaStock/" + field + "'")))]),
-      and([slotOf(target, 'assignmentSlot', 0, 63), exists(own), equal(v(own, 'slot'), v(target, 'assignmentSlot')),
-        equal(v(keyChild(c(entry, 'assignmentBySale'), saleKey), 'slot'), v(own, 'slot')),
-        or([equal(relative, assignmentPath('reservado')), equal(relative, assignmentPath('ventaId')),
-          and([or([equal(relative, assignmentPath('consumido')), equal(relative, assignmentPath('liberado'))]),
-            absent(keyChild(c(sourceOld, 'asignaciones'), saleKey)), equal(value, '0')])])])
     ])
   ]);
 }
