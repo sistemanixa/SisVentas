@@ -10,7 +10,7 @@ function context(profile,cfg){
  return{role,permissionRevision:cfg.indiceRevision??null,permissionDigest:digest(cfg)};
 }
 const summary=inv=>Read.project(inv).inventory;
-function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
+function create({authorize,store,guard,queryPage,projectedList=false,enabled=false,now=Date.now}){
  async function access(identity){if(!enabled)throw fail(503,'Stock de oficina todavía no está habilitado.','SV_OFFICE_STOCK_DISABLED');if(!identity?.uid||identity.claims?.uid!==identity.uid)throw fail(401,'Sesión requerida.');const ready=await store.read('sv_operational_read_config');if((await store.read('sv_labor_config/officeStockVersion'))!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);return context(profile,await store.read('sv_permisos/'+profile?.rol));}
  async function verify(identity,expected){const current=await access(identity);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}
  async function list(identity,body={}){
@@ -18,11 +18,14 @@ function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
   if(Object.keys(body).some(k=>!['cursor','limit','compact'].includes(k))||cursor!=null&&(!cursor||typeof cursor!=='object'||Array.isArray(cursor)||Object.keys(cursor).sort().join(',')!=='key,value'||!key(cursor.key)||!['string','number'].includes(typeof cursor.value)||typeof cursor.value==='string'||typeof cursor.value==='number'&&(!Number.isFinite(cursor.value)||cursor.value< -1))||body.limit!==undefined&&![50,100].includes(body.limit))throw fail(400,'Página de stock inválida.');
   const pageSize=100;
   const records=await store.read('sisventas/compras_resumen/inventario_operativo');
+  const coverage=records?._svCoverage;
+  const projectionReady=coverage?.schema===1&&coverage.ready===true&&coverage.stockReadVersion===1&&Number.isSafeInteger(coverage.baselineCount)&&coverage.baselineCount>=0&&/^[a-f0-9]{64}$/.test(coverage.sourceHash||'');
+  const projected=record=>projectionReady?Read.fromProjection(record):Read.pending(record,'projection-coverage-pending');
   const numeric=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
   const compareKey=(a,b)=>a<b?-1:a>b?1:0;
   const ordered=Object.entries(records||{}).filter(([k,v])=>k!=='_svCoverage'&&key(k)&&v)
    .map(([k,v])=>({key:k,inventory:v,amount:numeric(v.general)}))
-   .filter(r=>Read.project(r.inventory).inventoryState!=='ready'||r.amount>0)
+   .filter(r=>(projectedList===true?projected(r.inventory):Read.project(r.inventory)).inventoryState!=='ready'||r.amount>0)
    .sort((a,b)=>(b.amount??-1)-(a.amount??-1)||compareKey(a.key,b.key));
   const cursorAmount=cursor?numeric(cursor.value):null;
   const remaining=cursor?ordered.filter(r=>(r.amount??-1)<(cursorAmount??-1)||(r.amount??-1)===(cursorAmount??-1)&&compareKey(r.key,cursor.key)>0):ordered;
@@ -38,13 +41,15 @@ function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
   }
   for(let start=0;start<entries.length;start+=12){
    const values=await Promise.all(entries.slice(start,start+12).map(async({key:inventoryKey,inventory})=>{
-    const original=await store.read(stockPath(inventoryKey));let balance=Read.project(original);
-    if(balance.inventoryState==='ready'){
+    const fast=projectedList===true;
+    const original=fast?null:await store.read(stockPath(inventoryKey));
+    let balance=fast?projected(inventory):Read.project(original);
+    if(!fast&&balance.inventoryState==='ready'){
      const mirror=await store.read('sisventas/compras_resumen/inventario_operativo/'+inventoryKey);
      if(digest(mirror)!==digest(inventory)||digest(mirror)!==digest(Projection.summary('inventario_operativo',original)))balance=Read.pending(original,'summary-changed');
     }
     const identity=compact?{productKey:null,product:null}:await productFor(inventoryKey,inventory),{productKey,product}=identity;
-    if(balance.inventoryState==='ready'&&digest(await store.read(stockPath(inventoryKey)))!==digest(original))balance=Read.pending(original,'source-changed');
+    if(!fast&&balance.inventoryState==='ready'&&digest(await store.read(stockPath(inventoryKey)))!==digest(original))balance=Read.pending(original,'source-changed');
     const inactive=product?.activo===false||String(product?.estado||'').toLowerCase()==='inactivo';
     const canZero=balance.inventoryState==='ready'&&inactive&&productKey===inventoryKey&&product.eliminado!==true&&!isService({},product);
     const review=balance.inventoryState!=='ready'||compact||!product||isService({},product)||product.eliminado===true||(inactive&&!canZero);
@@ -54,9 +59,12 @@ function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
    rows.push(...values);
   }
   const last=entries.at(-1),next=hasMore&&last?{value:last.amount??-1,key:last.key}:null;
+  if(projectedList===true){
+   await verify(identity,actor);return{rows,cursor:next,ready:projectionReady,inventoryProjectionReady:projectionReady,scanned:entries.length,complete:!hasMore,reviewRequired:!projectionReady||rows.some(row=>row.review),continuation:hasMore};
+  }
   await verify(identity,actor);return{rows,cursor:next,ready:true,scanned:entries.length,complete:!hasMore,reviewRequired:rows.some(row=>row.review),continuation:hasMore};
  }
- async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id)));await verify(identity,actor);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}
+ async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),latestProduct=await store.read(productPath(productKey)),latest=await resolve(productKey,latestProduct,id=>store.read(stockPath(id)));if(digest(latestProduct)!==digest(p)||referenceHash(latest)!==referenceHash(ref))throw fail(409,'El stock o el producto cambió durante la consulta.','SV_OFFICE_STOCK_CONFLICT');await verify(identity,actor);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}
  async function history(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),records=await queryPage(stockPath(ref.inventoryKey)+'/ajustesConteo',{orderBy:'fecha',last:true,limit:50});await verify(identity,actor);return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||'Usuario sin identificar',observacion:v.motivo||'',ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};}
  async function save(identity,body){
   const actor=await access(identity);if(!body||Object.keys(body).some(k=>!['id','productKey','quantity','reason','expectedHash'].includes(k))||!key(body.id)||body.id.length<8||!key(body.productKey)||!/^[a-f0-9]{64}$/.test(body.expectedHash||''))throw fail(400,'Revisá el ajuste y su observación.');

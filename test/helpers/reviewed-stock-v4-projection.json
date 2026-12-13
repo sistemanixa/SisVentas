@@ -1,0 +1,44 @@
+{
+  "office-stock.js": {
+    "sha256": "0c6c9bed45462f6a6d366d9a4ccd3024da59a28313fa8a87294541db95ad8957",
+    "pairs": [
+      {
+        "before": "function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){\n",
+        "after": "function create({authorize,store,guard,queryPage,projectedList=false,enabled=false,now=Date.now}){\n"
+      },
+      {
+        "before": "",
+        "after": "  const coverage=records?._svCoverage;\n  const projectionReady=coverage?.schema===1&&coverage.ready===true&&coverage.stockReadVersion===1&&Number.isSafeInteger(coverage.baselineCount)&&coverage.baselineCount>=0&&/^[a-f0-9]{64}$/.test(coverage.sourceHash||'');\n  const projected=record=>projectionReady?Read.fromProjection(record):Read.pending(record,'projection-coverage-pending');\n"
+      },
+      {
+        "before": "   .filter(r=>Read.project(r.inventory).inventoryState!=='ready'||r.amount>0)\n",
+        "after": "   .filter(r=>(projectedList===true?projected(r.inventory):Read.project(r.inventory)).inventoryState!=='ready'||r.amount>0)\n"
+      },
+      {
+        "before": "    const original=await store.read(stockPath(inventoryKey));let balance=Read.project(original);\n    if(balance.inventoryState==='ready'){\n",
+        "after": "    const fast=projectedList===true;\n    const original=fast?null:await store.read(stockPath(inventoryKey));\n    let balance=fast?projected(inventory):Read.project(original);\n    if(!fast&&balance.inventoryState==='ready'){\n"
+      },
+      {
+        "before": "    if(balance.inventoryState==='ready'&&digest(await store.read(stockPath(inventoryKey)))!==digest(original))balance=Read.pending(original,'source-changed');\n",
+        "after": "    if(!fast&&balance.inventoryState==='ready'&&digest(await store.read(stockPath(inventoryKey)))!==digest(original))balance=Read.pending(original,'source-changed');\n"
+      },
+      {
+        "before": "",
+        "after": "  if(projectedList===true){\n   await verify(identity,actor);return{rows,cursor:next,ready:projectionReady,inventoryProjectionReady:projectionReady,scanned:entries.length,complete:!hasMore,reviewRequired:!projectionReady||rows.some(row=>row.review),continuation:hasMore};\n  }\n"
+      },
+      {
+        "before": " async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id)));await verify(identity,actor);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}\n",
+        "after": " async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),latestProduct=await store.read(productPath(productKey)),latest=await resolve(productKey,latestProduct,id=>store.read(stockPath(id)));if(digest(latestProduct)!==digest(p)||referenceHash(latest)!==referenceHash(ref))throw fail(409,'El stock o el producto cambió durante la consulta.','SV_OFFICE_STOCK_CONFLICT');await verify(identity,actor);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}\n"
+      }
+    ]
+  },
+  "office-stock-read-model.js": {
+    "sha256": "5bac78bc2bd878168c523c95aa5dcc73bfd87ef474eddb42d96bebaf021943e5",
+    "pairs": [
+      {
+        "before": " return Object.freeze({project,pending,legacyFields});\n",
+        "after": " function proof(original){const result=project(original);return{_svStockReadVersion:1,_svStockReadState:result.inventoryState,...(result.legacyFields.length?{_svStockReadLegacy:Object.fromEntries(result.legacyFields.map(k=>[k,true]))}:{})};}\n function fromProjection(value){\n  if(!value||typeof value!=='object'||Array.isArray(value)||value._svStockReadVersion!==1||!['ready','pending','legacy'].includes(value._svStockReadState)||!revision(value._svReadRevision))return pending(value,'projection-proof-missing');\n  const described=project(value),mask=value._svStockReadLegacy,marked=mask&&typeof mask==='object'&&!Array.isArray(mask)?Object.keys(mask):[];\n  if(mask!=null&&(!marked.length||marked.some(k=>!legacyFields.includes(k)||mask[k]!==true)))return pending(value,'projection-proof-invalid');\n  if(value._svStockReadState==='ready')return described.inventoryState==='ready'&&!marked.length?described:pending(value,'projection-proof-invalid');\n  if(value._svStockReadState==='legacy')return marked.length&&described.legacyFields.every(k=>marked.includes(k))?{...described,inventoryState:'legacy',available:null,legacyFields:marked,reason:'legacy-shape'}:pending(value,'projection-proof-invalid');\n  return pending(value,'projection-pending');\n }\n // Variante explícita para ensayar proyecciones sin alterar los productores activos.\n function withProjection(base){\n  const domain='inventario_operativo';\n  function summary(name,raw){\n   const value=base.summary(name,raw);\n   if(name===domain&&value)Object.assign(value,proof(raw));\n   return value;\n  }\n  function plan(path,before,after,id){\n   const patch=base.plan(path,before,after,id);\n   const original=base.recordPath(path),parts=original.split('/');\n   if(parts[1]===domain&&after!==null){\n    Object.assign(patch[base.index+'/'+domain+'/'+parts[2]],proof(patch[original]));\n   }\n   return patch;\n  }\n  function parseIndex(name,value){\n   const rows=base.parseIndex(name,value);\n   if(name!==domain)return rows;\n   for(const [id,row]of Object.entries(rows)){\n    const source=value[id];\n    if(value._svCoverage.stockReadVersion!==1||source._svStockReadVersion!==1)continue;\n    const state=fromProjection(source).inventoryState;\n    row._svStockReadVersion=1;\n    row._svStockReadState=state;\n    if(state==='legacy')row._svStockReadLegacy=base.clone(source._svStockReadLegacy);\n   }\n   return rows;\n  }\n  return Object.freeze({...base,summary,plan,parseIndex});\n }\n return Object.freeze({project,pending,proof,fromProjection,legacyFields,withProjection});\n"
+      }
+    ]
+  }
+}

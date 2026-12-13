@@ -1,3 +1,9 @@
+## Avance de integración v4 · 13/12/2026
+
+El arranque de recepción se conecta al cargar Compras y exige confirmación condicional antes de habilitarse. Aún falta el transporte para confirmar originales y proyecciones en conjunto. La anulación anterior ahora rechaza saldos con revisión física para conservar existencias y costos. Pendiente el reemplazo con evidencia del ingreso y la reversión.
+
+Chrome local sobre 39d9125c aprobó los cuatro casos de indumentaria a 390, 768 y 1280. El lector proyectado de Oficina se mantiene inactivo. Con datos sintéticos y referencia e99 se verificaron 13 casos, incluida la reducción de 309 a 9 lecturas para 100 artículos. Ver [límites de la proyección](V4_OFFICE_PROJECTED_LIST.md). La última suite general sigue siendo la de e99. Sin activación ni escritura en producción.
+
 ## Seguimiento v4 · 13/12/2026
 
 En la copia e99f10c7 las 44 rutas cargaron a 390 y 1280 con identidad y datos sintéticos. Se corrigió el inicio del directorio en la prueba. Agenda recuperó un alta con respuesta perdida sin repetirla. En la prueba de recepción se comprobó el saldo y el costo, pero la anulación quedó sin conexión en el entorno de prueba. En el emulador, un 401 del recuento impidió probar el conflicto con una entrega.

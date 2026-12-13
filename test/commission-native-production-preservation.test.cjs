@@ -97,7 +97,23 @@ function originalNativeSource(file,source){
  const actual=crypto.createHash('sha256').update(source).digest('hex');
  assert.equal(actual,native[file],file);
 }
+const projectedReview=require('./helpers/reviewed-stock-v4-projection.json');
+function reverseProjection(file,source){
+ const review=projectedReview[file];
+ assert.equal(review.pairs.length,file==='office-stock.js'?7:1);
+ for(const {before,after} of review.pairs){
+  assert.equal(source.split(after).length,2,'Reviewed projection block must occur exactly once: '+file);
+  source=source.replace(after,()=>before);
+ }
+ return source;
+}
 function readNativeSource(file){
+ const source=readProjectedSource(file);
+ if(!Object.hasOwn(projectedReview,file))return source;
+ assert.equal(crypto.createHash('sha256').update(source).digest('hex'),projectedReview[file].sha256,file);
+ return reverseProjection(file,source);
+}
+function readProjectedSource(file){
  return fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
 }
 
@@ -123,7 +139,7 @@ test('entire standalone local require closure resolves without replacing native 
 test('standalone runtime installs native OT-delete readiness and preserves production flag contract',()=>{const {createLaborRuntime}=require('../cotizador/labor-runtime');const runtime=createLaborRuntime({db:{ref(){throw Error('No test database reads expected');}},databaseURL:'https://fixture.invalid',accessToken:async()=>{throw Error('No credentials permitted');},enabled:true,readOnly:false,operationalSummaries:true,commercialPages:true,deleteEnvironment:{}});assert.equal(typeof runtime.store.otDeleteOperationalReadiness.commitClaims,'function');assert.equal(runtime.store.otDeleteOperationalReadiness.configured,false);});
 test('prepared opt-in writers coexist with native runtime without enabling them by default',()=>{const {createLaborRuntime}=require('../cotizador/labor-runtime');const opts={db:{ref(){throw Error('No database reads expected');}},databaseURL:'https://fixture.invalid',accessToken:async()=>{throw Error('No credentials permitted');},enabled:true,readOnly:false,operationalSummaries:true,commercialPages:true,deleteEnvironment:{},dashboardBudgets:false,dashboardActivity:false,dashboardPolicyRenewal:false,clientAccounts:false,clientHistory:false,saleFinancialDependencies:false};const runtime=createLaborRuntime(opts);assert.equal(runtime.guard.saleFinancialDependencies,false);assert.equal(runtime.guard.clientAccounts,false);assert.equal(runtime.guard.clientHistory,false);assert.equal(runtime.capabilities().coordinated,true);assert.equal(runtime.capabilities().commercialPages,true);assert.equal(runtime.capabilities().clientHistory,false);assert.equal(typeof runtime.store.otDeleteOperationalReadiness.commitClaims,'function');const prepared=createLaborRuntime({...opts,saleFinancialDependencies:true,clientAccounts:true,clientHistory:true});assert.equal(prepared.guard.saleFinancialDependencies,true);assert.equal(prepared.guard.clientAccounts,true);assert.equal(prepared.guard.clientHistory,true);});
 test('optional native OT operational hook preserves prepared guard features',()=>{const {createLaborGuard}=require('../cotizador/labor-guard');const plain=createLaborGuard({store:{}}),native=createLaborGuard({store:{},otDeleteOperational:true,commercialPages:true,clientAccounts:true,clientHistory:true,saleFinancialDependencies:true});assert.equal(plain.affects('sisventas/ordenes_trabajo/fixture'),false);assert.equal(native.affects('sisventas/ordenes_trabajo/fixture'),true);assert.equal(native.clientHistory,true);assert.equal(native.saleFinancialDependencies,true);assert.throws(()=>createLaborGuard({store:{},otDeleteOperational:'true'}));});
-for(const mutate of [source=>source.replace('const pageSize=100','const pageSize=101'),source=>source+'\n// Unknown alteration',source=>source.replace('async function history(','async function unreviewedHistory(')])test('native Stock12 review rejects unknown change '+String(mutate),()=>{const source=fs.readFileSync(path.join(root,'office-stock.js'),'utf8').replace(/\r\n/g,'\n');assert.throws(()=>originalNativeStock(mutate(source)));});
+for(const mutate of [source=>source.replace('const pageSize=100','const pageSize=101'),source=>source+'\n// Unknown alteration',source=>source.replace('async function history(','async function unreviewedHistory(')])test('native Stock12 review rejects unknown change '+String(mutate),()=>{const source=readNativeSource('office-stock.js');assert.throws(()=>originalNativeStock(mutate(source)));});
 
 test('Office v4 reader matches the reviewed standalone input and helper',()=>{
  const digest=file=>crypto.createHash('sha256').update(readNativeSource(file)).digest('hex');
@@ -157,5 +173,20 @@ for(const file of ['office-stock.js','office-stock-model.js']){
    }
   }
   assert.throws(()=>originalNativeSource(file,source+'// extra'),file==='office-stock.js'?/Stock12 reconstruction/:/office-stock-model/);
+ });
+}
+
+for(const file of ['office-stock.js','office-stock-read-model.js']){
+ test('projected stock reconstructs the reviewed count and rejects altered blocks: '+file,()=>{
+  const source=readProjectedSource(file),prior=readNativeSource(file);
+  const digest=text=>crypto.createHash('sha256').update(text).digest('hex');
+  const pin=file==='office-stock.js'?stockCount[file].sha256:'0dc6317ff417f3302bbda38921dd9820f13227c96a5d566af4fff3d574f13938';
+  assert.equal(digest(prior),pin);
+  for(const {after} of projectedReview[file].pairs){
+   for(const change of ['',after.slice(1),after+after]){
+    assert.throws(()=>reverseProjection(file,source.replace(after,()=>change)),/Reviewed projection block/);
+   }
+  }
+  assert.notEqual(digest(reverseProjection(file,source+'// extra')),pin);
  });
 }

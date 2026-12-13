@@ -9,3 +9,17 @@ test('received cancellation retains the complete original and receipt history wh
 test('permanent policy is branded, checks current coordination and never reads complete orders',async()=>{const runtime={coordinated:true,readOnly:false,commercialPages:true,clientAccounts:true,operationalSummaries:true,saleDeleteRelations:true},p=P.create({runtime:()=>runtime}),reads=[];const read=async k=>{reads.push(k);return{schema:1,ready:true,writerSchema:2,nativeCollectionsReady:true,nativeCollectionsSchema:1};};assert.equal(P.isPolicy(p),true);assert.equal(P.isPolicy({...p}),false);assert.equal(p.configured(),true);await p.plan({...input(),read});assert.equal(reads.length,4);assert.equal(reads.some(k=>k.startsWith('sisventas/')),false);runtime.saleDeleteRelations=false;await assert.rejects(p.assertCurrent(read));});
 
 for(const [name,change]of Object.entries({insufficientPhysical:x=>x.inventoryByKey.p.general=1,pendingReceipt:x=>x.order.recepcionPendiente=true,alreadyCancelled:x=>x.order.estado='cancelada'}))test('cancellation '+name+' is rejected atomically',()=>{const x=input();x.order.estado='recibida';x.order.items[0].cantidadRecibida=2;change(x);const original=structuredClone(x);assert.throws(()=>P.cancellationPlan(x));assert.deepEqual(x,original);});
+
+for(const linked of [false,true])test('La anulación anterior conserva el inventario con revisión física y sus costos, venta vinculada '+linked,()=>{
+ const x=input();
+ x.order.estado='recibida';
+ x.order.items[0].cantidadRecibida=2;
+ x.inventoryByKey.p={general:7,enCompra:0,stockFlowRevision:0};
+ if(linked){
+  x.order.ventaFbKey='v';
+  x.sale={ordenesCompraIds:['draft'],items:[{productoKey:'p',costoTotalCompra:24}],comision:7};
+ }
+ const before=structuredClone(x);
+ assert.throws(()=>P.cancellationPlan(x),{code:'SV_PURCHASE_DRAFT_DELETE_BLOCKED',message:/nuevo inventario/});
+ assert.deepEqual(x,before);
+});
