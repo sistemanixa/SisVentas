@@ -21,8 +21,8 @@ test('el cierre usa la preparación revisada sin save previo y no cierra ante un
 test('cambiar de sesión mientras pide consentimiento evita guardar o cerrar',async()=>{
  const {context:c,log}=fixture();let release;c.root.svConfirm=()=>new Promise(resolve=>{release=resolve;});const pending=c.save(true);c.current=()=>false;release(true);await pending;assert.deepEqual(log,[]);
 });
-test('separar preserva cambios sólo tras aceptar y guarda el borrador sin aplicar costos',async()=>{
- const {context:c,log}=fixture();c.root.svConfirm=async()=>false;await c.preparationAction('separate');assert.equal(c.dirty,true);assert.deepEqual(log,[]);c.root.svConfirm=async()=>true;await c.preparationAction('separate');assert.deepEqual(log.map(([action])=>action),['saveDraft','separate','close']);assert.equal(log[0][1].exteriorAppliedAt,undefined);assert.equal(log[0][1].rows[0].agreed,100);
+test('una compra conjunta no ejecuta la acción anterior de separar',async()=>{
+ const {context:c,log,consents}=fixture();c.ctx.joint=true;await c.preparationAction('separate');assert.deepEqual(log,[]);assert.deepEqual(consents,[]);assert.equal(c.dirty,true);
 });
 test('el cierre exige vínculos listos y una respuesta proyectada antes de cerrar el formulario',async()=>{
  const {context:c,log}=fixture();c.projectionPending=true;await c.save(true);assert.deepEqual(log,[]);c.projectionPending=false;await c.save(true);await c.save(true);assert.deepEqual(log.map(([action])=>action),['closeExteriorPurchase','close']);assert.equal(c.busy,false);

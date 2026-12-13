@@ -23,3 +23,16 @@ test('stale summary and previous linked order each block the complete operation'
 test('draft pins its original list revision and other drafts cannot be substituted',async()=>{const f=await fixture();f.values.get('sisventas/listas_materiales/L')._svReadRevision++;await assert.rejects(()=>Wire.build(f.args),{code:'SV_EXTERIOR_CLOSE_REVIEW'});});
 test('compact direct notification reaches only the existing changes contract and rejects matrix payloads or malformed headers',async()=>{const f=await fixture(),result=await Wire.build(f.args),Contract=require('../cotizador/purchase-commercial-event-contract');const intent={...result.intent,at:Date.now()};assert.equal(Contract.validateIntent(intent,f.args.operationId),intent);assert.equal(Object.hasOwn(intent,'records'),false);assert(result.receipt.records.length>0);for(const mutate of [v=>{v.records=result.receipt.records;},v=>{v.kind='commercial-commit';},v=>{v.draft.afterRevision++;},v=>{v.accessVersion=-1;}]){const bad=structuredClone(intent);mutate(bad);assert.throws(()=>Contract.validateIntent(bad,f.args.operationId));}});
 test('postcommit inverse authenticates all real model records including the new received order',async()=>{const f=await fixture(),result=await Wire.build(f.args),Before=require('../cotizador/purchase-exterior-close-before'),Graph=require('../cotizador/sale-delete-target-index'),F=require('../cotizador/sale-financial-dependencies-model');for(const record of result.records){const original=result.planned.records.find(r=>r.path===record.path);const current={...structuredClone(original.after),_svReadRevision:record.afterRevision,_svReadOperation:f.args.operationId,_svPurchaseOperation:f.args.operationId};const graph=record.domain==='inventario_operativo'?null:Graph.image(record.path,original.before);const reconstructed=Before.reconstruct({operationId:f.args.operationId,record,current,graph});assert.deepEqual(F.normalizeRtdb(reconstructed),F.normalizeRtdb(original.before),record.path);}});
+
+test('Finalizar vincula la revisión de lista presentada además de la del borrador',async()=>{
+ const f=await fixture();
+ f.args.input.expectedSourceRevision=f.list._svReadRevision;
+ assert.ok((await Wire.build(f.args)).patch);
+ for(const revision of [1,3,null,'2',-1,2.5]){
+  const next=await fixture();
+  next.args.input.expectedSourceRevision=revision;
+  await assert.rejects(Wire.build(next.args),/lista o su borrador/);
+  assert.equal(next.queries.length,0);
+  assert.equal(next.reads.length,2);
+ }
+});

@@ -5,10 +5,11 @@ const purchaseSource=fs.readFileSync(path.join(sourceRoot,'js/modules/purchase-o
 const editorSource=fs.readFileSync(path.join(sourceRoot,'js/modules/exterior-preparation.js'),'utf8');
 const clone=value=>JSON.parse(JSON.stringify(value));
 const simulator=()=>({version:6,complete:true,parameters:{usd:1000,usdtExchange:'manual'},rows:[{key:'P|0|F',productKey:'P',sourceLine:0,code:'P',qty:2,needed:2,existing:0,method:'exterior',agreed:1,providerKey:'F'}],extras:[],result:{orderTotal:2000}});
-function fixture(){
+function fixture({gathered=false,sourceRevision=7,initialDraft=null}={}){
  const list={fbKey:'L',numero:'Lista ficticia',origen:'stock_paraguay',estado:'preparacion',items:[],simuladorParaguay:{version:6,parameters:{usdtExchange:'manual'}}};
+ if(gathered){list._svReadRevision=sourceRevision;list.gatherAdditions=[{operationId:'fixture_gather_1',revision:sourceRevision,baseDraftRevision:initialDraft?.revision??0,simulator:{version:6,parameters:{usdtExchange:'manual'},rows:[],extras:[],complete:false}}];}
  const business={list:clone(list),sale:{items:[{precioUnitario:123.45,costoUnitarioCompra:75}],pagos:[{monto:10}],comision:7},stock:{general:7,reservado:2,enCompra:3}};
- const calls=[],notices=[],reads=[];let draft=null,counter=null,opened,pending=null;const commercialCalls=[];
+ const calls=[],notices=[],reads=[];let draft=clone(initialDraft),counter=null,opened,pending=null;const commercialCalls=[];
  const user={uid:'actor'},root={currentUserUid:'actor',currentRole:'admin',currentUser:'Administrador ficticio',fbAuth:{currentUser:user},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:1}},permisoModulo:()=>true,svCapturarContextoOperacion:()=>()=>true,prodData:{},proveedoresData:[],SVPurchasePDF:{},SVExteriorPreparation:{open:ctx=>{opened=ctx;},previousExpenses:()=>null},notify:message=>notices.push(message),SVGuardedWrites:{errorMessage:error=>error.message},fbRef:(_db,p)=>p,fbGet:async p=>{reads.push(p);return{val:()=>clone(business.list)};}};
  const api={captureDraft:async()=>({draft:clone(draft),counter:clone(counter),discarded:draft===null&&counter!==null,revision:draft?.revision??counter?.revision??0}),watchDraft:()=>()=>{},hasPending:()=>pending!==null,resolvePending:async()=>{const result=pending;if(result===null)return{pending:false};pending=null;return clone(result);}};
  for(const action of ['saveDraft','discardDraft','closeExteriorPurchase'])api[action]=async input=>{
@@ -21,7 +22,7 @@ function fixture(){
  };
  require('./helpers/purchase-action-ui-fixture.cjs').configure(root);
  root.SVPurchaseCommercial={capture:async path=>{reads.push(path);assert.equal(path,'sisventas/listas_materiales/L');return{value:clone(business.list),expectedHash:'a'.repeat(64)};},execute:async(kind,input,snapshot)=>{assert.equal(kind,'discard-preparation');assert.equal(input.listKey,'L');assert.deepEqual(snapshot.value,business.list);commercialCalls.push(kind);business.list=null;return{committed:true,projected:true};},hasPending:()=>false};
- root.SVPurchaseExteriorDirect=api;root.SVPurchaseExteriorClosePlan={countBusinessRecords:()=>({records:5,maxRecords:64,overLimit:false})};
+ root.SVPurchaseGatherDraftView=require(path.join(sourceRoot,'js/core/purchase-gather-draft-view.js'));root.SVPurchaseExteriorDirect=api;root.SVPurchaseExteriorClosePlan={countBusinessRecords:()=>({records:5,maxRecords:64,overLimit:false})};
  const document={addEventListener(){},getElementById:()=>null,querySelectorAll:()=>[]};
  vm.runInNewContext(purchaseSource,{window:root,document,structuredClone,console,setTimeout,clearTimeout,URL,AbortController},{filename:'purchase-orders.js'});
  const state=root.SisVentasCompras.state;state.activeList=list;state.lists=[list];
@@ -127,3 +128,9 @@ for(const reason of ['actor','roleRevision','database','permission','list'])test
  assert.equal(f.calls.length,0);assert.deepEqual(f.business,before);
  assert.ok(!f.notices.some(message=>/Preparación descartada/.test(message)));
 });
+
+test('Finalizar caller forwards the reviewed gather source revision without an automatic draft save',async()=>{const f=fixture({gathered:true}),ctx=await f.open();assert(ctx.gatherReview);await ctx.closeExteriorPurchase(simulator());assert.deepEqual(f.calls.map(x=>x.action),['closeExteriorPurchase']);assert.equal(f.calls[0].input.expectedSourceRevision,7);assert.equal(f.calls[0].input.expectedRevision,0);});
+test('Finalizar caller rejects a changed source revision before invoking the adapter',async()=>{const f=fixture({gathered:true}),ctx=await f.open();f.list._svReadRevision=8;await assert.rejects(ctx.closeExteriorPurchase(simulator()),/misma revisión/);assert.equal(f.calls.length,0);assert.equal(f.commercialCalls.length,0);});
+test('a gather awaiting canonical draft revision never forces a draft save to finalize',async()=>{const f=fixture({gathered:true}),ctx=await f.open(),{c,log}=actions(ctx);c.gatherPending=!!ctx.gatherReview;await c.save(true);assert.equal(f.calls.length,0);assert.equal(f.commercialCalls.length,0);assert.deepEqual(log,[]);});
+test('Finalizar caller rejects a revoked actor without changing reviewed grouping',async()=>{const f=fixture({gathered:true}),ctx=await f.open();f.root.currentRole='tecnico';await assert.rejects(ctx.closeExteriorPurchase(simulator()),/sesión|permisos/i);assert.equal(f.calls.length,0);assert.equal(f.list._svReadRevision,7);});
+test('Finalizar cannot replace a discordant draft source revision through a current gather view',async()=>{const initialDraft={schema:1,flow:'exterior-direct',status:'draft',revision:1,sourceReadRevision:6,operationId:'previous_draft_1',simulator:simulator()},f=fixture({gathered:true,initialDraft}),ctx=await f.open();assert(ctx.gatherReview);await assert.rejects(ctx.closeExteriorPurchase(simulator()),/misma revisión/);assert.equal(f.calls.length,0);assert.equal(f.commercialCalls.length,0);assert.deepEqual(f.draft(),initialDraft);});

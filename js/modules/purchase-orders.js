@@ -755,7 +755,9 @@
     if(typeof api.hasPending!=='function'||typeof api.resolvePending!=='function')throw Error('Falta verificar los guardados pendientes. No se inició otra operación.');
     if(api.hasPending())throw Error('Hay un guardado pendiente. Usá Verificar guardado antes de iniciar otra operación.');
     if(!Number.isSafeInteger(reviewRevision)||reviewRevision<0)throw Error('La revisión de la preparación necesita revisión.');
+    if(expectedSourceRevision!==undefined&&(!Number.isSafeInteger(expectedSourceRevision)||expectedSourceRevision<0))throw Error('La revisión de los orígenes necesita revisión. Volvé a abrir la preparación.');
     var captured=exteriorDraftView(list);
+    if(action==='closeExteriorPurchase'&&expectedSourceRevision!==undefined&&(expectedSourceRevision!==(list._svReadRevision??0)||captured?.draft&&captured.draft.sourceReadRevision!==expectedSourceRevision))throw Error('Los orígenes y el borrador no tienen la misma revisión. Volvé a abrir la preparación; no se finalizó ni se guardó otro borrador.');
     if(['discarded','committed'].includes(captured?.draft?.status)||list.simuladorParaguay?.exteriorAppliedAt!=null||list.compraConfirmacion||materialListLocked(list))throw Error('Esta compra tiene valores registrados. Se conserva para consulta.');
     var input={listKey:list.fbKey,expectedRevision:reviewRevision};if(expectedSourceRevision!==undefined)input.expectedSourceRevision=expectedSourceRevision;if(snapshot!==undefined)input.snapshot=structuredClone(snapshot);if(documents)input.documents=structuredClone(documents);
     var result=await api[action](input);check();
@@ -846,7 +848,7 @@
         if(gatheredView.expectedDraftRevision!==draftCapture.revision)throw Error('El borrador cambió. Volvé a abrirlo.');
       }catch(error){window.notify(error.message);return;}
     }
-    var reviewDraftRevision=draftCapture.revision;
+    var reviewDraftRevision=draftCapture.revision,reviewSourceRevision=gatheredView?.expectedSourceRevision??list._svReadRevision;
     var useLegacyPlanner=(materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6);
     function simulatorCurrent(){return state.activeList===list && window.permisoModulo('balancecompra') && !!useLegacyPlanner===!!((materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6));}
     if (useLegacyPlanner && !window.SVParaguayPlanner) {
@@ -897,12 +899,12 @@
       },
       discardDraft:function(){return runExteriorDirect('discardDraft',list,undefined,reviewDraftRevision);},
       reviewClose:function(snapshot){var model=window.SVPurchaseExteriorClosePlan;if(typeof model?.countBusinessRecords!=='function')throw Error('Falta revisar el alcance del cierre.');return model.countBusinessRecords({listKey:list.fbKey,list,simulator:snapshot});},
-      closeExteriorPurchase:function(snapshot){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');return runExteriorDirect('closeExteriorPurchase',list,snapshot,reviewDraftRevision);},
+      closeExteriorPurchase:function(snapshot){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');return runExteriorDirect('closeExteriorPurchase',list,snapshot,reviewDraftRevision,undefined,reviewSourceRevision);},
       recoveryState:function(){var api=window.SVPurchaseExteriorDirect;if(typeof api?.hasPending!=='function'||typeof api?.resolvePending!=='function')return{pending:false,unavailable:true};try{return{pending:api.hasPending()};}catch(error){return{pending:false,unavailable:true};}},
       resolvePending:async function(){var result=await resolveExteriorPending(list);if(result.committed){reviewDraftRevision=result.draftRevision;}return result;},
       thumbnail:function(row){if(row.destination==='stock')return productThumbnail({productoKey:row.productKey,codigo:row.code});var item=(list.items||[]).find(function(i){return [i.productoKey||i.codigo,i.linea,i.proveedorKey||i.proveedor].join('|')===row.key;});return productThumbnail(item||{productoKey:row.productKey,codigo:row.code});},
       documents:Object.assign({},list.comprobantesCompra||{},draftCapture.draft?.documents||{}),
-      sources:list.sources||[],
+      sources:list.sources||[],joint:list.origen==='conjunta',
       initial:{revenue:list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.revenue;},0):list.origen==='stock_paraguay'?0:typeof window._rentIngresoNetoVenta==='function'?window._rentIngresoNetoVenta(sale):'',baseline:draftCapture.draft?.simulator?.parameters?.baseline??list.simuladorParaguay?.parameters?.baseline??(list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.baseline;},0):list.origen==='stock_paraguay'?0:typeof window._rentCostoVenta==='function'?window._rentCostoVenta(sale):'')},
       saveDraft:async function(data){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');var persisted=await saveExteriorPreparationDraft(list,data,reviewDraftRevision,gatheredView?.expectedSourceRevision);if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');reviewDraftRevision=exteriorDraftView(list).revision;return persisted;}
     });

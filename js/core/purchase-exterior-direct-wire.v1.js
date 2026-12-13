@@ -159,7 +159,9 @@
   if(kind!=='exterior-close'||!input||!key(input.listKey)||!key(operationId)||!hex(inputHash)||!key(actor?.uid)||actor.role!=='admin'||!Number.isSafeInteger(actor.permissionRevision)||typeof read!=='function'||typeof query!=='function'||typeof Model?.plan!=='function')throw fail();
   const listKey=input.listKey,listPath='sisventas/listas_materiales/'+listKey,draftPath='sv_purchase_exterior_drafts/'+listKey;
   const [list,draft]=await Promise.all([read(listPath),read(draftPath)]);
-  if(!list||!draft||draft.revision!==input.expectedRevision||draft.status!=='draft'||(list._svReadRevision??0)!==draft.sourceReadRevision)throw fail('La lista o su borrador cambiaron. Volvé a abrir la preparación.');
+  const reviewed=input.expectedSourceRevision,revision=list?._svReadRevision??0;
+  if(!list||!draft||draft.revision!==input.expectedRevision||draft.status!=='draft'||revision!==draft.sourceReadRevision||
+     (reviewed!==undefined&&(!Number.isSafeInteger(reviewed)||reviewed<0||reviewed!==revision)))throw fail('La lista o su borrador cambiaron. Volvé a abrir la preparación.');
   const simulator=copy(input.snapshot),count=Model.countBusinessRecords({listKey,list,draft,simulator});
   if(count.overLimit)throw Object.assign(fail('Dividí la compra antes de cerrarla: supera el límite de registros.'),{code:'SV_EXTERIOR_CLOSE_LIMIT',recordCount:count.records,maxRecords:count.maxRecords});
   const sources=list.origen==='conjunta'?list.sources:list.ventaFbKey?[{listId:listKey,ventaFbKey:list.ventaFbKey}]:[];

@@ -1,3 +1,7 @@
+## Finalizar conjunto · 13/12/2026
+
+La interfaz enlaza Finalizar con la revisión de lista vista al abrir y la del borrador. Las 104 pruebas locales pasaron, incluidos cambio concurrente y acuse perdido sin reenviar. Se simuló la escritura y se ejecutó el proyector real en memoria. Pendiente validar en Firebase. Sin publicación ni activación.
+
 ## Finalizar y comprobar historial · 13/12/2026
 
 Antes de reabrir informes, recepción y cierre de Exterior comprueban las contribuciones del historial. Pruebas locales sobre 7aa1edd6, 25/25. Dos ventas con el mismo artículo y un extra suman sólo la cantidad recibida en una revisión de stock sin desagrupar. Sin aceptación de escritura Firebase ni activación.
