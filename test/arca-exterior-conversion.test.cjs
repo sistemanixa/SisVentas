@@ -29,3 +29,10 @@ test('preparar no ofrece ni ejecuta la separación manual',()=>{
  assert.doesNotMatch(fs.readFileSync('js/modules/exterior-preparation.js','utf8'),/data-joint-separate|Separar compra|ctx\.ungroup|maySeparate/);
  assert.doesNotMatch(src,/ungroupJointPurchase/);
 });
+test('ahorro compara sólo unidades elegidas y conserva costos pendientes',()=>{
+ const ctx={};vm.runInNewContext(src.slice(src.indexOf('  function purchaseLocalSavings('),src.indexOf('  function purchaseListDates(')),ctx);
+ const sim={complete:false,rows:[{qty:30,requestedQty:30,needed:56,description:'Monitor',localReference:{currency:'ARS',amount:100}},{qty:5,needed:3,description:'Cable',localReference:{currency:'ARS',amount:20}}],pending:['Cantidad pendiente: falta resolver 26 de 56: Monitor','Revisar cantidad: Cable'],result:{orderTotal:2400}};
+ assert.equal(ctx.purchaseLocalSavings(sim).savingARS,700);assert.equal(sim.complete,false);
+ sim.pending.push('Costo de envío');assert.equal(ctx.purchaseLocalSavings(sim).savingARS,null);
+ sim.pending.pop();delete sim.rows[0].localReference;assert.equal(ctx.purchaseLocalSavings(sim).savingARS,null);
+});

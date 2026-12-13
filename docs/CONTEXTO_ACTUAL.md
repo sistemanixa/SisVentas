@@ -6477,3 +6477,5 @@ Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activ
 13/12/2026 · v3.24.9 d400141f publicada, 819 activos y nueve comprobaciones HTTP coincidentes, aviso confirmado. v3.24.10 completa las variantes U$S y US$ en emitidos con prueba CSV. Sin cambios de importes originales ni de stock.
 
 13/12/2026 · v3.24.10 3fe05bf1 confirmada en Hosting y Firebase. v3.24.11 extiende la importación para punto de miles sin coma decimal, con prueba de tasas en varios formatos y rechazo de caracteres sobrantes.
+
+13/12/2026 · v3.24.11 verificada en Hosting y Firebase. v3.24.12 calcula ahorro sobre unidades a comprar aun con diferencias frente al pedido. Sin cambio del escritor, ventas ni stock. Verificación focal.
