@@ -126,6 +126,13 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
    const entries=Object.entries(patch);if(financialInstalled)for(const [path]of entries)require('./sale-financial-dependencies-projections').originalPath(path);if(entries.length>20000)throw failure(400,'Demasiados cambios en una operación');
    PaymentIndex.paymentKeysForPatch(Object.fromEntries(entries.filter(([path])=>path==='sisventas'||path==='sisventas/pagos'||path.startsWith('sisventas/pagos/'))));
    for(const [path,value]of entries){jsonValue(value,parts(path).length);const branch=path.split('/')[0];if((['sv_labor_guard','sv_labor_receipts','sv_labor_indexes','sv_labor_config','sv_commercial_pages','sv_commercial_pages_config','sv_client_accounts','sv_client_accounts_config','sv_client_history','sv_client_history_config','sv_sale_financial_dependencies','sv_sale_delete_relations','sv_purchase_requests','sv_purchase_approvals','sv_purchase_approval_sources','sv_purchase_receipts','sv_purchase_protocol','sv_purchase_commercial_active','sv_purchase_exterior_drafts','sv_purchase_exterior_draft_ops','sv_purchase_exterior_receipts','sv_purchase_exterior_source_shapes'].includes(branch)||dashboardBudgets&&branch==='sv_dashboard_budget_proposal'||dashboardActivity&&branch==='sv_dashboard_commercial_activity_proposal')&&!(actor.mode==='bootstrap'&&['sv_labor_indexes','sv_labor_config'].includes(branch)))throw failure(400,'La coordinación no se modifica desde los datos');}
+   if(actor.operation==='sale-delete'){
+    const draft=require('./sale-delete-preparation-link').companion(patch,actor);
+    if(draft){
+     if(!operationalSummaries||!saleDeleteRelations)throw failure(409,'Falta sincronizar los índices de compras.');
+     jsonValue(draft[1],parts(draft[0]).length);entries.push(draft);
+    }
+   }
    for(const [path,value]of entries){let merged=false;for(const [parent,old]of staged){if(path===parent||parent.startsWith(path+'/'))staged.delete(parent);else if(path.startsWith(parent+'/')){staged.set(parent,put(old,parts(path.slice(parent.length+1)),value));merged=true;break;}}if(!merged)staged.set(path,copy(value));}
   }
   const finalChecks=[];
@@ -247,6 +254,10 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     }
     const financialMaintenance=saleFinancialDependencies?await require('./sale-financial-dependencies-projections').augment({patch,raw,get,exists:async()=>financialInstalled}):{maintained:false};
     const relationsMaintenance=purchaseApprovalOperationId?{maintained:false}:relationsPrepared||purchaseProjectionOperationId||purchaseCommercialOperationId?{maintained:true}:saleDeleteRelations?await require('./sale-delete-target-projections').augment({patch,raw,get,exists:path=>store.exists(path)}):{maintained:false};
+    for(const [path,value] of staged)if(actor.operation==='sale-delete'&&path.startsWith('sv_purchase_exterior_drafts/')){
+     const list=patch['sisventas/listas_materiales/'+path.split('/')[1]];
+     if(!relationsMaintenance.maintained||list?._svReadRevision!==value.sourceReadRevision||list?._svReadOperation!==opId)throw failure(409,'La preparación no se pudo sincronizar.');
+    }
     const receiptResult=['admin-expense-create','admin-expense-edit'].includes(actor.operation)?{ok:true,committed:true,key:result.key}:purchaseProjectionOperationId||purchaseCommercialOperationId||purchaseApprovalOperationId||['user','bootstrap'].includes(actor.mode)?copy(result):{ok:true,committed:true};
     patch['sv_labor_receipts/'+opId]={fence:lease.fence,digest:requestDigest,actorUid:actor.uid,result:receiptResult,confirmedAt:now()};patch.sv_labor_guard=null;
     if((actor.mode==='user'||actor.mode==='command')&&actor.financialAction&&actor.financialAction!=='ventas.eliminar'){

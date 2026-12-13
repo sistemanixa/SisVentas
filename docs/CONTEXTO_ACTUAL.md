@@ -1,3 +1,7 @@
+## Eliminación con compra en preparación · 13/12/2026
+
+En codex/v4, la eliminación administrativa directa de una venta retira su lista y ajusta la preparación conjunta y el borrador en el mismo plan. Conserva los demás orígenes, extras y precios. Invalida totales para recalcular. Verifica permisos de Compras, ausencia de órdenes y vigencia antes de confirmar. La OT reconoce descriptores de precio sin movimiento y consulta originales en grupos de hasta seis. 160 pruebas locales aprobadas con almacenamiento simulado. Pendiente validar en emulador la escritura conjunta y medir latencia real. Sin despliegue ni eliminación de datos reales. Resto de v4 en pausa.
+
 ## Finalizar conjunto · 13/12/2026
 
 La interfaz enlaza Finalizar con la revisión de lista vista al abrir y la del borrador. Las 104 pruebas locales pasaron, incluidos cambio concurrente y acuse perdido sin reenviar. Se simuló la escritura y se ejecutó el proyector real en memoria. Pendiente validar en Firebase. Sin publicación ni activación.
