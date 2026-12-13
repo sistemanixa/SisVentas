@@ -1,3 +1,7 @@
+# Ensayo de restauración de stock · 13/12/2026
+
+Rama codex/stock-clean-v1. El ensayo calcula la reversión en memoria y exige que sigan coincidiendo productos y resúmenes antes de devolver los cambios. Pasaron 193 pruebas específicas. En el emulador RTDB se convirtió y restauró un conjunto ficticio de 170 productos con acceso administrativo de prueba y comparación completa. Por separado se verificó la restitución exacta en memoria mediante lecturas de producción, sin escrituras. Antes del corte faltan respaldo verificado, pausa de escritores, validación de operaciones simultáneas y pruebas integrales de los cuatro módulos. Sin activación ni publicación.
+
 # Ensayo de conversión · 13/12/2026
 
 El plan de inventario calcula el disponible provisional, conserva enCompra y costos y prevé el recuento físico posterior. La revisión física ahora sobrevive en ambos modelos de resumen. Ensayo en memoria con cobertura completa en la lectura, sin cambios externos. Pruebas focales locales 162/162. Emulador de OT con reglas experimentales privadas: entrega, instalación, devolución pendiente, recepción y rendición con recuperación de acuse simulada. Esta evidencia no cubre los demás módulos. Antes del corte faltan el ensamblado, resolver la batería ampliada de Arquitectura, permisos y operaciones completas, detener escrituras antiguas, respaldo verificado y nueva lectura estable. No publicar ni ejecutar el plan por sí solo.
