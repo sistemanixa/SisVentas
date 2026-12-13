@@ -1,0 +1,129 @@
+(function(root,factory){
+ const api=typeof module==='object'&&module.exports
+  ?factory(require('./stock-clean-commit.v1'),require('./stock-clean-ot-patch.v1'),require('./stock-clean.v1'))
+  :factory(root.SVStockCleanCommit,root.SVStockCleanOTPatch,root.SVStockClean);
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ else root.SVStockCleanOTAdapter=api;
+})(globalThis,function(Commit,Patch,Model){
+ 'use strict';
+ const otPath='sisventas/ordenes_trabajo/',stockPath='sisventas/inventario_operativo/',mirrorPath='sisventas/compras_resumen/inventario_operativo/';
+ const key=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);
+ const kinds=new Set(['delivery','installation','returnPending','returnReceived','custody']);
+ const moving=new Set(['delivery','returnReceived']);
+ const fail=(code,message)=>Object.assign(Error(message),{code});
+ function create({readFresh,update,capture,current,operationId,isService,now=Date.now,pendingStorage,databaseId}){
+  if([readFresh,update,capture,current,operationId,isService,now].some(fn=>typeof fn!=='function'))throw TypeError('Faltan los puertos de OT.');
+  const prepared=new WeakMap(),busy=new Set(),memory=new Map();
+  const scope=(actor,otKey)=>JSON.stringify([actor.uid,otKey]);
+  const retired=()=>fail('SV_STOCK_SESSION','La sesión cambió.');
+  const review=()=>fail('SV_STOCK_OT_REVIEW','La OT o el inventario cambiaron. Volvé a abrirlos.');
+  const uncertain=()=>fail('SV_STOCK_WRITE_UNCONFIRMED','Revisá el estado de la misma operación antes de repetir.');
+  if(pendingStorage&&(!key(databaseId)||['getItem','setItem','removeItem'].some(k=>typeof pendingStorage[k]!=='function')))throw TypeError('Falta identificar la base de datos.');
+  const storageKey=id=>'sv.stock.pending.v1:'+databaseId+':'+id;
+  function lookup(id){
+   if(!pendingStorage)return memory.get(id);
+   const raw=pendingStorage.getItem(storageKey(id));
+   if(raw===null)return;
+   const intent=JSON.parse(raw),cert=intent?.expected?.certificate;
+   if(!key(intent?.operationId)||cert?.operationId!==intent.operationId||
+      JSON.stringify([cert.authority?.uid,cert.otKey])!==id||
+      !intent.expected.pointers||!Object.keys(intent.expected.pointers).every(key))throw uncertain();
+   return intent;
+  }
+  function remember(id,intent){
+   if(lookup(id))throw uncertain();
+   if(pendingStorage)pendingStorage.setItem(storageKey(id),JSON.stringify(intent));
+   else memory.set(id,intent);
+  }
+  function forget(id,intent){
+   if(JSON.stringify(lookup(id))!==JSON.stringify(intent))return;
+   if(pendingStorage)pendingStorage.removeItem(storageKey(id));
+   else memory.delete(id);
+  }
+  function port(actor){
+   if(!actor||!key(actor.uid)||!current(actor))throw retired();
+   return Commit.create({readFresh,update,current:()=>current(actor)});
+  }
+  async function read(actor,path){
+   if(!current(actor))throw retired();
+   const value=await readFresh(path);
+   if(!current(actor))throw retired();
+   return value;
+  }
+  async function prepare({otKey,kind,expectedRevision}){
+   if(!key(otKey)||!kinds.has(kind)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw review();
+   const actor=capture(),io=port(actor),id=scope(actor,otKey);
+   if(lookup(id)||busy.has(id))throw uncertain();
+   const [cutId,original]=await Promise.all([io.fence(),read(actor,otPath+otKey)]);
+   if(!original||(original.stockFlowRevision??0)!==expectedRevision||original.eliminado===true&&kind==='delivery')throw review();
+   const handle=Object.freeze({atomicStock:true,otKey,kind});
+   prepared.set(handle,{actor,cutId,original:structuredClone(original)});
+   return handle;
+  }
+  async function save(handle,lines){
+   const state=prepared.get(handle);
+   if(!state||!Array.isArray(lines)||lines.length<1||lines.length>Model.MAX_SLOTS)throw review();
+   const {actor,cutId,original}=state,{otKey,kind}=handle,scopeKey=scope(actor,otKey);
+   const io=port(actor);
+   if(lookup(scopeKey)||busy.has(scopeKey))throw uncertain();
+   prepared.delete(handle);
+   busy.add(scopeKey);
+   try{
+    const input=structuredClone(lines),inventory=Object.create(null);
+    const products=[...new Set(input.map(line=>line?.productKey))];
+    if(!products.every(key))throw review();
+    // Verify using canonical products, never a catalogue root or cached rows.
+    const catalog=Object.create(null);
+    for(const sku of products){
+     const product=await read(actor,'sisventas/productos/'+sku);
+     if(!product)throw review();
+     let stock,summary;
+     catalog[sku]=product;
+     if(moving.has(kind)){
+      [stock,summary]=await Promise.all([read(actor,stockPath+sku),read(actor,mirrorPath+sku)]);
+      if(!stock||!summary||stock.general!==summary.general||(stock.stockFlowRevision??0)!==(summary.stockFlowRevision??0)||
+       !Number.isSafeInteger(stock._svReadRevision)||stock._svReadRevision<0||stock._svReadRevision>=Number.MAX_SAFE_INTEGER||
+       stock._svReadRevision!==summary._svReadRevision||stock._svReadOperation!==summary._svReadOperation)throw review();
+      inventory[sku]=stock;
+     }
+    }
+    if(input.some(line=>!key(line.rowKey)||!original.materiales?.[line.rowKey]||
+     isService(original.materiales[line.rowKey],catalog[line.productKey])!==false))throw review();
+    const op=operationId(),at=now();
+    const patch=Patch.build({model:Model,operationId:op,otKey,original,inventory,kind,lines:input,cutId,authority:actor,actorName:actor.name,at,catalog});
+    const pointers={};
+    for(const [sku,stock] of Object.entries(inventory)){
+     for(const field of ['general','stockFlowRevision'])patch[mirrorPath+sku+'/'+field]=patch[stockPath+sku+'/'+field];
+     for(const prefix of [stockPath,mirrorPath]){
+      patch[prefix+sku+'/_svReadRevision']=stock._svReadRevision+1;
+      patch[prefix+sku+'/_svReadOperation']=op;
+     }
+     pointers[sku]=patch[stockPath+sku+'/stockTransition'];
+    }
+    const intent={operationId:op,expected:{certificate:patch[otPath+otKey+'/stockTransition'],pointers}};
+    // Persist before dispatch so reloading during a write cannot lose the intent.
+    remember(scopeKey,intent);
+    let result;
+    try{result=await io.commit({cutId,operationId:op,patch});}
+    catch(error){if(error?.code!=='SV_STOCK_WRITE_UNCONFIRMED')forget(scopeKey,intent);throw error;}
+    forget(scopeKey,intent);
+    return result;
+   }finally{busy.delete(scopeKey);}
+  }
+  async function resolve({otKey}){
+   if(!key(otKey))throw review();
+   const actor=capture(),io=port(actor),id=scope(actor,otKey),intent=lookup(id);
+   if(busy.has(id))throw uncertain();
+   if(!intent)return {status:'none'};
+   const result=await io.resolve({...intent,readEvidence:async()=>{
+    const certificate=await read(actor,otPath+otKey+'/stockTransition'),pointers={};
+    for(const sku of Object.keys(intent.expected.pointers))pointers[sku]=await read(actor,stockPath+sku+'/stockTransition');
+    return {certificate,pointers};
+   }});
+   if(result.status==='committed')forget(id,intent);
+   return result;
+  }
+  return Object.freeze({prepare,save,resolve});
+ }
+ return Object.freeze({create});
+});

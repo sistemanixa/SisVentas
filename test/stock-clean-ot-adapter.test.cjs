@@ -1,0 +1,52 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {create}=require('../js/core/stock-clean-ot-adapter.v1');
+const ot='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
+function fixture({lost=false,service=false,pendingStorage}={}){
+ const stock={general:8,stockFlowRevision:1,_svReadRevision:3,_svReadOperation:'previous'};
+ const rows={0:{productoKey:'p',vendida:3,entregada:0,instalada:0}};
+ const state=new Map([[ot,{id:'OT-001',stockFlowRevision:2,materiales:rows}],[sku,stock],[mirror,{...stock}],
+  ['sisventas/config/stockFlow',{ready:true,schema:1,cutId:'cut'}],['sisventas/productos/p',{unidad:'Unidad',service}]]);
+ const writes=[],reads=[],actor={uid:'a',role:'admin',permissionRevision:1,accessVersion:null,name:'Ficticio'};
+ let valid=true;
+ const reopen=(databaseId="demo")=>create({pendingStorage,databaseId,capture:()=>actor,current:()=>valid,operationId:()=>'op',now:()=>1000,isService:(_row,product)=>product.service,
+  readFresh:async path=>{reads.push(path);return structuredClone(state.get(path)??null);},
+  update:async patch=>{writes.push(patch);for(const [path,value] of Object.entries(patch))state.set(path,value);if(lost)throw Error('Sin acuse');}});
+ return {api:reopen(),reopen,writes,reads,state,revoke:()=>{valid=false;}};
+}
+const prepare={otKey:'ot',kind:'delivery',expectedRevision:2};
+const lines=[{rowKey:'0',productKey:'p',quantity:2}];
+test('prepara una entrega puntual, escribe remito y espejo y recupera el mismo ID',async()=>{
+ const {api,writes,reads}=fixture({lost:true});
+ const handle=await api.prepare(prepare);
+ await assert.rejects(api.save(handle,lines),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ await assert.rejects(api.prepare(prepare),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ assert.deepEqual(await api.resolve({otKey:'ot'}),{status:'committed',operationId:'op'});
+ assert.equal(writes.length,1);
+ assert.equal(writes[0][sku+'/general'],6);assert.equal(writes[0][mirror+'/general'],6);
+ assert.equal(writes[0][ot+'/remitosEntrega/op'].items[0].cantidad,2);
+ assert(reads.includes('sisventas/productos/p'));assert(!reads.includes('sisventas/productos'));
+});
+test('la baja de sesión y un servicio no producen update',async()=>{
+ const first=fixture(),handle=await first.api.prepare(prepare);first.revoke();
+ await assert.rejects(first.api.save(handle,lines),{code:'SV_STOCK_SESSION'});
+ const second=fixture({service:true});
+ await assert.rejects(second.api.save(await second.api.prepare(prepare),lines),{code:'SV_STOCK_OT_REVIEW'});
+ assert.equal(first.writes.length+second.writes.length,0);
+});
+
+test('una recarga conserva el intento solo en su base hasta confirmar sin repetir la escritura',async()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ const f=fixture({lost:true,pendingStorage:storage});
+ await assert.rejects(f.api.save(await f.api.prepare(prepare),lines),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ const restored=f.reopen();
+ assert.deepEqual(await f.reopen('otra').resolve({otKey:'ot'}),{status:'none'});
+ await assert.rejects(restored.prepare(prepare),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ assert.deepEqual(await restored.resolve({otKey:'ot'}),{status:'committed',operationId:'op'});
+ assert.equal(f.writes.length,1);assert.equal(map.size,0);
+});
+test('sin espacio para el intento no despacha el movimiento',async()=>{
+ const f=fixture({pendingStorage:{getItem:()=>null,setItem(){throw Error('cuota');},removeItem(){}}});
+ await assert.rejects(f.api.save(await f.api.prepare(prepare),lines),/cuota/);
+ assert.equal(f.writes.length,0);
+});

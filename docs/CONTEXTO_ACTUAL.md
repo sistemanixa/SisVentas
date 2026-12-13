@@ -1,3 +1,7 @@
+# Adaptador de OT · candidata v3.24.9 · 13/12/2026
+
+Componentes de entrega, rendición y devolución en rama. El adaptador admite almacenamiento de sesión inyectado por base, usuario y OT. Las pruebas con datos ficticios recrean el adaptador tras perder la confirmación. Falta conectarlo a la interfaz activa y validar con Firebase antes de publicar. Producción intacta.
+
 # OT archivadas · candidata v3.24.9 · 13/12/2026
 
 Integrados el lector de archivadas y el tratamiento de origen de venta sin consulta. Pasaron 58 pruebas Node en cinco archivos de stock y origen. Falta conectar escritura y confirmación persistente, validar tras recarga en emulador, completar los cuatro circuitos y conciliar las existencias reales antes de la conversión. Producción sin cambios.
