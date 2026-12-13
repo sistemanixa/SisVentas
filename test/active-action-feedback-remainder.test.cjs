@@ -4,7 +4,18 @@ const {readActiveApp}=require('./helpers/active-app'),{extract}=require('../scri
 const overlay=require('../scripts/lib/active-action-feedback-remainder-overlay.cjs'),changes=require('../scripts/lib/active-action-feedback-remainder-patch.json');
 // Historical overlay input: the immutable application on which its exact pins were reviewed.
 const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.21.14.js'),'utf8').replace(/\r\n/g,'\n'),patched=overlay.apply(source),active=readActiveApp().source;
-for(const change of changes.filter(change=>!['registrarMovCaja','toggleChecklistFase'].includes(change.name)))test(change.name+' active action retains the reviewed acknowledged operation',()=>{assert.equal(extract(active,change.name).text,change.after);});
+// The v3 overlay remains byte-checked below. These v4 actions now guard the
+// sending session and preserve the identity of warranties across retries.
+const v4Reviewed={
+ chatEnviar:'78c85c98b80aba70b8fdbcc06fc23518737959b31429d7c658d7ac5862a40d82',
+ guardarNuevoGenerico:'a7740520f5fbd19e5736eac01a68bc8e4290306fd816a6bcc6b3c2a20b60029c',
+ guardarGarantia:'0fde8f6b0fa56b67577002546400604c4e09d28625f0434b0158249f8835ae25'
+};
+for(const change of changes.filter(change=>!['registrarMovCaja','toggleChecklistFase'].includes(change.name)))test(change.name+' active action retains the reviewed acknowledged operation',()=>{
+ const current=extract(active,change.name).text;
+ if(v4Reviewed[change.name])assert.equal(require('node:crypto').createHash('sha256').update(current.replace(/\r\n/g,'\n')).digest('hex'),v4Reviewed[change.name]);
+ else assert.equal(current,change.after);
+});
 test('active phase checklist returns the dedicated acknowledged save instead of the retired general OT write',async()=>{const row={fbKey:'fictional',checks:{preparacion:[false,false,false,false,false]}},calls=[],ack=Promise.resolve('confirmed'),context={otActualId:'fictional',otData:[row],CHECKLISTS:{preparacion:Array(5)},normalizarChecklistOT(){},otGuardarChecklistDirecto(...args){calls.push(args);return ack;},fbGuardarOT(){throw Error('General OT write forbidden');}};vm.createContext(context);vm.runInContext(extract(active,'toggleChecklistFase').text,context);assert.equal(context.toggleChecklistFase('preparacion'),ack);assert.equal(await ack,'confirmed');assert.equal(calls.length,1);assert.deepEqual(calls[0],[row,'preparacion',null,true]);});
 for(const change of changes)test(change.name+' exact historical action patch preserves existing operations',()=>{
  const actual=extract(patched,change.name).text;assert.equal(actual,change.after);new vm.Script(actual);

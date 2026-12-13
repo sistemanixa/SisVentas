@@ -480,6 +480,15 @@
     return window.fbRemove(window.fbRef(window.fbDB, path));
   }
 
+  function reviewExteriorPreparation(saleKey) {
+    if(!window.SVExteriorPreparationHostV4?.bind||typeof window.crypto?.randomUUID!=='function')return Promise.reject(Error('La revisión local de Exterior todavía no está disponible.'));
+    return window.SVExteriorPreparationHostV4.bind(window).reviewPreparation({saleKey:saleKey,operationId:window.crypto.randomUUID(),at:Date.now()});
+  }
+  function reviewExteriorCancellation(listKey) {
+    if(!window.SVExteriorPreparationHostV4?.bind||typeof window.crypto?.randomUUID!=='function')return Promise.reject(Error('La revisión local de Exterior todavía no está disponible.'));
+    return window.SVExteriorPreparationHostV4.bind(window).reviewCancellation({listKey:listKey,operationId:window.crypto.randomUUID(),at:Date.now()});
+  }
+
   function createListFromSale(saleValue, options) {
     options=options||{};
     var saleKey=typeof saleValue==='string'?saleValue:saleValue&&saleValue.fbKey;
@@ -2431,6 +2440,8 @@
     createListFromSale: createListFromSale,
     openMaterialList: openMaterialList,
     openOrder: openOrder,
+    reviewExteriorPreparation: reviewExteriorPreparation,
+    reviewExteriorCancellation: reviewExteriorCancellation,
     installCancellation: installCancellation,
     uninstallCancellation: uninstallCancellation,
     verifyOrderCancellation: verifyOrderCancellation,

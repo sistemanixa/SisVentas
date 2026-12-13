@@ -74,6 +74,22 @@
       return path.split('/');
     },options);
   }
+
+  function exteriorSegments(input) {
+    const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
+    if(input&&typeof input==='object'){
+      const {path,orderByChild,equalTo,limitToFirst}=input;
+      if(Object.keys(input).sort().join(',')!=='equalTo,limitToFirst,orderByChild,path'||limitToFirst!==1||typeof equalTo!=='string'||!equalTo||equalTo.length>160||/[\u0000-\u001f\u007f]/.test(equalTo)||!(path==='sisventas/ordenes'&&orderByChild==='listaMaterialesId'&&key(equalTo)||path==='sisventas/listas_materiales'&&['ventaFbKey','ventaId'].includes(orderByChild)))throw error('SV_OT_READ_PATH');
+      const parts=path.split('/');parts.query={orderBy:JSON.stringify(orderByChild),equalTo:JSON.stringify(equalTo),limitToFirst:'1'};return parts;
+    }
+    if(typeof input!=='string')throw error('SV_OT_READ_PATH');
+    if(['sisventas/config/stockFlow','sv_sale_delete_relations/config','sv_sale_delete_relations/v1/coverage','sv_sale_delete_relations/v1/coverage/revision'].includes(input))return input.split('/');
+    const parts=input.split('/');
+    if(parts.length===3&&parts[0]==='sisventas'&&['ventas','listas_materiales','productos','proveedores'].includes(parts[1])&&key(parts[2]))return parts;
+    if(parts.length===4&&parts.slice(0,3).join('/')==='sisventas/compras_resumen/listas_materiales'&&key(parts[3]))return parts;
+    throw error('SV_OT_READ_PATH');
+  }
+  function createExterior(options){return scoped(exteriorSegments,options);}
   function scoped(segments,{databaseURL, capture, current, fetch: request = globalThis.fetch,
     timeoutMs = 20000, maxBytes = 4194304}) {
     const base = new URL(databaseURL);
@@ -151,6 +167,7 @@
         }
         const url = new URL(parts.map(encodeURIComponent).join('/') + '.json', base);
         url.searchParams.set('auth', token);
+        if(parts.query)for(const [name,value]of Object.entries(parts.query))url.searchParams.set(name,value);
         let response;
         try {
           response = await request(url.href, {method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error', signal});
@@ -192,5 +209,5 @@
     return Object.freeze({refreshAccess, accessVersion, readFresh, isService});
   }
 
-  return Object.freeze({create, createAgenda, createReceipt, isService});
+  return Object.freeze({create, createAgenda, createReceipt, createExterior, isService});
 });

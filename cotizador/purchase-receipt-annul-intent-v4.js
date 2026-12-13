@@ -23,6 +23,11 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
   const marker=await read('sisventas/config/stockFlow');if(marker?.schema!==1||marker.ready!==true||!key(marker.cutId))throw fail();
   const saved=order.anulacionRecepcion;
   if(saved){
+   const products=new Set((order.items||[]).filter(row=>(row.cantidadOrdenada??row.cantidad)>0).map(row=>row.productoKey));
+   if(saved.cutId!==marker.cutId||saved.evidenceOrigin!=='authorized-responsible-declaration'||
+      !Number.isSafeInteger(saved.stamp)||saved.stamp<=0||!Array.isArray(saved.products)||
+      saved.products.length!==products.size||new Set(saved.products).size!==products.size||
+      saved.products.some(p=>!products.has(p)))throw fail();
    if(saved.operationId!==operationId||saved.actor!==access.uid||!same(saved.declaration,declared)||!saved.beforeHash||saved.beforeHash!==expectedHash||!order.anulada||order.estado!=='cancelada'||!Array.isArray(saved.products)||!saved.products.length||!saved.products.every(key))throw fail();
    for(const p of saved.products){const stock=await read('sisventas/inventario_operativo/'+p);if(stock?.operaciones?.[operationId]!==saved.stamp)throw fail();}
    await recheck();return{status:'replay',operationId,orderKey,records:[],preconditions};

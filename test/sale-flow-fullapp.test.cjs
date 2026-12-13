@@ -6,8 +6,14 @@ function duplicateFixture(item){const filename=require.resolve('./sale-duplicate
 async function flow({ackError=false,changeRole=false,revoke=false,lostAck=false,conIva=false,discount=0,zero=false,degraded=false}={}){
  const items=Array.from({length:16},(_,index)=>({cod:'P-'+index,productoFbKey:'p'+index,desc:'Fixture '+index,qty:2,punit:100+index,costoUnitarioCompra:10+index,costoVersion:1})),original={id:'FIXTURE-ORIGINAL',responsableUid:'u',items,total:3440};
  const backend=createBackend({ventas:{original},presupuestos:{},pagos:{}}),page=backend.page(),root=page.context;
+ // The real SaleWriter scopes durable creation identity by Firebase app/database/actor.
+ // These are fictional fixture ports; they never read or write a live database.
+ const storage=new Map(),app={options:{databaseURL:'https://fixture.invalid/'}};
+ root.fbApp=app;root.fbDB.app=app;root.fbAuth.app=app;root._svOperacionesSesionEpoch=1;
+ root.sessionStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)};
  backend.setReturnCapability({ok:true,revision:'fixture-real',saleReturn:{version:1,enabled:!degraded,purpose:'sale-return-to-budget',coordinated:true,rules:{version:1,verified:true,digest:require('node:crypto').createHash('sha256').update('fictitious rules only').digest('hex')}}});
  backend.state.sv_permisos=Permission.build({admin:{acciones:{ventas:{moverPresupuesto:true,crear:true,editar:true},presupuestos:{crear:true}}}});
+ root.PERMISOS_ROLES=structuredClone(backend.state.sv_permisos);
  backend.store.query=async(path,field,value)=>Object.fromEntries(Object.entries(backend.get(path)||{}).filter(([,record])=>record?.[field]===value));
  apply(backend.state,Membership.buildIndex({},{generation:'fixture-fullapp-generation',ready:true}).patch);
  const before=backend.get('sisventas'),copy=duplicateFixture(items[0]);copy.original.items=items;

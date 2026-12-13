@@ -13,19 +13,19 @@ const conflict=()=>Object.assign(Error('Precondición de recepción pendiente de
 const unknown=()=>Object.assign(Error('Comprobar el mismo recibo.'),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
 const equalKeys=(obj,keys)=>same(Object.keys(obj).sort(),[...keys].sort());
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v)&&!['constructor','__proto__','prototype'].includes(v);
-function scope(plan,orderKey){
- const {actor:{uid},patch,preconditions:before,operationId}=plan;
+function scope(plan,orderKey,uid,annul){
+ const {patch,preconditions:before,operationId}=plan;
  const order='sisventas/ordenes/'+orderKey,profile='sv_chat_roles/'+uid,role=before[profile]?.rol;
  const skuPaths=Object.keys(patch).filter(p=>p.startsWith('sisventas/inventario_operativo/'));
  if(!key(uid)||!key(orderKey)||!key(operationId)||!key(role)||!skuPaths.length||skuPaths.length>100||
     skuPaths.some(p=>!key(p.split('/')[2])||p.split('/').length!==3)||
-    !before[order]||(!before[order].ventaFbKey&&before[order].ventaId))throw conflict();
+    !before[order]||(!annul&&!before[order].ventaFbKey&&before[order].ventaId))throw conflict();
  const mirror=p=>p.replace('sisventas/','sisventas/compras_resumen/');
  const writes=[order,mirror(order),...skuPaths.flatMap(p=>[p,mirror(p)]),Graph.recordPath(order),Graph.ROOT+'/coverage'];
  const reads=[...writes,profile,'sv_permisos/'+role,'sv_access_resets/'+uid,'sisventas/config/stockFlow',Graph.CONFIG];
  if(reads.length>64||Buffer.byteLength(JSON.stringify(plan))>MAX_BYTES)throw conflict();
  const link=before[order].ventaFbKey;
- if(link){
+ if(link&&!annul){
   const sale='sisventas/ventas/'+link;
   const targets=Object.keys(patch),inputs=Object.keys(before);
   const derived=p=>['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/','sv_purchase_exterior_source_shapes/'].some(prefix=>p.startsWith(prefix)&&p.length>prefix.length);
@@ -41,7 +41,7 @@ function scope(plan,orderKey){
  if(!equalKeys(patch,writes)||!equalKeys(before,reads))throw conflict();
  return reads;
 }
-function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now}){
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false}){
  const url=new URL(databaseURL);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
    url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
@@ -49,7 +49,9 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
  const store=createLaborRtdbStore({databaseURL,accessToken,now,requestMs:1500,
   fetchImpl:(url,opts)=>fetchImpl(url,{...opts,redirect:'error'})});
  return async function handle(req,pathname,input){
-  if(pathname!=='/v4/purchase/receipt/confirm'||req.method!=='POST')return {status:404,body:{}};
+  const annul=allowAnnul===true&&pathname==='/v4/purchase/receipt/annul';
+  const stamp=now();
+  if((!annul&&pathname!=='/v4/purchase/receipt/confirm')||req.method!=='POST')return {status:404,body:{}};
   const body=structuredClone(input),intent=body?.intent;
   let identity;
   const auth={verifyIdToken:async token=>{
@@ -57,8 +59,11 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    identity={uid:claims.uid,claims};return claims;
   }};
   async function atomicCommit(plan){
-   const paths=scope(plan,intent.orderKey),operationId=plan.operationId;
-   if(identity.uid!==plan.actor.uid||operationId!==intent.operationId)throw conflict();
+   const paths=scope(plan,intent.orderKey,identity.uid,annul),operationId=plan.operationId;
+   const terminal=plan.patch['sisventas/ordenes/'+intent.orderKey]?.anulacionRecepcion;
+   const products=Object.keys(plan.patch).filter(path=>path.startsWith('sisventas/inventario_operativo/')).map(path=>path.split('/')[2]).sort();
+   if(annul&&(!terminal||!Array.isArray(terminal.products)||!same([...terminal.products].sort(),products)||terminal.actor!==identity.uid||terminal.operationId!==operationId||terminal.cutId!==body.cutId||terminal.stamp!==stamp))throw conflict();
+   if((!annul&&identity.uid!==plan.actor.uid)||operationId!==intent.operationId)throw conflict();
    const opId='oc4_'+digest([identity.uid,intent.orderKey,operationId]);
    const hash=digest({operationId,patch:plan.patch,preconditions:plan.preconditions});
    const receiptPath='sv_labor_receipts/'+opId;
@@ -69,6 +74,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    const ack={committed:true,operationId};
    try{
     await store.acquire(lease,writer);acquired=true;live();
+    if(annul&&(await store.read(receiptPath))!==null)throw unknown();
     const rows=await Promise.allSettled(paths.map(p=>store.read(p)));
     live();
     const snapshot=new Map();
@@ -81,7 +87,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      if(!snapshot.has(p))throw conflict();
      return structuredClone(snapshot.get(p));
     };
-    const repeat=Joint.create({readFresh,Adapter,Projection,Joint:binding,now,authenticatedActor:async()=>identity,
+    const repeat=(annul?Joint.cancellation:Joint.create)({readFresh,Adapter,Projection,Joint:binding,now:annul?()=>stamp:now,authenticatedActor:async()=>identity,
      atomicCommit:async next=>{
       if(submitted||!same(next,plan))throw conflict();
       const receipt={fence:lease.fence,digest:hash,actorUid:lease.actorUid,result:ack,confirmedAt:now()};
@@ -94,7 +100,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
       return ack;
      }});
     const result=await repeat(intent);
-    if(!done||!result.committed)throw unknown();
+    if(!done||!(annul?result.status==='committed':result.committed))throw unknown();
     return ack;
    }catch(e){
     if(submitted){
@@ -104,13 +110,13 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      }
      throw unknown();
     }
-    if(!acquired)throw unknown();
+    if(!acquired||e?.code==='SV_OC_RECEIPT_UNCONFIRMED')throw unknown();
     throw conflict();
    }finally{
     if(acquired&&!done)await store.abort(lease).catch(()=>{});
    }
   }
-  const serve=Transport.create({businessAuth:auth,databaseURL,Adapter,Projection,Joint:binding,now,atomicCommit,
+  const serve=Transport.create({businessAuth:auth,databaseURL,Adapter,Projection,Joint:binding,now:annul?()=>stamp:now,atomicCommit,
    readFresh:p=>store.read(p)});
   return serve(req,pathname,body);
  };

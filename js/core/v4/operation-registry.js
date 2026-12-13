@@ -133,7 +133,7 @@
  feature('venta','core/sale-writer.v1','prepare','ventas SVGuardedWrites','firebase',{'confirmar-cambios':'commit'});
  feature('venta','core/commercial-ownership','prepare','ventas','mixed',{'asignar-responsable':'assign'});
  feature('proveedores','core/provider-writes','plan','proveedores','firebase',{'guardar-lote':'batch'});
- feature('ordenes','core/purchase-order-links.v1',null,'ordenes','firebase',{'desvincular':'unlink'});
+ group('ordenes','preview','ordenes listas_materiales ventas',['js/core/purchase-order-links.v1.js'],[['desvincular','local',null,'pending']]);
  feature('ordenes','modules/purchase-pdf-import','analyze','PDF','external',{'analizar-pdf':null});
  feature('ordentrabajo','core/labor-writes','prepareOT','ordenesTrabajo','mixed',{'guardar-nota':'writeOTNote'});
  feature('ordentrabajo','core/manual-delivery-writer.v1','capture','inventario_operativo','firebase',{'entrega-manual':'save'});

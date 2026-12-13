@@ -39,7 +39,7 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |informes|2|1|guardar|
 |kits|4|2|consultar, guardar, eliminar, consultar-disponible|
 |notificaciones|6|4|consultar, modificar-chat, enviar-mensaje, marcar-leido, limpiar-chat, preferencias-push|
-|ordenes|11|9|manual-order, edit-order, order-status, order-reconcile, recover-journal, receipt, desvincular, analizar-pdf|
+|ordenes|11|8|manual-order, edit-order, order-status, order-reconcile, recover-journal, receipt, desvincular, analizar-pdf|
 |ordentrabajo|15|14|guardar, checklist, firma, firma-tecnico, guardar-nota, entrega-manual|
 |presupuesto|6|4|guardar, eliminar, generar-enlace, revocar-enlace, ver-propuesta|
 |procesos|1|0|consultar|
@@ -91,7 +91,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |informes|—|guardar|—|consultar|—|
 |kits|—|consultar, eliminar, guardar|—|—|consultar-disponible|
 |notificaciones|modificar-chat|consultar|preferencias-push|enviar-mensaje, limpiar-chat, marcar-leido|—|
-|ordenes|—|edit-order, manual-order, order-cancel-received, order-delete, order-reconcile, order-status, receipt, recover-journal|analizar-pdf|consultar, desvincular|—|
+|ordenes|—|edit-order, manual-order, order-cancel-received, order-delete, order-reconcile, order-status, receipt, recover-journal|analizar-pdf|consultar|desvincular|
 |ordentrabajo|archivar, close, conservar-vinculo, corregir-producto, crear-desde-venta|checklist, custody, delivery, firma, firma-tecnico, guardar, guardar-nota, return|—|consultar, entrega-manual|—|
 |presupuesto|—|eliminar, generar-enlace, guardar, revocar-enlace, ver-propuesta|—|consultar|—|
 |procesos|—|consultar|—|—|—|
@@ -111,7 +111,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |usuarios|administrar-acceso, directorio|guardar|—|consultar|—|
 |vacaciones|—|guardar|—|consultar|—|
 |venta|eliminar, preparar-eliminacion|asignar-responsable, guardar|—|confirmar-cambios, consultar|—|
-|**Total**|28|93|8|34|20|
+|**Total**|28|93|8|33|21|
 
 ## Operaciones
 
@@ -211,7 +211,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |notificaciones.preferencias-push|[refreshUi](../js/modules/push-notifications.js#L154)|—|external|push|pending|
 |ordenes.analizar-pdf|[analyze](../js/modules/purchase-pdf-import.js#L11)|—|external|PDF|pending|
 |ordenes.consultar|[fbCargarOrdenes](../js/app.v4.0.0.js#L30932)|—|firebase|ordenes, proveedores|mapped|
-|ordenes.desvincular|—|[unlink](../js/core/purchase-order-links.v1.js#L3)|firebase|ordenes|pending|
+|ordenes.desvincular|[preview](../js/core/purchase-order-links.v1.js#L9)|—|local|ordenes, listas_materiales, ventas|pending|
 |ordenes.edit-order|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordenes.manual-order|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordenes.order-cancel-received|[detail](../js/modules/purchase-orders.js#L528)|[cancelOrder](../js/core/financial-commands.js#L276)|mixed|ordenes, /compras/ordenes|mapped|
@@ -314,7 +314,7 @@ Recuento estático por archivo del app declarado en HTML y de js/core y js/modul
 
 |Archivo|Lecturas SDK|Escrituras SDK|Guard|Fetch|Fuente en registro|
 |---|---:|---:|---:|---:|---|
-|js/app.v4.0.0.js|125|200|2|31|sí|
+|js/app.v4.0.0.js|126|196|2|31|sí|
 |js/core/bonus-payment.v1.js|0|0|0|2|sí|
 |js/core/chat-history.js|3|0|0|0|revisar|
 |js/core/chat-read-model.js|1|4|0|0|sí|
@@ -337,7 +337,6 @@ Recuento estático por archivo del app declarado en HTML y de js/core y js/modul
 |js/core/provider-writes.js|0|1|0|0|sí|
 |js/core/purchase-exterior-ports.v1.js|1|0|0|0|sí|
 |js/core/purchase-exterior-review.v1.js|1|0|0|0|sí|
-|js/core/purchase-order-links.v1.js|0|1|0|0|sí|
 |js/core/salary-coverage-read.v1.js|1|0|0|0|revisar|
 |js/core/sale-writer.v1.js|0|2|1|0|sí|
 |js/core/session-recovery.js|0|0|0|1|sí|
@@ -346,6 +345,7 @@ Recuento estático por archivo del app declarado en HTML y de js/core y js/modul
 |js/core/user-directory.js|2|0|0|1|sí|
 |js/core/v4/agenda-controller.js|0|1|0|0|revisar|
 |js/core/v4/commercial-observation-controller.js|0|0|1|0|revisar|
+|js/core/v4/receipt-transport.js|0|0|0|1|revisar|
 |js/modules/ai-dictation.js|0|0|0|1|sí|
 |js/modules/ai-learning.js|1|2|0|1|sí|
 |js/modules/bonus-concepts.js|1|1|0|0|revisar|

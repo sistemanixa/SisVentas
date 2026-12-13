@@ -13,6 +13,18 @@
   var messagingApiPromise = null;
   var foregroundUnsubscribe = null;
   var registrationInProgress = null;
+  var generation=0;
+  function session() {
+    var user=global.fbAuth?.currentUser,app=global.fbApp,stamp=generation;
+    function active(){return !!user&&user===global.fbAuth?.currentUser&&app===global.fbApp&&stamp===generation&&!global._impersonacionOriginal;}
+    function check(){if(!active())throw Error('La sesión cambió. Volvé a abrir las notificaciones.');}
+    return {user:user,active:active,check:check};
+  }
+  function retire(){
+    generation++;
+    registrationInProgress=null;
+    if(foregroundUnsubscribe){try{foregroundUnsubscribe();}catch(_){}foregroundUnsubscribe=null;}
+  }
 
   function context() {
     return typeof global.obtenerContextoSesionSisVentas === 'function'
@@ -24,24 +36,31 @@
     return !!(global.isSecureContext && 'Notification' in global && navigator.serviceWorker && global.fbApp && global.fbAuth);
   }
 
+  function preferenceKey(){
+    var uid=global.fbAuth?.currentUser?.uid;
+    return uid ? STORAGE_ENABLED+':'+uid : null;
+  }
   function enabledLocally() {
-    try { return localStorage.getItem(STORAGE_ENABLED) === '1'; } catch (_) { return false; }
+    try { var key=preferenceKey();return !!key && localStorage.getItem(key) === '1'; } catch (_) { return false; }
   }
 
   function setEnabledLocally(enabled) {
-    try { localStorage.setItem(STORAGE_ENABLED, enabled ? '1' : '0'); } catch (_) {}
+    try { var key=preferenceKey();if(key)localStorage.setItem(key, enabled ? '1' : '0'); } catch (_) {}
   }
 
-  async function authFetch(functionName, payload) {
+  async function authFetch(functionName, payload, scope) {
+    scope.check();
     var user = global.fbAuth && global.fbAuth.currentUser;
     if (!user) throw new Error('La sesión no está autenticada');
     var idToken = await user.getIdToken();
+    scope.check();
     var response = await fetch(ENDPOINT_BASE + functionName, {
       method: 'POST',
       headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + idToken },
       body: JSON.stringify(payload || {})
     });
     var body = await response.json().catch(function(){ return {}; });
+    scope.check();
     if (!response.ok || body.error) throw new Error(body.mensaje || 'No se pudo completar la configuración de notificaciones');
     return body;
   }
@@ -78,22 +97,25 @@
 
   async function registerDevice(options) {
     options = options || {};
-    if (registrationInProgress) return registrationInProgress;
-    registrationInProgress = (async function() {
+    if (registrationInProgress?.scope.active()) return registrationInProgress.promise;
+    var scope=session();scope.check();
+    var promise = (async function() {
       if (!supported()) throw new Error('Este navegador no admite notificaciones push en esta instalación');
       var permission = Notification.permission;
       if (options.requestPermission && permission === 'default') permission = await Notification.requestPermission();
+      scope.check();
       if (permission !== 'granted') {
         if (permission === 'denied') throw new Error('Las notificaciones están bloqueadas en la configuración del navegador');
         return { enabled:false, permission:permission };
       }
-      var config = await authFetch('configuracionPush', {});
+      var config = await authFetch('configuracionPush', {},scope);
       if (!config.vapidPublicKey) throw new Error('Firebase todavía no tiene configurada la clave pública Web Push');
-      var api = await messagingApi();
+      var api = await messagingApi();scope.check();
       var messaging = api.getMessaging(global.fbApp);
-      var swRegistration = await serviceWorkerRegistration();
+      var swRegistration = await serviceWorkerRegistration();scope.check();
       var token = await api.getToken(messaging, { vapidKey:config.vapidPublicKey, serviceWorkerRegistration:swRegistration });
       if (!token) throw new Error('Firebase no entregó un token para este dispositivo');
+      scope.check();
       var ctx = context();
       await authFetch('registrarDispositivoPush', {
         token:token,
@@ -101,31 +123,37 @@
         userName:ctx.usuario || '',
         platform:platformLabel(),
         userAgent:(navigator.userAgent || '').slice(0, 240)
-      });
+      },scope);
+      scope.check();
       setEnabledLocally(true);
-      bindForeground(messaging, api);
+      bindForeground(messaging, api,scope);
       refreshUi();
       return { enabled:true, permission:'granted' };
-    })().finally(function(){ registrationInProgress = null; });
-    return registrationInProgress;
+    })().finally(function(){if(registrationInProgress?.scope===scope)registrationInProgress=null;});
+    registrationInProgress={scope:scope,promise:promise};
+    return promise;
   }
 
   async function unregisterDevice(options) {
     options = options || {};
-    if (!global.fbAuth || !global.fbAuth.currentUser) return;
-    var api = await messagingApi();
-    var messaging = api.getMessaging(global.fbApp);
-    var registration = await serviceWorkerRegistration();
-    var config = await authFetch('configuracionPush', {});
-    var token = await api.getToken(messaging, { vapidKey:config.vapidPublicKey, serviceWorkerRegistration:registration });
-    if (token) await authFetch('desregistrarDispositivoPush', { token:token });
+    retire();
     if (!options.preservePreference) setEnabledLocally(false);
+    if (!global.fbAuth || !global.fbAuth.currentUser) return;
+    var scope=session();scope.check();
+    var api = await messagingApi();scope.check();
+    var messaging = api.getMessaging(global.fbApp);
+    var registration = await serviceWorkerRegistration();scope.check();
+    var config = await authFetch('configuracionPush', {},scope);
+    var token = await api.getToken(messaging, { vapidKey:config.vapidPublicKey, serviceWorkerRegistration:registration });
+    if (token) await authFetch('desregistrarDispositivoPush', { token:token },scope);
+    scope.check();
     refreshUi();
   }
 
-  function bindForeground(messaging, api) {
+  function bindForeground(messaging, api,scope) {
     if (foregroundUnsubscribe) return;
     foregroundUnsubscribe = api.onMessage(messaging, function(payload) {
+      if(!scope.active()||!enabledLocally()||Notification.permission!=='granted')return;
       var notification = payload.notification || {};
       var data = payload.data || {};
       var title = notification.title || data.title || '';
@@ -192,16 +220,18 @@
     var button = overlay.querySelector('#sv-push-toggle-button');
     button.addEventListener('click', async function() {
       button.disabled = true;
+      var owner=global.fbAuth?.currentUser;
+      function sameOwner(){return owner && owner===global.fbAuth?.currentUser && !global._impersonacionOriginal;}
       try {
         if (state().enabled) {
           await unregisterDevice();
-          if (typeof global.notify === 'function') global.notify('Notificaciones desactivadas en este dispositivo');
+          if (sameOwner() && typeof global.notify === 'function') global.notify('Notificaciones desactivadas en este dispositivo');
         } else {
           await registerDevice({ requestPermission:true });
-          if (typeof global.notify === 'function') global.notify('Notificaciones activadas en este dispositivo');
+          if (sameOwner() && typeof global.notify === 'function') global.notify('Notificaciones activadas en este dispositivo');
         }
       } catch (error) {
-        if (typeof global.notify === 'function') global.notify(error.message);
+        if (sameOwner() && typeof global.notify === 'function') global.notify(error.message);
       } finally {
         button.disabled = false;
         refreshUi();
@@ -213,21 +243,20 @@
   function openDestination(data) {
     data = data || {};
     var ctx = context();
-    if (!ctx.autenticado && !ctx.uid) {
-      try { sessionStorage.setItem('sisventas.push.pendingDestination', JSON.stringify(data)); } catch (_) {}
-      return;
-    }
+    var scope=session();
+    if (!scope.active() || ctx.uid !== scope.user.uid || ctx.autenticado === false) return;
     var type = String(data.type || data.tipo || '').toLowerCase();
     var id = data.entityId || data.id || '';
     if (type === 'ot') {
       if (typeof global.showPage === 'function') global.showPage('ordentrabajo', document.querySelector('[onclick*="ordentrabajo"]'));
-      setTimeout(function(){ if (typeof global.verOT === 'function') global.verOT(id); }, 1800);
+      setTimeout(function(){ if (scope.active() && typeof global.verOT === 'function') global.verOT(id); }, 1800);
       return;
     }
     if (type === 'reclamo') {
       if (typeof global.showPage === 'function') global.showPage('soporte', document.querySelector('[onclick*="soporte"]'));
       var reclamoAttempts = 0;
       var reclamoTimer = setInterval(function(){
+        if (!scope.active()) { clearInterval(reclamoTimer); return; }
         reclamoAttempts += 1;
         if (typeof global.spAbrirModal === 'function' && global.SP_DATA && global.SP_DATA[id]) {
           clearInterval(reclamoTimer); global.spAbrirModal(id);
@@ -247,7 +276,8 @@
     params.delete('pushType'); params.delete('pushId');
     var clean = location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash;
     history.replaceState(null, '', clean);
-    setTimeout(function(){ openDestination({ type:type, entityId:id }); }, 500);
+    var scope=session();
+    setTimeout(function(){ if(scope.active()) openDestination({ type:type, entityId:id }); }, 500);
   }
 
   navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', function(event) {
@@ -255,17 +285,15 @@
   });
 
   document.addEventListener('sisventas:session-ready', function() {
+    retire();
     ensureMenuEntry();
     refreshUi();
     consumeUrlDestination();
-    try {
-      var pending = JSON.parse(sessionStorage.getItem('sisventas.push.pendingDestination') || 'null');
-      if (pending) { sessionStorage.removeItem('sisventas.push.pendingDestination'); setTimeout(function(){ openDestination(pending); }, 500); }
-    } catch (_) {}
+    try { sessionStorage.removeItem('sisventas.push.pendingDestination'); } catch (_) {}
     if (enabledLocally() && Notification.permission === 'granted') registerDevice({ requestPermission:false }).catch(function(error){ console.warn('[Push]', error); });
   });
   document.addEventListener('sisventas:session-ended', function() {
-    if (foregroundUnsubscribe) { try { foregroundUnsubscribe(); } catch (_) {} foregroundUnsubscribe = null; }
+    retire();
     if (enabledLocally()) unregisterDevice({ preservePreference:true }).catch(function(error){ console.warn('[Push logout]', error); });
   });
 

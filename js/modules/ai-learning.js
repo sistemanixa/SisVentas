@@ -1,6 +1,10 @@
 (function () {
   'use strict';
-  var rules = [], recognition = null, teachingTurns = [];
+  var rules = [], recognition = null, teachingTurns = [], teaching = null, teachingOwner = null, teachingEpoch = 0;
+  function teachingContext(){var user=window.fbAuth&&window.fbAuth.currentUser,uid=window.currentUserUid,role=typeof currentRole==='undefined'?'':currentRole;return {user:user,uid:uid,auth:window.fbAuth,db:window.fbDB,role:role,epoch:teachingEpoch,sessionEpoch:window._svOperacionesSesionEpoch,revision:JSON.stringify((window.PERMISOS_ROLES||{})[role]||null),view:window._impersonacionOriginal,headers:window.SVServiceAuth,endpoint:window.SV_IA_ENDPOINT,input:document.getElementById('ia-input'),button:document.getElementById('ia-ensenar')};}
+  function teachingCurrent(c){var n=teachingContext();return !!c&&!!c.user&&c.user.uid===c.uid&&admin()&&!window._impersonacionOriginal&&Object.keys(c).every(function(k){return c[k]===n[k];});}
+  function retireTeaching(){teachingEpoch++;if(teaching&&teaching.controller)teaching.controller.abort();teaching=null;teachingOwner=null;teachingTurns=[];stop();}
+  ['sisventas:session-ended','sisventas:session-ready','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:database-changed'].forEach(function(name){document.addEventListener(name,retireTeaching);});
   function admin() { return typeof currentRole !== 'undefined' && currentRole === 'admin'; }
   function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
   async function load() {
@@ -21,9 +25,9 @@
     });
     return out;
   }
-  async function manage(proposal) {
-    if (!admin()) return;
-    try { await load(); } catch(e) { notify('No se pudieron leer las reglas: '+e.message); return; }
+  async function manage(proposal,owner) {
+    owner=owner||teachingContext();if (!teachingCurrent(owner)) return;
+    try { await load();if(!teachingCurrent(owner))return; } catch(e) { if(teachingCurrent(owner))notify('No se pudieron leer las reglas: '+e.message); return; }
     var d=document.createElement('dialog'); d.className='ia-settings'; d.style.cssText='position:fixed;inset:0;margin:auto;width:min(650px,92vw);max-height:85vh;overflow:auto;padding:24px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px';
     function el(tag,text,parent) {var e=document.createElement(tag);e.textContent=text||'';(parent||d).appendChild(e);return e;}
     var head=el('div');head.className='ia-settings-head';el('h3','Configuración del asistente',head);var close=el('button','×',head);close.className='btn btn-sm';close.setAttribute('aria-label','Cerrar configuración');close.onclick=function(){d.close();};
@@ -36,27 +40,37 @@
     if(proposal){cat.value=proposal.categoria;prod.value=proposal.codigo;q.value=proposal.cantidad;}
     var preview=el('p');function update(){preview.textContent='Por cada producto de '+cat.value+', agregar '+q.value+' × '+prod.options[prod.selectedIndex]?.textContent+'. Reemplaza la sugerencia de ese mismo código.';}cat.onchange=prod.onchange=q.oninput=update;update();
     function button(text,fn){var b=el('button',text);b.type='button';b.className='btn btn-sm';b.onclick=fn;return b;}
-    button('Confirmar y guardar regla',async function(){if(!admin())return;var n=Number(q.value);if(!cat.value||!prod.value||!Number.isInteger(n)||n<=0){notify('Revisá categoría, producto y cantidad.');return;}var b=this;b.disabled=true;try{var key=encodeURIComponent(cat.value+'|'+prod.value).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key),{categoria:cat.value,codigo:prod.value,cantidad:n,activa:true,actualizadaEn:Date.now(),autor:currentUserUid||''});notify('Regla compartida guardada.');d.close();}catch(e){notify('No se guardó la regla: '+e.message);}finally{b.disabled=false;}});
-    d=original;el('h4','Reglas guardadas ('+rules.length+')');if(!rules.length)el('p','Todavía no hay reglas guardadas.').className='ia-settings-help';rules.forEach(function(r){el('p',r.categoria+' → '+r.cantidad+' × '+r.codigo);button('Desactivar',async function(){if(!admin())return;this.disabled=true;try{var key=encodeURIComponent(r.categoria+'|'+r.codigo).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key+'/activa'),false);d.close();notify('Regla desactivada.');}catch(e){this.disabled=false;notify(e.message);}});});
+    button('Confirmar y guardar regla',async function(){if(!teachingCurrent(owner))return;var n=Number(q.value);if(!cat.value||!prod.value||!Number.isInteger(n)||n<=0){notify('Revisá categoría, producto y cantidad.');return;}var b=this;b.disabled=true;try{var key=encodeURIComponent(cat.value+'|'+prod.value).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key),{categoria:cat.value,codigo:prod.value,cantidad:n,activa:true,actualizadaEn:Date.now(),autor:currentUserUid||''});if(teachingCurrent(owner)){notify('Regla compartida guardada.');d.close();}}catch(e){if(teachingCurrent(owner))notify('No se guardó la regla: '+e.message);}finally{if(teachingCurrent(owner))b.disabled=false;}});
+    d=original;el('h4','Reglas guardadas ('+rules.length+')');if(!rules.length)el('p','Todavía no hay reglas guardadas.').className='ia-settings-help';rules.forEach(function(r){el('p',r.categoria+' → '+r.cantidad+' × '+r.codigo);button('Desactivar',async function(){if(!teachingCurrent(owner))return;this.disabled=true;try{var key=encodeURIComponent(r.categoria+'|'+r.codigo).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key+'/activa'),false);if(teachingCurrent(owner)){d.close();notify('Regla desactivada.');}}catch(e){if(teachingCurrent(owner)){this.disabled=false;notify(e.message);}}});});
     button('Cerrar',function(){d.close();});d.addEventListener('close',function(){d.remove();});document.body.appendChild(d);d.showModal();
   }
-  async function teach(){
+  async function runTeaching(entry){
+    var owner=entry.owner;function current(){return teaching===entry&&teachingCurrent(owner);}if(!current())return;
     if(!admin())return;
     var input=document.getElementById('ia-input');
     if(!input)return;
     var text=input.value.trim();
     if(!text){notify('Escribí o dictá la regla y luego presioná Enseñar.');return;}
-    var button=document.getElementById('ia-ensenar');button.disabled=true;button.textContent='Interpretando…';
+    var button=document.getElementById('ia-ensenar');if(!button)return;button.disabled=true;button.textContent='Interpretando…';
     try{
       var products=Object.values(prodData||{}).filter(p=>p.activo!==false&&!p.eliminado).map(p=>({codigo:p.codigo,nombre:p.nombre||p.descripcion,categoria:p.categoria,unidad:p.unidad}));
       teachingTurns.push({role:'user',content:text});
-      var response=await fetch((window.SV_IA_ENDPOINT||'https://asistente-171899432710.southamerica-east1.run.app')+'/learn',{method:'POST',headers:await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey}),body:JSON.stringify({system:'Convertí una enseñanza de instalación en JSON estricto, sin Markdown. No ejecutes acciones. Formato: {"categoria":"categoría exacta","codigo":"código exacto del material o servicio a agregar","cantidad":entero positivo}. La cantidad es por unidad del producto de la categoría. Usá únicamente referencias del catálogo. Si hay ambigüedad, varias reglas, exclusiones, o la regla no puede expresarse con esos tres campos, devolvé {"pregunta":"aclaración breve"}. No pierdas condiciones ni supongas un modelo entre varios. Catálogo: '+JSON.stringify(products),messages:teachingTurns.slice(-8)})});
-      var data=await response.json();if(!response.ok||data.error)throw Error('No se pudo interpretar la enseñanza.');
+      var headers=await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey});if(!current())return;
+      var response=await fetch((window.SV_IA_ENDPOINT||'https://asistente-171899432710.southamerica-east1.run.app')+'/learn',{method:'POST',headers:headers,signal:entry.controller&&entry.controller.signal,body:JSON.stringify({system:'Convertí una enseñanza de instalación en JSON estricto, sin Markdown. No ejecutes acciones. Formato: {"categoria":"categoría exacta","codigo":"código exacto del material o servicio a agregar","cantidad":entero positivo}. La cantidad es por unidad del producto de la categoría. Usá únicamente referencias del catálogo. Si hay ambigüedad, varias reglas, exclusiones, o la regla no puede expresarse con esos tres campos, devolvé {"pregunta":"aclaración breve"}. No pierdas condiciones ni supongas un modelo entre varios. Catálogo: '+JSON.stringify(products),messages:teachingTurns.slice(-8)})});
+      if(!current())return;var data=await response.json();if(!current())return;if(!response.ok||data.error)throw Error('No se pudo interpretar la enseñanza.');
       var raw=(data.content||[]).map(b=>b.text||'').join('');var fenced=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);var rule=JSON.parse(fenced?fenced[1]:raw);
-      if(rule.pregunta){teachingTurns.push({role:'assistant',content:JSON.stringify(rule)});input.value='';iaMostrarMensaje('bot',String(rule.pregunta)+' Respondé y tocá Enseñar para continuar.');syncComposer();return;}
+      if(rule.pregunta){teachingTurns.push({role:'assistant',content:JSON.stringify(rule)});if(input.value.trim()===text)input.value='';iaMostrarMensaje('bot',String(rule.pregunta)+' Respondé y tocá Enseñar para continuar.');syncComposer();return;}
       if(!products.some(p=>p.categoria===rule.categoria)||!products.some(p=>p.codigo===rule.codigo)||!Number.isInteger(rule.cantidad)||rule.cantidad<=0)throw Error('La regla necesita aclaraciones; no se guardó.');
-      iaMostrarMensaje('bot','Interpreté la enseñanza. Revisá la categoría, el producto y la cantidad antes de confirmar.');var current=input.closest('dialog');if(current)current.close();await manage(rule);teachingTurns=[];
-    }catch(e){notify(e.message||'No se interpretó la regla. No se guardaron cambios.');}finally{button.disabled=false;button.textContent='Enseñar';syncComposer();}
+      iaMostrarMensaje('bot','Interpreté la enseñanza. Revisá la categoría, el producto y la cantidad antes de confirmar.');var parentDialog=input.closest('dialog');if(parentDialog)parentDialog.close();await manage(rule,owner);if(current())teachingTurns=[];
+    }catch(e){if(current())notify(e.message||'No se interpretó la regla. No se guardaron cambios.');}finally{if(current()){button.disabled=false;button.textContent='Enseñar';syncComposer();}}
+  }
+  function teach(){
+    if(teaching&&teachingCurrent(teaching.owner))return teaching.promise;
+    if(teaching)retireTeaching();if(!admin())return Promise.resolve();
+    var owner=teachingContext();if(!teachingCurrent(owner))return Promise.resolve();
+    if(!teachingOwner||!teachingCurrent(teachingOwner))teachingTurns=[];teachingOwner=owner;
+    var entry={owner:owner,controller:typeof AbortController==='function'?new AbortController():null,promise:null};teaching=entry;
+    entry.promise=Promise.resolve().then(function(){return runTeaching(entry);}).finally(function(){if(teaching===entry)teaching=null;});return entry.promise;
   }
   function stop(){if(recognition){recognition.abort();recognition=null;}}
   function dictate(){

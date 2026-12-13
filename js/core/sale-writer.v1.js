@@ -158,7 +158,10 @@
   function save(record,baseline,options={}){
    if(record?.fbKey)return saveExisting(record,baseline,options);
    const active=creationBusy.get(root);if(active){if(active.record===record)return active.promise;return Promise.reject(Object.assign(Error('Hay un alta en curso. Esperá su confirmación.'),{code:'SV_SALE_CREATE_PENDING'}));}
-   const entry={record,promise:null};creationBusy.set(root,entry);entry.promise=Promise.resolve().then(()=>saveExisting(record,baseline,options)).finally(()=>{if(creationBusy.get(root)===entry)creationBusy.delete(root);});return entry.promise;
+   let check;
+   try{check=session();}catch(error){return Promise.reject(error);}
+   const entry={record,promise:null};creationBusy.set(root,entry);
+   entry.promise=Promise.resolve().then(()=>{check();return saveExisting(record,baseline,options);}).finally(()=>{if(creationBusy.get(root)===entry)creationBusy.delete(root);});return entry.promise;
   }
 
   return Object.freeze({prepare,commit,save,calculate,hasPendingCreate,resolveCreate});

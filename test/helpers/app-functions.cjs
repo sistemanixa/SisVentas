@@ -18,6 +18,7 @@ function load(context,names){if(!vm.isContext(context))vm.createContext(context)
   for(const name of ['_svCancelLegacySelection','cerrarBusquedaAvanzada'])if(!names.includes(name))vm.runInContext(functionSource(name),context);
   if(!names.includes('_svCloseProductSelection'))vm.runInContext(functionSource('_svCloseProductSelection'),context);
  }
+ if(names.includes('guardarEquipo'))for(const helper of ['equipoSerieNormalizada','equipoSerieDuplicada','persistirEquipoConSerie'])if(!names.includes(helper))vm.runInContext(functionSource(helper),context);
  context.SVCommercialMoney=require('../../js/core/commercial-money.v1.js');if(!context.window)context.window=context;context.window.SVCommercialMoney=context.SVCommercialMoney;
  // Las funciones extraídas conservan las utilidades canónicas de fecha del arranque real.
  for(const helper of ['svFechaLocalISO','svMesLocalISO','svEsComisionMovimiento','svDescripcionMovimientoVisible','_svCostoGuardadoItem','_svDatosItemFila'])if(!names.includes(helper)&&typeof context[helper]!=='function')vm.runInContext(functionSource(helper),context);

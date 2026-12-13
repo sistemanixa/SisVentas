@@ -1,3 +1,11 @@
+## Garantías, equipos y compras · 13/12/2026
+
+Rama codex/v4 en desarrollo, sin cambios remotos de Firebase ni publicación. Sobre bf03f27a se integraron la protección del alta de venta desde el clic, reparación de los campos ng2 de Garantías, claves estables para nuevas garantías con serie y venta y equipos con serie, y retiro de respuestas de notificaciones y aprendizaje al cambiar de cuenta. Chat se había integrado en bf03f27a. Pendiente verificar históricos con claves aleatorias y recuperación de equipos tras recarga.
+
+Se retiró la escritura obsoleta de desvinculación en dos pasos. El productor de eliminación de OC incrementa la revisión de la venta modificada. Se integraron revisión de Exterior sin confirmación y ensayo local de anulación con control de productos. No activar el proveedor conjunto. El emulador rechazó ambos guardados de negocio con HTTP 401. El bloqueo temporal por sí solo no confirma la orden, stock, venta y proyecciones.
+
+Pruebas locales de la integración en Node 22, 315/315 sin omisiones, con transportes simulados en pruebas de negocio. En Chromium serial pasaron 5/5 de borradores, retorno y búsqueda a 390/1280 según caso. La suite anterior de bf03f27a tuvo 24 fallos y 2 cancelaciones. Se revisaron en pruebas focales. Falta la suite completa sobre la nueva base, verificación de concurrencia nativa, respaldo y conversión antes del despliegue.
+
 ## Kits y reclamos · 13/12/2026
 
 Edición y eliminación de kits comprueban sesión, permisos y original en la transacción del kit. Los documentos de ventas y saldos físicos se conservan en la prueba. La creación y numeración no cambiaron. 126 pruebas locales. En resolución de visita se rechazan vínculos contradictorios entre OT, venta y reclamo, 112 pruebas locales. Sigue pendiente el otro camino de cierre desde la pantalla de Reclamos y la validación nativa.

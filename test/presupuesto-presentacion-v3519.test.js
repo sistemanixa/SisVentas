@@ -25,7 +25,10 @@ test('comprobante sin detalle elimina columnas y conserva estructura con y sin i
  }
 });
 test('editar conserva origen y deja evidencia del cambio de comisión',async()=>{
- const chunk=source.slice(source.indexOf('if (ventaEditandoFbKey) {\n    var ventaOriginalEdit'),source.indexOf('if (!ventaEditandoFbKey) {\n    procesoPantallaVenta'));
+ const start=source.indexOf('if (ventaEditandoFbKey) {\n    var ventaOriginalEdit');
+ const end=source.indexOf('if (!ventaEditandoFbKey && !window.SVSaleWriter?.hasPendingCreate?.())',start);
+ assert.ok(start>=0&&end>start,'bloque de edición anterior a la reserva');
+ const chunk=source.slice(start,end);
  const original={id:'V-1',creadaPor:'ORIGINAL',creadaPorRol:'vendedor',fecha:'01/01/2020',ts:10,empleado:'A',empleadoFbKey:'a',audit:[]};
  const ctx={window:{SVCommercialDocument:{auditDate(){}}},fechaElegidaComercial:{},svAutorizarDescuentoVenta:async()=>true,ventaEditandoFbKey:'key',ventaOriginalEditar:original,nuevaVenta:{creadaPor:'EDITOR',empleado:'B',empleadoFbKey:'b',comisionado2FbKey:'',total:100},currentUser:'EDITOR',fechaHoy:'12/09/2026',ventaEsSinCargo:()=>false,ventaPorcentajeDescuentoEfectivo:()=>0};
  await vm.runInNewContext('(async()=>{'+chunk+'})()',ctx);

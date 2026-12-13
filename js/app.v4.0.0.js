@@ -29659,7 +29659,7 @@ function guardarNuevoGenerico() {
   var obj = { fbKey: null };
   cfg.fields.forEach(function(f) {
     var el = document.getElementById(f.id);
-    if (el) obj[f.id.replace(/^n[a-z]+-/, '')] = el.value.trim();
+    if (el) obj[f.id.replace(/^(?:ng2|n[a-z]+)-/, '')] = el.value.trim();
   });
 
   if (tipo === 'cliente') {
@@ -29964,7 +29964,10 @@ function guardarNuevoGenerico() {
     if (!equipoGarantia || !equipoGarantia.value) { notify('Seleccioná un equipo incluido en la venta'); return; }
     var venc = new Date(obj.inst||Date.now());
     venc.setMonth(venc.getMonth() + parseInt(obj.meses||12));
-    _svPromesaAccion = guardarGarantia({ equipo:obj.eq, equipoCodigo:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.codigo) || '', productoFbKey:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.productoKey) || '', serie:obj.serie, cliente:obj.cli, clienteFbKey:clienteGarantia.dataset.clienteKey, fechaInst:obj.inst, meses:obj.meses, fechaVenc:venc.toISOString().split('T')[0], venta:obj.venta, ventaFbKey:(ventaGarantia.selectedOptions[0] && ventaGarantia.selectedOptions[0].dataset.fbKey) || '' });
+    var sesionGarantia=svCapturarContextoOperacion();
+    return guardarGarantia({ equipo:obj.eq, equipoCodigo:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.codigo) || '', productoFbKey:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.productoKey) || '', serie:obj.serie, cliente:obj.cli, clienteFbKey:clienteGarantia.dataset.clienteKey, fechaInst:obj.inst, meses:obj.meses, fechaVenc:venc.toISOString().split('T')[0], venta:obj.venta, ventaFbKey:(ventaGarantia.selectedOptions[0] && ventaGarantia.selectedOptions[0].dataset.fbKey) || '' }).then(function(confirmada){
+      if(confirmada&&sesionGarantia()&&document.getElementById('ng2-venta')===ventaGarantia)cerrarModalNuevoGenerico();
+    }).catch(function(error){if(sesionGarantia())notify(error.message||'No se pudo confirmar la garantía.');});
 
   } else if (tipo === 'remito') {
     return guardarRemitoDesdeModal({ numero:obj.num, cliente:obj.cli, fecha:obj.fecha||svFechaLocalISO(), venta:obj.venta, descripcion:obj.desc, estado:'pendiente' });
@@ -31460,6 +31463,46 @@ function volverListaEquipos() {
   equipoActual = null;
 }
 
+function equipoSerieNormalizada(value) {
+  return String(value == null ? '' : value).trim().toUpperCase();
+}
+function equipoSerieDuplicada(datos,estado) {
+  var serie=equipoSerieNormalizada(datos.serie);if(!serie)return false;
+  return (equiposData||[]).some(function(row){return row&&String(row.fbKey||'')!==String(estado.id||'')&&[row.serie,row.serie2].some(function(value){return equipoSerieNormalizada(value)===serie;});});
+}
+async function persistirEquipoConSerie(estado,datos,operacion) {
+  function vigente(){return operacion.vigente()&&operacion.contextoVigente();}
+  if(!vigente())throw Error('La sesión o la ficha cambió antes de guardar el equipo.');
+  var serie=equipoSerieNormalizada(datos.serie);
+  if(equipoSerieDuplicada(datos,estado))throw Error('Ya existe un equipo con esa serie. Abrí su ficha para conservar el historial.');
+  if(estado.id&&!estado.serieCanonica){
+    if(equipoSerieNormalizada(estado.base&&estado.base.serie)!==serie)throw Error('La serie histórica requiere revisión. No se cambió la identidad ni el historial del equipo.');
+    if(Object.prototype.hasOwnProperty.call(estado.base||{},'serie'))datos.serie=estado.base.serie;else delete datos.serie;
+    return svPostventaPersistir('equipos',estado,datos,operacion.contextoVigente);
+  }
+  if(!serie)return svPostventaPersistir('equipos',estado,datos,operacion.contextoVigente);
+  var lectura=window.SVDataReadiness&&window.SVDataReadiness.status&&window.SVDataReadiness.status(['equipos']);
+  if(!lectura||lectura.ready!==true||!Array.isArray(lectura.errors)||lectura.errors.length)throw Error('Esperá a que se verifiquen las fichas de equipos antes de registrar una serie nueva.');
+  if(!window.SVLaborWrites||typeof window.SVLaborWrites.hash!=='function'||typeof window.fbRunTransaction!=='function')throw Error('Falta la protección de identidad por serie. El equipo no se guardó.');
+  var digest=await window.SVLaborWrites.hash(['equipo-serie',serie]);
+  if(!vigente())throw Error('La sesión cambió antes de guardar el equipo.');
+  if(!/^[a-f0-9]{64}$/.test(digest))throw Error('La identidad de la serie requiere revisión.');
+  var key='eqserie_'+digest;
+  if(estado.serieCanonica&&estado.serieCanonica!==serie)throw Error('Hay un intento anterior con otra serie. Verificá esa ficha antes de continuar.');
+  if(estado.serieIncierta)throw Error('El equipo sigue sin confirmarse. Verificá el intento anterior; no se reenvió.');
+  if(equipoSerieDuplicada(datos,estado))throw Error('Ya existe un equipo con esa serie. Abrí su ficha para conservar el historial.');
+  if(estado.serieConfirmada)return svPostventaPersistir('equipos',estado,datos,operacion.contextoVigente);
+  estado.id=key;estado.creada=true;estado.serieCanonica=serie;
+  var snapshot=JSON.parse(JSON.stringify(datos));estado.ultimoIntento=snapshot;
+  var resultado;try{resultado=await svPostventaEsperar(window.fbRunTransaction(window.fbRef(window.fbDB,'sisventas/equipos/'+key),function(actual){if(!vigente()||actual!==null)return;return snapshot;},{applyLocally:false}));}
+  catch(error){estado.serieIncierta=true;throw error;}
+  if(!vigente())throw Error('La sesión cambió. Verificá el equipo antes de continuar.');
+  if(!resultado||resultado.committed!==true){estado.serieIncierta=true;throw Error('La serie ya existe o cambió durante el guardado. No se reemplazó su ficha.');}
+  var record=resultado.snapshot&&resultado.snapshot.val();
+  if(!record||Object.keys(snapshot).some(function(k){return JSON.stringify(record[k])!==JSON.stringify(snapshot[k]);})){estado.serieIncierta=true;throw Error('Falta confirmar la ficha del equipo. No se reenvió.');}
+  estado.base=JSON.parse(JSON.stringify(record));estado.creada=false;estado.serieConfirmada=true;return {fbKey:key,record:record};
+}
+
 function guardarEquipo() {
   var estado=svPostventaFormulario('equipos',false,equipoActual,(equiposData||[]).find(function(eq){return eq.fbKey===equipoActual;}));
   if(estado.operacion?.vigente())return estado.operacion.promesa;
@@ -31485,7 +31528,7 @@ function guardarEquipo() {
   if (!datos.descripcion && !datos.modelo) { notify('Ingresá descripción o modelo'); return Promise.resolve(false); }
   if(!estado.id||estado.creada)datos.ts=estado.ultimoIntento?.ts||Date.now();
   var operacion=svPostventaOperacion('equipos','eq-ficha-view','button[onclick*="guardarEquipo"]',estado.id,estado.base),fotos=eqFotosTemp.slice(),usuario=currentUser||'',principalConfirmado=false;
-  operacion.promesa=Promise.resolve().then(function(){return svPostventaPersistir('equipos',estado,datos,operacion.contextoVigente);}).then(async function(confirmado){
+  operacion.promesa=Promise.resolve().then(function(){return persistirEquipoConSerie(estado,datos,operacion);}).then(async function(confirmado){
     principalConfirmado=true;
     if(operacion.vigente())equipoActual=confirmado.fbKey;
     if(operacion.vigente())operacion.progreso.actualizar?.('Guardando fotos…');
@@ -35382,10 +35425,44 @@ function buscarProveedor(val) {
     tr.style.display = !v || tr.textContent.toLowerCase().includes(v) ? '' : 'none';
   });
 }
-function guardarGarantia(datos) {
-  if (!window.fbDB) return;
-  return window.fbPush(window.fbRef(window.fbDB, 'sisventas/garantias'), Object.assign(datos||{}, { ts: Date.now(), usuario: currentUser }))
-    .then(function(){ notify('Garantía registrada'); });
+async function guardarGarantia(datos) {
+  var db=window.fbDB,sesion=svCapturarContextoOperacion();
+  function vigente(){return db&&window.fbDB===db&&sesion()&&!window._impersonacionOriginal&&window.permisoModulo('garantias');}
+  if(!vigente())return false;
+  var registro=Object.assign({},datos,{ts:Date.now(),usuario:currentUser});
+  var serie=String(registro.serie||'').trim().toUpperCase(),venta=String(registro.ventaFbKey||'').trim();
+  if(!serie||!venta){
+    await window.fbPush(window.fbRef(db,'sisventas/garantias'),registro);
+  }else{
+    var igual=function(g){return String(g.serie||'').trim().toUpperCase()===serie&&String(g.ventaFbKey||'').trim()===venta;};
+    var coincide=function(g){
+      return igual(g)&&['productoFbKey','equipoCodigo','clienteFbKey','fechaInst','meses','fechaVenc'].every(function(k){
+        return String(g[k]??'')===String(registro[k]??'');
+      });
+    };
+    var revisar=function(){throw Error('Esa serie ya tiene una garantía distinta en esta venta. Revisá la garantía registrada.');};
+    var previas=(garantiasRegistradasData||[]).filter(igual);
+    if(previas.length){
+      if(previas.length!==1||!coincide(previas[0]))revisar();
+      notify('La garantía ya estaba registrada.');return true;
+    }
+    var key=await window.SVLaborWrites.hash([venta,serie]);
+    if(!vigente())return false;
+    if(!/^[a-f0-9]{64}$/.test(key))throw Error('No se pudo identificar la garantía.');
+    var ref=window.fbRef(db,'sisventas/garantias/g4_'+key);
+    var result=await svTransaccionConEstadoActual(ref,function(actual){
+      if(vigente()&&actual===null)return registro;
+    },vigente);
+    if(!vigente())return false;
+    if(!result.committed){
+      var existente=result.snapshot?.val();
+      if(!existente)throw Error('No se pudo confirmar la garantía. Revisá el listado antes de reintentar.');
+      if(!coincide(existente))revisar();
+      notify('La garantía ya estaba registrada.');return true;
+    }
+  }
+  if(!vigente())return false;
+  notify('Garantía registrada');return true;
 }
 // MÓDULO SOPORTE / RECLAMOS — flujo unificado
 // Ruta Firebase: sisventas/reclamos
