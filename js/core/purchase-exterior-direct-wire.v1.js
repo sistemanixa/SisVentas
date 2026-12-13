@@ -51,7 +51,7 @@
     record.listSlot=row.slot;result.lists.push(row);listByKey.set(record.key,row);
    }else if(record.domain==='inventario_operativo'){
 
-    const before=source.before??{general:0,reservado:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeReservedMicro:micro(before.reservado),afterGeneralMicro:micro(source.after.general),afterReservedMicro:micro(source.after.reservado),existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1,assignments:[],assignmentBySale:{}};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
+    const before=source.before??{general:0,stockFlowRevision:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeStockFlowRevision:before.stockFlowRevision,afterGeneralMicro:micro(source.after.general),afterStockFlowRevision:source.after.stockFlowRevision,existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
    }else if(record.domain==='ordenes'){
     if(source.before!==null||!dense(source.after.items))throw fail();const row={slot:result.orders.length,recordSlot:record.slot,orderKey:record.key,path:record.path,providerKey:source.after.proveedorKey,itemsCount:source.after.items.length,quantityMicro:0,lotCents:0,lines:[],lastLineSlot:-1};record.orderSlot=row.slot;result.orders.push(row);orderByKey.set(record.key,row);
    }else if(record.domain==='ventas'){
@@ -81,14 +81,11 @@
     }
    }
    if(price.excluded===true)continue;
-   const inventory=inventoryByKey.get(price.productKey);if(!inventory)throw fail();
+   const inventory=inventoryByKey.get(price.productKey);
    const existing=price.ventaKey?micro(price.existing):0,received=micro(price.received),saleReceived=price.ventaKey?received:0,extraReceived=price.ventaKey?0:received;
+   if(!inventory){if(received>0)throw fail();continue;}
    inventory.existingMicro=plus(inventory.existingMicro,existing);inventory.saleReceivedMicro=plus(inventory.saleReceivedMicro,saleReceived);inventory.extraReceivedMicro=plus(inventory.extraReceivedMicro,extraReceived);
    price.inventorySlot=inventory.slot;price.inventoryLineSlot=slotRow(inventory.lines,{priceSlot:price.slot,prefixExistingMicro:inventory.existingMicro,prefixSaleReceivedMicro:inventory.saleReceivedMicro,prefixExtraReceivedMicro:inventory.extraReceivedMicro});
-   if(price.ventaKey){
-    let assignment=inventory.assignments.find(a=>a.saleKey===price.ventaKey);if(!assignment){assignment={slot:inventory.assignments.length,saleKey:price.ventaKey,quantityMicro:0,lines:[],lastLineSlot:-1};inventory.assignments.push(assignment);inventory.assignmentBySale[price.ventaKey]={slot:assignment.slot};}
-    const quantityMicro=plus(existing,received);assignment.quantityMicro=plus(assignment.quantityMicro,quantityMicro);price.assignmentSlot=assignment.slot;price.assignmentLineSlot=slotRow(assignment.lines,{priceSlot:price.slot,quantityMicro,prefixQuantityMicro:assignment.quantityMicro});
-   }
    if(received>0){
     const orderKey=planned.certificate.orders[price.groupKey],order=orderByKey.get(orderKey),source=byPath.get('sisventas/ordenes/'+orderKey);if(!order||!source)throw fail();
     const used=usedOrderItems.get(orderKey)??new Set();usedOrderItems.set(orderKey,used);
@@ -135,9 +132,8 @@
    if(extras.length)inventory.referenceOrderSlot=result.closingPrices[extras.at(-1).priceSlot].orderSlot;
    for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if(!price.ventaKey&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
    if(extras.length){inventory.referenceQuantityMicro=referenceQuantityMicro;inventory.referenceLotCents=referenceLotCents;}
-   const general=integer(inventory.beforeGeneralMicro)-integer(inventory.existingMicro)+integer(inventory.extraReceivedMicro),reserved=integer(inventory.beforeReservedMicro)+integer(inventory.existingMicro)+integer(inventory.saleReceivedMicro);
-   if(safe(general)!==inventory.afterGeneralMicro||safe(reserved)!==inventory.afterReservedMicro)throw fail();
-   for(const assignment of inventory.assignments){assignment.lastLineSlot=terminal(assignment.lines);const source=byPath.get(inventory.path),current=source.after.asignaciones?.[assignment.saleKey];if(!current||micro(current.reservado)!==assignment.quantityMicro)throw fail();}
+   const general=integer(inventory.beforeGeneralMicro)+integer(inventory.saleReceivedMicro)+integer(inventory.extraReceivedMicro);
+   if(safe(general)!==inventory.afterGeneralMicro||!Number.isSafeInteger(inventory.beforeStockFlowRevision)||inventory.beforeStockFlowRevision<0||inventory.afterStockFlowRevision!==inventory.beforeStockFlowRevision+1)throw fail();
   }
   for(const order of result.orders){
    const after=byPath.get(order.path).after,rootList=byPath.get('sisventas/listas_materiales/'+planned.receipt.listKey).after;
@@ -149,7 +145,6 @@
   }
   for(const order of result.orders){order.lastLineSlot=terminal(order.lines);const after=byPath.get(order.path).after;if(order.lines.length!==order.itemsCount||micro(after.total)!==safe(integer(order.lotCents)*10000n))throw fail();}
   for(const record of records)for(const target of record.targets){
-   if(record.domain==='inventario_operativo'){const assignment=/^asignaciones\/([-A-Za-z0-9_]{1,160})\//.exec(target.path);if(assignment){const slot=result.inventory[record.inventorySlot].assignmentBySale[assignment[1]]?.slot;if(slot===undefined)throw fail();target.assignmentSlot=slot;}}
    let priceSlot;const match=/^items\/(0|[1-9][0-9]*)(?:\/|$)/.exec(target.path);
    if(record.domain==='ventas'&&match)priceSlot=result.priceByLine[record.key]?.[match[1]]?.slot;
    if(record.domain==='ordenes'){

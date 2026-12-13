@@ -1,3 +1,15 @@
+# LOCAL candidata v3.24.9 · Circuito único de stock · 12/12/2026
+
+Titular autorizó implementar stock sin reservas por venta y amplió a circuitos completos de OT, reclamos, órdenes de compra y Compras exterior directos Firebase; entregar inventario de operaciones que aún consultan servidor. Rama aislada codex/stock-clean-v1 sobre origin/main e242cbd0. Este bloque NO está publicado ni listo para corte. Producción conocida sigue v3.24.8, backend efectivo cotizador-purchase-recovery-1211/imagen3c7e882a, Rules158a3b66. Git y producción se registran por separado.
+
+Primer checkpoint: modelo puro StockClean 5 clases de transición, saldo único general, revisión física SKU y certificado finito por fila/grupo; UI y productor Exterior sin reservas; archivo OT conserva documentos/custodia; creación OT empieza cantidades físicas en cero. Aplicación inmutable nueva v3.24.9; v3.24.8 sin modificar. Node22 focal Root31/31 PASS, 0skip/0cancel, 579.7ms; syntax app nueva y diffcheck PASS; script oficial -ValidarLocal PASS. No suite vigente completa, navegador, emulador ni operación real acreditados por estos focales. Algunos puertos UI de los tests son unitarios; no equivalen al circuito conectado.
+
+Pendientes obligatorios: SDK directos sin prepare/aprobación/capacidades HTTP; Rules compuestas de cuatro dominios y cierre de escritores anteriores; proyecciones/rosters actuales y acuse; compilación y pruebas de concurrencia/roles reales en emulador; inventario real/conciliación con respaldo; retiro único de campos técnicos de reserva y corte verificado. No abrir padres RTDB ni mantener dos saldos o ledger nuevo. Los borrados no crean devoluciones físicas; las compras conservan sus costos, pagos y comisiones.
+
+Revisión de seguridad privada encontró que validar un encabezado nuevo no revalida proofslots no tocados. Checkpoints Rules previos no son admisibles; se están cerrando freshness/coverage obligatorias y pruebas de PATCH parcial. Ninguna regla de esa propuesta se desplegó. La autenticación administrativa vencida impidió leer inventario (0requests), no es inventario vacío. Reemplazo de login pendiente de confirmación expresa tras rechazo de auto-review; no reintentar ni copiar códigos a chat/logs.
+
+Artefactos y coordinación privados fuera de Git en C:/SisVentas/tmp/stock-clean-implementation-20261212. No incluir tmp, respaldos, datos reales ni credenciales. Siguiente paso: integrar entregas de SDK/Rules/Graph sobre este checkpoint y probar composición; no publicar sólo estas piezas.
+
 # PUBLICADO v3.24.3 · Ventas no instaladas y carga de Compras · 10/12/2026
 
 Autorización explícita titular:'dalepublicalasolución'. Publicado desde3fbf097c8e2b3c227f42e6b585e59738b93246a0 (mainFF). Hostingae89f01060c15546,813activos/9cargas; contratoRAWGit3edd76248096610b711b778fcceca9b5313649bdb8ebeb61a1b98b8819890681.22activosHTTP200 conSHAexacto/cabecerasverificadas; scriptoficial confirmóweb/version/SW/Firebase v3.24.3-firebase. No backend/Rules/IAM/DNS/retención cambiados: siguen servidor242/e897 yRules1b3. Ningúnnegocioreal creado/recibido/borrado como prueba.

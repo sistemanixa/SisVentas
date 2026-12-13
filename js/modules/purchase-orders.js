@@ -1140,50 +1140,12 @@
     await commercialRun('save-materials',{listKey:list.fbKey,decisions},PATH_LISTS+'/'+list.fbKey);var fresh=await detail(PATH_LISTS,list.fbKey);Object.assign(list,fresh);if(!silent)window.notify('Decisiones de compra guardadas.');return list;
   }
 
-  function transactionInventory(productKey, mutate) {
-    if (!productKey || !window.fbDB || typeof window.fbRunTransaction !== 'function') return Promise.resolve();
-    var ref = window.fbRef(window.fbDB, PATH_INVENTORY + '/' + safeKey(productKey));
-    return window.fbRunTransaction(ref, function (current) {
-      current = current || { general: 0, reservado: 0, enCompra: 0, consumido: 0, asignaciones: {} };
-      mutate(current);
-      current.general = Math.max(0, parseFloat(current.general) || 0);
-      current.reservado = Math.max(0, parseFloat(current.reservado) || 0);
-      current.enCompra = Math.max(0, parseFloat(current.enCompra) || 0);
-      current.consumido = Math.max(0, parseFloat(current.consumido) || 0);
-      current.actualizadoEn = Date.now();
-      return current;
-    });
-  }
-
   function nextOrderNumber(offset) {
     var max = state.orders.reduce(function (value, order) {
       var match = String(order.numero || '').match(/(\d+)$/);
       return Math.max(value, match ? parseInt(match[1], 10) : 0);
     }, 0);
     return 'OC-' + String(max + 1 + (offset || 0)).padStart(4, '0');
-  }
-
-  function reserveDeclaredExisting(list) {
-    if (!list || list.stockExistenteReservado) return Promise.resolve();
-    var allocationKey = safeKey(list.ventaFbKey || list.ventaId || list.fbKey);
-    var declared = (list.items || []).filter(function (item) { return isPurchasableMaterialItem(item) && item.incluir && (parseFloat(item.usarExistente) || 0) > 0; });
-    return Promise.all(declared.map(function (item) {
-      var qty = parseFloat(item.usarExistente) || 0;
-      return transactionInventory(item.productoKey || item.codigo, function (inv) {
-        var fromGeneral = Math.min(qty, parseFloat(inv.general) || 0);
-        inv.general = (parseFloat(inv.general) || 0) - fromGeneral;
-        inv.reservado = (parseFloat(inv.reservado) || 0) + qty;
-        inv.codigo = item.codigo; inv.descripcion = item.descripcion;
-        inv.asignaciones = inv.asignaciones || {};
-        inv.asignaciones[allocationKey] = inv.asignaciones[allocationKey] || { reservado: 0, consumido: 0, liberado: 0 };
-        inv.asignaciones[allocationKey].reservado = (parseFloat(inv.asignaciones[allocationKey].reservado) || 0) + qty;
-        inv.asignaciones[allocationKey].ventaId = list.ventaId || '';
-        inv.asignaciones[allocationKey].origen = fromGeneral >= qty ? 'stock_general' : 'declarado_manualmente';
-      });
-    })).then(function () {
-      list.stockExistenteReservado = true;
-      return update(PATH_LISTS + '/' + list.fbKey, { stockExistenteReservado: true, stockExistenteReservadoEn: Date.now() });
-    });
   }
 
   function buildPlannedOrders(list,sim) {
@@ -1210,33 +1172,11 @@
   async function confirmPlannedPurchase(list,sim,options){
     if(!window.permisoModulo?.('balancecompra')||!window.permisoModulo?.('ordenes'))throw Error('No tenés permiso para confirmar compras.');
     if(!options?.authorized&&!await window.svConfirm('¿Confirmar la compra? Se conservarán los precios y el stock ingresará al registrar la recepción.'))return false;
-    await commercialBusy('confirmationBusy','[data-confirm]',()=>commercialRun('confirm',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey));Object.assign(list,await detail(PATH_LISTS,list.fbKey));window.notify('Compra confirmada. Órdenes y reservas actualizadas.');renderBalanceCompra();return true;
+    await commercialBusy('confirmationBusy','[data-confirm]',()=>commercialRun('confirm',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey));Object.assign(list,await detail(PATH_LISTS,list.fbKey));window.notify('Compra confirmada. El disponible aumenta al recibir los productos.');renderBalanceCompra();return true;
   }
 
   async function reconcilePlannedPurchase(list){
     await commercialBusy('closePurchaseBusy','[data-reconcile]',()=>commercialRun('close-purchase',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey));Object.assign(list,await detail(PATH_LISTS,list.fbKey));renderBalanceCompra();return 'Compra cerrada: recepción terminada y valores conservados.';
-  }
-
-  async function finishPlannedPurchase(list,confirmation){
-    if(confirmation.estado==='completa'){if(typeof window.notify==='function')window.notify('Esta compra ya tiene órdenes generadas.');return;}
-    var planned=confirmation.ordenes||[];
-    if(list.origen==='conjunta'){
-      for(var source of list.sources||[]){var sourceRows=(list.simuladorParaguay&&list.simuladorParaguay.rows||[]).filter(function(r){return r.sourceListId===source.listId;});
-        await finishPlannedPurchase(Object.assign({},source,{fbKey:list.fbKey+'_'+safeKey(source.listId),stockExistenteReservado:false,simuladorParaguay:{version:list.simuladorParaguay.version,rows:sourceRows}}),{estado:'pendiente',ordenes:planned.filter(function(o){return o.listaOrigenId===source.listId;})});
-      }
-    }
-    var existingRows=(list.origen==='conjunta'||list.stockExistenteReservado?[]:list.simuladorParaguay&&list.simuladorParaguay.rows||[]).filter(function(row){return Number(row.existing)>0;}),existingByProduct={};existingRows.forEach(function(row){var key=row.productKey||row.code;existingByProduct[key]=(existingByProduct[key]||0)+Number(row.existing);});
-    for(var productKey of Object.keys(existingByProduct)){var quantity=existingByProduct[productKey];await transactionInventory(productKey,function(inv){inv.operaciones=inv.operaciones||{};var operation='existente_plan_'+safeKey(list.fbKey);if(inv.operaciones[operation])return;if(list.simuladorParaguay&&list.simuladorParaguay.version>=6&&Number(inv.general||0)<quantity)throw new Error('Stock insuficiente. Actualizá la preparación antes de continuar.');var available=Math.min(quantity,Number(inv.general)||0);inv.general=(Number(inv.general)||0)-available;inv.reservado=(Number(inv.reservado)||0)+quantity;inv.asignaciones=inv.asignaciones||{};var allocation=safeKey(list.ventaFbKey||list.ventaId||list.fbKey);var assignment=inv.asignaciones[allocation]||(inv.asignaciones[allocation]={reservado:0,consumido:0,liberado:0});assignment.reservado=(Number(assignment.reservado)||0)+quantity;assignment.ventaId=list.ventaId||'';assignment.origen=available===quantity?'stock_general':'declarado_manualmente';inv.operaciones[operation]=Date.now();});}
-
-    for(var order of planned){await window.fbRunTransaction(window.fbRef(window.fbDB,PATH_ORDERS+'/'+order.fbKey),function(current){return current||order;});
-      var byProduct={};order.items.forEach(function(item){var key=item.productoKey||item.codigo;if(!byProduct[key])byProduct[key]={qty:0,item:item};byProduct[key].qty+=Number(item.cantidadOrdenada);});
-      for(var key of Object.keys(byProduct)){var entry=byProduct[key];await transactionInventory(key,function(inv){inv.operaciones=inv.operaciones||{};var op='compra_'+order.fbKey;if(inv.operaciones[op])return;inv.enCompra=(Number(inv.enCompra)||0)+entry.qty;inv.codigo=entry.item.codigo;inv.descripcion=entry.item.descripcion;inv.operaciones[op]=Date.now();});}
-    }
-    for(var readyOrder of planned)await update(PATH_ORDERS+'/'+readyOrder.fbKey,{generacionPendiente:false});
-    var keys=planned.map(function(o){return o.fbKey;});await update(PATH_LISTS+'/'+(list.listId||list.fbKey),{estado:keys.length?'ordenada':'cerrada',ordenesIds:keys,ordenadaEn:Date.now()});list.estado=keys.length?'ordenada':'cerrada';list.ordenesIds=keys;list.compraConfirmacion=confirmation;
-    if(list.ventaFbKey)await update('sisventas/ventas/'+list.ventaFbKey,{ordenesCompraIds:keys.filter(function(k){return planned.find(function(o){return o.fbKey===k;}).origen==='venta';}),compraEstado:keys.length?'ordenada':'stock_reservado'});
-    if(!list.listId)await update(PATH_LISTS+'/'+list.fbKey,{'compraConfirmacion/estado':'completa'});confirmation.estado='completa';
-    if(typeof window.notify==='function')window.notify('Compra confirmada. Órdenes creadas; el stock se registra al recibir.');renderBalanceCompra();
   }
 
   async function generateOrdersFromList(){
@@ -1263,7 +1203,7 @@
     if (!page) return;if(page.dataset.purchaseV2 === '1'){applyPurchaseActionVisibility();return;}
     page.dataset.purchaseV2 = '1';
     page.innerHTML =
-      '<div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px"><button type="button" class="metric" data-order-metric="month" onclick="ocVerTarjetaCompra(\'month\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Compras del mes</div><div class="m-value" id="oc2-total">$0</div><div class="m-sub">órdenes no canceladas</div></button><button type="button" class="metric" data-order-metric="enCompra" onclick="ocVerTarjetaCompra(\'enCompra\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">En compra</div><div class="m-value" id="oc2-buy" style="color:var(--amber)">0</div><div class="m-sub">unidades pendientes</div></button><button type="button" class="metric" data-order-metric="reservado" onclick="ocVerTarjetaCompra(\'reservado\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Reservado para obras</div><div class="m-value" id="oc2-reserved" style="color:var(--blue)">0</div><div class="m-sub">recibido con destino</div></button><button type="button" class="metric" data-order-metric="general" onclick="ocVerTarjetaCompra(\'general\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Stock general operativo</div><div class="m-value" id="oc2-general" style="color:var(--green)">0</div><div class="m-sub">controlado desde ahora</div></button></div>' +
+      '<div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px"><button type="button" class="metric" data-order-metric="month" onclick="ocVerTarjetaCompra(\'month\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Compras del mes</div><div class="m-value" id="oc2-total">$0</div><div class="m-sub">órdenes no canceladas</div></button><button type="button" class="metric" data-order-metric="enCompra" onclick="ocVerTarjetaCompra(\'enCompra\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">En compra</div><div class="m-value" id="oc2-buy" style="color:var(--amber)">0</div><div class="m-sub">unidades pendientes</div></button><button type="button" class="metric" data-order-metric="general" onclick="ocVerTarjetaCompra(\'general\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Stock general operativo</div><div class="m-value" id="oc2-general" style="color:var(--green)">0</div><div class="m-sub">controlado desde ahora</div></button></div>' +
       '<div class="card"><div class="card-head"><div style="display:flex;gap:7px"><button class="btn btn-sm oc2-tab active" data-tab="orders" onclick="ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Órdenes por proveedor</button><button class="btn btn-sm oc2-tab" data-tab="lists" onclick="ocShowTab(\'lists\')"><i class="ti ti-list-check"></i> Listas de materiales</button></div><div style="display:flex;gap:7px;flex-wrap:wrap"><select id="oc2-filter" class="search-input btn-sm" onchange="renderOrdenesFiltradas()"><option value="">Todos los estados</option><option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="recepcion_parcial">Recepción parcial</option><option value="recibida">Recibida</option><option value="cancelada">Cancelada</option></select><button class="btn btn-sm" onclick="iniciarRecorridoNovedad(\'compras\')" title="Conocer el circuito de compras"><i class="ti ti-route"></i> Recorrido</button><button class="btn btn-sm btn-primary" data-tour="orden-manual" data-purchase-kind="manual-order" onclick="abrirNuevaOrden()"><i class="ti ti-plus"></i> Orden manual</button></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 16px 12px" id="oc2-product-searchbar"><input class="search-input" id="oc2-product-search" type="search" aria-label="Buscar proveedor, producto o número de orden" placeholder="Buscar proveedor, producto o N° de orden…" oninput="renderOrdenesFiltradas()" style="flex:1;min-width:0;width:100%"></div><div id="oc2-orders"></div><div id="oc2-lists" style="display:none"></div></div>';
     applyPurchaseActionVisibility();
   }
@@ -1331,11 +1271,11 @@
     function amount(value,unit){return value == null ? '—' : Number(value).toLocaleString('es-AR',{maximumFractionDigits:6}) + ' ' + esc(unit);}
     target.innerHTML=metricBanner()+'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;margin:0 14px 12px;border:1px solid var(--amber);border-radius:8px;flex-wrap:wrap"><span>Producto: «'+esc(query)+'» · '+rows.length+' coincidencias en '+orderKeys.size+' órdenes</span><button class="btn btn-sm" type="button" onclick="ocLimpiarBusquedaProducto()">Quitar búsqueda</button></div>'+
       '<div class="table-wrap"><table id="oc2-product-history-table" data-sv-column-key="ordenes-compra-producto" style="min-width:1160px!important"><thead><tr><th>Orden</th><th>Producto</th><th>Proveedor</th><th class="tr">Pedida</th><th class="tr">Recibida</th><th>Fecha compra</th><th>Últ. recepción</th><th>Destino</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+
-      (rows.length ? page.rows.map(function(r){var o=r.order;return '<tr data-order-key="'+attr(o.fbKey)+'" onclick="ocAbrirOrden(this.dataset.orderKey)" style="cursor:pointer"><td><strong>'+esc(o.numero||'—')+'</strong></td><td style="white-space:normal!important;overflow-wrap:anywhere;line-height:1.45"><strong>'+esc(r.code)+'</strong><div>'+esc(r.name)+'</div></td><td>'+esc(r.item.proveedorFinal || orderProviderSummary(o))+'</td><td class="tr">'+amount(r.ordered,r.unit)+'</td><td class="tr">'+amount(r.received,r.unit)+'</td><td>'+esc(fmtDate(r.orderedDate))+'</td><td>'+esc(fmtDate(r.receivedDate))+'</td><td>'+esc(o.ventaId || (o.ventaFbKey ? 'Reservada para venta' : 'Stock general'))+'</td><td>'+statusBadge(o.estado,o.anulada)+'</td><td><button class="btn btn-sm btn-icon" type="button" aria-label="Ver detalle" title="Ver detalle"><i class="ti ti-eye"></i></button></td></tr>';}).join(''):'<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text3)">No hay productos que coincidan con esta búsqueda y estado.</td></tr>')+'</tbody></table></div>'+page.html;
+      (rows.length ? page.rows.map(function(r){var o=r.order;return '<tr data-order-key="'+attr(o.fbKey)+'" onclick="ocAbrirOrden(this.dataset.orderKey)" style="cursor:pointer"><td><strong>'+esc(o.numero||'—')+'</strong></td><td style="white-space:normal!important;overflow-wrap:anywhere;line-height:1.45"><strong>'+esc(r.code)+'</strong><div>'+esc(r.name)+'</div></td><td>'+esc(r.item.proveedorFinal || orderProviderSummary(o))+'</td><td class="tr">'+amount(r.ordered,r.unit)+'</td><td class="tr">'+amount(r.received,r.unit)+'</td><td>'+esc(fmtDate(r.orderedDate))+'</td><td>'+esc(fmtDate(r.receivedDate))+'</td><td>'+esc(o.ventaId || (o.ventaFbKey ? 'Compra vinculada a venta' : 'Stock general'))+'</td><td>'+statusBadge(o.estado,o.anulada)+'</td><td><button class="btn btn-sm btn-icon" type="button" aria-label="Ver detalle" title="Ver detalle"><i class="ti ti-eye"></i></button></td></tr>';}).join(''):'<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text3)">No hay productos que coincidan con esta búsqueda y estado.</td></tr>')+'</tbody></table></div>'+page.html;
   }
 
   function metricBanner() {
-    var labels = {month:'Compras de ' + today().slice(0,7),enCompra:'Productos en compra',reservado:'Reservado para obras',general:'Stock general operativo'};
+    var labels = {month:'Compras de ' + today().slice(0,7),enCompra:'Productos en compra',general:'Stock general operativo'};
     return state.metricView ? '<div role="status" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 16px 12px;padding:10px;border:1px solid var(--amber);border-radius:8px"><strong>' + labels[state.metricView] + '</strong><button class="btn btn-sm" type="button" onclick="ocQuitarFiltroTarjeta()">Ver todas las órdenes</button></div>' : '';
   }
   function renderInventoryMetric(target, field, query) {
@@ -1354,7 +1294,7 @@
     document.querySelectorAll('[data-order-metric]').forEach(function(button){var active=button.dataset.orderMetric===state.metricView;button.setAttribute('aria-pressed',String(active));button.style.outline=active?'2px solid var(--blue)':'';});
   }
   function openMetricView(view) {
-    if (!['month','enCompra','reservado','general'].includes(view)) return;
+    if (!['month','enCompra','general'].includes(view)) return;
     state.metricView = view;state.orderProductQuery = '';
     var search = document.getElementById('oc2-product-search'),filter = document.getElementById('oc2-filter');
     if(search)search.value='';if(filter)filter.value='';
@@ -1793,7 +1733,6 @@
     var set = function (id, value) { var el = document.getElementById(id); if (el) el.textContent = value; };
     set('oc2-total', state.started&&!state.loaded.ordenes?(state.errors.ordenes?'—':'…'):money(total));
     set('oc2-buy', state.started&&!state.loaded.inventario_operativo?(state.errors.inventario_operativo?'—':'…'):inv.reduce(function (s, i) { return s + (parseFloat(i.enCompra) || 0); }, 0));
-    set('oc2-reserved', state.started&&!state.loaded.inventario_operativo?(state.errors.inventario_operativo?'—':'…'):inv.reduce(function (s, i) { return s + (parseFloat(i.reservado) || 0); }, 0));
     set('oc2-general', state.started&&!state.loaded.inventario_operativo?(state.errors.inventario_operativo?'—':'…'):inv.reduce(function (s, i) { return s + (parseFloat(i.general) || 0); }, 0));
     // El procedimiento anterior se conserva solamente como respaldo de datos.
     // Ya no aparece ni interviene en las métricas del circuito operativo.
@@ -1881,7 +1820,7 @@
         var purchaseUrl = safeProviderUrl(item.proveedorUrl);
         return '<tr data-order-index="' + index + '" data-budget-unit="' + budgetUnit + '"><td><div style="display:flex;align-items:center;gap:10px;min-width:0">' + thumbnail + '<div style="min-width:0"><strong>' + esc(item.codigo || '') + '</strong><div style="font-size:12px">' + esc(item.descripcion || '') + '</div>' + (purchaseUrl ? '<a href="' + attr(purchaseUrl) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:11px;color:var(--blue)"><i class="ti ti-external-link"></i> Abrir link de compra</a>' : '') + '</div></div></td><td class="tr">' + ordered + '</td><td class="tr" style="color:var(--green)">' + received + '</td><td class="tr" style="color:var(--amber)">' + pending + '</td><td>' + providerCell + '</td><td class="tr">' + money(budgetUnit) + '<small style="display:block;color:var(--text3)">por unidad</small></td><td class="tr">' + ((editableReceipt || editableReconciliation) ? '<input class="search-input oc-real-cost" type="number" min="0" step="0.01" value="' + (actualUnit || budgetUnit) + '" oninput="ocActualizarResultadoCompra(this)" style="width:110px;text-align:right">' : (actualUnit ? money(actualUnit) : '—')) + '</td><td class="tr oc-purchase-difference">' + purchaseDifferenceLabel(budgetUnit, actualUnit) + '</td>' + (editableReceipt ? '<td class="tr"><input class="search-input oc-receive-now" type="number" min="0" max="' + pending + '" value="0" style="width:82px;text-align:right"></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div><strong>Total: ' + money(order.total || order.monto) + '</strong><div style="font-size:11px;color:var(--text3)">Los materiales recibidos para una venta quedan reservados; los manuales ingresan al stock general operativo.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div><strong>Total: ' + money(order.total || order.monto) + '</strong><div style="font-size:11px;color:var(--text3)">Los productos recibidos ingresan al disponible. La entrega a una OT descuenta la cantidad entregada.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
         (hasReceipts ? '<button class="btn" onclick="ocImprimirOrdenActual()"><i class="ti ti-file-description"></i> Ver comprobante</button>' : '') +
         (editableReconciliation ? '<button class="btn btn-primary" data-purchase-kind="order-reconcile" onclick="ocGuardarConciliacionActual()"><i class="ti ti-device-floppy"></i> Guardar cambios</button>' : '') +
         (editableOrder ? '<button class="btn" data-purchase-kind="edit-order" onclick="ocEditarOrdenActual()"><i class="ti ti-edit"></i> Editar</button>' : '') +
@@ -2267,76 +2206,6 @@
     throw Object.assign(new Error('Las órdenes del circuito anterior necesitan revisión antes de incorporarlas. No se modificó ninguna orden ni su stock.'),{code:'SV_PURCHASE_LEGACY_MIGRATION_REVIEW'});
   }
 
-  function syncOTConsumption(ot, oldMaterial, newMaterial) {
-    if (!window.SVOTStock) return Promise.reject(new Error('Actualizá SisVentas para registrar el stock.'));
-    return window.SVOTStock.sync(window, ot, oldMaterial, newMaterial);
-  }
-
-  function releaseOTLeftovers(ot) {
-    if (!ot) return Promise.resolve();
-    var allocationKey = safeKey(ot.ventaFbKey || ot.ventaId || ot.id || ot.fbKey);
-    return Promise.all((ot.materiales || []).map(function (material) {
-      var materialAllocationKey = safeKey(material.destinoVenta === 'nueva' ? material.ventaDestinoFbKey : ot.ventaFbKey || ot.ventaId || ot.id || ot.fbKey);
-      var product = findProduct(material);
-      var productKey = (product && product.fbKey) || material.productoKey || material.cod || material.codigo;
-      if (!productKey) return Promise.resolve();
-      return transactionInventory(productKey, function (inv) {
-        inv.asignaciones = inv.asignaciones || {};
-        var allocation = inv.asignaciones[materialAllocationKey];
-        if (!allocation) return;
-        var held = Object.values(inv.rendicionesOT || {}).filter(function(r){return r.venta === materialAllocationKey;}).reduce(function(sum,r){return sum + Math.max(0,Number(r.enReserva)||0);},0);
-        var leftover = Math.max(0, (parseFloat(allocation.reservado) || 0) - held);
-        if (leftover) {
-          inv.reservado = (parseFloat(inv.reservado) || 0) - leftover;
-          inv.general = (parseFloat(inv.general) || 0) + leftover;
-          allocation.reservado = Math.max(0,(parseFloat(allocation.reservado)||0)-leftover);
-          allocation.liberado = (parseFloat(allocation.liberado) || 0) + leftover;
-          allocation.cerradoEn = Date.now();
-        }
-      });
-    }));
-  }
-
-  // Una devolución sólo vuelve al stock general cuando administración confirma
-  // que depósito la recibió. La rendición del técnico por sí sola no libera stock.
-  function receiveOTReturns(ot, receptions) {
-    if (!ot || !Array.isArray(receptions) || !receptions.length) return Promise.resolve();
-    var allocationKey = safeKey(ot.ventaFbKey || ot.ventaId || ot.id || ot.fbKey);
-    return Promise.all(receptions.map(function (entry) {
-      var material = entry.material || {};
-      var quantity = Math.max(0, parseFloat(entry.cantidad) || 0);
-      var product = findProduct(material);
-      var productKey = (product && product.fbKey) || material.productoKey || material.cod || material.codigo;
-      if (!productKey || !quantity) return Promise.resolve();
-      var materialAllocationKey = safeKey(material.destinoVenta === 'nueva' ? material.ventaDestinoFbKey : ot.ventaFbKey || ot.ventaId || ot.id || ot.fbKey);
-      return transactionInventory(productKey, function (inv) {
-        var receipt = material.stockRegistro && inv.rendicionesOT && inv.rendicionesOT[material.stockRegistro];
-        if (receipt) {
-          var targetReceived = Math.max(0,Number(material.devuelta)||0) + quantity;
-          var received = Math.max(0,Number(receipt.recibidas)||0);
-          if (received === targetReceived) return;
-          var deltaReceived = targetReceived - received;
-          var owned = inv.asignaciones && inv.asignaciones[materialAllocationKey];
-          if (receipt.venta !== materialAllocationKey || deltaReceived !== quantity || !owned || Number(receipt.enReserva||0) < quantity || Number(owned.reservado||0) < quantity || Number(inv.reservado||0) < quantity) throw new Error('La devolución cambió. Revisá el stock antes de recibir.');
-          inv.reservado -= quantity;owned.reservado -= quantity;inv.general = (Number(inv.general)||0) + quantity;
-          owned.liberado = (Number(owned.liberado)||0) + quantity;receipt.enReserva -= quantity;receipt.recibidas = targetReceived;
-          return;
-        }
-        inv.asignaciones = inv.asignaciones || {};
-        var allocation = inv.asignaciones[materialAllocationKey];
-        if (!allocation) return;
-        var available = Math.min(quantity, parseFloat(allocation.reservado) || 0);
-        inv.reservado = Math.max(0, (parseFloat(inv.reservado) || 0) - available);
-        inv.general = (parseFloat(inv.general) || 0) + available;
-        allocation.reservado = Math.max(0, (parseFloat(allocation.reservado) || 0) - available);
-        allocation.liberado = (parseFloat(allocation.liberado) || 0) + available;
-        allocation.ultimaDevolucionEn = Date.now();
-        allocation.ventaId = ot.ventaId || allocation.ventaId || '';
-        inv.asignaciones[materialAllocationKey] = allocation;
-      });
-    }));
-  }
-
   function captureReadContext(){
     var role=window.currentRole;
     return {user:window.fbAuth?.currentUser,uid:window.currentUserUid,db:window.fbDB,role:role,sessionEpoch:window._svOperacionesSesionEpoch||0,revision:window.PERMISOS_ROLES?.[role]?.indiceRevision,valid:window.svCapturarContextoOperacion?.()};
@@ -2414,9 +2283,6 @@
     buildMaterialExportRows: buildMaterialExportRows,
     extraMaterialItems: extraMaterialItems,
     buildWhatsAppOrderText: buildWhatsAppOrderText,
-    syncOTConsumption: syncOTConsumption,
-    releaseOTLeftovers: releaseOTLeftovers,
-    receiveOTReturns: receiveOTReturns,
     state: state
   };
   if (typeof window.addEventListener === 'function') window.addEventListener('popstate',function(){if(orderDetailHistory){closeOrderDetail(true);orderDetailHistory=false;}});

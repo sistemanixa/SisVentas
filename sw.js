@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.24.8';
+const CACHE = 'sisventas-v3.24.9';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -20,8 +20,8 @@ const SHELL = [
   './js/modules/purchase-gather-runtime.js?v=3.24.3',
   './js/core/purchase-simulator-dto.v1.js?v=3.23.17',
   './js/core/purchase-exterior-close-money.v1.js?v=3.23.10',
-  './js/core/purchase-exterior-close-plan.v1.js?v=3.23.10',
-  './js/core/purchase-exterior-direct-wire.v1.js?v=3.23.10',
+  './js/core/purchase-exterior-close-plan.v1.js?v=3.24.9',
+  './js/core/purchase-exterior-direct-wire.v1.js?v=3.24.9',
   './js/core/purchase-exterior-direct.js?v=3.23.15',
   './js/modules/maintenance-expenses.js?v=3.22.10',
   './js/modules/maintenance-sales.js?v=3.22.3',
@@ -201,7 +201,7 @@ const SHELL = [
   './js/modules/commercial-approval.js?v=3.9.29',
   './js/core/provider-writes.js?v=3.17.7',
   './js/core/guarded-writes.js?v=3.18.4',
-  './js/core/session-assets.js?v=3.24.8',
+  './js/core/session-assets.js?v=3.24.9',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
   './js/core/ot-checklist-model.js?v=3.22.16',
@@ -210,7 +210,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/app.v3.24.8.js',
+  './js/app.v3.24.9.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -220,7 +220,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.24.8.js',
+  './js/core/version.v3.24.9.js',
   './js/core/loading-indicator.js?v=3.21.15',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -308,7 +308,7 @@ const SHELL = [
   './js/modules/ot-stock-consumption.v1.js?v=3.19.3',
   './js/modules/ot-office-count.js?v=3.16.17',
   './js/modules/ot-original-product-correction.v1.js?v=3.24.2',
-  './js/modules/ot-material-custody.js?v=3.23.8',
+  './js/modules/ot-material-custody.js?v=3.24.9',
   './js/modules/release-tour.js?v=2.0.161',
   './js/modules/v3-launch.js',
   './js/modules/v3-visual-preview.js?v=solo-v3',
