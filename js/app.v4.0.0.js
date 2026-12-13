@@ -13449,8 +13449,22 @@ function initMoneyInput(input) {
     }
   });
 
-  input.addEventListener('input', function() {
-    // No reescribir el texto durante la edición: preserva coma y cursor.
+  input.addEventListener('beforeinput', function(e) {
+    if (e.isComposing || e.inputType !== 'insertText' || !/^[0-9]$/.test(e.data)) return;
+    var comma = input.value.indexOf(',');
+    if (comma < 0 || input.selectionStart <= comma || input.selectionStart !== input.selectionEnd) return;
+    if (input.value.length - comma > 2) e.preventDefault();
+  });
+
+  input.addEventListener('input', function(event) {
+    // Si se pega un importe, recortar sólo la parte decimal y conservar el cursor.
+    var comma = input.value.indexOf(',');
+    if (!event?.isComposing && comma >= 0 && input.value.length > comma + 3) {
+      var start = input.selectionStart, end = input.selectionEnd, direction = input.selectionDirection;
+      var decimal = input.value.slice(comma + 1).replace(/[^0-9]/g,'').slice(0,2);
+      input.value = input.value.slice(0,comma + 1) + decimal;
+      input.setSelectionRange?.(Math.min(start,input.value.length), Math.min(end,input.value.length),direction);
+    }
     var texto = input.value.replace(/\./g, '').replace(/[^0-9,]/g, '');
     var partes = texto.split(',');
     var entero = partes[0] || '0';

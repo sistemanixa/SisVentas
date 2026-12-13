@@ -39,3 +39,18 @@ test('punto de equilibrio conserva campos manuales vacíos y decimales parciales
   assert.equal(fixedInput.value,'');assert.equal(marginInput.value,'12.345');
   c.cfg={fixedMode:'auto',marginMode:'auto'};vm.runInContext(fragment,c);assert.equal(fixedInput.value,1235);assert.equal(marginInput.value,'23.4');
 });
+
+test('importes de v4 conservan solo dos decimales visibles desde el ingreso',()=>{
+  const handlers={},input={value:'',dataset:{},getAttribute:()=>null,addEventListener:(k,f)=>handlers[k]=f,
+    setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;}};
+  const c=load({},['_formatMontoVisual','initMoneyInput','getMontoRaw']);c.initMoneyInput(input);
+  for(const [typed,result,amount] of [['1.234,5678','1.234,56',1234.56],[',059',',05',.05],['45,','45,',45],['2,000','2,00',2]]){
+    input.value=typed;input.selectionStart=input.selectionEnd=typed.length;handlers.input();
+    assert.equal(input.value,result);assert.equal(input.selectionStart,result.length);assert.equal(c.getMontoRaw(input),amount);
+  }
+  input.selectionStart=input.selectionEnd=2;
+  let blocked=false;handlers.beforeinput({inputType:'insertText',data:'5',preventDefault(){blocked=true;}});
+  assert.equal(blocked,true);
+  blocked=false;input.selectionEnd=3;handlers.beforeinput({inputType:'insertText',data:'5',preventDefault(){blocked=true;}});
+  assert.equal(blocked,false);
+});

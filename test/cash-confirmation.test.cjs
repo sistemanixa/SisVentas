@@ -33,3 +33,29 @@ test('cash operations and a completed retry initiate no polling in idle turns',a
 test('the immutable active source declares each changed entry point exactly once',()=>{for(const name of ['cerrarCaja','registrarMovCaja','asegurarOTVentaConPago','_svMensajeConfirmacionOT'])assert.equal([...source.matchAll(new RegExp('^(?:async )?function '+name+'\\(','gm'))].length,1,name);});
 
 test('the existing Retiro option remains an expense with its original type',async()=>{const f=fixture();f.fields['cm-tipo'].value='Retiro';await f.c.registrarMovCaja();assert.equal(f.writes.length,1);assert.equal(f.state.Ficticio.egresos,10.20);assert.equal(Object.values(f.state.Ficticio_movs)[0].tipo,'Retiro');});
+
+test('V4-24 dos movimientos del mismo día conservan centavos al recalcular la transacción y reabrir Caja',async()=>{
+ const f=fixture(),day='sisventas/caja/2026-11-30';
+ let attempts=0;
+ f.c.fbRunTransaction=async(ref,update)=>{
+  assert.equal(ref.path,day);
+  const first=update(structuredClone(f.state));
+  const key=Object.keys(first.Ficticio_movs)[0];
+  assert.equal(first.Ficticio.ingresos,10.35);
+  const changed=structuredClone(f.state);
+  changed.Ficticio.egresos=1.06;
+  changed.Ficticio_movs={other:{tipo:'Egreso',monto:1.01}};
+  const accepted=update(changed);
+  assert.deepEqual(Object.keys(accepted.Ficticio_movs).sort(),[key,'other'].sort());
+  assert.equal(accepted.Ficticio_movs.other.monto,1.01);
+  assert.equal(accepted.Ficticio_movs[key].monto,10.15);
+  assert.equal(accepted.Ficticio.egresos,1.06);
+  Object.assign(f.state,structuredClone(accepted));attempts++;
+  return {committed:true};
+ };
+ assert.equal(await f.c.registrarMovCaja(),true);assert.equal(attempts,1);
+ const reopened=fixture();Object.assign(reopened.state,structuredClone(f.state));
+ const result=await reopened.c._cajaLeerSaldo(reopened.c._cajaCapturarOperacion());
+ assert.deepEqual(reopened.reads,[day]);assert.equal(result.amount,109.39);
+ assert.equal(Object.keys(reopened.state.Ficticio_movs).length,2);
+});
