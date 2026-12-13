@@ -1,3 +1,9 @@
+## Seguimiento v4 · 13/12/2026
+
+En la copia e99f10c7 las 44 rutas cargaron a 390 y 1280 con identidad y datos sintéticos. Se corrigió el inicio del directorio en la prueba. Agenda recuperó un alta con respuesta perdida sin repetirla. En la prueba de recepción se comprobó el saldo y el costo, pero la anulación quedó sin conexión en el entorno de prueba. En el emulador, un 401 del recuento impidió probar el conflicto con una entrega.
+
+La rama incorporó guardados pendientes por sesión, pruebas separadas del protocolo de compras anterior y del conflicto condicional en memoria, y exclusión entre recepción y anulación. Pasaron 99 pruebas focales de sesión, compras y presupuestos. Falta integrar la escritura condicional para la operación completa y validar recuento con permisos efectivos. Continúan pendientes las pruebas generales y el despliegue. No se modificaron datos de producción.
+
 ## V4 en desarrollo · 13/12/2026
 
 Suite completa sobre e99f10c7 con 15.003 casos, 14.820 aprobados, 28 fallos y 155 omitidos. Tras integrar el incremento de revisión física en Oficina, su dependencia en Docker y correcciones de pruebas, pasaron 135 casos focales. El emulador confirmó una sola entrega ante dos operaciones simultáneas sobre el mismo producto. Ver [ensayo](v4/revision-fisica-conjunta.md) y [casos pendientes](V4_PENDING_CASES.md).

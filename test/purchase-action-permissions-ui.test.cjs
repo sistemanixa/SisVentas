@@ -39,3 +39,34 @@ test('actual order renderer shows reception inputs only when reception is allowe
 test('actual order renderer without write grants has no receipt/cost controls or usable mutation buttons',async()=>{const f=renderFixture({});await f.c.openOrder('order');const body=f.document.getElementById('oc-order-modal-body');assert.equal(body.querySelector('.oc-receive-now'),null);assert.equal(body.querySelector('.oc-real-cost'),null);assert(body.querySelectorAll('[data-purchase-kind]').every(button=>button.hidden));});
 test('actual order renderer separates cost reconciliation from receipt and annulling stock',async()=>{const f=renderFixture({conciliarCostos:true},{received:true});await f.c.openOrder('order');const body=f.document.getElementById('oc-order-modal-body');assert(body.querySelector('.oc-real-cost'));assert.equal(body.querySelector('.oc-receive-now'),null);assert.equal(body.querySelector('[data-purchase-kind="order-reconcile"]').hidden,false);assert.equal(body.querySelector('[data-purchase-kind="order-cancel-received"]').hidden,true);});
 test('actual legacy journal recovery button has its own permission gate',async()=>{for(const allowed of [false,true]){const f=renderFixture({recuperarOperacion:allowed},{legacy:true});await f.c.openOrder('order');const button=f.document.querySelector('[data-purchase-journal]');assert(button);assert.equal(button.hidden,!allowed);}});
+
+test('La recepción y la anulación no se pisan si se confirma dos veces o cambia el estado mientras se consulta',async()=>{
+ const {c,state}=fixture({anularRecepcion:true,registrarRecepcion:true});
+ const order=state.activeOrder;
+ order.estado='recepcion_parcial';
+ const confirmations=[];
+ let complete,writes=0;
+ c.document.getElementById=()=>null;
+ c.svConfirm=()=>new Promise(resolve=>confirmations.push(resolve));
+ c.commercialRun=()=>{writes++;return new Promise(resolve=>{complete=resolve;});};
+ state.receiptBusy=true;
+ await c.cancelReceivedOrder();
+ assert.equal(confirmations.length,0);
+ state.receiptBusy=false;
+ const obsolete=c.cancelReceivedOrder();
+ state.receiptBusy=true;
+ confirmations.shift()(true);
+ await obsolete;
+ assert.equal(writes,0);
+ state.receiptBusy=false;
+ const first=c.cancelReceivedOrder(),second=c.cancelReceivedOrder();
+ confirmations.shift()(true);
+ confirmations.shift()(true);
+ await second;
+ assert.equal(writes,1);
+ await assert.rejects(c.finishReceipt(order,[]),/anulación/);
+ complete({committed:true});
+ await first;
+ assert.equal(state.orderDeletePending,false);
+ assert.equal(writes,1);
+});

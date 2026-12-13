@@ -1983,6 +1983,7 @@
   }
   async function finishReceipt(order,movements){
     if(!purchaseActionAllowed('receipt',{orderKey:order?.fbKey}))throw purchaseActionError('receipt');
+    if(state.orderDeletePending)throw Error('Esperá a que termine la anulación de la compra.');
     if(order.recepcionPendiente)throw Error('Hay una recepción histórica pendiente. Conservá esta orden para revisar esa misma operación.');
     var context=captureReadContext();if(!sameReadContext(context))throw Error('La sesión cambió.');
     var api=currentReceiptSession();
@@ -2213,10 +2214,10 @@
 
   async function cancelReceivedOrder(){
     var order=state.activeOrder;if(!order||!order.fbKey||state.orderDeletePending)return;
-    if(!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
+    if(state.receiptBusy||!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
     var valid=window.svCapturarContextoOperacion?window.svCapturarContextoOperacion():function(){return true;};
     if(!await window.svConfirm('¿Anular '+(order.numero||'esta compra')+'? Se revertirá el stock recibido y se conservará la orden como anulada.'))return;
-    if(!valid()||state.activeOrder!==order||!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
+    if(!valid()||state.activeOrder!==order||state.orderDeletePending||state.receiptBusy||!requirePurchaseAction('order-cancel-received',{orderKey:order.fbKey}))return;
     var modal=document.getElementById('oc-order-modal'),button=modal&&modal.querySelector('[onclick="ocAnularOrdenActual()"]');
     state.orderDeletePending=true;if(button){button.disabled=true;button.textContent='Anulando…';}
     try{
