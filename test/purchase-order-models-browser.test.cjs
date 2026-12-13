@@ -16,3 +16,25 @@ test('linked paid-sale receipt changes actual purchase cost while preserving agr
 test('manual indexed rows use local snapshot SHA256 and do not recost retained history',async()=>{const api=Port.create({digestText}),x=await manual(api),a=await api.plan('manual-order',x);a.order.items[0].historicalMarker='keep';const row=a.order.items[0],image='{'+Object.keys(row).sort().map(k=>JSON.stringify(k)+':'+JSON.stringify(row[k])).join(',')+'}',sourceHash=await digestText(image),input={...x,operationId:'indexed-fixture',order:a.order,inventory:a.inventory,items:[{productKey:'product',quantity:2,unitCost:7,sourceIndex:0,sourceHash}],products:{product:{codigo:'P',nombre:'Changed',activo:false}}};const r=await api.plan('manual-order',input);assert.deepEqual(r.order.items[0],row);assert.deepEqual(r.inventory,{});await assert.rejects(api.plan('manual-order',{...input,items:[{...input.items[0],sourceHash:'0'.repeat(64)}]}));});
 test('cancelling while local hashing is pending cannot return a plan later',async()=>{let release;const blocker=new Promise(resolve=>release=resolve),api=Port.create({digestText:async value=>{await blocker;return digestText(value);}}),normal=Port.create({digestText}),x=await manual(normal),controller=new AbortController(),pending=api.plan('manual-order',x,{signal:controller.signal});controller.abort();release();await assert.rejects(pending,{name:'AbortError'});});
 test('two received lines of the same SKU produce one accumulated balance change and one physical revision',async()=>{const api=Port.create({digestText}),x=await manual(api);x.items=[{productKey:'product',quantity:1,unitCost:7},{productKey:'product',quantity:1,unitCost:9}];const a=await api.plan('manual-order',x),r=await api.plan('receipt',{operationId:'grouped-receipt',orderKey:x.orderKey,order:a.order,inventory:a.inventory,lines:a.order.items.map((item,index)=>({index,quantity:1,unitCost:item.costoUnitario,providerKey:'provider',provider:'Proveedor',expectedItem:item})),stamp:200,actor:'actor'});assert.equal(r.inventory.product.general,12);assert.equal(r.inventory.product.stockFlowRevision,2);assert.equal(r.inventory.product.enCompra,0);assert.equal(r.inventory.product.costoReferenciaStock.unit,8);assert.deepEqual(r.order.items.map(i=>i.cantidadRecibida),[1,1]);});
+
+test('El cálculo de anulación requiere cada ingreso acreditado en el producto y no escribe',async()=>{
+ const api=Port.create({digestText}),{x,input}=await received(api);
+ const result=await api.plan('receipt',input);
+ const order={...result.order,_svReadRevision:3};
+ const operationId='cancel-fixture',orderKey=x.orderKey;
+ const request={operationId,actor:'actor',stamp:300,orderKey,order,expectedRevision:3,inventory:result.inventory,
+  evidence:{kind:'incorrect-entry',sourceKey:'source1',orderKey,operationId,receipts:structuredClone(order.recepciones)},
+  custody:{orderKey,lines:[{index:0,productKey:'product',delivered:0,installed:0,returnPending:0,damaged:0,missing:0}]}};
+ const model=require('../js/core/purchase-receipt-annul-model.v1');
+ const before=structuredClone(request),review=model.calculate(request);
+ assert.equal(review.status,'review');
+ assert.equal(review.patch,undefined);
+ assert.equal(review.calculation.inventory.product.general,10);
+ assert.equal(review.calculation.inventory.product.stockFlowRevision,3);
+ assert.deepEqual(review.calculation.order.items,order.items);
+ assert.deepEqual(request,before);
+ for(const value of [undefined,199]){
+  request.inventory.product.operaciones[input.operationId]=value;
+  assert.throws(()=>model.calculate(request),{code:'SV_PURCHASE_ANNUL_REVIEW'});
+ }
+});
