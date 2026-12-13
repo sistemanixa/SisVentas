@@ -69,6 +69,16 @@
      [row+'/entregadoPor']:actorName,[row+'/entregadoA']:original.tecnico||''});
    }
   }
+  // Physical fields are included by the OT list model. Leave documents and unrelated fields alone.
+  const revision=original._svListRevision??0;
+  if(original._svListSummary||!Number.isSafeInteger(revision)||revision<0||!Number.isSafeInteger(revision+1))
+   throw Error('Revisá la versión del detalle de la OT.');
+  patch[path+'/_svListRevision']=revision+1;
+  patch[path+'/_svListOperation']=operationId;
+  const mirror='sisventas/listados_resumen/ordenes_trabajo/'+otKey;
+  for(const [field,value] of Object.entries(patch)){
+   if(field.startsWith(path+'/'))patch[mirror+field.slice(path.length)]=structuredClone(value);
+  }
   return patch;
  }
  return Object.freeze({build});

@@ -1,0 +1,20 @@
+(function(root,factory){'use strict';if(typeof module==='object'&&module.exports)module.exports=factory(require('./stock-model-digest'));else root.SVPurchasePreparationCancelClean=Object.freeze({create:factory});})(typeof globalThis==='object'?globalThis:this,function create(Images){
+ 'use strict';
+ const fail=m=>Object.assign(Error(m),{code:'SV_PURCHASE_CANCEL_CLEAN_REVIEW',statusCode:409}),key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v),plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+ function unresolved(v){return v!=null&&(typeof v!=='object'||Object.keys(v).length>0);}
+ function inspect(row){if(!plain(row)||row._svSummary||row._svListSummary||row._svPagedSummary||row.stockExistenteReservado===true||row.cancelacionExteriorPendiente||row.cancelacionExteriorBloqueo||row.aplicacionExteriorPendiente||row.aplicacionExteriorId||row.compraConfirmacion||row.exteriorCloseOperationId||row.preparacionExteriorEliminada||row.exteriorCanceladoEn||unresolved(row.ordenesIds)||!['preparacion','borrador','cotizada','pendiente'].includes(row.estado)||row.items!=null&&!Array.isArray(row.items))throw fail('La preparación tiene una operación anterior, reserva u orden que requiere revisión.');}
+ function plan({listKey,list,expectedHash,children={},childHashes={},orders={},operationId,actor,at}){
+  if(!key(listKey)||!key(operationId)||!key(actor)||!Number.isSafeInteger(at)||at<=0||!plain(orders)||!plain(children)||!plain(childHashes)||Images.sourceDigest(list)!==expectedHash)throw fail('La preparación cambió.');inspect(list);
+  for(const row of [list,...Object.values(children)]){if(!plain(row)||row.items!=null&&!Array.isArray(row.items))throw fail('La preparación hija no es verificable.');if(row.recibidoEn||row.cerradaEn||unresolved(row.recepcionesAplicadas)||unresolved(row.recepciones))throw fail('La preparación tiene una recepción o cierre anterior.');for(const item of row.items||[]){if(!plain(item))throw fail('Hay un material inválido.');for(const field of ['cantidadRecibida','cantidadCompraReal','costoRealCompraAcumulado'])if(Object.hasOwn(item,field)&&(!Number.isFinite(Number(item[field]))||Number(item[field])!==0))throw fail('Hay mercadería recibida o costos aplicados.');if(item.compraExteriorAplicada===true)throw fail('Hay costos aplicados.');}}
+  const sources=list.origen==='conjunta'?list.sources:[];
+  if(!Array.isArray(sources)||sources.length>20||list.origen==='conjunta'&&sources.length<2||new Set(sources.map(s=>s?.listId)).size!==sources.length||sources.some(s=>!key(s?.listId)||!key(s?.ventaFbKey)))throw fail('Las fuentes de la preparación requieren revisión.');
+  const owned=new Map([[listKey,list]]);
+  for(const source of sources){if(source.listId===listKey){if(list.ventaFbKey!==source.ventaFbKey)throw fail('La fuente propia cambió.');continue;}const child=children[source.listId];inspect(child);if(child.compraConjuntaId!==listKey||child.ventaFbKey!==source.ventaFbKey||Images.sourceDigest(child)!==childHashes[source.listId])throw fail('Cambió una preparación hija.');owned.set(source.listId,child);}
+  if(Object.values(orders).some(o=>!plain(o)))throw fail('La cobertura de órdenes no es verificable.');
+  if(Object.values(orders).some(o=>owned.has(o.listaMaterialesId)))throw fail('La preparación ya tiene órdenes; deben resolverse por su operación propia.');
+  const patch={},conditions=[];
+  for(const[k,row]of owned){const path='sisventas/listas_materiales/'+k;for(const[field,value]of Object.entries({estado:'cancelada',exteriorCanceladoEn:at,cancelacionExteriorAplicada:operationId}))patch[path+'/'+field]=value;conditions.push({path,expectedHash:Images.sourceDigest(row)});}
+  return{kind:'cancel-preparation-clean',patch,conditions,physicalDelta:0,financialWrites:[],requiresAtomicProjection:true,requiresCompleteOrderCoverage:true,preserved:['items','simuladorParaguay','sale costs/prices/payments/commissions','general','enCompra','stockFlowRevision'],actor};
+ }
+ return Object.freeze({create,plan});
+});

@@ -2,17 +2,17 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Adapter=require('../js/core/stock-clean-ot-adapter.v1');
 const Bridge=require('../js/core/stock-clean-ot-lifecycle-bridge.v1');
-const otPath='sisventas/ordenes_trabajo/ot',stock='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
+const listPath='sisventas/listados_resumen/ordenes_trabajo/ot',otPath='sisventas/ordenes_trabajo/ot',stock='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
 function fixture(){
  const original={fbKey:'ot',id:'OT-001',eliminado:true,stockFlowRevision:1,materiales:[{productoKey:'p',vendida:3,entregada:3,instalada:1,devueltaPendiente:2}]};
  const inv={general:5,stockFlowRevision:2,_svReadRevision:3};
- const state=new Map([[otPath,original],[stock,inv],[mirror,{...inv}],['sisventas/productos/p',{unidad:'Unidad'}],['sisventas/config/stockFlow',{schema:1,ready:true,cutId:'cut'}]]);
+ const state=new Map([[listPath,require('../js/core/record-list-model').summary('ordenes_trabajo',original)],[otPath,original],[stock,inv],[mirror,{...inv}],['sisventas/productos/p',{unidad:'Unidad'}],['sisventas/config/stockFlow',{schema:1,ready:true,cutId:'cut'}]]);
  const writes=[];
  const readFresh=async path=>structuredClone(state.get(path)??null);
  const adapter=Adapter.create({readFresh,capture:()=>({uid:'uid',role:'admin',permissionRevision:1,accessVersion:null,name:'Ficticio'}),
   current:()=>true,operationId:()=>'return-op',now:()=>123,isService:()=>false,
   update:async patch=>{writes.push(patch);for(const [path,value] of Object.entries(patch)){
-   const base=[otPath,stock,mirror].find(prefix=>path.startsWith(prefix+'/'));
+   const base=[otPath,stock,mirror,listPath].find(prefix=>path.startsWith(prefix+'/'));
    const parts=path.slice(base.length+1).split('/'),leaf=parts.pop();
    const target=parts.reduce((record,part)=>record[part]??={},state.get(base));
    target[leaf]=structuredClone(value);

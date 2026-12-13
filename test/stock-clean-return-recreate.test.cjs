@@ -6,6 +6,11 @@ function fixture(){
  const ot='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
  const stock={general:7,stockFlowRevision:3,_svReadRevision:5,_svReadOperation:'previous'};
  const db={sisventas:{config:{stockFlow:{ready:true,schema:1,cutId:'cut'}},productos:{p:{unidad:'Unidad',service:false}},ordenes_trabajo:{ot:{id:'OT-QA',eliminado:true,stockFlowRevision:2,materiales:{0:{productoKey:'p',vendida:4,entregada:3,instalada:1,devuelta:1,devueltaPendiente:1,costo:40.125,precio:129.37,comision:7.1234}},remitosEntrega:{prior:{cantidad:3}}}},inventario_operativo:{p:structuredClone(stock)},compras_resumen:{inventario_operativo:{p:structuredClone(stock)}}}};
+ const list=require('../js/core/record-list-model');
+ const source=db.sisventas.ordenes_trabajo.ot;
+ source._svListRevision=7;
+ source.fotos=['data:image/png;base64,AAAA'];
+ db.sisventas.listados_resumen={ordenes_trabajo:{ot:list.summary('ordenes_trabajo',source)}};
  let writes=0,ids=0;
  const actor={uid:'actor',role:'admin',permissionRevision:2,accessVersion:null,name:'Ficticio'};
  const get=p=>p.split('/').reduce((v,k)=>v?.[k],db)??null;
@@ -20,6 +25,9 @@ test('devolución aplicada sin ACK recupera la MISMA operación tras recrear ada
  await a.rejects(first.save(await first.prepare(request),lines),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
  a.equal(f.get(f.sku).general,8);a.equal(f.get(f.mirror).general,8);a.equal(f.writes(),1);
  for(const k of ['costo','precio','comision'])a.equal(f.get(f.ot).materiales[0][k],before.materiales[0][k]);a.deepEqual(f.get(f.ot).remitosEntrega,before.remitosEntrega);
+ const summary=f.get('sisventas/listados_resumen/ordenes_trabajo/ot');
+ a.deepEqual(summary,require('../js/core/record-list-model').summary('ordenes_trabajo',f.get(f.ot)));
+ a.equal(summary._svListRevision,8);a.equal(summary._svListOperation,'return_1');a.equal(summary.fotos,undefined);
  const recreated=f.make();a.deepEqual(await recreated.resolve({otKey:'ot'}),{status:'committed',operationId:'return_1'});
  a.equal(f.writes(),1);a.equal(f.get(f.sku).general,8);
 });
