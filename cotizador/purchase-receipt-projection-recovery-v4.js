@@ -25,9 +25,10 @@ function create({store,guard,enabled=false}){
   if(!same(before,await fence()))throw unavailable();
   return result;
  }
- async function recover(){
+ async function recover(expected){
   if(enabled!==true)throw unavailable();
   const id=await read('sv_purchase_commercial_active');
+  if(expected!==undefined&&expected!==id)throw unavailable();
   if(id===null){await fence();return {status:'idle'};}
   if(!key(id))throw unavailable();
   const [head,pending,req,approval,receipt,change,...cfg]=await Promise.all([
@@ -47,6 +48,19 @@ function create({store,guard,enabled=false}){
   await fence();
   return {status:'projected',operationId:id};
  }
- return Object.freeze({consistent,recover});
+ // Both existing event handlers dispatch by ID. Never replay the business write.
+ async function process(id){
+  if(enabled!==true||!key(id))throw unavailable();
+  const approval=await read('sv_purchase_approvals/'+id);
+  if(approval?.purpose!=='purchase-receipt')return projector.process(id);
+  if(await read('sv_purchase_pending/'+id)===null){
+   const proof=await read('sv_labor_receipts/'+Projector.opId(id));
+   if(proof?.result?.projected!==true||proof.result.operationId!==id)throw unavailable();
+   return {alreadyProcessed:true};
+  }
+  await recover(id);
+  return {projected:true};
+ }
+ return Object.freeze({consistent,recover,process});
 }
 module.exports=Object.freeze({create});

@@ -16,11 +16,12 @@ const ORDER_HEAD=['numero','origen','listaMaterialesId','listaOrigenId','ventaId
 const ORDER_ITEM=['productoKey','codigo','descripcion','unidad','cantidadOrdenada','cantidadRecibida','cantidadCostoReal','costoRealAcumulado','ultimoCostoReal','proveedorFinal','proveedorFinalKey','costoUnitarioReal','costoUnitario','costoUnitarioPresupuestado','precioOrigenUSD','destino','sourceLine','sourceSaleQty','sourceOriginalUnit','subtotal'];
 const LIST_HEAD=['nombre','nombreLista','numero','origen','cliente','estado','desagrupada','ventaId','ventaFbKey','fecha','ts','usuario','ordenadaEn','recibidaEn','cerradaEn','cerradaPor','actualizadoEn','actualizadoPor','aplicacionExteriorId','exteriorCanceladoEn','cancelacionExteriorAplicada','stockExistenteReservado',...META];
 const LIST_ITEM=['codigo','productoKey','linea','descripcion','esManoDeObra','cantidadNecesaria','cantidadComprar','cantidadPendiente','incluir','usarExistente','proveedor','proveedorKey','proveedorUrl','costoUnitario'];
-const INVENTORY=['codigo','descripcion','unidad','general','reservado','enCompra','consumido',...META];
+const INVENTORY=['codigo','descripcion','unidad','general','reservado','enCompra','consumido','stockFlowRevision',...META];
 const STOCK_REFERENCE=['unit','order','number','stamp','receipt','basis'];
 const PLANNED_ORDER_HEAD=['fbKey','generacionPendiente','numero','origen','listaMaterialesId','listaOrigenId','ventaId','ventaFbKey','cliente','compraVentaReferencia','proveedor','proveedorKey','fecha','estado','total','monto','moneda','ts','usuario'];
 const PLANNED_ORDER_ITEM=['productoKey','codigo','descripcion','unidad','cantidadOrdenada','cantidadRecibida','costoUnitario','costoUnitarioPresupuestado','precioOrigenUSD','destino','sourceLine','sourceSaleQty','sourceOriginalUnit','subtotal'];
 const TYPE_RULES=Object.freeze({
+ 'inventario_operativo/stockFlowRevision':'data.isNumber() && data.val() >= 0 && data.val() % 1 === 0 && data.val() < 9007199254740991 && newData.isNumber() && newData.val() === data.val() + 1',
  'ordenes/conciliadoEn':'newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0',
  'ordenes/conciliadoPor':'newData.isString() && newData.val() === auth.uid',
  'ordenes/anulada':'newData.isBoolean() && newData.val() === true',
@@ -105,7 +106,7 @@ function groupedPattern(paths){
  return '^'+emit(root)+'$';
 }
 const tokens=(s,summary=false)=>['sisventas',...(summary?['compras_resumen']:[]),s.domain,K,...(s.closedTokens||s.parts.map(p=>p.startsWith('$')?(p==='$line'||p==='$index'||p==='$receipt'?I:K):p))];
-const summarized=s=>s.domain!=='ventas'&&[Model.revision,Model.operation,...(Model.fields[s.domain]||[])].includes(s.parts[0])&&!(s.parts.length>1&&Model.booleanOnly.includes(s.parts[0]))&&!(s.domain==='listas_materiales'&&s.parts[0]==='compraConfirmacion'&&s.parts.length>1&&!['estado','fecha'].includes(s.parts[1]))&&!s.parts.some(p=>Model.excluded.includes(p));
+const summarized=s=>s.domain!=='ventas'&&[Model.revision,Model.operation,...(Model.fields[s.domain]||[]),...(s.domain==='inventario_operativo'?['stockFlowRevision']:[])].includes(s.parts[0])&&!(s.parts.length>1&&Model.booleanOnly.includes(s.parts[0]))&&!(s.domain==='listas_materiales'&&s.parts[0]==='compraConfirmacion'&&s.parts.length>1&&!['estado','fecha'].includes(s.parts[1]))&&!s.parts.some(p=>Model.excluded.includes(p));
 const targetPattern=groupedPattern(specs.flatMap(s=>[...(!s.summaryOnly?[tokens(s)]:[]),...(summarized(s)?[tokens(s,true)]:[])]));
 // RTDB bounds determinization for each regex. Partition the exact same finite
 // language; do not weaken a segment or substitute an open path wildcard.

@@ -73,6 +73,7 @@ const SHELL = [
   './js/modules/dashboard-activity-host.v1.js?v=3.19.3',
   './js/core/purchase-order-links.v1.js?v=4.0.0',
   './js/core/ot-sale-origin.v1.js?v=3.24.9',
+  './js/core/purchase-projection-availability.v1.js?v=4.0.0',
   './js/core/commercial-report-read.v1.js?v=3.19.0',
   './js/modules/commercial-report-host.v1.js?v=3.23.11',
   './js/core/chat-text.v1.js?v=3.18.4',

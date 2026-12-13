@@ -29,3 +29,15 @@ test('stock limpio híbrido o revisión inválida no produce plan',async()=>{con
 test('decimal físico y pending usan misma suma canónica',async()=>{const f=await fixture(false),order=structuredClone(f.order);order.items[0].cantidadOrdenada=.2;const line={...f.line,quantity:.2,expectedItem:order.items[0]};const r=Receipt.plan({operationId:'operation1',orderKey:'order',order,inventory:{product:{...f.stock,general:.1,enCompra:.2}},lines:[line],stamp:200,actor:'actor'});a.equal(r.inventory.product.general,.3);a.equal(r.inventory.product.enCompra,0);a.equal(r.inventory.product.stockFlowRevision,2);});
 test('dos líneas del mismo SKU producen un incremento físico y replay no duplica',async()=>{const f=await fixture(false),order=structuredClone(f.order);order.items.push(structuredClone(order.items[0]));const lines=order.items.map((item,index)=>({...f.line,index,expectedItem:item}));const args={operationId:'operation1',orderKey:'order',order,inventory:{product:{...f.stock,enCompra:4}},lines,stamp:200,actor:'actor'};const r=Receipt.plan(args);a.equal(r.inventory.product.general,12);a.equal(r.inventory.product.enCompra,2);a.equal(r.inventory.product.stockFlowRevision,2);a.throws(()=>Receipt.plan({...args,order:r.order,inventory:r.inventory}));});
 test('cantidad limpia mayor a dos decimales rechazada sin redondear precios ni históricos',async()=>{const f=await fixture(false),base={operationId:'operation1',orderKey:'order',order:f.order,inventory:{product:f.stock},stamp:200,actor:'actor'};a.throws(()=>Receipt.plan({...base,lines:[{...f.line,quantity:.001}]}));const r=Receipt.plan({...base,lines:[{...f.line,quantity:.01,unitCost:9.123456}]});a.equal(r.order.items[0].ultimoCostoReal,9.123456);a.equal(r.order.items[0].cantidadRecibida,.01);});
+for(const linked of [false,true])test('clean receipt binds every changed scalar to its previous value, linked='+linked,async()=>{
+ const f=await fixture(linked),{approval}=await f.prepare();
+ a.deepEqual(approval.preconditions.slice(0,approval.targets.length).map(c=>c.path),approval.targets.map(c=>c.path));
+ const old=new Map(approval.preconditions.map(c=>[c.path,c]));
+ for(const t of approval.targets){
+  const value=await f.read(t.path),condition=old.get(t.path);
+  a.ok(condition,t.path);a.equal(condition.present,value!==null,t.path);
+  if(condition.present)a.deepEqual(condition.value,value,t.path);
+ }
+ a.equal(old.get('sisventas/ordenes/order/estado').value,f.order.estado);
+ if(linked)a.equal(old.get('sisventas/ventas/sale/items/0/costoTotalCompra').value,f.sale.items[0].costoTotalCompra);
+});

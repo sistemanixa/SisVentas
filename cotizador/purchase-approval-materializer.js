@@ -43,6 +43,21 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   coordinates.push(coordinate);
  }
  for(const target of targets.filter(target=>target.path.startsWith('sisventas/compras_resumen/inventario_operativo/'))){const recordPath=target.path.split('/').slice(0,4).join('/');conditions.set(target.path,{path:target.path,...scalarAt(sources[recordPath],target.path.slice(recordPath.length+1))});}
+ // Bind every scalar replaced by a clean receipt, including order status,
+ // sale costs and mirrors. Graph evidence still covers the original records.
+ if(purpose==='purchase-receipt'&&coordinates.some(c=>c.kind==='operational'&&Object.hasOwn(sources[c.path]||{},'stockFlowRevision'))){
+  for(const {path} of targets){
+   if(conditions.has(path))continue;
+   const parts=path.split('/'),depth=parts[1]==='compras_resumen'?4:3;
+   const source=parts.slice(0,depth).join('/');
+   if(!Object.hasOwn(sources,source))throw fail();
+   conditions.set(path,{path,...scalarAt(sources[source],parts.slice(depth).join('/'))});
+  }
+  // Keep OLD and NEW aligned while retaining extra read-only conditions.
+  const ordered=targets.map(t=>conditions.get(t.path)),extra=[...conditions.values()];
+  conditions.clear();
+  for(const condition of [...ordered,...extra])conditions.set(condition.path,condition);
+ }
  const approval=Contract.create({operationId,actorUid,authority,purpose,targets,records:coordinates,preconditions:[...conditions.values()],stamp,schema:approvalSchema});
  return{approval,privateSource:{operationId,actorUid,originals}};
 }

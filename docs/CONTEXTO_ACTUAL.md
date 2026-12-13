@@ -1,3 +1,7 @@
+## Disponibilidad de informes y recuperación · 13/12/2026
+
+La rama v4 incorpora disponibilidad compartida para Cuentas, Historial, listados e Informes, sin sondeos. El recuperador por evento queda apagado por defecto. Se ensayaron 328 pruebas Node con cero fallos y omisiones, sin acreditar la entrega real de informes. El emulador rechazó la recepción simple y vinculada en el ensayo FULL3. Mantener apagado hasta resolver la admisión y probar el circuito de extremo a extremo. Sin publicación de v4. La versión pública 3.24.11 de main 702fc2bd se verificó por HTTP y aviso Firebase.
+
 ## ARCA y Exterior en v4 · 13/12/2026
 
 Se trasladan las correcciones de la rama pública hasta 702fc2bd sin copiar versiones históricas. Emitidos USD usa cambio del CSV. Exterior consulta referencias locales para borradores y retira la separación manual. 70 pruebas focales pasaron. La v4 permanece en desarrollo.
