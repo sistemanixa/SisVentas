@@ -21,5 +21,5 @@
    }});
   applications.set(root,{context:ctx,reader});return reader;
  }
- return Object.freeze({purchaseSnapshot,officeSnapshot,purchases,office,application});
+ return Object.freeze({purchaseSnapshot,officeSnapshot,purchases,office,application,limitInput:Balance.limitInput});
 });

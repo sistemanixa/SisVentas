@@ -1,0 +1,20 @@
+{
+  "cotizador/office-stock-model.js": {
+    "prior": "33974dd2fc043f23710ac82c7ab2d13a903dbcd518bc385c5752ed73c5518dcb",
+    "final": "b12d06529ae86b9b921de7ba7892dca148aaddd0db7c6237cc406f7af5083e74"
+  },
+  "pairs": [
+    {
+      "before": "function quantity(value){if(value==null||String(value).trim()===''||typeof value!=='number'&&!/^\\d+(?:\\.\\d+)?$/.test(String(value)))throw Error('Ingresá una cantidad válida.');const n=Number(value);if(!Number.isFinite(n)||n<0||n>1e9)throw Error('Cantidad fuera de rango.');const a=Money.decimal(value),b=Money.decimal(n);if(a.n*b.d!==b.n*a.d)throw Error('La cantidad tiene más precisión de la que se puede conservar.');return n;}",
+      "after": "function storedQuantity(value){if(value==null||String(value).trim()===''||typeof value!=='number'&&typeof value!=='string'||typeof value!=='number'&&!/^\\d+(?:\\.\\d+)?$/.test(String(value)))throw Error('Ingresá una cantidad válida.');const n=Number(value);if(!Number.isFinite(n)||n<0||n>1e9)throw Error('Cantidad fuera de rango.');const a=Money.decimal(value),b=Money.decimal(n);if(a.n*b.d!==b.n*a.d)throw Error('La cantidad tiene más precisión de la que se puede conservar.');return n;}\nfunction quantity(value){\n const n=storedQuantity(value),q=Money.decimal(n);\n if(q.n*100n%q.d!==0n)throw Error('Ingresá la cantidad con hasta dos decimales.');\n return n;\n}"
+    },
+    {
+      "before": " const before=current===null?null:quantity(current.general);if(count===before)throw Error('La cantidad no cambió.');",
+      "after": " const before=current===null?null:storedQuantity(current.general);if(count===before)throw Error('La cantidad no cambió.');"
+    }
+  ],
+  "js/core/office-stock-adjustment.js": {
+    "prior": "cfe9d0554b2f3b8176ea4083459344c68c58cdcb6fc8413071cee27c215d0d5c",
+    "final": "54402cbbd4334e85cd9b2e56c255dfd3f17877943d45e30edba375d15beda12c"
+  }
+}

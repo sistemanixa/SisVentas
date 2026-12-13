@@ -1,3 +1,9 @@
+## Cantidades de stock v4 · 13/12/2026
+
+La entrada de recuento y Oficina limita cantidades nuevas a dos decimales sin redondear registros anteriores. El recuento para unidades es entero. 129 pruebas focales aprobadas. Chrome a 390, 768 y 1280 confirmó que al escribir 2,759 queda 2,75 y cargar la búsqueda conserva el cambio. Transporte de prueba en memoria.
+
+El emulador con el candidato 835868 espera una transición de OT y no admite la sustitución del registro completo por recuento. Pendiente integrar escritura condicional de recuento por campos y comprobar competencia con entregas. Sin publicación.
+
 ## Presupuestos y stock v4 · 13/12/2026
 
 El borrado individual de presupuesto compara el original capturado antes de confirmar. La cascada de cliente conserva su comportamiento previo. Pasaron 102 pruebas focales, incluidas pérdida de respuesta de un anticipo sobre venta existente y cambio de sesión. La prueba de anulación de compra comprueba la marca de ingreso por producto y permite calcular una reversión sin escribir. Pasaron 48 casos del modelo y las políticas relacionadas.

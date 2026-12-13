@@ -124,7 +124,7 @@ test('Stock monta el diálogo anterior y verifica el clic con el lector de ident
  document.createElement=tag=>{
   const node=create(tag);node.replaceChildren=(...items)=>{node.innerHTML='';node.append(...items);};
   if(tag==='dialog'){node.showModal=()=>{node.open=true;};node.close=()=>{node.open=false;node.fire('close');};}
-  if(tag==='form')node.elements={quantity:{parentElement:{firstChild:{}},focus(){},select(){}},reason:{}};
+  if(tag==='form')node.elements={quantity:Object.assign(new EventTarget(),{parentElement:{firstChild:{}},focus(){},select(){}}),reason:{}};
   return node;
  };
  let deferred;

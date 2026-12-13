@@ -30,5 +30,22 @@
   function total(products){if(!Money?.quantitySum)throw TypeError('Falta aritmética de cantidades.');const source=snapshot(),ids=[...new Set(products.map(productKey))];if(ids.includes(null))return Object.freeze({complete:false,general:null,reason:'product-identity'});const values=ids.map(id=>readFrom(source,id));if(values.some(v=>!v.known))return Object.freeze({complete:false,general:null,reason:'incomplete-stock'});try{return Object.freeze({complete:true,general:Money.quantitySum(values.map(v=>v.general)),reason:null});}catch{return Object.freeze({complete:false,general:null,reason:'quantity-review'});}}
   return Object.freeze({read,readMany,total,retire(){retired=true;}});
  }
- return Object.freeze({create,inspect,productKey});
+ function limitInput(input,whole=false){
+  const valid=whole?/^\d*$/:/^\d*(?:[,.]\d{0,2})?$/;
+  let last=input.value;
+  input.addEventListener('beforeinput',event=>{
+   last=input.value;
+   if(event.data==null||event.isComposing||!event.inputType?.startsWith('insert'))return;
+   const value=input.value.slice(0,input.selectionStart)+event.data+input.value.slice(input.selectionEnd);
+   if(!valid.test(value)&&event.inputType==='insertText')event.preventDefault();
+  });
+  input.addEventListener('input',()=>{
+   const value=input.value;
+   if(valid.test(value)){last=value;return;}
+   const match=!whole&&/^(\d*[,.]\d{2})\d+$/.exec(value);
+   input.value=match?match[1]:last;
+   last=input.value;
+  });
+ }
+ return Object.freeze({create,inspect,productKey,limitInput});
 });

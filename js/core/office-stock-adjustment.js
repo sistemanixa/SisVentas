@@ -3,7 +3,12 @@
 const clone=v=>structuredClone(v),key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const same=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
-function quantity(value){if(value==null||String(value).trim()===''||typeof value!=='number'&&!/^\d+(?:\.\d+)?$/.test(String(value)))throw Error('Ingresá una cantidad válida.');const n=Number(value);if(!Number.isFinite(n)||n<0||n>1e9)throw Error('Cantidad fuera de rango.');const a=Money.decimal(value),b=Money.decimal(n);if(a.n*b.d!==b.n*a.d)throw Error('La cantidad tiene más precisión de la que se puede conservar.');return n;}
+function storedQuantity(value){if(value==null||String(value).trim()===''||typeof value!=='number'&&typeof value!=='string'||typeof value!=='number'&&!/^\d+(?:\.\d+)?$/.test(String(value)))throw Error('Ingresá una cantidad válida.');const n=Number(value);if(!Number.isFinite(n)||n<0||n>1e9)throw Error('Cantidad fuera de rango.');const a=Money.decimal(value),b=Money.decimal(n);if(a.n*b.d!==b.n*a.d)throw Error('La cantidad tiene más precisión de la que se puede conservar.');return n;}
+function quantity(value){
+ const n=storedQuantity(value),q=Money.decimal(n);
+ if(q.n*100n%q.d!==0n)throw Error('Ingresá la cantidad con hasta dos decimales.');
+ return n;
+}
 function authorize(actor){if(!actor?.uid||actor.active!==true||actor.viewAs||!['admin','administrativo'].includes(actor.role)||actor.allowed!==true)throw Error('No tenés permiso para modificar stock de oficina.');}
 function plan(current,command,actor,now,product){
  authorize(actor);const c=command||{};
@@ -16,7 +21,7 @@ function plan(current,command,actor,now,product){
  if(!same(current,c.expected))throw Error('El stock cambió. Actualizá la cantidad antes de guardar.');
  const physical=current!==null&&Object.hasOwn(current,'stockFlowRevision');
  if(physical&&(!Read||Read.project(current).inventoryState!=='ready'||current.stockFlowRevision>=Number.MAX_SAFE_INTEGER))throw Error('El stock físico requiere revisión antes de contar.');
- const before=current===null?null:quantity(current.general);if(count===before)throw Error('La cantidad no cambió.');
+ const before=current===null?null:storedQuantity(current.general);if(count===before)throw Error('La cantidad no cambió.');
  const inventory=current===null?{}:clone(current);inventory.general=count;if(current===null||physical)inventory.stockFlowRevision=current===null?1:current.stockFlowRevision+1;inventory.ajustesConteo={...(inventory.ajustesConteo||{}),[c.id]:{tipo:'conteo_oficina',command:signature,cantidadAnterior:before,anteriorDesconocida:before===null,cantidadContada:count,motivo:reason,usuarioUid:actor.uid,usuario:actor.name||actor.uid,fecha:now}};
  return{inventory,replayed:false};
 }

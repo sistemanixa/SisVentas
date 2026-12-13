@@ -107,7 +107,33 @@ function reverseProjection(file,source){
  }
  return source;
 }
+
+const precision=require('./helpers/reviewed-stock-v4-precision.json');
+const serverModel='cotizador/office-stock-model.js';
+const precisionHash=s=>crypto.createHash('sha256').update(s).digest('hex');
+function reversePrecision(file,source){
+ const final=precisionHash(source);
+ assert.equal(precision.pairs.length,2);
+ for(const {before,after} of precision.pairs){
+  assert.equal(source.split(after).length,2,'Reviewed precision block must occur exactly once');
+  source=source.replace(after,()=>before);
+ }
+ assert.equal(final,precision[file].final,file);
+ assert.equal(precisionHash(source),precision[file].prior,file);
+ return source;
+}
+for(const file of [serverModel,'js/core/office-stock-adjustment.js']){
+ test('Stock12 exact precision layer '+file,()=>{
+  const source=fs.readFileSync(path.join(root,'..',file),'utf8').replace(/\r\n/g,'\n');
+  const prior=reversePrecision(file,source);
+  if(file===serverModel)assert.equal(precisionHash(prior),stockCount['office-stock-model.js'].sha256);
+  for(const {after} of precision.pairs)for(const change of ['',after+after,after.slice(1)])
+   assert.throws(()=>reversePrecision(file,source.replace(after,()=>change)),/Reviewed precision block/);
+  assert.throws(()=>reversePrecision(file,source+'// extra'),assert.AssertionError);
+ });
+}
 function readNativeSource(file){
+ if(file==='office-stock-model.js')return reversePrecision(serverModel,readProjectedSource(file));
  const source=readProjectedSource(file);
  if(!Object.hasOwn(projectedReview,file))return source;
  assert.equal(crypto.createHash('sha256').update(source).digest('hex'),projectedReview[file].sha256,file);

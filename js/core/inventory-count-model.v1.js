@@ -1,6 +1,19 @@
-(function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.SVInventoryCountModel=api;})(typeof window==='object'?window:null,function(){
+(function(root,factory){'use strict';const api=factory(typeof module==='object'&&module.exports?require('./commercial-money.v1'):root.SVCommercialMoney);if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.SVInventoryCountModel=api;})(typeof window==='object'?window:null,function(Money){
 'use strict';
-function quantity(value){if(value==null||String(value).trim()==='')throw Error('Ingresá la cantidad contada.');const n=Number(value);if(!Number.isFinite(n)||n<0||n>1e9||Math.abs(n*1e6-Math.round(n*1e6))>0.000001)throw Error('Cantidad inválida: usá hasta seis decimales, sin valores negativos.');return Math.round(n*1e6)/1e6;}
+function parseQuantity(value,entry){
+ if(value==null||typeof value==='string'&&!value.trim())throw Error('Ingresá la cantidad contada.');
+ const invalid=()=>Error('Cantidad inválida: usá hasta dos decimales, sin valores negativos.');
+ if(typeof value!=='number'&&typeof value!=='string')throw invalid();
+ const raw=String(value).trim().replace(/^\.(?=\d)/,'0.').replace(/(\d)\.$/,'$1');
+ let exact;
+ try{exact=Money.decimal(raw);}catch{throw invalid();}
+ if(exact.n<0n||exact.n>1000000000n*exact.d||(entry&&exact.n*100n%exact.d!==0n))throw invalid();
+ const n=Number(raw),stored=Money.decimal(n);
+ if(exact.n*stored.d!==stored.n*exact.d)throw invalid();
+ return n;
+}
+const quantity=value=>parseQuantity(value,true);
+const stored=value=>parseQuantity(value,false);
 function plan(current,command){
  if(!command||!/^[-a-zA-Z0-9_]{1,100}$/.test(command.id||'')||!String(command.uid||'').trim())throw Error('No se identificó el ajuste.');
  const target=quantity(command.count),reason=String(command.reason||'').trim();if(reason.length<5||reason.length>500)throw Error('Indicá un motivo de entre 5 y 500 caracteres.');
@@ -13,18 +26,19 @@ function plan(current,command){
   const initial=command.expectedRevision===null;
   if(initial?current!=null:!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0||
     command.expectedRevision>=Number.MAX_SAFE_INTEGER||original.stockFlowRevision!==command.expectedRevision||
-    typeof original.general!=='number'||!Number.isFinite(original.general)||original.general!==quantity(original.general)||
+    typeof original.general!=='number'||!Number.isFinite(original.general)||original.general!==stored(original.general)||
     ['reservado','consumido','asignaciones','rendicionesOT'].some(k=>Object.hasOwn(original,k)))
     throw Error('El stock cambió durante el conteo. Actualizá y revisá la cantidad antes de guardar.');
  }
- const before=quantity(original.general??0),reserved=quantity(original.reservado??0);
- if(before!==quantity(command.expectedGeneral)||(!clean&&reserved!==quantity(command.expectedReserved)))throw Error('El stock cambió durante el conteo. Actualizá y revisá la cantidad antes de guardar.');
+ const before=stored(original.general??0),reserved=stored(original.reservado??0);
+ if(before!==stored(command.expectedGeneral)||(!clean&&reserved!==stored(command.expectedReserved)))throw Error('El stock cambió durante el conteo. Actualizá y revisá la cantidad antes de guardar.');
  if(before===target)throw Error('No hay diferencia para ajustar.');
  const next=JSON.parse(JSON.stringify(original));next.general=target;
  if(clean)next.stockFlowRevision=(command.expectedRevision??0)+1;
  next.codigo=String(command.code||'');next.descripcion=String(command.description||'');next.actualizadoEn=command.ts;
- next.ajustesConteo=next.ajustesConteo||{};next.ajustesConteo[command.id]={tipo:'conteo_oficina',cantidadAnterior:before,cantidadContada:target,diferencia:Math.round((target-before)*1e6)/1e6,...(clean?{}:{reservadoAlContar:reserved}),motivo:reason,usuarioUid:command.uid,usuario:String(command.user||''),fecha:command.ts};
+ next.ajustesConteo=next.ajustesConteo||{};next.ajustesConteo[command.id]={tipo:'conteo_oficina',cantidadAnterior:before,cantidadContada:target,diferencia:Money.quantitySum([target,-before]),...(clean?{}:{reservadoAlContar:reserved}),motivo:reason,usuarioUid:command.uid,usuario:String(command.user||''),fecha:command.ts};
  return next;
 }
-return Object.freeze({quantity,plan});
+function step(value,delta){return quantity(Money.quantitySum([quantity(value),delta]));}
+return Object.freeze({quantity,plan,step});
 });
