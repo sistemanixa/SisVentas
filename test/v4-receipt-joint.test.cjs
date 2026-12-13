@@ -112,3 +112,84 @@ test('acuse incorrecto queda pendiente hasta comprobar el mismo recibo',async()=
  await a.rejects(run,{code:'SV_OC_RECEIPT_UNCONFIRMED'});
  a.equal((await adapter.resolve(f.orderKey)).status,'committed');a.equal(f.attempts,1);
 });
+
+const Transport=require('../js/core/v4/receipt-transport');
+const Endpoint=require('../cotizador/purchase-receipt-transport-v4');
+async function wire(s=undefined){
+ s??=await setup(true);
+ const {f,options}=s;
+ const databaseURL='https://synthetic.invalid',serviceOrigin='https://service.invalid';
+ let live=true,calls=0;
+ const user={uid:'actor',getIdToken:async()=>'synthetic'};
+ const businessAuth=require('../cotizador/user-access').createBusinessAuth({
+  verifyIdToken:async(value,revoked)=>{
+   a.equal(value,'synthetic');a.equal(revoked,true);return {uid:'actor',svAccessVersion:8};
+  }
+ },{ref:path=>({get:async()=>({val:()=>s.t.sv_access_resets.actor})})});
+ const config={...options,businessAuth,databaseURL};
+ const handle=Endpoint.create(config);
+ const root={fbApp:{options:{databaseURL}},fbDB:{},fbAuth:{currentUser:user},setTimeout,clearTimeout,
+  fetch:async(url,request)=>{
+   calls++;
+   a.equal(new URL(url).origin,serviceOrigin);a.equal(request.redirect,'error');
+   const input=JSON.parse(request.body);
+   a.equal(input.intent.patch,undefined);a.equal(input.intent.uid,undefined);
+   const reply=await handle({method:request.method,headers:{authorization:request.headers.Authorization}},new URL(url).pathname,input);
+   return Response.json(reply.body,{status:reply.status});
+  }};
+ require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
+ const context={root,actor:user,cutId:'fixture-cut',database:root.fbDB,current:()=>live};
+ const provider=Transport.create({databaseURL,serviceOrigin});
+ const adapter=Adapter.create({...f.options,projectSale:Projection.create(),...provider.create(context)});
+ return {...s,root,adapter,handle,config,send:provider.cancellation(context),get calls(){return calls;},
+  retire:()=>{live=false;},run:async()=>adapter.commit(await adapter.prepare(f.request))};
+}
+test('transporte sesión y servicio con venta',async()=>{
+ const w=await wire();a.equal((await w.run()).status,'committed');
+ a.equal(w.calls,1);a.equal(w.f.writes,1);
+});
+test('pérdida de acuse en transporte no reenvía',async()=>{
+ const w=await wire();w.f.mode('lost');
+ await a.rejects(w.run,{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+ a.equal((await w.adapter.resolve(w.f.request.orderKey)).status,'committed');
+ a.equal(w.calls,1);a.equal(w.f.writes,1);
+});
+test('cambio antes del envío no ejecuta solicitud',async()=>{
+ const w=await wire();w.retire();await a.rejects(w.run,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(w.calls,0);a.equal(w.f.writes,0);
+});
+test('conflicto final niega confirmación y no deja intención pendiente',async()=>{
+ const w=await wire();w.f.between(()=>w.t.sv_access_resets.actor.version++);
+ await a.rejects(w.run,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal((await w.adapter.resolve(w.f.request.orderKey)).status,'none');a.equal(w.f.writes,0);
+});
+test('declaración por transporte y repetición sin segundo descuento',async()=>{
+ const w=await wire(await reversal());
+ a.equal((await w.send(w.body)).status,'committed');
+ a.equal((await w.send(w.body)).status,'replay');a.equal(w.f.writes,2);
+});
+test('base o corte ajenos bloqueados antes de confirmar',async()=>{
+ const w=await wire(await reversal());
+ const req={method:'POST',headers:{authorization:'Bearer synthetic'}};
+ for(const delta of [{cutId:'foreign'},{databaseURL:'https://other.invalid'}]){
+  const reply=await w.handle(req,'/v4/purchase/receipt/annul',{databaseURL:w.config.databaseURL,cutId:'fixture-cut',intent:w.body,...delta});
+  a.equal(reply.status,409);
+ }
+ a.equal(w.f.attempts,1);
+ a.throws(()=>Endpoint.create({...w.config,atomicCommit:null}));
+});
+test('acceso retirado en servidor no deja pendiente falso',async()=>{
+ const w=await wire();w.t.sv_access_resets.actor.required=true;
+ await a.rejects(w.run,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(w.f.attempts,0);a.equal((await w.adapter.resolve(w.f.request.orderKey)).status,'none');
+});
+test('respuesta de otro intento no equivale a rechazo confirmado',async()=>{
+ const w=await wire();
+ w.root.fetch=async()=>Response.json({status:'rejected',action:'confirm',operationId:'other'},{status:409});
+ await a.rejects(w.run,{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+ a.equal((await w.adapter.resolve(w.f.request.orderKey)).status,'unknown');a.equal(w.f.attempts,0);
+});
+test('sin identidad antes de enviar no crea solicitud',async()=>{
+ const w=await wire();w.root.fbAuth.currentUser.getIdToken=async()=>{throw Error('retirada');};
+ await a.rejects(w.run,{code:'SV_STOCK_WRITE_REJECTED'});a.equal(w.calls,0);
+});
