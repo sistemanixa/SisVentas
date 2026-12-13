@@ -1,3 +1,7 @@
+# SisVentas v4 para todo el sistema · 13/12/2026
+
+En codex/v4 sobre 99bbfdab, objetivo único v4.0.0. Guardado compartido en guarded-writes con captura local de sesión, exclusión por ruta, copia de la edición antes de esperar y control de cambios concurrentes. 50/50 pruebas focales Node con transporte de prueba. Falta completar el inventario, integrar las operaciones restantes y comprobar permisos, concurrencia y recuperación en Firebase emulado. La versión de desarrollo sigue en 3.24.9. Sin despliegue, conversión ni cambios de producción. Ver [alcance](V4.md).
+
 # Inicio de SisVentas v4 · 13/12/2026
 
 Rama codex/v4 desde 1380b6b1. Objetivo v4.0.0 según [plan de reestructuración](V4.md). Aviso de cantidad insuficiente por producto y pruebas de saldo actualizado al confirmar, incluso varias filas del mismo producto. 22/22 focales en Node con datos ficticios. Pendiente probar la pantalla y resolver la carrera posterior a la lectura sin confundirla con una pérdida de confirmación. El arranque sigue desactivado, sin migración ni publicación.

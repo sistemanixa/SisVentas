@@ -19,55 +19,59 @@
     }
     return next;
   }
+  // Una captura por intento. Las verificaciones posteriores son locales.
+  function captureSession(){
+    const db=root.fbDB,user=root.fbAuth?.currentUser,uid=root.currentUserUid,role=root.currentRole;
+    const epoch=root._svOperacionesSesionEpoch,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+    const active=()=>!!uid&&!!user&&user.uid===uid&&root.fbAuth?.currentUser===user&&
+      root.currentUserUid===uid&&root.currentRole===role&&root.fbDB===db&&
+      root._svOperacionesSesionEpoch===epoch&&root.PERMISOS_ROLES?.[role]?.indiceRevision===revision&&
+      !root._impersonacionOriginal;
+    const check=()=>{if(!active())throw Object.assign(Error('La sesión cambió. Volvé a abrir el registro.'),{code:'SV_SESSION_CHANGED'});};
+    check();
+    return {db,active,check};
+  }
+  const pending=new Map();
+  async function transact(path,transform,verifyConflict){
+    const session=captureSession();
+    if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
+    const id=String(path).replace(/^\/+|\/+$/g,'');
+    if(pending.has(id))throw Object.assign(Error('Ya se está guardando este registro.'),{code:'SV_SAVE_PENDING'});
+    pending.set(id,session);
+    try{
+      const ref=root.fbRef(session.db,path);
+      // El SDK puede iniciar la transacción con una caché vacía.
+      await root.fbGet(ref);
+      session.check();
+      const apply=current=>session.active()?transform(current):undefined;
+      const result=await root.fbRunTransaction(ref,apply,{applyLocally:false});
+      if(result.committed)return result;
+      session.check();
+      if(!verifyConflict)throw conflict();
+      // Una caché desactualizada puede abortar localmente. Verificar la misma base
+      // mediante ETag sólo ante un aborto definitivo, nunca ante respuesta incierta.
+      const verified=await restTransaction(ref,apply);
+      if(!verified.committed){session.check();throw conflict();}
+      return verified;
+    }finally{pending.delete(id);}
+  }
+  const snapshot=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
   async function save(path,baseline,changes,requireUnchanged,options){
     const ignoreUpdated=options?.ignoreUpdatedTimestamp===true && /^sv_listas_paraguay\/[^/]+\/[^/]+$/.test(path);
     const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return copy;};
-    const mergeCurrent=current=>merge(current,ignoreUpdated?{...baseline,actualizadoEn:current?.actualizadoEn}:baseline,changes);
-    if(!root.fbDB||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
-    // Precargar evita abortar una transacción por la primera llamada con caché vacía.
-    const ref=root.fbRef(root.fbDB,path);
-    const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole;
-    const sessionChanged=()=>uid!==root.currentUserUid||user!==root.fbAuth?.currentUser||role!==root.currentRole;
-    await root.fbGet(ref);
-    if(sessionChanged())throw conflict();
-    const result=await root.fbRunTransaction(ref,current=>{
-      if(sessionChanged())return undefined;
-      if(requireUnchanged){
-        const original=comparable(baseline);
-        const latest=comparable(current);
-        if(!current||!equal(latest,original))return undefined;
-      }
-      return mergeCurrent(current);
-    },{applyLocally:false});
-    if(!result.committed){
-      if(sessionChanged())throw conflict();
-      // El primer callback también puede contener una caché antigua NO nula.
-      // Abortar localmente no prueba que otro editor haya cambiado el servidor.
-      // Verificar allí la MISMA base y confirmar con ETag, sin reemplazar la base
-      // por los valores nuevos ni sobrescribir modificaciones concurrentes.
-      const verified=await restTransaction(ref,current=>{
-        if(requireUnchanged){
-          const original=comparable(baseline);
-          const latest=comparable(current);
-          if(!current||!equal(latest,original))return undefined;
-        }
-        return mergeCurrent(current);
-      });
-      if(!verified.committed)throw conflict();
-      return verified.value;
-    }
-    return result.snapshot.val();
+    const base=snapshot(baseline),draft=snapshot(changes);
+    const result=await transact(path,current=>{
+      if(requireUnchanged&&(!current||!equal(comparable(current),comparable(base))))return undefined;
+      return merge(current,ignoreUpdated?{...base,actualizadoEn:current?.actualizadoEn}:base,draft);
+    },true);
+    return result.snapshot?result.snapshot.val():result.value;
   }
   async function conditionalUpdate(path,validate,updates){
-    if(!root.fbDB||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
-    const ref=root.fbRef(root.fbDB,path);
-    const uid=root.currentUserUid;
-    await root.fbGet(ref);
-    if(uid!==root.currentUserUid)throw conflict();
-    const result=await root.fbRunTransaction(ref,current=>{
-      if(uid!==root.currentUserUid||!current||!validate(current))return undefined;
+    const fields=snapshot(updates);
+    return transact(path,current=>{
+      if(!current||!validate(current))return undefined;
       const next=JSON.parse(JSON.stringify(current));
-      for(const [key,value] of Object.entries(updates)){
+      for(const [key,value] of Object.entries(fields)){
         const parts=key.split('/');
         if(parts.some(p=>!p||['__proto__','prototype','constructor'].includes(p)))throw new Error('Ruta inválida');
         const field=parts.pop();let target=next;
@@ -75,9 +79,7 @@
         if(value===null)delete target[field];else target[field]=value;
       }
       return next;
-    },{applyLocally:false});
-    if(!result.committed)throw conflict();
-    return result;
+    },false);
   }
 
   function errorMessage(error){
@@ -89,22 +91,23 @@
   // El SDK corta escrituras de más de 16 MB; REST admite hasta 256 MB y preserva
   // concurrencia con ETag. Reservar esto para aplicar/cancelar, nunca para borradores.
   async function restTransaction(ref, transform){
+    const {check:checkSession}=captureSession();
     if(root.SVOperationalWrites?.intersects(ref))return root.SVOperationalWrites.transaction(ref,transform);
     if(root.SVLaborWrites?.intersects(ref))return root.SVLaborWrites.restTransaction(ref,transform);
     if(root.SVRecordListWrites?.intersects(ref))return root.SVRecordListWrites.transaction(ref,transform);
-    const user=root.fbAuth?.currentUser,uid=root.currentUserUid,role=root.currentRole;
-    if(!user||user.uid!==uid)throw new Error('La sesión cambió. Volvé a ingresar.');
+    const user=root.fbAuth.currentUser;
     const token=await user.getIdToken();
     const url=new URL(ref.toString().replace(/\/$/,'')+'.json');
     url.searchParams.set('auth',token);
-    const checkSession=()=>{if(root.currentUserUid!==uid||root.fbAuth.currentUser!==user||root.currentRole!==role)throw new Error('La sesión cambió. Volvé a ingresar.');};
     for(let attempt=0;attempt<2;attempt++){
       checkSession();
       const response=await root.fetch(url.href,{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:AbortSignal.timeout(90000)});
       if(!response.ok)throw new Error('No se pudo leer la preparación. Revisá la conexión y los permisos.');
       const etag=response.headers.get('etag');
       if(!etag)throw new Error('No se pudo verificar la versión de los datos. Reintentá.');
-      const next=transform(await response.json());
+      const value=await response.json();
+      checkSession();
+      const next=transform(value);
       if(next===undefined)return {committed:false};
       if(!next||typeof next!=='object')throw new Error('La operación no produjo datos válidos.');
       const body=JSON.stringify(next);
