@@ -1,7 +1,9 @@
 'use strict';
-// RAM/Auth transport integration, not RTDB Rules or a deployed-writer proof.
+// Legacy commercial issuer/SDK/projector compatibility, not the current direct UI.
+// Direct clean receipts are covered by purchase-order-receipt-ui.test.cjs.
+// RAM/Auth transport only, not RTDB Rules or a deployed-writer proof.
 const {test}=require('node:test'),assert=require('node:assert/strict'),{create}=require('./helpers/purchase-receipt-interleave.cjs'),Graph=require('../cotizador/sale-delete-target-index');
-for(const loss of ['none','business','projection'])test('atomic SDK receipt blocks interleaved deletions and recovers '+loss+' ACK without duplicate stock',{timeout:15000},async t=>{const f=await create({loseBusinessAck:loss==='business',loseProjectionAck:loss==='projection'});t.after(()=>f.close());assert.equal(f.runtime.guard.clientHistory,false);assert.equal(f.runtime.guard.saleFinancialDependencies,false);assert.equal(f.get('sv_client_history'),null);assert.equal(f.get('sv_sale_financial_dependencies'),null);const pending=f.receive(),settled=pending.then(v=>({value:v}),error=>({error}));await Promise.race([f.reached,settled.then(outcome=>{
+for(const loss of ['none','business','projection'])test('legacy commercial SDK receipt blocks interleaved deletions and recovers '+loss+' ACK without duplicate stock',{timeout:15000},async t=>{const f=await create({loseBusinessAck:loss==='business',loseProjectionAck:loss==='projection'});t.after(()=>f.close());assert.equal(f.runtime.guard.clientHistory,false);assert.equal(f.runtime.guard.saleFinancialDependencies,false);assert.equal(f.get('sv_client_history'),null);assert.equal(f.get('sv_sale_financial_dependencies'),null);const pending=f.receive(),settled=pending.then(v=>({value:v}),error=>({error}));await Promise.race([f.reached,settled.then(outcome=>{
    if(outcome.error){
     t.diagnostic(JSON.stringify(f.beforeBarrier()));
     throw outcome.error;

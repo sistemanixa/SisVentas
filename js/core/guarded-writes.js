@@ -46,7 +46,7 @@
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
-    if(pending.has(id))throw Object.assign(Error('Ya se está guardando este registro.'),{code:'SV_SAVE_PENDING'});
+    if(pending.get(id)?.active())throw Object.assign(Error('Ya se está guardando este registro.'),{code:'SV_SAVE_PENDING'});
     pending.set(id,session);
     try{
       const ref=root.fbRef(session.db,path);
@@ -63,7 +63,7 @@
       const verified=await restTransaction(ref,apply);
       if(!verified.committed){session.check();throw conflict();}
       return verified;
-    }finally{pending.delete(id);}
+    }finally{if(pending.get(id)===session)pending.delete(id);}
   }
   const snapshot=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
   async function save(path,baseline,changes,requireUnchanged,options){

@@ -97,3 +97,19 @@ test('Agenda independiente crea sin pisar y borra sólo la base vigente',async()
   assert.equal(value,null);
   assert.equal(count,2);
 });
+
+test('Un intento retirado no bloquea la sesión nueva ni libera su guardado pendiente',async()=>{
+  const {api,w,writes}=setup();
+  const release=[];
+  w.fbGet=()=>new Promise(resolve=>release.push(resolve));
+  const old=api.save('a',base,{amount:2});
+  w.fbAuth.currentUser={uid:'A'};
+  const fresh=api.save('a',base,{amount:3});
+  assert.equal(release.length,2);
+  release[0]();
+  await assert.rejects(old,{code:'SV_SESSION_CHANGED'});
+  await assert.rejects(api.save('/a/',base,{amount:4}),{code:'SV_SAVE_PENDING'});
+  release[1]();
+  assert.equal((await fresh).amount,3);
+  assert.deepEqual(writes,['a']);
+});
