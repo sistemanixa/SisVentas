@@ -163,7 +163,9 @@ function group({receipt, group: entry, record, sourceOld, sourceNew, post, inten
     terminal('extraReceivedMicro', 'prefixExtraReceivedMicro'),
     N.integer(c(receipt, 'stamp'), 1), v(receipt, 'stamp') + ' <= now', v(receipt, 'stamp') + ' >= now - 60000',
     absent(keyChild(c(sourceOld, 'operaciones'), operation)),
-    equal(keyChild(c(sourceNew, 'operaciones'), operation) + '.val()', v(receipt, 'stamp')),
+    ...['_svPurchaseOperation','_svReadOperation'].map(field => and([
+      v(sourceOld, field) + ' !== ' + operation, equal(v(sourceNew, field), operation)
+    ])),
     or([
       and([equal(v(entry, 'extraReceivedMicro'), '0'), equal(v(entry, 'lastExtraLineSlot'), '-1'),
         ...['referenceOrderSlot','referenceQuantityMicro','referenceLotCents'].map(field => absent(c(entry, field)))]),
@@ -177,14 +179,11 @@ function group({receipt, group: entry, record, sourceOld, sourceNew, post, inten
 
 function inventory({receipt, record, target, intent, relative, sourceOld}) {
   const entry = invAt(receipt, v(record, 'inventorySlot'));
-  const op = v(intent, 'operationId');
-  const value = v(target, 'value');
   return and([
     slotOf(record, 'inventorySlot', 0, 63), equal(v(entry, 'slot'), v(record, 'inventorySlot')),
     equal(v(entry, 'path'), v(record, 'path')), equal(v(entry, 'recordSlot'), v(record, 'slot')),
     or([
       equal(relative, "'general'"), equal(relative, "'stockFlowRevision'"),
-      and([equal(relative, "'operaciones/' + " + op), equal(value, v(receipt, 'stamp'))]),
       and([v(entry, 'extraReceivedMicro') + ' > 0',
         or(['unit','order','number','stamp','receipt','basis'].map(field => equal(relative, "'costoReferenciaStock/" + field + "'")))]),
     ])
