@@ -16,10 +16,31 @@ async function fixture(){
  r._svMontoPagadoVenta=()=>0;r._redondearPrecioActual=n=>Math.round(n*100)/100;
  r.SVCommercialApproval={recalculateSale:()=>({})};r.svAutorizarDescuentoVenta=async()=>true;
  r._svResolverVentaRegistro=()=>null;r.spRenderLista=()=>{};r.spActualizarMetricas=()=>{};r.spAbrirModal=()=>{};
- p.load(['spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spConfirmarResolucionVisita']);
+ p.load(['spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spConfirmarResolucionVisita','spCerrarReclamoRespetandoVenta']);
  const button={disabled:false},modal={removed:false,querySelector:s=>s.includes('input')?{value:'cobrada'}:button,remove(){this.removed=true;}};
  return{b,r,claim,ot,sale,button,modal,messages:p.messages,run:()=>r.spConfirmarResolucionVisita('r','v','VISITA',modal)};
 }
+test('paid visit closes the claim without touching the sale or payment',async()=>{
+ const f=await fixture();f.b.state.sisventas.ventas.v.estadoPago='seniado';
+ f.b.state.sisventas.ventas.v.totalPagado=30;
+ const before=structuredClone(f.b.get('sisventas'));
+ const sale={...before.ventas.v,fbKey:'v'};
+ assert.equal(await f.r.spCerrarReclamoRespetandoVenta('r',sale,sale.items[0],'ot',{assertCurrent(){},current:()=>true}),true,JSON.stringify(f.messages));
+ assert.equal(f.b.commits.length,1);
+ assert.equal(f.b.get('sisventas/reclamos/r').estado,'cerrado');
+ for(const field of ['ventas','pagos','ordenes_trabajo'])assert.deepEqual(f.b.get('sisventas/'+field),before[field]??null);
+});
+test('paid visit with concurrent extra or revoked resolution permission never commits',async()=>{
+ for(const revoked of [false,true]){
+  const f=await fixture();f.b.state.sisventas.ventas.v.estadoPago='seniado';
+  const sale={...f.b.get('sisventas/ventas/v'),fbKey:'v'};
+  if(revoked)f.r.tienePermiso=()=>false;
+  else f.b.setHook(()=>{f.b.state.sisventas.ordenes_trabajo.ot.materiales=[{cod:'EXTRA',adicionalOT:true,qty:1,punit:10}];});
+  assert.equal(await f.r.spCerrarReclamoRespetandoVenta('r',sale,sale.items[0],'ot',{assertCurrent(){},current:()=>true}),false);
+  assert.equal(f.b.commits.length,0);
+  assert.equal(f.b.get('sisventas/reclamos/r').estado,'ot_activa');
+ }
+});
 test('la resolución real confirma venta y reclamo juntos con verificaciones de venta, reclamo y OT',async()=>{
  const f=await fixture();await f.run();
  assert.equal(f.b.commits.length,1,JSON.stringify(f.messages));assert.equal(f.b.direct.length,0);

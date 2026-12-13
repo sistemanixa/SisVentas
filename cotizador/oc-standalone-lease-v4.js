@@ -22,6 +22,12 @@ function scope(plan,orderKey,uid,annul){
     !before[order]||(!annul&&!before[order].ventaFbKey&&before[order].ventaId))throw conflict();
  const mirror=p=>p.replace('sisventas/','sisventas/compras_resumen/');
  const writes=[order,mirror(order),...skuPaths.flatMap(p=>[p,mirror(p)]),Graph.recordPath(order),Graph.ROOT+'/coverage'];
+ if(annul){
+  for(const ref of Joint.retainedOrderRefs(order,before[order],patch[order])){
+   if(before[ref]!==true||patch[ref]!==true)throw conflict();
+   writes.push(ref);
+  }
+ }
  const reads=[...writes,profile,'sv_permisos/'+role,'sv_access_resets/'+uid,'sisventas/config/stockFlow',Graph.CONFIG];
  if(reads.length>64||Buffer.byteLength(JSON.stringify(plan))>MAX_BYTES)throw conflict();
  const link=before[order].ventaFbKey;
@@ -41,7 +47,7 @@ function scope(plan,orderKey,uid,annul){
  if(!equalKeys(patch,writes)||!equalKeys(before,reads))throw conflict();
  return reads;
 }
-function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false}){
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,conditionalTrial}){
  const url=new URL(databaseURL);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
    url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
@@ -87,6 +93,32 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      if(!snapshot.has(p))throw conflict();
      return structuredClone(snapshot.get(p));
     };
+    if(conditionalTrial!==undefined){
+     const Consumer=require('./purchase-receipt-internal-consumer-v4');
+     const Frame=require('./oc-joint-frame-v4');
+     let expectedReceipt;
+     const resolve=async()=>{
+      if(!submitted)return null;
+      const saved=await store.read(receiptPath);
+      return same(saved,expectedReceipt)?saved.result:null;
+     };
+     const commit=async request=>{
+      if(submitted||request.kind!==(annul?'annul':'receipt')||request.orderKey!==intent.orderKey||
+         request.actorUid!==identity.uid||request.cutId!==body.cutId||request.operationId!==operationId)throw conflict();
+      const recomputed={operationId,patch:request.patch,preconditions:request.preconditions,actor:{uid:identity.uid}};
+      const frame=Frame.prepare({plan:annul?{...plan,actor:{uid:identity.uid}}:plan,recomputed,snapshot,lease,now:now()});
+      expectedReceipt=frame.writes[receiptPath];
+      Object.assign(expectedReceipt.result,{actorUid:identity.uid,cutId:body.cutId,fingerprint:request.fingerprint});
+      live();submitted=true;
+      await conditionalTrial(Frame.decision(frame));
+      return resolve();
+     };
+     const consumer=Consumer.create({readFresh,authenticatedActor:async()=>identity,Adapter,Projection,Joint:binding,
+      now:annul?()=>stamp:now,conditionalDriver:{commit,resolve}});
+     const result=await (annul?consumer.annul:consumer.confirm)(intent);
+     if(!submitted||!(annul?result.status==='committed':result.committed)||result.operationId!==operationId)throw unknown();
+     done=true;return ack;
+    }
     const repeat=(annul?Joint.cancellation:Joint.create)({readFresh,Adapter,Projection,Joint:binding,now:annul?()=>stamp:now,authenticatedActor:async()=>identity,
      atomicCommit:async next=>{
       if(submitted||!same(next,plan))throw conflict();
@@ -105,7 +137,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    }catch(e){
     if(submitted){
      const saved=await store.read(receiptPath).catch(()=>null);
-     if(saved?.digest===hash&&saved.actorUid===lease.actorUid&&saved.fence===lease.fence&&same(saved.result,ack)){
+     if(conditionalTrial===undefined&&saved?.digest===hash&&saved.actorUid===lease.actorUid&&saved.fence===lease.fence&&same(saved.result,ack)){
       done=true;return ack;
      }
      throw unknown();

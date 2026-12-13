@@ -28,7 +28,16 @@
   });}
   async function reviewCancellation({listKey,operationId,at}={}){if(typeof listKey!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(listKey)||!key(operationId)||!Number.isSafeInteger(at)||at<1)throw fail();return run('cancel-preparation',async({actor,read,check})=>{
    const originals={},summaries={},expectedHashes={};async function load(id){if(typeof id!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(id))throw fail();const value=await read('sisventas/listas_materiales/'+id);if(!value)throw fail();originals[id]=value;summaries[id]=await read('sisventas/compras_resumen/listas_materiales/'+id);expectedHashes[id]=Canonical.financial.sourceDigest(value);return value;}
-   const list=await load(listKey);if(list.origen==='conjunta'){if(!Array.isArray(list.sources)||list.sources.length<2||list.sources.length>20)throw fail();for(const child of list.sources){if(!child||Object.hasOwn(originals,child.listId))throw fail();await load(child.listId);}}
+   const list=await load(listKey);if(list.origen==='conjunta'){if(!Array.isArray(list.sources)||list.sources.length<2||list.sources.length>20)throw fail();const seen=new Set();
+    for(const child of list.sources){
+     if(!child||seen.has(child.listId))throw fail();
+     seen.add(child.listId);
+     if(child.listId===listKey){
+      if(!list.ventaFbKey||list.ventaFbKey!==child.ventaFbKey)throw fail();
+      continue;
+     }
+     await load(child.listId);
+    }}
    const listKeys=Object.keys(originals),verifier=Coverage.create({readFresh:read,query:read,capture:()=>actor,current:()=>{check();return true;},digest:Canonical.financial.sourceDigest,validateConfig:Canonical.graph.validateConfig,validateCoverage:Canonical.graph.validateCoverage}),coverage=await verifier.collect({listKeys});check();
    return Projection.build({listKey,operationId,at,actor:actor.uid,originals,summaries,expectedHashes,coverage,verifyCoverage:verifier.verifyCoverage});
   });}

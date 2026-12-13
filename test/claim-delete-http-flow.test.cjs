@@ -124,3 +124,70 @@ test('removing an OT preserves a recorded payment and prevents the later deletio
   a.equal(removed.status,409,JSON.stringify(removed));a.deepEqual(f.get('sisventas'),before);a.equal(f.commits.length,1);
  }finally{await f.close();}
 });
+
+for(const scenario of ['stable-inverse','late-inverse','no-coordinator','permission-revoked'])test('screen close without resolution: '+scenario,{timeout:5000},async()=>{
+ const i=input();i.pagos={};i.presupuestos={};
+ if(scenario==='no-coordinator'){delete i.reclamos.claim.otKey;delete i.reclamos.claim.ventaKey;}
+ const f=await fixture(i);
+ try{
+  const before=structuredClone(f.get('sisventas')),messages=[],confirmations=[],posts=[];
+  const path='sisventas/ordenes_trabajo',extra={id:'OT-EXTRA',reclamoKey:'claim',ventaFbKey:'sale',materiales:[]};
+  let reads=0,permitted=scenario!=='no-coordinator';
+  const query=f.runtime.store.query;
+  f.runtime.store.query=async(...args)=>{
+   if(args[0]===path&&args[1]==='reclamoKey'&&args[2]==='claim'&&++reads===2&&scenario==='late-inverse')f.set(path+'/extra',extra);
+   return query(...args);
+  };
+  let onUnknown; const unknown=new Promise(resolve=>{onUnknown=resolve;});
+  const role=permitted?'admin':'administrativo';
+  const root={currentUserUid:'u',currentRole:role,fbAuth:{currentUser:{uid:'u'}},PERMISOS_ROLES:{[role]:{indiceRevision:1}},
+   CustomEvent,document:{dispatchEvent:event=>{if(event.detail?.status==='unknown')onUnknown();}},
+   crypto:require('node:crypto').webcrypto,fbDB:{},location:{hash:'#/soporte'},tienePermiso:()=>permitted,
+   svCapturarContextoOperacion:()=>()=>true,fbRef:(_,p)=>p,fbGet:async p=>({val:()=>f.get(p)}),
+   SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://fixture.invalid'},SVServiceAuth:{headers:async()=>({Authorization:'Bearer fixture'})},
+   async fetch(url,options){
+    if(url.endsWith('/laboral/capacidades'))return Response.json({ok:true,payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1},saleDelete:{enabled:true,version:1}});
+    if(url.endsWith('/laboral/operacion')){
+     const actor=await f.gateway.authorize({method:'POST',url:'/laboral/operacion',headers:{authorization:'Bearer FICTITIOUS_DELETE_LAB'}});
+     return Response.json(await f.gateway.resolve(actor,JSON.parse(options.body)));
+    }
+    a.equal(url,'https://fixture.invalid/comerciales/reclamos/eliminar');
+    const body=JSON.parse(options.body),reply=await f.request(body);
+    posts.push({body,status:reply.status,reply:reply.body});
+    return Response.json(reply.body,{status:reply.status});
+   }};
+  const storage=new Map();
+  root.sessionStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
+  root.SVLaborWriteRecovery=require('../js/core/labor-write-recovery').create(root);
+  root.SVFinancialCommands=require('../js/core/financial-commands').create(root);
+  const vm=require('node:vm'),{functionSource}=require('./helpers/app-functions.cjs');
+  const context=vm.createContext({window:root,currentRole:role,SP_MODAL_KEY:'claim',SP_DATA:{claim:i.reclamos.claim},setTimeout,
+   svConfirm:async message=>{confirmations.push(message);if(scenario==='permission-revoked')permitted=false;return true;},
+   notify:message=>messages.push(message),spRenderLista(){},spActualizarMetricas(){},spAbrirModal(){},
+   spCambiarEstado:()=>a.fail('no coordinated proof in a direct state write')});
+  for(const name of ['spTieneDerivadosCierre','spCerrarSinResolver'])vm.runInContext(functionSource(name),context);
+  const closing=context.spCerrarSinResolver();
+  let receiptStatus;
+  if(scenario==='late-inverse'){
+   await Promise.race([closing,unknown]);
+   if(root.SVLaborWriteRecovery.state())receiptStatus=(await root.SVLaborWriteRecovery.check()).status;
+  }
+  await closing;
+  if(scenario==='stable-inverse'){
+   a.match(confirmations[0],/Agenda/);a.equal(posts.length,1);a.equal(posts[0].body.mode,'close-unresolved');a.equal(posts[0].status,200,JSON.stringify(posts));
+   a.equal(reads,2);a.equal(f.commits.length,1);a.equal(f.get('sisventas/reclamos/claim/resolucion'),'sin_resolver');
+   for(const p of ['ventas/sale','ordenes_trabajo/ot','agenda/event'])a.equal(f.get('sisventas/'+p),null);
+   for(const k of ['stock','inventario_operativo','pagos','comisiones'])a.deepEqual(f.get('sisventas/'+k),before[k]??null);
+   a.match(messages.at(-1),/^Reclamo cerrado sin resolver/);
+  }else{
+   if(scenario==='late-inverse'){
+    a.equal(posts.length,1);a.equal(posts[0].status,409);a.equal(reads,2);a.equal(receiptStatus,'rejected');
+    before.ordenes_trabajo.extra=extra;a.match(messages.at(-1),/^No se pudo cerrar/);
+   }else{
+    a.equal(posts.length,0);a.equal(reads,0);
+    a.match(messages.at(-1),/administrador|Cambió tu permiso/);
+   }
+   a.equal(f.commits.filter(commit=>Object.keys(commit.patch).some(p=>p.startsWith('sisventas/'))).length,0);a.deepEqual(f.get('sisventas'),before);
+  }
+ }finally{await f.close();}
+});

@@ -1,0 +1,32 @@
+'use strict';
+// Candidate sources of change, not permissions or an exhaustive runtime writer list.
+const inventory=['ordenes.receipt','ordenes.order-cancel-received','productos.registrar-recuento','productos.ajustar-stock-oficina','ordentrabajo.delivery','ordentrabajo.return','balancecompra.close-exterior-purchase'];
+const orders=['ordenes.edit-order','ordenes.order-status','ordenes.order-reconcile','ordenes.order-delete','ordenes.receipt'];
+const sales=['venta.guardar','venta.confirmar-cambios','venta.eliminar','ordenes.order-reconcile','ordenes.receipt','ordenes.order-delete'];
+const payments=['cobranzas.registrar','cobranzas.anular','cuentacorriente.guardar-pago'];
+const rules=[
+ ['sisventas/ordenes',orders,'order'],
+ ['sisventas/compras_resumen/ordenes',orders,'order'],
+ ['sisventas/inventario_operativo',inventory,'stock'],
+ ['sisventas/compras_resumen/inventario_operativo',inventory,'stock'],
+ ['sisventas/ventas',sales,'sale'],['sisventas/pagos',payments,'payment'],
+ ...['sv_commercial_pages_config','sv_client_accounts_config','sv_sale_delete_relations/config','sisventas/config/stockFlow'].map(p=>[p,[],'cutover']),
+ ...['sv_chat_roles','sv_permisos','sv_access_resets'].map(p=>[p,['usuarios.administrar-acceso','configuracion.roles'],'authority']),
+ ['sv_labor_indexes/paymentRefs_v1',payments,'index'],
+ ...['sv_sale_delete_relations/v1','sv_purchase_exterior_source_shapes','sv_client_accounts/v1','sv_commercial_pages/v1'].map(p=>[p,[...new Set([...orders,...sales,...payments])],'projection'])
+];
+const registry=require('../../js/core/v4/operation-registry');
+function coverage(paths,targets){
+ const rows=[];
+ for(const path of paths){
+  if(path==='sv_labor_guard'||path.startsWith('sv_labor_receipts/'))continue;
+  const source=rules.find(([p])=>path===p||path.startsWith(p+'/'));
+  if(!source)throw Error('Unclassified receipt dependency');
+  const [,ids,family]=source;
+  for(const id of ids)registry.requireOperation(id);
+  const readonly=!targets.some(t=>path===t||path.startsWith(t+'/')||t.startsWith(path+'/'));
+  rows.push({path,family,readonly,candidates:ids});
+ }
+ return {rows,activation:false,unverified:['privileged services','maintenance','stale submissions after release']};
+}
+module.exports={coverage};

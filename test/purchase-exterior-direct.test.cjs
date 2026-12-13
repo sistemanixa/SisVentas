@@ -31,3 +31,10 @@ test('read-only authorized role can capture a draft but cannot send writes',asyn
 test('network loss before commit retries the exact cached closing patch even after local source changes',async()=>{const options={dropBeforeCommit:true},f=fixture(options);await assert.rejects(()=>f.api.closeExteriorPurchase(input));assert.equal(f.api.hasPending(),true);const originalPatch=structuredClone(f.calls.patches[0]);options.dropBeforeCommit=false;f.state.set('sisventas/listas_materiales/list',{estado:'preparacion',origen:'venta',ventaFbKey:'changed'});const result=await f.api.closeExteriorPurchase(input);assert.equal(result.committed,true);assert.deepEqual(f.calls.patches[1],originalPatch);assert.equal(f.calls.updates,2);assert.equal(f.calls.builds,1);assert.equal(f.storage.size,0);});
 test('storage failure prevents the first SDK update',async()=>{const f=fixture();f.root.sessionStorage.setItem=()=>{throw Error('quota exceeded');};await assert.rejects(()=>f.api.saveDraft(input));assert.equal(f.calls.updates,0);assert.equal(f.api.hasPending(),false);});
 test('a durable header with another draft revision cannot announce success or cause another update',async()=>{let changed=false;const f=fixture({onRead:async path=>{if(!changed&&path.startsWith('sv_purchase_changes/')&&f.state.has(path)){f.state.get(path).draft.afterRevision++;changed=true;}}});await assert.rejects(()=>f.api.closeExteriorPurchase(input),{code:'SV_PURCHASE_RECEIPT_INVALID'});assert.equal(f.calls.updates,1);assert.equal(f.api.hasPending(),true);await assert.rejects(()=>f.api.resolvePending(),{code:'SV_PURCHASE_RECEIPT_INVALID'});assert.equal(f.calls.updates,1);});
+
+test('discard does not act on a newer source when draft revision is unchanged',async()=>{
+ const f=fixture(),key='sisventas/listas_materiales/list';
+ f.state.set(key,{...f.state.get(key),_svReadRevision:6});
+ await assert.rejects(f.api.discardDraft({...input,expectedSourceRevision:5}),/preparación cambió/);
+ assert.equal(f.calls.updates,0);assert.equal(f.storage.size,0);
+});

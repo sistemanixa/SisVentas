@@ -112,3 +112,18 @@ test('reopening an editor with uncertain final ACK verifies the same result and 
 test('recovery error or wrong-list receipt keeps the editor open and preserves business',async()=>{
  for(const otherList of [false,true]){const f=fixture(),ctx=await f.open(),before=clone(f.business);f.setPending({committed:true,projected:true,operationId:'fixture_other_operation',draftRevision:1,kind:'exterior-close',listKey:'OTHER'});if(!otherList)f.api.resolvePending=async()=>{throw Error('La verificación sigue pendiente');};const {c,log}=actions(ctx);await c.preparationAction('recover');assert.deepEqual(log,[]);assert.equal(c.busy,false);assert.match(c.status,/pendiente|intento/);assert.deepEqual(f.business,before);assert.equal(f.reads.length,0);}
 });
+
+for(const reason of ['actor','roleRevision','database','permission','list'])test('discard holds original consent through '+reason+' change',async()=>{
+ const f=fixture();await f.open();
+ const before=clone(f.business);f.root.svConfirm=async()=>{
+  if(reason==='actor'){f.root.fbAuth.currentUser={uid:'other'};f.root.currentUserUid='other';}
+  if(reason==='database')f.root.fbDB={};
+  if(reason==='roleRevision')f.root.PERMISOS_ROLES.admin.indiceRevision++;
+  if(reason==='permission')f.root.permisoModulo=()=>false;
+  if(reason==='list')f.state.lists[0]._svReadRevision=19;
+  return true;
+ };
+ await f.root.ocEliminarPreparacionExterior('L');
+ assert.equal(f.calls.length,0);assert.deepEqual(f.business,before);
+ assert.ok(!f.notices.some(message=>/Preparación descartada/.test(message)));
+});

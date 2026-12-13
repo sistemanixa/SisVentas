@@ -56,6 +56,7 @@
   const revision=draft?.revision??counter?.revision??0,sourceReadRevision=source._svReadRevision??0;
   if(!Number.isSafeInteger(revision)||revision<0||revision!==input.expectedRevision||revision>=Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(sourceReadRevision)||sourceReadRevision<0||draft&&(draft.schema!==1||draft.flow!=='exterior-direct'||draft.status!=='draft'))throw fail('La preparación cambió. Volvé a abrirla.');
   const stamp={'.sv':'timestamp'},metadata={schema:1,flow:'exterior-direct',status:kind==='exterior-draft-discard'?'discarded':'draft',revision:revision+1,operationId,actorUid:actor.uid,updatedAt:stamp,sourceReadRevision};
+  if(kind==='exterior-draft-discard'&&input.expectedSourceRevision!==undefined&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de descartarla.');
   if(kind==='exterior-draft-save'&&source.gatherAdditions?.length&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de guardar.');
   const patch={};
   if(kind==='exterior-draft-discard'){patch[path]=null;patch['sv_purchase_exterior_draft_counters/'+input.listKey]={schema:1,status:'discarded',revision:revision+1,operationId,actorUid:actor.uid,inputHash,sourceReadRevision,updatedAt:stamp};}

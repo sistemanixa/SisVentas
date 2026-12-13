@@ -140,6 +140,13 @@
     return {status:data.status};
    }finally{if(checking===attempt){checking=false;emit();}}
   }
+  async function checkReference({id,digest}={}){
+   restore();const user=uid();
+   if(!user||root._impersonacionOriginal||!/^[A-Za-z0-9_-]{8,160}$/.test(id||'')||!/^[a-f0-9]{64}$/.test(digest||''))throw fail('SV_LABOR_SESSION','La referencia del guardado requiere revisión.');
+   const previous=attempts.get(id);if(previous&&(previous.uid!==user||previous.digest!==digest))throw fail('SV_LABOR_SESSION','La referencia del guardado no coincide.');
+   if(!previous){attempts.set(id,{uid:user,id,digest,status:'unknown'});try{persist(true);}catch(error){attempts.delete(id);throw error;}}
+   return check(id);
+  }
   function clear(){
    // Ending the UI/session is not evidence that an in-flight commit failed.
    // Retain only uid/id/digest for an explicit check on that user's next login.
@@ -147,6 +154,6 @@
   }
   root.document?.addEventListener?.('sisventas:session-ended',clear);
   root.document?.addEventListener?.('sisventas:session-ready',restore);
-  return {execute,check,assertAvailable,restore,state,clear,get STORAGE_KEY(){return storageKey();}};
+  return {execute,check,checkReference,assertAvailable,restore,state,clear,get STORAGE_KEY(){return storageKey();}};
  };
 });

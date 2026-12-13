@@ -15,3 +15,17 @@ test('exterior reader refuses root scans and broad query even with a valid actor
 test('order arriving after bounded query never becomes a committed cancellation',async()=>{const f=await fixture();let cuts=0;f.hook(path=>{if(path==='sisventas/config/stockFlow'&&++cuts===2)f.state['sisventas/ordenes/late']={listaMaterialesId:'a'};});const r=await f.api.reviewCancellation({listKey:'parent',...args});assert.equal(r.readyToCommit,false);assert(r.conditions.some(c=>c.path==='sisventas/ordenes'&&c.equalTo==='a'&&c.limitToFirst===1));assert.throws(()=>f.api.cancel({listKey:'parent'}),{code:'SV_EXTERIOR_CONDITIONAL_REQUIRED'});assert.equal(f.state['sisventas/listas_materiales/parent'].estado,'preparacion');});
 test('browser preparation bundle contains exact canonical sources and exports same pure plans',()=>{const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'js/core/v4/exterior-preparation-models.js'),'utf8');for(const file of ['cotizador/purchase-catalog-policy.js','cotizador/commercial-models/purchase-sale-material-item.v1.js','cotizador/commercial-models/purchase-sale-preparation-model.v1.js'])assert(source.replace(/\r\n/g,'\n').includes(fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n')),'canonical body '+file);const realm={structuredClone,console};vm.runInNewContext(source,realm);assert.equal(realm.SVExteriorPreparationModelsV4.catalog.isLabor({esManoDeObra:true}),true);assert.equal(typeof realm.SVExteriorPreparationModelsV4.material.build,'function');assert.equal(typeof realm.SVExteriorPreparationModelsV4.preparation.plan,'function');});
 test('purchase UI entry points mount canonical host, not a fake active preparation/cancel port',async()=>{const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),f=await fixture(),code=fs.readFileSync(path.join(__dirname,'../js/modules/purchase-orders.js'),'utf8'),a=code.indexOf('  function reviewExteriorPreparation('),b=code.indexOf('  function createListFromSale(',a);assert(a>=0&&b>a);f.root.SVExteriorPreparationHostV4=Host;f.root.crypto={randomUUID:()=>args.operationId};const context={window:f.root,Date:class extends Date{static now(){return args.at;}}};vm.runInNewContext(code.slice(a,b),context);const prepared=await context.reviewExteriorPreparation('s'),cancelled=await context.reviewExteriorCancellation('parent');assert.equal(prepared.readyToCommit,false);assert.equal(cancelled.readyToCommit,false);assert.equal(cancelled.physicalDelta,0);assert.equal(f.root.SVPurchaseExteriorCancellation,undefined);assert.equal(f.root.SVReceiptConditionalV4,undefined);});
+
+for(const scenario of ['self','twice','mismatch'])test('V4-57 fuente propia '+scenario,async()=>{
+ const f=await fixture(),list=f.state['sisventas/listas_materiales/parent'];
+ list.ventaFbKey='s1';
+ list.sources[0]={listId:'parent',ventaFbKey:scenario==='mismatch'?'other':'s1'};
+ if(scenario==='twice')list.sources.push({...list.sources[0]});
+ f.state['sisventas/compras_resumen/listas_materiales/parent']=C.projection.summary('listas_materiales',list);
+ const run=()=>f.api.reviewCancellation({listKey:'parent',...args});
+ if(scenario!=='self')return assert.rejects(run);
+ const plan=await run();assert.equal(plan.readyToCommit,false);
+ assert.equal(plan.conditions.filter(q=>q.equalTo==='parent').length,1);
+ assert.equal(plan.conditions.filter(q=>q.equalTo==='b').length,1);
+ assert.equal(plan.patch['sisventas/listas_materiales/parent/_svReadRevision'],3);
+});

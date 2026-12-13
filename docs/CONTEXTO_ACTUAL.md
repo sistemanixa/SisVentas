@@ -1,3 +1,9 @@
+## Recuperación y concurrencia · 13/12/2026
+
+Sobre a2ce7387, codex/v4 incorpora recuperación de alta de equipo en la misma pestaña (las fotos pendientes se pierden al recargar), comprobaciones de garantías y vínculos de reclamos. Cierre sin resolver limitado al comando administrativo hasta disponer de verificación inversa para responsables. Exterior comprueba órdenes y autoridad al preparar la cancelación. La operación conjunta de recepción, OT y anulación y la carrera con recuento se ensayaron con persistencia simulada.
+
+Pasaron 621/621 pruebas focales sin omisiones. La suite general de a2ce7387 registró una diferencia CRLF del selector corregida en esta tanda. Falta revalidar el conjunto completo. El emulador rechazó la escritura conjunta de compras. No activar el proveedor ni publicar. Pendientes persistencia acreditada, corte de stock y validación de producción. Sin cambios remotos de Firebase.
+
 ## Garantías, equipos y compras · 13/12/2026
 
 Rama codex/v4 en desarrollo, sin cambios remotos de Firebase ni publicación. Sobre bf03f27a se integraron la protección del alta de venta desde el clic, reparación de los campos ng2 de Garantías, claves estables para nuevas garantías con serie y venta y equipos con serie, y retiro de respuestas de notificaciones y aprendizaje al cambiar de cuenta. Chat se había integrado en bf03f27a. Pendiente verificar históricos con claves aleatorias y recuperación de equipos tras recarga.

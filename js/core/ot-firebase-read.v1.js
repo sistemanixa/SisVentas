@@ -90,6 +90,10 @@
     throw error('SV_OT_READ_PATH');
   }
   function createExterior(options){return scoped(exteriorSegments,options);}
+  function createEquipment(options){return scoped(path=>{
+    if(typeof path!=='string'||!/^sisventas\/equipos\/eqserie_[a-f0-9]{64}$/.test(path))throw error('SV_OT_READ_PATH');
+    return path.split('/');
+  },options);}
   function scoped(segments,{databaseURL, capture, current, fetch: request = globalThis.fetch,
     timeoutMs = 20000, maxBytes = 4194304}) {
     const base = new URL(databaseURL);
@@ -209,5 +213,5 @@
     return Object.freeze({refreshAccess, accessVersion, readFresh, isService});
   }
 
-  return Object.freeze({create, createAgenda, createReceipt, createExterior, isService});
+  return Object.freeze({create, createAgenda, createReceipt, createExterior, createEquipment, isService});
 });

@@ -1421,13 +1421,13 @@
     list.estado='cancelada';list.exteriorCanceladoEn=stamp;if(!sources.some(source=>source.listId===id))list.audit=(Array.isArray(list.audit)?list.audit:Object.values(list.audit||{})).concat([audit]);
     return data;
   }
-  async function cancelExteriorPreparationScoped(id,uid,actor,stamp,progress,reviewRevision){
+  async function cancelExteriorPreparationScoped(id,uid,actor,stamp,progress,reviewRevision,sourceRevision){
     if(uid!==window.currentUserUid)throw Error('La sesión cambió.');
     var list=state.lists.find(function(row){return row.fbKey===id;});if(!list)throw Error('La preparación ya no está disponible.');
     var preview=window.SVExteriorCancelPreview===true&&['localhost','127.0.0.1'].includes(window.location?.hostname);
     if(!preview){
       progress('Actualizando preparación…');
-      return runExteriorDirect('discardDraft',list,undefined,reviewRevision);
+      return runExteriorDirect('discardDraft',list,undefined,reviewRevision,undefined,sourceRevision);
     }
     var local=window.SVPurchaseExteriorCancellation;
     if(typeof local?.cancel!=='function')throw Error('La cancelación local todavía no está habilitada. No se modificó la preparación.');
@@ -1439,7 +1439,8 @@
     if(!window.permisoModulo?.('balancecompra')||cancellationsInFlight.has(id)||state.releasingDiscardedSales)return;
     const list=state.lists.find(l=>l.fbKey===id);if(!list)return;
     cancellationsInFlight.add(id);
-    let message;
+    let message,origin;
+    function current(){return sameReadContext(origin)&&window.permisoModulo?.('balancecompra');}
     const progress=text=>{if(message)message.textContent=text;};
     try{
       if(window.SVExteriorCancelPreview===true&&['localhost','127.0.0.1'].includes(window.location?.hostname)){
@@ -1450,14 +1451,25 @@
         window.notify('Preparación revisada. La cancelación sigue deshabilitada. No se modificaron datos.');
         return;
       }
-      Object.assign(list,await detail(PATH_LISTS,id));
+      origin=captureReadContext();
+      if(!current())return;
+      const original=await detail(PATH_LISTS,id);
+      if(!current()||original.fbKey!==id)return;
+      const sourceRevision=original._svReadRevision??0;
+      if(!Number.isSafeInteger(sourceRevision)||sourceRevision<0)throw Error('Volvé a abrir la preparación para verificar su estado.');
+      Object.assign(list,original);
       var reviewedDraft=await captureExteriorDraft(id);
+      if(!current())return;
       if(!await window.svConfirm('¿Eliminar la preparación de '+balancePurchaseTitle(list)+'? Sus ventas volverán a estar disponibles para reunir. La venta y el stock no cambiarán.'))return;
+      if(!current())return;
+      const visible=state.lists.find(row=>row.fbKey===id);
+      if(!visible||(visible._svReadRevision??0)!==sourceRevision)throw Error('La preparación cambió. Volvé a abrirla antes de descartarla.');
       if(button){button.disabled=true;button.setAttribute('aria-busy','true');message=document.createElement('p');message.setAttribute('role','status');message.style.cssText='color:var(--text2);font-size:12px';button.closest('article')?.appendChild(message);}
       progress('Revisando preparación…');
-      await cancelExteriorPreparationScoped(id,window.currentUserUid,window.currentUser||window.currentUserUid,Date.now(),progress,reviewedDraft.revision);
+      await cancelExteriorPreparationScoped(id,window.currentUserUid,window.currentUser||window.currentUserUid,Date.now(),progress,reviewedDraft.revision,sourceRevision);
+      if(!current())return;
       window.notify('Preparación descartada. La venta y el stock se conservaron.');renderBalanceCompra();
-    }catch(e){const text=window.SVGuardedWrites.errorMessage(e);progress(text+' La preparación se conserva hasta confirmar el resultado.');window.notify(text);}
+    }catch(e){if(origin&&!current())return;const text=window.SVGuardedWrites.errorMessage(e);progress(text+' La preparación se conserva hasta confirmar el resultado.');window.notify(text);}
     finally{cancellationsInFlight.delete(id);if(button){button.disabled=false;button.removeAttribute('aria-busy');}}
   };
 

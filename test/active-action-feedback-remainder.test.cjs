@@ -9,7 +9,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 const v4Reviewed={
  chatEnviar:'78c85c98b80aba70b8fdbcc06fc23518737959b31429d7c658d7ac5862a40d82',
  guardarNuevoGenerico:'a7740520f5fbd19e5736eac01a68bc8e4290306fd816a6bcc6b3c2a20b60029c',
- guardarGarantia:'0fde8f6b0fa56b67577002546400604c4e09d28625f0434b0158249f8835ae25'
+ guardarGarantia:'e6c70c1253c8dfc73338b37ff61b7f6cadb1a8a958b75218f136d6921d188113'
 };
 for(const change of changes.filter(change=>!['registrarMovCaja','toggleChecklistFase'].includes(change.name)))test(change.name+' active action retains the reviewed acknowledged operation',()=>{
  const current=extract(active,change.name).text;

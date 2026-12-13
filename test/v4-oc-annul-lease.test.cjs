@@ -32,7 +32,16 @@ async function setup(mode){
   }
   return new Response(null,{status:204});
  };
- const server=createLocalTrial({allowAnnul:mode!=='off',databaseURL,Adapter,Projection,Joint,now:()=>++clock,fetchImpl,accessToken:async()=>'synthetic',
+ const conditionalTrial=mode?.startsWith('joint')?async decision=>{
+  const current=new Map(decision.paths.map(path=>[path,get(t,path)??null]));
+  if(mode==='joint-stale')current.set(path,null);
+  const writes=decision.apply(current,mode==='joint-expiry'?t.sv_labor_guard.expiresAt:++clock);
+  if(!writes)throw Object.assign(Error('conflict'),{code:'SV_OC_RECEIPT_CONFLICT'});
+  patches.push(writes);
+  for(const [k,value] of Object.entries(writes))set(t,k,value);
+  if(mode==='joint-lost')throw Error('lost response');
+ }:undefined;
+ const server=createLocalTrial({conditionalTrial,allowAnnul:mode!=='off',databaseURL,Adapter,Projection,Joint,now:()=>++clock,fetchImpl,accessToken:async()=>'synthetic',
  businessAuth:{verifyIdToken:async()=>({uid:'actor',svAccessVersion:8})}});
  const send=()=>server({method:'POST',headers:{authorization:'Bearer fixture'}},'/v4/purchase/receipt/annul',
   {databaseURL,cutId:t.sisventas.config.stockFlow.cutId,intent});
@@ -59,4 +68,14 @@ test('earlier technical receipt blocks new write',async()=>{
  assert.equal((await f.send()).status,503);
  assert.equal(f.patches.length,0);
  assert.equal(f.terminal(),undefined);
+});
+
+for(const mode of ['joint','joint-lost','joint-expiry','joint-stale'])test('conditional cancellation '+mode,async()=>{
+ const f=await setup(mode),r=await f.send();
+ if(['joint-expiry','joint-stale'].includes(mode)){
+  assert.notEqual(r.status,200);assert.equal(f.patches.length,0);assert.equal(f.terminal(),undefined);return;
+ }
+ assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(f.patches.length,1);
+ for(const [p,v] of Object.entries(f.plan.patch))assert.deepEqual(f.patches[0][p],v);
+ assert.equal((await f.send()).body.status,'replay');assert.equal(f.patches.length,1);
 });

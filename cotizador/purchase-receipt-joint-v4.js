@@ -68,6 +68,12 @@ async function augment(plan,readFresh){
  const r=await Relations.augment({patch,raw});
  if(!r.maintained||!patch[Graph.ROOT+'/coverage']||!patch[Graph.recordPath(path)])throw Error('Cobertura incompleta');
 }
+function retainedOrderRefs(path,before,after){
+ const old=Graph.image(path,before),next=Graph.image(path,after);
+ if(!old||!next||!same(old.tokens,next.tokens))throw Error('La anulación no puede cambiar vínculos de venta.');
+ const recordId=Graph.recordPath(path).split('/').at(-1);
+ return (old.tokens||[]).map(token=>Graph.ROOT+'/refs/'+token+'/'+recordId);
+}
 function cancellation({readFresh,authenticatedActor,atomicCommit,now}){
  if(typeof atomicCommit!=='function')throw TypeError('Falta confirmación conjunta');
  const intent=require('./purchase-receipt-annul-intent-v4').create({readFresh,authenticatedActor,now});
@@ -89,9 +95,16 @@ function cancellation({readFresh,authenticatedActor,atomicCommit,now}){
   }
   const plan={patch,preconditions,operationId};
   await augment(plan,readFresh);
+  const orderPath='sisventas/ordenes/'+body.orderKey;
+  const refs=retainedOrderRefs(orderPath,preconditions[orderPath],patch[orderPath]);
+  if(Object.keys(preconditions).length+refs.length>64)throw Error('Demasiadas referencias de compra.');
+  for(const ref of refs){
+   if(patch[ref]!==true||await readFresh(ref)!==true)throw Error('Referencia de compra desactualizada.');
+   preconditions[ref]=true;
+  }
   const ack=await atomicCommit(plan);
   if(ack?.committed!==true||ack.operationId!==operationId)throw Error('Verificar anulación');
   return {status:'committed',operationId};
  };
 }
-module.exports={create,cancellation};
+module.exports={create,cancellation,retainedOrderRefs};

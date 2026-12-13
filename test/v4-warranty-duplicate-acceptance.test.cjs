@@ -5,7 +5,7 @@ const data={serie:'SERIE-FICTICIA',equipoCodigo:'P',productoFbKey:'p',clienteFbK
 function fixture(){
  const db=new Map(),attempts=[];
  const page=()=>{
-  const c={fbDB:db,currentUser:'Prueba',currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},permisoModulo:k=>k==='garantias',garantiasRegistradasData:[],
+  const c={fbDB:db,currentUser:'Prueba',currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},permisoModulo:k=>k==='garantias',garantiasRegistradasData:[],SVDataReadiness:{status(keys){assert.deepEqual([...keys],['garantias']);return {ready:true,errors:[]};}},
    notify(){},fbRef:(_,path)=>path,SVLaborWrites:{hash:async v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex')},
    svTransaccionConEstadoActual:async(path,transform)=>{
     assert.match(path,/^sisventas\/garantias\/g4_[a-f0-9]{64}$/);
@@ -54,4 +54,19 @@ test('V4-30 el formulario ng2 conserva serie, cliente, equipo, venta, meses e in
  const r=f.attempts[0].record;
  assert.deepEqual([r.serie,r.cliente,r.equipo,r.venta,r.meses,r.fechaInst,r.fechaVenc],['ABC-42','Cliente','Equipo 1','V-1','6','2026-12-13','2027-06-13']);
  await c.guardarNuevoGenerico();assert.equal(f.attempts.length,1);
+});
+
+test('V4-30 no registra si la lectura está pendiente o falló',async()=>{
+ const {page,attempts}=fixture(),c=page();
+ for(const state of [{ready:false,errors:[]},{ready:true,errors:['garantias']}]){
+  c.SVDataReadiness.status=()=>state;
+  await assert.rejects(c.guardarGarantia(data),/carguen las garantías/);
+ }
+ assert.equal(attempts.length,0);
+});
+test('V4-30 conserva la garantía histórica que llegó durante la preparación',async()=>{
+ const {page,attempts}=fixture(),c=page();
+ c.SVLaborWrites.hash=async()=>{c.garantiasRegistradasData.push({...data,fbKey:'legacy'});return 'a'.repeat(64);};
+ assert.equal(await c.guardarGarantia(data),true);
+ assert.equal(attempts.length,0);
 });

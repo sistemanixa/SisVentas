@@ -95,10 +95,10 @@
    const digest=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(value)));
    return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
   }
-  async function send(command,check){
+  async function send(command,check,onTransmit){
    available();const recovery=root.SVLaborWriteRecovery;
-   if(!recovery)return transmit(command,check);
-   const digest=await hash(command);check();return recovery.execute({uid:root.currentUserUid,id:command.id,digest},()=>transmit(command,check),check);
+   if(!recovery){onTransmit?.();return transmit(command,check);}
+   const digest=await hash(command);check();return recovery.execute({uid:root.currentUserUid,id:command.id,digest},()=>{onTransmit?.();return transmit(command,check);},check);
   }
   async function transmit(command,check){
    let requestStarted=false;try{
@@ -158,22 +158,34 @@
    const child=sdk.push(ref),plain=sdk.ref(root.fbDB,pathOf(child)),pending=set(plain,value).then(()=>plain);
    child.then=pending.then.bind(pending);child.catch=pending.catch.bind(pending);child.finally=pending.finally.bind(pending);return child;
   }
-  function compare(ref,transform){
+  function compare(ref,transform,equipmentCreation){
    return held(async()=>{
     const check=capture();check();available();const path=pathOf(ref);requireScoped(path);
     if(typeof transform!=='function')throw fail('SV_LABOR_CALLBACK','El guardado requiere una transformación válida.');
     for(let attempt=0;attempt<3;attempt++){
      check();const current=await read(ref,check);check();const value=current.val(),expectedHash=await hash(value);check();
+     if(equipmentCreation&&value!==null)return {committed:false,snapshot:current};
      const next=transform(copy(value));
      if(next&&typeof next.then==='function'){Promise.resolve(next).catch(()=>{});throw fail('SV_LABOR_CALLBACK','La transformación del guardado debe ser síncrona.');}
      if(next===undefined)return {committed:false,snapshot:current};
      const prepared=prepareValue(next);check();
-     try{const data=await send({id:uuid(),kind:'compare',path,value:prepared,expectedHash},check);
+     const command={id:equipmentCreation?equipmentCreation.operationId:uuid(),kind:'compare',path,value:prepared,expectedHash};
+     if(equipmentCreation){await equipmentCreation.onPlan(command);check();}
+     let transmitted=false;
+     try{const data=await send(command,check,equipmentCreation?()=>{transmitted=true;}:undefined);
       if(!Object.hasOwn(data,'value')&&!root.SVLaborWriteRecovery)throw fail('SV_LABOR_UNCONFIRMED','No se recibió el resultado confirmado del guardado.');
       return {committed:true,snapshot:snapshot(ref,Object.hasOwn(data,'value')?data.value:prepared)};
-     }catch(error){if(error.statusCode===409&&error.code==='SV_CAS_CONFLICT'&&attempt<2){check();continue;}throw error;}
+     }catch(error){if(equipmentCreation&&!transmitted&&error&&typeof error==='object')error.svLaborAttempted=false;if(error.statusCode===409&&error.code==='SV_CAS_CONFLICT'&&attempt<2){check();continue;}throw error;}
     }
    });
+  }
+  async function createEquipment({key,value,operationId,onPlan}={}){
+   const fields=['categoria','modelo','descripcion','serie','serie2','cliente','dir','tecnico','fechaInstalacion','garantiaMeses','estado','venta','obs','ts'];
+   if(!installed||!/^eqserie_[a-f0-9]{64}$/.test(key||'')||!/^[A-Za-z0-9_-]{8,160}$/.test(operationId||'')||typeof onPlan!=='function'||!value||Array.isArray(value)||Object.keys(value).length!==fields.length||fields.some(field=>!Object.hasOwn(value,field))||fields.some(field=>field!=='ts'&&typeof value[field]!=='string')||!Number.isSafeInteger(value.ts)||value.ts<1||!value.serie.trim())throw fail('SV_EQUIPMENT_CREATE_INPUT','La identidad del alta de equipo requiere revisión.');
+   const check=capture(),snapshot=copy(value);check();
+   if('eqserie_'+await hash(['equipo-serie',snapshot.serie.trim().toUpperCase()])!==key)throw fail('SV_EQUIPMENT_CREATE_INPUT','La serie y su identidad no coinciden.');check();
+   const path='sisventas/equipos/'+key;
+   return prepareIdentity([path],()=>compare(sdk.ref(root.fbDB,path),current=>current===null?snapshot:undefined,{operationId,onPlan}));
   }
   function atomic({paths,build,purpose,originalBudgetPath,readOriginal}={}){
    return held(async()=>{
@@ -259,6 +271,6 @@
    wrappers={fbSet:set,fbUpdate:update,fbPush:push,fbRemove:remove,fbRunTransaction:runTransaction};
    Object.assign(root,wrappers);installed=true;return api;
   }
-  const api={install,canonical,hash,pathOf,intersects:ref=>intersectsPath(pathOf(ref)),restTransaction,atomic,prepareOT,writeOTNote};return api;
+  const api={install,canonical,hash,pathOf,intersects:ref=>intersectsPath(pathOf(ref)),restTransaction,atomic,createEquipment,prepareOT,writeOTNote};return api;
  };
 });
