@@ -59,7 +59,15 @@
    if(fresh?.stockTransition?.operationId!==result.operationId)throw Object.assign(Error('La operación se guardó. Volvé a abrir la OT.'),{confirmed:true,operationId:result.operationId});
    return {confirmed:true,ot:{...fresh,fbKey:ot.fbKey}};
   }
-  return Object.freeze({prepare,save});
+  async function resolve(ot){
+   if(!key(ot?.fbKey)||typeof adapter.resolve!=='function')throw review();
+   const result=await adapter.resolve({otKey:ot.fbKey});
+   if(result?.status!=='committed')return result;
+   const fresh=await readConfirmed(ot.fbKey,result.operationId);
+   if(fresh?.stockTransition?.operationId!==result.operationId)return result;
+   return {...result,confirmed:true,ot:{...fresh,fbKey:ot.fbKey}};
+  }
+  return Object.freeze({prepare,save,resolve});
  }
  return Object.freeze({create});
 });
