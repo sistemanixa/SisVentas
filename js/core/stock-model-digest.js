@@ -1,9 +1,11 @@
 'use strict';
-const crypto=require('node:crypto');
+(function(root){
+const node=typeof module==='object'&&module.exports;
+const crypto=node?require('node:crypto'):null;
 const invalid=message=>Object.assign(Error(message),{statusCode:400,code:"SV_PAYMENT_INDEX_INPUT"});
 function plain(v){return v&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));}
 function assign(obj,key,value){Object.defineProperty(obj,key,{value,writable:true,enumerable:true,configurable:true});}
-function recordKey(key){if(typeof key!=='string'||!key||Buffer.byteLength(key)>768||/[.#$\[\]\/\x00-\x1f\x7f]/.test(key))throw invalid('Clave de pago inválida');return key;}
+function recordKey(key){if(typeof key!=='string'||!key||new TextEncoder().encode(key).length>768||/[.#$\[\]\/\x00-\x1f\x7f]/.test(key))throw invalid('Clave de pago inválida');return key;}
 function canonical(v){if(v==null)return 'null';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';if(typeof v==='object')return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';return JSON.stringify(v);}
 function normalizeRtdb(value,depth=0,ancestors=new Set()){
  if(depth>32)throw invalid('Pago demasiado anidado');
@@ -26,4 +28,22 @@ function normalizeRtdb(value,depth=0,ancestors=new Set()){
 }
 
 const digest=v=>crypto.createHash('sha256').update(canonical(v)).digest('hex'),sourceDigest=v=>digest(normalizeRtdb(v??null));
-module.exports=Object.freeze({canonical,digest,sourceDigest,normalizeRtdb});
+if(node)module.exports=Object.freeze({canonical,digest,sourceDigest,normalizeRtdb});
+else {
+ const image=value=>canonical(normalizeRtdb(value??null));
+ async function hash(text){
+  const bytes=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ async function prepare(records){
+  const cache=new Map();
+  for(const row of records){const text=image(row);if(!cache.has(text))cache.set(text,await hash(text));}
+  return Object.freeze({sourceDigest(row){
+   const text=image(row);
+   if(!cache.has(text))throw Error('El registro cambió durante la preparación.');
+   return cache.get(text);
+  }});
+ }
+ root.SVStockImages=Object.freeze({prepare,sourceDigest:row=>hash(image(row))});
+}
+})(globalThis);

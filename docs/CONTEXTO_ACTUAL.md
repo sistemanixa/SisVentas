@@ -1,3 +1,7 @@
+# Integración local v3.24.9 · 13/12/2026
+
+Componentes de OT, Reclamos, Órdenes y Exterior en la candidata. 140 pruebas locales focales. El formulario simulado de OT generó una devolución aceptada en el emulador con reglas experimentales locales. La recuperación requiere normalización de listas numéricas y campos nulos. Falta validar el conjunto completo y conectar los módulos antes de activar. El recuento físico definitivo se hará después del cambio de circuito. No hubo escrituras ni publicación en producción. Arquitectura reúne las próximas entregas en una copia aislada.
+
 # Resumen de OT, reclamos y compras · 13/12/2026
 
 La composición incluye cambios físicos y revisión del listado de OT en el mismo envío. Se incorporaron los modelos de reparación de vínculos y cancelación de preparación. 87 pruebas locales con datos ficticios. Pendientes la conexión de la interfaz, cobertura completa de órdenes al cancelar, validación con Firebase y conversión del stock. Sin publicación.

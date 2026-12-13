@@ -37,3 +37,51 @@ test('el cambio del corte o de sesión bloquea el update',async()=>{
  await assert.rejects(next.commit({cutId:'nuevo',operationId:'op',patch:{p:1}}),{code:'SV_STOCK_SESSION'});
  assert.equal(writes,0);
 });
+function numericReceipt(){
+ const expected=structuredClone(intent),c=expected.certificate;
+ c.authority={uid:'u',accessVersion:null};
+ c.rowSlots={'0':0,'2':1};
+ c.lines.push({rowKey:'2',qty:1});
+ c.groups[0].productKey='1';
+ c.productSlots={'1':0};
+ expected.pointers={'1':expected.pointers.sku};
+ const evidence=structuredClone(expected),r=evidence.certificate;
+ delete r.authority.accessVersion;
+ r.lines={0:r.lines[0],1:r.lines[1]};
+ r.groups={0:r.groups[0]};
+ r.rowSlots=[0,null,1];
+ r.productSlots=[,0];
+ evidence.pointers=[null,evidence.pointers['1']];
+ return {expected,evidence};
+}
+async function checkReceipt({expected,evidence},status){
+ const port=create({current:()=>true,readFresh:assert.fail,update:assert.fail});
+ const original=structuredClone({expected,evidence});
+ assert.deepEqual(await port.resolve({operationId:'op',expected,readEvidence:async()=>evidence}),{status,operationId:'op'});
+ assert.deepEqual({expected,evidence},original);
+}
+test('RTDB conserva índices numéricos, huecos y ceros sin compactar ni mutar',async()=>{
+ const pair=numericReceipt();
+ pair.expected.certificate.authority.accessVersion=0;
+ pair.evidence.certificate.authority.accessVersion=0;
+ await checkReceipt(pair,'committed');
+});
+test('RTDB omite accessVersion null sin perder la identidad de la autoridad',async()=>{
+ const expected=structuredClone(intent);
+ expected.certificate.authority={uid:'u',accessVersion:null};
+ const evidence=structuredClone(expected);
+ delete evidence.certificate.authority.accessVersion;
+ await checkReceipt({expected,evidence},'committed');
+});
+test('RTDB no confirma claves desplazadas, tipos distintos, campos ausentes ni punteros incompletos',async()=>{
+ for(const change of [
+  r=>r.rowSlots=[0,1],r=>r.rowSlots={'00':0,2:1},r=>r.lines[1]=null,
+  r=>r.lines[0].qty='2',r=>r.authority.accessVersion=false,r=>r.authority.accessVersion=0,
+  r=>delete r.authority.uid,r=>r.groups[0].extra=0,r=>r.operationId='other',
+  (r,e)=>e.pointers[1]=null,(r,e)=>e.pointers[1].group='0'
+ ]){
+  const pair=numericReceipt();
+  change(pair.evidence.certificate,pair.evidence);
+  await checkReceipt(pair,'unknown');
+ }
+});

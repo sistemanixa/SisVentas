@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "basis": "pure-business-models manifest 38562f9e611e6fac7fd14a11abbf41196f47c7c30cd22b510448fc7d43ea510a",
+  "sources": [
+    {
+      "file": "commercial-models/commercial-money.v1.js",
+      "sha256": "8d121746445718ca9b765094a3b6077ac94326785e5d47f92c22e41d73a94461"
+    },
+    {
+      "file": "commercial-models/purchase-receipt-costs.v1.js",
+      "sha256": "088a494206ee25daaae13e22df17f008b2b34edb1115bfc14b54ee854dac1ceb"
+    },
+    {
+      "file": "stock-clean-record.js",
+      "sha256": "1a9b4dc58850d74474412b7b861f2d93377b953494c34aec3604c1183c9050fa"
+    },
+    {
+      "file": "purchase-catalog-policy.js",
+      "sha256": "b9b588c87163ac25c88b5a0997a7784c3f0918af990bcd43c14e1195713098b9"
+    },
+    {
+      "file": "purchase-manual-row-identity.js",
+      "sha256": "c909f1e10ab9b248537a1beba7ed967c092744114ce334c0ebd0d7d324873778"
+    },
+    {
+      "file": "purchase-manual-order-plan.js",
+      "sha256": "ca1c1d8458fd467b37dc48fee3f5cce1d84e954e487548cdb536ecba7fe4d360"
+    },
+    {
+      "file": "purchase-order-status-plan.js",
+      "sha256": "443c48061f495ff056f90d2f292cbc4cab28d64aff9add98430b7f3d1405bd74"
+    },
+    {
+      "file": "purchase-receipt-plan.js",
+      "sha256": "adecd3d96a398cf75e80bc48ee96a394b9e36f538f1579b1dc8bc6121bcd29bc"
+    },
+    {
+      "file": "purchase-reconciliation-plan.js",
+      "sha256": "5ac50e6f0a2e5b835ced3b11047ddd7656705871ae1d5c90011300204509c48d"
+    },
+    {
+      "file": "purchase-order-delete-model.js",
+      "sha256": "1a9a436d7f3cc3a6677a9024a10dd083939a761c1396767560ab4a4b197226fb"
+    },
+    {
+      "file": "commercial-models/purchase-action-policy.v1.js",
+      "sha256": "db25da6414c06f96911f88d09842eee170ed41672f7dddf918bea92e1b96e2dc"
+    },
+    {
+      "file": "stock-model-digest.js",
+      "sha256": "a6dc0e403f235ce669a669864f7e231ad249e804876f96d69d956fa722d98348"
+    }
+  ]
+}

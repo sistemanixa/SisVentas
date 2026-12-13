@@ -8,11 +8,14 @@
  const technical=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);
  const fail=(code,message)=>Object.assign(Error(message),{code});
  const deniedCodes=new Set(['PERMISSION_DENIED','permission-denied','database/permission-denied','VALIDATION_FAILED','validation-failed','database/validation-failed']);
+ // RTDB puede leer hijos numéricos como array y omite los valores null.
+ // Comparar por clave original conserva índices dispersos, ceros y tipos.
+ const childKeys=node=>Object.keys(node).filter(key=>node[key]!==null);
  function equal(left,right){
   if(left===right)return true;
-  if(!left||!right||typeof left!=='object'||typeof right!=='object'||Array.isArray(left)!==Array.isArray(right))return false;
-  const keys=Object.keys(left);
-  return keys.length===Object.keys(right).length&&keys.every(key=>Object.hasOwn(right,key)&&equal(left[key],right[key]));
+  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+  const keys=childKeys(left);
+  return keys.length===childKeys(right).length&&keys.every(key=>Object.hasOwn(right,key)&&equal(left[key],right[key]));
  }
  function create({readFresh,update,current}){
   if([readFresh,update,current].some(fn=>typeof fn!=='function'))throw TypeError('Faltan los puertos de stock.');
