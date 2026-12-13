@@ -21,7 +21,7 @@ test('storage ausente informa explícitamente que el intento sólo vive en memor
 test('dos UID conservan pendientes independientes y recuperan sólo el propio',async()=>{const f=fixture(),values=durable(f);f.lose();await assert.rejects(f.writer.save({},{numero:'R1'}));const first=[...values.keys()][0];f.root.currentUserUid='other';f.root.fbAuth.currentUser={uid:'other'};const other=create(f.root);assert.equal(other.pending(),null);f.lose();await assert.rejects(other.save({},{numero:'R2'}));assert.equal(values.size,2);await create(f.root).recover({});assert.equal(values.size,1);assert.ok(values.has(first));f.root.currentUserUid='fiction';f.root.fbAuth.currentUser={uid:'fiction'};assert.equal((await create(f.root).recover({})).state,'confirmed');assert.equal(values.size,0);assert.equal(f.writes(),2);});
 test('mismo UID en otra base no descubre ni reemplaza el pendiente',async()=>{const f=fixture(),values=durable(f);f.root.fbDB.app={options:{databaseURL:'https://fiction-one.invalid'}};f.lose();await assert.rejects(f.writer.save({},{numero:'R'}));f.root.fbDB.app.options.databaseURL='https://fiction-two.invalid';assert.equal(create(f.root).pending(),null);assert.equal(await create(f.root).recover({}),null);assert.equal(values.size,1);assert.equal(f.writes(),1);});
 test('permission_denied tipado inicial libera referencia sin simular guardado',async()=>{const f=fixture(),values=durable(f);f.root.fbRunTransaction=async()=>{throw Object.assign(Error('Denegado'),{code:'PERMISSION_DENIED'});};await assert.rejects(f.writer.save({},{numero:'R'}),{code:'SV_REMITO_REJECTED'});assert.equal(values.size,0);assert.equal(f.writes(),0);});
-test('denegación posterior a ACK perdido nunca descarta referencia incierta',async()=>{const f=fixture(),values=durable(f),form={};f.lose();await assert.rejects(f.writer.save(form,{numero:'R'}));f.root.fbRunTransaction=async()=>{throw Object.assign(Error('Denegado'),{code:'PERMISSION_DENIED'});};await assert.rejects(f.writer.save(form,{numero:'R'}),{code:'SV_REMITO_UNCERTAIN'});assert.equal(values.size,1);assert.equal(f.writes(),1);});
+test('denegación posterior a ACK perdido nunca descarta referencia incierta',async()=>{const f=fixture(),values=durable(f),form={};f.lose();await assert.rejects(f.writer.save(form,{numero:'R'}));let reads=0;f.root.fbRunTransaction=assert.fail;f.root.fbGet=async()=>{reads++;throw Object.assign(Error('Denegado'),{code:'PERMISSION_DENIED'});};await assert.rejects(f.writer.save(form,{numero:'R'}),{code:'SV_REMITO_UNCERTAIN'});assert.equal(reads,1);assert.equal(values.size,1);assert.equal(f.writes(),1);});
 
 test('ACK de otra base conserva ambos pendientes y no confirma el formulario nuevo',async()=>{
  const f=fixture(),values=durable(f),dbA={app:{options:{databaseURL:'https://fiction-a.invalid'}}};f.root.fbDB=dbA;
@@ -36,4 +36,14 @@ test('ACK de otra base conserva ambos pendientes y no confirma el formulario nue
 test('cambiar URL de la misma instancia antes del envío no escribe ni borra el pendiente',async()=>{
  const f=fixture(),values=durable(f);f.root.fbDB.app={options:{databaseURL:'https://fiction-a.invalid'}};
  const pending=f.writer.save({},{numero:'A'});f.root.fbDB.app.options.databaseURL='https://fiction-b.invalid';await assert.rejects(pending,{code:'SV_REMITO_UNCERTAIN'});assert.equal(f.writes(),0);assert.equal(values.size,1);
+});
+
+test('el acuse de lectura no elimina una referencia posterior',async()=>{
+ const f=fixture(),values=durable(f),form={};f.lose();
+ await assert.rejects(f.writer.save(form,{numero:'R'}));
+ const slot=[...values.keys()][0],next=JSON.stringify({key:'otra',uid:'fiction'}),read=f.root.fbGet;
+ f.root.fbGet=path=>{values.set(slot,next);return read(path);};
+ const a=f.writer.save(form,{numero:'R'}),b=f.writer.save(form,{numero:'R'});
+ assert.equal(a,b);assert.equal((await a).recovered,true);
+ assert.equal(values.get(slot),next);assert.equal(f.writes(),1);
 });

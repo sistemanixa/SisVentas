@@ -389,7 +389,7 @@
     var pending = state.pending;
     var canDeliver = pending.some(function (material) { return !closedRecord || material.adicionalOT === true; });
     if (deliver) {
-      deliver.style.display = admin && (canDeliver || state.review) ? '' : 'none';
+      deliver.style.display = ot.eliminado!==true && admin && (canDeliver || state.review) ? '' : 'none';
       // Keep the loading indicator's nodes mounted so it can release the button.
       var label = document.getElementById('ot-entregar-materiales-label');
       if (label) label.textContent = state.review ? 'Revisar entrega' : deliveryStarted ? 'Entregar materiales pendientes' : 'Entregar materiales al técnico';

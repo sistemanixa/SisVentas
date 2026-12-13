@@ -29,8 +29,10 @@
    const record=snapshot.val();
    if(!record||record._svManualDeliveryUid!==actor.uid)throw fail('SV_REMITO_RECOVERY_UNRESOLVED','El documento pendiente no pudo confirmarse. Conservá la referencia y verificá su estado; no se reenviaron datos.');
    const payload={...record};delete payload.ts;delete payload.usuario;delete payload._svManualDeliveryUid;
+   const attempt=attempts.get(form);
+   if(attempt&&(attempt.key!==saved.key||attempt.body!==canonical(payload)))throw fail('SV_REMITO_CONFLICT','La clave del remito contiene otro documento.');
    attempts.set(form,{uid:actor.uid,body:canonical(payload),key:saved.key,state:'confirmed',record,check:actor.check,slot:actor.slot,storage:actor.storage});
-   actor.storage?.removeItem(actor.slot);
+   if(actor.storage?.getItem(actor.slot)===raw)actor.storage.removeItem(actor.slot);
    return {key:saved.key,state:'confirmed',recovered:true};
   }
   function capture(){
@@ -56,6 +58,16 @@
     attempt.check?.();
     if(attempt.pending)return attempt.pending;
     if(attempt.state==='confirmed')return Promise.resolve({key:attempt.key,state:attempt.state});
+    if(attempt.state==='uncertain'&&attempt.recoverable){
+     attempt.pending=recover(form).then(result=>{
+      if(!result)throw fail('SV_REMITO_RECOVERY_UNRESOLVED','No se encontró la referencia pendiente.');
+      return result;
+     }).catch(error=>{
+      if(error.code==='SV_REMITO_CONFLICT'||error.code==='SV_REMITO_CONTEXT')throw error;
+      throw Object.assign(fail('SV_REMITO_UNCERTAIN','No se pudo verificar el remito. Conservá la referencia.'),{cause:error,key:attempt.key,state:'uncertain'});
+     }).finally(()=>{attempt.pending=null;});
+     return attempt.pending;
+    }
     const previouslyUncertain=attempt.state==='uncertain';
     attempt.check=actor.check;attempt.state='pending';
     const expected=canonical(attempt.record);

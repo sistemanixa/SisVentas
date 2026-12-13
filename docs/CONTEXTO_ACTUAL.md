@@ -1,3 +1,9 @@
+## Períodos, remitos y Caja · 13/12/2026
+
+Sobre 54a560f8 se agrupa el borrado del mes en una transacción del dominio fiscal cargado. Si hay datos de enlace o adjuntos reconocidos, se conserva todo el período. Se revalidan el mes y el acceso. Falta probar el volumen de escritura de la colección y relaciones inversas no visibles antes de producción. No se ejecutaron borrados reales. Remitos recupera por lectura el intento incierto con referencia y no limpia una referencia posterior. 26 pruebas de remitos, 61 de sesión, períodos y gastos. Dos pruebas de Caja en Chromium confirmaron el límite visible de dos decimales y el acuse. La carrera de movimiento y recomposición del saldo se simuló en memoria.
+
+El primer experimento de OC fue rechazado al compilar numChildren en emulador. No hay confirmación condicional conjunta habilitada ni cambio de datos productivos.
+
 ## OT y compras · 13/12/2026
 
 Sobre 794ef710 se incorporó recuperación de firma ante pérdida de respuesta mediante lectura puntual y bloqueo de ficha y checklist en OT archivada. 48 pruebas focales. Oficina, recepción, anulación y borrador pasaron 10/10 en conjunto local con Chrome y Node, sin acreditar todavía la escritura condicional de Compras en Firebase. No se cambió producción.

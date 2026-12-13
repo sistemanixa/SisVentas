@@ -35657,20 +35657,71 @@ function cfSubirAFirebase(rows) {
 function cfActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion('cf');
 }
 
-async function cfEliminarPeriodo(periodo) {
-  if (!window.tienePermiso('creditofiscal.eliminarPeriodo')) { notify('Solo un administrador puede eliminar un período'); return; }
-  if (!window.fbDB) { notify('Sin conexión'); return; }
-  var d = new Date(periodo+'-01T12:00:00');
-  var lbl = d.toLocaleDateString('es-AR',{month:'long',year:'numeric'});
-  var comps = CF_DATA.filter(function(c){ return factFechaISO(c.fecha).slice(0,7) === periodo; });
-  if (!await svConfirm('⚠️ ATENCIÓN: Esto borra los '+comps.length+' comprobantes de '+lbl+' de FIREBASE (base de datos).\n\nNo es solo ocultar la vista — los datos se eliminan permanentemente.\nPodés volver a cargar el CSV después si los necesitás.\n\n¿Confirmar eliminación?')) return;
-  var promesas = comps.map(function(c){ return window.fbRemove(window.fbRef(window.fbDB, 'sisventas/comprobantesCompra/'+c.fbKey)); });
-  Promise.all(promesas).then(function(){
-    factAsegurarPeriodo();
-    notify('✓ Período '+lbl+' eliminado de Firebase ('+comps.length+' comprobantes)');
-    if (typeof fvRenderCompensacion === 'function') fvRenderCompensacion();
-    if (typeof actualizarKpiIvaDashboard === 'function') actualizarKpiIvaDashboard();
-  }).catch(function(e){ notify('Error: '+e.message); });
+var factBorradosPendientes = new Map();
+function factEliminarPeriodo(kind, periodo) {
+  var compra = kind === 'cf';
+  var permiso = compra ? 'creditofiscal.eliminarPeriodo' : 'facturas.eliminarPeriodo';
+  var dominio = compra ? 'comprobantesCompra' : 'comprobantesVenta';
+  var sesion, acceso;
+  try {
+    sesion = window.SVV4Session.bind(window);
+    acceso = sesion.capture();
+  } catch (_) {
+    notify('Volvé a iniciar sesión para administrar los comprobantes.');
+    return Promise.resolve(false);
+  }
+  var actor = factCapturarLectura();
+  function vigente() {
+    return actor.db && actor.uid && actor.auth?.uid === actor.uid && !window._impersonacionOriginal &&
+      factLecturaVigente(actor,kind) && factEstado(kind)==='ready' && factAsegurarPeriodo()===periodo &&
+      sesion.canWrite(acceso,permiso);
+  }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo) || !vigente()) {
+    notify('Volvé a abrir el período y revisá tus permisos.');
+    return Promise.resolve(false);
+  }
+  if (factBorradosPendientes.has(kind)) return factBorradosPendientes.get(kind);
+  var enMes = c => factFechaISO(c?.fecha).slice(0,7)===periodo;
+  var documentos = (compra ? CF_DATA : FV_DATA).filter(enMes);
+  if (!documentos.length) return Promise.resolve(false);
+  var protegidos = documentos.filter(c => c.ventaFbKey || c.ventaId || c.ventaConciliadaFbKey ||
+    c.ventaConciliadaId || c.vinculoAnteriorFbKey || c.archivoAdjunto || c.archivoUrl ||
+    c.comprobante || c.fuente==='carga_manual_externa');
+  if (protegidos.length) {
+    notify('Hay comprobantes vinculados o con archivos adjuntos. Revisalos antes de eliminar el período.');
+    return Promise.resolve(false);
+  }
+  var originales = new Map(documentos.map(c => [c.fbKey,structuredClone(c)]));
+  var etiqueta = new Date(periodo+'-01T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'});
+  var tarea = Promise.resolve().then(async function(){
+    if (!vigente() || originales.size!==documentos.length || !window.SVGuardedWrites?.equal ||
+        typeof window.fbRunTransaction!=='function') return false;
+    if (!await svConfirm('¿Eliminar definitivamente los '+originales.size+' comprobantes de '+etiqueta+'? Esta acción no se puede deshacer.')) return false;
+    if (!vigente()) return false;
+    // Las dos fuentes son colecciones planas. Revalidar únicamente el mes elegido
+    // en cada intento y conservar los demás meses de la revisión más reciente.
+    var result = await window.fbRunTransaction(window.fbRef(actor.db,'sisventas/'+dominio),function(actual){
+      if (!vigente() || !actual || typeof actual!=='object' || Array.isArray(actual)) return;
+      var claves = Object.keys(actual).filter(k=>enMes(actual[k]));
+      if (claves.length!==originales.size || !claves.every(k=>originales.has(k) &&
+          !Object.hasOwn(actual[k],'fbKey') && window.SVGuardedWrites.equal(originales.get(k),{...actual[k],fbKey:k}))) return;
+      var siguiente = {...actual};
+      for (var k of claves) delete siguiente[k];
+      return Object.keys(siguiente).length ? siguiente : null;
+    },{applyLocally:false});
+    if (!vigente()) return false;
+    if (!result?.committed) { notify('El período cambió. Revisá los comprobantes y volvé a intentar.');return false; }
+    notify('Se eliminaron '+originales.size+' comprobantes de '+etiqueta+'.');
+    return true;
+  }).catch(function(){
+    if (vigente()) notify('No se pudo confirmar la eliminación. Revisá el período antes de volver a intentar.');
+    return false;
+  }).finally(function(){factBorradosPendientes.delete(kind);});
+  factBorradosPendientes.set(kind,tarea);
+  return tarea;
+}
+function cfEliminarPeriodo(periodo) {
+  return factEliminarPeriodo('cf',periodo);
 }
 
 function cfSelPeriodo(p) { factSelPeriodo(p); }
@@ -35977,20 +36028,8 @@ function fvSubirAFirebase(rows) {
 function fvActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion('fv');
 }
 
-async function fvEliminarPeriodo(periodo) {
-  if (!window.tienePermiso('facturas.eliminarPeriodo')) { notify('Solo un administrador puede eliminar un período'); return; }
-  if (!window.fbDB) { notify('Sin conexión'); return; }
-  var d = new Date(periodo+'-01T12:00:00');
-  var lbl = d.toLocaleDateString('es-AR',{month:'long',year:'numeric'});
-  var comps = FV_DATA.filter(function(c){ return factFechaISO(c.fecha).slice(0,7) === periodo; });
-  if (!await svConfirm('⚠️ ATENCIÓN: Esto borra los '+comps.length+' comprobantes de '+lbl+' de FIREBASE (base de datos).\n\nNo es solo ocultar la vista — los datos se eliminan permanentemente.\nPodés volver a cargar el CSV después si los necesitás.\n\n¿Confirmar eliminación?')) return;
-  var promesas = comps.map(function(c){ return window.fbRemove(window.fbRef(window.fbDB, 'sisventas/comprobantesVenta/'+c.fbKey)); });
-  Promise.all(promesas).then(function(){
-    factAsegurarPeriodo();
-    notify('✓ Período '+lbl+' eliminado de Firebase ('+comps.length+' comprobantes)');
-    fvRenderCompensacion();
-    if (typeof actualizarKpiIvaDashboard === 'function') actualizarKpiIvaDashboard();
-  }).catch(function(e){ notify('Error: '+e.message); });
+function fvEliminarPeriodo(periodo) {
+  return factEliminarPeriodo('fv',periodo);
 }
 
 function fvSelPeriodo(p) { factSelPeriodo(p);
