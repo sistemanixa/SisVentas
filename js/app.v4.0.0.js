@@ -11148,7 +11148,13 @@ function esAdministrativo() { return rolActualNormalizado() === 'administrativo'
 function esTecnico() { return rolActualNormalizado() === 'tecnico'; }
 function esAdminOAdministrativo() { return esAdmin() || esAdministrativo(); }
 function permisoModulo(idModulo) {
-  if(idModulo==='stockoficina')return ['admin','administrativo'].includes(currentRole)&&!window._impersonacionOriginal&&!(PERMISOS_ROLES[currentRole]?.bloqueados||[]).includes(idModulo)&&!!window.SVOfficeStockAdapter;
+  if(idModulo==='stockoficina'){
+    const cfg=PERMISOS_ROLES[currentRole];
+    return ['admin','administrativo'].includes(currentRole)&&!window._impersonacionOriginal&&
+      !!window.SVOfficeStockAdapter&&cfg?.indiceVersion===2&&cfg.indiceModulos?.stockoficina===true&&
+      cfg.indiceModulos?.productos===true&&cfg.acciones?.stock?.ajustar!==false&&
+      !Object.values(cfg.bloqueados||{}).some(id=>id==='stockoficina'||id==='productos');
+  }
   if(idModulo==='coberturasalarial')return !(PERMISOS_ROLES.admin?.bloqueados||[]).includes(idModulo)&&!!window.SVSalaryCoverageRead?.create(window).allowed();
   if(idModulo==='gastospersonales')return !!window.SVPrivateFinancePortal?.allowed();
 

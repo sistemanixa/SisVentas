@@ -6,3 +6,20 @@ test('índice default sin stockoficina conserva403 del servicio genuino',async()
 test('propuesta del editor real con stockoficina marcado admite lectura sin guardar Roles',async()=>{const before=original(),copy=structuredClone(before),after=await normalizeWithEditor(root,before,checks(true));assert.deepEqual(before,copy);assert.equal(after.admin.indiceModulos.stockoficina,true);assert.ok(after.admin.permitidos.includes('stockoficina'));assert.equal(after.admin.indiceRevision,before.admin.indiceRevision+1);const f=service(after.admin),result=await f.api.list(actor,{});assert.ok(Array.isArray(result.rows));assert.equal(result.rows.length,0);assert.ok(f.reads.includes('sisventas/compras_resumen/inventario_operativo'));});
 test('el mismo editor con stockoficina desmarcado conserva403',async()=>{const after=await normalizeWithEditor(root,original(),checks(false));assert.equal(after.admin.indiceModulos.stockoficina,false);await assert.rejects(service(after.admin).api.list(actor,{}),e=>e.statusCode===403);});
 test('diagnóstico reusable de cobertura diferencia las tres configuraciones sin mutar Roles',async()=>{const roles=original(),before=structuredClone(roles),{diagnose}=require('../scripts/lib/v4-office-role-diagnostics.cjs'),values={'sv_labor_config/officeStockVersion':1,sv_operational_read_config:{schema:1,ready:true},'sv_chat_roles/u':{rol:'admin',activo:true},'sisventas/compras_resumen/inventario_operativo':{}};const output=await diagnose({sourceRoot:root,roles,read:async p=>structuredClone(values[p]??null)});assert.deepEqual(output.results.map(r=>[r.name,r.status]),[['stored-fixture',403],['editor-checked',200],['editor-unchecked',403]]);assert.deepEqual(roles,before);});
+test('La pantalla exige los mismos permisos de Oficina y Productos que el servicio',async()=>{
+ const cfg=await normalizeWithEditor(root,original(),checks(true));
+ const app={currentRole:'admin',PERMISOS_ROLES:cfg,SVOfficeStockAdapter:{}};
+ app.window=app;
+ require('./helpers/app-functions.cjs').load(app,['permisoModulo']);
+ const visible=()=>app.permisoModulo('stockoficina');
+ assert.equal(visible(),true);
+ app._impersonacionOriginal={};assert.equal(visible(),false);
+ app._impersonacionOriginal=null;
+ for(const entry of [original().admin,{...cfg.admin,acciones:{stock:{ajustar:false}}},
+  {...cfg.admin,indiceModulos:{stockoficina:true}},{...cfg.admin,bloqueados:['stockoficina']},
+  {...cfg.admin,bloqueados:['productos']}]){
+  app.PERMISOS_ROLES={admin:entry};
+  assert.equal(visible(),false);
+  await assert.rejects(service(entry).api.list(actor,{}),e=>e.statusCode===403);
+ }
+});
