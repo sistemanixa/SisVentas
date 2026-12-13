@@ -39,6 +39,17 @@ async function prepare({operationId,read}){
  async function raw(path){if(before.has(path))return structuredClone(before.get(path));const value=await capture(path);return CONFIGS.includes(path)?{...value,ready:true}:value;}
  const get=path=>after.has(path)?structuredClone(after.get(path)):capture(path);
  await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get});await Relations.augment({patch,raw,get});
+ // Receipt may change sale costs, but this writer has no history targets.
+ // Recompute affected contributions without extending the commit surface.
+ if(approval.purpose==='purchase-receipt'&&[...after.keys()].some(p=>p.startsWith('sisventas/ventas/'))){
+  const config=await capture('sv_client_history_config');
+  if(config===null&&await capture('sv_client_history/v1/state')!==null)throw fail();
+  if(config!==null){
+   const trial=structuredClone(patch);
+   await require('./client-history-projections').augment({patch:trial,raw,get,enabled:true});
+   if(!same(trial,patch))throw fail();
+  }
+ }
  for(const path of after.keys())delete patch[path];
  if(Object.entries(patch).some(([path,value])=>!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();
  patch['sv_purchase_pending/'+operationId]=null;

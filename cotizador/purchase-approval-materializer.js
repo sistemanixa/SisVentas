@@ -14,6 +14,11 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   const current=await read(record.path);if(F.sourceDigest(current)!==F.sourceDigest(record.before))throw fail();
   const before=F.normalizeRtdb(record.before??null),domain=record.path.split('/')[1],operational=domain==='inventario_operativo';
   let after=record.after===null?null:{...structuredClone(record.after),_svPurchaseOperation:operationId};
+  if(domain==='ventas'&&purpose==='purchase-receipt'&&after!==null&&F.sourceDigest(before)!==F.sourceDigest(record.after)){
+   const revision=before?._svReadRevision??0;
+   if(!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER)throw fail();
+   after._svReadRevision=revision+1;after._svReadOperation=operationId;
+  }
   // Sales survive order deletion, but are outside Operational revision handling.
   if(domain==='ventas'&&purpose==='purchase-delete'&&after!==null&&F.sourceDigest(before)!==F.sourceDigest(record.after)){
    const revision=before?._svReadRevision??0;

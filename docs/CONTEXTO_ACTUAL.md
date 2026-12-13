@@ -1,3 +1,9 @@
+## Compras y actualización de informes · 13/12/2026
+
+El titular autorizó guardar juntos orden, stock y costos, y terminar los informes después siempre que se oculte todo resultado anterior y se muestre «Actualizando» hasta recuperar la disponibilidad. El plan comercial conserva los costos, admite cantidades físicas nuevas de hasta dos decimales y avanza las revisiones de venta y SKU. La recuperación interna comprueba el recibo y completa los índices sin reenviar el movimiento. Historial comprueba la disponibilidad de las proyecciones al leer y al devolver. Pasaron 199 pruebas focales locales con persistencia simulada.
+
+Faltan el montaje de recuperación, retiro de resultados ya visibles en otras sesiones, admisión de las escrituras en emulador, suite final y corte. Sin activar el proveedor ni cambiar Firebase remoto.
+
 ## Aislamiento de pendientes · 13/12/2026
 
 La suite general de 4ae90ec2 completó siete lotes con 15.444 aprobadas, 156 omitidas y cero fallos. Después se separaron los pendientes de Compras por cuenta y base. Los anteriores sin base conocida quedan conservados para revisión. Sin almacenamiento verificable se impide iniciar la compra. Pasaron 78 pruebas focales en el árbol actualizado, incluyendo recuperación de venta tras cambio de base. Falta repetir la suite sobre la versión final.

@@ -43,7 +43,7 @@ test('a removed or renamed sort key cannot survive in either history or physical
 });
 test('reader consumes the coordinated delta and rejects a cursor from the previous complete generation',async()=>{
  const Reader=require('../js/core/client-history-reader.v1'),f=input();for(let i=0;i<121;i++)f.records.presupuestos['p'+i]={id:'PP-'+i,clienteFbKey:'c1',total:0.1,fecha:'2026-11-01'};
- const before=await M.prepare(f),root=tree(before.patch),id=A.hash('client:c1');root.sv_client_history_config={schema:1,generation:f.generation,ready:true};
+ const before=await M.prepare(f),root=tree(before.patch),id=A.hash('client:c1');root.sv_client_history_config={schema:1,generation:f.generation,ready:true};root.sv_client_accounts_config={schema:1,generation:'publication-accounts',ready:true};root.sv_commercial_pages_config={schema:1,generation:'publication-pages',ready:true};
  const c={uid:'u',role:'admin',auth:{uid:'u'},db:{},route:'historialcliente',canReadClients:true,financialHistoryAccess:{ventas:true,pagos:true,presupuestos:true},allowedDomains:M.domains};
  const reader=Reader.create({capture:()=>c,read:async path=>structuredClone(at(root,path)),query:async(path,{after,limit})=>Object.fromEntries(Object.entries(at(root,path)||{}).filter(([key])=>!after||key>after).sort(([a],[b])=>a<b?-1:1).slice(0,limit))});
  const first=await reader.page(id,'presupuestos');assert.equal(first.totalRows,121);

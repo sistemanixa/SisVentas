@@ -23,6 +23,7 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
     const ordered=before.cantidadOrdenada??before.cantidad,received=before.cantidadRecibida??0;
     if(!nonnegative(ordered)||!nonnegative(received)||Money.quantitySum([received,line.quantity])>ordered)throw fail();
     const product=before.productoKey||before.codigo;if(!key(product))throw fail();
+    if(Object.hasOwn(inventory?.[product]||{},'stockFlowRevision')&&Number(line.quantity.toFixed(2))!==line.quantity)throw fail();
     const group=grouped.get(product)||{quantity:0,cost:0};
     group.quantity=Money.quantitySum([group.quantity,line.quantity]);group.cost=Money.sum([group.cost,Money.product(line.quantity,line.unitCost)]);grouped.set(product,group);
     const previousQty=before.cantidadCostoReal??received,previousCost=before.costoRealAcumulado??0;
@@ -35,15 +36,18 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
     }
   }
   for(const [product,group] of grouped){
-    const original=inventory?.[product];if(!original||!['general','reservado','enCompra'].every(field=>nonnegative(original[field]))||original.enCompra<group.quantity||original.operaciones?.[operationId])throw fail();
+    const original=inventory?.[product],clean=original&&Object.hasOwn(original,'stockFlowRevision');
+    if(!original||!(clean?['general','enCompra']:['general','reservado','enCompra']).every(field=>nonnegative(original[field]))||original.enCompra<group.quantity||original.operaciones?.[operationId])throw fail();
+    if(clean&&(!Number.isSafeInteger(original.stockFlowRevision)||original.stockFlowRevision<0||original.stockFlowRevision>=Number.MAX_SAFE_INTEGER||['reservado','consumido','asignaciones','rendicionesOT'].some(field=>Object.hasOwn(original,field))))throw fail();
     const next=structuredClone(original);next.enCompra=Money.quantitySum([next.enCompra,-group.quantity]);
-    if(linked){
+    if(linked&&!clean){
       next.reservado=Money.quantitySum([next.reservado,group.quantity]);next.asignaciones=next.asignaciones||{};
       const previous=next.asignaciones[order.ventaFbKey]||{reservado:0,consumido:0,liberado:0};
       if(!nonnegative(previous.reservado))throw fail();
       next.asignaciones[order.ventaFbKey]={...previous,reservado:Money.quantitySum([previous.reservado,group.quantity]),ventaId:order.ventaId||''};
     }else{
       next.general=Money.quantitySum([next.general,group.quantity]);
+      if(clean)next.stockFlowRevision=original.stockFlowRevision+1;
       next.costoReferenciaStock={unit:group.cost/group.quantity,order:orderKey,number:order.numero||'',stamp,receipt:operationId,basis:'costo_final_con_gastos'};
     }
     next.operaciones={...next.operaciones,[operationId]:stamp};stocks[product]=next;

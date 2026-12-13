@@ -34,7 +34,7 @@ function create({capture,read,query,readiness,sdk}={}){
   if(!id(accountId)||!domains.includes(domain)||address!==null&&!key(address)||cursor!==null&&!sort(cursor))throw Error('Consulta de historial inválida.');
   const c=context(domain),state=readiness?.beginSource?.('historialcliente','client-history/'+domain);
   try{
-   const [config,before]=await Promise.all([get(c,'sv_client_history_config'),get(c,ROOT+'/coverage/'+c.scope+'/'+domain)]);coverage(config,before);
+   const [config,before,accounts,pages]=await Promise.all([get(c,'sv_client_history_config'),get(c,ROOT+'/coverage/'+c.scope+'/'+domain),get(c,'sv_client_accounts_config'),get(c,'sv_commercial_pages_config')]);coverage(config,before);const publication=[accounts,pages];if(publication.some(cfg=>cfg?.schema!==1||cfg.ready!==true||typeof cfg.generation!=='string'||!cfg.generation))throw incomplete();
    if(expectedRevision!==null&&before.revision!==expectedRevision)throw Object.assign(incomplete(),{code:'SV_PAGE_CHANGED'});
    const meta=await get(c,ROOT+'/accounts/'+c.scope+'/'+accountId+'/'+domain);
    if(!meta||meta.schema!==1||meta.domain!==domain||meta.scope!==c.scope||meta.accountId!==accountId||meta.generation!==config.generation||!Number.isSafeInteger(meta.revision)||meta.revision<1||meta.revision>before.revision)throw incomplete();
@@ -58,7 +58,7 @@ function create({capture,read,query,readiness,sdk}={}){
    let entries=[];
    if(expected){check(c);const result=await query(path,{after:cursor,limit:LIMIT},c);check(c);entries=Object.entries(result||{}).sort(([a],[b])=>a<b?-1:a>b?1:0);}
    if(entries.length!==expected||entries.some(([sortKey,row])=>!sort(sortKey)||cursor&&sortKey<=cursor||!row||row.schema!==1||typeof row.amountKnown!=='boolean'||!key(row.key)||row.sort!==sortKey||row.accountId!==accountId||row.domain!==domain||row.generation!==config.generation||!Number.isSafeInteger(row.revision)||row.revision<1||row.revision>meta.revision||!['totalCents','paidCents','balanceCents'].every(field=>Number.isSafeInteger(row[field]))||['receivedCents','amountCents'].some(field=>row[field]!=null&&!Number.isSafeInteger(row[field]))||address!==null&&row.addressKey!==address)||expected&&entries.at(-1)[0]!==ends[position])throw incomplete();
-   const [after,finalConfig]=await Promise.all([get(c,ROOT+'/coverage/'+c.scope+'/'+domain),get(c,'sv_client_history_config')]);coverage(finalConfig,after);
+   const after=await get(c,ROOT+'/coverage/'+c.scope+'/'+domain);const [finalConfig,finalAccounts,finalPages]=await Promise.all([get(c,'sv_client_history_config'),get(c,'sv_client_accounts_config'),get(c,'sv_commercial_pages_config')]);coverage(finalConfig,after);if([finalAccounts,finalPages].some(cfg=>cfg?.schema!==1||cfg.ready!==true)||publication.some((cfg,index)=>cfg.generation!==[finalAccounts,finalPages][index]?.generation))throw incomplete();
    if(after.revision!==before.revision||after.generation!==before.generation||finalConfig.generation!==config.generation)throw Object.assign(incomplete(),{code:'SV_PAGE_CHANGED'});
    check(c);state?.ready();const hasMore=position+1<ends.length;
    return{domain,accountId,generation:config.generation,revision:before.revision,unlinkedRecords:before.unlinkedRecords,completeAmounts:selected.totals.unknownAmounts===0,rows:entries.map(([,row])=>row),totals:selected.totals,domainTotals:meta.totals,totalRows:count,page:position+1,hasMore,cursor:hasMore?entries.at(-1)[0]:null};

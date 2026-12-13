@@ -8,7 +8,7 @@ async function fixture({withOther=false,unknownAmount=false}={}){
  if(withOther)records.presupuestos.other={id:'PP-OTHER',cliente:'Sin vínculo de otra cuenta',total:999999,responsableUid:'other'};
  if(unknownAmount)records.presupuestos.unknown={id:'PP-UNKNOWN',clienteFbKey:'c1'};
  const built=await Model.prepare({records,customers:{clients:{c1:{nombre:'Cliente ficticio'},c2:{nombre:'Sede ficticia'}},index:{c1:{clienteKey:'c1'},c2:{clienteKey:'c1'}},structures:{c1:{principalLegacyFbKey:'c1'}}},owner:record=>record.responsableUid||'u',generation:'history-reader'}),db={};
- for(const[path,value]of Object.entries({...built.patch,sv_client_history_config:{schema:1,generation:built.generation,ready:true}})){
+ for(const[path,value]of Object.entries({...built.patch,sv_client_history_config:{schema:1,generation:built.generation,ready:true},sv_client_accounts_config:{schema:1,generation:'publication-accounts',ready:true},sv_commercial_pages_config:{schema:1,generation:'publication-pages',ready:true}})){
   const keys=path.split('/');let node=db;for(const key of keys.slice(0,-1))node=node[key]||(node[key]={});node[keys.at(-1)]=structuredClone(value);
  }
  const get=path=>path.split('/').reduce((value,key)=>value?.[key],db)??null;
@@ -21,7 +21,7 @@ test('121 historical rows load 50 at a time while every page retains the complet
  const f=await fixture(),all=[];let cursor=null;
  do{const page=await f.reader.page(f.id,'presupuestos',{cursor});all.push(...page.rows);assert.equal(page.totalRows,121);assert.equal(page.totals.totalCents,1210);assert(page.rows.length<=50);cursor=page.cursor;}while(cursor);
  assert.equal(all.length,121);assert.equal(new Set(all.map(row=>row.key)).size,121);assert.deepEqual(f.queries.map(query=>query.limit),[50,50,50]);
- assert(f.reads.every(path=>path.startsWith(Model.ROOT+'/')||path==='sv_client_history_config'));assert(!f.reads.some(path=>path.includes('/ventas')));
+ assert(f.reads.every(path=>path.startsWith(Model.ROOT+'/')||['sv_client_history_config','sv_client_accounts_config','sv_commercial_pages_config'].includes(path)));assert(!f.reads.some(path=>path.includes('/ventas')));
 });
 test('physical address uses its own bounded index without assigning another address or changing domain totals',async()=>{
  const f=await fixture(),page=await f.reader.page(f.id,'presupuestos',{address:'c1'});
