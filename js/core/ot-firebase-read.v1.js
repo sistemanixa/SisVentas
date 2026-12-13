@@ -32,6 +32,42 @@
   }
 
   function create(options){return scoped(segments,options);}
+  function receiptSegments(path) {
+    const parts = typeof path === 'string' ? path.split('/') : [];
+    const point = value => typeof value === 'string' && value.length > 0 && value.length <= 160 &&
+      !/[.#$\[\]\u0000-\u001f\u007f]/.test(value) && !['__proto__','prototype','constructor'].includes(value);
+    const hex = value => /^[a-f0-9]{64}$/.test(value);
+    if (!parts.length || !parts.every(point)) throw error('SV_OT_READ_PATH');
+    if (['sisventas/config/stockFlow','sv_sale_delete_relations/config','sv_sale_delete_relations/v1/coverage',
+      'sv_sale_delete_relations/v1/financial/v1/coverage','sv_commercial_pages_config','sv_commercial_pages/v1/coverage',
+      'sv_client_accounts_config','sv_client_accounts/v1/ownerEvidence','sv_labor_indexes/paymentRefs_v1/coverage'].includes(path)) return parts;
+    if (parts[0] === 'sisventas') {
+      if (parts.length === 3 && ['ordenes','inventario_operativo','ventas','pagos','presupuestos',
+        'clientes','clientes_unificados','clientes_unificados_indice'].includes(parts[1])) return parts;
+      if (parts.length === 4 && parts[1] === 'compras_resumen' && ['ordenes','inventario_operativo'].includes(parts[2])) return parts;
+    }
+    if (parts[0] === 'sv_purchase_exterior_source_shapes' && parts.length === 2 && hex(parts[1])) return parts;
+    if (/^sv_labor_indexes\/paymentRefs_v1\/(technical|businessExact|businessDigits)\/[a-f0-9]{64}$/.test(path)) return parts;
+    if (/^sv_sale_delete_relations\/v1\/(records\/[a-f0-9]{64}|financial\/v1\/records\/[a-f0-9]{64})$/.test(path)) return parts;
+    if (parts[0] === 'sv_sale_delete_relations' && parts[1] === 'v1' && hex(parts.at(-1)) &&
+        (parts.length === 5 && ['refs','saleAliases'].includes(parts[2]) ||
+         parts.length === 7 && parts[2] === 'financial' && parts[3] === 'v1' && ['aliases','references'].includes(parts[4]))) return parts;
+    if (parts[0] === 'sv_commercial_pages' && parts[1] === 'v1') {
+      if (parts.length === 4 && (parts[2] === 'totals' || parts[2] === 'budgetSales' && hex(parts[3]))) return parts;
+      if (parts.length === 5 && (parts[2] === 'records' && ['sales','payments'].includes(parts[3]) ||
+          ['saleRefs','clients'].includes(parts[2]) && hex(parts[4]))) return parts;
+    }
+    if (parts[0] === 'sv_client_accounts' && parts[1] === 'v1') {
+      if (parts.length === 4 && (['coverage','totals','owners'].includes(parts[2]) ||
+          ['accountScopes','activity','dependents'].includes(parts[2]) && hex(parts[3]))) return parts;
+      if (parts.length === 5 && (parts[2] === 'records' && hex(parts[4]) ||
+          parts[2] === 'sources' && ['sales','payments'].includes(parts[3]) ||
+          parts[2] === 'directory' && (['clients','index','structures'].includes(parts[3]) || parts[3] === 'aliases' && hex(parts[4])))) return parts;
+      if (parts.length === 6 && parts[2] === 'members' && hex(parts[4]) && ['sales','payments'].includes(parts[5])) return parts;
+    }
+    throw error('SV_OT_READ_PATH');
+  }
+  function createReceipt(options){return scoped(receiptSegments,options);}
   function createAgenda(options){
     return scoped(path=>{
       if(typeof path!=='string'||!/^sisventas\/agenda\/[-_a-zA-Z0-9]{1,160}$/.test(path))throw error('SV_OT_READ_PATH');
@@ -156,5 +192,5 @@
     return Object.freeze({refreshAccess, accessVersion, readFresh, isService});
   }
 
-  return Object.freeze({create, createAgenda, isService});
+  return Object.freeze({create, createAgenda, createReceipt, isService});
 });

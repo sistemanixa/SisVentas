@@ -1960,8 +1960,13 @@
     var database=window.fbDB;
     var installed=window.SVPurchaseOrderReceiptSession.create(Object.assign({},ports,{database:database,activeDatabase:()=>window.fbDB,sessionStorage:window.sessionStorage,
       capture:function(){var context=captureReadContext();if(!sameReadContext(context))throw Error('La sesión cambió.');return Object.assign({},context,{epoch:context.sessionEpoch,name:window.currentUser||context.uid});},
-      current:context=>sameReadContext(context),canReceive:()=>purchaseActionAllowed('receipt')}));
+      current:context=>sameReadContext(context)&&(!ports.sessionCurrent||ports.sessionCurrent()),canReceive:()=>purchaseActionAllowed('receipt')}));
     receiptSession=installed;receiptSessionDatabase=database;return installed;
+  }
+  function uninstallReceiptSession(installed){
+    if(!installed||installed!==receiptSession)return false;
+    receiptSession=null;receiptSessionDatabase=null;
+    return true;
   }
   function currentReceiptSession(){
     if(!receiptSession||receiptSessionDatabase!==window.fbDB)throw Object.assign(Error('La recepción directa todavía no está habilitada. Falta la escritura condicional.'),{code:'SV_OC_RECEIPT_NOT_READY'});
@@ -2331,6 +2336,7 @@
     openMaterialList: openMaterialList,
     openOrder: openOrder,
     installReceiptSession: installReceiptSession,
+    uninstallReceiptSession: uninstallReceiptSession,
     verifyOrderReceipt: verifyOrderReceipt,
     closeOrderDetail: closeOrderDetail,
     openManualOrder: openManualOrderV2,
@@ -2410,4 +2416,5 @@
   document.addEventListener('sisventas:purchase-write-status',applyCommercialPending);
   document.addEventListener('sisventas:session-ended', reset);
   ['sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'].forEach(function(name){document.addEventListener(name,function(){if(state.started&&sameReadContext(state.readContext)&&canReadPurchases())return;reset();start();});});
+  window.SVReceiptBootstrapV4?.bind(window).refresh();
 })();

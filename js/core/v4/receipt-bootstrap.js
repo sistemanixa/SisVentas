@@ -1,0 +1,96 @@
+(function(root,factory){
+ 'use strict';
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ else{
+  root.SVReceiptBootstrapV4=api;
+  if(root.document?.addEventListener)api.bind(root);
+ }
+})(globalThis,function(){
+ 'use strict';
+ const hosts=new WeakMap(),marker='sisventas/config/stockFlow';
+ const fail=code=>{throw Object.assign(Error('No se pudo verificar la sesión o el corte de la recepción.'),{code});};
+ function bind(root){
+  if(hosts.has(root))return hosts.get(root);
+  const session=root.SVV4Session.bind(root),doc=root.document;
+  let active=null,disposed=false,reason='waiting';
+  function retire(){
+   const old=active;active=null;reason='waiting';
+   if(old?.installed)old.ui.uninstallReceiptSession(old.installed);
+  }
+  function eligible(s){
+   return !disposed&&active===s&&s.ui===root.SisVentasCompras&&root.fbDB===s.db&&
+    root.fbAuth?.currentUser===s.user&&root.fbApp?.options?.databaseURL===s.databaseURL&&
+    root.SVReceiptConditionalV4===s.conditional&&session.current(s.actor)&&!s.actor.viewing&&
+    session.canOpen(s.actor,'ordenes')&&session.canRead(s.actor,'ordenes')&&
+    root.SVPurchaseActionPolicy?.allowed({role:s.actor.role,permissions:root.PERMISOS_ROLES,kind:'receipt',input:{}})===true;
+  }
+  function refresh(){
+   if(disposed)return Promise.resolve(false);
+   if(active&&eligible(active))return active.task;
+   retire();
+   const ui=root.SisVentasCompras;
+   if(!ui?.installReceiptSession||!ui.uninstallReceiptSession){reason='module';return Promise.resolve(false);}
+   let actor;
+   try{actor=session.capture();}catch{reason='session';return Promise.resolve(false);}
+   const s={actor,ui,db:root.fbDB,user:root.fbAuth?.currentUser,databaseURL:root.fbApp?.options?.databaseURL,
+    conditional:root.SVReceiptConditionalV4};
+   active=s;
+   const current=()=>eligible(s);
+   function check(){if(!current()||root.navigator?.onLine===false)fail('SV_OC_SESSION');}
+   s.task=Promise.resolve().then(async()=>{
+    check();
+    if(typeof s.conditional?.create!=='function')fail('SV_OC_CONDITIONAL_REQUIRED');
+    if(typeof root.SVOTFirebaseRead?.createReceipt!=='function')fail('SV_OC_READER_REQUIRED');
+    if(typeof root.SVPurchaseOrderSaleProjection?.create!=='function'||!root.SVPurchaseCanonicalProjections||
+       !root.SVPurchaseOrderReceiptSession?.create||typeof root.crypto?.randomUUID!=='function')fail('SV_OC_DEPENDENCIES');
+    const reader=root.SVOTFirebaseRead.createReceipt({databaseURL:s.databaseURL,
+     capture:()=>({uid:actor.uid,user:s.user}),current,fetch:root.fetch.bind(root)});
+    await reader.refreshAccess();check();
+    const readFresh=async path=>{
+     check();const value=await reader.readFresh(path);check();
+     if(path===marker&&s.cutId&&(value?.cutId!==s.cutId||value.schema!==1||value.ready!==true))fail('SV_OC_CUT_CHANGED');
+     return value;
+    };
+    const fence=root.SVStockCleanCommit.create({readFresh,current,update:()=>fail('SV_OC_CONDITIONAL_REQUIRED')});
+    s.cutId=await fence.fence();check();
+    const projectSale=root.SVPurchaseOrderSaleProjection.create({canonical:root.SVPurchaseCanonicalProjections});
+    const port=await s.conditional.create({root,session,actor,current,cutId:s.cutId,database:s.db,readFresh});
+    check();
+    if(typeof port?.compareAndUpdate!=='function')fail('SV_OC_CONDITIONAL_REQUIRED');
+    const compareAndUpdate=request=>{
+     check();
+     const cut=request.preconditions?.[marker];
+     if(request.actor?.uid!==actor.uid||cut?.schema!==1||cut.ready!==true||cut.cutId!==s.cutId)fail('SV_OC_CUT_CHANGED');
+     return port.compareAndUpdate(request);
+    };
+    s.installed=ui.installReceiptSession({readFresh,compareAndUpdate,projectSale,
+     operationId:()=>root.crypto.randomUUID(),sessionCurrent:current});
+    if(!s.installed)fail('SV_OC_INSTALL');
+    reason='installed';return true;
+   }).catch(e=>{
+    if(active===s){retire();reason=e?.code||'SV_OC_UNAVAILABLE';}
+    return false;
+   });
+   return s.task;
+  }
+  const end=['sisventas:session-ended','firebase-ready'];
+  const renew=['sisventas:session-ready','sisventas:database-changed','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'];
+  function changed(){retire();Promise.resolve().then(refresh);}
+  function retry(){if(!active)refresh();}
+  function dispose(){
+   disposed=true;retire();hosts.delete(root);
+   for(const type of end)doc.removeEventListener(type,retire);
+   for(const type of renew)doc.removeEventListener(type,changed);
+   root.removeEventListener?.('online',retry);
+  }
+  const api=Object.freeze({refresh,dispose,state:()=>reason});
+  hosts.set(root,api);
+  for(const type of end)doc.addEventListener(type,retire);
+  for(const type of renew)doc.addEventListener(type,changed);
+  root.addEventListener?.('online',retry);
+  if(root.isAuthenticated===true)refresh();
+  return api;
+ }
+ return Object.freeze({bind});
+});

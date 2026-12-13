@@ -253,6 +253,7 @@ const SHELL = [
   './js/app.v4.0.0.js',
   './js/core/v4/agenda-controller.js?v=4.0.0',
   './js/core/v4/agenda-bootstrap.js?v=4.0.0',
+  './js/core/v4/receipt-bootstrap.js?v=4.0.0',
   './js/core/v4/financial-forms-host.js?v=4.0.0',
   './js/core/v4/bootstrap.js?v=4.0.0',
   './js/core/activity-period.v1.js',
