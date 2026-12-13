@@ -50739,6 +50739,38 @@ function firmaAutoguardar() {
   });
 }
 
+async function firmaPersistirConAcuse(ot, cambios) {
+  var db = window.fbDB, app = window.fbApp, auth = window.fbAuth, user = auth?.currentUser, uid = window.currentUserUid;
+  var databaseURL = app?.options?.databaseURL;
+  var role = window.currentRole, epoch = window._svOperacionesSesionEpoch, revision = window.PERMISOS_ROLES?.[role]?.indiceRevision;
+  var key = ot?.fbKey;
+  var vigente = function(){
+    return db === window.fbDB && app === window.fbApp && auth === window.fbAuth &&
+      databaseURL === app?.options?.databaseURL && user && user.uid === uid && uid === window.currentUserUid &&
+      user === auth.currentUser && role === window.currentRole && !window._impersonacionOriginal &&
+      epoch === window._svOperacionesSesionEpoch && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision;
+  };
+  if (!db || !vigente() || ot.eliminado === true || !/^[A-Za-z0-9_-]{1,160}$/.test(key || '') ||
+      ['constructor','prototype','__proto__'].includes(key)) throw Error('No se puede guardar la firma en esta OT.');
+  try {
+    await otPersistirActualizar(key, cambios);
+  } catch (error) {
+    if (!vigente() || ['permission-denied','validation-failed'].includes(String(error.code || '').toLowerCase().split('/').at(-1).replaceAll('_','-')) ||
+        !/disconnect|network|failed to fetch|timeout|acuse|confirmar/i.test(String(error.code || '')+' '+String(error.message || ''))) throw error;
+    if (!databaseURL || db.app !== app || auth.app !== app || typeof window.SVOTFirebaseRead?.create !== 'function' ||
+        typeof window.fetch !== 'function') throw error;
+    var actor = {uid:uid,user:user}, original;
+    var port = window.SVOTFirebaseRead.create({databaseURL:databaseURL,fetch:window.fetch.bind(window),
+      capture:function(){return actor;},current:function(candidate){return candidate===actor && vigente();}});
+    try {
+      await port.refreshAccess();
+      original = await port.readFresh('sisventas/ordenes_trabajo/'+key);
+    } catch (_) { throw error; }
+    if (!vigente() || !original || original.eliminado===true ||
+        !Object.keys(cambios).every(function(field){return (original[field]??null)===(cambios[field]??null);})) throw error;
+  }
+  if (!vigente()) throw Error('La sesión cambió. Volvé a abrir la OT.');
+}
 function firmaGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
   opciones = opciones || {};
   var objetivo = otObjetivoId || otActualId;
@@ -50749,7 +50781,7 @@ function firmaGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
   var conformidadActual = String(ot.conformidadCliente || ((document.getElementById('ot-acta-conf') || {}).value) || '').trim();
   var conformidadFirma = conformidadActual || 'conforme';
   window._otGuardandoLocalHasta = Date.now() + 2500;
-  return otPersistirActualizar(ot.fbKey, {
+  return firmaPersistirConAcuse(ot, {
     firmaClienteUrl: firmaUrl,
     firmaStoragePath: storagePath || null,
     firmada: true,
@@ -50927,7 +50959,7 @@ function firmaTecnicoGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) 
   var pathAnterior = ot.firmaTecnicoStoragePath || '';
   var fecha = typeof svFechaLocalISO === 'function' ? svFechaLocalISO() : new Date().toLocaleDateString('en-CA');
   window._otGuardandoLocalHasta = Date.now() + 2500;
-  return otPersistirActualizar(ot.fbKey, { firmaTecnicoUrl:firmaUrl, firmaTecnicoStoragePath:storagePath || null, firmadaTecnico:true, fechaFirmaTecnico:fecha })
+  return firmaPersistirConAcuse(ot, { firmaTecnicoUrl:firmaUrl, firmaTecnicoStoragePath:storagePath || null, firmadaTecnico:true, fechaFirmaTecnico:fecha })
     .then(function() {
       ot.firmaTecnicoUrl = firmaUrl;
       ot.firmaTecnicoStoragePath = storagePath || null;
@@ -50936,6 +50968,7 @@ function firmaTecnicoGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) 
       var sigueAbiertaLaMismaOT = ot.fbKey === otActualId || ot.id === otActualId;
       if (sigueAbiertaLaMismaOT) window._otDetalleHuella = otHuellaDetalle(ot);
       if (pathAnterior && pathAnterior !== storagePath && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(){});
+      if (!sigueAbiertaLaMismaOT) return firmaUrl;
       var badge = document.getElementById('firma-tecnico-guardada-badge');
       if (badge) {
         badge.style.display = '';

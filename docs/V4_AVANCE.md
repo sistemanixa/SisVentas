@@ -8,7 +8,7 @@ La rama codex/v4 es de desarrollo. No se aplicaron estos cambios a producción.
 | Ventas y presupuestos | Conflictos de edición y borrado individual. Recuperación del anticipo de una venta existente en prueba. | Flujo integral de alta con anticipo y cascadas vinculadas. |
 | Finanzas | Ocho acciones conectadas. Dos operadores sobre la misma deuda produjeron un cobro en memoria. | Validación integral de Caja, personal, fiscalidad, comprobantes y saldos. |
 | Inventario | Dos decimales para cantidades nuevas fraccionarias. Históricos sin redondeo. Alta inicial y recuento existente con carreras entre operadores y OT en emulador. | Conversión del inventario, acceso de Oficina y competencia frente a recepción. |
-| OT y reclamos | Entrega y devolución con saldo único en modelos. Dos entregas en competencia confirmaron una en emulador. | Cierre, documentos, vínculos, acciones de reclamos, montaje final. |
+| OT y reclamos | Entrega y devolución con saldo único en modelos. Dos entregas en competencia confirmaron una en emulador. Recuperación de firmas y bloqueo de edición de OT archivada en pruebas locales. | Cierre, documentos, vínculos, acciones de reclamos, montaje final. |
 | Compras y Exterior | Recepción y anulación declarada en navegador con datos ficticios, proyecciones y recuperación de intentos. | Escritura condicional de toda la operación, confirmación de Exterior y pruebas integrales. |
 | Publicación | Rama de desarrollo compartida. | Suite final, revisión local, respaldo, conversión, despliegue y confirmación de activos servidos. |
 

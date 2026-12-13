@@ -25,7 +25,7 @@
  async function save(row,{phase,index=null,value}){
   const check=capture();check();if(!sdk||!key(row?.fbKey)||busy.has(row.fbKey))throw Error('Esperá a que termine de guardarse el checklist.');
   if(root.tienePermiso?.('ot.editar')!==true)throw Error('No tenés permiso para modificar el checklist.');
-  if(root.otEstaCerrada?.(row))throw Error('La OT ya está finalizada.');
+  if(row.eliminado===true||root.otEstaCerrada?.(row))throw Error('La OT ya está finalizada.');
   const base=original(row),id=root.crypto.randomUUID();busy.add(row.fbKey);
   try{
    if(!states.has(row.fbKey))throw Error('Volvé a abrir el checklist antes de guardarlo.');

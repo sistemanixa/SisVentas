@@ -9,6 +9,22 @@ test('a concurrent different field is preserved by one bounded rebase',async()=>
 test('a concurrent edit to the same field is never overwritten',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});f.setHook(async()=>{f.put('sisventas/ordenes_trabajo/ot/_svListRevision',2);f.put('sisventas/ordenes_trabajo/ot/obs','De otra persona');throw Error('FICTITIOUS conflict');});await a.rejects(f.api.save('ot','obs',{obs:'Mía'}),e=>e.code==='SV_OT_FIELDS_CONFLICT');a.equal(f.writes.length,1);a.equal(f.get('sisventas/ordenes_trabajo/ot/obs'),'De otra persona');});
 test('failed write with unchanged revision is not retried indefinitely',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});f.setHook(async()=>{throw Error('FICTITIOUS permission denied');});await a.rejects(f.api.save('ot','prioridad',{prioridad:true}));a.equal(f.writes.length,1);});
 test('no-op field change does not create an operation',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});await f.api.save('ot','obs',{obs:'Antes'});a.equal(f.writes.length,0);});
+test('archived OT rejects field editing, including for an administrator',async()=>{const f=fixture();f.put('sisventas/ordenes_trabajo/ot/eliminado',true);await f.api.load({fbKey:'ot'});await a.rejects(f.api.save('ot','obs',{obs:'No'}));a.equal(f.writes.length,0);});
+test('field retry preserves concurrent checklist, notes, remito and custody',async()=>{
+ const f=fixture(),path='sisventas/ordenes_trabajo/ot';
+ const changed={checks:{preparacion:[true]},notasTecnico:[{texto:'Nota'}],remitosEntrega:{r:{id:'r'}},
+  materiales:[{cod:'P1',entregada:2,instalada:1,devueltaPendiente:1}]};
+ await f.api.load({fbKey:'ot'});
+ f.setHook(async(_,apply)=>{
+  if(f.writes.length>1)return apply();
+  f.put(path+'/_svListRevision',2);
+  for(const [field,value] of Object.entries(changed))f.put(path+'/'+field,value);
+  throw Object.assign(Error('Revision changed'),{code:'PERMISSION_DENIED'});
+ });
+ await f.api.save('ot','obs',{obs:'Nueva'});
+ a.equal(f.writes.length,2);
+ for(const [field,value] of Object.entries(changed))a.deepEqual(f.get(path+'/'+field),value);
+});
 for(const kind of ['role','uid','auth','db','revision','viewAs'])test('retired '+kind+' cannot save the loaded OT',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});if(kind==='role')f.root.currentRole='tecnico';if(kind==='uid')f.root.currentUserUid='other';if(kind==='auth')f.root.fbAuth={currentUser:{uid:'u'}};if(kind==='db')f.root.fbDB={};if(kind==='revision')f.root.PERMISOS_ROLES.admin.indiceRevision++;if(kind==='viewAs')f.root._impersonacionOriginal={};await a.rejects(f.api.save('ot','obs',{obs:'No'}));a.equal(f.writes.length,0);});
 
 test('a late point read cannot replace newer acknowledged metadata in the cache',async()=>{const f=fixture();await f.api.load({fbKey:'ot'});const old=clone(f.get('sisventas/ordenes_trabajo/ot'));let release;f.setReadHook(async()=>{await new Promise(r=>release=r);return{val:()=>old};});const late=f.api.load({fbKey:'ot'});const saved=await f.api.save('ot','obs',{obs:'Confirmada'});release();const read=await late;a.equal(read.obs,'Confirmada');a.equal(f.api.current('ot')._svListRevision,saved._svListRevision);a.equal(f.writes.length,1);});

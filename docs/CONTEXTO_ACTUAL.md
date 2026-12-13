@@ -1,3 +1,7 @@
+## OT y compras · 13/12/2026
+
+Sobre 794ef710 se incorporó recuperación de firma ante pérdida de respuesta mediante lectura puntual y bloqueo de ficha y checklist en OT archivada. 48 pruebas focales. Oficina, recepción, anulación y borrador pasaron 10/10 en conjunto local con Chrome y Node, sin acreditar todavía la escritura condicional de Compras en Firebase. No se cambió producción.
+
 ## Alta de inventario y anulación de recepción · 13/12/2026
 
 El candidato experimental a29201e1 pasó el emulador RTDB con alta, dos altas simultáneas del mismo producto (una aceptada), espejo previo, repetición y respuesta perdida. Se conservan las pruebas de recuento con entrega OT. Sin cambios en producción. La pantalla de recepción y anulación explícita pasó a 390 y 1280 con transporte en memoria. La escritura condicional conjunta sigue desactivada hasta demostrarla en Firebase.
