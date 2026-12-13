@@ -173,3 +173,13 @@ test('La sesión compartida permite un único envío y conserva el cambio indepe
   assert.equal(after.n,2);
   assert.equal(after.otra,3);
 });
+test('La edición vincula registro, acción y actor hasta que se abandona la sesión',()=>{
+  const {root,session,emit}=fixture(true);
+  root.SVOperationRegistryV4=require('../js/core/v4/operation-registry');
+  const guards=['venta.guardar','presupuesto.guardar','clientes.guardar'].map(id=>session.editGuard(id,{}));
+  for(const allowed of guards)assert.equal(allowed(),true);
+  assert.throws(()=>session.editGuard('venta.eliminar'));
+  assert.throws(()=>session.editGuard('clientes.consultar'));
+  emit('sisventas:session-ended');
+  for(const allowed of guards)assert.equal(allowed(),false);
+});

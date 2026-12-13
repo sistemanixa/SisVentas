@@ -22,7 +22,7 @@ enCompra se muestra aparte o null; nunca se suma. producto.stock, disponible de 
 
 | ID propuesto | Operación / reader actual | Writer actual | Transporte y dependencias / saldo |
 |---|---|---|---|
-| productos.consultar-stock | app249 `stockOperativoProducto`, lista/ficha/estadísticas; SisVentasCompras.state.inventory cargado desde compras_resumen | ninguno | firebase/local; general, loaded/errors/context; migrar cuerpo a lector compartido cuando integrador autorice monolito |
+| productos.consultar-stock | app249 `stockOperativoProducto`, lista/ficha/estadísticas; SisVentasCompras.state.inventory cargado desde compras_resumen | ninguno | firebase/local; general, loaded/errors/context; cuerpo stockOperativoProducto delegado a application(window) en diff249 aislado autorizado; CEO remapea a v4 |
 | productos.editar-ficha | `fbCargarProductos`, `abrirFormProducto`, `guardarProducto` en app249 | `fbGuardarProducto(datos,_productoEditorBase)` existente; fotos Firebase Storage | mixed; precio/costo y metadatos, NO usar pf-stock como escritor físico |
 | proveedores.consultar-disponibilidad | app249 providersFor/origenProveedor/precio proveedor + maestros proveedores | ninguno | firebase/local; stock proveedor es disponibilidad externa, NO general |
 | proveedores.actualizar-cotizacion | `actualizarProveedoresDesdeFicha` / cotizador | proveedor/cotización canónicos, según servicio y SDK actuales | mixed/external/server; preservar scraper/proxy/cotizar-lote y permisos; no trasladar secretos al navegador |
@@ -34,19 +34,13 @@ enCompra se muestra aparte o null; nunca se suma. producto.stock, disponible de 
 | productos.consultar-stock-oficina | office-stock-host/office-stock/office-stock-adapter list/detail | ninguno | server; /stock-oficina/listar,detalle; página/cursor50; raw scope stockoficina pendiente canonicalización por dueño de permisos |
 | productos.ajustar-stock-oficina | office-stock-adapter.save / OfficeStockAdjustment | /stock-oficina/ajustar con LaborWriteRecovery | server; sesión, permiso stock.ajustar, expectedHash y ACK; NO sustituido por update incondicional |
 | productos.consultar-procedencia-stock | office-stock-adapter.provenance/history | ninguno | mixed; historial server + costoReferenciaStock y orden puntual SDK bajo permisos; no atribuye todas las unidades a esa compra |
-| productos.registrar-recuento | inventory-count.js / inventory-count-model.v1 | SVGuardedWrites.restTransaction inventario_operativo/$key | firebase; HOY todavía usa expectedReserved/reservado y ajustesConteo: bloqueador de alineación v4, no activar conversión tácita |
+| productos.registrar-recuento | inventory-count.js / inventory-count-model.v1 | SVGuardedWrites.restTransaction inventario_operativo/$key | firebase; la pantalla v4 compara stockFlowRevision y general, mantiene ajustesConteo y exige migrar los registros anteriores |
 | distribuidora.editar-producto | distribuidora-access.js detalle/editor | sisventas/productos + sv_distribuidora_auditoria multipath | firebase; sv_distribuidora_permisos y sv_catalogo_proveedores; conserva alcance de Distribuidora, no stock físico |
 | distribuidora.consultar-listas | distribuidora-sales-balance.js + exterior-user-lists.js | listas propias por módulo existente | firebase; SVUserDirectory + sv_listas_paraguay/$uid + tipoCambio; selección/PVP/ganancia != general |
 | distribuidora.emitir-comprobante | distributor-documents.js request / impresión / garantía | /distribuidora/comprobantes GET/POST | server; autenticación, DTO cerrado, cotización y garantía capturadas; emisión NO mueve stock ni registra Caja |
 
 Las filas son inventario estático observado, NO certificación de escritura acoplada ni todos los endpoints de la aplicación. El registro central resolverá IDs finales y permisos; este paquete no lo duplica.
 
-## Hallazgos que impiden declarar integración completa
+## Integración
 
-1. Oficina render/load filtra por general>0 OR reservado>0; hay que portar después al lector común y conservar indicación de página parcial. Este paquete no la parchea porque aún no se monta el lector nuevo/index.
-2. Recuento conserva contrato esperado de reserva y no compone revisión física/resumen nuevo; requiere dueño de writer antes de activarlo en saldo único. OfficeStockAdjustment también conserva registro técnico ajustesConteo; no es decisión de este lector crear/quitar historial.
-3. stockoficina es página/permiso runtime pero no módulo en permission-index.modules base99bb. La reconciliación pertenece al registro/permisos central; ningún alias aquí concede acceso.
-4. Catálogo público/Distribuidora sin permiso físico: denied, sin cargar inventario para completar UI. Sus DTOs de precio/external disponibilidad no son saldo físico.
-5. Faltan montaje único en startup y migración de consumidores; por instrucción no se modifica monolito, index ni SW. No claim de todos los consumidores ya conectados. No cambio de escritores, servidor privilegiado, integraciones externas, datos o permisos.
-
-Validación nueva: tests de parser+facades+Money+Operational summary genuinos con datos ficticios; CommonJS y UMD. No Chrome, Rules, emulador, migración ni producción. Fuentes/pins en manifiesto privado de entrega.
+Productos y kits consumen el saldo de Compras sólo mientras la sesión de lectura sigue vigente. Oficina usa los datos de cada página. Las cantidades desconocidas permanecen pendientes. Los servicios deben devolver la revisión de stock antes de habilitar los ajustes.

@@ -64,20 +64,20 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 
 |ID|Lector o vista|Escritor|Canal|Dependencias|Estado|
 |---|---|---|---|---|---|
-|actualizadorprecios.consultar|[renderModuloActualizadorPrecios](../js/app.v4.0.0.js#L18632)|—|local|productos, proveedores|mapped|
-|actualizadorprecios.guardar-url|[renderModuloActualizadorPrecios](../js/app.v4.0.0.js#L18632)|[guardarUrlDesdeRevisionPrecios](../js/app.v4.0.0.js#L17908)|mixed|productos, proveedores|pending|
-|agenda.consultar|[fbCargarAgenda](../js/app.v4.0.0.js#L37941)|—|firebase|agenda|mapped|
-|agenda.eliminar|[fbCargarAgenda](../js/app.v4.0.0.js#L37941)|[agEliminarEvento](../js/app.v4.0.0.js#L38570)|mixed|agenda|pending|
-|agenda.guardar|[fbCargarAgenda](../js/app.v4.0.0.js#L37941)|[agGuardarEvento](../js/app.v4.0.0.js#L38487)|mixed|agenda|pending|
-|agenda.reprogramar|[fbCargarAgenda](../js/app.v4.0.0.js#L37941)|[agGuardarReprogramacion](../js/app.v4.0.0.js#L38421)|mixed|agenda|pending|
+|actualizadorprecios.consultar|[renderModuloActualizadorPrecios](../js/app.v4.0.0.js#L18645)|—|local|productos, proveedores|mapped|
+|actualizadorprecios.guardar-url|[renderModuloActualizadorPrecios](../js/app.v4.0.0.js#L18645)|[guardarUrlDesdeRevisionPrecios](../js/app.v4.0.0.js#L17921)|mixed|productos, proveedores|pending|
+|agenda.consultar|[fbCargarAgenda](../js/app.v4.0.0.js#L37954)|—|firebase|agenda|mapped|
+|agenda.eliminar|[fbCargarAgenda](../js/app.v4.0.0.js#L37954)|[agEliminarEvento](../js/app.v4.0.0.js#L38583)|mixed|agenda|pending|
+|agenda.guardar|[fbCargarAgenda](../js/app.v4.0.0.js#L37954)|[agGuardarEvento](../js/app.v4.0.0.js#L38500)|mixed|agenda|pending|
+|agenda.reprogramar|[fbCargarAgenda](../js/app.v4.0.0.js#L37954)|[agGuardarReprogramacion](../js/app.v4.0.0.js#L38434)|mixed|agenda|pending|
 |asistente.aprendizaje|—|[teach](../js/modules/ai-learning.js#L43)|mixed|IA|pending|
-|asistente.consultar|[renderProductosAsistente](../js/app.v4.0.0.js#L41245)|—|local|productos, categorias|mapped|
+|asistente.consultar|[renderProductosAsistente](../js/app.v4.0.0.js#L41258)|—|local|productos, categorias|mapped|
 |asistente.dictado|[text](../js/modules/ai-dictation.js#L23)|—|external|audio|pending|
 |balancecompra.cancelar-preparacion|[plan](../js/core/purchase-exterior-ports.v1.js#L18)|—|firebase|listas_materiales, compras_resumen, ordenes, Graph|pending|
 |balancecompra.close-exterior-purchase|[captureExteriorDraft](../js/modules/purchase-orders.js#L734)|[runExteriorDirect](../js/modules/purchase-orders.js#L742)|mixed|listas_materiales, ordenes|pending|
 |balancecompra.close-purchase|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
 |balancecompra.confirm|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.consultar|[renderBalanceCompra](../js/app.v4.0.0.js#L11596)|—|local|listas_materiales, ordenes|mapped|
+|balancecompra.consultar|[renderBalanceCompra](../js/app.v4.0.0.js#L11609)|—|local|listas_materiales, ordenes|mapped|
 |balancecompra.discard-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L734)|[runExteriorDirect](../js/modules/purchase-orders.js#L742)|mixed|listas_materiales, ordenes|pending|
 |balancecompra.discard-preparation|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
 |balancecompra.joint-split|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
@@ -85,79 +85,79 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |balancecompra.recover-journal|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
 |balancecompra.save-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L734)|[runExteriorDirect](../js/modules/purchase-orders.js#L742)|mixed|listas_materiales, ordenes|pending|
 |balancecompra.save-materials|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|caja.consultar|[fbCargarCaja](../js/app.v4.0.0.js#L28357)|—|firebase|caja|mapped|
-|caja.guardar|[fbCargarCaja](../js/app.v4.0.0.js#L28357)|[_cajaGuardarIntento](../js/app.v4.0.0.js#L31752)|mixed|caja|pending|
-|catalogo.consultar|[renderCatalogo](../js/app.v4.0.0.js#L22678)|—|local|productos, categorias|mapped|
+|caja.consultar|[fbCargarCaja](../js/app.v4.0.0.js#L28370)|—|firebase|caja|mapped|
+|caja.guardar|[fbCargarCaja](../js/app.v4.0.0.js#L28370)|[_cajaGuardarIntento](../js/app.v4.0.0.js#L31765)|mixed|caja|pending|
+|catalogo.consultar|[renderCatalogo](../js/app.v4.0.0.js#L22691)|—|local|productos, categorias|mapped|
 |catalogo.consultar-stock-interno|[stockOperativoProducto](../js/app.v4.0.0.js#L2279)|—|mixed|inventario_operativo|pending|
 |catalogo.promociones|—|[saveAction](../js/modules/catalog-promotions-config.js#L3)|firebase|productos|pending|
 |catalogo.publicar-proyeccion|[project](../js/modules/public-catalog-share.js#L12)|[syncProduct](../js/modules/public-catalog-share.js#L22)|mixed|productos|pending|
 |catalogo.seleccionar-productos|[render](../js/modules/catalog-cart-review.js#L27)|[action](../js/modules/catalog-cart-review.js#L33)|local|productos|pending|
 |catalogo.solicitudes|[loadPhotos](../js/modules/public-catalog-requests.js#L83)|—|mixed|productos|pending|
-|clientes.consultar|[fbCargarClientes](../js/app.v4.0.0.js#L6628)|—|firebase|clientes|mapped|
-|clientes.eliminar|[fbCargarClientes](../js/app.v4.0.0.js#L6628)|[eliminarCliente](../js/app.v4.0.0.js#L42379)|mixed|clientes|pending|
-|clientes.guardar|[fbCargarClientes](../js/app.v4.0.0.js#L6628)|[fbGuardarCliente](../js/app.v4.0.0.js#L6881)|mixed|clientes|pending|
-|cobranzas.anular|[fbCargarPagos](../js/app.v4.0.0.js#L27569)|[annul](../js/core/financial-commands.js#L133)|server|pagos, ventas, /cobranzas/operacion|mapped|
-|cobranzas.consultar|[fbCargarPagos](../js/app.v4.0.0.js#L27569)|—|firebase|pagos, ventas|mapped|
-|cobranzas.registrar|[fbCargarPagos](../js/app.v4.0.0.js#L27569)|[register](../js/core/financial-commands.js#L132)|server|pagos, ventas, /cobranzas/operacion|mapped|
-|comisiones.consultar|[renderModuloComisiones](../js/app.v4.0.0.js#L11519)|—|local|ventas, pagos, config/comisionesEmpleados|mapped|
+|clientes.consultar|[fbCargarClientes](../js/app.v4.0.0.js#L6626)|—|firebase|clientes|mapped|
+|clientes.eliminar|[fbCargarClientes](../js/app.v4.0.0.js#L6626)|[eliminarCliente](../js/app.v4.0.0.js#L42392)|mixed|clientes|pending|
+|clientes.guardar|[fbCargarClientes](../js/app.v4.0.0.js#L6626)|[fbGuardarCliente](../js/app.v4.0.0.js#L6879)|mixed|clientes|pending|
+|cobranzas.anular|[fbCargarPagos](../js/app.v4.0.0.js#L27582)|[annul](../js/core/financial-commands.js#L133)|server|pagos, ventas, /cobranzas/operacion|mapped|
+|cobranzas.consultar|[fbCargarPagos](../js/app.v4.0.0.js#L27582)|—|firebase|pagos, ventas|mapped|
+|cobranzas.registrar|[fbCargarPagos](../js/app.v4.0.0.js#L27582)|[register](../js/core/financial-commands.js#L132)|server|pagos, ventas, /cobranzas/operacion|mapped|
+|comisiones.consultar|[renderModuloComisiones](../js/app.v4.0.0.js#L11532)|—|local|ventas, pagos, config/comisionesEmpleados|mapped|
 |comisiones.generar|[snapshotCosts](../js/core/commission-generation.js#L4)|[generate](../js/core/commission-generation.js#L51)|server|ventas, comisiones_generacion|mapped|
 |configuracion.actualizar-dolar|[decode](../js/core/dollar-refresh.v1.js#L27)|[refresh](../js/core/dollar-refresh.v1.js#L40)|external|dolarHistorico|pending|
-|configuracion.consultar|[cargarConfigGeneral](../js/app.v4.0.0.js#L30153)|—|mixed|config|pending|
-|configuracion.guardar|[cargarConfigGeneral](../js/app.v4.0.0.js#L30153)|[guardarPreferenciasSistema](../js/app.v4.0.0.js#L30052)|mixed|config|pending|
-|configuracion.roles|[cargarConfigGeneral](../js/app.v4.0.0.js#L30153)|[guardarPermisosRoles](../js/app.v4.0.0.js#L25719)|mixed|config|pending|
-|creditofiscal.consultar|[cfRenderTodo](../js/app.v4.0.0.js#L35618)|—|local|comprobantesCompra|mapped|
-|creditofiscal.eliminar-periodo|[cfRenderTodo](../js/app.v4.0.0.js#L35618)|[cfEliminarPeriodo](../js/app.v4.0.0.js#L35597)|mixed|comprobantesCompra|pending|
-|ctaemp.consultar|[cargarCtaEmp](../js/app.v4.0.0.js#L32366)|—|mixed|empleados, haberes|pending|
-|ctaemp.eliminar|[cargarCtaEmp](../js/app.v4.0.0.js#L32366)|[eliminarMovEmp](../js/app.v4.0.0.js#L33603)|mixed|empleados, haberes|pending|
-|ctaemp.guardar|[cargarCtaEmp](../js/app.v4.0.0.js#L32366)|[_guardarMovimientoEmpleado](../js/app.v4.0.0.js#L33352)|mixed|empleados, haberes|pending|
-|cuentacorriente.consultar|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L27456)|—|local|clientes, ventas, pagos|mapped|
-|cuentacorriente.guardar-pago|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L27456)|[_ccGuardarPagoAcotado](../js/app.v4.0.0.js#L28181)|mixed|clientes, ventas, pagos|pending|
+|configuracion.consultar|[cargarConfigGeneral](../js/app.v4.0.0.js#L30166)|—|mixed|config|pending|
+|configuracion.guardar|[cargarConfigGeneral](../js/app.v4.0.0.js#L30166)|[guardarPreferenciasSistema](../js/app.v4.0.0.js#L30065)|mixed|config|pending|
+|configuracion.roles|[cargarConfigGeneral](../js/app.v4.0.0.js#L30166)|[guardarPermisosRoles](../js/app.v4.0.0.js#L25732)|mixed|config|pending|
+|creditofiscal.consultar|[cfRenderTodo](../js/app.v4.0.0.js#L35631)|—|local|comprobantesCompra|mapped|
+|creditofiscal.eliminar-periodo|[cfRenderTodo](../js/app.v4.0.0.js#L35631)|[cfEliminarPeriodo](../js/app.v4.0.0.js#L35610)|mixed|comprobantesCompra|pending|
+|ctaemp.consultar|[cargarCtaEmp](../js/app.v4.0.0.js#L32379)|—|mixed|empleados, haberes|pending|
+|ctaemp.eliminar|[cargarCtaEmp](../js/app.v4.0.0.js#L32379)|[eliminarMovEmp](../js/app.v4.0.0.js#L33616)|mixed|empleados, haberes|pending|
+|ctaemp.guardar|[cargarCtaEmp](../js/app.v4.0.0.js#L32379)|[_guardarMovimientoEmpleado](../js/app.v4.0.0.js#L33365)|mixed|empleados, haberes|pending|
+|cuentacorriente.consultar|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L27469)|—|local|clientes, ventas, pagos|mapped|
+|cuentacorriente.guardar-pago|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L27469)|[_ccGuardarPagoAcotado](../js/app.v4.0.0.js#L28194)|mixed|clientes, ventas, pagos|pending|
 |cuentacorriente.ventas-pendientes|[pendingSales](../js/modules/client-account-host.v1.js#L192)|—|mixed|ventas, pagos|pending|
-|dashboard.consultar|[renderKPIsDashboard](../js/app.v4.0.0.js#L53374)|—|local|ventas, pagos, ordenesTrabajo|mapped|
+|dashboard.consultar|[renderKPIsDashboard](../js/app.v4.0.0.js#L53391)|—|local|ventas, pagos, ordenesTrabajo|mapped|
 |dashboard.horas-personales|[load](../js/core/dashboard-personal-hours.v1.js#L145)|—|server|empleados|pending|
-|detalle.comision|[renderDetalleVenta](../js/app.v4.0.0.js#L54729)|[guardarComisionManualVenta](../js/app.v4.0.0.js#L45307)|mixed|ventas, pagos|pending|
-|detalle.consultar|[renderDetalleVenta](../js/app.v4.0.0.js#L54729)|—|local|ventas, pagos|mapped|
+|detalle.comision|[renderDetalleVenta](../js/app.v4.0.0.js#L54746)|[guardarComisionManualVenta](../js/app.v4.0.0.js#L45320)|mixed|ventas, pagos|pending|
+|detalle.consultar|[renderDetalleVenta](../js/app.v4.0.0.js#L54746)|—|local|ventas, pagos|mapped|
 |distribuidora.consultar|[request](../js/modules/distributor-documents.js#L108)|—|server|/distribuidora/comprobantes|mapped|
 |distribuidora.consultar-listas|[render](../js/modules/distribuidora-sales-balance.js#L10)|—|mixed|listas_materiales|pending|
 |distribuidora.editar-producto|[detail](../js/modules/distribuidora-access.js#L88)|[saveProduct](../js/modules/distribuidora-access.js#L42)|firebase|productos, sv_distribuidora|pending|
 |distribuidora.emitir-comprobante|[request](../js/modules/distributor-documents.js#L108)|[request](../js/modules/distributor-documents.js#L108)|server|/distribuidora/comprobantes|mapped|
-|empleados.ajustar-bonificacion|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[adjust](../js/core/bonus-payment.v1.js#L41)|mixed|gastos, empleados|mapped|
-|empleados.consultar|[fbCargarEmpleados](../js/app.v4.0.0.js#L4181)|—|firebase|empleados, haberes|mapped|
-|empleados.eliminar|[fbCargarEmpleados](../js/app.v4.0.0.js#L4181)|[eliminarEmpleado](../js/app.v4.0.0.js#L42599)|mixed|empleados, haberes|pending|
-|empleados.pagar-bonificacion|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[pay](../js/core/bonus-payment.v1.js#L10)|mixed|gastos, empleados|mapped|
+|empleados.ajustar-bonificacion|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[adjust](../js/core/bonus-payment.v1.js#L41)|mixed|gastos, empleados|mapped|
+|empleados.consultar|[fbCargarEmpleados](../js/app.v4.0.0.js#L4179)|—|firebase|empleados, haberes|mapped|
+|empleados.eliminar|[fbCargarEmpleados](../js/app.v4.0.0.js#L4179)|[eliminarEmpleado](../js/app.v4.0.0.js#L42612)|mixed|empleados, haberes|pending|
+|empleados.pagar-bonificacion|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[pay](../js/core/bonus-payment.v1.js#L10)|mixed|gastos, empleados|mapped|
 |empleados.revisar-liquidacion|[readMonth](../js/modules/payroll-pending-review.js#L97)|—|server|haberes|pending|
-|equipos.consultar|[fbCargarEquipos](../js/app.v4.0.0.js#L31103)|—|firebase|equipos|mapped|
-|equipos.guardar|[fbCargarEquipos](../js/app.v4.0.0.js#L31103)|[guardarEquipo](../js/app.v4.0.0.js#L31369)|mixed|equipos|pending|
-|estadisticas.consultar|[renderEstadisticas](../js/app.v4.0.0.js#L27810)|—|local|ventas|mapped|
-|facturas.consultar|[fvRenderTodo](../js/app.v4.0.0.js#L35939)|—|local|comprobantesVenta|mapped|
-|facturas.eliminar-periodo|[fvRenderTodo](../js/app.v4.0.0.js#L35939)|[fvEliminarPeriodo](../js/app.v4.0.0.js#L35917)|mixed|comprobantesVenta|pending|
-|facturas.emitir|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10817)|[confirmarEmisionFactura](../js/app.v4.0.0.js#L10640)|external|TFApp, comprobantesVenta|mapped|
-|facturas.factura-externa|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10817)|[guardarFacturaExterna](../js/app.v4.0.0.js#L10105)|mixed|TFApp, comprobantesVenta|pending|
-|facturas.probar-tfapp|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10817)|[testTFApp](../js/app.v4.0.0.js#L10786)|external|TFApp, comprobantesVenta|mapped|
-|garantias.consultar|[fbCargarGarantias](../js/app.v4.0.0.js#L37842)|—|firebase|garantias|mapped|
-|garantias.guardar|[fbCargarGarantias](../js/app.v4.0.0.js#L37842)|[guardarGarantia](../js/app.v4.0.0.js#L35291)|mixed|garantias|pending|
-|gastos.consultar|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|—|firebase|gastos|mapped|
-|gastos.corregir-pago|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[guardarEdicionPagoGasto](../js/app.v4.0.0.js#L45704)|mixed|gastos|pending|
-|gastos.crear-administrativo|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[createExpense](../js/core/financial-commands.js#L134)|server|gastos, empleados|mapped|
-|gastos.editar-administrativo|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[editExpense](../js/core/financial-commands.js#L139)|server|gastos, empleados|mapped|
-|gastos.eliminar|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[_eliminarGastoAtomico](../js/app.v4.0.0.js#L44732)|mixed|gastos|pending|
-|gastos.guardar-completo|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[_guardarGastoCompletoAtomico](../js/app.v4.0.0.js#L44620)|mixed|gastos|pending|
-|gastos.pagar|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|[confirmarPagoGasto](../js/app.v4.0.0.js#L45522)|mixed|gastos|pending|
-|gastos.reembolsar|[fbCargarGastos](../js/app.v4.0.0.js#L43308)|—|mixed|gastos|pending|
-|informes.consultar|[fbCargarInformes](../js/app.v4.0.0.js#L42620)|—|firebase|informes|mapped|
-|informes.guardar|[fbCargarInformes](../js/app.v4.0.0.js#L42620)|[guardarInforme](../js/app.v4.0.0.js#L42727)|mixed|informes|pending|
+|equipos.consultar|[fbCargarEquipos](../js/app.v4.0.0.js#L31116)|—|firebase|equipos|mapped|
+|equipos.guardar|[fbCargarEquipos](../js/app.v4.0.0.js#L31116)|[guardarEquipo](../js/app.v4.0.0.js#L31382)|mixed|equipos|pending|
+|estadisticas.consultar|[renderEstadisticas](../js/app.v4.0.0.js#L27823)|—|local|ventas|mapped|
+|facturas.consultar|[fvRenderTodo](../js/app.v4.0.0.js#L35952)|—|local|comprobantesVenta|mapped|
+|facturas.eliminar-periodo|[fvRenderTodo](../js/app.v4.0.0.js#L35952)|[fvEliminarPeriodo](../js/app.v4.0.0.js#L35930)|mixed|comprobantesVenta|pending|
+|facturas.emitir|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10830)|[confirmarEmisionFactura](../js/app.v4.0.0.js#L10653)|external|TFApp, comprobantesVenta|mapped|
+|facturas.factura-externa|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10830)|[guardarFacturaExterna](../js/app.v4.0.0.js#L10118)|mixed|TFApp, comprobantesVenta|pending|
+|facturas.probar-tfapp|[cargarConfigTFAppProtegida](../js/app.v4.0.0.js#L10830)|[testTFApp](../js/app.v4.0.0.js#L10799)|external|TFApp, comprobantesVenta|mapped|
+|garantias.consultar|[fbCargarGarantias](../js/app.v4.0.0.js#L37855)|—|firebase|garantias|mapped|
+|garantias.guardar|[fbCargarGarantias](../js/app.v4.0.0.js#L37855)|[guardarGarantia](../js/app.v4.0.0.js#L35304)|mixed|garantias|pending|
+|gastos.consultar|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|—|firebase|gastos|mapped|
+|gastos.corregir-pago|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[guardarEdicionPagoGasto](../js/app.v4.0.0.js#L45717)|mixed|gastos|pending|
+|gastos.crear-administrativo|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[createExpense](../js/core/financial-commands.js#L134)|server|gastos, empleados|mapped|
+|gastos.editar-administrativo|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[editExpense](../js/core/financial-commands.js#L139)|server|gastos, empleados|mapped|
+|gastos.eliminar|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[_eliminarGastoAtomico](../js/app.v4.0.0.js#L44745)|mixed|gastos|pending|
+|gastos.guardar-completo|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[_guardarGastoCompletoAtomico](../js/app.v4.0.0.js#L44633)|mixed|gastos|pending|
+|gastos.pagar|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|[confirmarPagoGasto](../js/app.v4.0.0.js#L45535)|mixed|gastos|pending|
+|gastos.reembolsar|[fbCargarGastos](../js/app.v4.0.0.js#L43321)|—|mixed|gastos|pending|
+|informes.consultar|[fbCargarInformes](../js/app.v4.0.0.js#L42633)|—|firebase|informes|mapped|
+|informes.guardar|[fbCargarInformes](../js/app.v4.0.0.js#L42633)|[guardarInforme](../js/app.v4.0.0.js#L42740)|mixed|informes|pending|
 |kits.consultar|[cargarKits](../js/app.v4.0.0.js#L1204)|—|mixed|kits, productos|pending|
 |kits.consultar-disponible|[calcularStockDisponibleKit](../js/app.v4.0.0.js#L1278)|—|local|productos, inventario_operativo, kits|pending|
 |kits.eliminar|[cargarKits](../js/app.v4.0.0.js#L1204)|[eliminarKit](../js/app.v4.0.0.js#L1534)|mixed|kits, productos|pending|
 |kits.guardar|[cargarKits](../js/app.v4.0.0.js#L1204)|[guardarKit](../js/app.v4.0.0.js#L1496)|mixed|kits, productos|pending|
-|notificaciones.consultar|[obtenerNotificacionesSisVentas](../js/app.v4.0.0.js#L13831)|—|mixed|notificaciones_estado, notif_leidas|pending|
+|notificaciones.consultar|[obtenerNotificacionesSisVentas](../js/app.v4.0.0.js#L13844)|—|mixed|notificaciones_estado, notif_leidas|pending|
 |notificaciones.enviar-mensaje|[listenHeaders](../js/core/chat-read-model.js#L23)|[send](../js/core/chat-read-model.js#L11)|firebase|chat|pending|
 |notificaciones.limpiar-chat|[listenHeaders](../js/core/chat-read-model.js#L23)|[clear](../js/core/chat-read-model.js#L22)|firebase|chat|pending|
 |notificaciones.marcar-leido|[listenHeaders](../js/core/chat-read-model.js#L23)|[markRead](../js/core/chat-read-model.js#L17)|firebase|chat|pending|
 |notificaciones.modificar-chat|—|[modify](../js/core/chat-security.js#L3)|server|chat|pending|
 |notificaciones.preferencias-push|[refreshUi](../js/modules/push-notifications.js#L154)|—|external|push|pending|
 |ordenes.analizar-pdf|[analyze](../js/modules/purchase-pdf-import.js#L11)|—|external|PDF|pending|
-|ordenes.consultar|[fbCargarOrdenes](../js/app.v4.0.0.js#L30913)|—|firebase|ordenes, proveedores|mapped|
+|ordenes.consultar|[fbCargarOrdenes](../js/app.v4.0.0.js#L30926)|—|firebase|ordenes, proveedores|mapped|
 |ordenes.desvincular|—|[unlink](../js/core/purchase-order-links.v1.js#L3)|firebase|ordenes|pending|
 |ordenes.edit-order|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordenes.manual-order|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
@@ -168,42 +168,42 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |ordenes.receipt|[prepare](../js/core/purchase-order-receipt-adapter.v1.js#L28)|[commit](../js/core/purchase-order-receipt-adapter.v1.js#L78)|mixed|ordenes, ventas, inventario_operativo, compras_resumen, compareAndUpdate|pending|
 |ordenes.recover-journal|[detail](../js/modules/purchase-orders.js#L528)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordentrabajo.archivar|[prepareOTDelete](../js/core/financial-commands.js#L191)|[deletePreparedOT](../js/core/financial-commands.js#L224)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
-|ordentrabajo.checklist|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[otGuardarChecklistDirecto](../js/app.v4.0.0.js#L51970)|mixed|ordenesTrabajo, productos|pending|
+|ordentrabajo.checklist|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[otGuardarChecklistDirecto](../js/app.v4.0.0.js#L51987)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.close|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|server|/ot/ciclo/disponible, /ot/ciclo|mapped|
-|ordentrabajo.conservar-vinculo|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[relinkDuplicateOT](../js/core/financial-commands.js#L238)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
-|ordentrabajo.consultar|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|—|firebase|ordenesTrabajo, productos|mapped|
-|ordentrabajo.corregir-producto|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[correctOTProduct](../js/core/financial-commands.js#L252)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
-|ordentrabajo.crear-desde-venta|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[createOTFromSale](../js/core/financial-commands.js#L251)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
+|ordentrabajo.conservar-vinculo|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[relinkDuplicateOT](../js/core/financial-commands.js#L238)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
+|ordentrabajo.consultar|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|—|firebase|ordenesTrabajo, productos|mapped|
+|ordentrabajo.corregir-producto|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[correctOTProduct](../js/core/financial-commands.js#L252)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
+|ordentrabajo.crear-desde-venta|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[createOTFromSale](../js/core/financial-commands.js#L251)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
 |ordentrabajo.custody|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|mixed|ordenesTrabajo, inventario_operativo, stockFlow|mapped|
 |ordentrabajo.delivery|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|mixed|ordenesTrabajo, inventario_operativo, stockFlow|mapped|
 |ordentrabajo.entrega-manual|[capture](../js/core/manual-delivery-writer.v1.js#L36)|[save](../js/core/manual-delivery-writer.v1.js#L42)|firebase|inventario_operativo|pending|
-|ordentrabajo.firma|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[firmaGuardarEnOT](../js/app.v4.0.0.js#L50683)|mixed|ordenesTrabajo, productos|pending|
-|ordentrabajo.firma-tecnico|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[firmaTecnicoGuardarEnOT](../js/app.v4.0.0.js#L50863)|mixed|ordenesTrabajo, productos|pending|
-|ordentrabajo.guardar|[fbCargarOTs](../js/app.v4.0.0.js#L8509)|[otPersistirGuardar](../js/app.v4.0.0.js#L8590)|mixed|ordenesTrabajo, productos|pending|
+|ordentrabajo.firma|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[firmaGuardarEnOT](../js/app.v4.0.0.js#L50700)|mixed|ordenesTrabajo, productos|pending|
+|ordentrabajo.firma-tecnico|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[firmaTecnicoGuardarEnOT](../js/app.v4.0.0.js#L50880)|mixed|ordenesTrabajo, productos|pending|
+|ordentrabajo.guardar|[fbCargarOTs](../js/app.v4.0.0.js#L8522)|[otPersistirGuardar](../js/app.v4.0.0.js#L8603)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.guardar-nota|[prepareOT](../js/core/labor-writes.js#L244)|[writeOTNote](../js/core/labor-writes.js#L216)|mixed|ordenesTrabajo|pending|
 |ordentrabajo.return|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|mixed|ordenesTrabajo, inventario_operativo, stockFlow|mapped|
-|presupuesto.consultar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8460)|—|firebase|presupuestos, productos, clientes|mapped|
-|presupuesto.eliminar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8460)|[pptoPersistirEliminar](../js/app.v4.0.0.js#L46486)|mixed|presupuestos, productos, clientes|pending|
+|presupuesto.consultar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8473)|—|firebase|presupuestos, productos, clientes|mapped|
+|presupuesto.eliminar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8473)|[pptoPersistirEliminar](../js/app.v4.0.0.js#L46503)|mixed|presupuestos, productos, clientes|pending|
 |presupuesto.generar-enlace|[render](../js/modules/proposal-share.js#L17)|[generate](../js/modules/proposal-share.js#L24)|mixed|presupuestos|pending|
-|presupuesto.guardar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8460)|[pptoPersistirGuardar](../js/app.v4.0.0.js#L46432)|mixed|presupuestos, productos, clientes|pending|
+|presupuesto.guardar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L8473)|[pptoPersistirGuardar](../js/app.v4.0.0.js#L46445)|mixed|presupuestos, productos, clientes|pending|
 |presupuesto.revocar-enlace|[render](../js/modules/proposal-share.js#L17)|[revoke](../js/modules/proposal-share.js#L29)|mixed|presupuestos|pending|
 |presupuesto.ver-propuesta|[load](../js/modules/proposal-share-viewer.js#L15)|—|mixed|presupuestos|pending|
 |procesos.consultar|—|—|mixed|procesos|pending|
 |productos.ajustar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L65)|[save](../js/modules/office-stock-adapter.js#L78)|server|stockoficina, inventario_operativo|pending|
-|productos.consultar|[fbCargarProductos](../js/app.v4.0.0.js#L6958)|—|firebase|productos, inventario_operativo|mapped|
+|productos.consultar|[fbCargarProductos](../js/app.v4.0.0.js#L6966)|—|firebase|productos, inventario_operativo|mapped|
 |productos.consultar-procedencia-stock|[provenance](../js/modules/office-stock-adapter.js#L38)|—|mixed|stockoficina, ordenes|pending|
 |productos.consultar-stock|[stockOperativoProducto](../js/app.v4.0.0.js#L2279)|—|mixed|inventario_operativo|pending|
 |productos.consultar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L65)|—|server|stockoficina, inventario_operativo|pending|
-|productos.editar-ficha|[fbCargarProductos](../js/app.v4.0.0.js#L6958)|[fbGuardarProducto](../js/app.v4.0.0.js#L7027)|firebase|productos|pending|
-|productos.eliminar|[fbCargarProductos](../js/app.v4.0.0.js#L6958)|[eliminarProductoPorId](../js/app.v4.0.0.js#L42544)|mixed|productos, inventario_operativo|pending|
-|productos.guardar|[fbCargarProductos](../js/app.v4.0.0.js#L6958)|[productoPersistirGuardar](../js/app.v4.0.0.js#L17596)|mixed|productos, inventario_operativo|pending|
+|productos.editar-ficha|[fbCargarProductos](../js/app.v4.0.0.js#L6966)|[fbGuardarProducto](../js/app.v4.0.0.js#L7035)|firebase|productos|pending|
+|productos.eliminar|[fbCargarProductos](../js/app.v4.0.0.js#L6966)|[eliminarProductoPorId](../js/app.v4.0.0.js#L42557)|mixed|productos, inventario_operativo|pending|
+|productos.guardar|[fbCargarProductos](../js/app.v4.0.0.js#L6966)|[productoPersistirGuardar](../js/app.v4.0.0.js#L17609)|mixed|productos, inventario_operativo|pending|
 |productos.importar-url|[leer](../js/modules/product-url-import.js#L26)|—|external|proveedores|pending|
-|productos.registrar-recuento|[open](../js/modules/inventory-count.js#L4)|[restTransaction](../js/core/guarded-writes.js#L103)|firebase|stockoficina, inventario_operativo|pending|
-|proveedores.actualizar-cotizacion|[origenProveedorProducto](../js/app.v4.0.0.js#L23222)|[actualizarProveedoresDesdeFicha](../js/app.v4.0.0.js#L17369)|external|proveedores, productos|pending|
-|proveedores.consultar|[fbCargarProveedores](../js/app.v4.0.0.js#L46235)|—|firebase|proveedores|mapped|
-|proveedores.consultar-disponibilidad|[origenProveedorProducto](../js/app.v4.0.0.js#L23222)|—|local|proveedores, productos|mapped|
-|proveedores.eliminar|[fbCargarProveedores](../js/app.v4.0.0.js#L46235)|[proveedorPersistirEliminar](../js/app.v4.0.0.js#L17579)|mixed|proveedores|pending|
-|proveedores.guardar|[fbCargarProveedores](../js/app.v4.0.0.js#L46235)|[proveedorPersistirGuardar](../js/app.v4.0.0.js#L17553)|mixed|proveedores|pending|
+|productos.registrar-recuento|[open](../js/modules/inventory-count.js#L4)|[restTransaction](../js/core/guarded-writes.js#L126)|firebase|stockoficina, inventario_operativo|pending|
+|proveedores.actualizar-cotizacion|[origenProveedorProducto](../js/app.v4.0.0.js#L23235)|[actualizarProveedoresDesdeFicha](../js/app.v4.0.0.js#L17382)|external|proveedores, productos|pending|
+|proveedores.consultar|[fbCargarProveedores](../js/app.v4.0.0.js#L46248)|—|firebase|proveedores|mapped|
+|proveedores.consultar-disponibilidad|[origenProveedorProducto](../js/app.v4.0.0.js#L23235)|—|local|proveedores, productos|mapped|
+|proveedores.eliminar|[fbCargarProveedores](../js/app.v4.0.0.js#L46248)|[proveedorPersistirEliminar](../js/app.v4.0.0.js#L17592)|mixed|proveedores|pending|
+|proveedores.guardar|[fbCargarProveedores](../js/app.v4.0.0.js#L46248)|[proveedorPersistirGuardar](../js/app.v4.0.0.js#L17566)|mixed|proveedores|pending|
 |proveedores.guardar-lote|[plan](../js/core/provider-writes.js#L10)|[batch](../js/core/provider-writes.js#L33)|firebase|proveedores|pending|
 |proyectos.consultar|[load](../js/modules/projects.js#L221)|—|server|/proyectos|mapped|
 |proyectos.modificar|[load](../js/modules/projects.js#L221)|[mutate](../js/modules/projects.js#L78)|server|/proyectos|mapped|
@@ -211,42 +211,42 @@ Se relevaron 183 entradas en 45 grupos, incluidos los 44 módulos de permisos y 
 |proyectos.subir-foto|[load](../js/modules/projects.js#L221)|[uploadPhoto](../js/modules/projects.js#L145)|server|/proyectos|mapped|
 |relevamientos.consultar|[render](../js/modules/surveys.js#L93)|—|local|relevamientos|mapped|
 |relevamientos.guardar|[render](../js/modules/surveys.js#L93)|[save](../js/modules/surveys.js#L125)|mixed|relevamientos|pending|
-|remitos.consultar|[fbCargarRemitos](../js/app.v4.0.0.js#L37891)|—|firebase|remitos|mapped|
-|remitos.guardar|[fbCargarRemitos](../js/app.v4.0.0.js#L37891)|[guardarRemito](../js/app.v4.0.0.js#L37718)|mixed|remitos|pending|
-|rentabilidad.consultar|[renderRentabilidadDashboard](../js/app.v4.0.0.js#L53608)|—|local|ventas, gastos|mapped|
-|reportes.consultar|[renderReportes](../js/app.v4.0.0.js#L27902)|—|local|ventas, pagos|mapped|
-|servicios.consultar|[fbCargarServicios](../js/app.v4.0.0.js#L28318)|—|firebase|servicios|mapped|
-|servicios.guardar|[fbCargarServicios](../js/app.v4.0.0.js#L28318)|[guardarServicio](../js/app.v4.0.0.js#L37752)|mixed|servicios|pending|
-|sesion.cerrar|[obtenerContextoSesionSisVentas](../js/app.v4.0.0.js#L13822)|[doLogout](../js/app.v4.0.0.js#L10843)|mixed|FirebaseAuth, permisos|mapped|
+|remitos.consultar|[fbCargarRemitos](../js/app.v4.0.0.js#L37904)|—|firebase|remitos|mapped|
+|remitos.guardar|[fbCargarRemitos](../js/app.v4.0.0.js#L37904)|[guardarRemito](../js/app.v4.0.0.js#L37731)|mixed|remitos|pending|
+|rentabilidad.consultar|[renderRentabilidadDashboard](../js/app.v4.0.0.js#L53625)|—|local|ventas, gastos|mapped|
+|reportes.consultar|[renderReportes](../js/app.v4.0.0.js#L27915)|—|local|ventas, pagos|mapped|
+|servicios.consultar|[fbCargarServicios](../js/app.v4.0.0.js#L28331)|—|firebase|servicios|mapped|
+|servicios.guardar|[fbCargarServicios](../js/app.v4.0.0.js#L28331)|[guardarServicio](../js/app.v4.0.0.js#L37765)|mixed|servicios|pending|
+|sesion.cerrar|[obtenerContextoSesionSisVentas](../js/app.v4.0.0.js#L13835)|[doLogout](../js/app.v4.0.0.js#L10856)|mixed|FirebaseAuth, permisos|mapped|
 |sesion.diagnostico|[diagnoseLocalServer](../js/core/session-recovery.js#L24)|—|server|FirebaseAuth|pending|
-|sesion.iniciar|[obtenerContextoSesionSisVentas](../js/app.v4.0.0.js#L13822)|[doLogin](../js/app.v4.0.0.js#L13839)|mixed|FirebaseAuth, permisos|mapped|
+|sesion.iniciar|[obtenerContextoSesionSisVentas](../js/app.v4.0.0.js#L13835)|[doLogin](../js/app.v4.0.0.js#L13852)|mixed|FirebaseAuth, permisos|mapped|
 |sesion.verificar-pendiente|[pending](../js/core/labor-write-recovery.js#L15)|—|server|FirebaseAuth|pending|
-|soporte.cerrar-visita|[spRenderLista](../js/app.v4.0.0.js#L36600)|[spCerrarReclamoRespetandoVenta](../js/app.v4.0.0.js#L42887)|mixed|reclamos|pending|
+|soporte.cerrar-visita|[spRenderLista](../js/app.v4.0.0.js#L36613)|[spCerrarReclamoRespetandoVenta](../js/app.v4.0.0.js#L42900)|mixed|reclamos|pending|
 |soporte.close-unresolved|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|mixed|reclamos, readDerived, compareWithCoverage|pending|
-|soporte.consultar|[spRenderLista](../js/app.v4.0.0.js#L36600)|—|local|reclamos|mapped|
-|soporte.crear|[spRenderLista](../js/app.v4.0.0.js#L36600)|[spGuardarNuevo](../js/app.v4.0.0.js#L36769)|mixed|reclamos|pending|
-|soporte.desvincular|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35139)|[detachClaimChild](../js/core/financial-commands.js#L159)|server|reclamos, ventas, ordenesTrabajo|mapped|
+|soporte.consultar|[spRenderLista](../js/app.v4.0.0.js#L36613)|—|local|reclamos|mapped|
+|soporte.crear|[spRenderLista](../js/app.v4.0.0.js#L36613)|[spGuardarNuevo](../js/app.v4.0.0.js#L36782)|mixed|reclamos|pending|
+|soporte.desvincular|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35152)|[detachClaimChild](../js/core/financial-commands.js#L159)|server|reclamos, ventas, ordenesTrabajo|mapped|
 |soporte.diagnose|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
-|soporte.eliminar|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35139)|[deleteClaim](../js/core/financial-commands.js#L156)|server|reclamos, ventas, ordenesTrabajo|mapped|
-|soporte.guardar-ticket|[spRenderLista](../js/app.v4.0.0.js#L36600)|[guardarTicket](../js/app.v4.0.0.js#L37595)|mixed|tickets|pending|
+|soporte.eliminar|[spLeerReclamoParaDesvincular](../js/app.v4.0.0.js#L35152)|[deleteClaim](../js/core/financial-commands.js#L156)|server|reclamos, ventas, ordenesTrabajo|mapped|
+|soporte.guardar-ticket|[spRenderLista](../js/app.v4.0.0.js#L36613)|[guardarTicket](../js/app.v4.0.0.js#L37608)|mixed|tickets|pending|
 |soporte.note|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
 |soporte.remote-close|[prepare](../js/core/claim-document-adapter.v1.js#L24)|[commit](../js/core/claim-document-adapter.v1.js#L53)|firebase|reclamos, listados_resumen, compareAndUpdate|pending|
-|soporte.vincular|[spRenderLista](../js/app.v4.0.0.js#L36600)|[_guardarVinculoReclamoExistente](../js/app.v4.0.0.js#L37208)|mixed|reclamos|pending|
-|tablero.consultar|[renderTablero](../js/app.v4.0.0.js#L52350)|—|local|ordenesTrabajo|mapped|
+|soporte.vincular|[spRenderLista](../js/app.v4.0.0.js#L36613)|[_guardarVinculoReclamoExistente](../js/app.v4.0.0.js#L37221)|mixed|reclamos|pending|
+|tablero.consultar|[renderTablero](../js/app.v4.0.0.js#L52367)|—|local|ordenesTrabajo|mapped|
 |tareas.consultar|—|—|mixed|tareas|pending|
-|tesoreria.consultar|[renderTesoreria](../js/app.v4.0.0.js#L11502)|—|local|pagos, gastos, caja|mapped|
+|tesoreria.consultar|[renderTesoreria](../js/app.v4.0.0.js#L11515)|—|local|pagos, gastos, caja|mapped|
 |usuarios.administrar-acceso|[adminAllowed](../js/core/user-access.js#L47)|[request](../js/core/user-access.js#L30)|server|FirebaseAuth, usuarios|mapped|
-|usuarios.consultar|[fbCargarUsuarios](../js/app.v4.0.0.js#L6030)|—|firebase|usuarios|mapped|
+|usuarios.consultar|[fbCargarUsuarios](../js/app.v4.0.0.js#L6028)|—|firebase|usuarios|mapped|
 |usuarios.directorio|[read](../js/core/user-directory.js#L50)|—|server|FirebaseAuth, usuarios|mapped|
-|usuarios.guardar|[fbCargarUsuarios](../js/app.v4.0.0.js#L6030)|[guardarUsuarioConAccesoChat](../js/app.v4.0.0.js#L29831)|mixed|usuarios|pending|
-|vacaciones.consultar|[fbCargarVacaciones](../js/app.v4.0.0.js#L41591)|—|firebase|vacaciones, empleados|mapped|
-|vacaciones.guardar|[fbCargarVacaciones](../js/app.v4.0.0.js#L41591)|[guardarPeriodoVac](../js/app.v4.0.0.js#L41763)|mixed|vacaciones, empleados|pending|
+|usuarios.guardar|[fbCargarUsuarios](../js/app.v4.0.0.js#L6028)|[guardarUsuarioConAccesoChat](../js/app.v4.0.0.js#L29844)|mixed|usuarios|pending|
+|vacaciones.consultar|[fbCargarVacaciones](../js/app.v4.0.0.js#L41604)|—|firebase|vacaciones, empleados|mapped|
+|vacaciones.guardar|[fbCargarVacaciones](../js/app.v4.0.0.js#L41604)|[guardarPeriodoVac](../js/app.v4.0.0.js#L41776)|mixed|vacaciones, empleados|pending|
 |venta.asignar-responsable|[prepare](../js/core/commercial-ownership.js#L162)|[assign](../js/core/commercial-ownership.js#L189)|mixed|ventas|pending|
 |venta.confirmar-cambios|[prepare](../js/core/sale-writer.v1.js#L8)|[commit](../js/core/sale-writer.v1.js#L56)|firebase|ventas, SVGuardedWrites|pending|
-|venta.consultar|[fbCargarVentas](../js/app.v4.0.0.js#L7292)|—|firebase|ventas, clientes, productos|mapped|
-|venta.eliminar|[fbCargarVentas](../js/app.v4.0.0.js#L7292)|[deleteSale](../js/core/financial-commands.js#L140)|server|ventas, /comerciales/ventas/eliminacion/preparar|mapped|
-|venta.guardar|[fbCargarVentas](../js/app.v4.0.0.js#L7292)|[ventasPagosPersistirGuardarVenta](../js/app.v4.0.0.js#L7630)|mixed|ventas, clientes, productos|pending|
-|venta.preparar-eliminacion|[fbCargarVentas](../js/app.v4.0.0.js#L7292)|[prepareSaleDeletion](../js/core/financial-commands.js#L275)|server|ventas, /comerciales/ventas/eliminacion/preparar|mapped|
+|venta.consultar|[fbCargarVentas](../js/app.v4.0.0.js#L7300)|—|firebase|ventas, clientes, productos|mapped|
+|venta.eliminar|[fbCargarVentas](../js/app.v4.0.0.js#L7300)|[deleteSale](../js/core/financial-commands.js#L140)|server|ventas, /comerciales/ventas/eliminacion/preparar|mapped|
+|venta.guardar|[fbCargarVentas](../js/app.v4.0.0.js#L7300)|[ventasPagosPersistirGuardarVenta](../js/app.v4.0.0.js#L7638)|mixed|ventas, clientes, productos|pending|
+|venta.preparar-eliminacion|[fbCargarVentas](../js/app.v4.0.0.js#L7300)|[prepareSaleDeletion](../js/core/financial-commands.js#L275)|server|ventas, /comerciales/ventas/eliminacion/preparar|mapped|
 
 ## Integración pendiente
 
@@ -291,6 +291,8 @@ Recuento estático por archivo del app declarado en HTML y de js/core y js/modul
 |js/core/stock-purchase-costs.v1.js|1|0|0|0|revisar|
 |js/core/user-access.js|0|0|0|1|sí|
 |js/core/user-directory.js|2|0|0|1|sí|
+|js/core/v4/agenda-controller.js|0|1|0|0|revisar|
+|js/core/v4/commercial-observation-controller.js|0|0|1|0|revisar|
 |js/modules/ai-dictation.js|0|0|0|1|sí|
 |js/modules/ai-learning.js|1|2|0|1|sí|
 |js/modules/bonus-concepts.js|1|1|0|0|revisar|

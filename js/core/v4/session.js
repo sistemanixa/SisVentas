@@ -99,6 +99,14 @@
     function privateAvailable(actor){
       return !actor?.viewing && check(actor,()=>root.SVPrivateFinancePortal?.allowed());
     }
+    // Los identificadores del registro documentan los flujos. Cada permiso es explícito.
+    function editGuard(operationId,context){
+      const op=root.SVOperationRegistryV4.requireOperation(operationId);
+      const actions={'venta.guardar':'ventas.editar','presupuesto.guardar':'presupuestos.editar','clientes.guardar':'clientes.editar'};
+      if(!op.writer||!Object.hasOwn(actions,op.id))throw stale();
+      const actor=capture(),action=actions[op.id];
+      return ()=>canWrite(actor,action,context);
+    }
     function dispose(){
       if(disposed) return;
       disposed=true;
@@ -106,7 +114,7 @@
       bindings.delete(root);
       invalidate();
     }
-    const api=Object.freeze({capture,current,canRead,canOpen,canWrite,privateAvailable,invalidate,dispose});
+    const api=Object.freeze({capture,current,canRead,canOpen,canWrite,editGuard,privateAvailable,invalidate,dispose});
     bindings.set(root,api);
     for(const type of events) doc.addEventListener(type,changed);
     return api;

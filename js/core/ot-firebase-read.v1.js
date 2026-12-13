@@ -31,7 +31,14 @@
         normalize(material.desc || material.descripcion || product.nombre || product.descripcion));
   }
 
-  function create({databaseURL, capture, current, fetch: request = globalThis.fetch,
+  function create(options){return scoped(segments,options);}
+  function createAgenda(options){
+    return scoped(path=>{
+      if(typeof path!=='string'||!/^sisventas\/agenda\/[-_a-zA-Z0-9]{1,160}$/.test(path))throw error('SV_OT_READ_PATH');
+      return path.split('/');
+    },options);
+  }
+  function scoped(segments,{databaseURL, capture, current, fetch: request = globalThis.fetch,
     timeoutMs = 20000, maxBytes = 4194304}) {
     const base = new URL(databaseURL);
     if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash ||
@@ -149,5 +156,5 @@
     return Object.freeze({refreshAccess, accessVersion, readFresh, isService});
   }
 
-  return Object.freeze({create, isService});
+  return Object.freeze({create, createAgenda, isService});
 });

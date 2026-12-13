@@ -15,7 +15,9 @@
         "cotizador/commercial-models/commercial-money.js",
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "cobranzas.anular",
@@ -27,7 +29,9 @@
         "cotizador/payment-membership-index.js",
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "gastos.crear-administrativo",
@@ -40,7 +44,9 @@
         "cotizador/expense-clothing-link.js",
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "gastos.editar-administrativo",
@@ -52,7 +58,9 @@
         "cotizador/bonus-payment-model.js",
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "gastos.pagar",
@@ -64,7 +72,9 @@
         "cotizador/labor-guard.js",
         "cotizador/record-list-projections.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "gastos.reembolsar",
@@ -75,7 +85,9 @@
       "dependencies": [
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "gastos.corregir-pago",
@@ -86,7 +98,9 @@
       "dependencies": [
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "empleados.pagar-bonificacion",
@@ -97,7 +111,9 @@
       "dependencies": [
         "cotizador/labor-guard.js"
       ],
-      "coordinator": "js/core/v4/financial-confirmation.js"
+      "coordinator": "js/core/v4/financial-confirmation.js",
+      "formHost": "js/core/v4/financial-forms-host.js",
+      "session": "js/core/v4/session.js"
     },
     {
       "id": "comisiones.generar",
@@ -416,5 +432,7 @@
     "system commission events/generation remain privileged",
     "fiscal/external credentials remain server",
     "existing-only rows are not mounted by this module"
-  ]
+  ],
+  "integrationBase": "b6eddb133e1b7457b9f07103dd1aac192cecbe5a",
+  "sessionSHA256": "688441d419e35f919816f19c9ec7ede0451bcb2a692076aabb133ded3dd30746"
 }

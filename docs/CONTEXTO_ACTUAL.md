@@ -1,3 +1,9 @@
+# Integración v4 en desarrollo · 13/12/2026
+
+Agenda, confirmación de ocho acciones financieras, edición de observaciones comerciales y lector de saldo común integrados en el arranque. Recuento con revisión de saldo en el mismo registro y protección frente a movimientos concurrentes. Domicilios preparado sin activar por cobertura pendiente de OT. Ver [operaciones](V4_OPERATION_MAP.md). No hay cambio de permisos ni de producción.
+
+En b6eddb13 QA abrió 43 de 44 pantallas sin error en ambos tamaños. Oficina denegada por ausencia de autorización de la cuenta de prueba. Comprobación aislada con editor real y datos sintéticos. Pendiente repetir con el último arranque, revisar Oficina, servicio, inventario y proyecciones en emulador. La publicación completa sigue pendiente.
+
 # Candidata de desarrollo v4.0.0 · 13/12/2026
 
 Rama codex/v4. Aplicación nueva, marcador, caché y Novedades v4.0.0 en desarrollo. Registro inicial de [183 operaciones](V4_OPERATION_MAP.md), 114 pendientes. Sesión común conectada al guardado. Lectores de inventario y confirmación financiera cargados, pendientes de adopción en formularios. Creación y eliminación condicional sólo para eventos independientes de Agenda, pendiente el controlador.

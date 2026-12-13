@@ -2277,11 +2277,9 @@ function _claveInventarioProducto(producto) {
 }
 
 function stockOperativoProducto(producto) {
-  var compras=window.SisVentasCompras, state=compras&&compras.state;
-  var productKey=producto&&(producto.fbKey||producto.productKey),inventario=state&&state.inventory, registro=productKey&&inventario&&inventario[productKey];
-  var ready=state&&state.started===true&&state.loaded&&state.loaded.inventario_operativo===true&&!state.errors?.inventario_operativo;
-  var known=!!ready&&!!registro&&typeof registro.general==='number'&&Number.isFinite(registro.general)&&registro.general>=0;
-  return {general:known?registro.general:null,known:known,enCompra:known&&typeof registro.enCompra==='number'&&Number.isFinite(registro.enCompra)&&registro.enCompra>=0?registro.enCompra:null};
+  var api=window.SVInventoryBalanceConsumers;
+  if(typeof api?.application!=='function')return {status:'pending',reason:'inventory-reader-not-loaded',general:null,enCompra:null,stockFlowRevision:null,known:false};
+  return api.application(window).read(producto);
 }
 window.stockOperativoProducto = stockOperativoProducto;
 
@@ -6893,6 +6891,16 @@ function fbGuardarCliente(cli, opciones) {
   anterior = anterior ? Object.assign({}, anterior) : null;
   return Promise.resolve().then(async function(){
     if (!vigente()) throw new Error('La vista o la sesión cambió antes de guardar');
+    var addressEdit = window.SVV4ClientAddressEdit;
+    if (datos.fbKey && addressEdit && (addressEdit.address(opciones.baseEdicion || anterior) !== addressEdit.address(datos))) {
+      if (!opciones.baseEdicion) throw new Error('Volvé a abrir el cliente antes de cambiar su domicilio.');
+      var connection = clientesUnificadosIndice[String(datos.fbKey)];
+      return addressEdit.create(window).save({
+        baseline:opciones.baseEdicion, record:datos, connection:connection,
+        orders:Array.isArray(otData) ? otData : Object.values(otData || {}),
+        context:vigente, actorName:currentUser, category:_clienteCategoriaSede(datos)
+      });
+    }
     if (datos.fbKey) await svEsperarRespuestaGuardado(window.fbUpdate(window.fbRef(window.fbDB, FB_PATHS.clientes + '/' + datos.fbKey), datos));
     else {
       if (!window.fbRunTransaction) throw new Error('Recargá la aplicación para confirmar el cliente con seguridad');
@@ -7628,6 +7636,11 @@ function _svTotalVentaCanonico(venta) {
 }
 
 async function ventasPagosPersistirGuardarVenta(venta, baseEdicion, productPoints) {
+  var edit = window.SVV4CommercialObservationController;
+  if (edit && venta?.fbKey && baseEdicion) {
+    var saved = await edit.create(window).trySale(venta, baseEdicion);
+    if (saved) return saved;
+  }
   return window.SVSaleWriter.save(venta, baseEdicion, {productPoints});
 }
 
@@ -29511,7 +29524,7 @@ function guardarClienteDesdeModal(nuevo) {
   };
   modal._clienteSaving = operacion;
   operacion.promise = Promise.resolve().then(function(){
-    return fbGuardarCliente(nuevo, { vigente:vigente, intento:intento, etapa:function(texto){ if (vigente()) estado.textContent = texto; } });
+    return fbGuardarCliente(nuevo, { vigente:vigente, intento:intento, baseEdicion:modal._svClienteEditBase?.token===token?modal._svClienteEditBase.record:null, etapa:function(texto){ if (vigente()) estado.textContent = texto; } });
   }).then(function(resultado){
     operacion.confirmado = true;
     if (!vigente()) return true;
@@ -46438,8 +46451,12 @@ async function pptoPersistirGuardar(registro, baseEdicion) {
     if(!own.isWriteContext(contextoGuardado))throw new Error('La sesión cambió antes de guardar el presupuesto');
     if (registro && registro.fbKey && baseEdicion) {
       if (!window.SVGuardedWrites) throw new Error('Recargá la aplicación para guardar con protección de cambios');
-      return window.SVGuardedWrites.save(FB_PATHS.presupuestos + '/' + registro.fbKey, baseEdicion, registro, true)
-        .then(function(saved) { return Object.assign({}, saved, {fbKey: registro.fbKey}); });
+      var edit = window.SVV4CommercialObservationController;
+      var baseline = Object.assign({}, baseEdicion, {fbKey:registro.fbKey});
+      return Promise.resolve(edit ? edit.create(window).tryBudget(registro, baseline, contextoGuardado) : null)
+        .then(function(saved) {
+          return saved || window.SVGuardedWrites.save(FB_PATHS.presupuestos + '/' + registro.fbKey, baseEdicion, registro, true);
+        }).then(function(saved) { return Object.assign({}, saved, {fbKey: registro.fbKey}); });
     }
     return pptoV3Invocar('save', [registro], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
@@ -56682,6 +56699,7 @@ function editarCliente(id) {
   if (!cli) { notify('Cliente no encontrado'); return; }
   abrirModalNuevo('cliente');
   window._editingClienteId = cli.fbKey || cli.id;
+  document.getElementById('modal-nuevo')._svClienteEditBase = {token:document.getElementById('modal-nuevo')._svFormToken,record:JSON.parse(JSON.stringify(cli))};
   if (cli) {
     setTimeout(function() {
       var partes = (cli.nombre || '').trim().split(' ');
