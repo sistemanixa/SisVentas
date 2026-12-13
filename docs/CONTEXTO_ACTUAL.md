@@ -1,3 +1,7 @@
+## Proyección comercial en navegador · 13/12/2026
+
+La prueba ampliada encontró que la copia incluida en purchase-canonical-projections aún calculaba la venta sin avanzar su revisión. Se actualizó la copia y se protege su igualdad con el modelo. 496 pruebas Node pasaron, una comparación histórica optativa omitida. Chrome local 6/6 con persistencia simulada. La matriz reproducible de dependencias demuestra que la revisión de venta no alcanza para autorizar la operación completa.
+
 ## Venta vinculada a una recepción · 13/12/2026
 
 Al cambiar el costo, los modelos v4 de recepción y conciliación avanzan la revisión de lectura de la venta y guardan el identificador de operación. En la recepción la imagen de origen coincide con la venta, incluido el paso de revisión implícita 0 a 1. Se verificaron 136 casos Node y otros 28 de recepción, anulación y borrado intercalado en memoria. Esta revisión no sustituye las demás precondiciones. El proveedor de confirmación de Compras sigue sin activarse.

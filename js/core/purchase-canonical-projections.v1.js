@@ -508,7 +508,14 @@ function create({digestText}={}){
    const identities=identityFactory(value=>{const image=canonical(normalizeRtdb(value??null));if(!cache.has(image))throw fail('Falta el snapshot original del material.');return cache.get(image);});
    model=manualFactory(Money,Stock,Catalog,identities,value=>{if(value!==captured.operationId)throw fail('Cambió la operación.');return opHash;});
   }else model=kind==='order-status'?statusFactory(Money,Stock):kind==='receipt'?receiptFactory(Costs,Money,Stock):kind==='order-reconcile'?reconcileFactory(Money,Costs):deleteFactory(Costs,Stock,Money);
-  check(signal);const result=kind==='order-delete'?model.prepareOrderDeletion(captured):model.plan(captured);check(signal);return result;
+  check(signal);const result=kind==='order-delete'?model.prepareOrderDeletion(captured):model.plan(captured);check(signal);
+  if((kind==='receipt'||kind==='order-reconcile')&&result.sale&&canonical(result.sale)!==canonical(captured.sale)){
+   const prior=captured.sale?._svReadRevision??0,id=captured.operationId;
+   if(!captured.sale||!Number.isSafeInteger(prior)||prior<0||!Number.isSafeInteger(prior+1)||
+      typeof id!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(id))throw fail('Revisá la versión de la venta vinculada.');
+   result.sale={...result.sale,_svReadRevision:prior+1,_svReadOperation:id};
+  }
+  return result;
  }
  return Object.freeze({plan,newOrderKey,allowed:Policy.allowed,kinds});
 }

@@ -103,3 +103,8 @@ test('las proyecciones de compras solo incluyen las utilidades compartidas del g
  const block=client.split('"cotizador/labor-guard.js":function(module,exports,require){\n')[1].split('\n},')[0];
  assert.equal(block.trim(),"const crypto=require('node:crypto');\n"+functions+"\n\nmodule.exports={failure,copy,canonical,digest,parts,child,put};");
 });
+
+test('el navegador incluye exactamente la versión vigente de modelos de órdenes',()=>{
+ const normalize=file=>read(file).replace(/\r\n/g,'\n');
+ assert.equal(normalize('js/core/purchase-canonical-projections.v1.js').split(normalize('js/core/purchase-order-models.v1.js')).length,2);
+});
