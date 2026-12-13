@@ -1,0 +1,11 @@
+# Confirmación conjunta de recepción y anulación de OC
+
+Paquete de revisión sobre 917f83e3. Incluye los cuatro archivos de Backend 68e37360. No se registra una ruta ni se activa un escritor.
+
+El navegador carga purchase-canonical-projections antes de receipt-joint. SVReceiptJointV4.client(sendIntent) produce la interfaz opcional SVReceiptConditionalV4 del bootstrap. El transporte autenticado debe pertenecer a la misma base y sesión y enviar exclusivamente los campos de intención. Se mantiene la recuperación técnica del adaptador original. La huella liga la propuesta a los originales y las proyecciones y nunca otorga autoridad.
+
+El servicio crea por solicitud purchase-receipt-joint-v4.create con readFresh, authenticatedActor, atomicCommit y los módulos internos Adapter (purchase-order-receipt-adapter.v1), Projection (purchase-order-sale-projection.v1) y Joint (v4/receipt-joint). La hora de recepción admite un desfase provisional de 60 segundos. La reconstrucción utiliza la identidad de servidor. Para OC sin venta el servicio completa Graph con los originales canónicos. Con venta usa el proyector vigente con Graph, forma de fuentes, páginas y cuentas. El servidor agrega las condiciones de rol, permisos y versión de acceso.
+
+cancellation recibe los mismos puertos de servicio y exige declaración responsable explícita por comprobante, sin valores de custodia ni motivo predeterminados en UI. El cálculo actual conserva la venta sin cambios. Revisar esa política y la captura de declaraciones antes de habilitar. Ante acuse perdido conservar el identificador, hash original y declaración para verificar el mismo intento. Falta su persistencia en UI.
+
+atomicCommit debe comprobar todas las rutas de preconditions y aplicar patch en una operación indivisible frente a todos los escritores. Sólo un rechazo definitivo sin escritura puede devolver SV_OC_RECEIPT_CONFLICT. El único acuse positivo es committed true con el mismo operationId. Las pruebas ejercitan un almacén condicional en RAM. Faltan la garantía en RTDB para todas las rutas o una excepción de servicio que demuestre exclusión efectiva, el empaquetado de dependencias JS en el servicio, el transporte autenticado y validación integrada. No usar una transacción raíz, lectura más actualización incondicional ni proyección posterior.
