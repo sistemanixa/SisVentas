@@ -1,0 +1,420 @@
+{
+  "schema": 1,
+  "base": "99bbfdab198af2c2f425e44335be4ff292caf68b",
+  "registryOwner": "Architecture: js/core/v4/operation-registry.js",
+  "runtimeRegistry": false,
+  "operations": [
+    {
+      "id": "cobranzas.registrar",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/payment-snapshot.js",
+      "writer": "cotizador/payment-commands.js",
+      "dependencies": [
+        "cotizador/payment-membership-index.js",
+        "cotizador/commercial-models/commercial-money.js",
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "cobranzas.anular",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/payment-snapshot.js",
+      "writer": "cotizador/payment-commands.js",
+      "dependencies": [
+        "cotizador/payment-membership-index.js",
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "gastos.crear-administrativo",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/record-list-model.js",
+      "writer": "cotizador/admin-expense-create.js",
+      "dependencies": [
+        "cotizador/expense-categories-model.js",
+        "cotizador/expense-clothing-link.js",
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "gastos.editar-administrativo",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/record-list-model.js",
+      "writer": "cotizador/admin-expense-edit.js",
+      "dependencies": [
+        "cotizador/bonus-payment-model.js",
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "gastos.pagar",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/bonus-payment-model.js",
+      "writer": "cotizador/bonus-payment.js",
+      "dependencies": [
+        "cotizador/labor-guard.js",
+        "cotizador/record-list-projections.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "gastos.reembolsar",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/bonus-payment-model.js",
+      "writer": "cotizador/bonus-payment.js",
+      "dependencies": [
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "gastos.corregir-pago",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/bonus-payment-model.js",
+      "writer": "cotizador/expense-payment-adjustment.js",
+      "dependencies": [
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "empleados.pagar-bonificacion",
+      "transport": "server",
+      "status": "bound",
+      "reader": "cotizador/bonus-payment-model.js",
+      "writer": "cotizador/bonus-payment.js",
+      "dependencies": [
+        "cotizador/labor-guard.js"
+      ],
+      "coordinator": "js/core/v4/financial-confirmation.js"
+    },
+    {
+      "id": "comisiones.generar",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "cotizador/commission-detail-projection.js",
+      "writer": "cotizador/commission-generation.js",
+      "dependencies": [
+        "cotizador/commission-generation-model.js",
+        "cotizador/commission-collection-proof.js",
+        "cotizador/commission-write-proof.js",
+        "cotizador/commission-event.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "comisiones.redistribuir",
+      "transport": "server",
+      "status": "existing-only",
+      "reader": "cotizador/commission-detail-projection.js",
+      "writer": "cotizador/commission-operations.js",
+      "dependencies": [
+        "cotizador/sale-commission-assignment.js",
+        "cotizador/commission-assignment-event.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "empleados.registrar-haberes",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "js/core/payroll-source-snapshot.js",
+      "writer": "js/app.v3.24.9.js",
+      "dependencies": [
+        "cotizador/labor-advance-discount.js",
+        "cotizador/labor-write-gateway.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "empleados.registrar-aguinaldo",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "js/core/payroll-source-snapshot.js",
+      "writer": "js/modules/payroll.js",
+      "dependencies": [
+        "cotizador/labor-sac-batch.js",
+        "cotizador/labor-write-gateway.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "caja.registrar-movimiento",
+      "transport": "firebase",
+      "status": "existing-only",
+      "reader": "js/app.v3.24.9.js",
+      "writer": "js/app.v3.24.9.js",
+      "dependencies": [],
+      "coordinator": null
+    },
+    {
+      "id": "caja.cerrar",
+      "transport": "firebase",
+      "status": "existing-only",
+      "reader": "js/app.v3.24.9.js",
+      "writer": "js/app.v3.24.9.js",
+      "dependencies": [],
+      "coordinator": null
+    },
+    {
+      "id": "tesoreria.consultar",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "js/modules/finance-details.js",
+      "writer": null,
+      "dependencies": [
+        "cotizador/client-account-projection.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "cuentacorriente.consultar",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "js/core/client-account-reader.v1.js",
+      "writer": null,
+      "dependencies": [
+        "cotizador/client-account-scope.js",
+        "cotizador/client-account-statement.js",
+        "cotizador/client-account-documents.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "ctaemp.compensar-adelanto",
+      "transport": "mixed",
+      "status": "existing-only",
+      "reader": "js/core/payroll-source-snapshot.js",
+      "writer": "js/app.v3.24.9.js",
+      "dependencies": [
+        "cotizador/labor-advance-discount.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "gastos.solicitar-propio",
+      "transport": "server",
+      "status": "existing-only",
+      "reader": "cotizador/personal-expenses.js",
+      "writer": "cotizador/personal-expenses.js",
+      "dependencies": [
+        "cotizador/labor-submissions.js"
+      ],
+      "coordinator": null
+    },
+    {
+      "id": "empleados.consultar-horas-propias",
+      "transport": "server",
+      "status": "existing-only",
+      "reader": "cotizador/personal-hours-reader.js",
+      "writer": null,
+      "dependencies": [
+        "cotizador/labor-submissions.js"
+      ],
+      "coordinator": null
+    }
+  ],
+  "sourcePins": [
+    {
+      "path": "cotizador/payment-snapshot.js",
+      "sha256": "c1a87eb11667c069af9e5314905c864f99b89a9a8d0750e8d0e2d3319ab22824"
+    },
+    {
+      "path": "cotizador/payment-commands.js",
+      "sha256": "f62d3940dc4d1d0832614b96470b9a93a202aea4799cdc21146c0942252cda97"
+    },
+    {
+      "path": "cotizador/payment-membership-index.js",
+      "sha256": "80840b2c55149edebaac5537a4e43839fbb7cbab208201057ddda689e892d1be"
+    },
+    {
+      "path": "cotizador/commercial-models/commercial-money.js",
+      "sha256": "0b4e003af1bf678c0be4f4e4770fdeb1b2c25cd62df0d68e0b0fce3f606c4fa5"
+    },
+    {
+      "path": "cotizador/labor-guard.js",
+      "sha256": "a1a1cdc60f0325f1eb906d1929df78c7ce926d69534b8a87b3c42de9ce6496b6"
+    },
+    {
+      "path": "cotizador/record-list-model.js",
+      "sha256": "87338e4303170f45691a3be57254a9d369a0c389350f4bb5a9c1f4a69056bc8e"
+    },
+    {
+      "path": "cotizador/admin-expense-create.js",
+      "sha256": "428d1e3a828faa20e0e92cf202c413e5423dea293d035e448880cd9612971d9c"
+    },
+    {
+      "path": "cotizador/expense-categories-model.js",
+      "sha256": "c49f84c29ff246e7471225150e6216afdd60cc582c6161901db26e1c94b14056"
+    },
+    {
+      "path": "cotizador/expense-clothing-link.js",
+      "sha256": "597cb838e09fe54e80cc2d94383ee0033d091b1b3eec9a73a6b42f4367cc8abf"
+    },
+    {
+      "path": "cotizador/admin-expense-edit.js",
+      "sha256": "ae1b8d307eb46e3dc1a228fd3e4ecf41191d2b35a73af2e724626c6958763073"
+    },
+    {
+      "path": "cotizador/bonus-payment-model.js",
+      "sha256": "695a7a2163ef3852a34f340d4456cdfeadc0494adea2a5752b5d7b0dd39cd8fe"
+    },
+    {
+      "path": "cotizador/bonus-payment.js",
+      "sha256": "df6ddd9c4c951806e8b893225afb96dcc14576f4bdfd80575a3bc61b9d6df6c9"
+    },
+    {
+      "path": "cotizador/record-list-projections.js",
+      "sha256": "36177645d98dc39999b694c83070b362cbfe84324c02e0870bdcedab8c0f1a79"
+    },
+    {
+      "path": "cotizador/expense-payment-adjustment.js",
+      "sha256": "e669420c4a1c6e11fb0b2cd2346df1486c90121feb9d02d0b207ec0b2d76e47e"
+    },
+    {
+      "path": "cotizador/commission-detail-projection.js",
+      "sha256": "4e850c61a0290a7133b4554c6ffe45d0335069f5950bc99e1edc64b4519f5e0d"
+    },
+    {
+      "path": "cotizador/commission-generation.js",
+      "sha256": "988504e064c060b5f257277e33d4f36c5edb88dc21eeb04a91beacea73063555"
+    },
+    {
+      "path": "cotizador/commission-generation-model.js",
+      "sha256": "317988180ccb44e055ed7361e054a02ecc8bba864a84c43eb53cf55ca6597801"
+    },
+    {
+      "path": "cotizador/commission-collection-proof.js",
+      "sha256": "544d11000a8963841987fc50fbf17c0884a1a19e0975d6521068149b1acb8458"
+    },
+    {
+      "path": "cotizador/commission-write-proof.js",
+      "sha256": "997c59cc9d25fce61f0926c8821a9e450d91970075da01172d342d945afb2f9b"
+    },
+    {
+      "path": "cotizador/commission-event.js",
+      "sha256": "4081727bc6bf149afaa40f2a23550a4609a459324e1a86bffc7eb5b544ee94bd"
+    },
+    {
+      "path": "cotizador/commission-operations.js",
+      "sha256": "5446816b575218faf379b5bf236a4d4efc95e0dd7b315f4152579c0ac0b59f2e"
+    },
+    {
+      "path": "cotizador/sale-commission-assignment.js",
+      "sha256": "8192eb2916ca67c2d102436bcf919a5959653c3d9ed9bcb257fb89bab22bd7fd"
+    },
+    {
+      "path": "cotizador/commission-assignment-event.js",
+      "sha256": "ac9a5f0e7aaf633bcb0059429b7a9d57300ddf00e117584312c2afaa19b0e34b"
+    },
+    {
+      "path": "js/core/payroll-source-snapshot.js",
+      "sha256": "009a34a34b6310b03e7029b9834398265d3d89da601b963b0e60cea8de3b5791"
+    },
+    {
+      "path": "js/app.v3.24.9.js",
+      "sha256": "fa67966421869cd3ebab65d9237246aaa239b033f8f2fb2e50b6d4c5b27d2836"
+    },
+    {
+      "path": "cotizador/labor-advance-discount.js",
+      "sha256": "9b5831600556420e37ccf013ff55fdb14c24ab7b8581c9858b44f1ea28f39536"
+    },
+    {
+      "path": "cotizador/labor-write-gateway.js",
+      "sha256": "3715c8ec06cf941bbcaafbd919195278f8c08356baaa99d6f14d394d5243b4e4"
+    },
+    {
+      "path": "js/modules/payroll.js",
+      "sha256": "667f195de157d128fadaaf48b1fb8916d595688fcab95b6c22dc3d4efef50e09"
+    },
+    {
+      "path": "cotizador/labor-sac-batch.js",
+      "sha256": "17ee52531ffc8b9ea592a032990970ef121de872870305d8c0e156665b0656cf"
+    },
+    {
+      "path": "js/modules/finance-details.js",
+      "sha256": "06da293a78354fa1a74d36088781f0215705e64f546e3fd93ca28577d3d3aeb9"
+    },
+    {
+      "path": "cotizador/client-account-projection.js",
+      "sha256": "15c5d705cf54ea8a2dfacd3cf15e3de2cd30d50880ffb988ee5f1f167b796b19"
+    },
+    {
+      "path": "js/core/client-account-reader.v1.js",
+      "sha256": "6c54d4416993ec9ddc1b6dc526dd260a6facd40be8ef6da6b224282f19a62efc"
+    },
+    {
+      "path": "cotizador/client-account-scope.js",
+      "sha256": "2b5886e9bf009c3c7cb2e9c0278859335c382da245686e114ec89f8ac5438940"
+    },
+    {
+      "path": "cotizador/client-account-statement.js",
+      "sha256": "e26a363a7792227d86bc1a03d00ccc9935959e614d547c2c64830af02189aa2b"
+    },
+    {
+      "path": "cotizador/client-account-documents.js",
+      "sha256": "5b53ac59fb04cb974ce5033cfa9a9da87205909072267ececb3b2ea4d3eb2bf0"
+    },
+    {
+      "path": "cotizador/personal-expenses.js",
+      "sha256": "e65e3db3faa280036f4de319a6259a23ec420218a2f6b7b3622d81701cfd1f55"
+    },
+    {
+      "path": "cotizador/labor-submissions.js",
+      "sha256": "1decb17855c6a199ffb173c9f1a616daed0f7ffb8acfc486dbe5c12c93c16a12"
+    },
+    {
+      "path": "cotizador/personal-hours-reader.js",
+      "sha256": "d6ca559396815fdb2178f8bf32ebb4c61c1f71b275c462185b59d93d108a5c2f"
+    },
+    {
+      "path": "js/core/permission-index.js",
+      "sha256": "f2ded8183dbc675bb82281df0725417bbfa8e4a965a7c0b40f402d8763ad20c2"
+    },
+    {
+      "path": "js/core/financial-commands.js",
+      "sha256": "92c01578e651f3244ce2f69a68a07c4c4977a0316b67bd2116e8c778e3d5b2c6"
+    },
+    {
+      "path": "js/core/labor-writes.js",
+      "sha256": "81f7fc6806bcb60a422a6f2536fb73d23bd279599da3b436c6a3d54de80c65d9"
+    },
+    {
+      "path": "js/core/labor-write-recovery.js",
+      "sha256": "d3560f73f06d529d4d032c973ed1023d55f68ae531be01af5762b52628271cb5"
+    },
+    {
+      "path": "js/core/bonus-payment.v1.js",
+      "sha256": "38411bbd2c5e8976945ec3bf5434664e9a6c6c41b3016d7021c9b5be2797a37e"
+    },
+    {
+      "path": "cotizador/private-finance.js",
+      "sha256": "5b6ea87eebd3015eb71c9393b7ede556c7d8bd5d0b50d9ea8921ab7f2d42f8fb"
+    },
+    {
+      "path": "cotizador/private-finance-storage.js",
+      "sha256": "dad6e52501103a1995c8675eb0925a857f58469edbaf44ca61ad443a00e0c26c"
+    },
+    {
+      "path": "cotizador/index.js",
+      "sha256": "748f4b9717f3c4c6bfa93b2a8f28dfd5ca4b9c079a9ec8f4722e200b4c1ae333"
+    }
+  ],
+  "exceptions": [
+    "private-finance owner-only Auth and private Storage remain server",
+    "system commission events/generation remain privileged",
+    "fiscal/external credentials remain server",
+    "existing-only rows are not mounted by this module"
+  ]
+}

@@ -1,3 +1,9 @@
+# Candidata de desarrollo v4.0.0 · 13/12/2026
+
+Rama codex/v4. Aplicación nueva, marcador, caché y Novedades v4.0.0 en desarrollo. Registro inicial de [183 operaciones](V4_OPERATION_MAP.md), 114 pendientes. Sesión común conectada al guardado. Lectores de inventario y confirmación financiera cargados, pendientes de adopción en formularios. Creación y eliminación condicional sólo para eventos independientes de Agenda, pendiente el controlador.
+
+127 pruebas focales y 38 de versión correctas. Análisis estático de 44 pantallas, 40 contenedores y 351 scripts sin archivos faltantes. Distribuidora entra por portal. Faltan prueba integral, sesiones reales en emulador, integración de escritores, respaldo y conversión. La revisión automática rechazó el script de actualización incluso con -ValidarLocal por su capacidad de modificar producción. Ninguna publicación ni escritura remota de negocio.
+
 # SisVentas v4 para todo el sistema · 13/12/2026
 
 En codex/v4 sobre 99bbfdab, objetivo único v4.0.0. Guardado compartido en guarded-writes con captura local de sesión, exclusión por ruta, copia de la edición antes de esperar y control de cambios concurrentes. 50/50 pruebas focales Node con transporte de prueba. Falta completar el inventario, integrar las operaciones restantes y comprobar permisos, concurrencia y recuperación en Firebase emulado. La versión de desarrollo sigue en 3.24.9. Sin despliegue, conversión ni cambios de producción. Ver [alcance](V4.md).

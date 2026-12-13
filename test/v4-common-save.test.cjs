@@ -69,3 +69,31 @@ test('Una condición que cambió deja intacto el original',async()=>{
   await assert.rejects(api.conditionalUpdate('a',v=>v.note===base.note,{amount:2}),{code:'SV_CONFLICT'});
   assert.equal(writes.length,0);
 });
+test('Agenda independiente crea sin pisar y borra sólo la base vigente',async()=>{
+  const {w,api}=setup();
+  const path='sisventas/agenda/E1';
+  let value=null,count=0;
+  w.fbRunTransaction=async(ref,apply)=>{
+    assert.equal(ref,path);
+    const after=apply(value);
+    if(after===undefined)return {committed:false};
+    count++;
+    value=after;
+    return {committed:true};
+  };
+  const record={fbKey:'E1',title:'A'};
+  assert.equal((await api.createRecord(path,record,old=>old===null)).committed,true);
+  assert.equal(value.title,'A');
+  assert.equal(value.fbKey,undefined);
+  await assert.rejects(api.createRecord(path,record,()=>true),{code:'SV_CONFLICT'});
+  value.title='B';
+  await assert.rejects(api.removeRecord(path,record,()=>true),{code:'SV_CONFLICT'});
+  const updated={...record,title:'B'};
+  await assert.rejects(api.removeRecord(path,updated,()=>false),{code:'SV_DENIED'});
+  await assert.rejects(api.removeRecord('sisventas/agenda',updated,()=>true));
+  await assert.rejects(api.removeRecord('sisventas/agenda/E2',updated,()=>true));
+  assert.equal(count,1);
+  await api.removeRecord(path,updated,row=>row.title==='B');
+  assert.equal(value,null);
+  assert.equal(count,2);
+});

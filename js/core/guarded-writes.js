@@ -20,7 +20,17 @@
     return next;
   }
   // Una captura por intento. Las verificaciones posteriores son locales.
+  const browserEntry=!!root.document?.currentScript;
   function captureSession(){
+    if(root.SVV4Session){
+      const session=root.SVV4Session.bind(root),actor=session.capture();
+      const active=()=>!actor.viewing&&session.current(actor);
+      const check=()=>{if(!active())throw Object.assign(Error('La sesión cambió. Volvé a abrir el registro.'),{code:'SV_SESSION_CHANGED'});};
+      check();
+      return {db:root.fbDB,active,check};
+    }
+    if(browserEntry)throw Error('Recargá la aplicación para iniciar la sesión de guardado.');
+    // Ejecución sin carga por etiqueta script de consumidores independientes.
     const db=root.fbDB,user=root.fbAuth?.currentUser,uid=root.currentUserUid,role=root.currentRole;
     const epoch=root._svOperacionesSesionEpoch,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
     const active=()=>!!uid&&!!user&&user.uid===uid&&root.fbAuth?.currentUser===user&&
@@ -82,6 +92,29 @@
     },false);
   }
 
+  // Sólo registros independientes. Las escrituras con proyecciones conservan su coordinador.
+  async function independent(path,record,allowed,remove){
+    const route=/^\/?sisventas\/agenda\/([-_a-zA-Z0-9]{1,160})$/.exec(path);
+    if(!route||!record||typeof record!=='object'||Array.isArray(record)||
+       (record.fbKey!==undefined&&record.fbKey!==route[1])||typeof allowed!=='function')
+      throw new Error('Revisá el registro y sus permisos antes de guardar.');
+    const data=snapshot(record);
+    delete data.fbKey;
+    if(!Object.keys(data).some(k=>data[k]!=null))throw Error('Faltan datos del registro.');
+    const denied=()=>Object.assign(Error('No tenés permiso para esta operación.'),{code:'SV_DENIED'});
+    let refused=false;
+    const result=await transact(path,current=>{
+      if(allowed(snapshot(current))!==true){refused=true;return undefined;}
+      if(remove)return current&&equal(current,data)?null:undefined;
+      return current===null?data:undefined;
+    },false).catch(err=>{
+      if(refused&&err.code==='SV_CONFLICT')throw denied();
+      throw err;
+    });
+    return {committed:result.committed};
+  }
+  const createRecord=(path,record,allowed)=>independent(path,record,allowed,false);
+  const removeRecord=(path,baseline,allowed)=>independent(path,baseline,allowed,true);
   function errorMessage(error){
     return /disconnect|network|failed to fetch|abort|timeout/i.test(String(error?.message||error))
       ? 'Se interrumpió la conexión. No se pudo confirmar la operación. Conservá esta ventana y verificá el estado antes de reintentar.'
@@ -124,7 +157,7 @@
     }
     throw conflict();
   }
-  const api={equal,merge,save,conditionalUpdate,conflict,restTransaction,errorMessage};
+  const api={equal,merge,createRecord,removeRecord,save,conditionalUpdate,conflict,restTransaction,errorMessage};
   if(typeof module!=='undefined')module.exports=api;
   root.SVGuardedWrites=api;
 })(typeof window==='undefined'?globalThis:window);
