@@ -893,7 +893,7 @@
       resolvePending:async function(){var result=await resolveExteriorPending(list);if(result.committed){reviewDraftRevision=result.draftRevision;}return result;},
       thumbnail:function(row){if(row.destination==='stock')return productThumbnail({productoKey:row.productKey,codigo:row.code});var item=(list.items||[]).find(function(i){return [i.productoKey||i.codigo,i.linea,i.proveedorKey||i.proveedor].join('|')===row.key;});return productThumbnail(item||{productoKey:row.productKey,codigo:row.code});},
       documents:Object.assign({},list.comprobantesCompra||{},draftCapture.draft?.documents||{}),
-      sources:list.sources||[],ungroup:list.origen==='conjunta'&&!materialListLocked(list)&&!list.splitManifest?function(){return ungroupJointPurchase(list);}:null,
+      sources:list.sources||[],
       initial:{revenue:list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.revenue;},0):list.origen==='stock_paraguay'?0:typeof window._rentIngresoNetoVenta==='function'?window._rentIngresoNetoVenta(sale):'',baseline:draftCapture.draft?.simulator?.parameters?.baseline??list.simuladorParaguay?.parameters?.baseline??(list.origen==='conjunta'?list.sources.reduce(function(a,x){return a+x.baseline;},0):list.origen==='stock_paraguay'?0:typeof window._rentCostoVenta==='function'?window._rentCostoVenta(sale):'')},
       saveDraft:async function(data){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');var persisted=await saveExteriorPreparationDraft(list,data,reviewDraftRevision,gatheredView?.expectedSourceRevision);if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');reviewDraftRevision=exteriorDraftView(list).revision;return persisted;}
     });
@@ -1557,6 +1557,20 @@
     });
   }
 
+  function liveSavingsPreview(sim){
+    if(!sim)return sim;
+    function resolve(row){
+      if(row.localReference||row.method!=='exterior'||row.include===false||!(Number(row.qty)>0))return row;
+      var product=window.prodData?.[row.productKey]||window.obtenerProductoPorCodigoVenta?.(row.code,{productoKey:row.productKey});
+      if(!product||isLabor(product))return row;
+      var item=catalogProduct(product);
+      if(row.productKey?item.key!==row.productKey:item.code!==row.code)return row;
+      var providers=item.providers.filter((p,i,a)=>p.proveedorKey&&p.activo!==false&&a.findIndex(v=>v.proveedorKey===p.proveedorKey)===i);
+      var selected=providers.filter(p=>p.exterior===false&&Number.isFinite(p.costo)&&p.costo>0).sort((a,b)=>Number(b.disponible!==false)-Number(a.disponible!==false)||a.costo-b.costo)[0];
+      return selected?{...row,localReference:{amount:selected.costo,currency:'ARS',basis:'current'}}:row;
+    }
+    return {...sim,rows:(sim.rows||[]).map(resolve),extras:(sim.extras||[]).map(resolve)};
+  }
   function purchaseLocalSavings(sim){
     const rows=[...(sim?.rows||[]),...(sim?.extras||[])].filter(r=>r.method!=='stock'&&Number(r.qty)>0),lines=sim?.result?.purchaseBreakdown||[];let excludedTotal=0;const excluded=[];let base=0,missing=0,currentReferences=0;
     rows.forEach(r=>{const ref=r.localReference||(r.method==='local'&&r.reference?.currency==='ARS'?r.reference:null),value=ref?.amount;if(!ref||ref.currency!=='ARS'||value===null||value===undefined||value===''||!Number.isFinite(Number(value))||Number(value)<0){missing++;return;}
@@ -1672,8 +1686,8 @@
       var brief='<div class="bc-brief"><span class="badge '+(stage?'b-green':'b-amber')+'">'+status+'</span><span class="bc-meta-dates"><span>Inicio <strong>'+esc(dates.start)+'</strong></span>'+(dates.ordered&&!interrupted?'<span>Confirmado <strong>'+esc(dates.ordered)+'</strong></span>':'')+'</span><span class="bc-meta-products">'+rows.length+' productos'+(providers.length?'<small>'+esc(providers.join(' · '))+'</small>':'')+'</span><strong style="display:block;color:var(--green);font-size:22px;margin:8px 0">'+(total===null?'Total por completar':(sim.complete?'Total del pedido: ':'Total parcial: ')+money(total))+'</strong><span>Entrega: '+(sim?(sim.chosen==='onsite'?'Ir a buscar':'Recibir con envío'):'Por definir')+'</span></div>';
       var savings={USD:0,ARS:0,missing:0};rows.forEach(function(r){if(r.method==='stock')return;var c=r.method==='exterior'?'USD':'ARS',initial=r.reference;if(!initial||initial.currency!==c||!Number.isFinite(Number(initial.amount))){savings.missing++;return;}savings[c]+=((Number(initial.amount)||0)-(Number(r.agreed)||0))*Number(r.qty);});
       var detail=total===null?'<p>Continuá la preparación para completar productos y gastos.</p>':'<div class="bc-compact-costs"><span>Productos <strong>'+money(total-(expenses||0))+'</strong></span><span>Gastos <strong>'+(expenses===null?'Por completar':money(expenses))+'</strong></span>'+(savings?'<span>'+(savings.USD<0||savings.ARS<0?'Diferencia del proveedor':'Ahorro del proveedor')+' <strong>'+['USD','ARS'].filter(function(c){return savings[c]!==0;}).map(function(c){return c+' '+Number(savings[c]).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}).join(' · ')+(savings.USD===0&&savings.ARS===0?'Sin diferencia':'')+'</strong>'+(savings.missing?' · comparación parcial':'')+'</span>':'')+(list.origen!=='stock_paraguay'&&m?'<span>Margen proyectado <strong>'+pct(m.margin)+'</strong></span>':'')+'</div>';
-      var localSaving=purchaseLocalSavings(sim),benefitRate=Number(sim?.parameters?.usd)||0,benefitNegative=localSaving.savingARS!==null&&localSaving.savingARS<0;
-      var benefit='<aside class="bc-benefit" style="color:var(--'+(localSaving.savingARS===null?'amber':benefitNegative?'red':'green')+')"><small>'+(benefitNegative?'MAYOR COSTO FRENTE A COMPRA LOCAL':'AHORRO TOTAL FRENTE A COMPRA LOCAL')+'</small><strong>'+(localSaving.savingARS===null?'Por completar':benefitRate?'USD '+(localSaving.savingARS/benefitRate).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}):money(localSaving.savingARS))+'</strong>'+(localSaving.savingARS!==null&&benefitRate?'<span>≈ '+money(localSaving.savingARS)+'</span>':'')+'<small>'+(localSaving.missing?'Falta la referencia local de '+localSaving.missing+' productos':localSaving.savingARS===null?'Completá los costos del pedido':'Costo local de referencia menos costo final con gastos')+'</small>'+purchaseSavingsInfo(sim)+'</aside>';
+      var preview=bucket==='active'&&!confirmed?liveSavingsPreview(sim):sim,localSaving=purchaseLocalSavings(preview),benefitRate=Number(sim?.parameters?.usd)||0,benefitNegative=localSaving.savingARS!==null&&localSaving.savingARS<0;
+      var benefit='<aside class="bc-benefit" style="color:var(--'+(localSaving.savingARS===null?'amber':benefitNegative?'red':'green')+')"><small>'+(benefitNegative?'MAYOR COSTO FRENTE A COMPRA LOCAL':'AHORRO TOTAL FRENTE A COMPRA LOCAL')+'</small><strong>'+(localSaving.savingARS===null?'Por completar':benefitRate?'USD '+(localSaving.savingARS/benefitRate).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}):money(localSaving.savingARS))+'</strong>'+(localSaving.savingARS!==null&&benefitRate?'<span>≈ '+money(localSaving.savingARS)+'</span>':'')+'<small>'+(localSaving.missing?'Falta la referencia local de '+localSaving.missing+' productos':localSaving.savingARS===null?(sim?.pending?.length?'Revisá las cantidades pendientes':'Completá los costos del pedido'):'Costo local de referencia menos costo final con gastos')+'</small>'+purchaseSavingsInfo(preview)+'</aside>';
       content='<div class="bc-overview">'+brief+benefit+'</div>'+progress+'<details class="bc-cost-detail"><summary>Ver detalle de costos</summary>'+detail+'</details>';
       if(needsDraftDetail)content='<p role="status">'+(exteriorCardSimulators.get(list.fbKey)?.error?'No se pudo verificar la preparación. Volvé a abrirla antes de continuar.':'Preparación guardada · cargando detalle…')+'</p>';
       const trash=(list.cancelacionExteriorPendiente||!materialListLocked(list)&&bucket==='active')?'<button class="btn btn-sm" style="position:absolute;top:4px;right:4px;color:var(--red);width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0" title="Eliminar preparación" aria-label="Eliminar preparación" onclick="ocEliminarPreparacionExterior(\''+attr(list.fbKey)+'\',this)"><i class="ti ti-trash" aria-hidden="true" style="font-size:18px;line-height:1;margin:0;display:block"></i></button>':'';
@@ -1756,13 +1770,6 @@
       if(id===stockKey){var draft=await captureExteriorDraft(id);check();if(!draft.discarded&&draft.draft?.status!=='discarded')await runExteriorDirect('discardDraft',child,undefined,draft.revision);check();}
     }
     Object.assign(list,parent);return parent;
-  }
-  async function ungroupJointPurchase(list){
-    if(!window.permisoModulo('balancecompra'))throw Error('Sin permiso');
-    if(materialListLocked(list)||list.splitManifest)throw Error('La compra ya no se puede separar. Volvé a abrirla.');
-    await commercialRun('joint-split',{listKey:list.fbKey},PATH_LISTS+'/'+list.fbKey);
-    for(var source of list.sources||[]){var fresh=await detail(PATH_LISTS,source.listId),at=state.lists.findIndex(row=>row.fbKey===source.listId);if(at>=0)state.lists[at]=fresh;else state.lists.push(fresh);}
-    Object.assign(list,await detail(PATH_LISTS,list.fbKey));state.lists=state.lists.map(row=>row.fbKey===list.fbKey?list:row);var stockKey=list.splitManifest?.stockKey;if(stockKey&&!state.lists.some(row=>row.fbKey===stockKey))state.lists.push(await detail(PATH_LISTS,stockKey));renderBalanceCompra();return true;
   }
   window.ocNuevaCompraStock=async function(){
     if(!window.permisoModulo||!window.permisoModulo('balancecompra'))return;
