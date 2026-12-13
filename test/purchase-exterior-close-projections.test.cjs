@@ -30,3 +30,26 @@ test('real Guard capability commits only derived metadata and terminal replay co
  const Shape=require('../cotizador/purchase-exterior-source-shape');assert.equal((await f.read(Shape.recordPath(f.path))).sourceHash,F.sourceDigest(f.after));
  assert.equal((await projector.process(f.op)).alreadyProcessed,true);assert.equal(commits,1);
 });
+
+test('Finalizar sólo rehabilita informes si el historial conserva sus contribuciones',async()=>{
+ const f=await fixture(),H=require('../cotizador/client-history-model');
+ const records=Object.fromEntries(H.domains.map(d=>[d,d==='ventas'?{S:f.before}:{}]));
+ const gen='history-exterior',build=()=>H.prepare({records,customers:{clients:{},index:{},structures:{}},owner:()=> 'actor',generation:gen});
+ for(const [path,value]of Object.entries((await build()).patch))put(f.state,path,value);
+ put(f.state,'sv_client_history_config',{schema:1,writerSchema:1,generation:gen,ready:true});
+ const run=()=>Model.prepare({operationId:f.op,read:f.read});
+ await assert.rejects(run(),{code:'SV_PAYMENT_INDEX_INVALID'});
+ for(const [p,v] of Object.entries(require('../cotizador/payment-membership-index').buildIndex({},{generation:gen,ready:true}).patch))put(f.state,p,v);
+ const plan=await run();
+ assert.equal(plan.patch['sv_client_accounts_config/ready'],true);
+ assert.ok(plan.snapshots.has(H.ROOT+'/sources/ventas/S'));
+ assert.ok(!Object.keys(plan.patch).some(p=>p.startsWith('sv_client_history')));
+ records.ventas.S=f.after;
+ for(const [p,v] of Object.entries((await build()).patch))assert.deepEqual(F.normalizeRtdb(await f.read(p)),F.normalizeRtdb(v),p);
+ const source=await f.read(H.ROOT+'/sources/ventas/S');
+ source.row.totalCents=1;
+ put(f.state,H.ROOT+'/sources/ventas/S',source);
+ await assert.rejects(run(),e=>e.code==='SV_PURCHASE_COMMERCIAL_PROJECTION'||e.code==='SV_CLIENT_HISTORY_INCOMPLETE');
+ assert.equal(await f.read('sv_client_accounts_config/ready'),false);
+ assert.equal(await f.read('sv_purchase_pending/'+f.op),true);
+});

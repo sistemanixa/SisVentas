@@ -1,3 +1,7 @@
+## Finalizar y comprobar historial · 13/12/2026
+
+Antes de reabrir informes, recepción y cierre de Exterior comprueban las contribuciones del historial. Pruebas locales sobre 7aa1edd6, 25/25. Dos ventas con el mismo artículo y un extra suman sólo la cantidad recibida en una revisión de stock sin desagrupar. Sin aceptación de escritura Firebase ni activación.
+
 ## Disponibilidad de informes y recuperación · 13/12/2026
 
 La rama v4 incorpora disponibilidad compartida para Cuentas, Historial, listados e Informes, sin sondeos. El recuperador por evento queda apagado por defecto. Se ensayaron 328 pruebas Node con cero fallos y omisiones, sin acreditar la entrega real de informes. El emulador rechazó la recepción simple y vinculada en el ensayo FULL3. Mantener apagado hasta resolver la admisión y probar el circuito de extremo a extremo. Sin publicación de v4. La versión pública 3.24.11 de main 702fc2bd se verificó por HTTP y aviso Firebase.

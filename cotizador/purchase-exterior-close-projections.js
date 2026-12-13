@@ -33,6 +33,7 @@ async function prepare({operationId,read}){
  async function raw(path){if(before.has(path))return structuredClone(before.get(path));const value=await capture(path);return CONFIGS.includes(path)?{...value,ready:true}:value;}
  const get=path=>after.has(path)?structuredClone(after.get(path)):capture(path);
  await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get});await Relations.augment({patch,raw,get});
+ await require('./purchase-commercial-projections').checkHistory({after,patch,capture,raw,get});
  for(const path of after.keys())delete patch[path];
  Object.assign(patch,SourceShape.patchForChanges([...after].map(([path,after])=>({path,after}))));
  if(Object.entries(patch).some(([path,value])=>!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();
