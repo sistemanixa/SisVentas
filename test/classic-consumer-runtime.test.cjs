@@ -116,7 +116,8 @@ test('Corrección OT verifica el producto elegido sin enviar un comando antes de
 });
 test('Stock monta el diálogo anterior y verifica el clic con el lector de identidad',async()=>{
  const s=prepare('stock-oficina',{documentId:'office-stock'},null),commands=[];
- const {createDocument}=require(path.join(root,'test/helpers/exterior-tabs-dom.cjs'));
+ const {createDocument,Element}=require(path.join(root,'test/helpers/exterior-tabs-dom.cjs'));
+ if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...items){this.innerHTML='';this.append(...items);};
  const document=createDocument(),host=document.createElement('main'),create=document.createElement.bind(document);
  document.body.append(host);
  host.replaceChildren=(...items)=>{host.innerHTML='';host.append(...items);};
@@ -129,6 +130,7 @@ test('Stock monta el diálogo anterior y verifica el clic con el lector de ident
  let deferred;
  Object.assign(s.context.window,{document,_svOperacionesSesionEpoch:1,PERMISOS_ROLES:{admin:{indiceRevision:1}}});
  const context=vm.createContext({...s.context,document,setTimeout:fn=>{deferred=fn;return 1;},clearTimeout(){}});
+ context.window.SVInventoryBalanceConsumers=require('../js/core/inventory-balance-consumers.v1');
  vm.runInContext(process.env.SV_CLASSIC_STOCK_MODULE?fs.readFileSync(process.env.SV_CLASSIC_STOCK_MODULE,'utf8'):read('js/modules/office-stock.js'),context);
  const view=s.context.window.SVOfficeStock.mount(host,{session:()=>({uid:'fixture',role:'admin',revision:1,active:true,allowed:true}),
   adapter:{list:async()=>({rows:[]}),detail:async key=>{commands.push(['detail',key]);return {inventory:null};},save:input=>commands.push(['save',input])}});
