@@ -198,7 +198,16 @@
         denominator: Number(d), ...(custody ? {} : { total: Number(prefix) }) };
       if (stock) {
         const oldN = exactNumerator(oldGeneral, d), newN = oldN + BigInt(stockDirection) * prefix;
-        if (newN < 0n) fail('INSUFFICIENT', 'No hay disponible para completar la entrega.');
+        if (newN < 0n) {
+          const available = originalNumber(oldN, d), requested = originalNumber(prefix, d);
+          const fmt = n => n.toLocaleString('es-AR', { maximumFractionDigits: 15 });
+          const code = entries[0].row.cod || entries[0].row.codigo;
+          const label = typeof code === 'string' && /^[A-Za-z0-9_.-]{1,48}$/.test(code) ? code + ' · ' : '';
+          throw Object.assign(Error(label + 'Stock insuficiente. Disponible: ' + fmt(available) +
+            '. Solicitado: ' + fmt(requested) + '. Revisá la cantidad antes de entregar.'), {
+            code: 'SV_STOCK_CLEAN_INSUFFICIENT', productKey, available, requested
+          });
+        }
         bounded(newN);
         const oldRevision = revision(stock.revision);
         group.stock = { beforeGeneral: Number(oldN), afterGeneral: Number(newN), beforeRevision: oldRevision,

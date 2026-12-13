@@ -50,3 +50,25 @@ test('sin espacio para el intento no despacha el movimiento',async()=>{
  await assert.rejects(f.api.save(await f.api.prepare(prepare),lines),/cuota/);
  assert.equal(f.writes.length,0);
 });
+
+test('v4 usa el saldo vigente al confirmar si otra OT retiró unidades y todavía alcanza',async()=>{
+ const f=fixture(),handle=await f.api.prepare(prepare);
+ for(const path of [sku,mirror])Object.assign(f.state.get(path),{general:3,stockFlowRevision:2,_svReadRevision:4,_svReadOperation:'otra'});
+ await f.api.save(handle,lines);
+ assert.equal(f.writes.length,1);
+ for(const path of [sku,mirror])assert.equal(f.writes[0][path+'/general'],1);
+});
+test('v4 informa el faltante acumulado entre filas del mismo producto sin guardar nada',async()=>{
+ const f=fixture(),rows=f.state.get(ot).materiales;
+ rows[0].cod='P-101';rows[1]=structuredClone(rows[0]);
+ const handle=await f.api.prepare(prepare);
+ for(const path of [sku,mirror])Object.assign(f.state.get(path),{general:2.5,stockFlowRevision:2,_svReadRevision:4,_svReadOperation:'otra'});
+ const before=structuredClone(f.state);
+ await assert.rejects(f.api.save(handle,[...lines,{rowKey:'1',productKey:'p',quantity:1}]),e=>{
+  assert.equal(e.code,'SV_STOCK_CLEAN_INSUFFICIENT');
+  assert.equal(e.productKey,'p');assert.equal(e.available,2.5);assert.equal(e.requested,3);
+  assert.match(e.message,/P-101.*Disponible: 2,5.*Solicitado: 3/);return true;
+ });
+ assert.deepEqual(f.state,before);assert.equal(f.writes.length,0);
+ assert.equal((await f.api.resolve({otKey:'ot'})).status,'none');
+});

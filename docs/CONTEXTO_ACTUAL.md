@@ -1,3 +1,7 @@
+# Inicio de SisVentas v4 · 13/12/2026
+
+Rama codex/v4 desde 1380b6b1. Objetivo v4.0.0 según [plan de reestructuración](V4.md). Aviso de cantidad insuficiente por producto y pruebas de saldo actualizado al confirmar, incluso varias filas del mismo producto. 22/22 focales en Node con datos ficticios. Pendiente probar la pantalla y resolver la carrera posterior a la lectura sin confundirla con una pérdida de confirmación. El arranque sigue desactivado, sin migración ni publicación.
+
 # Recepción y preparación de compras · 13/12/2026
 
 Integración sobre f6675db5. 53/53 focales de OC, orden de carga y revisión de Exterior. La revisión de cancelación es local y no confirma operaciones. Recepción exige transporte condicional. El modelo de estados y conciliación queda sin montaje y requiere persistencia de intentos. Producción sin cambios.
