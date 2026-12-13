@@ -27,12 +27,13 @@ module.exports=async function fixture(options={}){
   onValue(path,next,error){const set=callbacks.get(path)||new Set(),sub={next,error};callbacks.set(path,set);set.add(sub);queueMicrotask(async()=>{if(!set.has(sub))return;if(options.rejectProjectionWait&&path.startsWith('sv_purchase_pending/'))return error(Error('Fictitious projection wait unavailable'));const value=await backend.read(path);if(set.has(sub))next({val:()=>value});});return()=>set.delete(sub);},
   async update(_ref,patch){const request=Object.keys(patch).some(path=>path.startsWith('sv_purchase_requests/'));attempts.push({request,patch:structuredClone(patch)});if(options.rejectRequest&&request)throw Error('Fictitious precommit refusal');const updated=await backend.update(patch);emit(updated);if(options.loseCommitAck&&!request)throw Error('Fictitious lost business ACK');}};
  require('./purchase-action-ui-fixture.cjs').configure(root);
+ root.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};root.fbDB.app=root.fbApp;
  root.SVPurchaseCommercial=Commercial.create(root);root.SVPurchaseCommercial.install(sdk);
  vm.runInNewContext(fs.readFileSync(require.resolve('../../js/modules/purchase-orders.js'),'utf8'),{window:root,document,console,setTimeout,clearTimeout,structuredClone,Map,Date,Promise,fetch:root.fetch},{filename:'purchase-orders.actual.js'});
  const state=root.SisVentasCompras.state;root.ocAbrirSimuladorParaguay=()=>opened.push(state.activeList.fbKey);
  return{backend,root,state,reads,attempts,opened,notes,legacy,originalSale,originalInventory,options,until,
   call:(value={fbKey:'sale'},settings)=>root.crearListaMaterialesDesdeVenta(value,settings),releaseSale:()=>releaseSale?.(),
-  descriptor:()=>{const raw=storage.get('sv:purchase:commercial:fixture_admin');return raw?JSON.parse(raw):null;},
+  descriptor:()=>{const raw=storage.get('sv:purchase:commercial:v2:'+encodeURIComponent(new URL(root.fbApp.options.databaseURL).origin)+':fixture_admin');return raw?JSON.parse(raw):null;},
   async project(){emit(await backend.project());await tick();},
   async close(){for(const set of callbacks.values())for(const sub of [...set])sub.error(Error('Fictitious test ended'));await tick();}};
 };

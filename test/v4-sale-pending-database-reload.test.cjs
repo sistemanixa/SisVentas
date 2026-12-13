@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {fixture,until}=require('./helpers/v4-sale-advance.fixture.cjs');
+test('V4-58 reload de venta incierta en otra base/UID no consulta ni consume intención; error al volver no reenvía',async()=>{
+ const f=await fixture(),one=f.host(),beforePhysical=f.backend.get('sisventas/inventario_operativo'),beforeHistory=f.backend.get('sisventas/ventas/historic');
+ f.lose('/laboral/escritura');const saving=one.root.fbGuardarVenta(f.sale()),ended=saving.catch(e=>e);
+ const pending=await until(one.root,()=>one.root.SVLaborWriteRecovery.state());one.root.SVLaborWriteRecovery.clear();await ended;
+ assert.equal(f.backend.commits.length,1);const storageBefore=[...f.storage],callsBefore=f.calls.length;
+ const foreignBase=f.host();foreignBase.root.fbApp.options.databaseURL='https://other-demo.fixture.invalid';
+ assert.equal(foreignBase.root.SVLaborWriteRecovery.restore(),null);assert.equal((await foreignBase.root.SVLaborWriteRecovery.check(pending.id)).status,'none');assert.equal(foreignBase.root.SVSaleWriter.hasPendingCreate(),false);
+ const foreignUser=f.host();foreignUser.root.currentUserUid='another';foreignUser.root.fbAuth.currentUser={uid:'another'};
+ assert.equal(foreignUser.root.SVLaborWriteRecovery.restore(),null);assert.equal((await foreignUser.root.SVLaborWriteRecovery.check(pending.id)).status,'none');assert.equal(foreignUser.root.SVSaleWriter.hasPendingCreate(),false);
+ assert.equal(f.calls.length,callsBefore);assert.deepEqual([...f.storage],storageBefore);
+ const same=f.host(),api=same.root.SVLaborWriteRecovery;assert.equal(api.restore().id,pending.id);assert.equal(same.root.SVSaleWriter.hasPendingCreate(),true);
+ const transport=same.root.fetch;same.root.fetch=async()=>{throw Error('Synthetic recovery network failure');};
+ await assert.rejects(api.check(pending.id),/Synthetic recovery network failure/);assert.equal(api.state().id,pending.id);assert.deepEqual([...f.storage],storageBefore);
+ await assert.rejects(same.root.fbGuardarVenta(f.sale()),{code:'SV_LABOR_PENDING_OPERATION'});assert.equal(f.backend.commits.length,1);assert.equal(f.calls.length,callsBefore);
+ same.root.fetch=transport;assert.equal((await api.check(pending.id)).status,'confirmed');
+ await same.root.fbGuardarVenta(f.sale());assert.equal(same.root.SVSaleWriter.hasPendingCreate(),false);assert.equal(f.storage.size,0);assert.equal(f.backend.commits.length,1);
+ const entries=Object.entries(f.backend.get('sisventas/ventas')).filter(([key])=>key!=='historic');assert.equal(entries.length,1);const record=entries[0][1];assert.equal(record.id,'V-FIXTURE');assert.equal(record.items[0].costoTotalCompra,80);
+ assert.deepEqual(f.backend.get('sisventas/inventario_operativo'),beforePhysical);assert.deepEqual(f.backend.get('sisventas/ventas/historic'),beforeHistory);assert.equal(Object.keys(f.backend.get('sisventas/pagos')).length,0);
+ assert.equal(f.calls.filter(c=>c.url.endsWith('/laboral/escritura')).length,1);assert.equal(f.calls.filter(c=>c.url.endsWith('/laboral/operacion')).length,1);assert.equal(f.calls.filter(c=>c.method==='GET').length,1);
+});

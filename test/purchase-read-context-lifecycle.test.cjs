@@ -9,7 +9,7 @@ function fixture(options={}){
  const document={addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events),dispatchEvent:events.dispatchEvent.bind(events),getElementById:()=>null,querySelectorAll:()=>[]};
  const sdk={ref:(_db,p)=>p,onValue:(p,next,error)=>{const w={p,next,error,active:true,stopCalls:0};watches.push(w);options.onSubscribe?.(w,window);return()=>{w.stopCalls++;w.active=false;};},get:()=>assert.fail('unexpected point GET'),update:()=>assert.fail('business write forbidden')};
  const window={document,currentUserUid:'fixture',currentRole:'admin',fbAuth:{currentUser:{uid:'fixture'}},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:1}},_svOperacionesSesionEpoch:1,SVOperationalReadModel:Model,svPuedeLeerDominio:()=>true,permisoModulo:()=>true,crypto:crypto.webcrypto,sessionStorage:{getItem:key=>storage.get(key)??null,setItem:()=>assert.fail('no storage writes'),removeItem:()=>assert.fail('no storage writes')},fbRef:sdk.ref,fbOnValue:sdk.onValue,SVDataReadiness:{beginSource:(domain)=>{const entry={domain,status:'pending'};readiness.push(entry);return Object.fromEntries(['ready','error','cancel'].map(status=>[status,()=>{entry.status=status;}]));}}};
- const commercial=Commercial.create(window);commercial.install(sdk);window.SVPurchaseCommercial=commercial;
+ window.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};window.fbDB.app=window.fbApp;const commercial=Commercial.create(window);commercial.install(sdk);window.SVPurchaseCommercial=commercial;
  vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, 'window.__projectionAudit=watchMaterialProjection;})();'),{window,document,console,structuredClone,URL,Date,Map,Set,setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout(){},setInterval:()=>assert.fail('polling forbidden')});
  const app=window.SisVentasCompras;
  const projection=window.__projectionAudit;
@@ -61,7 +61,7 @@ console.log('AUDIT_SOURCE_SHA256',crypto.createHash('sha256').update(source).dig
 
 test('authorized same-UID context transitions replace four sources once without touching durable operation ID',()=>{
  const f=fixture();f.app.start();const descriptor=f.storage.get('sv:purchase:commercial:fixture');
- for(const change of [()=>f.window._svOperacionesSesionEpoch++,()=>f.window.PERMISOS_ROLES.admin.indiceRevision++,()=>{f.window.fbDB={};},()=>{f.window.fbAuth.currentUser={uid:'fixture'};}]){
+ for(const change of [()=>f.window._svOperacionesSesionEpoch++,()=>f.window.PERMISOS_ROLES.admin.indiceRevision++,()=>{f.window.fbDB={app:f.window.fbApp};const next=Commercial.create(f.window);next.install(f.sdk);f.window.SVPurchaseCommercial=next;},()=>{f.window.fbAuth.currentUser={uid:'fixture'};}]){
   const previous=f.watches.slice();change();f.document.dispatchEvent(new Event('sisventas:session-changed'));
   assert.equal(previous.filter(w=>w.active).length,0);assert.equal(f.watches.filter(w=>w.active).length,4);
   const count=f.watches.length;f.app.start();assert.equal(f.watches.length,count,'no duplicate restart');

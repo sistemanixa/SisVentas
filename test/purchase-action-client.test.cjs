@@ -5,10 +5,10 @@ const policy=require('../js/core/purchase-action-policy.v1');
 const commercial=require('../js/core/purchase-commercial');
 test('Verificar usa sólo el descriptor propio y el permiso de la acción original',()=>{
  const entry={kind:'receipt',operationId:'original1',input:{orderKey:'x'},phase:'committing'};
- const values=new Map([['sv:purchase:commercial:user',JSON.stringify(entry)]]);
+ const values=new Map([['sv:purchase:commercial:v2:'+encodeURIComponent('https://fixture.invalid')+':user',JSON.stringify(entry)]]);
  const permissions={indiceVersion:2,indiceRevision:2,indiceModulos:{ordenes:true},acciones:{ordenes:{registrarRecepcion:true,recuperarOperacion:false}}};
- const root={currentUserUid:'user',currentRole:'tecnico',fbAuth:{currentUser:{uid:'user'}},
-  PERMISOS_ROLES:{tecnico:permissions},sessionStorage:{getItem:key=>values.get(key)??null}};
+ const app={options:{databaseURL:'https://fixture.invalid/'}};const root={fbApp:app,fbDB:{app},currentUserUid:'user',currentRole:'tecnico',fbAuth:{currentUser:{uid:'user'}},
+  PERMISOS_ROLES:{tecnico:permissions},sessionStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
  const api=commercial.create(root);
  assert.equal(api.canResolvePending(),false);
  api.install({get(){assert.fail('Consulta al habilitar botón');},ref(){assert.fail('Construcción de lectura');},update(){assert.fail('Escritura');},onValue(){assert.fail('Suscripción');}});

@@ -1,3 +1,9 @@
+## Aislamiento de pendientes · 13/12/2026
+
+La suite general de 4ae90ec2 completó siete lotes con 15.444 aprobadas, 156 omitidas y cero fallos. Después se separaron los pendientes de Compras por cuenta y base. Los anteriores sin base conocida quedan conservados para revisión. Sin almacenamiento verificable se impide iniciar la compra. Pasaron 78 pruebas focales en el árbol actualizado, incluyendo recuperación de venta tras cambio de base. Falta repetir la suite sobre la versión final.
+
+El ensayo de actualización posterior de informes sigue fuera de la rama. Pendientes decisión de alcance, validación con Firebase y revisión del corte. Sin publicación.
+
 ## Recuperación y concurrencia · 13/12/2026
 
 Sobre a2ce7387, codex/v4 incorpora recuperación de alta de equipo en la misma pestaña (las fotos pendientes se pierden al recargar), comprobaciones de garantías y vínculos de reclamos. Cierre sin resolver limitado al comando administrativo hasta disponer de verificación inversa para responsables. Exterior comprueba órdenes y autoridad al preparar la cancelación. La operación conjunta de recepción, OT y anulación y la carrera con recuento se ensayaron con persistencia simulada.

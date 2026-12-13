@@ -30,6 +30,7 @@ module.exports=async function receivePurchase(f,{loseAckBeforeProjection=false}=
   if(loseAckBeforeProjection){ackLost=true;assert.equal(f.get('sv_purchase_pending/'+operationId),true);assert.equal(projectionPatches.length,0);throw Error('FICTITIOUS_PURCHASE_ACK_LOST_BEFORE_PROJECTION');}
  }};
  const root={fbDB:{},fbAuth:{currentUser:{uid:'u',getIdTokenResult:async()=>({claims:{}})}},currentUserUid:'u',currentRole:'admin',PERMISOS_ROLES:permissions,crypto:{randomUUID},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
+ root.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};root.fbDB.app=root.fbApp;
  const client=Commercial.create(root);client.install(sdk);const captured=await client.capture('sisventas/ordenes/o'),input={orderKey:'o',lines:[{index:0,quantity:2,unitCost:12,providerKey:'supplier'}]},tick=performance.now();
  try{
   const receipt=await client.execute('receipt',input,captured);await projectionTask;

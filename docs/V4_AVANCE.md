@@ -10,8 +10,8 @@ La rama codex/v4 es de desarrollo. No se aplicaron estos cambios a producción.
 | Inventario | Dos decimales para cantidades nuevas fraccionarias. Históricos sin redondeo. Alta inicial y recuento existente con carreras entre operadores y OT en emulador. | Conversión del inventario, acceso de Oficina y competencia frente a recepción. |
 | OT y reclamos | Entrega y devolución con saldo único en modelos. Dos entregas en competencia confirmaron una en emulador. Recuperación de remitos manuales y firmas y bloqueo de edición de OT archivada en pruebas locales. | Cierre, documentos, vínculos, acciones de reclamos, montaje final. |
 | Compras y Exterior | Recepción y anulación declarada en navegador con datos ficticios, proyecciones y recuperación de intentos. Recepción y conciliación avanzan la revisión de la venta de 7 a 8 y a 9 en memoria sin un segundo movimiento de stock. | Firebase rechazó la escritura conjunta de OC. Exterior sólo permite revisar el plan nuevo. Pendientes confirmación y pruebas integrales. |
-| Posventa y cuenta | Altas con serie de garantías y equipos, retiro de respuestas de otra cuenta, prueba de conservación de adjuntos en edición de informe. | Verificar históricos, recuperación de equipos y entrega de notificaciones en dispositivos. |
-| Publicación | Rama de desarrollo compartida. | Suite final, revisión local, respaldo, conversión, despliegue y confirmación de activos servidos. |
+| Posventa y cuenta | Altas con serie de garantías y equipos, retiro de respuestas de otra cuenta, prueba de conservación de adjuntos en edición de informe. | Recuperación de equipos probada en sesión simulada. Verificar históricos, fotos pendientes y entrega de notificaciones en dispositivos. |
+| Publicación | Rama de desarrollo compartida. | Suite 4ae90ec2 sin fallos. Pendientes suite final, revisión local, respaldo, conversión, despliegue y confirmación de activos servidos. |
 
 ### Recuento sobre saldo existente
 

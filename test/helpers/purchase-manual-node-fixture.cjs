@@ -40,13 +40,14 @@ module.exports=async function fixture(options={}){
   onValue(path,next,error){const set=listeners.get(path)||new Set(),sub={next,error};listeners.set(path,set);set.add(sub);
    queueMicrotask(async()=>{if(!set.has(sub))return;if(options.failReceipt&&path.startsWith('sv_purchase_receipts/'))return error(Error('Fictitious receipt connection unavailable'));const value=await backend.read(path);if(set.has(sub))next({val:()=>value});});return()=>set.delete(sub);},
   async update(_ref,patch){const request=Object.keys(patch).some(path=>path.startsWith('sv_purchase_requests/'));attempts.push({request,patch:structuredClone(patch)});if(request)await requestGate;if(!request&&options.rejectCommit)throw Error('Fictitious atomic commit denied');const result=await backend.update(patch);broadcast(result);if(request&&options.loseRequestAck||!request&&options.loseCommitAck)throw Error('Fictitious acknowledgement lost');}};
+ root.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};root.fbDB.app=root.fbApp;
  root.SVPurchaseCommercial=Commercial.create(root);root.SVPurchaseCommercial.install(sdk);
  const context={window:root,document,console,setTimeout,clearTimeout,structuredClone,Map,Date,Promise,fetch:root.fetch};
  vm.runInNewContext(fs.readFileSync(require.resolve('../../js/modules/purchase-orders.js'),'utf8'),context,{filename:'purchase-orders.actual.js'});
  const state=root.SisVentasCompras.state;state.manualItems=[{productoKey:'p',codigo:'P',cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:5}];state.orders=[];
  return{backend,state,root,button,modal,body,notes,legacy,attempts,reads,storage,initialInventory,options,
   save:()=>root.ocGuardarOrdenManualV2(),releaseRequest:()=>releaseRequest?.(),
-  descriptor:()=>{const raw=storage.get('sv:purchase:commercial:fixture_admin');return raw?JSON.parse(raw):null;},
+  descriptor:()=>{const raw=storage.get('sv:purchase:commercial:v2:'+encodeURIComponent(new URL(root.fbApp.options.databaseURL).origin)+':fixture_admin');return raw?JSON.parse(raw):null;},
   orders:()=>backend.read('sisventas/ordenes'),inventory:()=>backend.read('sisventas/inventario_operativo'),
   async project(){broadcast(await backend.project());await tick();},
   async close(){for(const set of listeners.values())for(const sub of [...set])sub.error(Error('Fictitious test ended'));await tick();},until};
