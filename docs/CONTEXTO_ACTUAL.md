@@ -1,3 +1,7 @@
+## ARCA y Exterior en v4 · 13/12/2026
+
+Se trasladan las correcciones de la rama pública hasta 702fc2bd sin copiar versiones históricas. Emitidos USD usa cambio del CSV. Exterior consulta referencias locales para borradores y retira la separación manual. 70 pruebas focales pasaron. La v4 permanece en desarrollo.
+
 ## Compras y actualización de informes · 13/12/2026
 
 El titular autorizó guardar juntos orden, stock y costos, y terminar los informes después siempre que se oculte todo resultado anterior y se muestre «Actualizando» hasta recuperar la disponibilidad. El plan comercial conserva los costos, admite cantidades físicas nuevas de hasta dos decimales y avanza las revisiones de venta y SKU. La recuperación interna comprueba el recibo y completa los índices sin reenviar el movimiento. Historial comprueba la disponibilidad de las proyecciones al leer y al devolver. Pasaron 199 pruebas focales locales con persistencia simulada.

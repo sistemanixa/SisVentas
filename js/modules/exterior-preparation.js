@@ -334,7 +334,6 @@
     const blocked=()=>reopenRequired||projectionPending||projectionError||ownRecovery()||recoveryUnavailable();
     let gatherPending=!!ctx.gatherReview;
     const mayClosePurchase=()=>!gatherPending&&!readOnly&&!frozen&&!purchaseClosed&&typeof ctx.closeExteriorPurchase==='function';
-    const maySeparate=()=>!gatherPending&&!frozen&&typeof ctx.ungroup==='function';
     function editState(){
       const row=r=>[r.productKey,r.providerKey,r.method,num(r.agreed),r.method==='stock'?0:num(r.requestedQty??r.qty),num(r.existing),r.purchaseExcluded===true];
       const parameters=Object.keys(d.parameters).sort().map(k=>[k,valid(d.parameters[k])?Number(d.parameters[k]):d.parameters[k]]);
@@ -361,7 +360,6 @@
       if(button){button.disabled=projectionBlocked||busy||frozen||!dirty;button.textContent=busy?'Guardando borrador…':'Guardar preparación';button.classList.toggle('ep-save-ready',dirty&&!busy&&!projectionBlocked);button.setAttribute('aria-busy',String(busy));}
       const confirm=frame.querySelector('[data-confirm]');if(confirm)confirm.disabled=projectionBlocked||busy||frozen||!canReview||!mayClosePurchase();
       const closePurchase=frame.querySelector('[data-reconcile]');if(closePurchase)closePurchase.disabled=projectionBlocked||busy||!mayClosePurchase();
-      const separate=frame.querySelector('[data-joint-separate]');if(separate)separate.disabled=projectionBlocked||busy||!maySeparate();
       const verify=frame.querySelector('[data-purchase-recovery]');if(verify){verify.hidden=!recovery;verify.disabled=busy||!recovery;}
       const notice=frame.querySelector('.ep-foot > [role=status]');
       if(notice)notice.textContent=!busy&&recovery?'Hay un guardado sin confirmar. Verificá su resultado para continuar.':
@@ -486,7 +484,6 @@
         const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=label;
         button.setAttribute(attr,'');actions.appendChild(button);
       }
-      if(maySeparate())actionButton('Separar compra','data-joint-separate');
       // El cierre nuevo es una única acción del resumen; los históricos no se reaplican.
       if(!readOnly&&typeof ctx.resolvePending==='function')actionButton('Verificar guardado','data-purchase-recovery');
       refreshAmounts();
@@ -598,7 +595,6 @@
       if(readOnly)return;const recovering=action==='recover';
       if(busy||!current()||(!recovering&&blocked()))return;
       if(recovering&&!ownRecovery())return;
-      if(action==='separate'&&(!maySeparate()||ctx.isClosed?.()))return;
       if(action==='close'&&!mayClosePurchase())return;
       busy=true;status=recovering?'Verificando guardado…':action==='close'?'Cerrando compra…':'';render();
       try{
@@ -618,18 +614,11 @@
             reopenRequired=true;status='Guardado confirmado. Volvé a abrir la compra para ver su estado.';
           }else if(result?.committed===false)status='No se realizó el guardado. Podés revisar los datos y guardar.';
           else throw Error('No se pudo verificar todavía el guardado.');
-        }else if(action==='separate'){
-          if(await root.svConfirm?.('¿Separar estas ventas? Cada una volverá a su preparación y se conservarán los precios.')!==true)return;
-          if(!current()||ctx.isClosed?.()||blocked())return;
-          if(dirty&&!await saveDraft(draftSnapshot(calculateDraft(d))))return;
-          if(blocked())return;
-          const separated=await ctx.ungroup();
-          if(current()&&separated!==false)close(true);
         }else{
           throw Error('Las compras anteriores se consultan sin volver a aplicar sus valores.');
         }
       }catch(error){status=root.SVGuardedWrites?.errorMessage(error)||error.message;}
-      finally{refreshAfterAction(recovering?'[data-purchase-recovery]':action==='separate'?'[data-joint-separate]':'[data-reconcile]');}
+      finally{refreshAfterAction(recovering?'[data-purchase-recovery]':'[data-reconcile]');}
     }
     function close(force){if(busy&&!force)return;if(!force&&dirty&&!root.confirm('Hay cambios sin guardar. ¿Salir de la preparación?'))return;closed=true;extraPicker?.close();const stop=projectionStop;projectionStop=null;try{stop?.();}catch{}if(activePreparation?.element===el)activePreparation=null;root.SVProductCodeSearch?.close();pdfUI?.destroy();pdfUI=null;el.remove();document.removeEventListener('sisventas:usdt-quote',refreshRates);document.removeEventListener('sisventas:session-ended',sessionEnded);document.removeEventListener('sisventas:session-changed',sessionEnded);document.removeEventListener('sisventas:role-changed',sessionEnded);document.removeEventListener('keydown',onEscape);if(priorFocus?.isConnected)priorFocus.focus();}
     let productSheet=null;
@@ -665,11 +654,11 @@
     function sessionEnded(){returnFromProduct();close(true);}document.addEventListener('sisventas:session-ended',sessionEnded);document.addEventListener('sisventas:session-changed',sessionEnded);document.addEventListener('sisventas:role-changed',sessionEnded);
     function rowFor(id){const [kind,index]=id.split(':');return kind==='group'?combinedRow(index.split(',').map(Number)):(kind==='row'?d.rows:d.extras)[Number(index)];}
     frame.addEventListener('click',event=>{
-      const button=event.target.closest('[data-purchase-recovery],[data-joint-separate],[data-reconcile]');
+      const button=event.target.closest('[data-purchase-recovery],[data-reconcile]');
       if(!button)return;
       event.stopImmediatePropagation();
       if(button.disabled||button.hidden)return;
-      const action=button.hasAttribute('data-purchase-recovery')?'recover':button.hasAttribute('data-joint-separate')?'separate':'close';
+      const action=button.hasAttribute('data-purchase-recovery')?'recover':'close';
       void preparationAction(action);
     });
     frame.addEventListener('click',event=>{const button=event.target.closest('[data-exclude-row],[data-restore-row]');if(!button)return;event.stopImmediatePropagation();if(busy||frozen||blocked())return;const restore=button.hasAttribute('data-restore-row'),id=restore?'row:'+button.dataset.restoreRow:button.dataset.excludeRow,row=rowFor(id);row.purchaseExcluded=!restore;dirty=true;status=restore?'Producto incluido nuevamente.':'Producto fuera de esta compra. La venta se conserva.';render();frame.querySelector('[data-exclude-row],[data-remove],[data-restore-row],[data-tab=products]')?.focus({preventScroll:true});});

@@ -36028,7 +36028,21 @@ function fvEsNotaCredito(tipo) {
   return ['3','8','12','13'].includes(t) || t.includes('nota') && t.includes('cr');
 }
 function fvSigno(c) { return fvEsNotaCredito(c && c.tipo) ? -1 : 1; }
-function fvMontoFirmado(c, campo) { return (parseFloat(c && c[campo]) || 0) * fvSigno(c); }
+function fvEsUSD(moneda) {
+  return /^(USD|U\$S|US\$|DOL|D[ÓO]LAR(?:ES)?(?: ESTADOUNIDENSES?)?)$/.test(String(moneda||'').trim().toUpperCase());
+}
+function fvMontoFirmado(c, campo) {
+  var amount=parseFloat(c && c[campo])||0;
+  if(fvEsUSD(c && c.moneda)){
+    var rate=Number(c.tipoCambio);
+    if(!Number.isFinite(rate)||rate<=1)return NaN;
+    // Una conversión por importe. Conservar intacto el valor en moneda de origen.
+    var parts=String(rate).split('.'), scale=10n**BigInt((parts[1]||'').length);
+    var cents=BigInt(Math.round(Math.abs(amount)*100));
+    amount=Math.sign(amount)*Number((cents*BigInt(parts.join(''))+scale/2n)/scale)/100;
+  }
+  return amount*fvSigno(c);
+}
 function fvPesosFirmado(c, campo) { return cfPesos(fvMontoFirmado(c, campo)); }
 
 function fvCargar() {
@@ -36087,7 +36101,7 @@ function fvProcesarArchivo(file) {
 function fvParsearCSV(text) {
   var lines = text.split('\n').filter(function(l){ return l.trim(); });
   var sep = lines[0].includes(';') ? ';' : ',';
-  var headers = lines[0].split(sep).map(function(h){ return h.replace(/^"|"$/g,'').trim(); });
+  var headers = lines[0].split(sep).map(function(h){ return h.trim().replace(/^"|"$/g,'').trim(); });
   return lines.slice(1).filter(function(l){ return l.trim(); }).map(function(line) {
     var vals = [], cur = '', inQ = false;
     for (var i=0; i<line.length; i++) {
@@ -36099,6 +36113,9 @@ function fvParsearCSV(text) {
     vals.push(cur.trim());
     var obj = {};
     headers.forEach(function(h,i){ obj[h]=vals[i]||''; });
+    var currency=obj['Moneda']||'$', rawRate=String(obj['Tipo Cambio']||obj['Tipo de Cambio']||obj['Tipo de cambio']||'').trim();
+    var rate=/^(?:[0-9]+|[0-9]{1,3}(?:[.][0-9]{3})+)(?:,[0-9]+)?$/.test(rawRate)?cfNum(rawRate):/^[0-9]+[.][0-9]+$/.test(rawRate)?Number(rawRate):NaN;
+    if(fvEsUSD(currency)&&(!Number.isFinite(rate)||rate<=1||rate>Number.MAX_SAFE_INTEGER))throw Error('Revisá el tipo de cambio en dólares del comprobante '+obj['Número Desde']+'.');
     return {
       fecha:        obj['Fecha de Emisión']||'',
       tipo:         obj['Tipo de Comprobante']||'',
@@ -36107,8 +36124,8 @@ function fvParsearCSV(text) {
       cae:          obj['Cód. Autorización']||obj['Cod. Autorizacion']||obj['Código de Autorización']||'',
       cuitReceptor: obj['Nro. Doc. Receptor']||'',
       nombre:       obj['Denominación Receptor']||'',
-      moneda:       obj['Moneda']||'$',
-      tipoCambio:   cfNum(obj['Tipo Cambio']) || 1,
+      moneda:       currency,
+      tipoCambio:   rate || 1,
       neto:         cfNum(obj['Imp. Neto Gravado Total']),
       iva105:       cfNum(obj['IVA 10,5%']),
       neto105:      cfNum(obj['Imp. Neto Gravado IVA 10,5%']),
