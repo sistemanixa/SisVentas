@@ -33861,10 +33861,8 @@ async function eliminarVenta(fbKey) {
   var avisoFiscalEliminacion = ventaTieneNotaCreditoActiva(v)
     ? '\n\nLa factura y su nota de crédito seguirán visibles en el historial fiscal, pero se quitará su vínculo con esta venta.'
     : '';
-  var avisoPreparacion = !reclamoVinculado && v.compraEstado === 'preparacion' && v.listaMaterialesId
-    ? '\n\nSe retirarán los productos de esta venta de la compra en preparación. Las demás ventas y los extras se conservarán.' : '';
   var avisoReclamo = reclamoVinculado ? '\n\nEl reclamo y su historial se conservarán. Se retirarán la venta, la OT con sus registros de trabajo y su visita de Agenda.' : '';
-  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + avisoPreparacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea. Registrá la recepción cuando el material vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
+  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea. Registrá la recepción cuando el material vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
   if (!contextoInicial()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
 

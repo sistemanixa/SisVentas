@@ -13,17 +13,6 @@ function plannedRow(original,documentary=false){
  if(!original||typeof original!=='object'||Array.isArray(original))return false;
  const service=original.esManoDeObra===true&&!Object.hasOwn(original,'productoKey')&&!Object.hasOwn(original,'productoFbKey');
  const row=structuredClone(original);
- // Converted budgets use productoFbKey and carry historical price descriptors.
- if(row.productoKey==null&&typeof row.productoFbKey==='string')row.productoKey=row.productoFbKey;
- for(const field of ['cotizacionTipo','cotizacionUsada','descripcionPersonalizada','monedaOriginal','precioActualizadoEn','precioUsdOriginal','precioVigencia']){
-  if(Object.hasOwn(row,field)&&['string','number','boolean'].includes(typeof row[field]))delete row[field];
- }
- if(Object.hasOwn(row,'costoStockReferencia')){
-  const ref=row.costoStockReferencia;
-  if(!ref||typeof ref!=='object'||Array.isArray(ref)||!Number.isFinite(ref.costoUnitario)||ref.costoUnitario<0||
-     !Object.entries(ref).every(([k,v])=>['cantidad','cantidadFueraStock','costoUnitario','fecha','numero','orden'].includes(k)&&['string','number'].includes(typeof v)))return false;
-  delete row.costoStockReferencia;
- }
  if(Object.hasOwn(row,'correccionMaterialId')){
   if(!documentary||!/^mfix_[a-f0-9]{32}$/.test(row.correccionMaterialId)||typeof row.correccionMaterialOTKey!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.correccionMaterialOTKey)||row.adicionalOT!==true||row.origen!=='adicional_ot'||row.destinoVenta!=='original'||typeof row.ventaDestinoFbKey!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.ventaDestinoFbKey)||typeof row.ventaDestinoId!=='string')return false;
   for(const key of ['correccionMaterialId','correccionMaterialOTKey','origen','ventaDestinoFbKey','ventaDestinoId'])delete row[key];
@@ -86,7 +75,6 @@ async function validate(read,sale,otRecords,verified=new Set(),cascadingAgenda=n
   const rows=values[index]||{};snapshot[domain]=rows;
   for(const [rowKey,row] of Object.entries(rows)){
    if(domain==='agenda'&&cascadingAgenda.has(rowKey))continue;
-   if(domain==='listas_materiales'&&rowKey===options.detachedList&&row.ventaFbKey===sale.fbKey)continue;
    if(Matcher.belongsToSale(row,sale))throw fail(domain);
    const otRefs=[row.otKey,row.otId,row.otNumero,row.ordenTrabajoId,row.ordenTrabajoFbKey].filter(Boolean).map(String);
    if(Object.entries(otRecords).some(([id,ot])=>otRefs.some(ref=>[id,ot.id,ot.numero,ot.otId].filter(Boolean).map(String).includes(ref))))throw fail(domain);

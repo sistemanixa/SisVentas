@@ -38,9 +38,8 @@ function create(options){
    const at=otDeleteStockAt;
    async function evidence(read){
     const original=await read('sisventas/ordenes_trabajo/'+body.otKey);if(!original)throw fail('La OT original no está disponible.');const baseline={...original};delete baseline.fbKey;if(G.digest(baseline)!==body.expectedHash)throw fail('La OT cambió. Volvé a abrirla.');
-    const sourcePairs=await pool([...Policy.domains,'ordenes_trabajo'],async domain=>{const v=await read('sisventas/'+domain);if(v===undefined||domain==='ordenes_trabajo'&&v===null)throw fail('Una fuente no se pudo verificar.');return[domain,v===null?{}:v];},6);
-    const [,otherOrders]=sourcePairs.pop();
-    const sources=Object.fromEntries(sourcePairs);if(!otherOrders||typeof otherOrders!=='object'||Array.isArray(otherOrders))throw fail('Falta verificar la custodia de las otras OT.');
+    const sources=Object.fromEntries(await pool(Policy.domains,async domain=>{const v=await read('sisventas/'+domain);if(v===undefined)throw fail('Una fuente no se pudo verificar.');return[domain,v===null?{}:v];},6));
+    const otherOrders=await read('sisventas/ordenes_trabajo');if(!otherOrders||typeof otherOrders!=='object'||Array.isArray(otherOrders))throw fail('Falta verificar la custodia de las otras OT.');
     const saleKey=original.ventaFbKey||original.ventaKey;if(!key(saleKey)||original.ventaFbKey&&original.ventaKey&&original.ventaFbKey!==original.ventaKey)throw fail('Venta ambigua.');
     const coverage=Coverage.fromSources({otKey:body.otKey,original,sale:sources.ventas[saleKey],remitos:sources.remitos}),products=coverage.productKeys;
     const inventories=Object.fromEntries(await pool(products,async product=>[product,await read('sisventas/inventario_operativo/'+product)],6));
@@ -50,7 +49,7 @@ function create(options){
    await readiness.assertCurrent(otDeleteStockProof,scope.get);await store.otDeleteOperationalReadiness.assertCurrent(otDeleteOperationalProof,scope.get);
    if(G.digest(await access(scope.get,actor))!==G.digest(captured))throw fail('La autorización cambió.');
    const initial=await evidence(scope.get);
-   async function visible(){const paths=['sisventas/ordenes_trabajo/'+body.otKey,...(initial.plan.unlinkedSaleKey?['sisventas/ventas/'+initial.plan.unlinkedSaleKey]:[]),...Object.keys(initial.inventories).map(p=>'sisventas/inventario_operativo/'+p)];await pool(paths,async p=>{const expected=p.startsWith('sisventas/ordenes_trabajo/')?initial.original:p.startsWith('sisventas/ventas/')?initial.sources.ventas[initial.plan.unlinkedSaleKey]:initial.inventories[p.split('/').at(-1)];if(typeof store.readAsUser!=='function'||G.digest(await store.readAsUser(p,actor))!==G.digest(expected))throw fail('No se pudo verificar el acceso al original.');},6);}
+   async function visible(){const paths=['sisventas/ordenes_trabajo/'+body.otKey,...(initial.plan.unlinkedSaleKey?['sisventas/ventas/'+initial.plan.unlinkedSaleKey]:[]),...Object.keys(initial.inventories).map(p=>'sisventas/inventario_operativo/'+p)];for(const p of paths){const expected=p.startsWith('sisventas/ordenes_trabajo/')?initial.original:p.startsWith('sisventas/ventas/')?initial.sources.ventas[initial.plan.unlinkedSaleKey]:initial.inventories[p.split('/').at(-1)];if(typeof store.readAsUser!=='function'||G.digest(await store.readAsUser(p,actor))!==G.digest(expected))throw fail('No se pudo verificar el acceso al original.');}}
    await visible();
    scope.beforeCommit(async({readFresh})=>{await readiness.assertCurrent(otDeleteStockProof,readFresh);await store.otDeleteOperationalReadiness.assertCurrent(otDeleteOperationalProof,readFresh);if(G.digest(await evidence(readFresh))!==G.digest(initial))throw fail('La custodia o las fuentes cambiaron.');if(G.digest(await access(readFresh,actor))!==G.digest(captured))throw fail('La autorización cambió.');await visible();});
    await scope.update(initial.plan.patch);return{ok:true,otKey:body.otKey};
