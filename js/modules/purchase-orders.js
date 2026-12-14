@@ -841,7 +841,7 @@
     var useLegacyPlanner=(materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6);
     function simulatorCurrent(){return state.activeList===list && window.permisoModulo('balancecompra') && !!useLegacyPlanner===!!((materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6));}
     if (useLegacyPlanner && !window.SVParaguayPlanner) {
-      try { if(window.SVSessionAssets) await window.SVSessionAssets.load('planner'); else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/paraguay-planner.js?v=3.17.3';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);}); }
+      try { if(window.SVSessionAssets) await window.SVSessionAssets.load('planner'); else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/paraguay-planner.js?v=3.24.13';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);}); }
       catch(e) { if(window.notify) window.notify('No se pudo cargar el simulador'); return; }
     }
     if(!simulatorCurrent())return;

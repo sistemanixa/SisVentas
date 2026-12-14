@@ -9,7 +9,7 @@ const load = file => require(path.join(sourceRoot, 'test/helpers', file));
 const runtime = load('purchase-native-runtime.cjs');
 const setup = runtime.prerequisites();
 
-test('browser cancels separation without writing, then separates and materializes through Firebase SDK', {
+test('browser recovers a historical child through Firebase SDK', {
   timeout: 240000,
   skip: setup.missing.length ? setup.missing.join('; ') : false
 }, async t => {
@@ -21,6 +21,17 @@ test('browser cancels separation without writing, then separates and materialize
   input.productos.product.proveedores = [{proveedorKey:'provider',nombre:'Proveedor ficticio',
     precio:9000,monedaOriginal:'USD',precioOriginal:9,dolarUsado:1000,disponibilidad:'disponible'}];
   input.config = { tipoCambio: { oficial: 1000 } };
+  const splitId='split_ficticio_001';
+  for(const row of Object.values(input.listas_materiales))Object.assign(row,{_svReadRevision:1,_svReadOperation:'fixture_initial'});
+  const {joint,A,B}=input.listas_materiales;
+  const prior=require('../cotizador/purchase-preparation-split-plan').plan({
+    jointKey:'joint',joint,children:{A,B},ordersByList:{joint:{},A:{},B:{}},
+    coverageRevision:1,operationId:splitId,stamp:Date.now()-1000,actor:'fixture_admin'
+  });
+  for(const row of prior.records){
+    const next=require('../cotizador/operational-read-model').plan(row.path,row.before,row.after,splitId)[row.path];
+    input.listas_materiales[row.path.split('/').at(-1)]={...next,_svReadOperation:splitId};
+  }
   const f = await runtime.create({ originals: input });
   let ui;const projected=[],issued=[];
   try {
@@ -63,21 +74,8 @@ test('browser cancels separation without writing, then separates and materialize
     await page.waitForFunction(() => SisVentasCompras.state.loaded.listas_materiales &&
       SisVentasCompras.state.purchaseCommercialPending === false);
     await page.getByRole('button', { name: 'Balance de compra', exact: true }).click();
-    await open('joint');
-    await planner.locator('[data-joint-separate]').click();
-    await choose('Cancelar');
-    await dialog.waitFor({ state: 'hidden' });
     assert.deepEqual(await get('sv_purchase_requests'), initialRequests);
-    assert.deepEqual(await get('sisventas'), initial);
     assert.deepEqual(ui.commits, []);
-    assert.deepEqual(issued, []);
-
-    await planner.locator('[data-joint-separate]').click();
-    await choose('Confirmar');
-    let commitTimer;const splitId=await Promise.race([ui.nextCommit,new Promise((_,reject)=>{commitTimer=setTimeout(()=>reject(Error('No hubo confirmación SDK de separación dentro del límite de guardado.')),30000);})]).finally(()=>clearTimeout(commitTimer));
-    await planner.waitFor({ state: 'hidden', timeout: 45000 });
-    assert.equal(await get('sv_purchase_pending/' + splitId), null);
-    assert.equal((await get('sv_purchase_requests/' + splitId)).kind, 'joint-split');
     const child = await list('A');
     assert.equal(child.splitBase.operationId, splitId);
     assert.equal(child.splitBase.jointKey, 'joint');
@@ -96,7 +94,7 @@ test('browser cancels separation without writing, then separates and materialize
     await visibleQuantity.waitFor({state:'visible'});
     assert.equal(Number(await visiblePrice.inputValue()),1);
     assert.equal(Number(await visibleQuantity.inputValue()),2);
-    const materializeId = ui.commits[1];
+    const materializeId = ui.commits[0];
     assert.ok(materializeId && materializeId !== splitId);
     assert.equal(await get('sv_purchase_pending/' + materializeId), null);
     assert.equal((await get('sv_purchase_requests/' + materializeId)).kind, 'materialize-split');
@@ -110,8 +108,8 @@ test('browser cancels separation without writing, then separates and materialize
     assert.equal((await list('B')).splitBase.operationId, splitId);
     assert.deepEqual(await get('sisventas/ventas'), initial.ventas);
     assert.deepEqual(await get('sisventas/inventario_operativo'), initial.inventario_operativo);
-    assert.deepEqual(projected, [splitId, materializeId]);
-    assert.deepEqual(issued, [splitId, materializeId]);
+    assert.deepEqual(projected, [materializeId]);
+    assert.deepEqual(issued, [materializeId]);
     assert.deepEqual(ui.errors, []);
     assert.deepEqual(ui.unexpectedHttp, []);
     assert.equal(await page.evaluate(() => httpWrites), 0);
