@@ -1,3 +1,7 @@
+# Candidata v3.24.13 · 14/12/2026
+
+Eliminación administrativa de venta con OT sin movimiento físico y compra conjunta en preparación. Se conserva el borrador guardado y la vista recompone las ventas restantes y sus extras hasta guardar. Emulador RTDB con reglas vigentes y datos ficticios, dos casos aprobados (venta con OT y OT sola). Sin cambios de permisos ni borrados en producción. Pendientes la validación de la versión completa y el despliegue coordinado del servicio y la web.
+
 # PUBLICADO v3.24.3 · Ventas no instaladas y carga de Compras · 10/12/2026
 
 Autorización explícita titular:'dalepublicalasolución'. Publicado desde3fbf097c8e2b3c227f42e6b585e59738b93246a0 (mainFF). Hostingae89f01060c15546,813activos/9cargas; contratoRAWGit3edd76248096610b711b778fcceca9b5313649bdb8ebeb61a1b98b8819890681.22activosHTTP200 conSHAexacto/cabecerasverificadas; scriptoficial confirmóweb/version/SW/Firebase v3.24.3-firebase. No backend/Rules/IAM/DNS/retención cambiados: siguen servidor242/e897 yRules1b3. Ningúnnegocioreal creado/recibido/borrado como prueba.

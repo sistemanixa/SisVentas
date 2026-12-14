@@ -1683,6 +1683,7 @@
       var m=balanceIndicadores(list), pct=function(v){return v===null?'—':v.toLocaleString('es-AR',{maximumFractionDigits:2})+'%';};
       var content;
       var statusOnly=exteriorDraftStatus(list),cardSimulator=exteriorCardSimulator(list),needsDraftDetail=['draft','discarded','committed'].includes(statusOnly)&&!(exteriorCardSimulators.has(list.fbKey)&&sameReadContext(exteriorCardSimulators.get(list.fbKey).context)&&!exteriorCardSimulators.get(list.fbKey).error);
+      if(cardSimulator&&Array.isArray(list.sources)&&cardSimulator.rows?.some(row=>row.sourceListId&&!list.sources.some(source=>source.listId===row.sourceListId)))cardSimulator=null;
       var sim=cardSimulator||list.simuladorParaguay, saved=sim?.result, rows=[...(sim?.rows||[]),...(sim?.extras||[])].filter(function(r){return Number(r.qty)>0;});
       var confirmed=!!list.compraConfirmacion || !!list.ordenesIds?.length || list.estado==='reservada', received=bucket==='completed', interrupted=list.compraConfirmacion?.estado==='pendiente';
       var stage=received?2:confirmed&&!interrupted?1:0, status=bucket==='discarded'?'Preparación descartada':bucket==='active'&&balanceFinalizado(list)?'Preparación por revisar':received?'Compra cerrada':interrupted?'Confirmación pendiente':confirmed?'Pedido confirmado':'En preparación';
