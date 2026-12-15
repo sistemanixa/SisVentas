@@ -52,7 +52,7 @@ test('one-payment history has bounded reads, concurrent independent checks and o
  const stages=new Map();let active=0,maxConcurrent=0;
  f.control.hook=async({path,override})=>{const key=(override?'user:':'service:')+path;stages.set(key,(stages.get(key)||0)+1);active++;maxConcurrent=Math.max(maxConcurrent,active);await new Promise(resolve=>setImmediate(resolve));active--;};
  const result=await f.load();finished=true;a.equal(result.paymentHistory.paidAmount,40);a.equal(authorized,2,'one initial route authorization and one fresh final authorization');
- a.equal(f.calls.length,13);a.equal(stages.get('service:'+Index.COVERAGE_PATH),2,'initial and final coverage, no redundant middle read');a(maxConcurrent>=2);a(maxConcurrent<=6);a.equal(active,0);a.deepEqual(f.root,before);
+ a.equal(f.calls.length,12);a.equal(stages.get('user:sisventas/ventas/one'),2,'initial user read and fresh ownership reread');a.equal(stages.get('user:sisventas/pagos/p'),2,'initial user read and source reread');a.equal(stages.get('service:'+Index.COVERAGE_PATH),2,'initial and final coverage, no redundant middle read');a(maxConcurrent>=2);a(maxConcurrent<=6);a.equal(active,0);a.deepEqual(f.root,before);
  const count=f.calls.length;await new Promise(resolve=>setImmediate(resolve));a.equal(f.calls.length,count,'no idle polling');a.equal(finished,true);
 });
 
@@ -67,4 +67,4 @@ test('final coverage and final sale checks still reject changes after source rer
  await a.rejects(f.load(),/cambi/);}
 });
 
-test('performance report contains only bounded numeric timings and cannot change a read result',async()=>{const f=await setup(),before=structuredClone(f.root),reports=[];const service=create({ownership:f.api,store:f.store,observe:r=>{reports.push(r);throw Error('observer failure');}});const result=await service.load({req:f.req,saleKey:'one',...await f.prepare()});a.equal(result.paymentHistory.paidAmount,40);a.equal(reports.length,1);const report=reports[0];a.equal(report.event,'sale_payment_history_performance');for(const [key,value]of Object.entries(report))if(key!=='event'){a(key.endsWith('Ms'));a(Number.isFinite(value)&&value>=0);}a.deepEqual(f.root,before);a.equal(f.calls.length,13);});
+test('performance report contains only bounded numeric timings and cannot change a read result',async()=>{const f=await setup(),before=structuredClone(f.root),reports=[];const service=create({ownership:f.api,store:f.store,observe:r=>{reports.push(r);throw Error('observer failure');}});const result=await service.load({req:f.req,saleKey:'one',...await f.prepare()});a.equal(result.paymentHistory.paidAmount,40);a.equal(reports.length,1);const report=reports[0];a.equal(report.event,'sale_payment_history_performance');for(const [key,value]of Object.entries(report))if(key!=='event'){a(key.endsWith('Ms'));a(Number.isFinite(value)&&value>=0);}a.deepEqual(f.root,before);a.equal(f.calls.length,12);});

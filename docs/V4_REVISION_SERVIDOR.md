@@ -1,6 +1,6 @@
 # SisVentas V4 · Revisión local del servidor
 
-Fecha 15/12/2026. Referencias Git V3 97a117ab y V4 6cd62994. Los cambios de la copia de prueba posteriores a esas referencias se evalúan aparte.
+Fecha 15/12/2026. Referencias Git V3 97a117ab y V4 d31f2a5e. Los cambios de la copia de prueba posteriores a esas referencias se evalúan aparte.
 
 ## Código que queda en el servidor
 
@@ -8,17 +8,17 @@ Se cuentan líneas físicas de JavaScript, CJS y MJS versionados, incluidos come
 
 | Paquete | Archivos V3 | Archivos V4 | Líneas V3 | Líneas V4 |
 |---|---:|---:|---:|---:|
-| Cotizador | 342 | 354 | 26.452 | 27.290 |
+| Cotizador | 342 | 354 | 26.452 | 27.294 |
 | Cloud Functions | 26 | 26 | 2.603 | 2.603 |
-| Total | 368 | 380 | 29.055 | 29.893 |
+| Total | 368 | 380 | 29.055 | 29.897 |
 
 ## Retiro condicionado
 
-Hasta 817 líneas de archivos completos entran en una primera revisión. Hoy hay cero líneas autorizadas para borrar en esta revisión. El máximo baja si se conserva una función compartida.
+El primer grupo suma hasta 690 líneas. Hay otras 176 compartidas con circuitos que siguen activos. El máximo de 866 incluye las 49 líneas del modelo de entrega que quedaron fuera de la primera estimación de 817. Hoy hay cero líneas autorizadas para borrar en esta revisión. El máximo baja si se conserva una función compartida.
 
 | Familias de archivos en Cotizador | Máximo de líneas | Condición previa |
 |---|---:|---|
-| ot-delivery, ot-lifecycle, modelos y políticas | 352 | Confirmar entregas, custodia, devoluciones, cierre, cálculos compartidos y recuperación |
+| ot-delivery, ot-lifecycle, modelos y políticas | 401 | Confirmar entregas, custodia, devoluciones, cierre, cálculos compartidos y recuperación |
 | purchase-approval-contract, purchase-approval-materializer, purchase-commercial-issuer, purchase-commercial-request, purchase-order-status-plan, purchase-receipt-plan y purchase-reconciliation-plan | 350 | Probar recepción y anulación en Firebase, conciliación, Exterior y reemplazo de aprobación y recuperación |
 | claim-child-documentary-removal, claim-delete-command y claim-delete-http-adapter | 115 | Sustituir cierre, relaciones y retiro de documentos con permisos equivalentes |
 
@@ -41,32 +41,7 @@ La recepción simple y la vinculada siguen pendientes de validación satisfactor
 
 ## Dependencias localizadas en el código
 
-En la base inicial se revisaron cuatro páginas y el arranque de sesión. Se encontraron 378 scripts y 183 operaciones en 45 módulos. La tabla identifica 58 operaciones en 19 módulos con 39 rutas de servidor. Las columnas distinguen el pedido directo, la llamada condicional y el trabajo que se dispara después de un cambio en Firebase. No se midió el tráfico de producción.
-
-| Módulo | HTTP | Condicional | Evento | Total |
-|---|---:|---:|---:|---:|
-dashboard | 1 | 0 | 0 | 1
-presupuesto | 0 | 1 | 0 | 1
-proyectos | 4 | 0 | 0 | 4
-venta | 3 | 1 | 0 | 4
-cobranzas | 2 | 0 | 0 | 2
-ordentrabajo | 5 | 3 | 0 | 8
-productos | 3 | 1 | 0 | 4
-empleados | 1 | 1 | 0 | 2
-usuarios | 1 | 1 | 0 | 2
-gastos | 7 | 0 | 0 | 7
-comisiones | 1 | 0 | 0 | 1
-proveedores | 0 | 1 | 0 | 1
-balancecompra | 0 | 0 | 7 | 7
-ordenes | 0 | 0 | 6 | 6
-soporte | 2 | 0 | 0 | 2
-agenda | 0 | 1 | 0 | 1
-notificaciones | 1 | 0 | 0 | 1
-distribuidora | 2 | 0 | 0 | 2
-sesion | 1 | 1 | 0 | 2
-TOTAL | 34 | 11 | 13 | 58
-
-La revisión posterior de las 34 operaciones sin ruta resuelta añadió 6 con servicio y 3 condicionales. En conjunto se localizaron al menos **67 de 183**. Entre las otras 25 del segundo análisis, 17 usan Firebase sin llamada HTTP propia identificada en ese tramo, una lee memoria, cinco tienen integración pendiente y dos carecen de lector identificado. Quedan 21 vistas declaradas locales y 21 vínculos por proximidad que requieren comprobación adicional.
+El [inventario de 183 operaciones](V4_OPERACIONES_SERVIDOR.md) distingue 51 llamadas al servicio o escrituras coordinadas, 13 procesos por eventos, 24 vistas o cálculos en pantalla y 51 usos directos de Firebase. Otras 24 dependen del recorrido, 17 quedan por confirmar y 3 corresponden a dólar externo, diagnóstico local y una acción retirada. La cifra preliminar de 67 mezclaba casos condicionales. El mínimo confirmado por código es 64. No se midió tráfico de producción.
 
 Remitos y tickets ilustran por qué importa seguir la llamada completa. La pantalla solicita una transacción de Firebase y el arranque la deriva al servicio laboral. El conteo no incluye como llamadas nuevas las verificaciones adicionales de Clientes.
 

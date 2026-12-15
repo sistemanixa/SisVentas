@@ -12,7 +12,7 @@ function install(root){
  function revealRetainedProjection(){for(const[node,before]of retainedProjectionPanels){node.hidden=before.hidden;node.inert=before.inert;}retainedProjectionPanels.clear();if(retainedProjectionLayout){const {page,before,value}=retainedProjectionLayout;if(page.style.minHeight===value)page.style.minHeight=before;retainedProjectionLayout=null;}retainedProjectionNotice?.remove();retainedProjectionNotice=null;el('page-cuentacorriente')?.removeAttribute('aria-busy');}
  function withdrawProjection(status){
   cancel();
-  if(claimed)root.SVDataReadiness?.invalidate?.(sources());
+  if(claimed){claimed=false;root.SVDataReadiness?.invalidate?.(sources());}
   if(status==='updating'||status==='error'){
    claimed=true;
    sourceTokens=sources().map(key=>root.SVDataReadiness?.beginSource?.(key,'client-accounts'));

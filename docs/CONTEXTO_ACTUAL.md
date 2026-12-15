@@ -1,3 +1,7 @@
+## Verificación local V4 del 15/12/2026 sobre d31f2a5e
+
+La suite de referencia dio 15.712 aprobadas, 10 fallidas, 122 omitidas y 0 canceladas. La revisión posterior corrige la liberación de Cuentas, las expectativas de lecturas de pagos, el montaje del buscador y el contrato de fechas ausentes. Falta repetir la suite. Chrome confirmó en móvil que el aviso de guardado deja visible el buscador. Quedan abiertos el desplazamiento de la tabla al volver, la prueba de cobro simultáneo y la admisión de compras en el emulador. Ver docs/V4_OPERACIONES_SERVIDOR.md y docs/V4_REVISION_SERVIDOR.md. Sin publicación ni retiro de servicios.
+
 ## Revisión de V4 en curso · 15/12/2026
 
 Rama codex/v4, base 6cd62994. La primera corrida de test-current sobre el árbol con cambios iniciales de Exterior y recuperación contó 15.563 aprobadas, 32 fallidas, 15 canceladas y 122 omitidas. Un proceso de visibilidad quedó abierto tras fallar la preparación y se detuvo. Los cambios posteriores requieren recontrol en navegador y repetir la suite sobre la composición final.

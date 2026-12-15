@@ -788,6 +788,13 @@ button.commercial-owner-badge:focus-visible {outline:2px solid var(--blue);outli
 /* ── NOTIF ── */
 .notif{position:fixed;bottom:130px;right:16px;background:var(--text);color:var(--bg2);padding:11px 16px;border-radius:var(--radius);font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9999;display:flex;align-items:center;gap:8px}
 .notif.show{opacity:1}
+/* Mobile notices own a layout rail; they never cover a form in mid-screen. */
+@media(max-width:768px){
+  .main.sv-notice-visible{overflow:visible}
+  .sv-notice-slot{position:sticky;top:0;z-index:9999;flex:none;min-width:0;background:var(--bg)}
+  .sv-notice-slot .notif{position:static;display:none;right:auto;bottom:auto;width:auto;max-width:none;box-sizing:border-box;margin:0 10px;white-space:normal;overflow-wrap:anywhere;align-items:flex-start;transition:none}
+  .sv-notice-slot .notif.show{display:flex;opacity:1;margin-top:8px;margin-bottom:8px}
+}
 
 /* ── AVISO MODO DEMO ── */
 .security-demo-banner{background:var(--amber-bg);color:var(--amber);border-bottom:0.5px solid var(--border2);font-size:12px;padding:7px 14px;text-align:center}

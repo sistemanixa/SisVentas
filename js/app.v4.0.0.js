@@ -11577,6 +11577,11 @@ function showPage(id, el) {
   document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
   document.querySelectorAll('.nav-item').forEach(function(n) { n.classList.remove('active'); });
   page.classList.add('active');
+  var avisoPagina=document.getElementById('notif');
+  if(avisoPagina?._svPageScope && avisoPagina._svPageScope!==id){
+    clearTimeout(notifT);
+    if(typeof avisoPagina._svHideNotice==='function')avisoPagina._svHideNotice();else avisoPagina.classList.remove('show');
+  }
   if (!sidebarDesktopActivo()) closeSidebarMobile();
   if (window.SVBackNavigation) window.SVBackNavigation.schedule();
   if (id === 'proveedores') renderResumenPreciosProveedores();
@@ -11753,9 +11758,22 @@ function showPage(id, el) {
   }
 }
 
-function notify(msg, duracionMs) {
+function notify(msg, duracionMs, opcionesAviso) {
   var n = document.getElementById('notif');
   if (!n) return;
+  var main = document.querySelector?.('.main');
+  var content = main?.querySelector?.('.content');
+  var scroll = document.scrollingElement || document.documentElement;
+  function anchor() { return content && scroll && typeof content.getBoundingClientRect === 'function' ? { top:content.getBoundingClientRect().top, scroll:scroll.scrollTop } : null; }
+  function keepAnchor(before) { if (!before || !(before.scroll > 0) || scroll.scrollTop !== before.scroll) return; var delta=content.getBoundingClientRect().top-before.top; if (Number.isFinite(delta) && delta) scroll.scrollTop=before.scroll+delta; }
+  var before = anchor();
+  if (main && content && content.parentElement === main && typeof main.insertBefore === 'function') {
+    var slot = document.getElementById('sv-notice-slot');
+    if (!slot) { slot=document.createElement('div');slot.id='sv-notice-slot';slot.className='sv-notice-slot';main.insertBefore(slot,content); }
+    if (n.parentElement !== slot) slot.appendChild(n);
+  }
+  n._svPageScope = opcionesAviso && typeof opcionesAviso.page === 'string' ? opcionesAviso.page : '';
+  n._svHideNotice = function() { var prior=anchor();n.classList.remove('show');main?.classList.remove('sv-notice-visible');n._svPageScope='';keepAnchor(prior); };
   var icono = document.createElement('i');
   var texto = String(msg || '');
   var fallo = /^(?:[⚠❌]\s*)?(?:error\b|no se pud(?:o|ieron)\b|no ten[eé]s permiso\b|acceso restringido\b)/i.test(texto);
@@ -11767,13 +11785,15 @@ function notify(msg, duracionMs) {
   icono.setAttribute('aria-hidden', 'true');
   n.replaceChildren(icono, document.createTextNode(' ' + texto));
   n.classList.add('show');
+  main?.classList.add('sv-notice-visible');
+  keepAnchor(before);
   clearTimeout(notifT);
   // Los avisos de la esquina inferior derecha suelen incluir importes,
   // nombres o una acción sugerida. 2,5 segundos no alcanzaban para leerlos.
   // Cada llamada puede pedir más tiempo; si no, permanecen 8 segundos.
   var tiempoVisible = Number(duracionMs);
   if (!(tiempoVisible > 0)) tiempoVisible = 8000;
-  notifT = setTimeout(function() { n.classList.remove('show'); }, tiempoVisible);
+  notifT = setTimeout(function() { n._svHideNotice(); }, tiempoVisible);
 }
 function puedeVerMargenVenta() {
   return typeof window.tienePermiso === 'function' ? window.tienePermiso('ventas.verMargen') : false;
@@ -31031,7 +31051,7 @@ function fbCargarOrdenes() {
   return Promise.resolve().then(function(){return assets.load('compras');}).then(function(){
     if(contexto()&&svPuedeLeerDominio('ordenes'))return window.SisVentasCompras.start();
   }).catch(function(){
-    if(contexto()&&(!name||page.classList.contains('active')))notify('No se pudo cargar Compras. Volvé a intentar.');
+    if(contexto()&&name&&page.classList.contains('active'))notify('No se pudo cargar Compras. Volvé a intentar.',undefined,{page:name});
   }).finally(function(){
     if(name)loading?.setPending?.(page,name,owner,false);
   });

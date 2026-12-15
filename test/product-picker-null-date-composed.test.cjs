@@ -15,12 +15,12 @@ async function fixture(scenario){
  return{dto,item,bind,dateOwner,input};
 }
 for(const scenario of ['offer','local-reference','public-reference']){
- test('real Facts to binding preserves canonical null date: '+scenario,async()=>{
+ test('Facts retains null and the purchase draft omits absent dates: '+scenario,async()=>{
   const f=await fixture(scenario),before=structuredClone(f.dto);
   assert.equal(f.dateOwner(f.dto.incorporation).priceDate,null);
   const result=f.bind();assert.deepEqual(f.dto,before);
   if(scenario==='public-reference'){assert.equal(result.providerReference.priceDate,null);assert.equal(result.providerReference.amount,2);assert.equal(result.providerReference.currency,'USD');assert.equal(result.productKey,'p');}
-  else{assert.equal(result.productKey,'p');assert.equal(result.providerKey,'foreign');assert.equal(result.agreed,2);assert.equal(result.reference.currency,'USD');assert.equal(result.localReference.amount,9);assert.equal(result.localReference.currency,'ARS');assert.equal(scenario==='offer'?result.reference.date:result.localReference.priceDate,null);}
+  else{assert.equal(result.productKey,'p');assert.equal(result.providerKey,'foreign');assert.equal(result.agreed,2);assert.equal(result.reference.currency,'USD');assert.equal(result.localReference.amount,9);assert.equal(result.localReference.currency,'ARS');assert.equal(scenario==='offer'?Object.hasOwn(result.reference,'date'):Object.hasOwn(result.localReference,'priceDate'),false);}
  });
  for(const invalid of [42,{unexpected:true},undefined])test('binding rejects noncanonical date '+JSON.stringify(invalid)+': '+scenario,async()=>{
   const f=await fixture(scenario),detail=structuredClone(f.dto.incorporation);f.dateOwner(detail).priceDate=invalid;assert.throws(()=>f.bind(detail));
