@@ -58312,6 +58312,11 @@ function _selProdGlobal(item) {
     }, 120);
   }
 }
+function _svRetirarContinuacionAlEditar(evento) {
+  var input=evento.target;
+  if(input?.matches?.('input.qty,input.ppqty,input.price,input.ppprice,input.disc')&&(input.closest('#pp-body')||input.closest('#det-body')))_svProductContinuationEpoch++;
+}
+['focusin','input'].forEach(function(name){document.addEventListener(name,_svRetirarContinuacionAlEditar,true);});
 ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:page-changed'].forEach(function(name){document.addEventListener(name,_svCloseProductSelection);});
 var _ventaMonedaActual = 'ARS'; // 'ARS' o 'USD'
 

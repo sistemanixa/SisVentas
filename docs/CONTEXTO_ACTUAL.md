@@ -1,3 +1,11 @@
+## V4 local · 15/12/2026 · Compras y control de operador
+
+La suite sobre eea36189 registró 15.738 aprobadas, 1 fallo en la cantidad de un presupuesto a 390 px y 122 omitidas en 16 min 19 s. La cantidad incorrecta no se reprodujo en seis recontroles. Se corrigió por separado la pérdida de foco al editar antes de la apertura automática de la siguiente fila. Pasaron 21 pruebas de continuación y 5 recorridos en Chrome con datos ficticios, incluidos venta, presupuesto y cobro de dos actores. Falta la suite sobre el conjunto final.
+
+Cuarenta omisiones funcionales se ejecutaron por separado con resultados positivos en copias locales. Son 8 casos de navegador, 27 de emulador, 2 de SDK con navegador y 3 de Compras mediante node scripts/test-purchase-optin-node.cjs. Las restantes incluyen 9 contratos dependientes de base, 72 derivaciones sujetas al paquete seleccionado y 1 medición histórica. No sumar estas corridas a la suite original.
+
+La recepción comercial válida sigue rechazada por el emulador con datos sintéticos. El ensayo con cantidad previa ausente mantuvo intactas las 85 rutas comprobadas tras el rechazo. Aprobar el pedido técnico no confirma el ingreso. Pendientes admisión simple y vinculada, montaje del guardado y recuperación de la proyección sin mostrar datos desactualizados. No se activaron permisos ni se publicó.
+
 ## Verificación local V4 del 15/12/2026 sobre d31f2a5e
 
 La suite de referencia dio 15.712 aprobadas, 10 fallidas, 122 omitidas y 0 canceladas. La revisión posterior corrige la liberación de Cuentas, las expectativas de lecturas de pagos, el montaje del buscador y el contrato de fechas ausentes. Falta repetir la suite. Chrome confirmó en móvil que el aviso de guardado deja visible el buscador. Quedan abiertos el desplazamiento de la tabla al volver, la prueba de cobro simultáneo y la admisión de compras en el emulador. Ver docs/V4_OPERACIONES_SERVIDOR.md y docs/V4_REVISION_SERVIDOR.md. Sin publicación ni retiro de servicios.
