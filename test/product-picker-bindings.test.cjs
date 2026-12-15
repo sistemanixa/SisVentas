@@ -86,3 +86,27 @@ test('el tipo del servidor se coteja sólo cuando el flujo espera un tipo',()=>{
   assert.deepEqual(itemType(item,{itemType:'labor'}),{itemType:'labor'});
   assert.throws(()=>itemType(item,{itemType:'labor'},'product'),/tipo/);
 });
+test('Exterior conserva fechas verificadas y omite las ausentes al guardar y reabrir',()=>{
+  const {validate}=require('../js/core/purchase-simulator-dto.v1');
+  const offer={providerKey:'a',providerName:'Proveedor',method:'exterior',converted:false,offerLink:null,offerCode:null};
+  const quoted={...item,quote:{amount:129,currency:'USD'}};
+  for(const priceDate of [null,'2026-12-08']){
+    const localReference={amount:200,currency:'ARS',providerKey:'local',providerName:'Proveedor local',priceDate};
+    const row=exterior(quoted,{...offer,priceDate,localReference});
+    const snapshot={version:6,parameters:{},complete:true,extras:[row]};
+    const [saved]=validate(JSON.parse(JSON.stringify(validate(snapshot)))).extras;
+    assert.equal(saved.reference.amount,129);
+    assert.equal(saved.localReference.amount,200);
+    assert.equal(saved.reference.providerKey,'a');
+    assert.equal(saved.localReference.providerKey,'local');
+    assert.equal(Object.hasOwn(saved.reference,'date'),priceDate!==null);
+    assert.equal(Object.hasOwn(saved.localReference,'priceDate'),priceDate!==null);
+    if(priceDate!==null){
+      assert.equal(saved.reference.date,priceDate);
+      assert.equal(saved.localReference.priceDate,priceDate);
+    }
+  }
+  const reference={amount:200,currency:'ARS',providerKey:'local',providerName:'Proveedor local',priceDate:null};
+  assert.throws(()=>exterior(quoted,{...offer,priceDate:123,localReference:reference}),/oferta/);
+  assert.throws(()=>exterior(quoted,{...offer,priceDate:null,localReference:{...reference,priceDate:123}}),/Referencia local/);
+});

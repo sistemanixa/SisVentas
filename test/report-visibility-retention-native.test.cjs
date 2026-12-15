@@ -18,8 +18,8 @@ for(const width of [390,1280])test('report retains verified DOM and period acros
   });
   assert.equal(before.active,0);assert.equal(await page.evaluate(()=>SVCommercialReportHost.canRetainView('reportes')),true);
   assert.equal(await page.evaluate(()=>savedRow===document.querySelector('#emp-resumen-tbody tr')),true);
-  await page.evaluate(()=>{fixtureHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
-  await page.waitForFunction(()=>fixtureWatches.filter(x=>x.active).length===4);
+  assert.equal(await page.evaluate(()=>{fixtureHidden=false;document.dispatchEvent(new Event('visibilitychange'));return document.querySelector('#page-reportes .metrics').hidden;}),true,'hide retained data synchronously while rechecking');
+  await page.waitForFunction(()=>fixtureWatches.filter(x=>x.active).length===5&&['sv_commercial_pages_config','sv_client_accounts_config','sv_commercial_pages/v1/coverage','sisventas/empleados','sisventas/listados_resumen/gastos'].every(path=>fixtureWatches.filter(w=>w.active&&w.path===path).length===1)&&SVCommercialReportHost.current('reportes')?.sales.length===55);
   assert.equal(await page.evaluate(()=>fixtureCalls.length),before.reads,'unchanged markers must not reload totals or sale originals');
   assert.equal(await page.evaluate(()=>savedRow===document.querySelector('#emp-resumen-tbody tr')&&savedFocus===document.activeElement&&savedScroll===window.scrollY),true);
   assert.equal(await page.locator('#rent-periodo').inputValue(),'mes_anterior');

@@ -3,16 +3,34 @@
  const iso=v=>{const s=String(v||'').trim(),m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):/^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';};
  const immutable=['creadaPor','creadaPorRol','creadaPorUid','creadoPor','creadoPorUid','createdBy','usuario','ts','creadoEn','creadorOriginalUid','creadorOriginalNombre','responsableUid','responsableNombre','responsableRol','responsableRevision','responsableActualizadoEn'];
  function preserve(changes,baseline){const out=root.SVCommercialOwnership.clean(root.SVCommissionGeneration?.preserveCosts(changes,baseline)||changes);if(changes?.fbKey)out.fbKey=changes.fbKey;if(!baseline)return out;for(const k of immutable){if(Object.hasOwn(baseline,k))out[k]=baseline[k];else delete out[k];}const manual=out.fechaCambioManual&&out.fechaCambioManual.anterior===iso(baseline.fecha)&&out.fechaCambioManual.nueva===iso(out.fecha);if(!manual){out.fecha=baseline.fecha;if(baseline.fechaOrden)out.fechaOrden=baseline.fechaOrden;else delete out.fechaOrden;}if(out.audit){const current=Object.values(baseline.audit||{}),seen=new Set(current.map(a=>JSON.stringify(a)));out.audit=current.concat(Object.values(out.audit).filter(a=>!seen.has(JSON.stringify(a))));}return out;}
+ const dateDecisions=new WeakMap();
  async function dateChoice(type){
-  const input=document.getElementById(type==='venta'?'venta-fecha':'pp-fecha'),base=type==='venta'?root._ventaEditandoOriginal:root._pptoEditorBase;
-  const value=iso(input?.value)||iso(base?.fecha)||root.svFechaLocalISO();
-  if(!base||value===iso(base.fecha))return {value};
-  const signature=[base.fbKey,iso(base.fecha),value].join('|');
-  if(input._svDateChoice?.signature===signature)return input._svDateChoice.result;
-  const update=await root.svConfirm('Cambiaste la fecha de '+iso(base.fecha)+' a '+value+'. ¿Querés actualizar los productos con el catálogo actual o conservar los importes?',{titulo:'Cambio de fecha',textoAceptar:'Actualizar productos',textoCancelar:'Conservar importes'});
-  if(update){if(type==='venta')root.actualizarValoresVenta();else root.actualizarValoresPpto();}
-  const result={value,event:{anterior:iso(base.fecha),anteriorValor:base.fecha??null,nueva:value,actualizarProductos:update,actorUid:root.currentUserUid||'',fecha:new Date().toISOString()}};
-  input._svDateChoice={signature,result};return result;
+  const id=type==='venta'?'venta-fecha':'pp-fecha',editor=type==='venta'?'_ventaEditandoOriginal':'_pptoEditorBase';
+  const input=document.getElementById(id),base=root[editor],value=iso(input?.value)||iso(base?.fecha)||root.svFechaLocalISO();
+  const previous=input&&dateDecisions.get(input);
+  if(!base||value===iso(base.fecha)){if(input)dateDecisions.delete(input);return {value};}
+  if(!input)return null;
+  const before=iso(base.fecha),uid=root.currentUserUid,db=root.fbDB,user=root.fbAuth?.currentUser;
+  const check=root.svCapturarContextoOperacion?.();
+  const signature=[uid,root.currentRole,root._svOperacionesSesionEpoch,root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision,root.location?.hash,before,value];
+  const matches=entry=>entry.base===base&&entry.user===user&&entry.db===db&&entry.signature.every((part,i)=>part===signature[i]);
+  if(previous&&!previous.invalidated&&matches(previous))return previous.task;
+  if(previous?.pending){previous.invalidated=true;return null;}
+  const entry={base,user,db,signature,pending:true};
+  dateDecisions.set(input,entry);
+  entry.task=Promise.resolve().then(async()=>{
+   const current=()=>!entry.invalidated&&dateDecisions.get(input)===entry&&document.getElementById(id)===input&&root[editor]===base&&
+    iso(base.fecha)===before&&iso(input.value)===value&&root.currentUserUid===uid&&root.fbDB===db&&root.fbAuth?.currentUser===user&&
+    root.currentRole===signature[1]&&root._svOperacionesSesionEpoch===signature[2]&&
+    root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision===signature[3]&&root.location?.hash===signature[4]&&(!check||check());
+   if(!current())return null;
+   const update=await root.svConfirm('Cambiaste la fecha de '+before+' a '+value+'. ¿Querés actualizar los productos con el catálogo actual o conservar los importes?',{titulo:'Cambio de fecha',textoAceptar:'Actualizar productos',textoCancelar:'Conservar importes'});
+   if(!current())return null;
+   if(update){if(type==='venta')root.actualizarValoresVenta();else root.actualizarValoresPpto();}
+   entry.pending=false;
+   return {value,event:{anterior:before,anteriorValor:base.fecha??null,nueva:value,actualizarProductos:update,actorUid:uid||'',fecha:new Date().toISOString()}};
+  }).finally(()=>{if(entry.pending&&dateDecisions.get(input)===entry)dateDecisions.delete(input);});
+  return entry.task;
  }
  function auditDate(record,choice){if(!choice?.event)return;record.fecha=choice.value;record.fechaOrden=choice.value;record.fechaCambioManual=choice.event;record.audit=Object.values(record.audit||{}).concat([{fecha:choice.event.fecha,usuario:root.currentUser||'Usuario',actorUid:root.currentUserUid||'',accion:'Fecha cambiada manualmente: '+choice.event.anterior+' → '+choice.event.nueva+(choice.event.actualizarProductos?' · productos actualizados desde catálogo':' · importes conservados')}]);}
  async function assignDialog(type,id){

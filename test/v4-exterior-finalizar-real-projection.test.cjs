@@ -8,7 +8,7 @@ const Direct=require('../js/core/purchase-exterior-direct');
 const Operational=require('../js/core/operational-read-model');
 const Model=require('../js/core/purchase-exterior-close-plan.v1');
 
-async function fixture(inconsistent){
+async function fixture(inconsistent,qty){
  const source=fs.readFileSync(require.resolve('./purchase-exterior-direct-wire.test.cjs'),'utf8');
  const box={require,module:{exports:{}},structuredClone};
  vm.runInNewContext(source.slice(0,source.indexOf('\ntest('))+'\nmodule.exports={fixture};',box);
@@ -22,7 +22,7 @@ async function fixture(inconsistent){
  delete f.list.ventaFbKey;
  f.inventory.general=16;
  const sim=f.args.input.snapshot,row=sim.rows[0];
- sim.rows=['A','B'].map(sourceListId=>({...row,sourceListId,sourceLine:sourceListId+':0'}));
+ sim.rows=['A','B'].map(sourceListId=>({...row,qty,requestedQty:qty,baselineUnit:100,sourceListId,sourceLine:sourceListId+':0'}));
  sim.extras=[{productKey:'P',code:'P',method:'exterior',providerKey:'pv',provider:'Proveedor',qty:1,agreed:0.3}];
  for(const [p,v]of [['sisventas/listas_materiales/A',a],['sisventas/listas_materiales/B',b],['sisventas/ventas/B',saleB]])f.values.set(p,v);
  for(const [path,value]of [...f.values]){
@@ -33,8 +33,8 @@ async function fixture(inconsistent){
  return f;
 }
 
-for(const scenario of ['finalizar','proyección rechazada','historial incoherente'])test('Finalizar conjunto con escritor y plan reales: '+scenario,async()=>{
- const f=await fixture(scenario==='historial incoherente'),storage=new Map(),writes=[],reads=[],listeners=new Map(),tree={};
+for(const scenario of ['finalizar','proyección rechazada','historial incoherente',1,4,1.25])test('Finalizar conjunto con escritor y plan reales: '+scenario,async()=>{
+ const qty=typeof scenario==='number'?scenario:2, f=await fixture(scenario==='historial incoherente',qty),storage=new Map(),writes=[],reads=[],listeners=new Map(),tree={};
  function put(p,v){const keys=p.split('/');let node=tree;for(const k of keys.slice(0,-1))node=node[k]??={};if(v===null)delete node[keys.at(-1)];else node[keys.at(-1)]=JSON.parse(JSON.stringify(v),(_k,value)=>value&&value['.sv']==='timestamp'?1700000000000:value);}
  const get=p=>p.split('/').reduce((row,key)=>row?.[key],tree)??null;
  for(const [p,v]of f.values)put(p,v);
@@ -70,7 +70,15 @@ for(const scenario of ['finalizar','proyección rechazada','historial incoherent
  assert.ok(Number.isSafeInteger(opened._svReadRevision));
  const ui=fs.readFileSync(require.resolve('../js/modules/exterior-preparation.js'),'utf8');
  const forms=ui.slice(ui.indexOf('    function draftSnapshot('),ui.indexOf('    function close(force)'));
- const review={...f.args.input.snapshot,result:{orderTotal:1500,extraTotal:300}};
+ const previewRoot={document:{},SVCommercialMoney:require('../js/core/commercial-money.v1'),SVPurchaseExteriorCloseMoney:require('../js/core/purchase-exterior-close-money.v1')};
+ vm.runInNewContext(ui,{window:previewRoot,structuredClone,console});
+ const prep=previewRoot.SVExteriorPreparation;
+ const draft=structuredClone(f.args.input.snapshot);
+ Object.assign(draft.parameters,{usdMode:'manual',usdt:1000,expensesInitialized:true,revenue:10000,baseline:2000});
+ const calculated=prep.calculateDraft(draft);
+ assert.equal(calculated.complete,true,JSON.stringify(calculated.pending));
+ const review=structuredClone(prep.canonicalClosePreview(calculated));
+ assert.equal(review.result.orderTotal,(qty*2+1)*300);
  const messages=[],calls=[];
  const context=vm.createContext({ctx:{joint:true,direct:true,reviewClose:snapshot=>Model.countBusinessRecords({listKey:'L',list:f.list,draft:f.draft,simulator:snapshot}),
   closeExteriorPurchase:snapshot=>caller.runExteriorDirect('closeExteriorPurchase',opened,snapshot,1,undefined,opened._svReadRevision),
@@ -89,11 +97,17 @@ for(const scenario of ['finalizar','proyección rechazada','historial incoherent
  for(let i=0;i<150&&!listeners.size;i++)await new Promise(resolve=>setTimeout(resolve,1));
  const entry=[...listeners][0];
  assert.ok(entry,'el escritor debe esperar la proyección');assert.equal(writes.length,1);assert.deepEqual(calls,[]);
- assert.equal(get('sisventas/inventario_operativo/P/general'),21);
+ assert.equal(get('sisventas/inventario_operativo/P/general'),17+qty*2);
  assert.equal(get('sisventas/inventario_operativo/P/enCompra'),7);
  assert.equal(get('sisventas/inventario_operativo/P/stockFlowRevision'),2);
- assert.equal(get('sisventas/compras_resumen/inventario_operativo/P/general'),21);
- assert.deepEqual(Object.values(tree.sisventas.ordenes).map(o=>[o.origen,o.items[0].cantidadRecibida]).sort(),[['extra_stock',1],['venta',2],['venta',2]]);
+ assert.equal(get('sisventas/compras_resumen/inventario_operativo/P/general'),17+qty*2);
+ assert.deepEqual(Object.values(tree.sisventas.ordenes).map(o=>[o.origen,o.items[0].cantidadRecibida]).sort(),[['extra_stock',1],['venta',qty],['venta',qty]]);
+ for(const k of ['S','B']){
+  const item=get('sisventas/ventas/'+k).items[0];
+  assert.equal(item.qty,10);
+  assert.equal(item.costoTotalCompra,1000+200*Math.min(qty,2));
+ }
+ assert.equal(Object.values(tree.sisventas.ordenes).reduce((n,o)=>n+o.total,0),review.result.orderTotal);
  for(const k of ['S','B'])for(const field of ['subtotal','total','iva','pagos','comisionados'])assert.deepEqual(get('sisventas/ventas/'+k)[field],same[k][field]);
  assert.deepEqual(get('sisventas/listas_materiales/L/sources'),f.list.sources);
  for(const key of ['A','B'])assert.equal(get('sisventas/listas_materiales/'+key+'/compraConjuntaId'),'L');

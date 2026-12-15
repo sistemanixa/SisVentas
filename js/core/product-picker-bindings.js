@@ -16,7 +16,7 @@
     if(!keys(value,['amount','currency','providerKey','providerName','priceDate'])||value.currency!=='ARS'||
       typeof value.amount!=='number'||!Number.isFinite(value.amount)||value.amount<=0||!tech(value.providerKey)||
       !text(value.providerName)||(value.priceDate!==null&&(typeof value.priceDate!=='string'||value.priceDate.length>32)))throw new Error('Referencia local inválida.');
-    return {amount:value.amount,currency:'ARS',basis:'current',providerKey:value.providerKey,provider:value.providerName,priceDate:value.priceDate};
+    return {amount:value.amount,currency:'ARS',basis:'current',providerKey:value.providerKey,provider:value.providerName,...(value.priceDate===null?{}:{priceDate:value.priceDate})};
   }
   function offerLink(value){
     if(value===null)return null;
@@ -35,7 +35,7 @@
     return {productKey:item.selection.productKey,code:item.code,description:item.name,providerKey:detail.providerKey,provider:detail.providerName,
       method:detail.method,destination:'stock',include:detail.method==='exterior',qty:1,agreed:amount,manualPrice:false,
       offerKey:item.selection.offerKey,offerLink:offerLink(detail.offerLink),offerCode:detail.offerCode,localReference:localReference(detail.localReference),
-      reference:{amount,currency:item.quote.currency,provider:detail.providerName,providerKey:detail.providerKey,date:detail.priceDate,converted:detail.converted}};
+      reference:{amount,currency:item.quote.currency,provider:detail.providerName,providerKey:detail.providerKey,...(detail.priceDate===null?{}:{date:detail.priceDate}),converted:detail.converted}};
   }
   function documentLine(item,detail,currency){
     const warranty=detail?.warranty;

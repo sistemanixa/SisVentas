@@ -52,7 +52,7 @@ test('al abrir reemplaza un proveedor ajeno al producto por uno vinculado con su
 test('cantidad editable recalcula totales y ganancia sin imputar extras a la venta',()=>{
  const {agreedSummary}=require('../js/modules/exterior-preparation');const d=draft();d.rows=[{...row('A',2,100),requestedQty:1}];d.extras=[{...row('X',1,50),destination:'stock'}];d.parameters.usdt=1250;
  const t=agreedSummary(d);assert.equal(t.ars,150000);assert.equal(t.usd,150);assert.equal(t.usdt,120);assert.equal(t.before,240000);assert.equal(t.after,260000);
- const calc=calculateDraft(d);assert.equal(calc.rows[0].qty,1);assert.equal(calc.rows[0].existing,0);assert.ok(calc.pending.some(p=>p.includes('Cantidad pendiente')));
+ const calc=calculateDraft(d);assert.equal(calc.rows[0].qty,1);assert.equal(calc.rows[0].existing,0);assert.equal(calc.complete,true);assert.deepEqual(calc.pending,[]);
  const sale={subtotal:600000,items:[{cod:'A',qty:2,costoUnitarioCompra:120000}]};d.rows[0].sourceLine=0;
  const saved=applySaleCosts(sale,d.rows,1000,cost,income);assert.equal(saved.items[0].costoTotalCompra,220000);assert.equal(saved.items[0].qty,2);
 });
@@ -64,7 +64,7 @@ test('migración antigua no convierte costo local ARS en USD ni duplica cantidad
  const saved={version:4,rows:[{...source,qty:1}],parameters:{usd:1540,baseline:70840,revenue:90000}};
  const d=initialize({rows:[source],saved,catalog:[{key:'A',providers:[{proveedorKey:'P',nombre:'Flytec',exterior:true,usd:23}]}]});
  assert.equal(d.rows[0].method,'local');assert.equal(d.rows[0].reference.currency,'ARS');assert.equal(d.rows[0].agreed,35420);assert.equal(d.rows[0].requestedQty,1);
- const result=calculateDraft(d);assert.equal(result.rows[0].qty,1);assert.equal(result.result.orderTotal,35420);assert.ok(result.pending.some(p=>p.includes('Cantidad pendiente')));
+ const result=calculateDraft(d);assert.equal(result.rows[0].qty,1);assert.equal(result.result.orderTotal,35420);assert.equal(result.complete,true);assert.deepEqual(result.pending,[]);
  assert.equal(require('../js/modules/exterior-preparation').agreedSummary(d).ars,35420);
 });
 test('precio manual sólo se conserva cuando su moneda coincide con el proveedor',()=>{
@@ -74,3 +74,23 @@ test('precio manual sólo se conserva cuando su moneda coincide con el proveedor
 });
 
 test('un centavo de logística se distribuye sin residuos negativos ni duplicarse',()=>{const d=draft();d.parameters.shippingInsuredUSD=0;d.parameters.remoteOther=.01;d.rows=Array.from({length:100},(_,i)=>row('F'+i,1,1));const r=calculateDraft(d);assert.equal(r.result.logistics,.01);assert.equal(r.result.remoteAllocation.reduce((s,v)=>s+Math.round(v*100),0),1);assert.ok(r.result.remoteAllocation.every(v=>v>=0));});
+
+for(const [purchased,saleUnits,expectedCost] of [[1,1,220000],[3,2,200000]]){
+ test('cantidad libre '+purchased+' conserva la cantidad vendida y separa costo de compra',()=>{
+  const {agreedSummary}=require('../js/modules/exterior-preparation');
+  const d=draft();d.parameters={...d.parameters,baseline:240000,shippingInsuredUSD:0};d.rows=[{...row('A',2,100),requestedQty:purchased}];
+  const summary=agreedSummary(d),calc=calculateDraft(d);
+  assert.equal(calc.complete,true);assert.deepEqual(calc.pending,[]);assert.equal(calc.rows[0].needed,2);
+  assert.equal(calc.rows[0].qty,purchased);assert.equal(calc.result.orderTotal,purchased*100000);
+  assert.equal(summary.ars,purchased*100000);assert.equal(summary.after,d.parameters.revenue-expectedCost);
+  assert.equal(calc.result.profit,d.parameters.revenue-expectedCost);
+  const sale={subtotal:600000,items:[{cod:'A',qty:2,costoUnitarioCompra:120000}]};
+  const out=applySaleCosts(sale,[{...d.rows[0],sourceLine:0}],1000,cost,income);
+  assert.equal(out.items[0].qty,2);assert.equal(out.items[0].preparacionCompra.cantidadComprar,saleUnits);
+  assert.equal(out.items[0].costoTotalCompra,expectedCost);assert.equal(out.items[0].compraExteriorAplicada.cantidad,purchased);
+ });
+}
+test('una cantidad negativa sigue siendo inválida aunque la cantidad prevista sea orientativa',()=>{
+ const d=draft();d.rows[0].requestedQty=-1;
+ assert.equal(calculateDraft(d).complete,false);assert(calculateDraft(d).pending.some(message=>/Revisar cantidad/.test(message)));
+});

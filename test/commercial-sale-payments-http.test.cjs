@@ -45,3 +45,19 @@ test('ordinary record GET is unchanged and does not load payment sources',async(
 test('commission purpose retains its native economic projection and authorization',async()=>{
  const f=await fixture();f.root.sisventas.ventas.one.audit=[{accion:'Private fixture audit'}];f.root.sisventas.ventas.one.total=100;const before=structuredClone(f.root),r=await f.request('/comerciales/ventas/registro/one?para=comision','admin');a.equal(r.status,200);a.deepEqual(r.body,{ok:true,record:{...nativeRequire('./commission-detail-projection').project(before.sisventas.ventas.one),fbKey:'one'},projection:'commission-economic-v1'});const denied=await f.request('/comerciales/ventas/registro/one?para=comision');a.equal(denied.status,403);a.equal(denied.body.ok,false);a.equal(f.calls.length,0);a.deepEqual(f.root,before);
 });
+
+test('each request reads the sale twice under the actor and validates payment and coverage again',async()=>{
+ const f=await fixture(),url='/comerciales/ventas/registro/one?para=pagos';
+ for(let i=0;i<2;i++){
+  f.calls.length=0;
+  a.equal((await f.request(url)).status,200);
+  const count=path=>f.calls.filter(c=>c.path===path).length;
+  a.deepEqual([count('sisventas/ventas/one'),count('sisventas/pagos/p'),count(nativeRequire('./payment-membership-index').COVERAGE_PATH)],[2,2,2]);
+ }
+});
+test('sale changed while reading the payment is rejected by the final authorized read',async()=>{
+ const f=await fixture();
+ f.control.change=()=>{f.root.sisventas.ventas.one.totalPagado=41;};
+ const r=await f.request('/comerciales/ventas/registro/one?para=pagos');
+ a.equal(r.status,409);a.equal(Object.hasOwn(r.body,'paymentHistory'),false);
+});

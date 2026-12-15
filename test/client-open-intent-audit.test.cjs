@@ -22,12 +22,21 @@ test('Account ledger marks previous detail inert and discards old account respon
    const id=target.searchParams.get('accountId');requests.push(id);
    return new Promise(resolve=>{releases[id]=()=>resolve({ok:true,status:200,json:async()=>({ok:true,rows:[],revision:1,limit:50,totalMovements:0,openingCents:0,closingCents:100})});});
   }},
-  URLSearchParams,AbortSignal,doc:{hidden:false},capture:()=>({role:'administrativo',auth}),clientStop:()=>stopped++,clientWatch:{id:'previous'},epoch:1,detailSequence:0,detail:null,preparedSales:null,selectedClient:null,active:()=>true,el,
+  availabilityStatus:'checking',availabilityStop:null,availabilitySequence:0,availabilityRevision:'',suspended:null,
+  Availability:require('../js/core/purchase-projection-availability.v1'),
+  target:()=>true,allowed:()=>true,withdrawProjection(status){assert.equal(status,'checking');},
+  URLSearchParams,AbortSignal,doc:{hidden:false},capture:()=>({uid:auth.uid,db:context.root.fbDB,permissionRevision:1,role:'administrativo',auth}),clientStop:()=>stopped++,clientWatch:{id:'previous'},epoch:1,detailSequence:0,detail:null,preparedSales:null,selectedClient:null,active:()=>true,el,
   reader:{ledger(){assert.fail('The administrative extract must use its protected endpoint');},account:async id=>({account:{id,identity:{label:id},totalCents:100,paidCents:0,balanceCents:100,revision:1}})},
   range:()=>({}),setAccount:account=>seen.push(account.id),text(){},money:String,pager(){},esc:String,movement:row=>row,receiptButtons:()=>''
  };
  vm.createContext(context);
- vm.runInContext(extract('status')+'\n'+extract('stopClient')+'\n'+extract('watchClient')+'\n'+extract('readStatement')+'\n'+extract('loadDetail')+'\n'+extract('openDetail'),context);
+ const metadata=require('./helpers/client-account-mode-metadata.cjs');
+ const config={schema:1,generation:'g',ready:true,writerMode:'coordinated-v1'};
+ auth.uid='u';
+ Object.assign(context.root,{currentUserUid:auth.uid,currentRole:'administrativo',fbAuth:{currentUser:auth},fbDB:{},
+  PERMISOS_ROLES:{administrativo:{indiceRevision:1}},document:context.doc,fbRef:(_,path)=>path,
+  fbOnValue(path,notify){notify({val:()=>metadata.value(path,config)});return()=>{};}});
+ vm.runInContext(extract('sameWriteActor')+'\n'+extract('projectionAvailable')+'\n'+extract('status')+'\n'+extract('stopClient')+'\n'+extract('watchClient')+'\n'+extract('readStatement')+'\n'+extract('loadDetail')+'\n'+extract('openDetail'),context);
  const first=context.openDetail('A');
  assert.equal(stopped,1,'Opening a new account must cancel its previous client listener');
  assert.ok(Object.hasOwn(el('cc-detail').attributes,'inert'));

@@ -1,3 +1,12 @@
+## Revisión de V4 en curso · 15/12/2026
+
+Rama codex/v4, base 6cd62994. La primera corrida de test-current sobre el árbol con cambios iniciales de Exterior y recuperación contó 15.563 aprobadas, 32 fallidas, 15 canceladas y 122 omitidas. Un proceso de visibilidad quedó abierto tras fallar la preparación y se detuvo. Los cambios posteriores requieren recontrol en navegador y repetir la suite sobre la composición final.
+
+En copia local se reunieron cambios para reabrir Exterior con el cálculo de ahorro, respetar cantidades y precios guardados, mantener fuera de vista datos pendientes, evitar consultas duplicadas de catálogo y cobros y aislar respuestas al cambiar de sesión. Pasaron 290 pruebas focales Node con transporte de ensayo. Ver [revisión de dependencias](V4_REVISION_SERVIDOR.md). Mantener los servicios existentes hasta acreditar el reemplazo de cada recorrido.
+
+El SDK del emulador rechazó las dos recepciones de compra en la reproducción inicial. Los ensayos en memoria no acreditan el guardado en Firebase. Sin cambios en V3, permisos remotos, datos reales ni publicación.
+
+Recontroles locales con Chrome y datos ficticios. Se verificaron ventas y presupuestos en 390 y 1280 (doble activación, registro único y retorno), diez cancelaciones de acciones de Clientes, navegación por seis áreas y recuperación con acuse truncado, recarga y cambio de base y usuario. Se corrigieron foco en Historial y conservación de filas y scroll en Cuentas e Informes. El entorno de pruebas necesitó transporte específico de Oficina y de alta de presupuesto. Los errores de ese entorno no prueban fallas en producción. La recepción sigue rechazada por el emulador y queda pendiente el control visual de íconos, avisos y superposiciones. Repetir la suite global sobre la rama compuesta.
 ## Finalizar conjunto · 13/12/2026
 
 La interfaz enlaza Finalizar con la revisión de lista vista al abrir y la del borrador. Las 104 pruebas locales pasaron, incluidos cambio concurrente y acuse perdido sin reenviar. Se simuló la escritura y se ejecutó el proyector real en memoria. Pendiente validar en Firebase. Sin publicación ni activación.

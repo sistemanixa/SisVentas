@@ -71,6 +71,8 @@
       row.method='exterior';row.include=true;count++;
     });return count;
   }
+  // En un borrador guardado, cero es una decisión explícita. Sólo inferir si faltan ambas cantidades.
+  function savedQuantity(row){return row.requestedQty??row.qty;}
   function initialize(ctx,defaults={}){
     const saved=copy(ctx.saved||{}), own=hasExpenses(saved.parameters), prior=!own?ctx.previousExpenses:null, p=Object.assign({usd:defaults.usd||'',usdt:defaults.usdt||'',payment:'USD',usdtPerUsd:1,shippingInsuredUSD:defaults.shippingUSD??'',shippingMode:'insured',fee:0,remoteOther:0,balance:0,valuation:'current',allocation:'value',retained:'',extraLogisticsUSD:0},prior?.parameters||{},ctx.initial||{},saved.parameters||{});
     if(!ctx.closed){p.expensesInitialized=true;if(!own&&!prior)p.remoteTotalARS='';if(prior)p.expensesCopiedFrom=prior.listId;}
@@ -78,8 +80,8 @@
     if(saved.version<6&&!saved.parameters?.payment){p.payment=chosen==='remote'?'USDT':'USD';if(p.shippingMode==='uninsured')p.shippingInsuredUSD=p.shippingUninsuredUSD;}
     const rows=(ctx.rows||[]).map(source=>{
       const prior=(saved.rows||[]).find(r=>r.key===source.key), r=Object.assign({},source,prior||{});
-      if(prior&&saved.version<6&&prior.requestedQty==null&&valid(prior.qty))r.requestedQty=num(prior.qty);
-      r.needed=num(source.needed??source.qty);r.existing=num(r.existing);r.qty=r.requestedQty==null?Math.max(0,r.needed-r.existing):num(r.requestedQty);
+      if(prior&&prior.requestedQty==null&&valid(savedQuantity(prior)))r.requestedQty=num(savedQuantity(prior));
+      r.needed=num(source.needed??source.qty);r.existing=num(r.existing);r.qty=r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);
       r.baselineUnit=r.needed?num(source.baselinePart)/r.needed:0;
       r.baselinePart=r.qty*r.baselineUnit;r.sourceQty=source.sourceQty??source.qty;
       r.method=r.method||(r.qty===0&&r.existing?'stock':r.include?'exterior':'local');
@@ -113,7 +115,7 @@
     rows.concat(extras).forEach(r=>delete r.expenseExcluded);
     if(!['remote','onsite'].includes(chosen))pending.push('Elegir modalidad de entrega');
     ['usd','usdt','usdtPerUsd','shippingInsuredUSD','remoteOther','tripTotalARS','fee','extraLogisticsUSD'].forEach(k=>{if(p[k]!==undefined&&p[k]!==''&&!valid(p[k]))pending.push('Importe inválido: '+k);});
-    rows.forEach(r=>{if(r.purchaseExcluded===true){r.include=false;r.qty=0;r.existing=0;r.baselinePart=0;return;}if(!['exterior','local','stock'].includes(r.method))pending.push('Elegir destino: '+r.description);if(!valid(r.existing))pending.push('Revisar stock: '+r.description);r.include=r.method==='exterior';r.existing=r.method==='stock'?num(r.needed):num(r.existing);r.qty=r.method==='stock'?0:r.requestedQty==null?Math.max(0,num(r.needed)-r.existing):num(r.requestedQty);if(r.qty+r.existing>num(r.needed)||!valid(r.requestedQty??r.qty))pending.push('Revisar cantidad: '+r.description);if(r.qty+r.existing<num(r.needed))pending.push('Cantidad pendiente: falta resolver '+(num(r.needed)-r.qty-r.existing).toLocaleString('es-AR')+' de '+num(r.needed).toLocaleString('es-AR')+': '+r.description);r.baselinePart=r.qty*num(r.baselineUnit);r.providerOverride=true;});
+    rows.forEach(r=>{if(r.purchaseExcluded===true){r.include=false;r.qty=0;r.existing=0;r.baselinePart=0;return;}if(!['exterior','local','stock'].includes(r.method))pending.push('Elegir destino: '+r.description);if(!valid(r.existing))pending.push('Revisar stock: '+r.description);r.include=r.method==='exterior';r.existing=r.method==='stock'?num(r.needed):num(r.existing);r.qty=r.method==='stock'?0:r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);if(!valid(r.requestedQty??r.qty))pending.push('Revisar cantidad: '+r.description);r.baselinePart=salePurchaseQuantity(r,r.qty)*num(r.baselineUnit);r.providerOverride=true;});
     extras.forEach(r=>{r.include=r.method!=='local';if(!r.include)r.usd=0;});
     const active=rows.filter(r=>r.include&&r.qty>0),buy=rows.filter(r=>r.qty>0).concat(extras),foreign=active.concat(extras.filter(r=>r.include)),hasForeign=foreign.length>0;
     buy.forEach(r=>{
@@ -158,9 +160,10 @@
     extras.forEach(r=>{const i=foreign.indexOf(r);r.unitCostARS=r.include?num(r.usd)*unitRate+(num(r.qty)?num(costs[i])/num(r.qty):0):num(r.localUnitARS);});
     const extraTotal=extras.reduce((s,r)=>s+num(r.qty)*num(r.unitCostARS),0)+num(p.extraLogisticsUSD)*num(p.usd);
     const total=goods*unitRate+costs.slice(0,active.length).reduce((a,b)=>a+b,0);
-    const localCostAdjustment=rows.filter(r=>!r.include&&r.qty>0).reduce((s,r)=>s+r.qty*(num(r.localUnitARS)-num(r.baselineUnit)),0);
+    const localCostAdjustment=rows.filter(r=>!r.include&&r.qty>0).reduce((s,r)=>s+salePurchaseQuantity(r,r.qty)*(num(r.localUnitARS)-num(r.baselineUnit)),0);
     const retained=Math.max(0,num(p.baseline)-active.reduce((s,r)=>s+r.baselinePart,0))+localCostAdjustment;
-    const revenue=num(p.revenue),profit=revenue-retained-total;
+    const saleTotal=Money.sum(active.map(r=>Money.product(salePurchaseQuantity(r,r.qty),num(r.unitCostARS))));
+    const revenue=num(p.revenue),profit=revenue-retained-saleTotal;
     const result={goods,remote:total,onsite:total,remoteAllocation:alloc,onsiteAllocation:alloc,localCostAdjustment,travel:chosen==='onsite'?logistics:0,remoteExtra:total-goods*num(p.usd),onsiteExtra:total-goods*num(p.usd),extraTotal,orderTotal:total+rows.filter(r=>!r.include).reduce((s,r)=>s+r.qty*num(r.localUnitARS),0)+extraTotal,retained,profit,margin:revenue?profit/revenue*100:null,allGoods,logistics,usedUSDT:used,freshUSDT:tokens?tokenTotal-used:0};
     result.purchaseBreakdown=buy.map(r=>{const exterior=!!r.include,index=foreign.indexOf(r),quantity=num(r.qty),rate=exterior?unitRate:1,initial=r.reference?.currency===(exterior?'USD':'ARS')&&valid(r.reference?.amount)?Number(r.reference.amount):null,agreed=num(r.agreed),expenses=exterior?num(costs[index]):0,base=quantity*(exterior?num(r.usd)*rate:num(r.localUnitARS));return {productKey:r.productKey,code:r.code,description:r.description,quantity,currency:exterior?'USD':'ARS',initial,agreed,expenses,unitCost:quantity?(base+expenses)/quantity:0,total:base+expenses};});
     return {version:6,rows,extras,parameters:Object.assign({},p,{retained:'',goodsRate:unitRate}),chosen,previewChoice:chosen,choiceMode:'manual',result,complete:pending.length===0,pending,hasForeign};
@@ -175,16 +178,16 @@
       const qty=num(item.qty??item.cantidad??item.cant);
       if(!qty||qty!==num(r.needed))throw new Error('Cambió la cantidad de la venta. Volvé a abrir la preparación.');
       if(num(item.cantidadCompraReal)>0)throw new Error('El producto ya tiene una recepción registrada. Revisá la compra antes de cambiar su costo.');
-      if(r.method!=='stock'&&(!r.providerKey||!(num(r.agreed)>0)))throw new Error('Faltan proveedor o precio acordado: '+r.code);
-      if(r.method==='exterior'&&!(num(rate)>0))throw new Error('Falta la cotización del dólar para actualizar la venta.');
+      const purchased=purchaseQuantity(r);
+      if(!valid(r.requestedQty??purchased)||!valid(r.existing??0)||num(r.existing)>qty)throw new Error('Revisá la cantidad y el stock: '+r.code);
+      if(purchased>0&&(!r.providerKey||!(num(r.agreed)>0)))throw new Error('Faltan proveedor o precio acordado: '+r.code);
+      if(purchased>0&&r.method==='exterior'&&!(num(rate)>0))throw new Error('Falta la cotización del dólar para actualizar la venta.');
       const original=num(item.costoUnitarioAntesPreparacion??item.costoCompraAnterior??item.costoUnitarioPresupuestado??(costOfItem(item)/qty));
-      const purchased=r.method==='stock'?0:r.requestedQty==null?Math.max(0,qty-num(r.existing)):num(r.requestedQty);
-      if(purchased+num(r.existing)>qty)throw new Error('La cantidad supera lo necesario para la venta. Agregá el excedente como extra para stock.');
-      const existing=qty-purchased;
+      const allocated=salePurchaseQuantity({...r,needed:qty},purchased),existing=qty-allocated;
       const unit=r.unitCostARS!=null&&r.unitCostARS!==''?num(r.unitCostARS):r.method==='exterior'?num(r.agreed)*num(rate):num(r.agreed);
-      if(r.method!=='stock'&&!(unit>0))throw new Error('Falta el costo final acordado: '+r.code);
+      if(purchased>0&&!(unit>0))throw new Error('Falta el costo final acordado: '+r.code);
       item.costoUnitarioAntesPreparacion=original;
-      item.preparacionCompra={cantidadStock:existing,costoStockUnitario:original,cantidadComprar:purchased,costoCompraUnitario:unit};
+      item.preparacionCompra={cantidadStock:existing,costoStockUnitario:original,cantidadComprar:allocated,costoCompraUnitario:unit};
       item.costoTotalCompra=Money.sum([Money.product(existing,original),Money.product(qty-existing,unit)]);
       item.costoUnitarioCompra=item.costoTotalCompra/qty;
       delete item.costoUnitarioUSD;
@@ -215,19 +218,19 @@
     return result;
   }
   function agreedSummary(draft){
-    const p=draft.parameters;let total=0,delta=0,missing=false,foreignUSD=0,localARS=0,quantityPending=false;
+    const p=draft.parameters;let total=0,delta=0,missing=false,foreignUSD=0,localARS=0;
     [...draft.rows,...draft.extras].forEach(r=>{
       if(r.purchaseExcluded===true)return;
-      const extra=r.destination==='stock',qty=extra?num(r.qty):r.method==='stock'?0:r.requestedQty==null?Math.max(0,num(r.needed)-num(r.existing)):num(r.requestedQty);
+      const extra=r.destination==='stock',qty=extra?num(r.qty):r.method==='stock'?0:r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);
       const ext=r.method==='exterior';
-      if(!extra&&r.method!=='stock'&&qty+num(r.existing)!==num(r.needed))quantityPending=true;
+
       if(!qty)return;
       if(!num(r.agreed)||(ext&&!num(p.usd))){missing=true;return;}
       const unit=num(r.agreed)*(ext?num(p.usd):1);total+=qty*unit;if(ext)foreignUSD+=qty*num(r.agreed);else localARS+=qty*unit;
-      if(!extra)delta+=qty*(num(r.baselineUnit)-unit);
+      if(!extra)delta+=salePurchaseQuantity(r,qty)*(num(r.baselineUnit)-unit);
     });
     const before=num(p.revenue)-num(p.baseline);
-    return {ars:total,usd:num(p.usd)?total/num(p.usd):null,usdt:num(p.usdt)?total/num(p.usdt):null,before,after:before+delta,missing,foreignUSD,localARS,quantityPending};
+    return {ars:total,usd:num(p.usd)?total/num(p.usd):null,usdt:num(p.usdt)?total/num(p.usdt):null,before,after:before+delta,missing,foreignUSD,localARS};
   }
   function purchaseGroups(rows){
     return [['exterior','Compra exterior'],['local','Compra local'],['stock','Stock disponible']].map(([method,title])=>({method,title,items:rows.map((row,index)=>({row,index})).filter(({row})=>row.method===method)})).filter(group=>group.items.length);
@@ -261,7 +264,9 @@
     }
     return null;
   }
-  function purchaseQuantity(r){return r.purchaseExcluded===true||r.method==='stock'?0:r.destination==='stock'?num(r.qty):r.requestedQty==null?Math.max(0,num(r.needed)-num(r.existing)):num(r.requestedQty);}
+  const quantityRemaining=(needed,existing)=>Math.max(0,Money.quantitySum([num(needed),-num(existing)]));
+  function salePurchaseQuantity(row,quantity){return Math.min(num(quantity),quantityRemaining(row.needed,row.existing));}
+  function purchaseQuantity(r){return r.purchaseExcluded===true||r.method==='stock'?0:r.destination==='stock'?num(r.qty):r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);}
   function providerProductCode(row,catalog){
     if(row.offerKey&&row.reference?.providerKey===row.providerKey)return row.offerCode||'';
     const linked=productProviders(row,catalog).find(p=>p.proveedorKey===row.providerKey),saved=String(linked?.codigoProveedor||linked?.codigoProductoProveedor||linked?.skuProveedor||linked?.codigo||linked?.sku||'').trim();if(saved)return saved;
@@ -308,7 +313,7 @@
     });
     return next;
   }
-  const api={productSavingUSD,canonicalClosePreview,currentLocalReference,previousExpenses,remoteTotal,tripTotal,hotelTotal,foodTotal,directionalTotal,hasExpenses,priceDifference,priceDifferenceTotals,orderForExport,pdfRows,revisePDF,purchaseGroups,separatedTotals,combinedProducts,providerProductCode,equivalentAmount,initialize,calculateDraft,providerLink,agreedSummary,applySaleCosts,productProviders,selectProvider,selectExterior};
+  const api={savedQuantity,productSavingUSD,canonicalClosePreview,currentLocalReference,previousExpenses,remoteTotal,tripTotal,hotelTotal,foodTotal,directionalTotal,hasExpenses,priceDifference,priceDifferenceTotals,orderForExport,pdfRows,revisePDF,purchaseGroups,separatedTotals,combinedProducts,providerProductCode,equivalentAmount,initialize,calculateDraft,providerLink,agreedSummary,applySaleCosts,productProviders,selectProvider,selectExterior};
   if(typeof module!=='undefined')module.exports=api;
   if(!root.document)return;
   root.SVExteriorPreparation=api;
@@ -432,7 +437,7 @@
     }
     const input=(key,value,label,extra='')=>'<label>'+esc(label)+'<input class="search-input" type="number" min="0" step="0.01" data-param="'+key+'" value="'+esc(value??'')+'" '+extra+'></label>';
     function equivalentHTML(value,currency){const e=equivalentAmount(value,currency,d.parameters.usd);return e?'≈ '+e.currency+' '+money(e.amount):'Sin cotización';}
-    function combinedRow(indices){const members=indices.map(i=>d.rows[i]);return new Proxy(members[0],{get(target,field){if(['needed','existing','baselinePart','sourceQty'].includes(field))return members.reduce((s,r)=>s+num(r[field]),0);if(field==='qty'||field==='requestedQty')return members.reduce((s,r)=>s+purchaseQuantity(r),0);if(field==='baselineUnit'){const needed=members.reduce((s,r)=>s+num(r.needed),0);return needed?members.reduce((s,r)=>s+num(r.needed)*num(r.baselineUnit),0)/needed:0;}return target[field];},set(target,field,value){if(['requestedQty','existing'].includes(field)){let left=num(value);for(const row of members){const capacity=field==='existing'?num(row.needed):Math.max(0,num(row.needed)-num(row.existing)),part=Math.min(capacity,left);row[field]=part;left-=part;}if(left>0)members.at(-1)[field]+=left;}else for(const row of members)row[field]=value&&typeof value==='object'?copy(value):value;return true;}});}
+    function combinedRow(indices){const members=indices.map(i=>d.rows[i]);return new Proxy(members[0],{get(target,field){if(['needed','existing','baselinePart','sourceQty'].includes(field))return Money.quantitySum(members.map(r=>num(r[field])));if(field==='qty'||field==='requestedQty')return Money.quantitySum(members.map(purchaseQuantity));if(field==='baselineUnit'){const needed=members.reduce((s,r)=>s+num(r.needed),0);return needed?members.reduce((s,r)=>s+num(r.needed)*num(r.baselineUnit),0)/needed:0;}return target[field];},set(target,field,value){if(['requestedQty','existing'].includes(field)){if(!valid(value)){members[0][field]=value;return true;}let left=num(value);for(const row of members){const capacity=field==='existing'?num(row.needed):quantityRemaining(row.needed,row.existing),part=Math.min(capacity,left);row[field]=part;left=Money.quantitySum([left,-part]);}if(left>0)members.at(-1)[field]=Money.quantitySum([members.at(-1)[field],left]);}else for(const row of members)row[field]=value&&typeof value==='object'?copy(value):value;return true;}});}
     function groupedCards(rows,extra){return purchaseGroups(rows).map(g=>{const indices=g.items.map(x=>x.index).filter(i=>rows[i].purchaseExcluded!==true),sets=extra?indices.map(i=>[i]):combinedProducts(rows).filter(ids=>indices.includes(ids[0]));return sets.length?'<section class="ep-purchase-group" data-purchase-group="'+(extra?'extra-':'')+g.method+'"><h3>'+g.title+' <small>'+sets.length+' productos</small></h3>'+sets.slice().sort((a,b)=>String(rows[a[0]].provider||'Sin proveedor').localeCompare(String(rows[b[0]].provider||'Sin proveedor'),'es')).map((ids,index,sorted)=>{const provider=String(rows[ids[0]].provider||'Sin proveedor'),previous=index?String(rows[sorted[index-1][0]].provider||'Sin proveedor'):null;return (provider!==previous?'<h4 class="ep-provider-group">'+esc(provider)+'</h4>':'')+card(extra?rows[ids[0]]:combinedRow(ids),ids[0],extra,extra?'extra:'+ids[0]:ids.length>1?'group:'+ids.join(','):'row:'+ids[0]);}).join('')+'</section>':'';}).join('')+(!extra&&!frozen&&rows.some(r=>r.purchaseExcluded)?'<details class="ep-box"><summary>Fuera de esta compra</summary>'+rows.map((r,i)=>r.purchaseExcluded?'<div>'+esc(r.description)+' <button class="btn btn-sm" data-restore-row="'+i+'">Volver a incluir</button></div>':'').join('')+'</details>':'');}
     function providerChoices(row){
       const choices=productProviders(row,ctx.catalog).map(provider=>({key:provider.proveedorKey,name:provider.nombre}));
@@ -444,13 +449,13 @@
     function card(r,i,extra,id=(extra?'extra:':'row:')+i){
       const currency=r.method==='exterior'?'USD':'ARS';
       const mode=extra?(stockOnly?'Para stock':'Extra para stock'):r.method==='stock'?'Stock disponible':r.method==='local'?'Compra local':'Compra exterior';
-      const qty=extra?num(r.qty):r.method==='stock'?0:r.requestedQty==null?Math.max(0,num(r.needed)-num(r.existing)):num(r.requestedQty);
+      const qty=extra?num(r.qty):r.method==='stock'?0:r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);
       const accept=r.method!=='stock'&&r.reference?.currency===currency&&r.reference?.providerKey===r.providerKey&&num(r.reference?.amount)>0&&!num(r.agreed);
       const link=providerLink(r,ctx.catalog,ctx.providers),supplierCode=providerProductCode(r,ctx.catalog);
       return '<article data-card-id="'+id+'" class="ep-card"><div class="ep-product">'+(ctx.thumbnail?.(r)||'')+'<div><small class="ep-code">'+esc(r.code||'Sin código')+'</small><strong>'+esc(r.description)+'</strong>'+(extra?'':'<small data-quantity-status="'+id+'" style="display:block;margin-top:6px;line-height:1.5" aria-live="polite"></small>')+'</div></div>'+
-        '<div><small>Cantidad</small>'+(extra?'<input class="search-input" aria-label="'+(stockOnly?'Cantidad a comprar':'Cantidad extra')+'" type="number" min="1" step="1" data-item="'+id+'" data-field="qty" value="'+r.qty+'">':'<input class="search-input" aria-label="Cantidad a comprar '+esc(r.code)+'" type="number" min="0" max="'+Math.max(0,num(r.needed)-num(r.existing))+'" step="any" data-item="'+id+'" data-field="requestedQty" value="'+qty+'" '+(r.method==='stock'?'disabled':'')+'>')+'</div>'+
+        '<div><small>Cantidad</small>'+(extra?'<input class="search-input" aria-label="'+(stockOnly?'Cantidad a comprar':'Cantidad extra')+'" type="text" inputmode="decimal" data-item="'+id+'" data-field="qty" value="'+r.qty+'">':'<input class="search-input" aria-label="Cantidad a comprar '+esc(r.code)+'" type="text" inputmode="decimal" data-item="'+id+'" data-field="requestedQty" value="'+qty+'" '+(r.method==='stock'?'disabled':'')+'>')+'</div>'+
         '<div class="ep-reference"><small>'+(r.reference?.converted?'Referencia convertida':'Precio leído')+'</small><strong>'+(num(r.reference?.amount)>0?esc(r.reference?.currency||currency)+' '+money(r.reference.amount):'Sin precio registrado')+'</strong>'+(r.reference?.converted?'<small>Según cotización guardada</small>':'')+(num(r.reference?.amount)>0?'<small>'+equivalentHTML(r.reference.amount,r.reference.currency||currency)+'</small>':'')+'</div>'+
-        '<label class="ep-agreed">Precio acordado · '+currency+'<div class="ep-price"><input class="search-input" type="number" min="0.01" step="0.01" data-item="'+id+'" data-field="agreed" value="'+esc(r.agreed==null||r.agreed===''?'':String(r.agreed))+'" placeholder="Pendiente" '+(r.method==='stock'?'disabled':'')+'>'+(accept?'<button class="btn btn-sm" data-accept="'+id+'" title="Usar precio leído" aria-label="Usar precio leído">=</button>':'')+'</div><small data-unit-equivalent="'+id+'"></small></label>'+
+        '<label class="ep-agreed">Precio acordado · '+currency+'<div class="ep-price"><input class="search-input" type="number" min="1" step="1" data-item="'+id+'" data-field="agreed" value="'+esc(r.agreed==null||r.agreed===''?'':String(r.agreed))+'" placeholder="Pendiente" '+(r.method==='stock'?'disabled':'')+'>'+(accept?'<button class="btn btn-sm" data-accept="'+id+'" title="Usar precio leído" aria-label="Usar precio leído">=</button>':'')+'</div><small data-unit-equivalent="'+id+'"></small></label>'+
         '<div class="ep-total"><small>Total acordado</small><strong data-line-total="'+id+'"></strong><small data-total-equivalent="'+id+'"></small><small data-price-difference="'+id+'" style="display:block"></small></div>'+
         '<div class="ep-provider"><label><span class="ep-provider-caption"><span>Proveedor</span><small class="ep-code" data-provider-code>'+esc(supplierCode||'Sin código del proveedor')+'</small></span><select class="search-input" data-item="'+id+'" data-field="providerKey" '+(r.method==='stock'||frozen?'disabled':'')+'><option value="">Seleccionar</option>'+providerChoices(r).map(provider=>'<option value="'+esc(provider.key)+'" '+(r.providerKey===provider.key?'selected':'')+'>'+esc(provider.name)+'</option>').join('')+'</select></label><div class="ep-product-links">'+(link?'<a href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--blue)">'+esc(link.label)+' ↗</a>':'<small>Sin enlace del proveedor</small>')+'<small data-local-saving="'+id+'" title="Ahorro total frente a compra local, sin gastos de envío"></small>'+(root.permisoModulo?.('productos')?'<button type="button" data-product-sheet="'+id+'">Ver producto</button>':'')+'</div></div>'+
         (!frozen?'<button class="btn btn-sm ep-remove" '+(extra?'data-remove="'+i+'"':'data-exclude-row="'+id+'"')+' aria-label="Quitar producto '+esc(r.code||r.description)+'" title="Quitar de esta compra">×</button>':'')+(extra?'':'<div class="ep-options">')+
@@ -477,6 +482,7 @@
         body+='<details class="ep-box"><summary>Comparar envío y viaje</summary><div class="ep-row" style="margin-top:14px">'+'<span>Envío: ARS '+money(remoteTotal(p))+'</span><span>Viaje: ARS '+money(p.tripTotalARS)+'</span>'+'</div><p>Alternativa '+(d.chosen==='remote'?'viaje':'envío')+': $ '+money(other.result.orderTotal)+' para el pedido completo.'+(other.pending.length?' Estimación pendiente de completar.':'')+'</p><small>La modalidad elegida se cambia en Entrega y pago.</small></details>';
       }
       frame.innerHTML='<header class="ep-head ep-tabs"><div class="ep-heading-group"><button class="btn btn-sm" data-close><i class="ti ti-arrow-left" aria-hidden="true"></i> Volver</button><div><h2>Preparar compra · '+esc(ctx.customer||ctx.saleId)+'</h2><small>'+(stockOnly?(d.rows.length+d.extras.length)+' productos para stock':combinedProducts(d.rows).length+' productos de venta · '+d.extras.length+' extras')+'</small></div></div><div class="ep-tab-selector" role="group" aria-label="Secciones de la compra">'+[['products','Productos'],['delivery','Entrega y pago'],['summary','Resumen']].map(([k,t])=>'<button class="btn" data-tab="'+k+'" aria-selected="'+(tab===k)+'">'+t+'</button>').join('')+'</div><button class="btn ep-review-button" data-next>Ver resumen</button></header><nav class="ep-tabs ep-totals"><div class="ep-nav-total ep-split-totals" data-agreed-total></div></nav><main class="ep-body">'+body+'</main><footer class="ep-foot '+(stockOnly?'ep-stock-foot':'')+'"><span role="status">'+esc(status)+'</span><div class="ep-profit" data-profit></div><div class="ep-foot-actions"><button class="btn btn-primary" data-save aria-live="polite">Guardar preparación</button>'+(tab==='summary'&&!frozen?'<button class="btn btn-primary" data-confirm '+(!s.complete?'disabled':'')+'>'+(ctx.joint?'Finalizar':'Cerrar compra')+'</button>':'')+'</div></footer>';
+      for(const field of ['requestedQty','qty'])for(const input of frame.querySelectorAll('[data-field='+field+']'))root.SVInventoryBalance?.limitInput(input);
       if(!frame.querySelector('[data-order-tools]')){const tools=document.createElement('div');tools.className='ep-body-tools';tools.dataset.orderTools='';const switchRow=frame.querySelector('.ep-view-switch');if(switchRow)switchRow.append(tools);else frame.querySelector('.ep-body').prepend(tools);}
       if(root.SVPurchaseOrderExport)root.SVPurchaseOrderExport.mount(frame.querySelector('[data-order-tools]'),{isCurrent:()=>el.isConnected&&String(root.currentUserUid||'')===owner&&!!root.permisoModulo?.('balancecompra'),getOrder:()=>orderForExport(d,'Pedido de compra'+(ctx.saleId?' · '+ctx.saleId:''),ctx.catalog)});
       const actions=frame.querySelector('.ep-foot-actions');
@@ -495,24 +501,24 @@
       refreshSaveState();return s;
     }
     function refreshAmounts(){
-      frame.querySelectorAll('[data-local-saving]').forEach(node=>{const r=rowFor(node.dataset.localSaving),value=productSavingUSD(r,d.parameters.usd,purchaseQuantity(r),ctx.catalog);const ref=r.localReference||currentLocalReference(productProviders(r,ctx.catalog),Date.now(),'');node.textContent=value===null?'':'Local USD '+money(Number(ref.amount)/Number(d.parameters.usd))+' /u · '+(value<0?'Mayor costo USD ':'Ahorro USD ')+money(Math.abs(value));node.style.color=value===null?'':value<0?'var(--red)':'var(--green)';});
+      frame.querySelectorAll('[data-local-saving]').forEach(node=>{const r=rowFor(node.dataset.localSaving),value=productSavingUSD(r,d.parameters.usd,purchaseQuantity(r),ctx.catalog);const ref=r.localReference||currentLocalReference(productProviders(r,ctx.catalog),Date.now(),'');node.textContent=value===null?(r.method==='exterior'&&purchaseQuantity(r)>0?'Comparación local pendiente':''):'Local USD '+money(Number(ref.amount)/Number(d.parameters.usd))+' /u · '+(value<0?'Mayor costo USD ':'Ahorro USD ')+money(Math.abs(value))+' · sin logística';node.style.color=value===null?'':value<0?'var(--red)':'var(--green)';});
       const expensesNode=frame.querySelector('[data-expenses-total]');if(expensesNode){const value=d.chosen==='remote'?remoteTotal(d.parameters):d.parameters.tripTotalARS;expensesNode.textContent=valid(value)?'$ '+money(value):'Pendiente';}
       const totals=agreedSummary(d);
       const differenceLabel=(amount,currency)=>amount>0?'Ahorrás '+currency+' '+money(amount):amount<0?'Aumento '+currency+' '+money(-amount):'Sin diferencia · '+currency;
       frame.querySelectorAll('[data-price-difference]').forEach(node=>{const value=priceDifference(rowFor(node.dataset.priceDifference));node.textContent=value?'Original '+value.currency+' '+money(value.original)+' → Acordado '+money(value.agreed)+' · '+differenceLabel(value.difference,value.currency):'Sin referencia comparable';node.style.color=value?.difference>0?'var(--green,#73dcb2)':value?.difference<0?'var(--amber,#e5b83b)':'var(--text3)';});
       frame.querySelectorAll('[data-quantity-status]').forEach(node=>{
-        const r=rowFor(node.dataset.quantityStatus),needed=num(r.needed),stock=r.method==='stock'?needed:num(r.existing),qty=r.method==='stock'?0:r.requestedQty==null?Math.max(0,needed-stock):num(r.requestedQty),missing=needed-stock-qty;
+        const r=rowFor(node.dataset.quantityStatus),needed=num(r.needed),stock=r.method==='stock'?needed:num(r.existing),qty=r.method==='stock'?0:r.requestedQty==null?quantityRemaining(needed,stock):num(r.requestedQty);
         const fmt=n=>n.toLocaleString('es-AR');
-        node.textContent='Necesitás '+fmt(needed)+' · A comprar '+fmt(qty)+' · Del stock '+fmt(stock)+(missing>0?' · Falta resolver '+fmt(missing):missing<0?' · Sobran '+fmt(-missing):' · Cantidad completa');
-        node.style.color=missing?'var(--amber,#e5b83b)':'var(--text3)';
+        node.textContent='Venta '+fmt(needed)+' · A comprar '+fmt(qty)+' · Del stock '+fmt(stock)+(Money.quantitySum([qty,stock])<needed?' · Sin nueva compra '+fmt(Money.quantitySum([needed,-qty,-stock])):Money.quantitySum([qty,stock])>needed?' · Para stock '+fmt(Money.quantitySum([qty,stock,-needed])):'');
+        node.style.color='var(--text3)';
       });
       frame.querySelectorAll('[data-line-total]').forEach(node=>{
-        const r=rowFor(node.dataset.lineTotal),qty=r.destination==='stock'?num(r.qty):r.method==='stock'?0:r.requestedQty==null?Math.max(0,num(r.needed)-num(r.existing)):num(r.requestedQty);
+        const r=rowFor(node.dataset.lineTotal),qty=r.destination==='stock'?num(r.qty):r.method==='stock'?0:r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);
         node.textContent=valid(r.agreed)?(r.method==='exterior'?'USD ':'ARS ')+money(qty*num(r.agreed)):'Pendiente';
       });
       frame.querySelectorAll('[data-unit-equivalent],[data-total-equivalent]').forEach(node=>{
         const total=node.hasAttribute('data-total-equivalent'),r=rowFor(total?node.dataset.totalEquivalent:node.dataset.unitEquivalent);
-        const qty=r.destination==='stock'?num(r.qty):r.method==='stock'?0:r.requestedQty==null?Math.max(0,num(r.needed)-num(r.existing)):num(r.requestedQty);
+        const qty=r.destination==='stock'?num(r.qty):r.method==='stock'?0:r.requestedQty==null?quantityRemaining(r.needed,r.existing):num(r.requestedQty);
         node.textContent=valid(r.agreed)?equivalentHTML(num(r.agreed)*(total?qty:1),r.method==='exterior'?'USD':'ARS'):'';
       });
       const header=frame.querySelector('[data-agreed-total]'),footer=frame.querySelector('[data-profit]');
@@ -520,17 +526,29 @@
       if(header){const split=separatedTotals(d);header.innerHTML=[['exterior','Exterior'],['local','Local']].map(([key,label])=>{const value=split[key];return '<div class="ep-head-total" data-purchase-total="'+key+'"><span class="ep-total-caption">Productos · '+label+(value.missing?' · parcial':'')+'<strong>'+(value.ars===null?'Sin cotización':'$ '+money(value.ars))+'</strong><small class="ep-head-currencies"><span>USD '+(value.usd===null?'—':money(value.usd))+'</span><span>USDT '+(value.usdt===null?'sin cotización':money(value.usdt))+'</span></small></span>'+(value.missing?'<small>Faltan precios acordados</small>':'')+'</div>';}).join('');const rate=num(d.parameters.usd),token=num(d.parameters.usdt),ars=rate||differences.USD===0?differences.ARS+differences.USD*rate:null,usd=rate?differences.USD+differences.ARS/rate:differences.ARS===0?differences.USD:null,usdt=token&&ars!==null?ars/token:null;const saving=document.createElement('div');saving.className='ep-head-total ep-saving-total';saving.innerHTML='<span class="ep-total-caption">'+(ars!==null&&ars<0?'Mayor costo acordado':'Ahorro acordado')+(differences.missing?' · parcial':'')+'<strong style="color:var(--'+(ars!==null&&ars<0?'amber':'green')+')">'+(ars===null?'Sin cotización':'$ '+money(ars))+'</strong><small class="ep-head-currencies"><span>USD '+(usd===null?'—':money(usd))+'</span><span>USDT '+(usdt===null?'sin cotización':money(usdt))+'</span></small></span>';header.insertBefore(saving,header.children[1]||null);}
       const equivalents=value=>'<small>USD '+(num(d.parameters.usd)?money(value/num(d.parameters.usd)):'—')+' · USDT '+(num(d.parameters.usdt)?money(value/num(d.parameters.usdt)):'—')+'</small>';
       if(footer&&stockOnly){const estimate=frozen&&ctx.saved?.result?ctx.saved:reviewedPreview();footer.innerHTML='<span>'+(estimate.pending?.length?'Subtotal calculado':'Total del pedido')+'<strong>$ '+money(estimate.result.orderTotal)+'</strong>'+equivalents(estimate.result.orderTotal)+'</span>';const details=document.createElement('small');details.setAttribute('data-order-cost-note','');details.textContent=estimate.pending?.length?estimate.pending[0]:'Productos + $ '+money(estimate.result.logistics)+' de gastos';const aside=document.createElement('div');aside.className='ep-cost-explanation';aside.append(comparison,details);footer.appendChild(aside);return;}
-      if(footer)footer.innerHTML='<span>Ganancia anterior<strong>$ '+money(totals.before)+'</strong>'+equivalents(totals.before)+'</span><span class="ep-profit-arrow" aria-label="cambia a">→</span><span>Ganancia con cambios · sin logística'+(totals.quantityPending?' · falta resolver cantidades':totals.missing?' · parcial':'')+'<strong>$ '+(totals.missing?'Pendiente':money(totals.after))+'</strong>'+(totals.missing?'':equivalents(totals.after))+'</span>';
+      if(footer)footer.innerHTML='<span>Ganancia anterior<strong>$ '+money(totals.before)+'</strong>'+equivalents(totals.before)+'</span><span class="ep-profit-arrow" aria-label="cambia a">→</span><span>Ganancia con cambios · sin logística'+(totals.missing?' · parcial':'')+'<strong>$ '+(totals.missing?'Pendiente':money(totals.after))+'</strong>'+(totals.missing?'':equivalents(totals.after))+'</span>';
       if(footer)footer.appendChild(comparison);
     }
     function refreshRates(){if(frozen||d.parameters.usdtExchange==='manual')return;const value=ctx.rates?.().usdt;if(num(value)>0){const wasClean=editState()===cleanState;d.parameters.usdt=value;if(wasClean)cleanState=editState();refreshAmounts();refreshSaveState();}}
     document.addEventListener('sisventas:usdt-quote',refreshRates);
+    frame.addEventListener('focusout',e=>{
+      const t=e.target;
+      if(!t.dataset.item||!['requestedQty','qty'].includes(t.dataset.field))return;
+      if(['',',','.'].includes(t.value))t.value=String(purchaseQuantity(rowFor(t.dataset.item))).replace('.',',');
+    });
     frame.addEventListener('input',e=>{
       const t=e.target;if(busy||frozen||blocked())return;
       if(t.dataset.param){d.parameters[t.dataset.param]=t.value;if(t.dataset.param==='foodTotal')delete d.parameters.food;if(travelKeys.includes(t.dataset.param)){d.parameters.tripDetailsVersion=2;d.parameters.tripTotalARS=tripTotal(d.parameters);const total=frame.querySelector('[data-param=tripTotalARS]');if(total)total.value=d.parameters.tripTotalARS;const hotel=frame.querySelector('[data-hotel-total]'),food=frame.querySelector('[data-food-daily]');if(hotel)hotel.value=hotelTotal(d.parameters);if(food)food.value=valid(foodTotal(d.parameters))&&num(d.parameters.days)>0?Math.round(foodTotal(d.parameters)/num(d.parameters.days)*100)/100:'';}else if(t.dataset.param==='tripTotalARS')delete d.parameters.tripDetailsVersion;if(t.dataset.param==='usd')d.parameters.usdMode='manual';if(t.dataset.param==='usdt')d.parameters.usdtExchange='manual';status='';refreshAmounts();refreshSaveState();return;}
       if(!t.dataset.item)return;
       const field=t.dataset.field;if(!['agreed','requestedQty','qty'].includes(field))return;
-      const row=rowFor(t.dataset.item);row[field]=t.value;if(field==='agreed')row.manualPrice=true;dirty=true;status='';refreshAmounts();
+      const row=rowFor(t.dataset.item);
+      let value=t.value;
+      if(field!=='agreed'){
+        if(value===''||value===','||value==='.')return;
+        if(!/^\d*(?:[,.]\d{0,2})?$/.test(value)){t.value=String(purchaseQuantity(row));return;}
+        value=value.replace(',','.');
+      }
+      row[field]=value;if(field==='agreed')row.manualPrice=true;dirty=true;status='';refreshAmounts();
       frame.querySelector('[role=status]').textContent='';refreshSaveState();
     });
     async function applyPDF(changes,doc){

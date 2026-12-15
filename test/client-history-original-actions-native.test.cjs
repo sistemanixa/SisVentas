@@ -15,7 +15,10 @@ for(const [width,warm]of [[390,false],[1280,false],[390,true],[1280,true]])test(
   await page.goto(local.url);await page.waitForFunction(()=>document.querySelectorAll('#ventas-tbody tr').length===50);await page.evaluate(()=>{__moduleAuditSourceControl.release('productos');__moduleAuditSourceControl.release('empleados');});
   if(warm){await page.evaluate(()=>{__moduleAuditSourceControl.hold(['ordenes_trabajo']);showPage('ordentrabajo');});await page.waitForFunction(()=>__moduleAuditSourceControl.pending().includes('sisventas/ordenes_trabajo'));}
   await page.evaluate(config=>{window.PERMISOS_ROLES.admin=config;},local.backend.state.sv_permisos.admin);
-  await page.evaluate(async()=>{SV_CLIENT_HISTORY_ROLLOUT={schema:1,enabled:true};SVClientHistoryBootstrap.install();await verHistorialCliente('c');await seleccionarDomicilioHistorial('c');await switchHistTab('timeline');});
+  await page.evaluate(async()=>{SV_CLIENT_HISTORY_ROLLOUT={schema:1,enabled:true};SVClientHistoryBootstrap.install();await verHistorialCliente('c');});
+  await page.waitForFunction(()=>{const body=document.getElementById('hc-ventas-body');return body&&body.querySelectorAll('tr[data-history-key]').length===50&&body.style.visibility!=='hidden'&&!body.inert&&clienteActualId==='c';});
+  await page.evaluate(async()=>{await seleccionarDomicilioHistorial('c');await switchHistTab('timeline');});
+  await page.waitForFunction(()=>document.querySelectorAll('#hc-timeline-body .card').length===50);
   assert.ok(await page.locator('#hc-timeline-body .card').count(),JSON.stringify(await page.evaluate(()=>({body:document.querySelector('#hc-timeline-body').textContent,sales:document.querySelector('#hc-ventas-body').textContent,notes:__moduleAudit.notes.slice(-4),capture:SVClientHistoryBootstrap.capture(),runtime:!!SVClientHistoryOriginalRuntime}))));
   await page.waitForFunction(()=>document.querySelectorAll('#hc-timeline-body .card').length===50);
   const baseline=await page.evaluate(()=>{otData=[];SP_DATA={};return __moduleAudit.reads.length;});

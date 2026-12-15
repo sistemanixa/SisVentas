@@ -27,5 +27,6 @@ test('el resumen de preparación completa solo precios locales ausentes, sin toc
 });
 test('preparar no ofrece ni ejecuta la separación manual',()=>{
  assert.doesNotMatch(fs.readFileSync('js/modules/exterior-preparation.js','utf8'),/data-joint-separate|Separar compra|ctx\.ungroup|maySeparate/);
+ assert.doesNotMatch(fs.readFileSync('js/modules/paraguay-planner.js','utf8'),/data-joint-separate|Separar ventas de esta compra|ctx\.ungroup/);
  assert.doesNotMatch(src,/ungroupJointPurchase/);
 });

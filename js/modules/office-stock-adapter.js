@@ -34,7 +34,24 @@ function create(){
  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
  function session(){return{uid:root.currentUserUid,role:root.currentRole,revision:root._svOperacionesSesionEpoch||0,active:root.fbAuth?.currentUser===user&&user?.uid===uid&&root.currentUserUid===uid&&root.currentRole===role&&(root._svOperacionesSesionEpoch||0)===epoch,viewAs:!!root._impersonacionOriginal,allowed:root.permisoModulo?.('stockoficina')===true&&root.tienePermiso?.('stock.ajustar')===true};}
  function check(){const s=session();if(!s.active||s.viewAs||!s.allowed||!['admin','administrativo'].includes(s.role))throw Error('La sesión o los permisos cambiaron.');}
- async function request(action,body){check();const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Object.assign(Error('No está disponible Stock de oficina.'),{svLaborAttempted:false});const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();let response,data;try{response=await root.fetch(base+'/stock-oficina/'+action,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(action==='ajustar'?90000:20000)});data=await response.json();}catch(e){check();throw e;}check();if(!response.ok||data.ok!==true)throw Object.assign(Error(data.mensaje||'No se pudo completar la consulta.'),{code:data.code,...(data.svLaborAttempted===false?{svLaborAttempted:false}:{})});return data;}
+ function readError(response,cause){
+   const status=response?.status;
+   const message=status===401?'La sesión venció. Volvé a iniciar sesión.':
+     status===403?'No tenés permiso para consultar el stock de oficina.':
+     cause?.name==='TimeoutError'?'La consulta de stock demoró demasiado. Volvé a intentar.':
+     !response?'No se pudo consultar el stock. Revisá tu conexión.':
+     !response.ok?'El servicio de stock no pudo completar la consulta. Volvé a intentar.':
+     'No se pudo cargar el stock de oficina. La respuesta llegó incompleta o en un formato no válido.';
+   return Object.assign(new Error(message,{cause}),{status,code:cause?.code||'SV_OFFICE_READ'});
+ }
+ async function request(action,body){check();const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Object.assign(Error('No está disponible Stock de oficina.'),{svLaborAttempted:false});const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();let response,data;try{response=await root.fetch(base+'/stock-oficina/'+action,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(action==='ajustar'?90000:20000)});data=await response.json();}
+ catch(e){check();if(action==='ajustar')throw e;throw readError(response,e);}
+ check();
+ if(action!=='ajustar'){
+   if(response.status>=500||response.status===401||response.status===403)throw readError(response,data);
+   if(!data||typeof data.ok!=='boolean'||(data.ok&&['listar','historial'].includes(action)&&!Array.isArray(data.rows)))throw readError(response);
+ }
+ if(!response.ok||data.ok!==true)throw Object.assign(Error(data.mensaje||'No se pudo completar la consulta.'),{code:data.code,...(data.svLaborAttempted===false?{svLaborAttempted:false}:{})});return data;}
  async function provenance(row){
  check();const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);if(!valid(row.key)||!valid(row.productKey||row.key)||row.review)throw Error('Primero hay que identificar el producto de este registro.');
  const adjustments=await request('historial',{productKey:row.productKey||row.key});check();const result={adjustments:adjustments.rows||[],purchases:[],notice:'Estos registros no permiten atribuir todas las unidades disponibles a una compra concreta.',purchaseNotice:''};

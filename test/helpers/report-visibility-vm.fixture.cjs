@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto'),{start}=require('../fixtures/commercial-reports-local.cjs'),{createDocument,Element}=require('./exterior-tabs-dom.cjs');
+async function open(){
+ const local=await start(),document=createDocument(),timers=new Set(),intervals=new Set();let r,closed=false;
+ if(!Element.prototype.__reportDescendants){const original=Element.prototype.matches;Element.prototype.matches=function(selector){if(selector.includes(','))return selector.split(',').some(part=>this.matches(part.trim()));const tokens=selector.trim().replace(/\s*([>+])\s*/g,' $1 ').split(/\s+/);if(tokens.length===1)return original.call(this,selector);const right=tokens.pop();if(!original.call(this,right))return false;const relation=['>','+'].includes(tokens.at(-1))?tokens.pop():' ',left=tokens.join(' ');if(relation==='>')return !!this.parentElement?.matches(left);if(relation==='+'){const siblings=this.parentElement?.children||[],index=siblings.indexOf(this);return index>0&&siblings[index-1].matches(left);}for(let n=this.parentElement;n;n=n.parentElement)if(n.matches(left))return true;return false;};Object.defineProperty(Element.prototype,'__reportDescendants',{value:true});}
+ if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...nodes){this.textContent='';this.append(...nodes);};
+ if(!Element.prototype.getBoundingClientRect)Element.prototype.getBoundingClientRect=()=>({height:1200,width:390,top:0,left:0});
+ if(!Element.prototype.insertAdjacentHTML)Element.prototype.insertAdjacentHTML=function(_,html){const box=document.createElement('div');box.innerHTML=html;this.append(...box.children);};
+ async function close(){if(closed)return;closed=true;try{r?.SVCommercialReportHost?.reset();}finally{for(const t of timers)clearTimeout(t);for(const t of intervals)clearInterval(t);local.server.closeAllConnections();await new Promise(resolve=>local.server.close(resolve));}}
+ try{
+  const html=await(await fetch(local.url)).text(),script=/<script>([\s\S]*?)<\/script>/.exec(html)[1];document.body.innerHTML=html.replace(/<script>[\s\S]*?<\/script>/g,'');document.documentElement=document.body;document.scrollingElement=document.body;document.readyState='complete';const listeners=new Map();
+  r={document,location:new URL(local.url),history:{replaceState(_a,_b,v){r.location.hash=v;}},console,TextEncoder,Uint8Array,structuredClone,crypto:webcrypto,URL,URLSearchParams,Date,Intl,Event,CustomEvent,queueMicrotask,navigator:{onLine:true},addEventListener(t,f){if(!listeners.has(t))listeners.set(t,[]);listeners.get(t).push(f);},removeEventListener(t,f){listeners.set(t,(listeners.get(t)||[]).filter(fn=>fn!==f));},setTimeout(f,ms){const id=setTimeout(f,ms);timers.add(id);return id;},clearTimeout,setInterval(f,ms){const id=setInterval(f,ms);intervals.add(id);return id;},clearInterval,requestAnimationFrame:f=>setImmediate(f),cancelAnimationFrame:clearImmediate};r.window=r;vm.createContext(r);vm.runInContext(script,r);
+  async function settle(check){for(let i=0;i<60;i++){if(check())return;await new Promise(setImmediate);}assert.equal(check(),true,'expected finite report promise/event transition');}
+  await settle(()=>r.SVCommercialReportHost.current('reportes')?.sales.length===55);
+  return{root:r,document,local,run:code=>vm.runInContext(code,r),settle,close,hidden(value){document.hidden=value;document.dispatchEvent(new Event('visibilitychange'));},rows:()=>document.getElementById('emp-resumen-tbody').children,paths:()=>Array.from(r.fixtureWatches).filter(w=>w.active).map(w=>w.path).sort()};
+ }catch(error){await close();throw error;}
+}
+module.exports={open};

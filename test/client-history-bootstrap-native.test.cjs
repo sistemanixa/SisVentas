@@ -29,6 +29,7 @@ for(const width of [390,1280])test('Historial bootstrap completo con resolver HT
   assert.equal(await page.evaluate(()=>__savedHistoryRow===document.querySelector('#hc-ventas-body tr')),true);
   assert.equal(calls.length,beforeResume,'hidden performs no history HTTP');
   await page.evaluate(()=>{__historyHidden=false;document.dispatchEvent(new Event('visibilitychange'));return SVClientHistoryRuntime.ensure();});
+  await page.waitForFunction(()=>{const body=document.getElementById('hc-ventas-body');return body&&body.style.visibility!=='hidden'&&!body.inert&&body.querySelectorAll('tr[data-history-key]').length===10&&SVClientHistoryRuntime.canRetainView('historialcliente');});
   assert.equal(calls.length,beforeResume+2,'fresh authorized identity + page, not Graph or raw roots');
   assert.equal(await page.evaluate(()=>__savedHistoryRow===document.querySelector('#hc-ventas-body tr')&&__savedHistoryControls===document.querySelector('[data-sv-history-controls="ventas"]')),true);
   assert.equal(await page.evaluate(()=>__savedHistoryFocus===document.activeElement&&__savedHistoryScroll.top===__savedHistoryScroll.node.scrollTop),true,JSON.stringify(await page.evaluate(()=>({focus:__savedHistoryFocus===document.activeElement,scrollBefore:__savedHistoryScroll.top,immediatelyBeforeHide:__historyPreHideScroll,scrollAfter:__savedHistoryScroll.node.scrollTop}))));

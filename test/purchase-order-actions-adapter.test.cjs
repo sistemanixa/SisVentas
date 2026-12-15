@@ -24,3 +24,20 @@ test('resumen stale, saldo legado, cobertura ausente y expectedRevision vieja fa
 test('handle ajeno/repetido e inputs no declarados rechazados sin escribir',async()=>{const f=await fixture();await assert.rejects(f.adapter.prepare({...f.request,general:100}));await assert.rejects(f.adapter.commit({...await f.adapter.prepare(f.request)}));assert.equal(f.attempts,0);});
 test('permiso revocado después de preparar y contexto retirado tras ACK conservan resultado real',async()=>{const f=await fixture(),h=await f.adapter.prepare(f.request);f.actor.permissions.acciones={ordenes:{cancelarBorrador:false}};await assert.rejects(f.adapter.commit(h),{code:'SV_OC_ACTION_SESSION'});assert.equal(f.attempts,0);const g=await fixture();g.after(()=>g.live(false));await assert.rejects(g.adapter.commit(await g.adapter.prepare(g.request)),e=>e.committed===true&&e.code==='SV_STOCK_CONTEXT_RETIRED');assert.equal(g.writes,1);});
 test('UMD en VM confirma envío con modelos y proyectores reales sin transporte Node',async()=>{const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),{webcrypto}=require('node:crypto'),f=await fixture({status:'enviada'}),c=vm.createContext({TextEncoder,crypto:webcrypto});vm.runInContext('globalThis.structuredClone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));',c);for(const name of ['purchase-order-models.v1','operational-read-model','stock-clean-commit.v1','purchase-canonical-projections.v1','purchase-order-actions-adapter.v1'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/core/'+name+'.js'),'utf8'),c);c.initial=JSON.stringify(f.state);c.request=JSON.stringify(f.request);c.actorJSON=JSON.stringify(f.actor);const result=await vm.runInContext(`(async()=>{const state=JSON.parse(initial),actor=JSON.parse(actorJSON);let writes=0;const read=p=>{let v=state;for(const k of p.split('/'))v=v?.[k];return structuredClone(v??null);};const adapter=SVPurchaseOrderActionsAdapter.create({readFresh:async p=>read(p),capture:()=>actor,current:()=>true,canExecute:()=>true,operationId:()=> 'fixture-receipt',now:()=>200,compareAndUpdate:async({patch,preconditions,operationId})=>{for(const[p,v]of Object.entries(preconditions))if(JSON.stringify(read(p))!==JSON.stringify(v))throw Error('race');for(const[p,v]of Object.entries(patch)){let n=state;const keys=p.split('/');for(const k of keys.slice(0,-1))n=n[k]??={};n[keys.at(-1)]=structuredClone(v);}writes++;return {committed:true,operationId};}});const ack=await adapter.commit(await adapter.prepare(JSON.parse(request)));return {ack,writes,order:read('sisventas/ordenes/order'),stock:read('sisventas/inventario_operativo/product')};})()`,c);assert.equal(result.ack.status,'committed');assert.equal(result.writes,1);assert.equal(result.order.estado,'enviada');assert.equal(result.stock.general,10);assert.equal(c.require,undefined);});
+for(const status of ['cancelada','enviada'])test('recepción entre preparación y commit impide orden '+status,async()=>{
+ const f=await fixture({status}),h=await f.adapter.prepare(f.request);
+ const received=await Models.create().plan('receipt',{operationId:'racing-receipt',orderKey:f.orderKey,order:f.order,sale:null,inventory:{product:f.stock},lines:f.lines,stamp:150,actor:f.actor.uid});
+ let after;
+ f.between(()=>{
+  for(const [domain,id,row] of [['ordenes',f.orderKey,received.order],['inventario_operativo','product',received.inventory.product]]){
+   const path='sisventas/'+domain+'/'+id;
+   for(const [p,v] of Object.entries(P.plan(path,get(f.state,path),row,'racing-receipt')))put(f.state,p,v);
+  }
+  after=structuredClone(f.state);
+ });
+ await assert.rejects(f.adapter.commit(h),{code:'SV_STOCK_WRITE_REJECTED'});
+ assert.equal(f.attempts,1);assert.equal(f.writes,0);
+ assert.deepEqual(f.state,after);
+ assert.equal(get(f.state,'sisventas/inventario_operativo/product/general'),11);
+ assert.equal(get(f.state,'sisventas/compras_resumen/inventario_operativo/product/general'),11);
+});

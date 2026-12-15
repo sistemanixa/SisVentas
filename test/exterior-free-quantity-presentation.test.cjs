@@ -1,0 +1,25 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const base=process.env.SV_EXTERIOR_UI_ROOT||path.join(__dirname,'..');
+const {createDocument,Element}=require(path.join(base,'test/helpers/exterior-tabs-dom.cjs'));
+if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...kids){this.textContent='';this.append(...kids);};
+async function fixture({qty=3,stock=0,needed=2,local=true,agreed=10}={}){
+ const document=createDocument();document.documentElement=document.body;
+ const root={document,currentUserUid:'fixture',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},fbAuth:{currentUser:{uid:'fixture'}},fbDB:{},permisoModulo:()=>true,obtenerDolarReferenciaProducto:()=>({valor:1000}),addEventListener(){},removeEventListener(){},requestAnimationFrame:f=>f(),cancelAnimationFrame(){},SVCommercialMoney:require(path.join(base,'js/core/commercial-money.v1.js'))};
+ const c={window:root,document,console,structuredClone,setTimeout,clearTimeout};vm.createContext(c);vm.runInContext(fs.readFileSync(process.env.SV_EXTERIOR_PRESENTATION_MODULE||path.join(base,'js/modules/exterior-preparation.js'),'utf8'),c);
+ const providers=[{proveedorKey:'E',nombre:'Exterior',exterior:true,usd:10}];
+ if(local)providers.push({proveedorKey:'L',nombre:'Local',exterior:false,costo:15000});
+ const saved={version:6,parameters:{usd:1000,usdMode:'manual',usdt:1000,expensesInitialized:true,remoteTotalARS:0},rows:[{key:'P|L:0|E',method:'exterior',providerKey:'E',agreed,existing:stock,requestedQty:qty,reference:{providerKey:'E',currency:'USD',amount:10}}]};
+ const before=structuredClone(saved);let writes=0;
+ await root.SVExteriorPreparation.open({rows:[{key:'P|L:0|E',productKey:'P',code:'P',description:'Producto ficticio',needed,qty:needed,baselineUnit:20000,providerKey:'E',include:true}],catalog:[{key:'P',providers}],saved,available:()=>stock,watchProjection(cb){cb({pending:false,error:false});return()=>{};},saveDraft(){writes++;throw Error('No escritura incidental');}});
+ return {document,saved,before,writes:()=>writes,field:name=>document.querySelector('[data-field='+name+']'),text:()=>document.querySelector('[data-quantity-status]').textContent,saving:()=>document.querySelector('[data-local-saving]').textContent,edit(value){const t=this.field('requestedQty');t.value=String(value);for(let n=t;n;n=n.parentElement)for(const callback of n.listeners.get('input')||[])callback({target:t});}};
+}
+test('cantidad a comprar no está limitada por lo vendido; el stock existente conserva su límite',async()=>{const f=await fixture();assert.equal(f.field('requestedQty').getAttribute('max'),null);assert.equal(f.field('requestedQty').value,'3');assert.equal(f.field('existing').getAttribute('max'),'2');assert.deepEqual(f.saved,f.before);assert.equal(f.writes(),0);});
+test('excedente explícito para stock sin presentar una cantidad inválida',async()=>{const f=await fixture({qty:3,stock:1,needed:2});assert.match(f.text(),/Venta 2/);assert.match(f.text(),/A comprar 3/);assert.match(f.text(),/Del stock 1/);assert.match(f.text(),/Para stock 2/);assert.doesNotMatch(f.text(),/Sobran|Falta resolver|Cantidad completa/);});
+test('compra menor conserva la cantidad de venta sin exigir completar esta compra',async()=>{const f=await fixture({qty:1,needed:3});assert.match(f.text(),/Venta 3/);assert.match(f.text(),/Sin nueva compra 2/);assert.doesNotMatch(f.text(),/Falta resolver|Cantidad completa/);assert.deepEqual(f.saved,f.before);});
+test('ahorro comparativo usa toda la compra y aclara que excluye logística',async()=>{const f=await fixture({qty:3});assert.match(f.saving(),/Ahorro USD 15,00/);assert.match(f.saving(),/sin logística/);});
+test('referencia local ausente se identifica como pendiente en vez de ahorro cero',async()=>{const f=await fixture({local:false});assert.match(f.saving(),/Comparación local pendiente/);assert.doesNotMatch(f.saving(),/Ahorro USD 0/);});
+test('precio acordado ausente no fabrica un ahorro definitivo',async()=>{const f=await fixture();const input=f.field('agreed');input.value='';for(let n=input;n;n=n.parentElement)for(const callback of n.listeners.get('input')||[])callback({target:input});assert.match(f.saving(),/Comparación local pendiente/);assert.equal(f.writes(),0);});
+
+test('editar compra actualiza cantidades y ahorro sobre el mismo control sin tocar históricos',async()=>{const f=await fixture(),input=f.field('requestedQty'),price=f.field('agreed');f.edit(5);assert.equal(f.field('requestedQty'),input);assert.equal(f.field('agreed'),price);assert.equal(price.value,'10');assert.match(f.text(),/Para stock 3/);assert.match(f.saving(),/Ahorro USD 25,00/);assert.deepEqual(f.saved,f.before);assert.equal(f.writes(),0);});
+test('compra cero no se presenta como compra completa ni ahorro de stock existente',async()=>{const f=await fixture({qty:0,stock:1,needed:3});assert.match(f.text(),/Sin nueva compra 2/);assert.doesNotMatch(f.text(),/Cantidad completa|Falta resolver/);assert.equal(f.writes(),0);assert.deepEqual(f.saved,f.before);});

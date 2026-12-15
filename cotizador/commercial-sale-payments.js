@@ -50,7 +50,7 @@ function create({ownership,store,observe,readConcurrency=16}){
   // User reads still use the captured actor; no response precedes final access.
   const checks=[
    ...[...observed].filter(([path])=>path!==Index.COVERAGE_PATH).map(([path,value])=>async()=>{if(digest(await value)!==digest(await timedStore.read(path)))throw fail('La cobertura o las referencias de cobros cambiaron.');}),
-   ...[...authorized].map(([path,value])=>async()=>{if(digest(await value)!==digest(await timedStore.readAsUser(path,actor)))throw fail('La fuente del cobro cambió.');})
+   ...[...authorized].filter(([path])=>path!==originalRead.path).map(([path,value])=>async()=>{if(digest(await value)!==digest(await timedStore.readAsUser(path,actor)))throw fail('La fuente del cobro cambió.');})
   ];
   // pool bounds concurrency and waits for its workers before propagating errors.
   await measure('sourceValidationMs',()=>pool(checks,work=>work(),readConcurrency));

@@ -9,13 +9,20 @@
   const node=id=>document.getElementById(id),text=(id,value)=>{const target=node(id);if(target)target.textContent=value;};
 
   const Availability=root.SVPurchaseProjectionAvailability||(typeof module==='object'&&module.exports?require('../core/purchase-projection-availability.v1'):null);
-  let availabilityStop=null,availabilityStatus='checking',availabilityRevision='',availabilitySequence=0;const heldProjectionNodes=new Map();let heldProjectionNotice=null;
+  let availabilityStop=null,availabilityStatus='checking',availabilityRevision='',availabilitySequence=0;const heldProjectionNodes=new Map();let heldProjectionNotice=null,heldProjectionFocus=null;
   function retireAvailability(){availabilitySequence++;availabilityStop?.();availabilityStop=null;availabilityStatus='checking';availabilityRevision='';}
   function holdProjectionView(){
+   const focused=document.activeElement;if(!heldProjectionFocus&&focused&&focused!==document.body&&node('page-historialcliente')?.contains?.(focused))heldProjectionFocus={element:focused,actor:session(),clientId,address,tab};
    for(const element of [...Object.values(bodies).map(node),...['hc-total','hc-saldo','hc-equipos','hc-tel','hc-email','hc-dir','hc-estado-badge','hc-avatar','hc-nombre','hc-titulo','hc-sedes','hc-saldo-sub','hc-garantia-sub'].map(node),...document.querySelectorAll('[data-sv-history-controls]')]){if(!element)continue;if(!heldProjectionNodes.has(element))heldProjectionNodes.set(element,{visibility:element.style.visibility,inert:element.inert});element.style.visibility='hidden';element.inert=true;}
    const page=node('page-historialcliente');if(page&&!heldProjectionNotice){heldProjectionNotice=document.createElement('div');heldProjectionNotice.setAttribute('role','status');heldProjectionNotice.setAttribute('aria-live','polite');heldProjectionNotice.textContent='Actualizando…';page.appendChild(heldProjectionNotice);}
   }
-  function releaseProjectionHold(){for(const[element,before]of heldProjectionNodes){element.style.visibility=before.visibility;element.inert=before.inert;}heldProjectionNodes.clear();heldProjectionNotice?.remove();heldProjectionNotice=null;}
+  function releaseProjectionHold(restoreFocus=false){
+   for(const[element,before]of heldProjectionNodes){element.style.visibility=before.visibility;element.inert=before.inert;}heldProjectionNodes.clear();heldProjectionNotice?.remove();heldProjectionNotice=null;
+   const focus=heldProjectionFocus;heldProjectionFocus=null;
+   if(restoreFocus&&focus&&verified&&!document.hidden&&availabilityStatus==='ready'&&sameActor(focus.actor)&&focus.clientId===clientId&&focus.address===address&&focus.tab===tab&&focus.element.isConnected===true&&(!document.activeElement||document.activeElement===document.body||document.activeElement===focus.element)){
+    try{focus.element.focus({preventScroll:true});}catch(_){} // A retired or refused focus never authorizes another view.
+   }
+  }
   function withdrawProjection(status){epoch++;verified=false;view=null;pages={};client=null;reader.reset();timelineReader?.reset();ticketReader?.reset();onReset();identityToken?.cancel();identityToken=null;for(const name of Object.keys(rendered))delete rendered[name];clear();releaseProjectionHold();const message=status==='error'?'Actualizando… No se pudo verificar la actualización. Volvé a intentar.':'Actualizando…';for(const name of Object.keys(bodies))messageProjection(name,message);text('hc-titulo',message);}
   function messageProjection(name,value){message(name,value);}
   function projectionAvailable(){
@@ -55,7 +62,7 @@
   function showResult(result,name,position,background){
    const signature=JSON.stringify([clientId,address,position,result]);
    if(!background||rendered[name]!==signature){document.querySelectorAll('[data-sv-history-controls="'+name+'"]').forEach(element=>element.remove());if(name==='timeline')renderTimeline(result,position);else render(result,name,position);}
-   rendered[name]=signature;rememberView();releaseProjectionHold();
+   rendered[name]=signature;rememberView();releaseProjectionHold(true);
   }
   async function load(name,position=0,background=false){if(!projectionAvailable())return false;
    if(!background){view=null;verified=false;}

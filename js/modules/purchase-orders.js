@@ -29,9 +29,100 @@
     document.querySelectorAll('#oc-order-modal button[onclick],#oc-manual-modal button[onclick],#oc-material-list-modal button[onclick]').forEach(button=>{
       if(!/oc(RegistrarRecepcion|GuardarConciliacionActual|GuardarOrdenManualV2|CambiarEstadoOrden|EliminarOrdenActual|AnularOrdenActual|GenerarOrdenesDesdeLista|GuardarListaActual)/.test(button.getAttribute('onclick')||''))return;
       if(pending&&!button.disabled){button.dataset.purchasePendingDisabled='true';button.disabled=true;}
-      else if(!pending&&button.dataset.purchasePendingDisabled==='true'){delete button.dataset.purchasePendingDisabled;button.disabled=false;}
+      else if(!pending&&!button.closest?.('.modal-body')?._ocPending&&button.dataset.purchasePendingDisabled==='true'){delete button.dataset.purchasePendingDisabled;button.disabled=false;}
     });
-    document.querySelectorAll('#oc-order-modal-body,#oc-manual-modal-body,#oc-material-list-modal-body,#balance-compra-content').forEach(body=>{var note=body.querySelector('[data-commercial-pending]');if(pending&&!note){note=document.createElement('p');note.dataset.commercialPending='true';note.setAttribute('role','status');note.textContent='Actualizando compra…';body.prepend(note);}else if(!pending&&note)note.remove();if(note){var verify=note.querySelector('button');if(ownPending&&state.commercialUncertain&&canVerifyPurchasePending()&&!verify){verify=document.createElement('button');verify.type='button';verify.className='btn btn-sm';verify.textContent='Verificar guardado';verify.dataset.purchaseKind='resolve';verify.onclick=verifyCommercialPending;note.append(' ',verify);}else if((!ownPending||!state.commercialUncertain||!canVerifyPurchasePending())&&verify)verify.remove();}});
+    const selector='#oc-order-modal-body,#oc-manual-modal-body,#oc-material-list-modal-body,#balance-compra-content';
+    if(pending&&!applyCommercialPending.blocked)state.detailEpoch++;
+    applyCommercialPending.blocked=pending;
+    const reads=new Map();
+    function readOnce(path){
+      if(!reads.has(path))reads.set(path,window.SVPurchaseCommercial.capture(path));
+      return reads.get(path);
+    }
+    document.querySelectorAll(selector).forEach(body=>{
+      let gate=body._ocPending;
+      if(!pending&&!gate)return;
+      const balance=body.id==='balance-compra-content';
+      const modal=balance?null:body.closest('.modal-overlay');
+      if(!gate){
+        if(modal?.style.display==='none')return;
+        const note=document.createElement('div');
+        note.dataset.commercialPending='true';
+        note.setAttribute('role','status');
+        body.before(note);
+        gate=body._ocPending={note,inert:body.inert,display:body.style.getPropertyValue('display'),priority:body.style.getPropertyPriority('display')};
+        body.inert=true;
+        body.style.setProperty('display','none','important');
+      }
+      const note=gate.note;
+      if(gate.rendering&&!pending)return;
+      if(pending){
+        gate.check=null;
+        note.textContent='Actualizando compra…';
+        if(ownPending&&state.commercialUncertain&&canVerifyPurchasePending()){
+          const verify=document.createElement('button');
+          verify.type='button';verify.className='btn btn-sm';verify.textContent='Verificar guardado';
+          verify.dataset.purchaseKind='resolve';verify.onclick=verifyCommercialPending;
+          note.append(' ',verify);
+        }
+        return;
+      }
+      const key=balance?null:body.id==='oc-manual-modal-body'?state.editingOrderKey:
+        body.id==='oc-order-modal-body'?state.activeOrder?.fbKey:state.activeList?.fbKey;
+      const path=key&&(body.id==='oc-material-list-modal-body'?PATH_LISTS:PATH_ORDERS)+'/'+key;
+      const captured=path&&commercialSnapshots.get(path);
+      const context=captureReadContext(),epoch=state.epoch;
+      const check=gate.check={};
+      function current(){
+        return body.isConnected&&body._ocPending===gate&&gate.check===check&&epoch===state.epoch&&
+          sameReadContext(context)&&!state.purchaseCommercialPending&&!window.SVPurchaseCommercial?.hasPending?.();
+      }
+      function release(){
+        if(!current())return;
+        if(gate.display)body.style.setProperty('display',gate.display,gate.priority);
+        else body.style.removeProperty('display');
+        body.querySelectorAll('[data-purchase-pending-disabled="true"]').forEach(button=>{
+          delete button.dataset.purchasePendingDisabled;button.disabled=false;
+        });
+        body.inert=gate.inert;note.remove();delete body._ocPending;
+      }
+      async function refresh(){
+        if(modal?.style.display==='none'||(!key&&body.id==='oc-manual-modal-body'))return release();
+        if(balance){
+          if(!window.permisoModulo?.('balancecompra'))return;
+          const model=window.SVOperationalReadModel;
+          const snapshot=await window.fbGet(window.fbRef(context.db,model.index+'/listas_materiales'));
+          if(!current())return;
+          const rows=model.parseIndex('listas_materiales',snapshot.val());
+          if(!state.loaded.listas_materiales||state.errors.listas_materiales||
+             Object.keys(rows).length!==state.lists.length||state.lists.some(row=>{
+               const fresh=rows[row.fbKey];
+               return !fresh||fresh._svReadRevision!==row._svReadRevision||fresh._svReadOperation!==row._svReadOperation;
+             }))throw Error();
+          // The listener may have updated state while the old card is still mounted.
+          gate.rendering=true;
+          try{renderBalanceCompra();}finally{gate.rendering=false;}
+        }else{
+          if(!captured?.expectedHash)throw Error();
+          const fresh=await readOnce(path);
+          if(!current())return;
+          if(captured!==commercialSnapshots.get(path)||fresh.expectedHash!==captured.expectedHash){
+            note.textContent='La compra cambió. Cerrá y volvé a abrir el detalle.';
+            return;
+          }
+        }
+        release();
+      }
+      note.textContent='Actualizando compra…';
+      refresh().catch(()=>{
+        if(!current())return;
+        note.textContent='No se pudo confirmar la lectura. ';
+        const retry=document.createElement('button');
+        retry.type='button';retry.textContent='Reintentar';
+        retry.onclick=()=>{if(current())applyCommercialPending();};
+        note.append(retry);
+      });
+    });
     applyPurchaseActionVisibility();
   }
   async function verifyCommercialPending(){
@@ -852,7 +943,7 @@
     var useLegacyPlanner=(materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6);
     function simulatorCurrent(){return state.activeList===list && window.permisoModulo('balancecompra') && !!useLegacyPlanner===!!((materialListLocked(list)||list.compraConfirmacion)&&!(list.simuladorParaguay&&list.simuladorParaguay.version>=6));}
     if (useLegacyPlanner && !window.SVParaguayPlanner) {
-      try { if(window.SVSessionAssets) await window.SVSessionAssets.load('planner'); else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/paraguay-planner.js?v=3.17.3';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);}); }
+      try { if(window.SVSessionAssets) await window.SVSessionAssets.load('planner'); else await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='./js/modules/paraguay-planner.js?v=4.0.0';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);}); }
       catch(e) { if(window.notify) window.notify('No se pudo cargar el simulador'); return; }
     }
     if(!simulatorCurrent())return;
@@ -1539,6 +1630,18 @@
 
   function liveSavingsPreview(sim){
     if(!sim)return sim;
+    if(sim.version===6&&sim.result?.orderTotal==null&&sim.parameters&&(sim.rows==null||Array.isArray(sim.rows))&&(sim.extras==null||Array.isArray(sim.extras))&&window.SVExteriorPreparation?.calculateDraft){
+      try{
+        const rows=(sim.rows??[]).map(r=>({...r,requestedQty:window.SVExteriorPreparation.savedQuantity(r)}));
+        const review=window.SVExteriorPreparation.calculateDraft({...sim,rows,extras:sim.extras??[]});
+        if(review.complete){
+          const exact=window.SVExteriorPreparation.canonicalClosePreview(review,window.SVPurchaseExteriorCloseMoney);
+          if(Number.isFinite(exact.result?.orderTotal))sim={...sim,...exact};
+        }
+      }catch{
+        // Un borrador incompleto conserva sus valores hasta corregirlo en la preparación.
+      }
+    }
     function resolve(row){
       if(row.localReference||row.method!=='exterior'||row.include===false||!(Number(row.qty)>0))return row;
       var product=window.prodData?.[row.productKey]||window.obtenerProductoPorCodigoVenta?.(row.code,{productoKey:row.productKey});
@@ -1655,18 +1758,20 @@
       var m=balanceIndicadores(list), pct=function(v){return v===null?'—':v.toLocaleString('es-AR',{maximumFractionDigits:2})+'%';};
       var content;
       var statusOnly=exteriorDraftStatus(list),cardSimulator=exteriorCardSimulator(list),needsDraftDetail=['draft','discarded','committed'].includes(statusOnly)&&!(exteriorCardSimulators.has(list.fbKey)&&sameReadContext(exteriorCardSimulators.get(list.fbKey).context)&&!exteriorCardSimulators.get(list.fbKey).error);
-      var sim=cardSimulator||list.simuladorParaguay, saved=sim?.result, rows=[...(sim?.rows||[]),...(sim?.extras||[])].filter(function(r){return Number(r.qty)>0;});
+      var sim=cardSimulator||list.simuladorParaguay, rows=[...(sim?.rows||[]),...(sim?.extras||[])].filter(function(r){return Number(r.qty)>0;});
       var confirmed=!!list.compraConfirmacion || !!list.ordenesIds?.length || list.estado==='reservada', received=bucket==='completed', interrupted=list.compraConfirmacion?.estado==='pendiente';
       var stage=received?2:confirmed&&!interrupted?1:0, status=bucket==='discarded'?'Preparación descartada':bucket==='active'&&balanceFinalizado(list)?'Preparación por revisar':received?'Compra cerrada':interrupted?'Confirmación pendiente':confirmed?'Pedido confirmado':'En preparación';
-      var total=saved&&Number.isFinite(Number(saved.orderTotal))?Number(saved.orderTotal):null, expenses=saved&&Number.isFinite(Number(saved.logistics))?Number(saved.logistics):null;
+      var preview=bucket==='active'&&!confirmed&&statusOnly!=='committed'&&statusOnly!=='discarded'?liveSavingsPreview(sim):sim;
+      var saved=preview?.result;
+      var total=saved?.orderTotal!=null&&Number.isFinite(Number(saved.orderTotal))?Number(saved.orderTotal):null, expenses=saved?.logistics!=null&&Number.isFinite(Number(saved.logistics))?Number(saved.logistics):null;
       var providers=[...new Set(rows.map(function(r){return r.provider;}).filter(Boolean))];
       var progress='<div class="bc-progress" aria-label="Estado de la compra">'+['Preparación','Compra cerrada'].map(function(label,index){var step=received?1:0;return '<span style="color:var(--'+(index<=step?'green':'text3')+')">'+(index<step?'✓ ':index===step?'● ':'')+label+'</span>';}).join('<span aria-hidden="true"> → </span>')+'</div>';
       if(bucket==='discarded')progress='<p class="bc-progress">Preparación descartada · historial conservado</p>';
       var dates=purchaseListDates(list);
-      var brief='<div class="bc-brief"><span class="badge '+(stage?'b-green':'b-amber')+'">'+status+'</span><span class="bc-meta-dates"><span>Inicio <strong>'+esc(dates.start)+'</strong></span>'+(dates.ordered&&!interrupted?'<span>Confirmado <strong>'+esc(dates.ordered)+'</strong></span>':'')+'</span><span class="bc-meta-products">'+rows.length+' productos'+(providers.length?'<small>'+esc(providers.join(' · '))+'</small>':'')+'</span><strong style="display:block;color:var(--green);font-size:22px;margin:8px 0">'+(total===null?'Total por completar':(sim.complete?'Total del pedido: ':'Total parcial: ')+money(total))+'</strong><span>Entrega: '+(sim?(sim.chosen==='onsite'?'Ir a buscar':'Recibir con envío'):'Por definir')+'</span></div>';
+      var brief='<div class="bc-brief"><span class="badge '+(stage?'b-green':'b-amber')+'">'+status+'</span><span class="bc-meta-dates"><span>Inicio <strong>'+esc(dates.start)+'</strong></span>'+(dates.ordered&&!interrupted?'<span>Confirmado <strong>'+esc(dates.ordered)+'</strong></span>':'')+'</span><span class="bc-meta-products">'+rows.length+' productos'+(providers.length?'<small>'+esc(providers.join(' · '))+'</small>':'')+'</span><strong style="display:block;color:var(--green);font-size:22px;margin:8px 0">'+(total===null?'Total por completar':(preview.complete?'Total del pedido: ':'Total parcial: ')+money(total))+'</strong><span>Entrega: '+(sim?(sim.chosen==='onsite'?'Ir a buscar':'Recibir con envío'):'Por definir')+'</span></div>';
       var savings={USD:0,ARS:0,missing:0};rows.forEach(function(r){if(r.method==='stock')return;var c=r.method==='exterior'?'USD':'ARS',initial=r.reference;if(!initial||initial.currency!==c||!Number.isFinite(Number(initial.amount))){savings.missing++;return;}savings[c]+=((Number(initial.amount)||0)-(Number(r.agreed)||0))*Number(r.qty);});
       var detail=total===null?'<p>Continuá la preparación para completar productos y gastos.</p>':'<div class="bc-compact-costs"><span>Productos <strong>'+money(total-(expenses||0))+'</strong></span><span>Gastos <strong>'+(expenses===null?'Por completar':money(expenses))+'</strong></span>'+(savings?'<span>'+(savings.USD<0||savings.ARS<0?'Diferencia del proveedor':'Ahorro del proveedor')+' <strong>'+['USD','ARS'].filter(function(c){return savings[c]!==0;}).map(function(c){return c+' '+Number(savings[c]).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}).join(' · ')+(savings.USD===0&&savings.ARS===0?'Sin diferencia':'')+'</strong>'+(savings.missing?' · comparación parcial':'')+'</span>':'')+(list.origen!=='stock_paraguay'&&m?'<span>Margen proyectado <strong>'+pct(m.margin)+'</strong></span>':'')+'</div>';
-      var preview=bucket==='active'&&!confirmed?liveSavingsPreview(sim):sim,localSaving=purchaseLocalSavings(preview),benefitRate=Number(sim?.parameters?.usd)||0,benefitNegative=localSaving.savingARS!==null&&localSaving.savingARS<0;
+      var localSaving=purchaseLocalSavings(preview),benefitRate=Number(sim?.parameters?.usd)||0,benefitNegative=localSaving.savingARS!==null&&localSaving.savingARS<0;
       var benefit='<aside class="bc-benefit" style="color:var(--'+(localSaving.savingARS===null?'amber':benefitNegative?'red':'green')+')"><small>'+(benefitNegative?'MAYOR COSTO FRENTE A COMPRA LOCAL':'AHORRO TOTAL FRENTE A COMPRA LOCAL')+'</small><strong>'+(localSaving.savingARS===null?'Por completar':benefitRate?'USD '+(localSaving.savingARS/benefitRate).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}):money(localSaving.savingARS))+'</strong>'+(localSaving.savingARS!==null&&benefitRate?'<span>≈ '+money(localSaving.savingARS)+'</span>':'')+'<small>'+(localSaving.missing?'Falta la referencia local de '+localSaving.missing+' productos':localSaving.savingARS===null?(sim?.pending?.length?'Revisá las cantidades pendientes':'Completá los costos del pedido'):'Costo local de referencia menos costo final con gastos')+'</small>'+purchaseSavingsInfo(preview)+'</aside>';
       content='<div class="bc-overview">'+brief+benefit+'</div>'+progress+'<details class="bc-cost-detail"><summary>Ver detalle de costos</summary>'+detail+'</details>';
       if(needsDraftDetail)content='<p role="status">'+(exteriorCardSimulators.get(list.fbKey)?.error?'No se pudo verificar la preparación. Volvé a abrirla antes de continuar.':'Preparación guardada · cargando detalle…')+'</p>';

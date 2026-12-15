@@ -1146,30 +1146,43 @@ function renderTablaClientes(filtro) {
     var expandir = miembros.length > 1
       ? '<button class="icon-btn cli-grupo-toggle" onclick="event.stopPropagation();toggleGrupoCliente(\''+escapeHTML(ckey)+'\')" title="'+(abierto?'Ocultar':'Ver')+' direcciones"><i class="ti ti-chevron-'+(abierto?'down':'right')+'"></i></button>'
       : '<span class="cli-grupo-toggle-placeholder"></span>';
+    var principalUnificado = !!obtenerEstructuraClientePorLegacy(c);
+    var accionPrincipal = principalUnificado ? 'Dar de baja domicilio principal' : 'Eliminar cliente';
+    var iconoPrincipal = principalUnificado ? 'ti-user-off' : 'ti-trash';
+    var estadoPrincipal = activo
+      ? '<label class="toggle-sw" onclick="event.stopPropagation()" title="Dar de baja cliente"><input type="checkbox" checked aria-label="Dar de baja cliente" onchange="event.stopPropagation();this.checked=true;toggleActivoCliente(\'' + escapeHTML(ckey) + '\')"><span class="toggle-knob"></span></label><span style="margin-left:6px;font-size:12px">Activo</span>'
+      : '<button type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\'' + escapeHTML(ckey) + '\')">Reactivar cliente</button><span style="display:block;font-size:11px;color:var(--text3)">Inactivo</span>';
     var html = '<tr class="cr cli-grupo-row" data-cid="' + escapeHTML(ckey) + '" data-ckey="' + escapeHTML(ckey) + '" onclick="verClienteById(this)" style="cursor:pointer">' +
       '<td style="font-family:monospace;font-size:12px">' + expandir + escapeHTML(idFmt) + '</td>' +
       '<td style="font-weight:500">' + escapeHTML(nombre) + empresa + '</td>' +
       '<td class="hide-mobile" style="color:var(--text2)">' + escapeHTML(dir) + '</td>' +
       '<td class="hide-mobile" style="color:var(--text2)">' + escapeHTML(tel) + '</td>' +
-      '<td style="text-align:right"><label class="toggle-sw" onclick="event.stopPropagation()" title="' + (activo ? 'Activo — clic para dar de baja' : 'Inactivo — clic para reactivar') + '"><input type="checkbox" ' + (activo ? 'checked' : '') + ' onchange="event.stopPropagation();toggleActivoCliente(\'' + escapeHTML(ckey) + '\')"><span class="toggle-knob"></span></label></td>' +
+      '<td style="text-align:right">' + estadoPrincipal + '</td>' +
       '<td style="text-align:right;white-space:nowrap">' +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" data-ckey="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();verClienteById(this)" title="Historial unificado"><i class="ti ti-history" style="font-size:15px"></i></button>' +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" data-ckey="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();abrirNuevaSedeCliente(this)" title="Agregar domicilio"><i class="ti ti-map-pin-plus" style="font-size:15px"></i></button>' +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();editarClienteById(this)" title="Editar cliente principal"><i class="ti ti-pencil" style="font-size:15px"></i></button>' +
-        '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();eliminarCliente(this)" title="Dar de baja domicilio principal" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ti-user-off" style="font-size:15px"></i></button>' +
+        '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();eliminarCliente(this)" title="' + escapeHTML(accionPrincipal) + '" aria-label="' + escapeHTML(accionPrincipal) + '" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ' + iconoPrincipal + '" style="font-size:15px"></i></button>' +
       '</td>' +
     '</tr>';
     if (miembros.length > 1 && abierto) {
       html += miembros.map(function(sede) {
         var skey = String(sede.fbKey || sede.id || '');
         var categoria = _clienteCategoriaSede(sede) || (sede === c ? 'Dirección principal' : 'Sin categoría');
+        var esUnificada = !!obtenerEstructuraClientePorLegacy(sede);
+        var accionSede = esUnificada ? 'Dar de baja este domicilio' : 'Eliminar este cliente';
+        var iconoSede = esUnificada ? 'ti-user-off' : 'ti-trash';
+        var estadoSede = sede.activo !== false ? 'Activo' : 'Inactivo';
+        var reactivarSede = sede !== c && sede.activo === false && !esUnificada
+          ? '<button type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\''+escapeHTML(skey)+'\')">Reactivar domicilio</button>' : '';
+
         return '<tr class="cli-sede-row">' +
           '<td></td><td><span class="cli-sede-ramal">↳</span><strong>'+escapeHTML(categoria)+'</strong></td>' +
           '<td class="hide-mobile">'+escapeHTML(sede.dir||sede.direccion||'Sin dirección')+'</td>' +
           '<td class="hide-mobile">'+escapeHTML(clienteTelefono(sede) || '—')+'</td>' +
-          '<td></td><td style="text-align:right;white-space:nowrap">' +
+          '<td style="text-align:right;font-size:12px">'+estadoSede+reactivarSede+'</td><td style="text-align:right;white-space:nowrap">' +
             '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();editarClienteById(this)" title="Editar este domicilio"><i class="ti ti-pencil"></i></button>' +
-            (sede === c ? '' : '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();eliminarCliente(this)" title="Dar de baja este domicilio"><i class="ti ti-user-off"></i></button>') +
+            (sede === c ? '' : '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();eliminarCliente(this)" title="'+escapeHTML(accionSede)+'" aria-label="'+escapeHTML(accionSede)+'"><i class="ti '+iconoSede+'"></i></button>') +
           '</td></tr>';
       }).join('');
     }
@@ -15270,13 +15283,14 @@ function _ventaMostrarProcesoPantalla(textoInicial) {
 async function confirmarVenta() {
   _svProductContinuationEpoch++;
   _svCloseProductSelection();
+  var contextoConfirmacionVenta = svCapturarContextoOperacion();
   var fechaElegidaComercial = await window.SVCommercialDocument.dateChoice('venta');
+  if (!fechaElegidaComercial || !contextoConfirmacionVenta()) return;
   if (window._ventaGuardadoEnCurso) {
     notify('La venta ya se está guardando');
     return;
   }
   var botonProcesoVenta = document.activeElement && document.activeElement.tagName === 'BUTTON' ? document.activeElement : document.querySelector('#page-venta button[onclick="confirmarVenta()"]');
-  var contextoConfirmacionVenta = svCapturarContextoOperacion();
   window._ventaGuardadoEnCurso = true;
   _ventaCambiarEstadoGuardado(true);
   var progresoVenta = svCrearProgresoBoton(botonProcesoVenta, 'Validando venta…');
@@ -42202,16 +42216,26 @@ function renderAvisoAumentoValorHora() {
   box.style.display = 'block';
 }
 
-function toggleActivoCliente(cid) {
+async function toggleActivoCliente(cid) {
   if (!esAdminOAdministrativo() || !window.tienePermiso('clientes.editar')) { notify('Tu rol no permite cambiar el estado del cliente'); return; }
   var cli = (clientesData||[]).find(function(c){ return String(c.id) === String(cid) || String(c.fbKey||'') === String(cid); });
   if (!cli || !cli.fbKey || !window.fbDB) return;
-  var nuevoEstado = cli.activo === false;
-  window.fbUpdate(window.fbRef(window.fbDB, FB_PATHS.clientes + '/' + cli.fbKey), { activo: nuevoEstado })
-    .then(function(){ notify(nuevoEstado ? 'Cliente activado' : 'Cliente dado de baja'); });
+  if(typeof svCapturarContextoOperacion!=='function'||typeof svTransaccionConEstadoActual!=='function'){notify('Actualizá SisVentas para comprobar el cambio de estado.');return;}
+  var db=window.fbDB,sesion=svCapturarContextoOperacion(),clave=cli.fbKey,estado=cli.activo!==false,nuevoEstado=!estado;
+  function vigente(){return sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&esAdminOAdministrativo()&&window.tienePermiso('clientes.editar');}
+  if(!await svConfirm(nuevoEstado?'¿Reactivar este cliente?':'¿Dar de baja este cliente? Se conservarán sus movimientos e historial.',{titulo:nuevoEstado?'Reactivar cliente':'Dar de baja cliente',textoAceptar:nuevoEstado?'Reactivar':'Dar de baja'})||!vigente())return;
+  try{
+    var result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
+      if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||(actual.activo!==false)!==estado)return;
+      return Object.assign({},actual,{activo:nuevoEstado});
+    },vigente);
+    if(vigente())notify(result&&result.committed?(nuevoEstado?'Cliente activado':'Cliente dado de baja'):'El cliente cambió. Volvé a abrir su ficha.');
+    return result;
+  }catch(error){if(vigente())notify('No se confirmó el cambio de estado. Verificá la ficha antes de repetir.');}
 }
 
 function abrirModalEstadoEmpleado(fbKey, estadoActual) {
+  if(!window.fbDB||window._impersonacionOriginal||!permisoModulo('empleados')){notify('No tenés acceso a Empleados.');return;}
   var emp = Object.values(empData||{}).find(function(e){ return e.fbKey===fbKey; });
   if (!emp) return;
   var estaActivo = estadoActual;
@@ -48744,7 +48768,7 @@ async function guardarPresupuesto(modo) {
   var contextoGuardadoPpto = window.SVCommercialOwnership?.captureWriteContext?.();
   var contextoPptoVigente = function(){return !contextoGuardadoPpto || window.SVCommercialOwnership?.isWriteContext(contextoGuardadoPpto) === true;};
   var fechaElegidaComercial = await window.SVCommercialDocument.dateChoice('presupuesto');
-  if (!contextoPptoVigente()) return;
+  if (!fechaElegidaComercial || !contextoPptoVigente()) return;
   var proyectoContextoPresupuesto=(document.getElementById('ppto-form-view')||{}).dataset?.projectBrief || '';
   var operacionPptoAnterior = window._pptoOperacionGuardado;
   if (operacionPptoAnterior && !operacionPptoAnterior.vigente()) operacionPptoAnterior.liberar();
