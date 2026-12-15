@@ -11,7 +11,15 @@ test('BusinessPlanner receipt61 usa límites del protocolo y produce aprobación
   await t.test('schema2 genera64 originales y más de512 hojas/precondiciones mediante Request real',async()=>{
    const planned=await invoke();assert.equal(planned.records.length,64);assert.equal(planned.purpose,'purchase-receipt');assert.equal(planned.preconditions.length,3);assert.equal(new Set(planned.preconditions.map(row=>row.path)).size,3);assert.equal(planned.records.find(row=>row.path==='sisventas/listas_materiales/list').after.recibidaEn,100);
    const materialized=await Materializer.prepare({operationId:f.request.operationId,actorUid:f.request.actorUid,authority:{role:'admin',permissionRevision:1,accessVersion:null},purpose:planned.purpose,records:planned.records,preconditions:planned.preconditions,read:f.read,stamp:100,approvalSchema:2}),approval=materialized.approval,patch=Wire.buildPatch(approval);
-   assert.equal(approval.schema,2);assert.equal(approval.records.length,64);assert.equal(approval.lastRecordSlot,'63');assert(approval.targets.length>512&&approval.targets.length<=4096);assert(approval.preconditions.length>512&&approval.preconditions.length<=4096);assert.equal(approval.targets.length,2780);assert.equal(approval.preconditions.length,918);
+   assert.equal(approval.schema,2);assert.equal(approval.records.length,64);assert.equal(approval.lastRecordSlot,'63');assert(approval.targets.length>512&&approval.targets.length<=4096);assert(approval.preconditions.length>512&&approval.preconditions.length<=4096);assert.equal(approval.targets.length,2782);assert.equal(approval.preconditions.length,918);
+   const revisionPath='sisventas/ventas/sale/_svReadRevision',operationPath='sisventas/ventas/sale/_svReadOperation',revisionTargets=approval.targets.filter(row=>row.path===revisionPath||row.path===operationPath);
+   assert.equal(before.sisventas.ventas.sale._svReadRevision??0,0);
+   assert.deepEqual(revisionTargets.map(({path,present,value})=>({path,present,value})).sort((a,b)=>a.path.localeCompare(b.path)),[
+    {path:operationPath,present:true,value:f.request.operationId},
+    {path:revisionPath,present:true,value:1}
+   ]);
+   assert.equal(approval.targets.filter(row=>row.path!==revisionPath&&row.path!==operationPath).length,2780);
+   assert.equal(patch[revisionPath],1);assert.equal(patch[operationPath],f.request.operationId);
    assert.deepEqual(patch['sv_purchase_changes/'+f.request.operationId].at,{'.sv':'timestamp'});assert.equal(patch['sv_purchase_changes/'+f.request.operationId].schema,3);assert.equal(Object.keys(patch['sv_purchase_receipts/'+f.request.operationId].proofs.records).length,64);
    assert(approval.targets.some(row=>row.path==='sisventas/listas_materiales/list/recibidaEn'&&row.value===100));assert(approval.preconditions.some(row=>row.path==='sisventas/proveedores/provider/nombre'&&row.value==='Proveedor ficticio'));assert(approval.preconditions.some(row=>row.path==='sv_sale_delete_relations/v1/coverage/revision'));assert.equal(f.trace.queries.length,1);assert.deepEqual(f.trace.queries[0],{location:'sisventas/ordenes',field:'listaMaterialesId',value:'list'});
    assert.deepEqual(f.state,before);assert.deepEqual(f.request,requestBefore);
