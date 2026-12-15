@@ -230,7 +230,7 @@
       const existingDecimal=quantityDecimal(r.existing),receivedDecimal=quantityDecimal(r.qty),neededDecimal=quantityDecimal(r.needed);
       const [existing,received,needed]=[existingDecimal,receivedDecimal,neededDecimal].map(Quote.decoded);
       const neededUnits=microUnits(neededDecimal);
-      check(neededUnits===microUnits(resolved.neededDecimal)&&microUnits(existingDecimal)+microUnits(receivedDecimal)===neededUnits&&
+      check(neededUnits===microUnits(resolved.neededDecimal)&&neededUnits>0n&&microUnits(existingDecimal)<=neededUnits&&
         ['stock','local','exterior'].includes(r.method)&&(r.method!=='stock'||received===0)&&
         !(Number(resolved.item.cantidadCompraReal||0)>0||resolved.item.compraExteriorAplicada||resolved.item.preparacionCompra));
       const inv=stock(resolved.product);
@@ -239,21 +239,30 @@
         existingDecimal:Quote.encode(existingDecimal),receivedDecimal:Quote.encode(receivedDecimal),neededDecimal:Quote.encode(neededDecimal)};
       if(received>0){
         const historic=unitOf(resolved.item);
-        if(existing>0&&needsStockCost(resolved.item,historic))throw missingStockCost();
+        // The receipt owns the whole lot. Only the sold portion changes the sale cost.
+        const purchased=microUnits(receivedDecimal),capacity=neededUnits-microUnits(existingDecimal);
+        const applied=purchased<capacity?purchased:capacity;
+        const historicalQty=Number(neededUnits-applied)/1e6,appliedQty=Number(applied)/1e6;
+        if(historicalQty>0&&needsStockCost(resolved.item,historic))throw missingStockCost();
         check(present(historic));
         const [baseline]=numbers([historic]),c=costs.get('sale/'+index);
         const {groupKey,agreed}=addOrder(source,resolved.product,resolved.material,received,c,r,{unit:baseline,needed},slot);
-        const stockCost=stockCostProof(r.existing,historic);
-        const total=Money.sum([stockCost.stockCostCents/100,agreed.cents/100]);
+        const stockCost=stockCostProof(applied===capacity?r.existing:historicalQty,historic);
+        const saleCents=Number((2n*BigInt(agreed.cents)*applied+purchased)/(2n*purchased));
+        if(purchased!==capacity){
+          Object.assign(line,{appliedQty,historicalQty,saleCents,surplusQty:Number(purchased-applied)/1e6,surplusCents:agreed.cents-saleCents});
+          if(purchased>applied)inv.extraCosts.push({groupKey,cents:line.surplusCents,quantity:line.surplusQty});
+        }
+        const total=Money.sum([stockCost.stockCostCents/100,saleCents/100]);
         const next=nextSales.get(sourceId).items[slot];
         Object.assign(next,{costoUnitarioAntesPreparacion:resolved.item.costoUnitarioAntesPreparacion??historic,
-          preparacionCompra:{cantidadStock:existing,costoStockUnitario:baseline,cantidadComprar:received,costoCompraUnitario:agreed.unit},
-          costoTotalCompra:total,costoUnitarioCompra:Money.quotient(total,needed),costoVersion:1,cantidadCompraReal:received,costoRealCompraAcumulado:agreed.cents/100,
+          preparacionCompra:{cantidadStock:existing,costoStockUnitario:baseline,cantidadComprar:appliedQty,costoCompraUnitario:agreed.unit},
+          costoTotalCompra:total,costoUnitarioCompra:Money.quotient(total,needed),costoVersion:1,cantidadCompraReal:appliedQty,costoRealCompraAcumulado:saleCents/100,
           ultimoCostoCompraReal:agreed.unit,proveedorCompra:agreed.providerName,proveedorCompraKey:r.providerKey,
           proveedorCompraReal:agreed.providerName,proveedorCompraRealKey:r.providerKey,origenCompra:r.method==='exterior'?'Exterior':'Local',
           precioAcordadoCompra:Quote.decoded(c.unitPriceBase),monedaCompra:r.method==='exterior'?'USD':'ARS',cotizacionCompra:r.method==='exterior'?Quote.decoded(quote.fx):1});
         if(r.method==='exterior')next.compraExteriorAplicada={origen:'recepcion',proveedor:agreed.providerName,proveedorKey:r.providerKey,
-          cantidad:received,cantidadStock:existing,cantidadPendiente:0,precioUnitarioUSD:Quote.decoded(c.unitPriceBase),cotizacion:Quote.decoded(quote.fx)};
+          cantidad:appliedQty,cantidadStock:existing,cantidadPendiente:0,precioUnitarioUSD:Quote.decoded(c.unitPriceBase),cotizacion:Quote.decoded(quote.fx)};
         Object.assign(line,{groupKey,quoteSlot:c.slot,lotCents:agreed.cents,...stockCost});
       }
       lineProof.push(line);
@@ -277,7 +286,6 @@
     check(stockDeltas.size>0);
     const records=[],orderKeys=new Map(),orderIdsByList=new Map(),totalOrders=[];
     const append=(path,before,after)=>records.push({path,before,after});
-    const extraOrders=new Map();
     for(const [groupKey,group]of groups){
       const id='ext_'+operationId+'_'+orderKeys.size;
       check(key(id)&&Object.hasOwn(orders,id)&&orders[id]===null);
@@ -290,7 +298,7 @@
       if(group.source){
         Object.assign(after,{ventaFbKey:group.source.saleKey,ventaId:group.source.sale.id||'',cliente:group.source.sale.cliente||'',listaOrigenId:group.source.id});
         const ids=orderIdsByList.get(group.source.id)||[];ids.push(id);orderIdsByList.set(group.source.id,ids);
-      }else extraOrders.set(groupKey,id);
+      }
       append('sisventas/ordenes/'+id,null,after);
     }
     for(const [product,delta]of stockDeltas){
@@ -305,7 +313,7 @@
       next.general=addUnits(general,received);
       next.stockFlowRevision=(before===null?0:current.stockFlowRevision)+1;
       if(delta.extraCosts.length){
-        const latest=delta.extraCosts.at(-1),id=extraOrders.get(latest.groupKey);
+        const latest=delta.extraCosts.at(-1),id=orderKeys.get(latest.groupKey);
         // Preserve the existing stock-reference convention, tied to one actual receipt.
         const referenceRows=delta.extraCosts.filter(row=>row.groupKey===latest.groupKey);
         next.costoReferenciaStock={unit:Money.sum(referenceRows.map(row=>row.cents/100))/addUnits(...referenceRows.map(row=>row.quantity)),

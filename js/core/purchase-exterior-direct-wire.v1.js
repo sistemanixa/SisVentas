@@ -75,7 +75,7 @@
     result.priceByMaterial[price.sourceListId]??={};if(Object.hasOwn(result.priceByMaterial[price.sourceListId],String(price.materialIndex)))throw fail('El material original está duplicado.');result.priceByMaterial[price.sourceListId][price.materialIndex]={slot:price.slot};
     result.priceByLine[price.ventaKey]??={};if(Object.hasOwn(result.priceByLine[price.ventaKey],String(price.lineIndex)))throw fail('La línea de venta está duplicada.');result.priceByLine[price.ventaKey][price.lineIndex]={slot:price.slot};sale.priceSlots.push(price.slot);
     if(price.excluded!==true&&micro(price.received)>0){
-     const oldContributionMicro=contribution(original.items[price.lineIndex]),newContributionCents=plus(safe(integer(price.stockCostCents)),safe(integer(price.lotCents)));
+     const oldContributionMicro=contribution(original.items[price.lineIndex]),newContributionCents=plus(safe(integer(price.stockCostCents)),safe(integer(price.saleCents??price.lotCents)));
      sale.oldTouchedMicro=plus(sale.oldTouchedMicro,oldContributionMicro);sale.newTouchedCents=plus(sale.newTouchedCents,newContributionCents);
      price.saleSlot=sale.slot;price.saleTouchedSlot=slotRow(sale.lines,{priceSlot:price.slot,lineIndex:price.lineIndex,oldContributionMicro,newContributionCents,prefixOldMicro:sale.oldTouchedMicro,prefixNewCents:sale.newTouchedCents});
     }
@@ -127,10 +127,10 @@
   }
   for(const inventory of result.inventory){
    inventory.lastLineSlot=terminal(inventory.lines);
-   const extras=inventory.lines.filter(line=>!result.closingPrices[line.priceSlot].ventaKey);inventory.lastExtraLineSlot=extras.length?extras.at(-1).slot:-1;
+   const extras=inventory.lines.filter(line=>!result.closingPrices[line.priceSlot].ventaKey||result.closingPrices[line.priceSlot].surplusQty>0);inventory.lastExtraLineSlot=extras.length?extras.at(-1).slot:-1;
    let referenceQuantityMicro=0,referenceLotCents=0;
    if(extras.length)inventory.referenceOrderSlot=result.closingPrices[extras.at(-1).priceSlot].orderSlot;
-   for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if(!price.ventaKey&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
+   for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if((!price.ventaKey||price.surplusQty>0)&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.surplusQty??price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.surplusCents??price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
    if(extras.length){inventory.referenceQuantityMicro=referenceQuantityMicro;inventory.referenceLotCents=referenceLotCents;}
    const general=integer(inventory.beforeGeneralMicro)+integer(inventory.saleReceivedMicro)+integer(inventory.extraReceivedMicro);
    if(safe(general)!==inventory.afterGeneralMicro||!Number.isSafeInteger(inventory.beforeStockFlowRevision)||inventory.beforeStockFlowRevision<0||inventory.afterStockFlowRevision!==inventory.beforeStockFlowRevision+1)throw fail();

@@ -36,3 +36,14 @@ test('Finalizar vincula la revisión de lista presentada además de la del borra
   assert.equal(next.reads.length,2);
  }
 });
+for(const [qty,total] of [[1,1200],[4,1400]])test('wire certifica ingreso libre de '+qty+' y sólo costo vendido',async()=>{
+ const f=await fixture();
+ f.args.input.snapshot.rows[0].qty=qty;
+ const result=await Wire.build(f.args);
+ const tree={sisventas:{listas_materiales:{L:structuredClone(f.list)},ventas:{S:structuredClone(f.sale)},inventario_operativo:{P:structuredClone(f.inventory)}}};
+ for(const [path,value] of Object.entries(result.patch))set(tree,path,value);
+ const db=tree.sisventas,stock=db.inventario_operativo.P;
+ assert.deepEqual([stock.general,stock.stockFlowRevision,db.compras_resumen.inventario_operativo.P.general],[8+qty,2,8+qty]);
+ assert.equal(db.ventas.S.costoTotal,total);
+ assert.deepEqual(db.ventas.S.pagos,f.sale.pagos);
+});

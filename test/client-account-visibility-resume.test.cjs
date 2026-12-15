@@ -10,8 +10,10 @@ function fixture(){
   SVDataReadiness:{status:()=>({ready:ready.value}),invalidate(){counts.invalidate++;ready.value=false;},beginSource(){return {ready(){ready.value=true;},cancel(){ready.value=false;},error(){ready.value=false;}};}},
   SVClientAccountReader:{create:()=>({reset(){counts.reset++;},async browse(){counts.browse++;if(gate)await gate;return {generation:'g',revision,totals:{accounts:0,debtors:0,balanceCents:0},rows:[],cursor:null,hasMore:false};}})}
  };
+ const coverageOnValue=root.fbOnValue,projectionWatches=[];
+ root.fbOnValue=(path,next,error)=>{if(!['sv_commercial_pages_config','sv_client_accounts_config'].includes(path))return coverageOnValue(path,next,error);const watch={path,next,error,stopped:false};projectionWatches.push(watch);next({val:()=>Metadata.value(path,{schema:1,ready:true,generation:'g',writerMode:'coordinated-v1'})});return()=>watch.stopped=true;};
  const host=Host.install(root);const emit=name=>(events.get(name)||[]).forEach(fn=>fn());
- return {root,host,counts,ready,watches,hide(){doc.hidden=true;emit('visibilitychange');},show(){doc.hidden=false;emit('visibilitychange');},emit,revision(v){revision=v;},gate(p){gate=p;},coverage(w=watches.at(-1),v=revision){w.fn({val:()=>({generation:'g',revision:v})});}};
+ return {root,host,counts,ready,watches,hide(){doc.hidden=true;emit('visibilitychange');},show(){doc.hidden=false;emit('visibilitychange');},emit,revision(v){revision=v;},gate(p){gate=p;},coverage(w=watches.at(-1),v=revision){w.fn({val:()=>({schema:1,ready:true,generation:'g',revision:v})});}};
 }
 test('warm hide/show preserves verified readiness without business reload and resumes coverage',async()=>{
  const f=fixture();await f.host.ensure();a.equal(f.counts.browse,1);a.equal(f.ready.value,true);

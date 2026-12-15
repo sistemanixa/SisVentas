@@ -6678,3 +6678,6 @@ Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activ
 Arranque OT explícito solo en loopback con base ficticia. Vista previa de cancelación Exterior local mediante SVExteriorCancelPreview e instancia inyectada. Sin activación ni reemplazo del flujo vigente. Recuperación de recepción de OC con pendingStorage y databaseId opcionales en conjunto. No habilitar compras hasta disponer de escritura condicional, proyección de venta, sesión y confirmación integradas. Pruebas nuevas de carga, conteo provisional y cierre con saldo único. Sin cambios en reglas ni publicación.
 
 La base presenta 63 fallos de Exterior en ocho archivos, 59 en la validación de inventario heredado del plan de cierre. Conservar los casos viejos como evidencia hasta revisar el contrato de cada familia. No se afirma compatibilidad del cierre completo.
+
+## V4 · 15/12/2026 · Exterior y Cuentas
+Cálculo de cierre con cantidades reales y vigencia de Cuentas. 66 pruebas focales Node aprobadas. Pendientes UI Exterior, guardado en emulador y aceptación integral. Sin despliegue.

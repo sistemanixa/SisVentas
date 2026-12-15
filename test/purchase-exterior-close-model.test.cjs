@@ -82,7 +82,7 @@ test('stock existente no entra como mercadería ni modifica un renglón que no s
 });
 test('falta, doble línea, originales aplicados, cantidades no representables y repetición se rechazan',()=>{
  const mutations=[
-  x=>x.simulator.rows[0].qty=1,x=>x.simulator.rows.push({...x.simulator.rows[0]}),
+  x=>x.simulator.rows[0].needed=1,x=>x.simulator.rows.push({...x.simulator.rows[0]}),
   x=>x.inventory.P0.stockFlowRevision=-1,x=>x.list.aplicacionExteriorId='hist',
   x=>x.sales.sale.items[0].cantidadCompraReal=1,x=>x.simulator.rows[0].agreed='0.1234567',
   x=>x.inventory.P0.operaciones[x.operationId]=100,x=>x.draft.revision=3,
@@ -434,4 +434,35 @@ test('compra para stock sólo cierra extras si la lista original no tiene materi
   assert.throws(()=>Plan.plan(invalid),{code:'SV_EXTERIOR_CLOSE_REVIEW'});
   assert.deepEqual(invalid,before);
  }
+});
+for(const [qty,applied,total,surplus] of [[1,1,1200,0],[4,2,1400,2],[1.25,1.25,1250,0]]){
+ test('cantidad libre con venta de diez y ocho existentes: '+qty,()=>{
+  const x=setup(1,{withStock:false});
+  Object.assign(x.simulator.rows[0],{needed:10,existing:8,qty,method:'local',agreed:300});
+  x.list.items[0].cantidadNecesaria=10;
+  x.inventory.P0.general=8;
+  Object.assign(x.sales.sale.items[0],{qty:10,costoUnitarioPresupuestado:100});
+  x.orders=Object.fromEntries(Plan.orderKeysFor(x).map(key=>[key,null]));
+  const before=structuredClone(x),result=Plan.plan(x),line=result.certificate.lines[0];
+  const after=path=>result.records.find(r=>r.path==='sisventas/'+path).after;
+  const stock=after('inventario_operativo/P0'),sale=after('ventas/sale'),item=sale.items[0];
+  assert.deepEqual(x,before);
+  assert.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision],[8+qty,3,2]);
+  assert.deepEqual([item.qty,item.cantidadCompraReal,item.costoTotalCompra,item.costoUnitarioCompra],[10,applied,total,total/10]);
+  assert.deepEqual([line.received,line.historicalQty,line.surplusQty,line.saleCents+line.surplusCents],[qty,10-applied,surplus,qty*30000]);
+  assert.deepEqual(sale.pagos,x.sales.sale.pagos);
+  assert.deepEqual(sale.comisionados,x.sales.sale.comisionados);
+  assert.equal(sale.total,x.sales.sale.total);
+  const id=Object.keys(x.orders)[0];
+  assert.equal(after('ordenes/'+id).items[0].cantidadRecibida,qty);
+  if(surplus)assert.deepEqual([stock.costoReferenciaStock.order,stock.costoReferenciaStock.unit],[id,300]);
+  assert.throws(()=>Plan.plan({...x,orders:{[id]:after('ordenes/'+id)}}));
+ });
+}
+test('el centavo indivisible queda repartido una sola vez entre venta y excedente',()=>{
+ const x=setup(1,{withStock:false});
+ Object.assign(x.simulator.rows[0],{qty:4,agreed:'0.2525',method:'local'});
+ x.orders=Object.fromEntries(Plan.orderKeysFor(x).map(key=>[key,null]));
+ const line=Plan.plan(x).certificate.lines[0];
+ assert.deepEqual([line.lotCents,line.saleCents,line.surplusCents],[101,51,50]);
 });
