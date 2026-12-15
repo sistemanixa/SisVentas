@@ -28507,7 +28507,7 @@ function fbCargarCaja() {
       var todosLosMovs = [];
       Object.keys(data).forEach(function(k) {
         var d = data[k];
-        if (d && typeof d === 'object' && (d.apertura !== undefined || d.ingresos !== undefined)) {
+        if (k !== 'cierres' && !k.endsWith('_movs') && d && typeof d === 'object' && !Array.isArray(d)) {
           apertura += parseFloat(d.apertura)||0;
           ingresos += parseFloat(d.ingresos)||0;
           egresos  += parseFloat(d.egresos)||0;
@@ -31899,8 +31899,11 @@ async function _cajaLeerSaldo(captured) {
   var path='sisventas/caja/'+captured.day+(captured.scope==='personal'?'/'+captured.userKey:'');
   var data=(await window.fbGet(window.fbRef(captured.db,path))).val();
   _cajaExigirContexto(captured);
+  return _cajaSaldoDatos(data,captured.scope);
+}
+function _cajaSaldoDatos(data,scope) {
   if (data!==null && (!data || typeof data!=='object' || Array.isArray(data))) throw Error('No se pudo comprobar el saldo de Caja.');
-  var totals=[0,0,0],rows=captured.scope==='personal'?[data||{}]:Object.entries(data||{}).filter(function(entry){return entry[0]!=='cierres'&&!entry[0].endsWith('_movs');}).map(function(entry){return entry[1];});
+  var totals=[0,0,0],rows=scope==='personal'?[data||{}]:Object.entries(data||{}).filter(function(entry){return entry[0]!=='cierres'&&!entry[0].endsWith('_movs');}).map(function(entry){return entry[1];});
   rows.forEach(function(row){
     if (!row || typeof row!=='object' || Array.isArray(row)) return;
     ['apertura','ingresos','egresos'].forEach(function(key,index){totals[index]+=_cajaCentavos(row[key]);if(!Number.isSafeInteger(totals[index]))throw Error('El saldo de Caja supera el rango permitido.');});
@@ -32001,11 +32004,36 @@ function _cajaEjecutar(kind,captured,work) {
   window._cajaPromesas[kind]=task;
   return task;
 }
+async function _cajaGuardarCierreAtomico(intent,captured) {
+  _cajaExigirContexto(captured);
+  if(typeof window.fbRunTransaction!=='function')throw Error('No está disponible el registro seguro de Caja.');
+  var dayPath='sisventas/caja/'+captured.day,prefix=dayPath+'/cierres/',id=intent.path.slice(prefix.length),stale=false;
+  if(intent.day!==captured.day||!intent.path.startsWith(prefix)||!/^caja_[0-9a-f-]{36}$/i.test(id))throw Error('Referencia de arqueo inválida.');
+  var result=await window.fbRunTransaction(window.fbRef(captured.db,dayPath),function(day){
+    _cajaExigirContexto(captured);stale=false;
+    if(day===null)day={};
+    if(!day||typeof day!=='object'||Array.isArray(day))throw Error('No se pudo comprobar el saldo de Caja.');
+    if(day.cierres!=null&&(typeof day.cierres!=='object'||Array.isArray(day.cierres)))throw Error('Los arqueos de Caja requieren revisión.');
+    if(day.cierres?.[id]){
+      if(!_cajaRegistroIgual(day.cierres[id],intent.value))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
+      return day;
+    }
+    var data=captured.scope==='personal'?(day[captured.userKey]??null):day;
+    if(_cajaSaldoDatos(data,captured.scope).signature!==intent.balance){stale=true;return;}
+    day.cierres=day.cierres||{};day.cierres[id]=Object.assign({},intent.value);
+    return day;
+  },{applyLocally:false});
+  if(!result||result.committed!==true){
+    if(stale)throw Object.assign(Error('El saldo cambió mientras contabas. Volvé a revisar el efectivo antes de registrar el arqueo.'),{code:'SV_CASH_BALANCE_CHANGED'});
+    throw Error('No se pudo confirmar el arqueo.');
+  }
+  return result;
+}
 function cerrarCaja() {
   if(window._cajaPromesas?.cierre)return window._cajaPromesas.cierre;
   var captured;try{captured=_cajaCapturarOperacion();}catch(error){notify(error.message);return Promise.resolve(false);}
   return _cajaEjecutar('cierre',captured,async function(){
-    if(typeof window.fbGet!=='function'||typeof window.fbSet!=='function')throw Error('No está disponible el registro seguro de Caja.');
+    if(typeof window.fbGet!=='function'||typeof window.fbRunTransaction!=='function')throw Error('No está disponible el registro seguro de Caja.');
     var intent=_cajaIntentoPendiente('cierre',captured);
     if(intent&&await _cajaConsultarIntento(intent,captured)){
       _cajaConfirmarIntento('cierre',intent,captured);if(captured.valid())notify('Arqueo confirmado.');return true;
@@ -32025,7 +32053,10 @@ function cerrarCaja() {
     var fresh=await _cajaLeerSaldo(captured);
     if(fresh.signature!==intent.balance)throw Error('El saldo cambió mientras contabas. Volvé a revisar el efectivo antes de registrar el arqueo.');
     _cajaExigirContexto(captured);await _cajaGuardarIntento('cierre',intent,captured);
-    try{await window.fbSet(window.fbRef(captured.db,intent.path),intent.value);}catch(error){throw Error('No se pudo confirmar el arqueo. Volvé a Cerrar caja para consultar el mismo intento.');}
+    try{await _cajaGuardarCierreAtomico(intent,captured);}catch(error){
+      if(error.code==='SV_CASH_BALANCE_CHANGED'){_cajaConfirmarIntento('cierre',intent,captured);throw error;}
+      throw Error('No se pudo confirmar el arqueo. Volvé a Cerrar caja para consultar el mismo intento.');
+    }
     _cajaConfirmarIntento('cierre',intent,captured);
     if(captured.valid())notify(intent.value.diferencia===0?'Arqueo registrado sin diferencias.':'Arqueo registrado. '+(intent.value.diferencia>0?'Sobrante':'Faltante')+': $'+_cajaImporte(Math.abs(intent.value.diferencia)));
     return true;
