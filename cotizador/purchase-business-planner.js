@@ -8,7 +8,7 @@ const ManualRows=require('./purchase-manual-row-identity');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fail=()=>Object.assign(Error('La preparación de compra cambió. Volvé a revisarla.'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409});
 const condition=(path,value)=>value==null?{path,present:false}:{path,present:true,value};
-async function planChecked({request,read,query,actor,stamp,gatherEnabled=false}){
+async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,stockMode='legacy'}){
  if(!request||request.schema!==1||!key(request.operationId)||!key(actor)||!Number.isSafeInteger(stamp)||stamp<=0||!request.input||typeof request.input!=='object')throw fail();
  const body=request.input,preconditions=[];
  if(request.kind==='gather-sources'){if(gatherEnabled!==true)throw fail();const {expectedHash,...raw}=body;const gather=require('./purchase-gather-plan').input(raw);if(expectedHash!==F.sourceDigest(null)&&gather.preparationKey===null||gather.preparationKey!==null&&expectedHash!==gather.expectedPreparationHash)throw fail();const result=await require('./purchase-gather-plan').plan({request:{...request,input:gather},read,query,actor,stamp});if(result.reused)throw Object.assign(fail(),{code:'SV_PURCHASE_GATHER_REUSED',preparationKey:result.preparationKey});return result;}
@@ -51,7 +51,7 @@ async function planChecked({request,read,query,actor,stamp,gatherEnabled=false})
    }
   }
   for(const id of new Set([...body.items.map(row=>row.productKey),...(before?.items||[]).map(row=>row.productoKey||row.codigo)])){if(!key(id))throw fail();inventory[id]=await read('sisventas/inventario_operativo/'+id);}
-  const result=Manual.plan({operationId:request.operationId,orderKey,order:before,orderNumber:body.number,providerKey:body.providerKey,provider,items:body.items,products,inventory,stamp,date:body.date,actor});
+  const result=Manual.plan({operationId:request.operationId,orderKey,order:before,orderNumber:body.number,providerKey:body.providerKey,provider,items:body.items,products,inventory,stamp,date:body.date,actor,stockMode});
   return{purpose:'purchase-order',records:[{path,before,after:result.order},...Object.entries(result.inventory).map(([id,after])=>({path:'sisventas/inventario_operativo/'+id,before:inventory[id],after}))],preconditions};
  }
  if(['receipt','order-delete','order-status','order-cancel-received','order-reconcile'].includes(request.kind)){

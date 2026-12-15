@@ -6708,3 +6708,5 @@ Cálculo de cierre con cantidades reales y vigencia de Cuentas. 66 pruebas focal
 Caja conserva una referencia técnica en la pestaña antes de enviar. Tras recargar y volver a registrar, comprueba el movimiento previo sin repetirlo. En Compras el montaje aprobado requiere selección explícita local. La resolución de un recibo confirmado puede recuperar la proyección pendiente si ambas opciones de servidor están activadas. Las opciones permanecen apagadas por defecto.
 
 Pasaron 161 pruebas Node combinadas sobre ef52f5fe con los cambios locales. Persistencia simulada. Sigue pendiente resolver el rechazo del emulador a las recepciones simple y vinculada y verificar la suite final. Sin publicación, cambios de permisos ni copia de datos reales.
+
+Alta de producto en orden nueva y borradores. La opción interna clean-v1 exige ausencia comprobada del saldo y comienza en revisión física cero. No se habilitó en el arranque. Los borradores omiten checked en controles que no tienen esa propiedad. Pasaron 197 pruebas Node combinadas usando el código del árbol actual, sin depender de un commit histórico. La admisión de Firebase sigue pendiente.

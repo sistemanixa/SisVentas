@@ -181,7 +181,7 @@
   function warn() { if (!failed) { failed = true; notify('No se pudo guardar el borrador en este navegador. No cierres el formulario hasta guardar la operación.'); } }
   function fields(scope) {
     return Array.from(scope.querySelectorAll('input,select,textarea')).filter(function (el) { return !el.closest('tbody') && el.type !== 'file' && el.type !== 'password'; }).map(function (el, index) {
-      return { id: el.id, index: index, value: el.value, checked: el.checked, data: Object.assign({}, el.dataset) };
+      return { id: el.id, index: index, value: el.value, ...(el.checked === undefined ? {} : { checked: el.checked }), data: Object.assign({}, el.dataset) };
     });
   }
   function capture(kind) {
