@@ -11,3 +11,29 @@ test('conflicto condicional no produce recepción ni mensaje de éxito',async()=
 test('base retirada y doble gesto durante prepare no despachan dos envíos',async()=>{const t=await fixture();t.install();t.r.fbDB={...t.r.fbDB};await assert.rejects(t.send(),{code:'SV_OC_RECEIPT_NOT_READY'});assert.equal(t.f.attempts,0);const u=await fixture();u.install();const first=u.send();await assert.rejects(u.send(),/Ya se está guardando/);await first;assert.equal(u.f.attempts,1);});
 
 test('cambio de actor durante lectura no confirma ni envía recepción',async()=>{const t=await fixture(),read=t.f.options.readFresh;t.c.installReceiptSession({...t.f.options,readFresh:async p=>{const value=await read(p);if(p==='sisventas/ordenes/'+t.f.orderKey)t.r.currentUserUid='other';return value;}});await assert.rejects(t.send(),{code:'SV_OC_RECEIPT_SESSION'});assert.equal(t.f.attempts,0);assert.equal(t.f.writes,0);assert.equal(t.closes(),0);});
+
+test('operator confirm handles a denied conditional write without losing input or resending on Verify',async()=>{
+ const t=await fixture(),before=structuredClone(t.f.tree),orderBefore=structuredClone(t.order);
+ const provider={value:'provider',selectedIndex:0,options:[{dataset:{name:'Proveedor'}}]};
+ const inputs={'.oc-receive-now':{value:'1'},'.oc-real-cost':{value:'7'},'.oc-item-provider':provider};
+ const row={dataset:{orderIndex:'0'},querySelector:s=>inputs[s]};
+ t.c.document.querySelectorAll=s=>s==='#oc-order-modal-body tr[data-order-index]'?[row]:[];
+ vm.runInContext(fn('registerReceipt'),t.c);
+ t.f.between(()=>{throw Object.assign(Error('PERMISSION_DENIED'),{code:'PERMISSION_DENIED'});});
+ t.install();
+ const notice=new Promise(resolve=>{t.r.notify=message=>{t.notes.push(message);resolve(message);};});
+ t.c.registerReceipt();
+ const timeout=AbortSignal.timeout(1500);
+ const message=await Promise.race([notice,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('Missing denial notice')),{once:true}))]);
+ assert.match(message,/rechaz|permiso/i);
+ assert.equal(t.f.attempts,1);assert.equal(t.f.writes,0);
+ assert.equal(t.entries.size,0);assert.equal(t.closes(),0);
+ assert.equal(t.state.activeOrder,t.order);assert.deepEqual(t.order,orderBefore);
+ assert.equal(inputs['.oc-receive-now'].value,'1');assert.equal(inputs['.oc-real-cost'].value,'7');assert.equal(provider.value,'provider');
+ assert.deepEqual(t.f.tree,before);
+ const recovery=await t.c.verifyOrderReceipt();
+ assert.equal(recovery.status,'none');assert.equal(t.f.attempts,1);assert.equal(t.f.writes,0);
+ assert.equal(t.closes(),0);assert.deepEqual(t.f.tree,before);
+ assert.match(t.notes.at(-1),/No hay una recepción pendiente/);
+ assert.ok(t.notes.every(message=>!/recepción (?:registrada|confirmada)|stock.*actualizados/i.test(message)));
+});
