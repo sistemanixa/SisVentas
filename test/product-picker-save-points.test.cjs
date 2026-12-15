@@ -19,3 +19,7 @@ test('a later edit after the point read cannot be committed as the previously re
 test('production save guard uses only the no-store REST point port, with no SDK or catalogue fallback',()=>{const code=section('async function _svFreshProductPoints(','function _svApplyVerifiedProductRow(');assert.match(code,/SVProductPickerFirebaseREST\.create/);assert.match(code,/reader\.get\('sisventas\/productos\/'/);assert.doesNotMatch(code,/fbGet|prodData|fbOnValue/);});
 
 test('a pending cost blocks a new sale before any original or stock read',async()=>{let reads=0;const f=fixture(()=>{reads++;return{codigo:'P'};}),row=f.row('P');row.dataset.itemComercial=JSON.stringify({productoFbKey:'P',comisionCostoHistoricoPendiente:true});await assert.rejects(f.c._svFreshProductPoints([row],'ventas.crear'),/Falta confirmar el costo/);assert.equal(reads,0);});
+for(const raw of [null,{codigo:'NEW',activo:true}])test('budget identifies the unavailable row '+JSON.stringify(raw),async()=>{
+  const f=fixture(()=>raw),r=f.row('OLD');
+  await assert.rejects(f.c._svFreshProductPoints([r],'presupuestos.crear'),/Fila 1 · OLD\. El producto ya no está disponible con ese código\. Elegí un reemplazo/);
+});

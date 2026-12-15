@@ -57776,7 +57776,13 @@ async function _svFreshProductPoints(rows,operation){
   function retire(){if(capture().allowed!==true)controller.abort(Error('El documento o la sesión cambiaron.'));}
   var events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:page-changed'];events.forEach(type=>document.addEventListener(type,retire));
   var next=0,errors=[];
-  async function worker(){for(;;){var at=next++;if(at>=keys.length)return;try{check();var key=keys[at],reply=await reader.get('sisventas/productos/'+key,{signal:controller.signal});check();var raw=reply.value;if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('El producto ya no está disponible. Volvé a elegirlo.');var product=Object.assign({},raw,{fbKey:key});if(!productoEstaActivo(product))throw Error('El producto '+(product.codigo||key)+' está inactivo. Reemplazalo antes de guardar.');for(var ref of refs.filter(r=>r.productoFbKey===key))if(ref.cod&&![product.codigo,product.cod,product.sku].filter(Boolean).some(c=>normalizarCodigoProducto(c)===normalizarCodigoProducto(ref.cod)))throw Error('Cambió el código del producto. Volvé a elegirlo.');points.set(key,product);}catch(error){errors.push(error);}}}
+  async function worker(){for(;;){var at=next++;if(at>=keys.length)return;try{check();var key=keys[at],reply=await reader.get('sisventas/productos/'+key,{signal:controller.signal});check();var raw=reply.value;
+      function unavailable(item){
+        var label='Fila '+(refs.indexOf(item)+1)+(item.cod?' · '+item.cod:'');
+        return Error(label+'. El producto ya no está disponible con ese código. Elegí un reemplazo antes de guardar.');
+      }
+      if(raw===null)throw unavailable(refs.find(item=>item.productoFbKey===key));
+      if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('No se pudo verificar el producto. Intentá nuevamente.');var product=Object.assign({},raw,{fbKey:key});if(!productoEstaActivo(product))throw Error('El producto '+(product.codigo||key)+' está inactivo. Reemplazalo antes de guardar.');for(var ref of refs.filter(r=>r.productoFbKey===key))if(ref.cod&&![product.codigo,product.cod,product.sku].filter(Boolean).some(c=>normalizarCodigoProducto(c)===normalizarCodigoProducto(ref.cod)))throw unavailable(ref);points.set(key,product);}catch(error){errors.push(error);}}}
   try{await Promise.all(Array.from({length:Math.min(3,keys.length)},worker));if(errors.length)throw errors[0];check();return points;}finally{clearTimeout(timer);events.forEach(type=>document.removeEventListener(type,retire));controller.abort();}
 }
 function _svApplyVerifiedProductRow(tr,item,currency) {
