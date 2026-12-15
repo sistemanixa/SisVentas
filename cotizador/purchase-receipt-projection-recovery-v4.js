@@ -61,6 +61,27 @@ function create({store,guard,enabled=false}){
   await recover(id);
   return {projected:true};
  }
- return Object.freeze({consistent,recover,process});
+ // Only resume after the issuer has sealed the resolution and released its guard.
+ function withIssuer(issuer){
+  if(enabled!==true||typeof issuer?.process!=='function')throw unavailable();
+  return Object.freeze({async process(resolutionId){
+   const result=await issuer.process(resolutionId);
+   if(result?.status!=='resolved'||result.operationId!==resolutionId)return result;
+   const resolution=await read('sv_purchase_approvals/'+resolutionId);
+   if(resolution?.status!=='resolved'||resolution.committed!==true)return result;
+   const target=resolution.targetOperationId;
+   if(!key(target)||target===resolutionId||resolution.operationId!==resolutionId||resolution.schema!==1)throw unavailable();
+   const [request,original,pending]=await Promise.all([
+    'sv_purchase_requests/'+resolutionId,'sv_purchase_requests/'+target,'sv_purchase_pending/'+target
+   ].map(read));
+   if(pending===null)return result;
+   if(pending!==true||request?.kind!=='resolve'||request.input?.targetOperationId!==target||
+      request.operationId!==resolutionId||original?.operationId!==target||!original.actorUid||
+      original.actorUid!==resolution.actorUid||request.actorUid!==resolution.actorUid)throw unavailable();
+   if(original.kind==='receipt')await recover(target);
+   return result;
+  }});
+ }
+ return Object.freeze({consistent,recover,process,withIssuer});
 }
 module.exports=Object.freeze({create});

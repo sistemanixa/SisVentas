@@ -31914,30 +31914,85 @@ function _cajaNuevoId() {
   return 'caja_'+window.crypto.randomUUID();
 }
 function _cajaRegistroIgual(actual,expected) {
-  function canonical(value){if(value===null)return'null';if(Array.isArray(value))return'['+value.map(canonical).join(',')+']';if(value&&typeof value==='object')return'{'+Object.keys(value).sort().map(function(key){return JSON.stringify(key)+':'+canonical(value[key]);}).join(',')+'}';return JSON.stringify(value);}
   if(!actual||typeof actual!=='object'||Array.isArray(actual))return false;
   var copy=Object.assign({},actual);delete copy.fbKey;
-  return canonical(copy)===canonical(expected);
+  return _cajaCanonico(copy)===_cajaCanonico(expected);
+}
+function _cajaCanonico(value) {
+  if(value===null)return'null';
+  if(Array.isArray(value))return'['+value.map(_cajaCanonico).join(',')+']';
+  if(value&&typeof value==='object')return'{'+Object.keys(value).sort().map(function(key){return JSON.stringify(key)+':'+_cajaCanonico(value[key]);}).join(',')+'}';
+  return JSON.stringify(value);
+}
+async function _cajaHuella(value) {
+  if(!window.crypto?.subtle||typeof window.TextEncoder!=='function')throw Error('No se pudo verificar la referencia de Caja.');
+  var bytes=new window.TextEncoder().encode(_cajaCanonico(value)),hash=await window.crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash)).map(function(n){return n.toString(16).padStart(2,'0');}).join('');
+}
+function _cajaBase(db) {
+  var raw=db?.app?.options?.databaseURL;
+  if(typeof raw!=='string'||!raw||typeof window.URL!=='function')throw Error('No se pudo identificar la base de Caja.');
+  var url=new window.URL(raw);
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('No se pudo identificar la base de Caja.');
+  return url.origin+url.pathname.replace(/\/$/,'');
+}
+function _cajaStorage() {
+  var store;try{store=window.sessionStorage;}catch(error){}
+  if(!store||typeof store.getItem!=='function'||typeof store.setItem!=='function'||typeof store.removeItem!=='function')throw Error('No se puede conservar la referencia de Caja. No se enviará la operación.');
+  return store;
+}
+function _cajaClaveIntento(kind,uid,base) {
+  if(!['movimiento','cierre'].includes(kind)||typeof uid!=='string'||!uid)throw Error('Referencia de Caja inválida.');
+  return 'sv:cash:pending:v1:'+encodeURIComponent(base)+':'+encodeURIComponent(uid)+':'+kind;
+}
+function _cajaLeerReferencia(kind,captured) {
+  var base=_cajaBase(captured.db),key=_cajaClaveIntento(kind,captured.uid,base),raw=_cajaStorage().getItem(key);
+  if(raw===null)return null;
+  var item;try{item=JSON.parse(raw);}catch(error){throw Error('La referencia pendiente de Caja requiere revisión. No se reenviará.');}
+  var fields=['schema','kind','uid','base','userKey','scope','day','id','path','hash'];
+  if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==fields.length||fields.some(function(field){return !Object.hasOwn(item,field)||field!=='schema'&&typeof item[field]!=='string';})||item.schema!==1||item.kind!==kind||item.uid!==captured.uid||item.base!==base||item.userKey!==captured.userKey||item.scope!==captured.scope||!/^\d{4}-\d{2}-\d{2}$/.test(item.day)||!/^caja_[0-9a-f-]{36}$/i.test(item.id)||!/^([0-9a-f]{64})$/.test(item.hash))throw Error('La referencia pendiente de Caja requiere revisión. No se reenviará.');
+  var expected='sisventas/caja/'+item.day+'/'+(kind==='cierre'?'cierres':captured.userKey+'_movs')+'/'+item.id;
+  if(item.path!==expected)throw Error('La referencia pendiente de Caja requiere revisión. No se reenviará.');
+  return Object.assign({},item,{db:captured.db,restored:true,storageKey:key});
 }
 function _cajaIntentoPendiente(kind,captured) {
   var intent=window._cajaIntentos?.[kind];
   if(intent&&(intent.uid!==captured.uid||intent.db!==captured.db||intent.userKey!==captured.userKey||intent.scope!==captured.scope))throw Error('Hay una operación de Caja pendiente de comprobar en su cuenta de origen.');
-  return intent;
+  var saved=_cajaLeerReferencia(kind,captured);
+  if(intent&&saved&&intent.path!==saved.path)throw Error('La referencia pendiente de Caja cambió. No se reenviará.');
+  return intent||saved;
 }
 async function _cajaConsultarIntento(intent,captured) {
   _cajaExigirContexto(captured);
   var actual=(await window.fbGet(window.fbRef(captured.db,intent.path))).val();
   _cajaExigirContexto(captured);
-  if(actual===null)return false;
-  if(!_cajaRegistroIgual(actual,intent.value))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
+  if(actual===null){if(intent.restored)throw Error('Todavía no se pudo confirmar el intento anterior de Caja. No se reenviará.');return false;}
+  if(intent.restored){
+    if(!actual||typeof actual!=='object'||Array.isArray(actual))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
+    var value=Object.assign({},actual);delete value.fbKey;
+    var hash=await _cajaHuella(value);_cajaExigirContexto(captured);
+    if(hash!==intent.hash)throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
+  }else if(!_cajaRegistroIgual(actual,intent.value))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
   return true;
 }
-function _cajaGuardarIntento(kind,intent) {
+async function _cajaGuardarIntento(kind,intent,captured) {
+  _cajaExigirContexto(captured);
+  var base=_cajaBase(captured.db),hash=await _cajaHuella(intent.value);_cajaExigirContexto(captured);
+  var key=_cajaClaveIntento(kind,captured.uid,base),store=_cajaStorage(),saved={schema:1,kind:kind,uid:captured.uid,base:base,userKey:captured.userKey,scope:captured.scope,day:intent.day,id:intent.path.split('/').pop(),path:intent.path,hash:hash},raw=JSON.stringify(saved);
+  store.setItem(key,raw);if(store.getItem(key)!==raw)throw Error('No se pudo conservar la referencia de Caja. No se enviará la operación.');
+  intent.storageKey=key;
   window._cajaIntentos=window._cajaIntentos||{};
   window._cajaIntentos[kind]=intent;
 }
-function _cajaConfirmarIntento(kind,intent) {
+function _cajaConfirmarIntento(kind,intent,captured) {
+  _cajaExigirContexto(captured);
+  var saved=_cajaLeerReferencia(kind,captured);
+  if(!saved||saved.path!==intent.path)throw Error('No se pudo cerrar la referencia pendiente de Caja. Volvé a comprobarla.');
+  // The business receipt is already confirmed. A failed local cleanup keeps
+  // recovery blocked on the same reference, never turns it into a new write.
+  var store=_cajaStorage();try{store.removeItem(saved.storageKey);}catch(error){return false;}
   if(window._cajaIntentos?.[kind]===intent)delete window._cajaIntentos[kind];
+  return true;
 }
 function _cajaEjecutar(kind,captured,work) {
   window._cajaPromesas=window._cajaPromesas||{};
@@ -31953,7 +32008,7 @@ function cerrarCaja() {
     if(typeof window.fbGet!=='function'||typeof window.fbSet!=='function')throw Error('No está disponible el registro seguro de Caja.');
     var intent=_cajaIntentoPendiente('cierre',captured);
     if(intent&&await _cajaConsultarIntento(intent,captured)){
-      _cajaConfirmarIntento('cierre',intent);if(captured.valid())notify('Arqueo confirmado.');return true;
+      _cajaConfirmarIntento('cierre',intent,captured);if(captured.valid())notify('Arqueo confirmado.');return true;
     }
     if(intent&&intent.day!==captured.day)throw Error('Revisá el arqueo pendiente de la fecha anterior antes de registrar otro.');
     if(!intent){
@@ -31969,9 +32024,9 @@ function cerrarCaja() {
     }
     var fresh=await _cajaLeerSaldo(captured);
     if(fresh.signature!==intent.balance)throw Error('El saldo cambió mientras contabas. Volvé a revisar el efectivo antes de registrar el arqueo.');
-    _cajaExigirContexto(captured);_cajaGuardarIntento('cierre',intent);
+    _cajaExigirContexto(captured);await _cajaGuardarIntento('cierre',intent,captured);
     try{await window.fbSet(window.fbRef(captured.db,intent.path),intent.value);}catch(error){throw Error('No se pudo confirmar el arqueo. Volvé a Cerrar caja para consultar el mismo intento.');}
-    _cajaConfirmarIntento('cierre',intent);
+    _cajaConfirmarIntento('cierre',intent,captured);
     if(captured.valid())notify(intent.value.diferencia===0?'Arqueo registrado sin diferencias.':'Arqueo registrado. '+(intent.value.diferencia>0?'Sobrante':'Faltante')+': $'+_cajaImporte(Math.abs(intent.value.diferencia)));
     return true;
   });
@@ -32003,10 +32058,15 @@ function registrarMovCaja() {
   if(window._cajaPromesas?.movimiento)return window._cajaPromesas.movimiento;
   var captured;try{captured=_cajaCapturarOperacion();}catch(error){notify(error.message);return Promise.resolve(false);}
   return _cajaEjecutar('movimiento',captured,async function(){
+    var recovered=_cajaIntentoPendiente('movimiento',captured);
+    if(recovered?.restored){
+      await _cajaConsultarIntento(recovered,captured);_cajaConfirmarIntento('movimiento',recovered,captured);
+      if(captured.valid()){notify('✓ Movimiento de caja confirmado');fbCargarCaja();}return true;
+    }
     var tipo=document.getElementById('cm-tipo').value,monto=_cajaCentavos(getMontoRaw(document.getElementById('cm-monto')))/100,concepto=document.getElementById('cm-concepto').value.trim(),medio=document.getElementById('cm-medio').value;
     if(!['Ingreso','Egreso','Retiro'].includes(tipo)||!(monto>0))throw Error('Ingresá un importe válido y el tipo de movimiento.');
     if(!concepto)throw Error('Ingresá el concepto');
-    var signature=JSON.stringify([tipo,monto,concepto,medio]),intent=_cajaIntentoPendiente('movimiento',captured),confirmed=false;
+    var signature=JSON.stringify([tipo,monto,concepto,medio]),intent=recovered,confirmed=false;
     if(intent){
       confirmed=await _cajaConsultarIntento(intent,captured);
       if(!confirmed&&(intent.signature!==signature||intent.day!==captured.day))throw Error('Hay un movimiento pendiente de comprobar. Conservá sus datos originales antes de reintentar.');
@@ -32015,10 +32075,10 @@ function registrarMovCaja() {
       intent={uid:captured.uid,db:captured.db,userKey:captured.userKey,scope:captured.scope,day:captured.day,signature:signature,id:id,path:'sisventas/caja/'+captured.day+'/'+captured.userKey+'_movs/'+id,value:{tipo:tipo,monto:monto,concepto:concepto,medio:medio,usuario:captured.user,ts:Date.now(),hora:new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}};
     }
     if(!confirmed){
-      _cajaExigirContexto(captured);_cajaGuardarIntento('movimiento',intent);
+      _cajaExigirContexto(captured);await _cajaGuardarIntento('movimiento',intent,captured);
       try{await _registrarMovimientoCajaAtomico(intent.day,intent.userKey,intent.id,intent.value,function(){_cajaExigirContexto(captured);});}catch(error){throw Error('No se pudo confirmar el movimiento. Presioná Registrar para consultar el mismo intento.');}
     }
-    _cajaConfirmarIntento('movimiento',intent);
+    _cajaConfirmarIntento('movimiento',intent,captured);
     if(captured.valid()){
       notify('✓ Movimiento de caja registrado');
       if(intent.signature===signature){_hide('caja-mov-form');_setMontoInput(document.getElementById('cm-monto'),0);document.getElementById('cm-concepto').value='';}

@@ -41,3 +41,4 @@ for(const linked of [false,true])test('clean receipt binds every changed scalar 
  a.equal(old.get('sisventas/ordenes/order/estado').value,f.order.estado);
  if(linked)a.equal(old.get('sisventas/ventas/sale/items/0/costoTotalCompra').value,f.sale.items[0].costoTotalCompra);
 });
+module.exports={fixture,put};

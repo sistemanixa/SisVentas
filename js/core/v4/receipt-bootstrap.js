@@ -14,7 +14,7 @@
   if(hosts.has(root))return hosts.get(root);
   const session=root.SVV4Session.bind(root),doc=root.document;
   let active=null,disposed=false,reason='waiting';
-  let annul=null;
+  let annul=null,approvedOptIn=false;
   function retireAnnul(){
    const old=annul;annul=null;old?.host?.retire();
   }
@@ -41,7 +41,7 @@
   function eligible(s){
    return !disposed&&active===s&&s.ui===root.SisVentasCompras&&root.fbDB===s.db&&
     root.fbAuth?.currentUser===s.user&&root.fbApp?.options?.databaseURL===s.databaseURL&&
-    root.SVReceiptConditionalV4===s.conditional&&session.current(s.actor)&&!s.actor.viewing&&
+    root.SVReceiptConditionalV4===s.conditional&&(!s.approved||approvedOptIn&&root.SVPurchaseCommercial===s.commercial)&&session.current(s.actor)&&!s.actor.viewing&&
     session.canOpen(s.actor,'ordenes')&&session.canRead(s.actor,'ordenes')&&
     root.SVPurchaseActionPolicy?.allowed({role:s.actor.role,permissions:root.PERMISOS_ROLES,kind:'receipt',input:{}})===true;
   }
@@ -58,12 +58,19 @@
    let actor;
    try{actor=session.capture();}catch{reason='session';return Promise.resolve(false);}
    const s={actor,ui,db:root.fbDB,user:root.fbAuth?.currentUser,databaseURL:root.fbApp?.options?.databaseURL,
-    conditional:root.SVReceiptConditionalV4};
+    conditional:root.SVReceiptConditionalV4,approved:approvedOptIn,commercial:root.SVPurchaseCommercial};
    active=s;
    const current=()=>eligible(s);
    function check(){if(!current()||root.navigator?.onLine===false)fail('SV_OC_SESSION');}
    s.task=Promise.resolve().then(async()=>{
     check();
+    if(s.approved){
+     if(s.conditional||typeof ui.installApprovedReceiptSession!=='function'||typeof s.commercial?.verifyReceiptAccess!=='function')fail('SV_OC_APPROVED_PORT_CONFLICT');
+     await s.commercial.verifyReceiptAccess();check();
+     s.installed=ui.installApprovedReceiptSession();
+     if(!s.installed)fail('SV_OC_INSTALL');
+     reason='approved-local';return true;
+    }
     if(typeof s.conditional?.create!=='function')fail('SV_OC_CONDITIONAL_REQUIRED');
     if(typeof root.SVOTFirebaseRead?.createReceipt!=='function')fail('SV_OC_READER_REQUIRED');
     if(typeof root.SVPurchaseOrderSaleProjection?.create!=='function'||!root.SVPurchaseCanonicalProjections||
@@ -100,17 +107,31 @@
   }
   const end=['sisventas:session-ended','firebase-ready'];
   const renew=['sisventas:session-ready','sisventas:database-changed','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'];
-  function changed(){retire();Promise.resolve().then(refresh);}
+  function ended(){approvedOptIn=false;retire();}
+  function changed(event){
+   if(event?.type==='sisventas:database-changed'||event?.type==='sisventas:session-changed')approvedOptIn=false;
+   retire();Promise.resolve().then(refresh);
+  }
   function retry(){if(!active||!annul)refresh();}
+  function enableLocalApproved(){
+   const location=root.location;
+   if(disposed||location?.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(location.hostname)||root.SVReceiptConditionalV4)return Promise.resolve(false);
+   if(!approvedOptIn){retireReceipt();approvedOptIn=true;}
+   return refresh();
+  }
+  function disableLocalApproved(){
+   if(!approvedOptIn)return false;
+   approvedOptIn=false;retireReceipt();return true;
+  }
   function dispose(){
    disposed=true;retire();hosts.delete(root);
-   for(const type of end)doc.removeEventListener(type,retire);
+   for(const type of end)doc.removeEventListener(type,ended);
    for(const type of renew)doc.removeEventListener(type,changed);
    root.removeEventListener?.('online',retry);
   }
-  const api=Object.freeze({refresh,dispose,state:()=>reason,annulReady:()=>annul?.host?.current()===true});
+  const api=Object.freeze({refresh,dispose,enableLocalApproved,disableLocalApproved,state:()=>reason,annulReady:()=>annul?.host?.current()===true});
   hosts.set(root,api);
-  for(const type of end)doc.addEventListener(type,retire);
+  for(const type of end)doc.addEventListener(type,ended);
   for(const type of renew)doc.addEventListener(type,changed);
   root.addEventListener?.('online',retry);
   if(root.isAuthenticated===true)refresh();

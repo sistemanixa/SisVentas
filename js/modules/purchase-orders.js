@@ -2086,12 +2086,12 @@
     if (!movements.length) { if (typeof window.notify === 'function') window.notify('Indicá qué cantidades llegaron'); return; }
     if (movements.some(function (m) { return !m.proveedorKey; })) { if (typeof window.notify === 'function') window.notify('Elegí el proveedor real de cada material recibido'); return; }
     if (movements.some(function (m) { return !(m.costoUnitarioReal > 0); })) { if (typeof window.notify === 'function') window.notify('Indicá el costo unitario real de cada material recibido'); return; }
-    finishReceipt(order,movements).catch(function(error){if(typeof window.notify==='function')window.notify(['SV_OC_RECEIPT_UNCONFIRMED','SV_OC_RECEIPT_CLEANUP_REQUIRED'].includes(error?.code)?'Recepción sin confirmar. Usá Verificar recepción para revisar esta misma operación. No se reenvió.':error.message);});
+    finishReceipt(order,movements).catch(function(error){if(typeof window.notify==='function')window.notify((['SV_OC_RECEIPT_UNCONFIRMED','SV_OC_RECEIPT_CLEANUP_REQUIRED'].includes(error?.code)||(approvedReceiptInstalled&&['SV_PURCHASE_APPROVAL_PENDING','SV_PURCHASE_REQUEST_UNCONFIRMED'].includes(error?.code)))?'Recepción sin confirmar. Usá Verificar recepción para revisar esta misma operación. No se reenvió.':error.message);});
   }
 
-  var receiptSession=null,receiptSessionDatabase=null;
+  var receiptSession=null,receiptSessionDatabase=null,approvedReceiptInstalled=false;
   function installReceiptSession(ports){
-    if(state.receiptBusy)throw Error('Hay una recepción en curso.');
+    if(approvedReceiptInstalled||state.receiptBusy)throw Error('No se puede sustituir el servicio de recepción activo.');
     if(typeof window.SVPurchaseOrderReceiptSession?.create!=='function'||typeof ports?.readFresh!=='function'||typeof ports?.compareAndUpdate!=='function')throw Error('Faltan los puertos de recepción condicional.');
     var database=window.fbDB;
     var installed=window.SVPurchaseOrderReceiptSession.create(Object.assign({},ports,{database:database,activeDatabase:()=>window.fbDB,sessionStorage:window.sessionStorage,
@@ -2099,9 +2099,41 @@
       current:context=>sameReadContext(context)&&(!ports.sessionCurrent||ports.sessionCurrent()),canReceive:()=>purchaseActionAllowed('receipt')}));
     receiptSession=installed;receiptSessionDatabase=database;return installed;
   }
+  function installApprovedReceiptSession(){
+    if(state.receiptBusy||receiptSession)throw Error('Ya hay un servicio de recepción instalado.');
+    var commercial=window.SVPurchaseCommercial,database=window.fbDB;
+    if(!database||typeof commercial?.capture!=='function'||typeof commercial.execute!=='function'||typeof commercial.resolveReceipt!=='function')throw Error('Falta el escritor comercial de recepción.');
+    var handles=new WeakMap(),installed;
+    function check(context){
+      if(receiptSession!==installed||database!==window.fbDB||!sameReadContext(context))throw Error('La sesión cambió.');
+    }
+    installed=Object.freeze({
+      async prepare({orderKey,expectedRevision,lines}){
+        var context=captureReadContext();check(context);
+        var snapshot=await commercial.capture('sisventas/ordenes/'+orderKey);check(context);
+        if((snapshot.value._svReadRevision??0)!==expectedRevision)throw Error('La orden cambió. Volvé a abrirla.');
+        var handle=Object.freeze({});
+        handles.set(handle,{context,snapshot,input:{orderKey,lines:structuredClone(lines)}});
+        return handle;
+      },
+      async commit(handle){
+        var saved=handles.get(handle);
+        if(!saved)throw Error('Volvé a revisar la recepción.');
+        handles.delete(handle);check(saved.context);
+        var receipt=await commercial.execute('receipt',saved.input,saved.snapshot);check(saved.context);
+        if(receipt?.committed!==true)throw Error('La recepción sigue sin confirmarse.');
+        return {status:'committed'};
+      },
+      async resolve(orderKey){
+        var context=captureReadContext();check(context);
+        var result=await commercial.resolveReceipt(orderKey);check(context);return result;
+      }
+    });
+    receiptSession=installed;receiptSessionDatabase=database;approvedReceiptInstalled=true;return installed;
+  }
   function uninstallReceiptSession(installed){
     if(!installed||installed!==receiptSession)return false;
-    receiptSession=null;receiptSessionDatabase=null;
+    receiptSession=null;receiptSessionDatabase=null;approvedReceiptInstalled=false;
     return true;
   }
   function currentReceiptSession(){
@@ -2113,13 +2145,13 @@
     var result=await currentReceiptSession().resolve(order.fbKey);
     if(!sameReadContext(context))throw Object.assign(Error('La sesión cambió.'),{code:'SV_OC_RECEIPT_SESSION'});
     if(result.status==='unknown')throw Object.assign(Error('La recepción sigue sin confirmarse. Verificá esta misma operación; no se reenvió.'),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
-    if(result.status!=='none'&&result.status!=='committed')throw Error('El resultado de recepción necesita revisión.');
+    if(result.status!=='none'&&result.status!=='committed'&&result.status!=='rejected')throw Error('El resultado de recepción necesita revisión.');
     return result;
   }
   async function verifyOrderReceipt(){
     var order=state.activeOrder;if(!order||!requirePurchaseAction('receipt',{orderKey:order.fbKey}))return;
     var context=captureReadContext();
-    try{return await commercialBusy('receiptBusy','[data-receipt-verify]',async()=>{var result=await resolveReceiptForOrder(order,context);if(state.activeOrder===order){if(result.status==='committed'){closeOrderDetail();window.notify('Recepción confirmada. Volvé a abrir la orden para ver su estado.');}else window.notify('No hay una recepción pendiente de esta cuenta.');}return result;});}
+    try{return await commercialBusy('receiptBusy','[data-receipt-verify]',async()=>{var result=await resolveReceiptForOrder(order,context);if(state.activeOrder===order){if(result.status==='committed'){closeOrderDetail();window.notify('Recepción confirmada. Volvé a abrir la orden para ver su estado.');}else window.notify(result.status==='rejected'?'La recepción no se guardó. Revisá los datos antes de confirmar otra vez.':'No hay una recepción pendiente de esta cuenta.');}return result;});}
     catch(error){if(sameReadContext(context))window.notify(error.message);throw error;}
   }
   async function finishReceipt(order,movements){
@@ -2131,6 +2163,7 @@
     return commercialBusy('receiptBusy','#oc-order-modal [onclick*="ocRegistrarRecepcion"]',async()=>{
       var previous=await resolveReceiptForOrder(order,context);
       if(previous.status==='committed'){if(state.activeOrder===order){closeOrderDetail();window.notify('Recepción anterior confirmada. No se reenvió.');}return previous;}
+      if(previous.status==='rejected'){window.notify('La recepción no se guardó. Revisá los datos antes de confirmar otra vez.');return previous;}
       var lines=movements.map(m=>({index:m.index,quantity:m.qty,unitCost:m.costoUnitarioReal,providerKey:m.proveedorKey,provider:m.proveedor,expectedItem:structuredClone(m.item)}));
       var prepared=await api.prepare({orderKey:order.fbKey,expectedRevision:order._svReadRevision??0,lines:lines});
       if(!sameReadContext(context)||!purchaseActionAllowed('receipt',{orderKey:order.fbKey}))throw Object.assign(Error('La sesión o el permiso cambió.'),{code:'SV_OC_RECEIPT_SESSION'});
@@ -2572,6 +2605,7 @@
     uninstallCancellation: uninstallCancellation,
     verifyOrderCancellation: verifyOrderCancellation,
     installReceiptSession: installReceiptSession,
+    installApprovedReceiptSession: installApprovedReceiptSession,
     uninstallReceiptSession: uninstallReceiptSession,
     verifyOrderReceipt: verifyOrderReceipt,
     closeOrderDetail: closeOrderDetail,

@@ -6702,3 +6702,9 @@ La base presenta 63 fallos de Exterior en ocho archivos, 59 en la validación de
 
 ## V4 · 15/12/2026 · Exterior y Cuentas
 Cálculo de cierre con cantidades reales y vigencia de Cuentas. 66 pruebas focales Node aprobadas. Pendientes UI Exterior, guardado en emulador y aceptación integral. Sin despliegue.
+
+## V4 local · Caja y recepción aprobada · 15/12/2026
+
+Caja conserva una referencia técnica en la pestaña antes de enviar. Tras recargar y volver a registrar, comprueba el movimiento previo sin repetirlo. En Compras el montaje aprobado requiere selección explícita local. La resolución de un recibo confirmado puede recuperar la proyección pendiente si ambas opciones de servidor están activadas. Las opciones permanecen apagadas por defecto.
+
+Pasaron 161 pruebas Node combinadas sobre ef52f5fe con los cambios locales. Persistencia simulada. Sigue pendiente resolver el rechazo del emulador a las recepciones simple y vinculada y verificar la suite final. Sin publicación, cambios de permisos ni copia de datos reales.

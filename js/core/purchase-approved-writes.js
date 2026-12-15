@@ -34,7 +34,12 @@
     pending.phase='committing';descriptor.set(actor.uid,pending);
     const patch=wire.buildPatch(approval);
     if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
-    try{await bounded(sdk.update(sdk.ref(db),patch));}catch(error){/* A lost acknowledgement must be resolved by receipt, never a new write. */}
+    try{await bounded(sdk.update(sdk.ref(db),patch));}catch(error){
+     if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
+     // A denied attempt is not a terminal receipt. Keep the same operation for verification.
+     if(error?.code==='PERMISSION_DENIED')throw fail('El servidor rechazó el intento de guardado. Verificá esta compra antes de volver a guardar.','SV_PURCHASE_APPROVAL_PENDING');
+     // A lost acknowledgement must be resolved by receipt, never a new write.
+    }
    }
    const receipt=await wait('sv_purchase_receipts/'+pending.operationId,captured);
    if(receipt.operationId!==pending.operationId||receipt.actorUid!==actor.uid)throw fail('El resultado del guardado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
@@ -45,10 +50,10 @@
    descriptor.remove(actor.uid);return receipt;
   }finally{busy=false;}
  }
- async function resolvePending(){
+ async function resolvePending(expectedOperationId){
   if(busy)throw fail('Ya se está verificando esta compra.','SV_PURCHASE_BUSY');busy=true;
   try{
-   const captured=current(),actor=session(),pending=descriptor.get(actor.uid);if(pending&&!allowed(actor,'resolve',{targetOperationId:pending.operationId},pending))throw fail('Tu rol no permite esta acción de Compras. Revisá los permisos en Roles.','SV_PURCHASE_DENIED');if(!pending)return{pending:false};
+   const captured=current(),actor=session(),pending=descriptor.get(actor.uid);if(pending&&!allowed(actor,'resolve',{targetOperationId:pending.operationId},pending))throw fail('Tu rol no permite esta acción de Compras. Revisá los permisos en Roles.','SV_PURCHASE_DENIED');if(expectedOperationId!==undefined&&pending?.operationId!==expectedOperationId)throw fail('Cambió la operación pendiente.','SV_PURCHASE_UNRESOLVED');if(!pending)return{pending:false};
    if(!pending.resolutionId){pending.resolutionId=makeId();if(pending.resolutionId===pending.operationId||!/^[A-Za-z0-9_-]{8,160}$/.test(pending.resolutionId))throw fail('La verificación no es válida.','SV_PURCHASE_INPUT');descriptor.set(actor.uid,pending);}
    const id=pending.resolutionId,path='sv_purchase_requests/'+id;
    if(typeof sdk.get!=='function')throw fail('No se puede verificar el guardado todavía.','SV_PURCHASE_NOT_READY');

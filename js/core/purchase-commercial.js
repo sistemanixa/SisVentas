@@ -81,6 +81,16 @@
  }
  async function gatherSources(input){const actor=await ready();if(!allowed(actor,'gather-sources',input)||!input||!Array.isArray(input.sources)||input.sources.length<1||input.sources.length>20)throw fail();const expectedHash=input.preparationKey===null?await Snapshot.digest(null):input.expectedPreparationHash;if(typeof expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(expectedHash))throw fail();return writer.execute({kind:'gather-sources',input:{...structuredClone(input),expectedHash}});}
  async function resolvePending(){await ready();return writer.resolvePending();}
+ async function verifyReceiptAccess(){
+  const actor=await ready();if(!allowed(actor,'receipt',{}))throw denied();
+ }
+ async function resolveReceipt(orderKey){
+  const actor=await ready(),pending=pendingFor(actor.uid);
+  if(!pending)return {status:'none',orderKey};
+  if(pending.kind!=='receipt'||pending.input?.orderKey!==orderKey)throw Object.assign(Error('Verificá la otra operación pendiente antes de recibir esta orden.'),{code:'SV_PURCHASE_UNRESOLVED'});
+  const result=await writer.resolvePending(pending.operationId);
+  return {status:result.committed===true?'committed':result.committed===false?'rejected':'none',orderKey};
+ }
  function watchActive(callback){
   if(!sdk||typeof callback!=='function')throw fail();checkBinding();
   const user=root.fbAuth?.currentUser,uid=root.currentUserUid,db=root.fbDB,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
@@ -94,5 +104,5 @@
   catch(error){stop();throw error;}return stop;
  }
 
- return Object.freeze({install,capture,execute,gatherSources,resolvePending,hasPending,canResolvePending,watchActive});
+ return Object.freeze({install,capture,execute,gatherSources,resolvePending,resolveReceipt,verifyReceiptAccess,hasPending,canResolvePending,watchActive});
 });
