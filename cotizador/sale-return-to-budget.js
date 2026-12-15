@@ -27,7 +27,12 @@ async function related(query,domain,key,sale){const found={},names=new Set([sale
 async function assertNoPayments(read,sale,key){Payments.validateCoverage(await read(Payments.COVERAGE_PATH));const target={...sale,fbKey:key},buckets=await Promise.all(Payments.queryPaths(target).map(read)),ids=new Set(buckets.flatMap(bucket=>Object.keys(bucket||{})));for(const id of ids){const payment=await read('sisventas/pagos/'+Payments.recordKey(id));if(!payment)throw fail('El índice de cobros necesita revisión.');if(Payments.belongsToSale(payment,target))throw fail('La venta tiene cobros. No se eliminó ningún registro.');}}
 
 async function validate({actor,patch,raw,query,beforeCommit,digest}){
- const budgets=Object.entries(patch).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v?.ventaOrigenFbKey&&patch['sisventas/ventas/'+v.ventaOrigenFbKey]===null);
+ // A deletion retains the origin link on the annulled budget for audit.
+ const deleting=actor?.mode==='user'&&actor.operation==='sale-delete'&&actor.financialAction==='ventas.eliminar'&&actor.role==='admin';
+ function deletionRecord(v){
+  return deleting&&v.estado==='anulado'&&v.anulado===true&&v.ventaRetiradaTipo==='eliminada'&&v.ventaRetiradaFbKey===v.ventaOrigenFbKey;
+ }
+ const budgets=Object.entries(patch).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v?.ventaOrigenFbKey&&!deletionRecord(v)&&patch['sisventas/ventas/'+v.ventaOrigenFbKey]===null);
  if(!budgets.length)return;if(budgets.length!==1)throw fail('Mové una venta por vez.');
  const [budgetPath,budget]=budgets[0],key=budget.ventaOrigenFbKey,salePath='sisventas/ventas/'+key,sale=await raw(salePath),original=await raw(budgetPath);
  if(!sale)throw fail('La venta o el presupuesto cambió. Volvé a abrir el detalle.');if(await raw('sv_commission_generation/'+key)||hasFlow(sale))throw fail('La venta ya tiene actividad. Revisá sus cobros, factura u OT antes de volver a presupuesto.');

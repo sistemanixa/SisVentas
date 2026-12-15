@@ -1,3 +1,7 @@
+## V3.24.13 · servidor · 15/12/2026
+
+La eliminación administrativa conserva la referencia de origen del presupuesto anulado. Se distingue de volver a presupuesto por operación y marcas de baja coincidentes. 31 pruebas focales aprobadas. Despliegue y verificación operativa se controlan por separado. Sin cambios de reglas.
+
 # Candidata v3.24.13 · 14/12/2026
 
 Eliminación administrativa de venta con OT sin movimiento físico y compra conjunta en preparación. Se conserva el borrador guardado y la vista recompone las ventas restantes y sus extras hasta guardar. Emulador RTDB con reglas vigentes y datos ficticios, dos casos aprobados (venta con OT y OT sola). Sin cambios de permisos ni borrados en producción. Pendientes la validación de la versión completa y el despliegue coordinado del servicio y la web.

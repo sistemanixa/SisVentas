@@ -39,3 +39,11 @@ test('reopens the linked original, preserves its figures and rejects a duplicate
  f.db[budgetPath]=f.patch[budgetPath];
  await assert.rejects(R.validate(f.args),/vínculo/);
 });
+test('annulling an origin budget on administrative deletion is not a return to budget',async()=>{
+ const actor={mode:'user',operation:'sale-delete',financialAction:'ventas.eliminar',role:'admin'};
+ const budget={ventaOrigenFbKey:'s',ventaRetiradaFbKey:'s',ventaRetiradaTipo:'eliminada',anulado:true,estado:'anulado'};
+ const check=(a,b)=>R.validate({actor:a,patch:{'sisventas/ventas/s':null,'sisventas/presupuestos/b':b},raw:async path=>path==='sisventas/ventas/s'?{otId:'OT-test'}:null});
+ await check(actor,budget);
+ for(const change of [{estado:'borrador'},{anulado:false},{ventaRetiradaFbKey:'other'},{ventaRetiradaTipo:'devuelta'}])await assert.rejects(check(actor,{...budget,...change}),/actividad/);
+ for(const change of [{role:'otro'},{operation:'sale-return-to-budget'},{financialAction:'ventas.moverPresupuesto'},{mode:'command'}])await assert.rejects(check({...actor,...change},budget),/actividad/);
+});
