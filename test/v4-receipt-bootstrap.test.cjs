@@ -231,3 +231,52 @@ test('approved mount drops opt-in on database change and ignores a late authenti
  a.equal(t.f.attempts,0);
  api.dispose();
 });
+test('approved local remount uses only the selected base and account pending namespace',async()=>{
+ const t=await setup({noPort:true}),{root,api,doc,entries,ui}=t;
+ root.svProgramarTrabajoFondo=()=>{};
+ root.SVOperationalReadModel=require('../js/core/operational-read-model');
+ root.fbRef=(db,path)=>({db,path});
+ root.fbOnValue=(ref,next)=>{next({val:()=>null});return()=>{};};
+ root.location={protocol:'http:',hostname:'127.0.0.1'};
+ const Commercial=require('../js/core/purchase-commercial');
+ const baseA=root.fbDB,appA=root.fbApp;
+ const appB={options:{databaseURL:'https://second.fixture.invalid'}},baseB={app:appB};
+ const userA=root.fbAuth.currentUser;
+ const userB={uid:'actor-two',getIdTokenResult:async()=>({claims:{}})};
+ const reads=[],writes=[];
+ const sdk={ref:(db,path='')=>({db,path}),get:async ref=>{
+  reads.push(ref);
+  return {val:()=>ref.path==='sv_purchase_protocol/config'?{schema:1,ready:true,approvalSchema:2}:null};
+ },onValue:(ref,next)=>{a.equal(ref.path,'sv_purchase_commercial_active');next({val:()=>null});return()=>{};},update:(...args)=>writes.push(args)};
+ function install(){
+  const commercial=Commercial.create(root);
+  commercial.install(sdk);root.SVPurchaseCommercial=commercial;return commercial;
+ }
+ const orderKey=t.f.orderKey,storageKey=(app,uid)=>'sv:purchase:commercial:v2:'+encodeURIComponent(new URL(app.options.databaseURL).origin)+':'+uid;
+ const pendingA=JSON.stringify({kind:'receipt',input:{orderKey},operationId:'fixture_original_a',phase:'committing'});
+ entries.set(storageKey(appA,'actor'),pendingA);
+ const first=install();
+ a.equal(await api.enableLocalApproved(),true);
+ a.equal(first.hasPending(),true);
+ root.fbApp=appB;root.fbDB=baseB;root.fbAuth={app:appB,currentUser:userA};
+ doc.dispatchEvent(new Event('sisventas:database-changed'));
+ a.equal(await api.refresh(),false);
+ const before=reads.length;
+ a.equal(await api.enableLocalApproved(),false,'old commercial binding cannot follow the new base');
+ a.equal(reads.length,before);
+ const second=install();
+ a.equal(await api.enableLocalApproved(),true);
+ a.equal(second.hasPending(),false);
+ root.fbAuth.currentUser=userB;root.currentUserUid=userB.uid;root._svOperacionesSesionEpoch=2;
+ doc.dispatchEvent(new Event('sisventas:session-changed'));
+ a.equal(await api.refresh(),false);
+ a.equal(await api.enableLocalApproved(),true);
+ a.equal(second.hasPending(),false);
+ a.equal((await second.resolveReceipt(orderKey)).status,'none');
+ a.ok(reads.slice(before).every(ref=>ref.db===baseB));
+ a.equal(entries.get(storageKey(appA,'actor')),pendingA);
+ a.deepEqual(writes,[]);
+ a.equal(t.f.attempts,0);
+ a.equal(ui.state.receiptBusy??false,false);
+ api.dispose();
+});

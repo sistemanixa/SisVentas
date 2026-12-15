@@ -2086,7 +2086,13 @@
     if (!movements.length) { if (typeof window.notify === 'function') window.notify('Indicá qué cantidades llegaron'); return; }
     if (movements.some(function (m) { return !m.proveedorKey; })) { if (typeof window.notify === 'function') window.notify('Elegí el proveedor real de cada material recibido'); return; }
     if (movements.some(function (m) { return !(m.costoUnitarioReal > 0); })) { if (typeof window.notify === 'function') window.notify('Indicá el costo unitario real de cada material recibido'); return; }
-    finishReceipt(order,movements).catch(function(error){if(typeof window.notify==='function')window.notify((['SV_OC_RECEIPT_UNCONFIRMED','SV_OC_RECEIPT_CLEANUP_REQUIRED'].includes(error?.code)||(approvedReceiptInstalled&&['SV_PURCHASE_APPROVAL_PENDING','SV_PURCHASE_REQUEST_UNCONFIRMED'].includes(error?.code)))?'Recepción sin confirmar. Usá Verificar recepción para revisar esta misma operación. No se reenvió.':error.message);});
+    finishReceipt(order,movements).catch(function(error){
+      var uncertain=['SV_OC_RECEIPT_UNCONFIRMED','SV_OC_RECEIPT_CLEANUP_REQUIRED'].includes(error?.code)||(approvedReceiptInstalled&&['SV_PURCHASE_APPROVAL_PENDING','SV_PURCHASE_REQUEST_UNCONFIRMED'].includes(error?.code));
+      if(approvedReceiptInstalled&&uncertain&&window.SVPurchaseCommercial?.hasPending?.()){
+        state.commercialUncertain=true;applyCommercialPending();
+      }
+      if(typeof window.notify==='function')window.notify(uncertain?'Recepción sin confirmar. Usá Verificar recepción para revisar esta misma operación. No se reenvió.':error.message);
+    });
   }
 
   var receiptSession=null,receiptSessionDatabase=null,approvedReceiptInstalled=false;
