@@ -31913,7 +31913,7 @@ async function _cajaLeerSaldo(captured) {
   var path='sisventas/caja/'+captured.day+(captured.scope==='personal'?'/'+captured.userKey:'');
   var data=(await window.fbGet(window.fbRef(captured.db,path))).val();
   _cajaExigirContexto(captured);
-  return _cajaSaldoDatos(data,captured.scope);
+  return Object.assign(_cajaSaldoDatos(data,captured.scope),{absent:data===null});
 }
 function _cajaSaldoDatos(data,scope) {
   if (data!==null && (!data || typeof data!=='object' || Array.isArray(data))) throw Error('No se pudo comprobar el saldo de Caja.');
@@ -32018,25 +32018,62 @@ function _cajaEjecutar(kind,captured,work) {
   window._cajaPromesas[kind]=task;
   return task;
 }
-async function _cajaGuardarCierreAtomico(intent,captured) {
+async function _cajaGuardarCierreAtomico(intent,captured,emptyDay) {
   _cajaExigirContexto(captured);
   if(typeof window.fbRunTransaction!=='function')throw Error('No está disponible el registro seguro de Caja.');
   var dayPath='sisventas/caja/'+captured.day,prefix=dayPath+'/cierres/',id=intent.path.slice(prefix.length),stale=false;
   if(intent.day!==captured.day||!intent.path.startsWith(prefix)||!/^caja_[0-9a-f-]{36}$/i.test(id))throw Error('Referencia de arqueo inválida.');
-  var result=await window.fbRunTransaction(window.fbRef(captured.db,dayPath),function(day){
-    _cajaExigirContexto(captured);stale=false;
-    if(day===null)day={};
-    if(!day||typeof day!=='object'||Array.isArray(day))throw Error('No se pudo comprobar el saldo de Caja.');
-    if(day.cierres!=null&&(typeof day.cierres!=='object'||Array.isArray(day.cierres)))throw Error('Los arqueos de Caja requieren revisión.');
-    if(day.cierres?.[id]){
-      if(!_cajaRegistroIgual(day.cierres[id],intent.value))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
-      return day;
+  var dayRef=window.fbRef(captured.db,dayPath),stop,timeout;
+  // Dos lecturas personales vacías no prueban ausencia del día completo.
+  var dayMissing=emptyDay===true&&intent.balance===_cajaSaldoDatos(null,captured.scope).signature;
+  var allowEmpty=dayMissing&&captured.scope==='consolidada';
+  var dispatched=false;
+  try{
+    // Mantener el día en la caché del SDK hasta el acuse. La transacción
+    // siempre compara su propia versión, nunca escribe la foto de la escucha.
+    if(typeof window.fbOnValue==='function'){
+      await new Promise(function(resolve,reject){
+        if(typeof window.setTimeout==='function')timeout=window.setTimeout(function(){reject(Error('No se pudo cargar el día de Caja.'));},15000);
+        stop=window.fbOnValue(dayRef,function(snapshot){
+          try{
+            if(!snapshot)throw Error('Lectura de Caja incompleta.');
+            var absent=typeof snapshot.exists==='function'?snapshot.exists()===false:snapshot.val()===null;
+            if(!absent)dayMissing=false;
+            allowEmpty=dayMissing&&absent;
+            if(absent&&!allowEmpty)reject(Error('No se pudo comprobar el día de Caja.'));
+            else resolve();
+          }catch(error){reject(error);}
+        },reject);
+      });
+      if(typeof stop!=='function')throw Error('Escucha de Caja no disponible.');
+      _cajaExigirContexto(captured);
     }
-    var data=captured.scope==='personal'?(day[captured.userKey]??null):day;
-    if(_cajaSaldoDatos(data,captured.scope).signature!==intent.balance){stale=true;return;}
-    day.cierres=day.cierres||{};day.cierres[id]=Object.assign({},intent.value);
-    return day;
-  },{applyLocally:false});
+    await _cajaGuardarIntento('cierre',intent,captured);
+    dispatched=true;
+    var result=await window.fbRunTransaction(dayRef,function(day){
+      _cajaExigirContexto(captured);stale=false;
+      if(day===null){
+        if(!allowEmpty){stale=true;return;}
+        day={};
+      }else allowEmpty=false;
+      if(!day||typeof day!=='object'||Array.isArray(day))throw Error('No se pudo comprobar el saldo de Caja.');
+      if(day.cierres!=null&&(typeof day.cierres!=='object'||Array.isArray(day.cierres)))throw Error('Los arqueos de Caja requieren revisión.');
+      if(day.cierres?.[id]){
+        if(!_cajaRegistroIgual(day.cierres[id],intent.value))throw Error('La referencia de Caja cambió. Revisá el registro antes de continuar.');
+        return day;
+      }
+      var data=captured.scope==='personal'?(day[captured.userKey]??null):day;
+      if(_cajaSaldoDatos(data,captured.scope).signature!==intent.balance){stale=true;return;}
+      day.cierres=day.cierres||{};day.cierres[id]=Object.assign({},intent.value);
+      return day;
+    },{applyLocally:false});
+  }catch(cause){
+    if(!dispatched&&!intent.storageKey)throw Object.assign(Error('No se envió el arqueo. Volvé a comprobar el día de Caja.'),{code:'SV_CASH_NOT_SENT',cause:cause});
+    throw cause;
+  }finally{
+    if(timeout!==undefined)window.clearTimeout(timeout);
+    if(typeof stop==='function')stop();
+  }
   if(!result||result.committed!==true){
     if(stale)throw Object.assign(Error('El saldo cambió mientras contabas. Volvé a revisar el efectivo antes de registrar el arqueo.'),{code:'SV_CASH_BALANCE_CHANGED'});
     throw Error('No se pudo confirmar el arqueo.');
@@ -32066,8 +32103,10 @@ function cerrarCaja() {
     }
     var fresh=await _cajaLeerSaldo(captured);
     if(fresh.signature!==intent.balance)throw Error('El saldo cambió mientras contabas. Volvé a revisar el efectivo antes de registrar el arqueo.');
-    _cajaExigirContexto(captured);await _cajaGuardarIntento('cierre',intent,captured);
-    try{await _cajaGuardarCierreAtomico(intent,captured);}catch(error){
+    _cajaExigirContexto(captured);
+    var emptyDay=!!balance&&balance.absent&&fresh.absent;
+    try{await _cajaGuardarCierreAtomico(intent,captured,emptyDay);}catch(error){
+      if(error.code==='SV_CASH_NOT_SENT')throw error;
       if(error.code==='SV_CASH_BALANCE_CHANGED'){_cajaConfirmarIntento('cierre',intent,captured);throw error;}
       throw Error('No se pudo confirmar el arqueo. Volvé a Cerrar caja para consultar el mismo intento.');
     }
