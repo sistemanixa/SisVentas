@@ -1,3 +1,12 @@
+## V4 local · 15 de diciembre de 2026
+
+La [matriz de ocho fases](V4_ARQUITECTURA_OBJETIVO.md) sigue abierta. Sin publicación, cambios de permisos o datos reales. Estética pausada.
+
+- **Compras, fases 2 y 3.** En e86c0377 pasaron 496 pruebas Node de recuperación y operaciones relacionadas en memoria. El emulador rechazó la recepción comercial simple y vinculada. El proveedor limitado a sisventas deja fuera 3 destinos del plan conjunto simple y 49 del vinculado, incluido el origen del ingreso. No activar ni repartir el guardado en escrituras independientes.
+- **Clientes, fase 4.** 7b653edc incorpora un plan y servicio sin montar. Con Node 22.23.4 ejecutar los tres archivos test/legacy-client-delete-*-v4.test.cjs. Pasaron 59 casos, incluidos cortes en procesos separados con SQLite temporal. Faltan cobertura de derivados, autoridad y proveedor efectivo. La cascada activa todavía puede quedar parcial. Nunca probarla sobre registros reales.
+- **Caja, fase 5.** 20990e31 verificado en emulador local con datos ficticios. Doce casos aprobados en dos perfiles, ocho de movimiento y cierre y cuatro con fallos simulados. La referencia se guarda después de comprobar el día y antes de enviar.
+- **Navegación transversal.** b749a28b, 69fdd4ef, 7b653edc y f9b5283b. Retorno por nivel y aislamiento de historial. La corrida Node de 238 casos incluye parte de Clientes. No sumar suites solapadas. Pendientes el cursor nativo, los editores de venta y presupuesto, y la verificación en navegador del conjunto integrado.
+
 ## PRUEBA · comparación de anulación sobre af9d5dfe
 
 [Reproducción y 74 rutas](V4_PRUEBA_ANULACION.md). 94 pruebas locales aprobadas. La verificación estricta adicional falla. No es una limpieza integral ni habilita pruebas reales.
