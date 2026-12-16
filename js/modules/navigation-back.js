@@ -27,6 +27,148 @@ function start(){
   if(contenido && window.MutationObserver) new MutationObserver(svProgramarVolverGlobal).observe(contenido,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden']});
 }
 
-window.SVBackNavigation = Object.freeze({schedule:svProgramarVolverGlobal, sync:svSincronizarVolverGlobal});
+// Only entries owned by this document have a known neighbour. Never infer
+// adjacency from history.length, the hash, a referrer or a stored page name.
+const entries=new Map();
+let here=null, pending=null, serial=0, retired=0, owner=null;
+const prefix=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-';
+const historyEntry=()=>entries.get(window.history?.state?.svCursor);
+function saveStack(stack){
+  if(!Array.isArray(window._svHistorialPaginas))return;
+  window._svHistorialPaginas.splice(0,window._svHistorialPaginas.length,...stack);
+  window._svGuardarHistorialPaginas?.();
+  svProgramarVolverGlobal();
+}
+function invalidate(){
+  here=pending=owner=null;
+  retired=serial;
+  entries.clear();
+}
+function live(){
+  if(!here)return true;
+  if(here.valid()&&here.db===window.fbDB)return true;
+  invalidate();
+  return false;
+}
+function record(page,url,replace,previous,stack){
+  const id=prefix+(++serial);
+  const state=replace?{...window.history.state}:{};
+  const entry={id,page,previous,stack:stack.slice(-30),db:window.fbDB,
+    valid:window.svCapturarContextoOperacion()};
+  window.history[replace?'replaceState':'pushState']({...state,sisventasPage:page,svCursor:id},'',url);
+  entries.set(id,entry);
+  if(entries.size>32)entries.delete(entries.keys().next().value);
+  here=entry;
+}
+function route(page,url,replace,returning){
+  const h=window.history;
+  if(!h?.replaceState||!h.back||!h.go||typeof window.svCapturarContextoOperacion!=='function')return false;
+  live();
+  const stack=window._svHistorialPaginas||[];
+  const same=window.location.hash==='#/'+encodeURIComponent(page);
+  if(same&&here&&historyEntry()===here&&here.page===page)return true;
+  const replacing=!!(replace||returning||same);
+  const top=stack[stack.length-1];
+  if(!replacing&&!here&&top&&window.location.hash==='#/'+encodeURIComponent(top)&&!h.state?.svCursor&&!h.state?.svPurchaseOrderDetail){
+    record(top,window.location.pathname+window.location.search+window.location.hash,true,null,stack.slice(0,-1));
+  }
+  const parent=!replacing&&here&&historyEntry()===here&&!h.state?.svPurchaseOrderDetail&&here.page===top?here.id:null;
+  pending=null;
+  record(page,url,replacing,parent,returning&&top===page?stack.slice(0,-1):stack);
+  return true;
+}
+// One opt-in guard for the currently mounted editor. No implicit save/discard.
+function guard(check){
+  if(typeof check!=='function')throw TypeError('Falta la consulta de salida.');
+  const token={check,page:document.querySelector('.page.active')?.id};
+  owner=token;
+  return ()=>{if(owner===token)owner=null;};
+}
+function ask(from,to,resume,cancel){
+  const token=owner;
+  if(!token||token.page!=='page-'+from)return false;
+  const entry=window.history.state?.svCursor,wait={asking:true,entry};
+  pending=wait;
+  function finish(ok){
+    if(pending!==wait||!live())return;
+    pending=null;
+    if(entry!==window.history.state?.svCursor||document.querySelector('.page.active')?.id!=='page-'+from)return;
+    if(ok!==true||owner!==token){cancel();return;}
+    pending={approved:true};
+    try{resume();}finally{if(pending?.approved)pending=null;}
+  }
+  let answer;
+  try{answer=token.check({from,to});}catch{answer=false;}
+  Promise.resolve(answer).then(finish,()=>finish(false));
+  return true;
+}
+function back(page,target){
+  if(!live()||(pending&&!pending.approved))return true;
+  if(!pending&&ask(page,target,()=>window.volverAtrasSisVentas(),()=>{}))return true;
+  if(!here||historyEntry()!==here||here.page!==page||window.history.state?.svPurchaseOrderDetail)return false;
+  const parent=entries.get(here.previous);
+  if(!parent||parent.page!==target)return false;
+  pending={id:parent.id,allowed:pending?.approved===true};
+  try{window.history.back();}catch(e){pending=null;throw e;}
+  return true;
+}
+function beforePop(page,actual){
+  if(!live())return true;
+  const dest=historyEntry();
+  // Discard late traversals after session invalidation, including hashchange.
+  const key=window.history?.state?.svCursor;
+  if(!dest&&typeof key==='string'&&key.startsWith(prefix)&&Number(key.slice(prefix.length))<=retired)return true;
+  if(pending?.asking){
+    if(pending.entry!==key&&here&&dest){
+      pending=null;
+      if(dest!==here)afterPop(page,actual,'page-'+actual);
+    }
+    return true;
+  }
+  if(pending?.restore){
+    if(dest===here&&page===actual)pending=null;
+    return true;
+  }
+  const allowed=pending?.approved||(pending?.allowed&&pending.id===dest?.id);
+  pending=null;
+  if(here&&dest&&dest.page===page&&page!==actual&&actual==='productos'&&window.cerrarAccionesProducto?.()){
+    afterPop(page,actual,'page-'+actual);
+    return true;
+  }
+  if(!allowed&&here&&dest&&dest.page===page&&page!==actual&&
+     ask(actual,page,()=>window._svAbrirRutaActual(),()=>afterPop(page,actual,'page-'+actual)))return true;
+  if(page===actual&&dest?.page===page)here=dest;
+  return false;
+}
+function distance(start,end){
+  let steps=0;
+  for(let item=start;item;item=entries.get(item.previous)){
+    if(item===end)return steps;
+    steps++;
+  }
+  return 0;
+}
+function afterPop(page,actual,visible){
+  if(!live())return true;
+  const dest=historyEntry();
+  if(!here||!dest||dest.page!==page||here.page!==actual)return false;
+  if(visible==='page-'+page){
+    here=dest;
+    saveStack(dest.stack);
+    return true;
+  }
+  // A veto leaves the editor mounted. Undo only the browser traversal.
+  if(visible==='page-'+actual){
+    const step=distance(here,dest)||-distance(dest,here);
+    if(step){
+      pending={restore:true};
+      try{window.history.go(step);}catch(e){pending=null;throw e;}
+    }
+  }
+  return true;
+}
+
+window.SVBackNavigation=Object.freeze({schedule:svProgramarVolverGlobal,sync:svSincronizarVolverGlobal,
+  route,back,beforePop,afterPop,busy:()=>!!pending&&!pending.approved&&live(),invalidate,guard});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

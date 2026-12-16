@@ -11365,8 +11365,9 @@ function _svPaginaDesdeRuta() {
 function _svActualizarRuta(id, reemplazar) {
   if (!id || _svAplicandoRuta || !window.history || !window.history.pushState) return;
   var hash = '#/' + encodeURIComponent(id);
-  if (window.location.hash === hash) return;
   var url = window.location.pathname + window.location.search + hash;
+  if (window.SVBackNavigation?.route?.(id, url, reemplazar, _svNavegandoAtras)) return;
+  if (window.location.hash === hash) return;
   window.history[reemplazar ? 'replaceState' : 'pushState']({ sisventasPage:id }, '', url);
 }
 
@@ -11376,15 +11377,18 @@ function _svAbrirRutaActual() {
   if (!id) return;
   var actual = document.querySelector('.page.active');
   var actualId = actual ? String(actual.id || '').replace(/^page-/, '') : '';
-  if (actualId === id) return;
+  var cursor = window.SVBackNavigation;
+  if (cursor?.beforePop?.(id, actualId) || actualId === id) return;
   _svAplicandoRuta = true;
   _svNavegandoAtras = true;
   try { showPage(id, document.querySelector('.nav-item[onclick*="' + id + '"]')); }
   finally {
     _svNavegandoAtras = false;
     _svAplicandoRuta = false;
+    var visible = document.querySelector('.page.active')?.id;
+    var handled = cursor?.afterPop?.(id, actualId, visible);
   }
-  if (document.querySelector('.page.active')?.id === 'page-' + id &&
+  if (!handled && document.querySelector('.page.active')?.id === 'page-' + id &&
       _svHistorialPaginas[_svHistorialPaginas.length - 1] === id) {
     _svHistorialPaginas.pop();
     _svGuardarHistorialPaginas();
@@ -23612,6 +23616,7 @@ function _svElementoVisible(el) {
 
 var _svEjecutandoRetornoLocal = false;
 function volverAtrasSisVentas() {
+  if (window.SVBackNavigation?.busy?.()) return true;
   if (window.svBloquearSalidaCotizacion && window.svBloquearSalidaCotizacion()) return true;
   var comunicadoBloqueante = document.getElementById('modal-comunicado-global');
   if (_svElementoVisible(comunicadoBloqueante)) {
@@ -23665,6 +23670,7 @@ function volverAtrasSisVentas() {
 
   if (window.SisVentasCompras && typeof window.SisVentasCompras.closeOrderDetail === 'function' && window.SisVentasCompras.closeOrderDetail()) return true;
 
+  if (typeof cerrarAccionesProducto === 'function' && cerrarAccionesProducto()) return true;
   var formProducto = document.getElementById('prod-form-view');
   if (_svElementoVisible(formProducto)) { cerrarFormProducto(); return true; }
   var detalleProducto = document.getElementById('prod-detail-view');
@@ -23691,6 +23697,7 @@ function volverAtrasSisVentas() {
       _svGuardarHistorialPaginas();
       continue;
     }
+    if (window.SVBackNavigation?.back?.(actualId, anterior)) return true;
     _svNavegandoAtras = true;
     try { showPage(anterior, document.querySelector('.nav-item[onclick*="' + anterior + '"]')); }
     finally { _svNavegandoAtras = false; }
