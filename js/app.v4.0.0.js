@@ -9080,16 +9080,20 @@ function esperarReintentoCotizador(ms, signal) {
   });
 }
 
-async function solicitarLoteCotizadorConReintentos(payload, signal, alReintentar) {
+async function solicitarLoteCotizadorConReintentos(payload, signal, alReintentar, alEnviar) {
+  var enviado = false;
   var demoras = [2000, 5000, 10000];
   var ultimoError = null;
   for (var intento = 0; intento <= demoras.length; intento++) {
     try {
+      var headersLote = await headersCotizadorProtegido(intento > 0 && ultimoError && ultimoError.status === 401);
+      var cuerpoLote = JSON.stringify(payload);
+      if (alEnviar) { alEnviar(); enviado = true; }
       var respuesta = await fetch(SISVENTAS_FUNCTIONS.cotizadorProveedor + '/cotizar-lote', {
         method:'POST',
-        headers:await headersCotizadorProtegido(intento > 0 && ultimoError && ultimoError.status === 401),
+        headers:headersLote,
         signal:signal,
-        body:JSON.stringify(payload)
+        body:cuerpoLote
       });
       var texto = await respuesta.text();
       var datos = null;
@@ -9101,6 +9105,7 @@ async function solicitarLoteCotizadorConReintentos(payload, signal, alReintentar
       throw errorHttp;
     } catch (error) {
       if ((signal && signal.aborted) || (error && error.name === 'AbortError')) throw error;
+      if (alEnviar && enviado) throw error;
       ultimoError = error;
       var esRed = /failed to fetch|networkerror|network request failed/i.test(String(error && error.message || error));
       var puedeReintentar = error && error.transitorio || esRed;
@@ -20999,6 +21004,12 @@ async function ejecutarActualizadorMasivoBiosegur() {
 async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
   var modal = document.getElementById('modal-actualizador-precios');
   if (!modal || modal.dataset.ejecutando === '1') return;
+  var vigente = svCapturarContextoOperacion(), dbInicio = window.fbDB;
+  function autorizado() {
+    return vigente() && dbInicio === window.fbDB && !modal._cerradoPorLogout &&
+      typeof window.tienePermiso === 'function' && window.tienePermiso('actualizador.consultar');
+  }
+  if (!autorizado()) { notify('No se puede iniciar la consulta de precios.'); return; }
   var pendientes = (modal._productosPendientes || []).filter(function(item) {
     return productoActualizadorActivo(item) && !_actualizadorSesionPrecios.procesados[actualizadorClaveItem(item)];
   });
@@ -21006,6 +21017,11 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
   // repetir los bloques que ya devolvieron una respuesta completa.
   modal._productosPendientes = pendientes;
   if (!pendientes.length) return;
+  var inciertos = _actualizadorSesionPrecios.lotesSinConfirmar || (_actualizadorSesionPrecios.lotesSinConfirmar = new Set());
+  function claveLote(item) { return JSON.stringify([dbInicio?.app?.options?.databaseURL,window.currentUserUid,actualizadorClaveItem(item)]); }
+  var avisoIncierto = 'Hay una consulta sin confirmar. Revisá el lote antes de continuar. No se volvió a enviar.';
+  if (pendientes.some(function(item){ return inciertos.has(claveLote(item)); })) { notify(avisoIncierto); return; }
+  var clavesEnviadas = [], iniciado = false, activo = true, errorProgreso = false, espera, alDetener;
   modal.dataset.ejecutando = '1';
   plegarConfiguracionActualizador(modal);
   modal._detenerSolicitado = false;
@@ -21052,7 +21068,7 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
   var procesoIniciadoEn = Date.now();
   var ultimaRespuestaProveedorEn = 0;
   var progresoVisualMax = 0;
-  var progresoRef = window.fbRef(window.fbDB, 'sisventas/procesos/cotizador/' + jobId);
+
   var ultimaSolicitudIniciadaEn = 0;
   function actualizarProgresoVisual(pct, detalle) {
     pct = Math.max(0, Math.min(100, Math.round(parseFloat(pct) || 0)));
@@ -21068,38 +21084,57 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
     var min = Math.floor(seg / 60), resto = seg % 60;
     return min + ' min' + (resto ? ' ' + resto + ' s' : '');
   }
-  var cancelarProgreso = window.fbOnValue(progresoRef, function(snap) {
-    var pr = snap.val() || {};
-    if (snap.exists && snap.exists()) ultimaRespuestaProveedorEn = Date.now();
-    var proveedorProgreso = pr.proveedor || 'Proveedor';
-    if (estado && pr.estado === 'iniciando_navegador') estado.textContent = 'Preparando navegador seguro de ' + proveedorProgreso + '…';
-    if (estado && pr.estado === 'iniciando_sesion') estado.textContent = 'Iniciando sesión en ' + proveedorProgreso + '…';
-    if (productoActualEl && pr.estado === 'procesando') {
-      productoActualEl.innerHTML = '<strong style="color:var(--text)">' + escapeHTML(pr.codigo || 'Sin código') + '</strong> · ' + escapeHTML(pr.producto || 'Producto') + '<br><span style="opacity:.75">' + escapeHTML(pr.url || '') + '</span>';
-    }
-    procesadosServidor = Math.max(procesadosServidor, parseInt(pr.procesados,10)||0);
-    if (procesadosEl) procesadosEl.textContent = procesadosServidor + ' / ' + pendientes.length;
-    if (enCursoEl) enCursoEl.textContent = String(Math.max(0, procesadosServidor - procesados));
-    if (estado && pr.total) estado.textContent = 'Consultando ' + proveedorProgreso + ' · ' + procesadosServidor + ' de ' + pr.total + ' consultas totales (producto y proveedor)';
-    if (pr.total) actualizarProgresoVisual(procesadosServidor / pr.total * 100, estado ? estado.textContent : 'Actualizando precios…');
-    if (tiempoEl) tiempoEl.innerHTML = '<span>Transcurrido: ' + formatoTiempo((Date.now() - procesoIniciadoEn) / 1000) + '</span><span>Última respuesta: ahora</span>';
-  });
-  // El servidor puede tardar mientras abre el navegador e inicia sesión. Este
-  // reloj local confirma que el proceso sigue activo aun antes del primer evento.
-  var relojProgreso = setInterval(function() {
-    if (!modal || modal.dataset.ejecutando !== '1') return;
-    var transcurrido = Math.floor((Date.now() - procesoIniciadoEn) / 1000);
-    var sinNovedades = ultimaRespuestaProveedorEn ? Math.floor((Date.now() - ultimaRespuestaProveedorEn) / 1000) : 0;
-    var textoDerecha = ultimaRespuestaProveedorEn
-      ? 'Última respuesta: ' + (sinNovedades < 2 ? 'ahora' : 'hace ' + formatoTiempo(sinNovedades))
-      : 'Esperando primera respuesta del proveedor';
-    if (tiempoEl) tiempoEl.innerHTML = '<span><i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;margin-right:4px"></i>Activo · ' + formatoTiempo(transcurrido) + '</span><span>' + textoDerecha + '</span>';
-    // Antes del primer producto el avance real sigue en 0%. El indicador de
-    // actividad es el spinner; no simulamos porcentaje porque resultaba confuso.
-    if (procesados === 0) actualizarProgresoVisual(0, estado ? estado.textContent : textoDerecha);
-    if (miniEstado && estado) miniEstado.textContent = estado.textContent + ' · ' + formatoTiempo(transcurrido);
-  }, 1000);
   try {
+    var progresoRef = window.fbRef(window.fbDB, 'sisventas/procesos/cotizador/' + jobId);
+    var cancelarProgreso;
+    await new Promise(function(resolve,reject) {
+      function fallo() {
+        if (!activo) return;
+        errorProgreso = true;
+        reject(Error('No se pudo iniciar el seguimiento de precios.'));
+      }
+      alDetener = fallo;
+      modal._abortController?.signal.addEventListener('abort', alDetener, {once:true});
+      espera = setTimeout(fallo, 15000);
+      cancelarProgreso = window.fbOnValue(progresoRef, function(snap) {
+        if (!activo || errorProgreso) return;
+        if (!vigente() || dbInicio !== window.fbDB || modal._cerradoPorLogout) { fallo(); return; }
+        clearTimeout(espera);
+        resolve();
+        var pr = snap.val() || {};
+        if (snap.exists && snap.exists()) ultimaRespuestaProveedorEn = Date.now();
+        var proveedorProgreso = pr.proveedor || 'Proveedor';
+        if (estado && pr.estado === 'iniciando_navegador') estado.textContent = 'Preparando navegador seguro de ' + proveedorProgreso + '…';
+        if (estado && pr.estado === 'iniciando_sesion') estado.textContent = 'Iniciando sesión en ' + proveedorProgreso + '…';
+        if (productoActualEl && pr.estado === 'procesando') {
+          productoActualEl.innerHTML = '<strong style="color:var(--text)">' + escapeHTML(pr.codigo || 'Sin código') + '</strong> · ' + escapeHTML(pr.producto || 'Producto') + '<br><span style="opacity:.75">' + escapeHTML(pr.url || '') + '</span>';
+        }
+        procesadosServidor = Math.max(procesadosServidor, parseInt(pr.procesados,10)||0);
+        if (procesadosEl) procesadosEl.textContent = procesadosServidor + ' / ' + pendientes.length;
+        if (enCursoEl) enCursoEl.textContent = String(Math.max(0, procesadosServidor - procesados));
+        if (estado && pr.total) estado.textContent = 'Consultando ' + proveedorProgreso + ' · ' + procesadosServidor + ' de ' + pr.total + ' consultas totales (producto y proveedor)';
+        if (pr.total) actualizarProgresoVisual(procesadosServidor / pr.total * 100, estado ? estado.textContent : 'Actualizando precios…');
+        if (tiempoEl) tiempoEl.innerHTML = '<span>Transcurrido: ' + formatoTiempo((Date.now() - procesoIniciadoEn) / 1000) + '</span><span>Última respuesta: ahora</span>';
+      }, fallo);
+      if (typeof cancelarProgreso !== 'function') fallo();
+    });
+    if (errorProgreso || !autorizado() || modal._detenerSolicitado) throw Error('Seguimiento no disponible.');
+    iniciado = true;
+    // El servidor puede tardar mientras abre el navegador e inicia sesión. Este
+    // reloj local confirma que el proceso sigue activo aun antes del primer evento.
+    var relojProgreso = setInterval(function() {
+      if (!modal || modal.dataset.ejecutando !== '1') return;
+      var transcurrido = Math.floor((Date.now() - procesoIniciadoEn) / 1000);
+      var sinNovedades = ultimaRespuestaProveedorEn ? Math.floor((Date.now() - ultimaRespuestaProveedorEn) / 1000) : 0;
+      var textoDerecha = ultimaRespuestaProveedorEn
+        ? 'Última respuesta: ' + (sinNovedades < 2 ? 'ahora' : 'hace ' + formatoTiempo(sinNovedades))
+        : 'Esperando primera respuesta del proveedor';
+      if (tiempoEl) tiempoEl.innerHTML = '<span><i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;margin-right:4px"></i>Activo · ' + formatoTiempo(transcurrido) + '</span><span>' + textoDerecha + '</span>';
+      // Antes del primer producto el avance real sigue en 0%. El indicador de
+      // actividad es el spinner; no simulamos porcentaje porque resultaba confuso.
+      if (procesados === 0) actualizarProgresoVisual(0, estado ? estado.textContent : textoDerecha);
+      if (miniEstado && estado) miniEstado.textContent = estado.textContent + ' · ' + formatoTiempo(transcurrido);
+    }, 1000);
     for (var proveedorKey of Object.keys(grupos)) {
       var grupo = grupos[proveedorKey];
       for (var inicio = 0; inicio < grupo.length; inicio += ACTUALIZADOR_TAMANIO_BLOQUE) {
@@ -21134,9 +21169,19 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
             var textoReintento = 'El cotizador tuvo un ' + motivo + '. Recuperando el mismo bloque (' + numero + ' de ' + maximo + ' reintentos)…';
             if (estado) estado.innerHTML = '<i class="ti ti-refresh" style="display:inline-block;animation:spin 1s linear infinite;margin-right:6px"></i>' + escapeHTML(textoReintento);
             if (miniEstado) miniEstado.textContent = textoReintento;
-          });
+          }, function() {
+          if (errorProgreso || modal._detenerSolicitado || !autorizado()) throw Error('La consulta se detuvo antes del envío.');
+          var claves = bloque.map(claveLote);
+          if (claves.some(function(k){return inciertos.has(k);})) throw Error(avisoIncierto);
+          clavesEnviadas = claves;
+          clavesEnviadas.forEach(function(k){ inciertos.add(k); });
+        });
+        if (!autorizado()) throw Error('La sesión cambió durante el envío.');
         var resp = solicitudLote.datos;
-        if (!resp || !resp.ok || !Array.isArray(resp.resultados)) throw new Error((resp && resp.mensaje) || 'Respuesta inválida del cotizador por lote');
+        if (!resp || !resp.ok || !Array.isArray(resp.resultados) || resp.resultados.length !== bloque.length ||
+            !resp.resultados.every(function(r){ return r && typeof r.ok === 'boolean'; })) {
+          throw Error('Respuesta incompleta del cotizador por lote');
+        }
 
         for (var i = 0; i < bloque.length; i++) {
           var item = bloque[i];
@@ -21238,6 +21283,8 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
             estado.textContent = 'No se pudieron guardar automáticamente algunos precios; quedaron disponibles para reintentar.';
           }
         }
+        clavesEnviadas.forEach(function(k){ inciertos.delete(k); });
+        clavesEnviadas = [];
         // El resultado de un bloque ya está completo: se expone de inmediato,
         // sin esperar a que termine todo el proveedor o el lote completo.
         mostrarVistaPreviaActualizador(
@@ -21284,6 +21331,19 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
     notify('✓ Análisis terminado: ' + actualizadosGuardados + ' precios actualizados automáticamente');
   } catch (e) {
     if (!modal._cerradoPorLogout) {
+      if (clavesEnviadas.length || !iniciado || errorProgreso) {
+        var enviadoSinConfirmar = clavesEnviadas.length > 0;
+        var aviso = enviadoSinConfirmar ? avisoIncierto : 'No se inició el bloque pendiente. Podés reintentar.';
+        if (estado) estado.textContent = aviso;
+        if (miniEstado) miniEstado.textContent = aviso;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = enviadoSinConfirmar ? 'Cerrar' : 'Reintentar pendientes';
+          btn.setAttribute('onclick', enviadoSinConfirmar ? 'cerrarActualizadorMasivoPrecios()' : 'ejecutarActualizadorMasivoBiosegur()');
+        }
+        notify(aviso);
+        return;
+      }
       if (modal._detenerSolicitado) {
         var candidatosDetenidos = actualizadorItemsSesionParaTipos(_actualizadorSesionPrecios.candidatos, modal._tiposSeleccionados || []);
         var fallosDetenidos = actualizadorItemsSesionParaTipos(_actualizadorSesionPrecios.fallos, modal._tiposSeleccionados || []);
@@ -21320,6 +21380,9 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
       if (miniIcon) { miniIcon.className = 'ti ti-alert-triangle'; miniIcon.style.color = 'var(--red)'; }
     }
   } finally {
+    activo = false;
+    clearTimeout(espera);
+    if (alDetener) modal._abortController?.signal.removeEventListener('abort', alDetener);
     clearInterval(relojProgreso);
     if (tiempoEl) tiempoEl.textContent = "Tiempo transcurrido: " + formatoTiempo((Date.now() - procesoIniciadoEn) / 1000);
     if (barra) barra.style.opacity = '1';
@@ -21328,7 +21391,7 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
     actualizarControlesProcesoActualizador(modal, false);
     window._sisventasProcesoCriticoActivo = !!document.getElementById('modal-actualizador-precios');
     if (typeof cancelarProgreso === 'function') cancelarProgreso();
-    setTimeout(function(){ if (window.fbRemove) window.fbRemove(progresoRef).catch(function(){}); }, 60000);
+    if (iniciado && !clavesEnviadas.length) setTimeout(function(){ if (vigente() && dbInicio === window.fbDB && window.fbRemove) window.fbRemove(progresoRef).catch(function(){}); }, 60000);
   }
 }
 
