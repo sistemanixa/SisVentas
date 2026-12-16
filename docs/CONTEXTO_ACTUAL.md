@@ -6738,3 +6738,5 @@ Clientes V4. El titular solicita baja reversible y eliminación definitiva separ
 [Anulación por ingreso incorrecto](V4_PRUEBA_ANULACION.md). Cuatro escenarios locales de modelo sobre 5939f2b0. Sin cambio de política comercial ni escrituras reales.
 
 [Dos ingresos en una OC](V4_PRUEBA_ANULACION.md). Anulación física conjunta y rechazo de ID repetido en la misma orden verificados en memoria. Política de costo todavía pendiente.
+
+[Identidad entre OC](V4_PRUEBA_ANULACION.md). 18/18 Node ordinarias. Caso estricto adicional con marca copiada entre órdenes falla antes de aplicar un segundo plan. No admitir esa ambigüedad.
