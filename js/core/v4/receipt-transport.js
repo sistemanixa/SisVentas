@@ -30,7 +30,15 @@
       cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
      const ack=await response.json();
      if(!current()||ack?.operationId!==intent.operationId||ack.action!==action)throw Error('Acuse pendiente');
-     if([401,409].includes(response.status)&&ack.status==='rejected')throw conflict();
+     if(action==='annul'&&intent.declaration?.kind==='incorrect-entry'&&response.status===409&&
+        ack.status==='rejected'&&ack.code==='SV_OC_RECEIPT_ORIGIN_REVIEW'&&
+        Object.keys(ack).sort().join(',')==='action,code,operationId,status'){
+      throw Object.assign(Error('Revisá el ingreso y sus comprobantes.'),{code:ack.code});
+     }
+     if([401,409].includes(response.status)&&ack.status==='rejected'){
+      if(action==='annul'&&Object.keys(ack).sort().join(',')!=='action,operationId,status')throw Error('Acuse pendiente');
+      throw conflict();
+     }
      if(response.status!==200||!(ack.status==='committed'||action==='annul'&&ack.status==='replay'))throw Error('Acuse pendiente');
      return {operationId:ack.operationId,status:ack.status,committed:true};
     }finally{clearTimeout(timer);}

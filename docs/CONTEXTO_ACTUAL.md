@@ -6771,3 +6771,5 @@ Pausa de estética distribuida a los seis responsables. Conservar las variantes 
 ### Reversión de ingresos erróneos en V4 local
 
 Sobre 4352e2b9 se integraron cálculo, decisión conjunta, proyecciones y revisión. Pasaron 100 pruebas focales Node y 35 del ensayo SQLite local. Ver [evidencia y límites](V4_PRUEBA_ANULACION.md). Pendientes al integrar el primer bloque, recontrol de la composición de borrado de borrador y anulación, respuesta 409 ante marca física ausente, admisión nativa y navegación de Venta. Sin publicación.
+
+Recontrol posterior a b6ac9b99. Se corrigió el 409 de revisión y el armado de la prueba de composición para usar imagen, pago y responsable canónicos. La selección de Compras y recuperación pasó 580/580 Node sin omitidos. La simulación local y SQLite no prueban la admisión remota. Presupuestos pasó 13/13 en Chrome con datos ficticios. Venta pasó 5/13 tras corregir el cambio aparente de empleado y sigue pendiente el retorno de foco, posición y retiro del editor por contexto.

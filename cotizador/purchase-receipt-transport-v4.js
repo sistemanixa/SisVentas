@@ -41,7 +41,15 @@ function create({businessAuth,databaseURL,readFresh,atomicCommit,Adapter,Project
    if(action==='annul'&&result.status==='replay')return reply(200,'replay');
    if(dispatched&&(result.committed===true||result.status==='committed'))return reply(200,'committed');
    return reply(503,'unknown');
-  }catch{return !dispatched||conflict?reply(409,'rejected'):reply(503,'unknown');}
+  }catch(error){
+   // After dispatch only a definitive conditional conflict rules out a write.
+   if(dispatched)return conflict?reply(409,'rejected'):reply(503,'unknown');
+   if(action==='annul'&&body.intent.declaration?.kind==='incorrect-entry'&&
+      error?.code==='SV_PURCHASE_ANNUL_REVIEW'&&error.statusCode===409){
+    return {status:409,body:{action,operationId,status:'rejected',code:'SV_OC_RECEIPT_ORIGIN_REVIEW'}};
+   }
+   return reply(409,'rejected');
+  }
  };
 }
 module.exports={create};

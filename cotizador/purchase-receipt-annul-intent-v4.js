@@ -96,9 +96,15 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
   if(!same(received,declared.quantities))throw fail();
   const inventory={};for(const row of order.items){if(!key(row.productoKey))throw fail();if(!Object.hasOwn(inventory,row.productoKey))inventory[row.productoKey]=await read('sisventas/inventario_operativo/'+row.productoKey);}
   const stamp=now();
-  const calculation=Model.calculate({operationId,actor:access.uid,stamp,orderKey,order,expectedRevision:order._svReadRevision??0,inventory,
+  let calculation;
+  try{
+   calculation=Model.calculate({operationId,actor:access.uid,stamp,orderKey,order,expectedRevision:order._svReadRevision??0,inventory,
    evidence:{kind:declared.kind,sourceKey:operationId,orderKey,operationId,receipts:structuredClone(order.recepciones)},
    custody:{orderKey,lines:order.items.map((r,index)=>({index,productKey:r.productoKey,delivered:0,installed:0,returnPending:0,damaged:0,missing:0}))}}).calculation;
+  }catch(cause){
+   if(cause?.code!=='SV_PURCHASE_ANNUL_REVIEW')throw cause;
+   throw Object.assign(fail(),{cause});
+  }
   // Zero custody is the responsible user's explicit assertion, NOT a scan or
   // inferred historical fact. Preserve its provenance as declaration in order.
   const products=Object.keys(calculation.inventory);
