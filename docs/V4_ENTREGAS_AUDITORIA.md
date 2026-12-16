@@ -24,3 +24,5 @@ El coordinador registra el hallazgo y su prueba de aceptación, distribuye el tr
 | Seguridad | Acciones compactas y roles | Conservar controles efectivos y capacidades permitidas |
 
 Sólo evaluación de estos cambios de distribución. No usar datos de producción ni la instancia del titular para las pruebas.
+
+[Reproducción de las 74 diferencias](V4_PRUEBA_ANULACION.md). Caracterización verificada. Restauración integral fallida.

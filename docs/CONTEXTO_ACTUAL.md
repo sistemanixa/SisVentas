@@ -1,3 +1,7 @@
+## PRUEBA · comparación de anulación sobre af9d5dfe
+
+[Reproducción y 74 rutas](V4_PRUEBA_ANULACION.md). 94 pruebas locales aprobadas. La verificación estricta adicional falla. No es una limpieza integral ni habilita pruebas reales.
+
 ## V4 · Marca, sesión y coordinación de auditoría
 
 [Paquete local y responsables](V4_ENTREGAS_AUDITORIA.md). 628 pruebas focales Node y revisión Chrome de marca aislada. Sin publicación. Recepción en emulador y reversión completa siguen pendientes.

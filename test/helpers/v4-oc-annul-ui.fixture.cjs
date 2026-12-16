@@ -4,8 +4,8 @@ const {fixture:store,set}=require('./purchase-order-receipt-persistence.fixture.
 const {fixture:linked}=require('../purchase-order-sale-projection.test.cjs');
 const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1'),Projection=require('../../js/core/purchase-order-sale-projection.v1'),Joint=require('../../js/core/v4/receipt-joint'),Service=require('../../cotizador/purchase-receipt-joint-v4'),Session=require('../../js/core/v4/receipt-annul-session'),Operational=require('../../js/core/operational-read-model');
 const clone=v=>structuredClone(v);
-async function fixture({received=true}={}){
- const f=await store(),src=await linked(),tree=f.tree,marker=clone(tree.sisventas.config.stockFlow);
+async function fixture({received=true,partialTrial=false}={}){
+ const f=await store(),src=await linked({partialTrial}),tree=f.tree,marker=clone(tree.sisventas.config.stockFlow);
  Object.assign(tree,clone(src.state));set(tree,'sisventas/config/stockFlow',marker);
  for(const row of src.changes){const [,domain,key]=row.path.split('/');if(domain!=='ventas')set(tree,'sisventas/compras_resumen/'+domain+'/'+key,Operational.summary(domain,row.before));}
  set(tree,'sisventas/proveedores/provider',{nombre:'Proveedor',activo:true});
