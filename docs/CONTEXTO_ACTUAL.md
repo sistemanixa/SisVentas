@@ -6736,3 +6736,5 @@ Caja y Compras, seguimiento local. Se valida el saldo en cada intento de transac
 Clientes V4. El titular solicita baja reversible y eliminación definitiva separadas. La cascada de fichas antiguas espera cada resultado y detiene envíos ante error, respuesta pendiente o cambio de sesión. La ficha se elimina al final. Pasaron 19 casos Node con datos ficticios. No hay reversión automática de pasos anteriores ni garantía ante vínculos nuevos. La acción de sede unificada conserva su semántica de baja. Sin eliminación real ni publicación.
 
 [Anulación por ingreso incorrecto](V4_PRUEBA_ANULACION.md). Cuatro escenarios locales de modelo sobre 5939f2b0. Sin cambio de política comercial ni escrituras reales.
+
+[Dos ingresos en una OC](V4_PRUEBA_ANULACION.md). Anulación física conjunta y rechazo de ID repetido en la misma orden verificados en memoria. Política de costo todavía pendiente.

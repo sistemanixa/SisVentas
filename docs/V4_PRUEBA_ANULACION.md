@@ -123,3 +123,9 @@ Ejecutar `node --test test/v4-annul-scope.test.cjs`. Los cuatro casos usan el mo
 En los cuatro casos el cálculo devuelve orden e inventario y no aporta una modificación de venta. En el recorrido completo de la primera tabla se verificó además la persistencia de la venta sin cambios en memoria. No extrapolar ese alcance a otras implementaciones.
 
 Pendiente de decisión comercial para ingreso incorrecto. La recomendación es recalcular desde las recepciones válidas y el costo histórico aplicable a cada unidad restante. Distinguir una devolución al proveedor, una corrección posterior y una OC que incluya varios ingresos. No asumir que el catálogo actual es el presupuesto original. Antes de persistir habría que reunir las órdenes vigentes, comprobar las líneas, costos y revisiones al aplicar, y confirmar en conjunto venta, orden y stock sin tocar importes cobrados ni comisiones. Conservar la evidencia y las revisiones. La limpieza de una prueba es independiente.
+
+## Dos ingresos de una orden
+
+En test/v4-annul-two-receipts.test.cjs se registran dos ingresos sobre el mismo renglón, una unidad a 9 y otra a 12. La interfaz de declaración en VM y el servicio conjunto con almacenamiento en memoria anulan la orden completa, conservan ambos comprobantes y restan las dos unidades en una escritura. General 10 → 11 → 12 → 10. Total 100, comisión 8 y pago parcial intactos. En el diagnóstico la venta todavía indicaba recepción con costo 21 y margen 79 %. La prueba evita fijar esta política como requisito.
+
+Al repetir el ID del primer comprobante en el segundo, la solicitud llega al servicio una vez y no hay escritura adicional. Se compara el árbol entero contra la imagen inmediatamente anterior al intento. El caso sólo acredita duplicación dentro de la misma orden. Falta acreditar atribución única entre órdenes y admisión en Firebase.
