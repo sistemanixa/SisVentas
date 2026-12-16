@@ -1,4 +1,4 @@
-/* Vista previa visual SisVentas 3.0. No altera datos ni lógica operativa. */
+/* SisVentas 4 · Tema claro y oscuro */
 html.sv-v3-preview{
   --v3-gold:#d9ab4d;
   --v3-gold-soft:rgba(217,171,77,.13);
@@ -62,24 +62,34 @@ html.sv-v3-preview .sidebar{
 html.sv-v3-preview body.dark-mode .sidebar{background:linear-gradient(180deg,#09192d,#061321)!important}
 html.sv-v3-preview .s-logo{border-bottom:1px solid var(--v3-line)}
 html.sv-v3-preview .s-brand{font-size:19px;font-weight:850;letter-spacing:-.45px}
-html.sv-v3-preview .s-brand:after{content:'3';display:inline-flex;align-items:center;justify-content:center;margin-left:7px;width:20px;height:20px;border-radius:7px;background:linear-gradient(145deg,#f0cb76,#b98225);color:#17120a;font-size:11px;vertical-align:2px;box-shadow:0 5px 18px rgba(217,171,77,.24)}
-html.sv-v3-preview .s-section{font-size:9px;letter-spacing:.15em;color:rgba(174,186,214,.62)}
+html.sv-v3-preview body{--sv-accent:#006b70;--sv-wash:rgba(0,145,153,.11)}
+html.sv-v3-preview body.dark-mode{--sv-accent:#64e5d8;--sv-wash:rgba(46,212,200,.14)}
+.sv-major{
+  display:inline-grid;place-items:center;vertical-align:.08em;
+  width:1.46em;height:1.46em;border-radius:.43em;
+  font-size:.78em;line-height:1;font-weight:850;letter-spacing:0;
+  color:#072637;background:linear-gradient(135deg,#8bf5db,#50c7ef);
+  box-shadow:inset 0 1px 0 #ffffff80,0 3px 9px #057b881c;
+}
+html.sv-v3-preview .s-logo{background:linear-gradient(115deg,var(--sv-wash),transparent 85%)}
+html.sv-v3-preview .s-brand,html.sv-v3-preview .login-brand{white-space:nowrap;letter-spacing:-.035em}
+html.sv-v3-preview .s-section{font-size:10px;font-weight:650;letter-spacing:.12em;color:var(--text2)}
 html.sv-v3-preview .nav-item{border-radius:10px;color:rgba(225,231,245,.72)}
 html.sv-v3-preview body:not(.dark-mode) .nav-item{color:var(--text2)}
 html.sv-v3-preview .nav-item:before{left:4px;top:9px;bottom:9px;width:2px;background:var(--v3-gold)}
 html.sv-v3-preview .nav-item:hover{background:rgba(110,168,255,.07)!important;border-color:rgba(110,168,255,.12)!important}
-html.sv-v3-preview .nav-item.active{background:linear-gradient(90deg,rgba(110,168,255,.15),rgba(110,168,255,.055))!important;border-color:rgba(110,168,255,.18)!important;color:#fff!important}
-html.sv-v3-preview .nav-item.active:before{width:3px;top:7px;bottom:7px;background:#8bbaff;opacity:1}
+html.sv-v3-preview .nav-item.active{background:linear-gradient(100deg,var(--sv-wash),rgba(85,159,235,.09))!important;border-color:rgba(24,169,170,.24)!important;color:var(--text)!important}
+html.sv-v3-preview .nav-item.active:before{width:3px;top:7px;bottom:7px;background:var(--sv-accent);opacity:1}
 html.sv-v3-preview .nav-item:not(.active):hover:before{opacity:0}
-html.sv-v3-preview .nav-item.active i{color:#8bbaff!important}
-html.sv-v3-preview .nav-item[data-v3-novedades="1"] i{color:var(--v3-gold)!important}
-html.sv-v3-preview .v3-release-pill{margin-left:auto;padding:2px 6px;border-radius:999px;background:var(--v3-gold-soft);border:1px solid rgba(217,171,77,.24);color:#e9c474;font-size:8px;font-weight:800;letter-spacing:.08em}
+html.sv-v3-preview .nav-item.active i{color:var(--sv-accent)!important}
+html.sv-v3-preview .nav-item[data-v3-novedades="1"] i{color:var(--sv-accent)!important}
+html.sv-v3-preview .v3-release-pill{margin-left:auto;padding:2px 6px;border-radius:999px;background:var(--sv-wash);border:1px solid rgba(24,169,170,.24);color:var(--sv-accent);font-size:8px;font-weight:800;letter-spacing:.08em}
 html.sv-v3-preview .topbar{
-  background:rgba(248,251,255,.82);
+  background:#f8fbff;
   border-bottom:1px solid var(--v3-line);
   backdrop-filter:blur(18px);
 }
-html.sv-v3-preview body.dark-mode .topbar{background:rgba(7,19,33,.82)}
+html.sv-v3-preview body.dark-mode .topbar{background:#071321}
 html.sv-v3-preview .topbar-title{color:var(--text)}
 html.sv-v3-preview .page{animation:v3PageIn .22s ease both}
 @keyframes v3PageIn{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -108,5 +118,5 @@ html.sv-v3-preview #screen-login{background:radial-gradient(circle at 50% 25%,rg
 html.sv-v3-preview .login-box{border:1px solid var(--v3-line);border-radius:22px;background:color-mix(in srgb,var(--bg2) 92%,transparent);box-shadow:0 35px 100px rgba(10,45,85,.20);backdrop-filter:blur(20px)}
 html.sv-v3-preview body.dark-mode .login-box{box-shadow:0 35px 100px rgba(0,0,0,.42)}
 html.sv-v3-preview .login-btn{background:linear-gradient(135deg,#e5bd68,#b78025);color:#17120a;font-weight:750;box-shadow:0 10px 28px rgba(217,171,77,.18)}
-html.sv-v3-preview .login-brand:after{content:' 3';color:var(--v3-gold)}
+
 @media(max-width:800px){html.sv-v3-preview #page-dashboard .metric{box-shadow:0 10px 25px rgba(0,0,0,.10)}}

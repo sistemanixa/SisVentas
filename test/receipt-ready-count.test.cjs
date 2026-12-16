@@ -85,3 +85,13 @@ test('un intento pendiente vuelve a verificar identidad aunque antes no hubiera 
  await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_SESSION'});
  a.equal(state.tokens,1);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
 });
+test('no comunica ausencia si otra orden queda pendiente justo antes de devolver la consulta',async t=>{
+ const {api,state,client,f,reads}=await setup(t);
+ const key='sv:purchase:commercial:v2:'+encodeURIComponent('https://purchase-fixture.invalid')+':u';
+ const raw=JSON.stringify({kind:'receipt',phase:'committing',operationId:'other_operation',input:{orderKey:'other'}});
+ const result=api.resolveReceipt('o');
+ queueMicrotask(()=>client.sessionStorage.setItem(key,raw));
+ await a.rejects(result,{code:'SV_PURCHASE_UNRESOLVED'});
+ a.equal(client.sessionStorage.getItem(key),raw);
+ a.equal(state.tokens,0);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
+});

@@ -79,6 +79,7 @@
     if ((!CAMPANA_BIENVENIDA_ACTIVA && !esVistaPreviaLocal()) || (!pendiente && mostrada)) return;
 
     var nombre = String((detalleSesion && detalleSesion.usuario) || '').trim().split(/\s+/)[0] || '';
+    var v4 = /^v4\./.test(VERSION_BIENVENIDA);
     var overlay = document.createElement('div');
     overlay.id = 'sv-v3-welcome';
     overlay.innerHTML =
@@ -87,10 +88,10 @@
       '<section class="sv-v3-welcome-card" role="dialog" aria-modal="true" aria-labelledby="sv-v3-welcome-title">' +
         '<div class="sv-v3-welcome-mark"><i class="ti ti-sparkles"></i></div>' +
         '<div class="sv-v3-welcome-kicker">NUEVA VERSIÓN</div>' +
-        '<h1 id="sv-v3-welcome-title">¡Bienvenido'+(nombre?', '+nombre:'')+' a SisVentas 3!</h1>' +
-        '<p>Una experiencia más clara, moderna y consistente, con el nuevo estilo azul y la posibilidad de volver al diseño clásico cuando quieras.</p>' +
-        '<div class="sv-v3-welcome-pills"><span><i class="ti ti-palette"></i> Nuevo diseño</span><span><i class="ti ti-shield-check"></i> Datos auditados</span><span><i class="ti ti-bolt"></i> Mejor rendimiento</span></div>' +
-        '<button type="button" class="btn sv-v3-welcome-start" onclick="svCerrarBienvenidaV3()">Entrar a SisVentas 3 <i class="ti ti-arrow-right"></i></button>' +
+        (v4 ? '<h1 id="sv-v3-welcome-title">¡Bienvenido a SisVentas 4!</h1>' : '<h1 id="sv-v3-welcome-title">¡Bienvenido'+(nombre?', '+nombre:'')+' a SisVentas 3!</h1>') +
+        (v4 ? '<p>Encontrá tus herramientas de siempre en el menú. El nuevo color indica en qué sección estás.</p>' : '<p>Una experiencia más clara, moderna y consistente, con el nuevo estilo azul y la posibilidad de volver al diseño clásico cuando quieras.</p>') +
+        (v4 ? '' : '<div class="sv-v3-welcome-pills"><span><i class="ti ti-palette"></i> Nuevo diseño</span><span><i class="ti ti-shield-check"></i> Datos auditados</span><span><i class="ti ti-bolt"></i> Mejor rendimiento</span></div>') +
+        '<button type="button" class="btn sv-v3-welcome-start" onclick="svCerrarBienvenidaV3()">Entrar a SisVentas '+(v4?'4':'3')+' <i class="ti ti-arrow-right"></i></button>' +
       '</section>';
     document.body.appendChild(overlay);
     requestAnimationFrame(function () { overlay.classList.add('is-visible'); });

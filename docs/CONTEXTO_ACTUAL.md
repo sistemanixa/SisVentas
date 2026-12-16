@@ -1,3 +1,7 @@
+## V4 · Marca, sesión y coordinación de auditoría
+
+[Paquete local y responsables](V4_ENTREGAS_AUDITORIA.md). 628 pruebas focales Node y revisión Chrome de marca aislada. Sin publicación. Recepción en emulador y reversión completa siguen pendientes.
+
 ## Compras · sesión local sobre adf83156
 
 La consulta de un intento inexistente usa el contexto local. Captura y envío conservan las verificaciones vigentes. [Matriz de seguimiento](V4_MATRIZ_41bfd39b.md). 616/616 Node en el árbol local. Falta medir tráfico de red del SDK y acreditar recepción nativa. El servidor de uso del titular quedó intacto.

@@ -6,7 +6,8 @@
       novedades.dataset.v3Novedades='1';
       var pill=document.createElement('span');
       pill.className='v3-release-pill';
-      pill.textContent='V3';
+      if(/^v3\./.test(window.SISVENTAS_PWA_VERSION)) pill.textContent='V3';
+      else pill.textContent='V4';
       novedades.appendChild(pill);
     }
     if(typeof window.aplicarVersionSisVentas==='function') window.aplicarVersionSisVentas(document);

@@ -96,7 +96,11 @@
  }
  async function resolveReceipt(orderKey){
   const actor=await ready({resolveOnly:true});
-  if(!actor)return {status:'none',orderKey};
+  if(!actor){
+   checkBinding();
+   if(hasPending())throw Object.assign(Error('Hay una operación pendiente. Volvé a verificarla.'),{code:'SV_PURCHASE_UNRESOLVED'});
+   return {status:'none',orderKey};
+  }
   const pending=pendingFor(actor.uid);
   if(!pending)return {status:'none',orderKey};
   if(pending.kind!=='receipt'||pending.input?.orderKey!==orderKey)throw Object.assign(Error('Verificá la otra operación pendiente antes de recibir esta orden.'),{code:'SV_PURCHASE_UNRESOLVED'});
