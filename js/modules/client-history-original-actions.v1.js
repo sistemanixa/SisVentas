@@ -27,7 +27,24 @@
    const actor=copyContext();if(!valid(actor)||!safe(key)||root.tienePermiso?.('clientes.editar')!==true||root.permisoModulo?.('clientes')!==true||typeof editClientOriginal!=='function')return false;
    try{const value=await original('clientes',key,actor);if(!value||!valid(actor)||root.tienePermiso?.('clientes.editar')!==true||root.permisoModulo?.('clientes')!==true)return false;upsert('clientes',value);root.clienteActualId=key;editClientOriginal.call(root);return true;}catch(error){if(valid(actor))root.notify?.(error.message);return false;}
   }
-  for(const [domain,route]of Object.entries(routes)){const previous=root[route.back];if(typeof previous!=='function')continue;const wrapper=async function(...args){const returning=excursion?.domain===domain&&claimsPointView(route.page)?excursion:null;const result=await previous.apply(this,args);invalidate();if(returning&&valid(returning.actor,false))root.showPage?.('historialcliente');return result;};root[route.back]=wrapper;hooks.push({name:route.back,previous,wrapper});}
+  for(const [domain,route] of Object.entries(routes)){
+   const previous=root[route.back];if(typeof previous!=='function')continue;
+   const wrapper=async function(...args){
+    const returning=excursion?.domain===domain?excursion:null;
+    if(returning?.closing)return;
+    if(!returning||!claimsPointView(route.page))return previous.apply(this,args);
+    returning.closing=true;
+    try{
+     const result=await previous.apply(this,args);
+     if(result===false||excursion!==returning||capture()?.route!==route.page||!valid(returning.actor,false))return result;
+     invalidate();
+     const wasBack=root._svNavegandoAtras;root._svNavegandoAtras=true;
+     try{root.showPage?.('historialcliente');}finally{root._svNavegandoAtras=wasBack;}
+     return result;
+    }finally{returning.closing=false;}
+   };
+   root[route.back]=wrapper;hooks.push({name:route.back,previous,wrapper});
+  }
   const pageChanged=()=>{if(excursion&&!claimsPointView(routes[excursion.domain].page))invalidate();};const events=[['sisventas:session-ended',invalidate],['sisventas:role-changed',invalidate],['sisventas:session-changed',invalidate],['sisventas:page-changed',pageChanged]];events.forEach(([name,handler])=>root.document?.addEventListener(name,handler));
   const instance={canNavigate,navigate,editClient,claimsPointView,ensure:()=>task,refresh:()=>excursion?navigate(excursion.domain,excursion.key,excursion.origin):Promise.resolve(false),reset:invalidate,dispose(){disposed=true;invalidate();events.forEach(([name,handler])=>root.document?.removeEventListener(name,handler));for(const hook of hooks)if(root[hook.name]===hook.wrapper)root[hook.name]=hook.previous;if(root.SVClientHistoryOriginalRuntime===instance)delete root.SVClientHistoryOriginalRuntime;}};root.SVClientHistoryOriginalRuntime=instance;return instance;
  }

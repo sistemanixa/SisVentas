@@ -12,7 +12,8 @@ test('volver desde ficha retorna a la preparación antes de navegar al listado',
 });
 test('guardar o descartar edición retorna a preparación respetando confirmación',async()=>{
  let returned=0,allowed=false;const c={_svManualProductEditorReturn:null,_cotizacionProductoActiva:false,_proveedoresEnFicha:false,_pfFirmaNavegacion:'original',firmaNavegacionEditorProducto:()=> 'editado',svConfirm:async()=>allowed,cancelarCotizacionProductoEditor(){},window:{SVExteriorPreparation:{returnFromProduct(){returned++;return true;}}}};
- load(c,['_svReturnManualProductEditor','cerrarFormProducto']);await c.cerrarFormProducto();assert.equal(returned,0);
+ Object.assign(c,{currentRole:'admin',currentUserUid:'u-test',editingProdId:'p-test'});c.window.fbAuth={currentUser:{uid:'u-test'}};c.window.fbDB={};
+ load(c,['svCapturarContextoOperacion','contextoRetornoProductos','_svReturnManualProductEditor','cerrarFormProducto']);await c.cerrarFormProducto();assert.equal(returned,0);
  allowed=true;await c.cerrarFormProducto();assert.equal(returned,1);
  await c.cerrarFormProducto(true);assert.equal(returned,2);
 });

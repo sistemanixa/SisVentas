@@ -15,3 +15,21 @@ test('época cambiada durante lectura no publica original',async()=>{const f=fix
 test('reset descarta retorno y no conserva origen de venta antiguo',async()=>{const f=fixture();f.root._otOrigenVentaId='old-sale';const task=f.actions.navigate('ordenes_trabajo','key',{});f.release({id:'OT-FIC'});await task;assert.equal(f.root._otOrigenVentaId,null);f.actions.reset();await f.root.volverDesdeDetalleOT();assert.ok(f.seen.includes('cleanupOT'));assert.ok(!f.seen.includes('page:historialcliente'));});
 test('detiene sólo la escucha OT antes de publicar su original puntual',async()=>{const f=fixture();let stops=0;f.root.svDetenerLecturaOTs=()=>{stops++;assert.equal(f.root.otData.length,0);};const task=f.actions.navigate('ordenes_trabajo','key',{});f.release({id:'OT-FIC'});assert.equal(await task,true);assert.equal(stops,1);});
 test('claim sólo existe tras original autorizado y antes del loader; readiness no completa colecciones',async()=>{const f=fixture(),states=[];f.root.SVDataReadiness={invalidate:keys=>assert.deepEqual(keys,['historyPointDetail']),beginSource:key=>{assert.equal(key,'historyPointDetail');states.push('pending');return {ready:()=>states.push('ready'),error:()=>states.push('error'),cancel:()=>states.push('cancel')};}};const navigate=f.root.svNavegarDirecto;f.root.svNavegarDirecto=(page,callback)=>{assert.equal(f.actions.claimsPointView(page),true);return navigate(page,callback);};const task=f.actions.navigate('ordenes_trabajo','key',{});assert.equal(f.root.SVClientHistoryOriginalRuntime,f.actions);assert.equal(f.actions.ensure(),task);assert.equal(f.actions.claimsPointView('ordentrabajo'),false);assert.deepEqual(states,['pending']);f.release({id:'OT-FIC'});await task;assert.deepEqual(states,['pending','ready']);assert.equal(f.actions.claimsPointView('ordentrabajo'),true);f.root.revision++;assert.equal(f.actions.claimsPointView('ordentrabajo'),false);f.actions.dispose();assert.equal(f.root.SVClientHistoryOriginalRuntime,undefined);});
+for(const [domain,back] of [['ordenes_trabajo','volverDesdeDetalleOT'],['reclamos','spCerrarModal']]){
+ test('retorno concurrente '+domain+' consume una sola ficha y no agrega al historial',async()=>{
+  const f=fixture(),opening=f.actions.navigate(domain,'key',{clientId:'c'});
+  f.release({id:'demo'});assert.equal(await opening,true);
+  const pages=[];f.root._svNavegandoAtras=false;
+  f.root.showPage=page=>pages.push([page,f.root._svNavegandoAtras]);
+  await Promise.all([f.root[back](),f.root[back]()]);
+  assert.deepEqual(pages,[['historialcliente',true]]);
+  assert.equal(f.seen.filter(x=>x.startsWith('cleanup')).length,1);
+  assert.equal(f.root._svNavegandoAtras,false);
+ });
+ test('otra ruta durante cierre de '+domain+' no vuelve a Historial',async()=>{
+  const f=fixture(),opening=f.actions.navigate(domain,'key',{clientId:'c'});
+  f.release({id:'demo'});await opening;
+  const leave=f.root[back]();f.root.route='dashboard';await leave;
+  assert.equal(f.root.route,'dashboard');
+ });
+}

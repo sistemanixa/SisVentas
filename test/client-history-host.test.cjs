@@ -92,3 +92,24 @@ test('bootstrap credentials eligibility retains hidden ordinary history without 
  assert.notEqual(body.children[0],row);assert.equal(f.elements.get('hc-total').textContent,'—');
  assert.equal(f.calls.length,reads);assert.equal(secrets,0);
 });
+test('Historial vuelve a la fila verificada de segunda página con foco y scroll',async()=>{
+ const f=fixture(true,{navigateOriginal:()=>f.root.showPage('detalle')});
+ const doc=f.root.document,content={scrollTop:412},focus=[];
+ doc.querySelector=()=>content;doc.scrollingElement={scrollTop:51};
+ await f.host.open('c');await f.host.load('ventas',1);
+ const body=f.elements.get('hc-ventas-body');
+ function buttons(node){return node.children.flatMap(c=>c.textContent==='Ver'&&c.onclick?[c]:buttons(c));}
+ body.querySelectorAll=()=>buttons(body).map(b=>{b.focus=opts=>focus.push([b.historyKey,opts.preventScroll]);return b;});
+ const button=buttons(body)[0];assert.ok(button);button.onclick();
+ content.scrollTop=0;doc.scrollingElement.scrollTop=0;
+ f.root.showPage('historialcliente');await f.host.ensure();
+ assert.equal(f.calls.at(-1).cursor,f.calls[1].cursor);assert.ok(f.calls.at(-1).cursor);
+ assert.deepEqual(focus,[['r50',true]]);assert.equal(content.scrollTop,412);assert.equal(doc.scrollingElement.scrollTop,51);
+});
+for(const change of ['db','role','session'])test('Historial descarta apertura pendiente al cambiar '+change,async()=>{
+ const f=fixture(),opening=f.host.open('c');
+ if(change==='db')f.root.fbDB={};
+ if(change==='role')f.root.currentRole='nuevo';
+ if(change==='session')f.root.document.dispatchEvent(new Event('sisventas:session-ended'));
+ await opening;assert.equal(f.calls.length,0);assert.equal(f.root.location.hash,'#clientes');
+});
