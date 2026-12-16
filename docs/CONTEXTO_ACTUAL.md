@@ -1,3 +1,7 @@
+## Compras · sesión local sobre adf83156
+
+La consulta de un intento inexistente usa el contexto local. Captura y envío conservan las verificaciones vigentes. [Matriz de seguimiento](V4_MATRIZ_41bfd39b.md). 616/616 Node en el árbol local. Falta medir tráfico de red del SDK y acreditar recepción nativa. El servidor de uso del titular quedó intacto.
+
 ## V4 local · 15/12/2026 · Recepción vinculada
 
 Base 88cc4983. Con cliente alineado, 154 → 134 GET simulados y cuenta sin cambios. Si el nombre requiere actualización, se conserva la reconstrucción. 585/585 pruebas Node seleccionadas, cero omisiones. Ver [evidencia y límites](V4_ARQUITECTURA_OBJETIVO.md). Continúan pendientes la admisión nativa, la separación de confirmación y publicación en la interfaz y la suite general. Sin cambios en V3, permisos ni producción.

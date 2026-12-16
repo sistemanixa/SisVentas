@@ -37,8 +37,14 @@
   if(!sdk||!writer||root._impersonacionOriginal)throw fail();checkBinding();
   const user=root.fbAuth?.currentUser,epoch=root._svOperacionesSesionEpoch||0,role=root.currentRole,permissions=root.PERMISOS_ROLES?.[role],authority=canonical(permissions);
   if(!user||root.currentUserUid!==user.uid)throw fail();
-  const token=await user.getIdTokenResult();checkBinding();
+  // La ausencia de intento sólo describe almacenamiento local. No concede acceso.
+  const localOnly=resolveOnly&&!hasPending();
+  const token=await (localOnly?null:user.getIdTokenResult());checkBinding();
   if(user!==root.fbAuth?.currentUser||root.currentUserUid!==user.uid||epoch!==(root._svOperacionesSesionEpoch||0)||role!==root.currentRole||authority!==canonical(root.PERMISOS_ROLES?.[role]))throw fail();
+  if(localOnly){
+   if(root._impersonacionOriginal||!Number.isSafeInteger(permissions?.indiceRevision)||permissions.indiceRevision<0||hasPending())throw fail();
+   return null;
+  }
   const captured={user,epoch,accessVersion:token.claims?.svAccessVersion??null};tokenSession=captured;
   const actor=session();
   // Sólo la ausencia local de un intento permite terminar aquí. Captura,

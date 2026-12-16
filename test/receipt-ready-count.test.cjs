@@ -24,12 +24,12 @@ test('sin pendiente, verifica identidad y conserva los controles de captura y en
  const sent=api.execute('receipt',{orderKey:'o',lines:[{index:0,quantity:1,unitCost:20,providerKey:'fixture'}]},snapshot);
  await Promise.race([sent,f.reached]);await f.project();await sent;
  console.log('SDK GET',reads,'token checks',state.tokens);
- a.equal(state.tokens,3);a.deepEqual(reads,[config,'sisventas/ordenes/o',config]);
+ a.equal(state.tokens,2);a.deepEqual(reads,[config,'sisventas/ordenes/o',config]);
  a.equal(f.sdkWrites.length,2);a.equal(f.get('sisventas/inventario_operativo/P/general'),11);
  a.equal(f.get('sisventas/ordenes/o/items/0/costoRealAcumulado'),20);
 });
 test('cambio de rol al resolver sin pendiente invalida la sesión',async t=>{
- const {api,state,client,f}=await setup(t);state.onToken=()=>{client.currentRole='otro'};
+ const {api,state,client,f}=await setup(t);queueMicrotask(()=>{client.currentRole='otro'});
  await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_SESSION'});a.equal(f.sdkWrites.length,0);
 });
 test('protocolo apagado al confirmar no escribe',async t=>{
@@ -51,7 +51,7 @@ test('pendiente auténtico requiere protocolo vigente incluso al resolver',async
 });
 test('sin intento no declara disponibilidad: captura sigue bloqueada si protocolo está apagado',async t=>{
  const {api,state,f,reads}=await setup(t);state.off=true;
- a.equal((await api.resolveReceipt('o')).status,'none');a.deepEqual(reads,[]);
+ a.equal((await api.resolveReceipt('o')).status,'none');a.deepEqual(reads,[]);a.equal(state.tokens,0);
  await a.rejects(api.capture('sisventas/ordenes/o'),{code:'SV_PURCHASE_NOT_READY'});
  a.deepEqual(reads,[config]);a.equal(f.sdkWrites.length,0);
 });
@@ -60,4 +60,28 @@ test('intento anterior sin base mantiene bloqueo y no se convierte en ausencia',
  client.sessionStorage.setItem('sv:purchase:commercial:u','{}');
  await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_PENDING_DATABASE_UNKNOWN'});
  a.equal(f.sdkWrites.length,0);
+});
+for(const [label,mutate] of [
+ ['permisos',c=>c.PERMISOS_ROLES.admin.indiceRevision++],
+ ['época',c=>c._svOperacionesSesionEpoch=(c._svOperacionesSesionEpoch||0)+1],
+ ['usuario',c=>c.fbAuth.currentUser={...c.fbAuth.currentUser}],
+ ['base',c=>c.fbDB={...c.fbDB}],
+ ['suplantación',c=>c._impersonacionOriginal=true],
+ ['nuevo pendiente',c=>c.sessionStorage.setItem('sv:purchase:commercial:u','{}')]
+]){
+ test('consulta local sin pendiente se invalida por cambio de '+label,async t=>{
+  const {api,state,client,f,reads}=await setup(t);
+  const pending=api.resolveReceipt('o');
+  mutate(client);
+  await a.rejects(pending,{code:'SV_PURCHASE_SESSION'});
+  a.equal(state.tokens,0);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
+ });
+}
+test('un intento pendiente vuelve a verificar identidad aunque antes no hubiera ninguno',async t=>{
+ const {api,state,client,f,reads}=await setup(t);
+ a.equal((await api.resolveReceipt('o')).status,'none');
+ client.sessionStorage.setItem('sv:purchase:commercial:u','{}');
+ state.onToken=()=>{client.currentRole='otro'};
+ await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_SESSION'});
+ a.equal(state.tokens,1);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
 });

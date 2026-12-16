@@ -220,3 +220,13 @@ Las referencias app y servidor corresponden a js/app.v4.0.0.js y cotizador/index
 | 181 | venta | `venta.eliminar` | D | Ruta localizada | `fbCargarVentas → deleteSale` | ventas, /comerciales/ventas/eliminacion/preparar | /comerciales/ventas/eliminar | `financial-commands · deleteSale · servidor:2157` | `js/app.v4.0.0.js, js/core/financial-commands.js` |
 | 182 | venta | `venta.guardar` | D | Ruta localizada | `fbCargarVentas → ventasPagosPersistirGuardarVenta` | ventas, clientes, productos | /laboral/escritura | `app:7711 · servidor:2371` | `js/app.v4.0.0.js` |
 | 183 | venta | `venta.preparar-eliminacion` | E | Ruta localizada | `fbCargarVentas → prepareSaleDeletion` | ventas, /comerciales/ventas/eliminacion/preparar | /comerciales/ventas/eliminacion/preparar | `financial-commands · prepareSaleDeletion · servidor:2147` | `js/app.v4.0.0.js, js/core/financial-commands.js` |
+
+## Seguimiento de sesión sobre adf83156
+
+| Operación | Antes | Después | Comprobación y límite |
+|---|---|---|---|
+| ordenes.receipt · verificar sin intento + capturar + enviar | 3 llamadas de identidad, 3 GET SDK | 2 llamadas de identidad, 3 GET SDK | test/receipt-ready-count.test.cjs. Ningún GET de permisos por fila. La configuración de protocolo se lee al capturar y al enviar. La tercera lectura es la orden. |
+| ordenes.receipt · intento previo | Recuperación con verificación | Mantiene controles | Identidad, base y protocolo vigentes. Una referencia sin base exige revisión. |
+| ordenes.receipt · cambio de sesión durante verificación local | Validación tras consulta de identidad | Validación en memoria antes y después de consultar almacenamiento | Cambio de usuario, época, rol, permisos, base, suplantación o nuevo pendiente interrumpe la acción. Cero escrituras. |
+
+616 pruebas Node seleccionadas sin fallos ni omisiones sobre el conjunto local. Los contadores corresponden al SDK simulado. Falta medir tráfico real del SDK en entorno aislado y validar la admisión de la compra en emulador. No extrapolar al resto de los módulos.
