@@ -38,7 +38,7 @@ async function prepare({operationId,read}){
  // the after image is independently read from committed originals and hashed.
  async function raw(path){if(before.has(path))return structuredClone(before.get(path));const value=await capture(path);return CONFIGS.includes(path)?{...value,ready:true}:value;}
  const get=path=>after.has(path)?structuredClone(after.get(path)):capture(path);
- await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get});await Relations.augment({patch,raw,get});
+ await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get,receipt:approval.purpose==='purchase-receipt'});await Relations.augment({patch,raw,get});
  if(approval.purpose==='purchase-receipt')await checkHistory({after,patch,capture,raw,get});
  for(const path of after.keys())delete patch[path];
  if(Object.entries(patch).some(([path,value])=>!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();

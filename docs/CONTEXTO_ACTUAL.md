@@ -1,3 +1,7 @@
+## V4 local · 15/12/2026 · Recepción vinculada
+
+Base 88cc4983. Con cliente alineado, 154 → 134 GET simulados y cuenta sin cambios. Si el nombre requiere actualización, se conserva la reconstrucción. 585/585 pruebas Node seleccionadas, cero omisiones. Ver [evidencia y límites](V4_ARQUITECTURA_OBJETIVO.md). Continúan pendientes la admisión nativa, la separación de confirmación y publicación en la interfaz y la suite general. Sin cambios en V3, permisos ni producción.
+
 ## V4 local · 15/12/2026 · Arquitectura y recepción parcial
 
 [Plan, mediciones y pendientes](V4_ARQUITECTURA_OBJETIVO.md). Base 41bfd39b. En preparación simulada de dos productos de cien, 101 → 3 lecturas con registros y destinos idénticos. En todo el circuito comercial simulado sin venta, 284 → 88 GET. Foco de Compras 168/168 Node. Siguiente paso resolver el rechazo en el emulador antes de elegir el mecanismo de escritura. La eliminación secuencial de clientes sigue pendiente de atomicidad. Sin publicación ni modificación de producción.

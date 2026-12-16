@@ -33,14 +33,18 @@
   const accessVersion=tokenSession.accessVersion;
   return {uid,role,permissions,permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions])};
  }
- async function ready(){
+ async function ready({resolveOnly=false}={}){
   if(!sdk||!writer||root._impersonacionOriginal)throw fail();checkBinding();
   const user=root.fbAuth?.currentUser,epoch=root._svOperacionesSesionEpoch||0,role=root.currentRole,permissions=root.PERMISOS_ROLES?.[role],authority=canonical(permissions);
   if(!user||root.currentUserUid!==user.uid)throw fail();
   const token=await user.getIdTokenResult();checkBinding();
   if(user!==root.fbAuth?.currentUser||root.currentUserUid!==user.uid||epoch!==(root._svOperacionesSesionEpoch||0)||role!==root.currentRole||authority!==canonical(root.PERMISOS_ROLES?.[role]))throw fail();
   const captured={user,epoch,accessVersion:token.claims?.svAccessVersion??null};tokenSession=captured;
-  const actor=session(),protocol=(await sdk.get(sdk.ref(binding.db,'sv_purchase_protocol/config'))).val();checkBinding();
+  const actor=session();
+  // Sólo la ausencia local de un intento permite terminar aquí. Captura,
+  // envío y cualquier recuperación real siguen consultando el protocolo.
+  if(resolveOnly && !hasPending())return null;
+  const protocol=(await sdk.get(sdk.ref(binding.db,'sv_purchase_protocol/config'))).val();checkBinding();
   if(tokenSession!==captured||actor.authorityRevision!==session().authorityRevision)throw fail();
   if(protocol?.schema!==1||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});return actor;
  }
@@ -85,7 +89,9 @@
   const actor=await ready();if(!allowed(actor,'receipt',{}))throw denied();
  }
  async function resolveReceipt(orderKey){
-  const actor=await ready(),pending=pendingFor(actor.uid);
+  const actor=await ready({resolveOnly:true});
+  if(!actor)return {status:'none',orderKey};
+  const pending=pendingFor(actor.uid);
   if(!pending)return {status:'none',orderKey};
   if(pending.kind!=='receipt'||pending.input?.orderKey!==orderKey)throw Object.assign(Error('Verificá la otra operación pendiente antes de recibir esta orden.'),{code:'SV_PURCHASE_UNRESOLVED'});
   const result=await writer.resolvePending(pending.operationId);
