@@ -51,7 +51,14 @@ function classify(path){
 }
 test('PRUEBA · la anulación revierte el ingreso físico y conserva diferencias identificables',async t=>{
  const {diffs,before,tree}=await run();
- const report=diffs.map(({path})=>[classify(path),path]);
+ const origins=tree.sv_purchase_receipt_origins;
+ assert.deepEqual(Object.keys(origins),['v1']);
+ assert.deepEqual(Object.keys(origins.v1),['fixture-receipt-1']);
+ const {reversedBy,...record}=origins.v1['fixture-receipt-1'];
+ assert.equal(reversedBy,'ui-annul-1');
+ assert.ok(require('../cotizador/purchase-receipt-identity-v4').verify({orderKey:'order',order:tree.sisventas.ordenes.order,operationId:'fixture-receipt-1',record}));
+ assert.equal(diffs.length,75);
+ const report=diffs.filter(d=>d.path!=='/sv_purchase_receipt_origins').map(({path})=>[classify(path),path]);
  assert.equal(new Set(report.map(row=>row[1])).size,74);
  const counts={};
  for(const [group] of report)counts[group]=(counts[group]||0)+1;

@@ -21,7 +21,8 @@ function scope(plan,orderKey,uid,annul){
     skuPaths.some(p=>!key(p.split('/')[2])||p.split('/').length!==3)||
     !before[order]||(!annul&&!before[order].ventaFbKey&&before[order].ventaId))throw conflict();
  const mirror=p=>p.replace('sisventas/','sisventas/compras_resumen/');
- const writes=[order,mirror(order),...skuPaths.flatMap(p=>[p,mirror(p)]),Graph.recordPath(order),Graph.ROOT+'/coverage'];
+ const slots=require('./purchase-receipt-internal-consumer-v4').originSlots(plan,orderKey,uid,annul);
+ const writes=[...slots,order,mirror(order),...skuPaths.flatMap(p=>[p,mirror(p)]),Graph.recordPath(order),Graph.ROOT+'/coverage'];
  if(annul){
   for(const ref of Joint.retainedOrderRefs(order,before[order],patch[order])){
    if(before[ref]!==true||patch[ref]!==true)throw conflict();

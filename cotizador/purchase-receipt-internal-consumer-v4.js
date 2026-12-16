@@ -7,6 +7,27 @@ const conflict=()=>Object.assign(Error('Falta una condición comprobable de rece
 const unknown=()=>Object.assign(Error('Verificá la misma recepción.'),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v);
 const path=p=>typeof p==='string'&&p.includes('/')&&!p.startsWith('/')&&!p.endsWith('/')&&p.split('/').every(k=>k&&!/[.#$\[\]]/.test(k)&&!['__proto__','prototype','constructor'].includes(k));
+const Identity=require('./purchase-receipt-identity-v4');
+// Restrict both phases to the exact receipts of this Joint operation.
+function originSlots(plan,orderKey,uid,annul){
+ const {patch,preconditions:old,operationId}=plan,orderPath='sisventas/ordenes/'+orderKey;
+ const order=old[orderPath],after=patch[orderPath];
+ const ids=annul?order?.recepciones?.map(r=>r.id):[operationId];
+ if(!ids?.length||new Set(ids).size!==ids.length||Object.keys(old).length>64)throw conflict();
+ const slots=ids.map(Identity.path);
+ for(const map of [old,patch]){
+  const paths=Object.keys(map).filter(p=>p.split('/')[0]==='sv_purchase_receipt_origins');
+  if(paths.length!==slots.length||paths.some(p=>!slots.includes(p)))throw conflict();
+ }
+ for(const [i,slot] of slots.entries()){
+  const id=ids[i],record=annul?old[slot]:patch[slot];
+  Identity.verify({orderKey,order:annul?order:after,operationId:id,record});
+  if(annul){
+   if(!same(patch[slot],{...record,reversedBy:operationId}))throw conflict();
+  }else if(old[slot]!==null||record.actorUid!==uid)throw conflict();
+ }
+ return slots;
+}
 function create({readFresh,authenticatedActor,Adapter,Projection,Joint:binding,conditionalDriver=null,now=Date.now,windowMs=5000}={}){
  if(typeof readFresh!=='function'||typeof authenticatedActor!=='function'||!Adapter?.create||!Projection?.create||!binding?.digest||typeof now!=='function'||!Number.isSafeInteger(windowMs)||windowMs<1||windowMs>5000)throw TypeError('Puertos incompletos');
  async function execute(kind,body){
@@ -26,6 +47,7 @@ function create({readFresh,authenticatedActor,Adapter,Projection,Joint:binding,c
    if(!targets.length||!reads.length||targets.length>256||reads.length>64||targets.some(p=>!path(p))||reads.some(p=>!path(p)&&!['sv_commercial_pages_config','sv_client_accounts_config'].includes(p))||targets.some(p=>p.startsWith('sv_labor_')||p.startsWith('sv_chat_roles/')||p.startsWith('sv_permisos/')||p.startsWith('sv_access_resets/')))throw conflict();
    for(let i=0;i<targets.length;i++)for(let j=i+1;j<targets.length;j++)if(targets[j].startsWith(targets[i]+'/'))throw conflict();
    if(reads.some(p=>preconditions[p]===undefined)||targets.some(p=>patch[p]===undefined))throw conflict();
+   originSlots(plan,body.orderKey,identity.uid,kind==='annul');
    const startedAt=now(),expiresAt=startedAt+windowMs;
    const values=await Promise.all(reads.map(p=>readFresh(p)));
    if(values.some((v,i)=>v===undefined||!same(v,preconditions[reads[i]]))||now()>=expiresAt)throw conflict();
@@ -44,4 +66,4 @@ function create({readFresh,authenticatedActor,Adapter,Projection,Joint:binding,c
  }
  return Object.freeze({confirm:body=>execute('receipt',body),annul:body=>execute('annul',body)});
 }
-module.exports=Object.freeze({create});
+module.exports=Object.freeze({create,originSlots});

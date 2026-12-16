@@ -9,6 +9,25 @@ const OT=require('../js/core/stock-clean-ot-adapter.v1'),Client=require('../js/c
 const G=require('../cotizador/sale-delete-target-index'),F=require('../cotizador/sale-financial-dependencies-model'),Op=require('../cotizador/operational-read-model'),List=require('../cotizador/record-list-model');
 const sku='sisventas/inventario_operativo/product',mirror='sisventas/compras_resumen/inventario_operativo/product',ot='sisventas/ordenes_trabajo/ot',order='sisventas/ordenes/order';
 const graph=t=>G.prepare(Object.fromEntries(G.roots.map(p=>[p,get(t,p)])),{generation:t.sv_sale_delete_relations.v1.coverage.generation});
+const Origin=require('../cotizador/purchase-receipt-identity-v4');
+const Receipt=require('../cotizador/purchase-receipt-joint-v4');
+const id='fixture-receipt-1',slot=Origin.path(id);
+const Report=require('../js/core/commercial-report-read.v1');
+async function report(t){
+ const range={from:'2026-12-01',to:'2026-12-31'};
+ const root={currentUserUid:'actor',fbAuth:{currentUser:{uid:'actor'}},currentRole:'admin',fbDB:{},document:{hidden:false},
+  permisoModulo:p=>p==='rentabilidad',svPuedeLeerDominio:d=>d==='ventas',fbRef:(_,p)=>p,
+  fbQuery:(p,_,start,end,n)=>({p,start,end,n}),fbOrderByKey:()=>null,fbStartAt:x=>x,fbEndAt:x=>x,fbLimitToFirst:x=>x,
+  fbGet:async q=>({val:()=>typeof q==='string'?get(t,q):Object.fromEntries(Object.entries(get(t,q.p)||{})
+   .filter(([k])=>k>=q.start&&k<=q.end).sort().slice(0,q.n))})};
+ const result=await Report.create(root).load({page:'rentabilidad',...range,payments:range});
+ a.equal(result.sales.length,1);a.equal(result.payments.length,1);
+ const sale=result.sales[0];
+ a.equal(sale.total,100);a.equal(sale.comisionTotal,8);
+ a.equal(result.payments[0].monto,100);a.equal(sale._svReportPaidCents,10000);
+ a.equal(sale.costoTotal,get(t,'sisventas/ventas/sale').costoTotal);
+ return sale.total-sale.costoTotal;
+}
 async function setup(mode='normal'){
  let t=wire((await capture('linked')).before),stamp=Date.UTC(2026,11,13);
  const now=()=>stamp,readFresh=async p=>get(t,p);
@@ -49,6 +68,12 @@ async function setup(mode='normal'){
      a.equal(d.apply(stale,now()),null,p);
     }
    }
+   a.ok(snap.has(slot));
+   if(events.length===0)a.equal(snap.get(slot),null);
+   else a.deepEqual(snap.get(slot),get(t,slot));
+   const changed=new Map(snap);
+   changed.set(slot,{...snap.get(slot),orderKey:'other'});
+   a.equal(d.apply(changed,now()),null);
    const patch=d.apply(snap,now());
    a.ok(patch);
    for(const p of [sku,mirror,G.ROOT+'/coverage',G.recordPath(order)]){
@@ -65,13 +90,34 @@ async function setup(mode='normal'){
    apply(events.length?'annul':'receipt',patch);
    if(mode==='lost'&&events.length===3)throw Error('ACK lost');
   }});
+ // Independent business composition. The lease tests below still use the full service.
+ const local={Adapter,Projection,Joint,readFresh,now,
+  authenticatedActor:async()=>({uid:'actor',claims:{uid:'actor',svAccessVersion:8}}),
+  atomicCommit:async plan=>{
+   for(const [p,v] of Object.entries(plan.preconditions))a.deepEqual(get(t,p),v,p);
+   a.ok(Object.hasOwn(plan.preconditions,slot)&&Object.hasOwn(plan.patch,slot));
+   apply(events.length?'annul':'receipt',plan.patch);
+   return {committed:true,operationId:plan.operationId};
+  }};
  const send=(action,intent)=>server({method:'POST',headers:{authorization:'Bearer synthetic'}},'/v4/purchase/receipt/'+action,{databaseURL,cutId:'fixture-cut',intent});
  const f=await fixture(),src=await require('./purchase-order-sale-projection.test.cjs').fixture();
+ let status;
  const port=Joint.client(async intent=>{
-  const r=await send('confirm',intent);a.equal(r.status,200);return {committed:true,operationId:r.body.operationId};
+  if(mode==='business')return Receipt.create(local)(intent);
+  const r=await send('confirm',intent);status=r.status;
+  if(mode==='occupied')return r.body;
+  a.equal(r.status,200);return {committed:true,operationId:r.body.operationId};
  }).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
  const client=Adapter.create({...f.options,...port,now,readFresh,projectSale:Projection.create()});
  const handle=await client.prepare({orderKey:src.orderKey,expectedRevision:src.order._svReadRevision||0,lines:src.lines.map(l=>({...l,expectedItem:t.sisventas.ordenes.order.items[l.index]}))});
+ if(mode==='occupied'){
+  set(t,slot,{orderKey:'other'});
+  const before=structuredClone(t);
+  a.equal(await report(before),86);
+  await a.rejects(client.commit(handle));
+  a.equal(status,409);a.deepEqual(t,before);a.equal(events.length,0);
+  return {tree:t};
+ }
  const receipt=await client.commit(handle);
  const intent={operationId:'annul_1',orderKey:'order',expectedHash:F.sourceDigest(get(t,order)),declaration:{kind:'supplier-return',reason:'Salida física al proveedor del saldo disponible',receiptIds:[receipt.operationId],quantities:[{index:0,quantity:1}],custody:'none-affected',priorEffect:'not-reversed'}};
  const isService=(_,p)=>p.service;
@@ -84,7 +130,7 @@ async function setup(mode='normal'){
  return {events,get tree(){return t;},async deliver(){
   stamp+=100;
   return api.save(await api.prepare({kind:'delivery',otKey:'ot',expectedRevision:2}),[{rowKey:'0',productKey:'product',quantity:1}]);
- },annul(){stamp+=100;return send('annul',intent);}};
+ },annul(){stamp+=100;return mode==='business'?Receipt.cancellation(local)(intent):send('annul',intent);}};
 }
 async function verify(t,qty,rev,commercial){
  const stock=get(t,sku);
@@ -101,26 +147,33 @@ async function verify(t,qty,rev,commercial){
  }
  a.equal(get(t,G.ROOT+'/coverage').sourceAccumulator,(await graph(t)).coverage.sourceAccumulator);
 }
-for(const mode of ['normal','lost'])test('shared stock: receipt, OT and supplier return '+mode,async()=>{
+for(const mode of ['normal','lost','business'])test('shared stock: receipt, OT and supplier return '+mode,async()=>{
  const f=await setup(mode);
  await verify(f.tree,11,2,1);
  const sale=structuredClone(f.tree.sisventas.ventas),payments=structuredClone(f.tree.sisventas.pagos);
  const history=structuredClone(get(f.tree,order).recepciones);
+ const origin=get(f.tree,slot);
+ a.equal(origin.actorUid,'actor');
+ a.equal(Origin.verify({orderKey:'order',order:get(f.tree,order),operationId:id,record:origin}),true);
  await f.deliver();
  await verify(f.tree,10,3,1);
+ a.deepEqual(get(f.tree,slot),origin);
  const custody=get(f.tree,ot);
  a.equal(custody.materiales[0].entregada,1);
  a.equal(Object.keys(custody.remitosEntrega).length,1);
  a.equal(custody.firma,'original');
- a.equal((await f.annul()).status,200);
+ const result=await f.annul();
+ a.equal(result.status,mode==='business'?'committed':200);
  await verify(f.tree,9,4,0);
+ a.deepEqual(get(f.tree,slot),{...origin,reversedBy:'annul_1'});
  a.deepEqual(f.events,[['receipt',1,2],['delivery',2,3],['annul',3,4]]);
  a.deepEqual(get(f.tree,ot),custody);
  a.deepEqual(get(f.tree,order).recepciones,history);
  a.deepEqual(f.tree.sisventas.ventas,sale);
  a.deepEqual(f.tree.sisventas.pagos,payments);
  const after=structuredClone(f.tree);
- a.equal((await f.annul()).body.status,'replay');
+ const replay=await f.annul();
+ a.equal((mode==='business'?replay:replay.body).status,'replay');
  a.deepEqual(f.tree,after);
  a.equal(f.events.length,3);
 });
@@ -129,13 +182,32 @@ test('missing order edge blocks before submit',async()=>{
  const path=G.ROOT+'/refs/'+G.image(order,get(f.tree,order)).tokens[0]+'/'+F.digest(order);
  set(f.tree,path,null);
  const before=structuredClone(f.tree);
+ a.equal(await report(before),84);
  a.equal((await f.annul()).status,409);a.deepEqual(f.tree,before);a.equal(f.events.length,2);
+ a.equal(await report(f.tree),84);
 });
 test('new revision at apply preserves concurrent state and OT',async()=>{
  const f=await setup('stale');await f.deliver();
  const before=structuredClone(f.tree);
+ a.equal(await report(before),84);
  a.equal((await f.annul()).status,503);
  const stock={...get(before,sku),stockFlowRevision:4};
  set(before,sku,stock);set(before,mirror,Op.summary('inventario_operativo',stock));
  a.deepEqual(f.tree,before);a.equal(f.events.length,2);
+ a.equal(await report(f.tree),84);
+});
+test('business: origin attributed to another order preserves delivery and stock',async()=>{
+ const f=await setup('business');
+ await f.deliver();
+ set(f.tree,slot,{...get(f.tree,slot),orderKey:'other'});
+ const before=structuredClone(f.tree);
+ a.equal(await report(before),84);
+ await a.rejects(f.annul(),{code:'SV_PURCHASE_ANNUL_REVIEW'});
+ a.deepEqual(f.tree,before);a.equal(f.events.length,2);
+ a.equal(await report(f.tree),84);
+ await verify(f.tree,10,3,1);
+});
+test('rejected receipt preserves previous gross margin',async()=>{
+ const f=await setup('occupied');
+ a.equal(await report(f.tree),86);
 });

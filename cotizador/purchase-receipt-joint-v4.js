@@ -1,5 +1,6 @@
 'use strict';
 // Request scoped. Not registered as an endpoint.
+const Identity=require('./purchase-receipt-identity-v4');
 const Authority=require('./purchase-receipt-authority-v4');
 const exact=(o,keys)=>o&&Object.keys(o).sort().join('|')===keys&&Object.getPrototypeOf(o)===Object.prototype;
 function validate(b,clock){
@@ -37,6 +38,11 @@ function create({readFresh,authenticatedActor,atomicCommit,Adapter,Projection,Jo
       plan.preconditions[path]=value;
      }
      if(!order.ventaFbKey)await augment(plan,readFresh);
+     const slot=Identity.path(operationId);
+     if(Object.hasOwn(plan.preconditions,slot)||Object.hasOwn(plan.patch,slot))throw Error('Colisión de comprobante');
+     const origin=Identity.prepare({plan,orderKey,actorUid:uid,stamp,previous:await readFresh(slot)});
+     plan.preconditions[slot]=origin.expected;
+     plan.patch[slot]=origin.value;
      sent=true;
      try{return await atomicCommit(plan);}
      catch(e){definite=e?.code==='SV_OC_RECEIPT_CONFLICT';throw e;}
@@ -101,6 +107,10 @@ function cancellation({readFresh,authenticatedActor,atomicCommit,now}){
   for(const ref of refs){
    if(patch[ref]!==true||await readFresh(ref)!==true)throw Error('Referencia de compra desactualizada.');
    preconditions[ref]=true;
+  }
+  for(const [slot,next] of Object.entries(prepared.originUpdates)){
+   if(!preconditions[slot]||Object.hasOwn(patch,slot))throw Error('Comprobante divergente');
+   patch[slot]=next;
   }
   const ack=await atomicCommit(plan);
   if(ack?.committed!==true||ack.operationId!==operationId)throw Error('Verificar anulación');

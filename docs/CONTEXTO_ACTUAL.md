@@ -6744,3 +6744,9 @@ Clientes V4. El titular solicita baja reversible y eliminación definitiva separ
 ## Comparación visual local Nixa 4 sobre c80c4938
 
 scripts/v4-design-preview contiene una simulación de Dashboard, Productos, Presupuestos y OT. Sin publicación. Las 24 vistas de la simulación se recorrieron en Chrome. En una extracción separada se combinaron propuestas de los cuatro módulos y accesos, 27 pruebas Node aprobadas y 12 capturas de integración parcial. Pendiente unificar menú con invalidación de sesión y validar flujos completos. La recepción Firebase y la reversión entre órdenes continúan abiertas.
+
+## Origen de recepción en Joint experimental, base c80c4938
+
+Se compara ausencia al recibir y registro completo al revertir, junto con orden, inventario y marca de reversión. Prueba de anulación con 74 diferencias previas más el origen separado. 186 pruebas Node focales sin omisiones en almacenamiento simulado, incluidas dos OC, concurrencia y cadena OT. No habilitar el proveedor ni suponer admisión de Firebase. Falta resolver costo y estado de venta tras anular.
+
+Dashboard alternativo sólo en el comparador local con ?vista=noche. Se mantienen ambas propuestas con los mismos datos ficticios. La integración parcial de cuatro módulos y menú se probó aparte, sin llevar la estética al sitio.

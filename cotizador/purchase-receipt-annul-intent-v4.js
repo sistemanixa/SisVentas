@@ -1,4 +1,5 @@
 'use strict';
+const Identity=require('./purchase-receipt-identity-v4');
 const Authority=require('./purchase-receipt-authority-v4');
 const Model=require('../js/core/purchase-receipt-annul-model.v1');
 const F=require('./sale-financial-dependencies-model');
@@ -22,6 +23,16 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
   const order=await read(orderPath);if(!order)throw fail();
   const marker=await read('sisventas/config/stockFlow');if(marker?.schema!==1||marker.ready!==true||!key(marker.cutId))throw fail();
   const saved=order.anulacionRecepcion;
+  if(!Array.isArray(order.recepciones)||!same(declared.receiptIds,order.recepciones.map(r=>r?.id))||declared.receiptIds.includes(operationId))throw fail();
+  const originUpdates={};
+  for(const id of declared.receiptIds){
+   const slot=Identity.path(id),origin=await read(slot);
+   if(!origin)throw fail();
+   const {reversedBy,...record}=origin;
+   if(saved?reversedBy!==operationId:Object.hasOwn(origin,'reversedBy'))throw fail();
+   try{Identity.verify({orderKey,order,operationId:id,record});}catch{throw fail();}
+   if(!saved)originUpdates[slot]={...record,reversedBy:operationId};
+  }
   if(saved){
    const products=new Set((order.items||[]).filter(row=>(row.cantidadOrdenada??row.cantidad)>0).map(row=>row.productoKey));
    if(saved.cutId!==marker.cutId||saved.evidenceOrigin!=='authorized-responsible-declaration'||
@@ -32,7 +43,7 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
    for(const p of saved.products){const stock=await read('sisventas/inventario_operativo/'+p);if(stock?.operaciones?.[operationId]!==saved.stamp)throw fail();}
    await recheck();return{status:'replay',operationId,orderKey,records:[],preconditions};
   }
-  if(F.sourceDigest(order)!==expectedHash||!Array.isArray(order.items)||!Array.isArray(order.recepciones)||!same(declared.receiptIds,[...order.recepciones.map(r=>r.id)]))throw fail();
+  if(F.sourceDigest(order)!==expectedHash||!Array.isArray(order.items))throw fail();
   const received=order.items.map((row,index)=>({index,quantity:row.cantidadRecibida??0})).filter(r=>r.quantity>0);
   if(!same(received,declared.quantities))throw fail();
   const inventory={};for(const row of order.items){if(!key(row.productoKey))throw fail();if(!Object.hasOwn(inventory,row.productoKey))inventory[row.productoKey]=await read('sisventas/inventario_operativo/'+row.productoKey);}
@@ -45,7 +56,7 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
   const products=Object.keys(calculation.inventory);
   calculation.order.anulacionRecepcion={...calculation.order.anulacionRecepcion,declaration:declared,beforeHash:expectedHash,products,cutId:marker.cutId,evidenceOrigin:'authorized-responsible-declaration'};
   const records=[{path:orderPath,before:order,after:calculation.order},...products.map(p=>({path:'sisventas/inventario_operativo/'+p,before:inventory[p],after:calculation.inventory[p]}))];
-  await recheck();return{status:'prepared',operationId,orderKey,records,preconditions,requires:['canonical-projections','conditional-commit']};
+  await recheck();return{status:'prepared',operationId,orderKey,records,preconditions,originUpdates,requires:['canonical-projections','conditional-commit']};
   async function recheck(){const current=await auth.authorize({uid:access.uid,orderKey,operationId});if(!same(current.preconditions,access.preconditions))throw fail();}
  }
  return Object.freeze({prepare});

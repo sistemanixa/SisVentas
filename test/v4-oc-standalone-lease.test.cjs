@@ -47,6 +47,7 @@ async function setup(mode){
    if(mode==='busy'||held)return deny();
    held=true;t.sv_labor_guard=v;
    if(mode==='multi-change')t.sisventas.inventario_operativo.second.general++;
+   if(mode==='origin-race')set(t,'sv_purchase_receipt_origins/v1/'+plan.operationId,{orderKey:'other'});
    if(mode==='change')t.sisventas.ordenes[f.orderKey].extra=1;
    if(mode==='linked-change')t.sisventas.pagos.pay.extra=1;
    if(mode==='reset')t.sv_access_resets.actor.version++;
@@ -84,7 +85,8 @@ test('exact scope, full reread under lease, replay',async()=>{
  assert.deepEqual(f.events.slice(i+1,-1).map(([m,p])=>m==='GET'&&p).sort(),Object.keys(f.plan.preconditions).sort());
  assert.deepEqual(f.events.at(-1),['PATCH','']);
  const patch=f.commits[0];
- assert.equal(Object.keys(patch).length,8);
+ assert.equal(Object.keys(patch).length,9);
+ assertOrigin(f);
  for(const [p,v] of Object.entries(f.plan.patch))assert.deepEqual(patch[p],v);
  assert.ok(Object.keys(patch).some(p=>/^sv_labor_receipts\/oc4_[a-f0-9]{64}$/.test(p)));
  await f.send();assert.equal(f.commits.length,1);
@@ -109,9 +111,10 @@ test('linked sale, all derived outputs and full payment recheck',async()=>{
  const f=await setup('linked');
  assert.equal((await f.send()).status,200);
  assert.equal(f.commits.length,1);
- assert.equal(Object.keys(f.commits[0]).length,55);
+ assert.equal(Object.keys(f.commits[0]).length,56);
+ assertOrigin(f);
  for(const [p,v] of Object.entries(f.plan.patch))assert.deepEqual(f.commits[0][p],v);
- assert.equal(f.events.slice(f.events.findIndex(([m])=>m==='PUT')+1,-1).length,40);
+ assert.equal(f.events.slice(f.events.findIndex(([m])=>m==='PUT')+1,-1).length,41);
  const drift=await setup('linked-change');
  assert.equal((await drift.send()).status,409);
  assert.ok(drift.events.some(([m])=>m==='PUT'));
@@ -139,4 +142,39 @@ for(const mode of ['multi','multi-change'])test('recepción de dos productos '+m
  assert.equal(db.inventario_operativo.second.general,5);
  assert.equal(db.inventario_operativo.second.stockFlowRevision,changed?1:2);
  assert.equal(db.compras_resumen.inventario_operativo.second.general,changed?4:5);
+});
+
+function assertOrigin(f){
+ const id=f.plan.operationId,slot='sv_purchase_receipt_origins/v1/'+id;
+ assert.equal(f.plan.preconditions[slot],null);
+ assert.deepEqual(Object.keys(f.commits[0]).filter(p=>p.startsWith('sv_purchase_receipt_origins/')),[slot]);
+ assert.equal(f.commits[0][slot].operationId,id);
+ assert.equal(f.commits[0][slot].actorUid,'actor');
+ assert.deepEqual(f.events.filter(([m,p])=>m==='GET'&&p===slot).slice(-1),[['GET',slot]]);
+}
+test('origin becomes occupied after planning, no receipt is written',async()=>{
+ const f=await setup('origin-race');
+ assert.equal((await f.send()).status,409);
+ assert.equal(f.commits.length,0);
+ assert.deepEqual(get(f.t,'sv_purchase_receipt_origins/v1/'+f.plan.operationId),{orderKey:'other'});
+});
+for(const kind of ['standalone','annul'])test('consumer exact origin slots, 64 inclusive '+kind,async()=>{
+ const {originSlots}=require('../cotizador/purchase-receipt-internal-consumer-v4');
+ const {plan}=await capture(kind),old=plan.preconditions;
+ const order=Object.keys(plan.patch).find(p=>p.startsWith('sisventas/ordenes/')).split('/')[2];
+ const slot=Object.keys(old).find(p=>p.startsWith('sv_purchase_receipt_origins/'));
+ const check=x=>originSlots(x,order,'actor',kind==='annul');
+ // Synthetic padding exercises the count only, never sent to a driver.
+ while(Object.keys(old).length<64)old['test/'+Object.keys(old).length]=null;
+ assert.deepEqual(check(plan),[slot]);
+ for(const mutate of [
+  x=>{x.preconditions['test/overflow']=null},
+  x=>{delete x.preconditions[slot]},
+  x=>{delete x.patch[slot]},
+  x=>{x.patch[slot+'/extra']=false},
+  x=>{x.patch[slot].reversedBy='foreign'},
+  x=>{x.preconditions[slot]={orderKey:'other'}}
+ ]){
+  const x=structuredClone(plan);mutate(x);assert.throws(()=>check(x));
+ }
 });
