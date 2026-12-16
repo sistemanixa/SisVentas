@@ -35,7 +35,7 @@ async function setup(sale=false,change=()=>{}){
   a.deepEqual(Object.keys(wire).sort(),['expectedRevision','hash','lines','operationId','orderKey','stamp']);
   change(wire);
   return confirm(wire);
- }).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
+ },({operationId})=>f.options.readFresh('sv_purchase_receipt_origins/v1/'+operationId)).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
  const adapter=Adapter.create({...f.options,...port,projectSale:Projection.create()});
  return {f,t,adapter,options,run:async()=>adapter.commit(await adapter.prepare(f.request))};
 }
@@ -139,7 +139,7 @@ async function wire(s=undefined){
   }};
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
  const context={root,actor:user,cutId:'fixture-cut',database:root.fbDB,current:()=>live};
- const provider=Transport.create({databaseURL,serviceOrigin});
+ const provider=Transport.create({databaseURL,serviceOrigin,readReceiptOrigin:({operationId})=>f.options.readFresh('sv_purchase_receipt_origins/v1/'+operationId)});
  const adapter=Adapter.create({...f.options,projectSale:Projection.create(),...provider.create(context)});
  return {...s,root,adapter,handle,config,send:provider.cancellation(context),get calls(){return calls;},
   retire:()=>{live=false;},run:async()=>adapter.commit(await adapter.prepare(f.request))};

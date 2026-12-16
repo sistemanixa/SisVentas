@@ -95,7 +95,7 @@
      if(request.actor?.uid!==actor.uid||cut?.schema!==1||cut.ready!==true||cut.cutId!==s.cutId)fail('SV_OC_CUT_CHANGED');
      return port.compareAndUpdate(request);
     };
-    s.installed=ui.installReceiptSession({readFresh,compareAndUpdate,projectSale,
+    s.installed=ui.installReceiptSession({readFresh,compareAndUpdate,projectSale,jointRecovery:port.jointRecovery,
      operationId:()=>root.crypto.randomUUID(),sessionCurrent:current});
     if(!s.installed)fail('SV_OC_INSTALL');
     reason='installed';return true;

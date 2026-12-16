@@ -6,7 +6,7 @@
  'use strict';
  const route='/v4/purchase/receipt/';
  const conflict=()=>Object.assign(Error('Operación rechazada antes de confirmar.'),{code:'SV_OC_RECEIPT_CONFLICT'});
- function create({serviceOrigin,databaseURL,timeout=20000}){
+ function create({serviceOrigin,databaseURL,timeout=20000,readReceiptOrigin}){
   if(new URL(serviceOrigin).origin!==serviceOrigin||!serviceOrigin.startsWith('https://')||
      !databaseURL||!Number.isSafeInteger(timeout)||timeout<1)throw TypeError('Configuración inválida');
   function connect({root,current,actor,cutId,database}){
@@ -39,7 +39,7 @@
   return Object.freeze({
    create(context){
     const send=connect(context);
-    return Joint.client(intent=>send('confirm',intent)).create(context);
+    return Joint.client(intent=>send('confirm',intent),readReceiptOrigin).create(context);
    },
    otMaterials(context){
     const send=connect(context);

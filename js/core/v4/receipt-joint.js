@@ -9,11 +9,17 @@
  function digest({patch,preconditions,operationId}){
   return canonical.financial.digest(['receipt-v4',operationId,entries(preconditions),entries(patch)]);
  }
- function client(sendIntent){
+ function client(sendIntent,readReceiptOrigin){
   if(typeof sendIntent!=='function')throw TypeError('Falta confirmación conjunta.');
   return Object.freeze({create({current,actor,cutId}){
    const uid=actor.uid;
-   return Object.freeze({async compareAndUpdate(request){
+   const jointRecovery=Object.freeze({cutId,async read(operationId,orderKey){
+    if(!current()||typeof readReceiptOrigin!=='function')throw conflict();
+    const record=await readReceiptOrigin({operationId,orderKey,uid,cutId});
+    if(!current())throw conflict();
+    return record;
+   }});
+   return Object.freeze({jointRecovery,async compareAndUpdate(request){
     const {patch,preconditions,operationId}=request;
     const paths=Object.keys(patch).filter(k=>/^sisventas\/ordenes\/[^/]+$/.test(k));
     const path=paths[0],events=patch[path]?.recepciones?.filter(r=>r.id===operationId);
