@@ -44,10 +44,10 @@ async function scenario(t,{linked=false,action='commit',participants=1,beforeApp
  if(linked){const l=await require('../purchase-order-sale-projection.test.cjs').fixture();req={orderKey:l.orderKey,expectedRevision:l.order._svReadRevision||0,lines:l.lines};}
  const stamp=Date.now();
  const waiting=[],requests=[],results=[],queries=[];
- const ready=go=>{waiting.push(go);if(waiting.length===participants)waiting.forEach(fn=>fn());};
+ const ready=go=>{if(participants===1)return go();waiting.push(go);if(waiting.length===participants)waiting.forEach(fn=>fn());};
  const driver={
   async commit(r){
-   requests.push(r);const res=await child(file,action,r,go=>{
+   requests.push(r);const res=await child(file,typeof action==='function'?action(r):action,r,go=>{
     if(beforeApply)beforeApply(file,r);
     ready(go);
    });results.push(res);
@@ -59,13 +59,15 @@ async function scenario(t,{linked=false,action='commit',participants=1,beforeApp
  };
  const consumer=Consumer.create({Adapter,Projection,Joint,readFresh:db.readFresh,conditionalDriver:driver,
   authenticatedActor:async()=>({uid:'actor',claims:{uid:'actor',svAccessVersion:8}})});
- function run(id,cost){
+ function run(id,cost,fresh=false){
   const port=Joint.client(body=>consumer.confirm(body)).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
   const adapter=Adapter.create({...f.options,...port,readFresh:db.readFresh,operationId:()=>id,now:()=>stamp,projectSale:Projection.create()});
-  const attempt=structuredClone(req);if(cost)attempt.lines[0].unitCost=cost;
+  const attempt=structuredClone(req);
+  if(fresh){const order=db.snapshot().sisventas.ordenes[req.orderKey];attempt.expectedRevision=order._svReadRevision;for(const line of attempt.lines)line.expectedItem=order.items[line.index];}
+  if(cost)attempt.lines[0].unitCost=cost;
   return adapter.prepare(attempt).then(handle=>adapter.commit(handle));
  }
- return {file,db,run,requests,results,queries,before,orderKey:req.orderKey};
+ return {file,db,run,annul:body=>consumer.annul(body),requests,results,queries,before,orderKey:req.orderKey};
 }
 function verify(x){
  const tree=x.db.snapshot(),order=tree.sisventas.ordenes[x.orderKey];
@@ -169,3 +171,96 @@ for(const variant of ['account-owner','page-owner','sale-owner','payment','payme
   a.equal(get(x.db.snapshot(),'sv_purchase_receipt_origins/v1/stale-linked'),null);
  });
 }
+
+const Identity=require('../../cotizador/purchase-receipt-identity-v4');
+const Financial=require('../../cotizador/sale-financial-dependencies-model');
+const orderPath='sisventas/ordenes/order',stockPath='sisventas/inventario_operativo/product';
+const ids=['partial-a','partial-b'],slots=ids.map(Identity.path);
+function checkVersions(tree,step){
+ for(const [p,initial] of [[orderPath,2],[stockPath,4]]){
+  const mirror=p.replace('sisventas/','sisventas/compras_resumen/');
+  a.equal(get(tree,p)._svReadRevision,initial+step);
+  a.equal(get(tree,mirror)._svReadRevision,initial+step);
+  a.equal(get(tree,mirror)._svReadOperation,get(tree,p)._svReadOperation);
+ }
+ a.equal(get(tree,stockPath).stockFlowRevision,1+step);
+ a.equal(get(tree,stockPath).general,[10,11,12,10][step]);
+ a.equal(get(tree,'sisventas/compras_resumen/inventario_operativo/product').general,[10,11,12,10][step]);
+}
+async function pair(t,options={}){
+ const x=await scenario(t,{linked:true,...options});
+ checkVersions(x.before,0);
+ for(const [i,id] of ids.entries()){
+  a.equal((await x.run(id,9,true)).status,'committed');
+  const tree=x.db.snapshot();
+  checkVersions(tree,i+1);
+  a.equal(x.db.count(),i+1);
+  for(const prior of ids.slice(0,i+1))Identity.verify({orderKey:'order',order:get(tree,orderPath),operationId:prior,record:get(tree,Identity.path(prior))});
+ }
+ const received=x.db.snapshot(),order=get(received,orderPath);
+ const body={operationId:'reverse',orderKey:'order',expectedHash:Financial.sourceDigest(order),
+  declaration:{kind:'incorrect-entry',reason:'Carga duplicada ficticia',receiptIds:ids.slice(),quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'}};
+ return {x,received,body};
+}
+test('phase3: two receipts, lost reversal ACK, restart and exact replay',async t=>{
+ const {x,received,body}=await pair(t,{action:r=>r.kind==='annul'?'lost':'commit'});
+ a.equal((await x.annul(body)).status,'committed');
+ a.deepEqual(x.results[2],{exit:42});a.equal(x.queries.length,1);
+ const after=x.db.snapshot();checkVersions(after,3);a.equal(x.db.count(),3);
+ const plan=x.requests[2];
+ a.equal(plan.kind,'annul');
+ for(const slot of slots){
+  a.deepEqual(plan.preconditions[slot],get(received,slot));
+  a.deepEqual(get(after,slot),{...get(received,slot),reversedBy:'reverse'});
+ }
+ a.deepEqual(get(after,orderPath).recepciones,get(received,orderPath).recepciones);
+ for(const path of ['sisventas/ventas/sale','sisventas/pagos/pay'])a.deepEqual(get(after,path),get(received,path));
+ a.deepEqual(await child(x.file,'replay',body),{status:'replay',operationId:'reverse'});
+ a.equal(x.requests.length,3);a.deepEqual(x.db.snapshot(),after);
+});
+function concurrentChange(file,path,change){
+ const other=new DatabaseSync(file);
+ try{
+  other.exec('BEGIN IMMEDIATE');
+  const t=JSON.parse(other.prepare('SELECT body FROM fixture WHERE id=1').get().body);
+  set(t,path,change(get(t,path)));
+  other.prepare('UPDATE fixture SET body=? WHERE id=1').run(JSON.stringify(t));
+  other.exec('COMMIT');
+ }finally{other.close();}
+}
+const bump=v=>({...v,_svReadRevision:v._svReadRevision+1});
+for(const [name,path,change] of [
+ ['first origin missing',slots[0],()=>null],
+ ['second origin rebound',slots[1],v=>({...v,bindingHash:'0'.repeat(64)})],
+ ['already reversed',slots[1],v=>({...v,reversedBy:'other'})],
+ ['order revision',orderPath,bump],
+ ['inventory revision',stockPath,bump],
+ ['physical revision',stockPath,v=>({...v,stockFlowRevision:v.stockFlowRevision+1})],
+ ['order mirror revision','sisventas/compras_resumen/ordenes/order',bump]
+]){
+ test('phase3: concurrent '+name+' blocks cancellation without partial effects',async t=>{
+  const {x,received,body}=await pair(t,{beforeApply(file,r){
+   if(r.kind==='annul')concurrentChange(file,path,change);
+  }});
+  await a.rejects(x.annul(body),{code:'SV_OC_RECEIPT_CONFLICT'});
+  const expected=structuredClone(received);
+  set(expected,path,change(get(received,path)));
+  a.notDeepEqual(expected,received);
+  a.deepEqual(x.requests[2].preconditions[path],get(received,path));
+  a.deepEqual(x.results[2],{code:'SV_OC_RECEIPT_CONFLICT'});
+  a.equal(x.requests.length,3);a.equal(x.queries.length,0);a.equal(x.db.count(),2);
+  a.deepEqual(x.db.snapshot(),expected);
+ });
+}
+test('phase3: replay after restart needs both intact reversed origins',async t=>{
+ const {x,body}=await pair(t);
+ a.equal((await x.annul(body)).status,'committed');
+ for(const slot of slots){
+  const original=get(x.db.snapshot(),slot);
+  concurrentChange(x.file,slot,()=>null);
+  const before=x.db.snapshot();
+  a.deepEqual(await child(x.file,'replay',body),{code:'SV_PURCHASE_ANNUL_REVIEW'});
+  a.deepEqual(x.db.snapshot(),before);a.equal(x.db.count(),3);
+  concurrentChange(x.file,slot,()=>original);
+ }
+});

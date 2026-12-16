@@ -22,8 +22,8 @@ function open(file,seed){
  }
  function commit(request,clock=Date.now,hook=()=>{}){
   const {kind,operationId,orderKey,actorUid,cutId,preconditions,patch,fingerprint,startedAt,expiresAt}=request;
-  if(request.schema!==1||kind!=='receipt'||digest({kind,operationId,orderKey,actorUid,cutId,preconditions,patch})!==fingerprint)conflict();
-  originSlots(request,orderKey,actorUid,false);
+  if(request.schema!==1||!['receipt','annul'].includes(kind)||digest({kind,operationId,orderKey,actorUid,cutId,preconditions,patch})!==fingerprint)conflict();
+  originSlots(request,orderKey,actorUid,kind==='annul');
   db.exec('BEGIN IMMEDIATE');
   try{
    const prior=find(operationId);
