@@ -1,3 +1,7 @@
+## 2026-12-16 · Eliminación administrativa de ventas
+
+Cloud Run cotizador-sale-fast-1216a al 100 %, anterior cotizador-sale-budget-1215a. Solo servidor. Lecturas independientes en paralelo con límite seis, misma revalidación final. 49 pruebas focales aprobadas. HTTP sintético sin OT ni pagos con 80 ms por lectura, 103 GET en 56→35 tandas, 6163→4244 ms en una muestra por versión. OPTIONS 204. Falta medir latencia efectiva con uso ordinario. Sin eliminaciones reales de prueba.
+
 ## V3.24.14 · 16/12/2026 · Primer adicional de una OT cerrada
 
 Se separa la vista de servicios derivados de la venta del registro original sin materiales propios. La comprobación previa contra el registro vigente sigue activa. Las órdenes abiertas y la custodia de materiales físicos derivados conservan el comportamiento anterior. No se modifica el servidor, las reglas ni los datos comerciales.

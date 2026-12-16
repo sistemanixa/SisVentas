@@ -23,7 +23,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
  async function access(read,actor){
   await verifyActor(actor);
   if(!actor?.uid||actor.claims?.uid!==actor.uid||actor.viewing||actor.realUid&&actor.realUid!==actor.uid||actor.claims.svPasswordChangeRequired)throw fail('Volvé a tu cuenta administrativa.');
-  const profile=await read('sv_chat_roles/'+key(actor.uid)),permissions=await read('sv_permisos/admin');
+  const [profile,permissions]=await pool(['sv_chat_roles/'+key(actor.uid),'sv_permisos/admin'],read);
   if(profile?.activo!==true||profile.rol!=='admin'||permissions?.indiceVersion!==2||permissions.indiceModulos?.venta!==true||permissions.acciones?.ventas?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('venta'))throw fail('Se requiere administrador con permiso ventas.eliminar.');
   return {profile,permissions};
  }
@@ -120,6 +120,31 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   }
   return {patch,snapshot};
  }
+ // Only the initial, already-authorized snapshot. The guard caches these exact paths
+ // per operation. Fresh reads and all projection validators still run at commit.
+ async function primeSaleViews(scope,saleKey,sale){
+  if(!guard.clientAccounts||!guard.saleDeleteRelations||!Targeted.isProvider(store.saleDeleteTargetedEvidence))return;
+  const Pages=require('./commercial-pages-model'),Accounts=require('./client-account-projection');
+  const pages=Pages.ROOT,accounts=Accounts.ROOT,source=accounts+'/sources/sales/'+saleKey;
+  const [config,accountConfig,record,contribution]=await pool([
+   'sv_commercial_pages_config','sv_client_accounts_config',pages+'/records/sales/'+saleKey,source,
+   pages+'/coverage',accounts+'/coverage/all'
+  ],scope.get);
+  if(!config?.ready||!accountConfig?.ready||record?.key!==saleKey||contribution?.key!==saleKey)return;
+  const paths=new Set(require('./payment-membership-index').queryPaths({...sale,fbKey:saleKey}));
+  paths.add(accounts+'/dependents/'+Accounts.hash(source));
+  paths.add(accounts+'/ownerEvidence');
+  for(const name of Pages.scopes(record.ownerUid)){
+   paths.add(pages+'/totals/'+name);
+   if(typeof record.clientKey==='string')paths.add(pages+'/clients/'+name+'/'+Pages.hash(record.clientKey));
+  }
+  if(/^[a-f0-9]{64}$/.test(contribution.accountId))for(const name of Pages.scopes(contribution.ownerUid)){
+   paths.add(accounts+'/totals/'+name);
+   paths.add(accounts+'/records/'+name+'/'+contribution.accountId);
+   if(name!=='all')paths.add(accounts+'/coverage/'+name);
+  }
+  await pool([...paths],scope.get);
+ }
  async function execute(actor,body){
   Fence.assertReady(guard,store);
   if(!enabled)throw fail('La eliminación coordinada todavía no está habilitada.');
@@ -145,6 +170,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
     if(digest(fresh.snapshot)!==digest(initial.snapshot))throw fail('Los vínculos cambiaron; no se eliminó ningún registro.');
     if(targeted&&digest(await access(readFresh,actor))!==digest(captured))throw fail('Los permisos cambiaron.');
    });
+   await primeSaleViews(scope,body.ventaKey,initial.snapshot.sale);
    await scope.update(initial.patch);
    return {ok:true,committed:true,ventaKey:body.ventaKey};
   });}finally{reader?.dispose();}
