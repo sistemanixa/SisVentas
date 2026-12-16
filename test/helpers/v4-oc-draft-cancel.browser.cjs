@@ -2,8 +2,9 @@
 const path=require('node:path'),fs=require('node:fs');
 const {initial,cancellation}=require('./v4-oc-draft-cancel.fixture.cjs');
 module.exports=async function mount({width}){
- const data=await initial(),x=await require('./purchase-commercial-browser.cjs')({width,initial:data}),root=path.resolve(__dirname,'../..');
+ const {data,origins}=await initial(),x=await require('./purchase-commercial-browser.cjs')({width,initial:data}),root=path.resolve(__dirname,'../..');
  try{
+  x.f.state.sv_purchase_receipt_origins=origins;
   const api=cancellation(x.f.state,{onCommit:async(patch,state)=>{x.f.writes.push(patch);await x.page.evaluate(state=>applyFixtureState(state),state);}});
   await x.page.exposeFunction('fixtureAnnulRead',api.readFresh);await x.page.exposeFunction('fixtureAnnulSend',api.sendIntent);
   for(const file of ['js/core/commercial-money.v1.js','js/core/inventory-balance.v1.js','js/core/v4/receipt-annul-session.js'])await x.page.addScriptTag({content:fs.readFileSync(path.join(root,file),'utf8')});

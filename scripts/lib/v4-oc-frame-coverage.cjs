@@ -5,6 +5,7 @@ const orders=['ordenes.edit-order','ordenes.order-status','ordenes.order-reconci
 const sales=['venta.guardar','venta.confirmar-cambios','venta.eliminar','ordenes.order-reconcile','ordenes.receipt','ordenes.order-delete'];
 const payments=['cobranzas.registrar','cobranzas.anular','cuentacorriente.guardar-pago'];
 const rules=[
+ ['sv_purchase_receipt_origins/v1',['ordenes.receipt','ordenes.order-cancel-received'],'receipt-origin'],
  ['sisventas/ordenes',orders,'order'],
  ['sisventas/compras_resumen/ordenes',orders,'order'],
  ['sisventas/inventario_operativo',inventory,'stock'],

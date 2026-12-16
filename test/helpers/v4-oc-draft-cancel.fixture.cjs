@@ -7,7 +7,7 @@ async function initial(){
  const x=await receipt({received:false}),port=Joint.client(x.sendReceipt).create({current:()=>true,actor:x.f.options.capture(),cutId:'fixture-cut'}),adapter=Adapter.create({...x.f.options,...port,projectSale:Projection.create()});
  await adapter.commit(await adapter.prepare({orderKey:'order',expectedRevision:2,lines:[{index:0,quantity:2,unitCost:12,providerKey:'provider',provider:'Proveedor',expectedItem:clone(x.tree.sisventas.ordenes.order.items[0])}]}));
  const data=clone(x.tree.sisventas);data.ordenes.draft={numero:'OC-QA-DRAFT',estado:'borrador',origen:'manual',fecha:'2026-12-13',proveedor:'Proveedor ficticio',items:[{productoKey:'product',codigo:'P',descripcion:'Ficticio',cantidadOrdenada:2,cantidadRecibida:0,costoUnitario:10}]};
- data.inventario_operativo.product.enCompra+=2;return data;
+ data.inventario_operativo.product.enCompra+=2;assert.ok(x.tree.sv_purchase_receipt_origins?.v1);return {data,origins:clone(x.tree.sv_purchase_receipt_origins)};
 }
 function cancellation(state,{onCommit=()=>{},uid='fixture_admin',accessVersion=null}={}){
  // build increments the stored revision. Seed 0 produces revision 1, matching

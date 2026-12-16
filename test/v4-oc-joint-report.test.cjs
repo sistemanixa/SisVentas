@@ -90,14 +90,18 @@ async function exercise(mode){
 }
 for(const mode of ['ok','lost','deny','payment'])test('joint report '+mode,async()=>{
  const {paths,targets}=await exercise(mode);
- assert.equal(paths.length,52);assert.equal(targets.length,187);
+ const origin='sv_purchase_receipt_origins/v1/fixture-receipt-1';
+ assert.deepEqual(paths.filter(p=>p.startsWith('sv_purchase_receipt_origins/')),[origin]);
+ assert.deepEqual(targets.filter(p=>p.startsWith('sv_purchase_receipt_origins/')),[origin]);
+ assert.equal(paths.filter(p=>p!==origin).length,52);assert.equal(targets.filter(p=>p!==origin).length,187);
 });
 module.exports={exercise};
 test('coverage of the actual linked frame includes every read-only dependency',async()=>{
  const {paths,targets}=await exercise('ok');
  const {coverage}=require('../scripts/lib/v4-oc-frame-coverage.cjs');
  const matrix=coverage(paths,targets);
- assert.equal(matrix.rows.length,50);
+ assert.equal(matrix.rows.filter(r=>r.family!=='receipt-origin').length,50);
+ assert.deepEqual(matrix.rows.filter(r=>r.family==='receipt-origin'),[{path:'sv_purchase_receipt_origins/v1/fixture-receipt-1',family:'receipt-origin',readonly:false,candidates:['ordenes.receipt','ordenes.order-cancel-received']}]);
  assert.equal(matrix.rows.filter(r=>r.readonly).length,17);
  assert.equal(matrix.activation,false);
  assert.ok(matrix.rows.some(r=>r.path==='sisventas/pagos/pay'&&r.readonly));
