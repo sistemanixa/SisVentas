@@ -37,3 +37,19 @@ test('el historial arranca antes de inicializar las variables de sesión de la a
  vm.runInNewContext(code+';let currentUserUid, currentRole, isAuthenticated;',w);
  a.equal(w._svHistorialPaginas.length,0);
 });
+
+test('el arranque comercial servido enlaza Auth y DB a la misma aplicación del historial',async t=>{
+ const local=await require('./fixtures/commercial-full-app.cjs').start({count:4});
+ t.after(()=>{local.server.closeAllConnections();local.server.close()});
+ const response=await fetch(local.url+'/fixture-bootstrap.js');
+ a.equal(response.status,200);
+ const bootstrap=await response.text();
+ const begin=bootstrap.indexOf('window.fbApp={options:');
+ const end=bootstrap.indexOf('window.SVServiceAuth=',begin);
+ a.ok(begin>=0&&end>begin);
+ const w=host();
+ vm.runInContext(bootstrap.slice(begin,end),w);
+ a.ok(w._svContextoHistorial());
+ w.fbAuth.app={};
+ a.equal(w._svContextoHistorial(),null);
+});
