@@ -1,3 +1,9 @@
+## V3.24.14 · 16/12/2026 · Primer adicional de una OT cerrada
+
+Se separa la vista de servicios derivados de la venta del registro original sin materiales propios. La comprobación previa contra el registro vigente sigue activa. Las órdenes abiertas y la custodia de materiales físicos derivados conservan el comportamiento anterior. No se modifica el servidor, las reglas ni los datos comerciales.
+
+Pruebas locales de primer producto, recarga, conservación de mano de obra, entrega anterior, cambio concurrente, pago posterior y refresco de la ficha. Datos ficticios. La publicación se verifica por separado.
+
 ## V3.24.13 · servidor · 15/12/2026
 
 La eliminación administrativa conserva la referencia de origen del presupuesto anulado. Se distingue de volver a presupuesto por operación y marcas de baja coincidentes. 31 pruebas focales aprobadas. Despliegue y verificación operativa se controlan por separado. Sin cambios de reglas.
