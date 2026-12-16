@@ -6740,3 +6740,7 @@ Clientes V4. El titular solicita baja reversible y eliminación definitiva separ
 [Dos ingresos en una OC](V4_PRUEBA_ANULACION.md). Anulación física conjunta y rechazo de ID repetido en la misma orden verificados en memoria. Política de costo todavía pendiente.
 
 [Identidad entre OC](V4_PRUEBA_ANULACION.md). 18/18 Node ordinarias. Caso estricto adicional con marca copiada entre órdenes falla antes de aplicar un segundo plan. No admitir esa ambigüedad.
+
+## Comparación visual local Nixa 4 sobre c80c4938
+
+scripts/v4-design-preview contiene una simulación de Dashboard, Productos, Presupuestos y OT. Sin publicación. Las 24 vistas de la simulación se recorrieron en Chrome. En una extracción separada se combinaron propuestas de los cuatro módulos y accesos, 27 pruebas Node aprobadas y 12 capturas de integración parcial. Pendiente unificar menú con invalidación de sesión y validar flujos completos. La recepción Firebase y la reversión entre órdenes continúan abiertas.
