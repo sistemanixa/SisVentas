@@ -36,7 +36,7 @@ test('Account ledger marks previous detail inert and discards old account respon
  Object.assign(context.root,{currentUserUid:auth.uid,currentRole:'administrativo',fbAuth:{currentUser:auth},fbDB:{},
   PERMISOS_ROLES:{administrativo:{indiceRevision:1}},document:context.doc,fbRef:(_,path)=>path,
   fbOnValue(path,notify){notify({val:()=>metadata.value(path,config)});return()=>{};}});
- vm.runInContext(extract('sameWriteActor')+'\n'+extract('projectionAvailable')+'\n'+extract('status')+'\n'+extract('stopClient')+'\n'+extract('watchClient')+'\n'+extract('readStatement')+'\n'+extract('loadDetail')+'\n'+extract('openDetail'),context);
+ vm.runInContext('let paymentPoint=null;\n'+extract('restorePaymentRow').split(' const returnFromPayment=')[0]+'\n'+extract('sameWriteActor')+'\n'+extract('projectionAvailable')+'\n'+extract('status')+'\n'+extract('stopClient')+'\n'+extract('watchClient')+'\n'+extract('readStatement')+'\n'+extract('loadDetail')+'\n'+extract('openDetail'),context);
  const first=context.openDetail('A');
  assert.equal(stopped,1,'Opening a new account must cancel its previous client listener');
  assert.ok(Object.hasOwn(el('cc-detail').attributes,'inert'));

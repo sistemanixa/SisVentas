@@ -52,3 +52,91 @@ test('cambiar base antes de consumir el retorno no enfoca ni desplaza',async()=>
  const {c,doc,content}=fixture();c.guardarScrollListaProductos('p');content.scrollTop=0;c.restaurarScrollListaProductos();c.fbDB={};await Promise.resolve();
  assert.equal(content.scrollTop,0);assert.notEqual(doc.activeElement?.dataset?.pid,'p');
 });
+
+function cursorProductos(){
+ const fs=require('node:fs'),vm=require('node:vm'),{functionSource}=require('./helpers/app-functions.cjs');
+ const f=fixture(),{doc,c,by,list,sheet,edit,content}=f,form=by('prod-form-view');
+ const page={id:'page-productos',querySelectorAll:()=>[]},one=doc.querySelector.bind(doc),get=doc.getElementById.bind(doc);
+ doc.querySelector=q=>q==='.page.active'?page:one(q);
+ doc.getElementById=id=>id==='page-productos'||id==='page-dashboard'?page:get(id);
+ doc.readyState='loading';
+ const entries=[{state:{},hash:'#/dashboard'}],moves=[],events={};let pos=0;
+ const location={hash:'#/dashboard',pathname:'/local',search:''};
+ const history={get state(){return entries[pos].state},go:d=>moves.push(d),back(){this.go(-1)},
+  replaceState(state,_,url){entries[pos]={state,hash:location.hash=url.slice(url.indexOf('#'))}},
+  pushState(state,_,url){pos++;this.replaceState(state,_,url)}};
+ Object.assign(c,{location,history,isAuthenticated:true,requestAnimationFrame:fn=>fn(),_svHistorialPaginas:['dashboard'],
+  _svAplicandoRuta:false,_svNavegandoAtras:false,_svEjecutandoRetornoLocal:false,permisoModulo:()=>true,
+  _svGuardarHistorialPaginas(){},showPage(){throw Error('salida inesperada')},prodData:{p:{fbKey:'p'}},restaurarBotonGuardarProducto(){}});
+ load(c,['registrarNivelProducto','volverAtrasSisVentas','_svActualizarRuta','_svPaginaDesdeRuta','_svAbrirRutaActual']);
+ const app=require('./helpers/active-app').readActiveApp().source;
+ const start=app.indexOf("document.addEventListener('keydown'",app.indexOf('function volverAtrasSisVentas()'));
+ doc.addEventListener=(k,fn)=>events[k]=fn;
+ vm.runInContext(fs.readFileSync('js/modules/navigation-back.js','utf8')+'\n'+app.slice(start,app.indexOf('}, true);',start)+9),c);
+ c._svActualizarRuta('productos',false);
+ function step(){
+  assert.ok(moves.length);pos+=moves.shift();location.hash=entries[pos].hash;
+  c._svAbrirRutaActual();c._svAbrirRutaActual();
+ }
+ function press(mode){
+  if(mode==='native'){history.back();step();step()}
+  else if(mode==='esc')events.keydown({key:'Escape',preventDefault(){},stopImmediatePropagation(){}});
+  else c.volverAtrasSisVentas();
+ }
+ const detail=functionSource('verProducto').split('  actualizarStatProductoActual(p);')[0];
+ vm.runInContext(detail+'\n}',c);
+ const editor=functionSource('abrirFormProducto');
+ const mount=editor.slice(0,editor.indexOf('  cancelarCotizacionProductoEditor();'))+
+  "  _hide('prod-list-view');_hide('prod-detail-view');_block('prod-form-view');\n"+
+  editor.slice(editor.indexOf('  _pfFirmaNavegacion ='),editor.indexOf('  var navegables='))+'\n}';
+ vm.runInContext(mount,c);
+ sheet.hidden=form.hidden=true;
+ c.verProducto('p');content.scrollTop=240;edit.focus();c.abrirFormProducto('p');content.scrollTop=0;
+ return {...f,form,press,entries,moves,location};
+}
+const settle=()=>new Promise(r=>setImmediate(r));
+for(const mode of ['native','esc','arrow'])test('Productos con cursor real, cancelar y salir por nivel '+mode,async()=>{
+ const f=cursorProductos(),{c,form,list,sheet,content,doc,edit,row,table,by}=f;
+ f.dirty();let answer,n=0;c.svConfirm=()=>{n++;return new Promise(r=>answer=r)};
+ f.press(mode);f.press('arrow');assert.equal(n,1);answer(false);await settle();
+ assert.equal(form.hidden,false);assert.equal(f.location.hash,'#/productos');assert.equal(f.counts()[2],0);
+ f.press(mode);answer(true);await settle();
+ assert.equal(n,2);assert.equal(form.hidden,true);assert.equal(sheet.hidden,false);assert.equal(list.hidden,true);
+ assert.equal(content.scrollTop,240);assert.equal(doc.activeElement,edit);assert.equal(f.counts()[2],1);
+ doc.body.scrollTop=content.scrollTop=table.scrollTop=table.scrollLeft=0;
+ f.press(mode);await settle();
+ assert.equal(list.hidden,false);assert.equal(doc.activeElement,row);
+ assert.deepEqual([doc.body.scrollTop,content.scrollTop,table.scrollTop,table.scrollLeft],[20,120,75,12]);
+ assert.equal(by('prod-search').value,'cable');assert.equal(by('filter').value,'marca');
+ assert.equal(f.entries.length,2);assert.deepEqual(f.moves,[]);assert.deepEqual(c._svHistorialPaginas,['dashboard']);
+ assert.equal(c.SVBackNavigation.consumeLevel(),false);
+});
+for(const key of ['edit','db','role','other','unmount'])test('Productos invalida confirmación nativa '+key,async()=>{
+ const f=cursorProductos(),{c}=f;let accept;
+ f.dirty();c.svConfirm=()=>new Promise(r=>accept=r);f.press('native');
+ if(key==='edit')f.dirty();
+ if(key==='db')c.fbDB={};
+ if(key==='role')c.PERMISOS_ROLES.admin.indiceRevision++;
+ if(key==='other')c.editingProdId='otro';
+ if(key==='unmount')c._prodLiberarNivel();
+ accept(true);await settle();
+ assert.equal(f.form.hidden,false);assert.equal(f.counts()[2],0);assert.equal(c.SVBackNavigation.busy(),false);
+});
+test('proveedores dentro de ficha vuelve al foco y posición de la ficha sin salir a lista',async()=>{
+ const f=cursorProductos(),{c,sheet,form,doc,edit,content}=f;
+ load(c,['restaurarProveedoresEnFicha']);
+ const card=doc.createElement('div');let restored=0;
+ c._proveedoresEnFicha={id:'p',card,marker:{replaceWith(node){assert.equal(node,card);restored++}}};
+ sheet.hidden=false;form.hidden=true;f.dirty();c.svConfirm=async()=>false;
+ f.press('native');await settle();assert.equal(restored,0);
+ c.svConfirm=async()=>true;f.press('native');await settle();
+ assert.equal(restored,1);assert.equal(content.scrollTop,240);assert.equal(doc.activeElement,edit);
+ assert.equal(f.list.hidden,true);assert.equal(sheet.hidden,false);
+ f.press('arrow');await settle();assert.equal(f.list.hidden,false);
+});
+test('guardar desde el editor retira su nivel y deja sólo la ficha',async()=>{
+ const f=cursorProductos();f.dirty();await f.c.cerrarFormProducto(true);
+ assert.equal(f.sheet.hidden,false);assert.equal(f.counts()[2],1);
+ f.press('native');await settle();assert.equal(f.list.hidden,false);
+ assert.equal(f.counts()[2],1);assert.equal(f.c.SVBackNavigation.consumeLevel(),false);
+});

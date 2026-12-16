@@ -2103,6 +2103,7 @@ function editarProducto(id) { abrirFormProducto(id); }
 function volverListaVentas() {
   window._svVentaPaymentHistoryReader?.reset();
   if(window.SVPostventaDemand?.claimsPointView('detalle'))return window.SVPostventaDemand.back();
+  if (!window._ventaDesdeHistorialOrigen && window.SVSaleReturnV4?.resume()) return;
   var dv  = document.getElementById('venta-detalle-view');
   var lv  = document.getElementById('ventas-list-view') || document.getElementById('venta-list-view');
   var origen = window._ventaDesdeHistorialOrigen;
@@ -2131,8 +2132,10 @@ function volverListaVentas() {
   var st1 = document.getElementById('ventas-list-stats-global');
   if (st1) st1.style.display = '';
   if (lv)  lv.style.display  = '';
+  var restoreSale = window.SVSaleReturnV4?.list();
   _restaurarControlesFiltrosVentas();
-  _aplicarFiltrosVentas();
+  var rendered = _aplicarFiltrosVentas();
+  if (restoreSale) restoreSale(rendered);
 }
 function actualizarSugerenciasCliente() {
   // el filterCli funcione con los datos reales
@@ -8396,14 +8399,141 @@ function cargarRegistroVentaEnEditor(v) {
     if (comisionControl) comisionControl.checked = v.comisionHabilitada === true;
 }
 
-function abrirEditorVenta(fbKey) {
+function _svCrearRetornoVenta() {
+  let entry = null, generation = 0;
+  function invalidate() { entry?.release?.(); entry = null; generation++; }
+  function current(e) {
+    return !!e && e.generation === generation && e.valid() && e.uid === window.fbAuth?.currentUser?.uid && e.db === window.fbDB &&
+      e.url === window.fbDB?.app?.options?.databaseURL;
+  }
+  function position(node) {
+    const offsets = [];
+    for (let n = node.parentElement; n; n = n.parentElement) offsets.push([n.scrollTop,n.scrollLeft]);
+    return offsets;
+  }
+  function restore(e, locate, offsets, detail) {
+    requestAnimationFrame(function(){
+      if (!current(e) || !_svEsPaginaActiva('detalle') ||
+          detail !== (document.getElementById('venta-detalle-view')?.style.display !== 'none')) return;
+      const node = locate();
+      if (!node) return;
+      if (!detail) node.tabIndex = -1;
+      node.focus({preventScroll:true});
+      let n = node.parentElement;
+      for (const [top,left] of offsets) {
+        if (!n) break;
+        n.scrollTop = top;
+        n.scrollLeft = left;
+        n = n.parentElement;
+      }
+    });
+  }
+  function select(row) {
+    invalidate();
+    const key = row?.dataset?.svSaleRow;
+    if (!key || !_svEsPaginaActiva('detalle')) return;
+    const filters = {...window._filtrosVentas};
+    for (const [name,id] of [['texto','ventas-search'],['estado','ventas-estado'],['mes','ventas-mes']]) {
+      const input = document.getElementById(id);
+      if (input) filters[name] = input.value;
+    }
+    entry = {key,uid:window.currentUserUid,filters,list:position(row),generation,valid:svCapturarContextoOperacion(),
+      db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
+  }
+  function detail(sale) {
+    if (!current(entry) || entry.key !== sale.fbKey || window._ventaDesdeHistorialOrigen ||
+        window.SVPostventaDemand?.claimsPointView('detalle')) return invalidate();
+    entry.id = window._ventaDetActualId;
+    watchDetail(entry);
+  }
+  function signature() {
+    return JSON.stringify([window._ventaConIva,window._ventaImpConDetalle,window._ventaMonedaActual,
+      Array.from(document.querySelectorAll("#det-body tr"),row=>[row.dataset.productoKey,row.querySelector(".desc-txt-clean,.desc-txt")?.textContent]),
+      Array.from(document.querySelectorAll('#page-venta input,#page-venta select,#page-venta textarea'))
+      .filter(n=>!n.disabled && !n.readOnly && !['button','submit','reset'].includes(n.type))
+      .map(n=>[n.id,n.type,n.value,n.checked])]);
+  }
+  function editing(key, button) {
+    if (!button || !current(entry) || entry.key !== key || entry.level !== 'detail') return invalidate();
+    entry.edit = position(button);
+  }
+  function baseline() {
+    if (!current(entry) || !entry.edit || window._ventaEditandoFbKey !== entry.key) return invalidate();
+    entry.original = signature();
+    const e = entry;
+    e.release?.();
+    e.level = 'editor';
+    e.release = window.SVBackNavigation?.guard?.(async ({to})=>{
+      if (!current(e) || e !== entry) return false;
+      if (window._ventaEditandoFbKey !== e.key) return true;
+      const checked = signature();
+      if (checked !== e.original && !await svConfirm('Hay cambios sin guardar. ¿Salir sin confirmar la venta?',{
+        titulo:'Cambios sin guardar',textoAceptar:'Salir sin confirmar',textoCancelar:'Seguir editando'
+      })) return false;
+      if (!current(e) || e !== entry || checked !== signature() || window._ventaEditandoFbKey !== e.key) return false;
+      e.returning = to === 'detalle' && e.id === window._ventaDetActualId;
+      return true;
+    });
+  }
+  function watchDetail(e) {
+    e.release?.();
+    e.level = 'detail';
+    e.release = window.SVBackNavigation?.registerLevel?.({
+      back(){
+        if (!current(e) || e !== entry || e.id !== window._ventaDetActualId || window._ventaDesdeHistorialOrigen) return false;
+        volverListaVentas();
+        return document.getElementById('venta-detalle-view')?.style.display === 'none';
+      }
+    });
+  }
+  function resume() {
+    const e = entry;
+    if (!current(e) || !e.returning || e.level !== 'editor' || e.id !== window._ventaDetActualId ||
+        !_svEsPaginaActiva('detalle') || window._ventaEditandoFbKey !== e.key ||
+        document.getElementById('venta-detalle-view')?.style.display === 'none') return false;
+    e.returning = false;
+    delete e.original;
+    watchDetail(e);
+    restore(e,()=>document.querySelector('#venta-detalle-view [data-sv-sale-edit]'),e.edit,true);
+    return true;
+  }
+  for (const name of ['session-ended','session-changed','database-changed','role-changed','permissions-changed']) {
+    document.addEventListener('sisventas:'+name,()=>{
+      const stale = entry && !current(entry);
+      invalidate();
+      if (stale) {
+        document.getElementById('ventas-tbody')?.replaceChildren();
+        const detail = document.getElementById('venta-detalle-view');
+        if (detail) detail.style.display = 'none';
+      }
+    });
+  }
+  function list() {
+    const e = entry;
+    e?.release?.();
+    entry = null;
+    if (!current(e) || e.level !== 'detail' || e.id !== window._ventaDetActualId) return;
+    window._filtrosVentas = {...e.filters};
+    return rendered=>Promise.resolve(rendered).then(()=>restore(e,()=>{
+      const rows = Array.from(document.querySelectorAll('#ventas-tbody [data-sv-sale-row]'))
+        .filter(row=>row.dataset.svSaleRow === e.key);
+      return rows.length === 1 ? rows[0] : null;
+    },e.list,false),()=>{ if (current(e)) notify("No se pudo recuperar la lista de ventas."); });
+  }
+  return Object.freeze({select,detail,editing,baseline,list,resume,invalidate});
+}
+window.SVSaleReturnV4 = _svCrearRetornoVenta();
+
+function abrirEditorVenta(fbKey, button) {
   var v = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
   if (!v) { notify('Venta no encontrada'); return; }
   if (ventaEstaAnulada(v)) { notify('Una venta anulada no se puede editar. Podés duplicarla para generar una nueva venta.'); return; }
   if (!puedeEditarVentaPermiso(v)) { notify('Sin permisos o venta con pago total realizado'); return; }
+  window.SVSaleReturnV4?.editing(fbKey,button);
   svNavegarDirecto('venta', function(){
     cargarRegistroVentaEnEditor(v);
     if (window.svDrafts) window.svDrafts.begin('venta');
+    window.SVSaleReturnV4?.baseline();
     notify('Editando venta ' + (v.id||fbKey) + ' con sus importes históricos — confirmá para guardar cambios');
   }, document.querySelector('[onclick*="venta"]'));
 }
@@ -21469,6 +21599,7 @@ function abrirFormProducto(id) {
   mostrarVariacionPrecioPendienteEnEditor();
   if (window.inicializarFichaProducto) window.inicializarFichaProducto();
   _pfFirmaNavegacion = firmaNavegacionEditorProducto();
+  window.registrarNivelProducto?.(true);
   var navegables=productosNavegacionEditor(), posicion=navegables.findIndex(function(p){return String(p.fbKey)===String(id);});
   document.getElementById('pf-anterior').disabled=posicion<=0;
   document.getElementById('pf-siguiente').disabled=posicion<0 || posicion>=navegables.length-1;
@@ -22460,7 +22591,42 @@ function recalcularCompraDesdeProveedores(opciones) {
   actualizarPresentacionProducto(false);
 }
 
+// El cursor decide si la consulta sigue vigente antes de ejecutar el cierre.
+function registrarNivelProducto(editor) {
+  window._prodLiberarNivel?.();
+  var nav=window.SVBackNavigation;
+  if (!nav?.registerLevel || document.querySelector('.page.active')?.id!=='page-productos') return;
+  var vigente=contextoRetornoProductos(), ejecutar=null;
+  function visible(){
+    var vista=editor && !_proveedoresEnFicha ? 'prod-form-view' : 'prod-detail-view';
+    return vigente() && _svElementoVisible(document.getElementById(vista));
+  }
+  var release=nav.registerLevel({
+    canLeave:function(){
+      if (!visible()) return false;
+      if (!editor) return true;
+      ejecutar=null;
+      return cerrarFormProducto(false,{prepararRetorno:true}).then(function(cierre){
+        if (typeof cierre!=='function' || !visible()) return false;
+        ejecutar=cierre;
+        return true;
+      });
+    },
+    back:function(){
+      if (!visible()) return false;
+      if (editor) return ejecutar?.()===true;
+      cerrarDetalleProducto();
+      return true;
+    }
+  });
+  window._prodLiberarNivel=function(){
+    window._prodLiberarNivel=null;
+    release();
+  };
+}
+
 async function cerrarFormProducto(guardado) {
+  var preparar=arguments[1]?.prepararRetorno;
   if (_cotizacionProductoActiva) { notify('Esperá que termine la actualización de precios antes de salir'); return false; }
   if (window.svBloquearSalidaCotizacion && window.svBloquearSalidaCotizacion()) return false;
   if (window._prodConfirmandoSalida) return false;
@@ -22478,69 +22644,88 @@ async function cerrarFormProducto(guardado) {
       if (!vigente() || editingProdId!==idAntes || firmaAntes!==firmaNavegacionEditorProducto() || _cotizacionProductoActiva) return false;
     } finally { window._prodConfirmandoSalida=false; }
   }
-  cancelarCotizacionProductoEditor();
-  if (_svReturnManualProductEditor()) return true;
-  if (window.SVDistribuidora?.returnFromProduct()) return true;
-  if (window.SVExteriorPreparation?.returnFromProduct) {
-    if (_proveedoresEnFicha) restaurarProveedoresEnFicha();
-    window.SVExteriorPreparation.returnFromProduct();
-    return true;
+  if (preparar === true) {
+    var sesion=contextoRetornoProductos(), clave=editingProdId, firma=firmaNavegacionEditorProducto();
+    return function(){
+      if (!sesion() || clave!==editingProdId || firma!==firmaNavegacionEditorProducto() ||
+          window._prodConfirmandoSalida || _cotizacionProductoActiva ||
+          window.svBloquearSalidaCotizacion?.()) return false;
+      cerrarVista();
+      return true;
+    };
   }
-  if (window.SVParaguayPortal?.isProductSheetOpen()) {
-    if (_proveedoresEnFicha) restaurarProveedoresEnFicha();
-    window.SVParaguayPortal.returnFromProduct();
-    return true;
-  }
-  if (_proveedoresEnFicha) {
-    var fichaId = restaurarProveedoresEnFicha();
-    _hide('prod-form-view');
-    verProducto(fichaId);
-    return true;
-  }
-  _hide('prod-form-view');
-  if (window._retornoEdicionProductoPpto) {
-    window._retornoEdicionProductoPpto = false;
-    _prodVistaOrigen = 'lista';
-    svNavegarDirecto('presupuesto', function() {
-      _hide('ppto-list-view');
-      _hide('ppto-detalle-view');
-      _block('ppto-form-view');
-      if (typeof _pptoAsegurarFilaVacia === 'function') _pptoAsegurarFilaVacia();
-      if (typeof calcPpTotales === 'function') calcPpTotales();
-      notify('Volviste al presupuesto. Seleccioná nuevamente el producto para tomar el valor actualizado.');
-    }, document.querySelector('[onclick*="presupuesto"]'));
-    return;
-  }
-  if (_prodRevisionRetorno && (_prodDetalleOrigenAntesForm === 'revision-precios' || _prodDetalleOrigen === 'revision-precios')) {
-    var retornoRevision = _prodRevisionRetorno;
-    _prodRevisionRetorno = null;
-    _prodVistaOrigen = 'lista';
-    _prodDetalleOrigen = 'lista';
-    _prodDetalleOrigenAntesForm = 'lista';
-    _hide('prod-detail-view');
-    _revisionPreciosEstadoPendiente = retornoRevision;
-    var paginaRevision = document.querySelector('.page.active');
-    var paginaRevisionId = paginaRevision ? String(paginaRevision.id || '').replace(/^page-/, '') : '';
-    if (retornoRevision.pagina && retornoRevision.pagina !== paginaRevisionId && document.getElementById('page-' + retornoRevision.pagina)) {
-      _svNavegandoAtras = true;
-      try { showPage(retornoRevision.pagina, document.querySelector('.nav-item[onclick*="' + retornoRevision.pagina + '"]')); }
-      finally { _svNavegandoAtras = false; }
+  return cerrarVista();
+
+  function cerrarVista(){
+    window._prodLiberarNivel?.();
+    cancelarCotizacionProductoEditor();
+    if (_svReturnManualProductEditor()) return true;
+    if (window.SVDistribuidora?.returnFromProduct()) return true;
+    if (window.SVExteriorPreparation?.returnFromProduct) {
+      if (_proveedoresEnFicha) restaurarProveedoresEnFicha();
+      window.SVExteriorPreparation.returnFromProduct();
+      return true;
     }
-    abrirGestionRevisionPrecios();
-    return;
-  }
-  if (_prodVistaOrigen === 'detalle' && editingProdId) {
-    var anterior=window._prodFichaScrollEstado;
-    window._prodFichaScrollEstado=null;
-    verProducto(editingProdId, _prodDetalleOrigenAntesForm);
-    if (anterior && anterior.fbKey===String(editingProdId)) aplicarRetornoProductos(anterior,document.getElementById('prod-detail-view'));
+    if (window.SVParaguayPortal?.isProductSheetOpen()) {
+      if (_proveedoresEnFicha) restaurarProveedoresEnFicha();
+      window.SVParaguayPortal.returnFromProduct();
+      return true;
+    }
+    if (_proveedoresEnFicha) {
+      var fichaId = restaurarProveedoresEnFicha();
+      _hide('prod-form-view');
+      var fichaAnterior=window._prodFichaScrollEstado;
+      window._prodFichaScrollEstado=null;
+      verProducto(fichaId, window._prodDetalleOrigenAntesForm);
+      if (fichaAnterior && fichaAnterior.fbKey===String(fichaId)) aplicarRetornoProductos(fichaAnterior,document.getElementById('prod-detail-view'));
+      window._prodVistaOrigen='lista';
+      return true;
+    }
+    _hide('prod-form-view');
+    if (window._retornoEdicionProductoPpto) {
+      window._retornoEdicionProductoPpto = false;
+      _prodVistaOrigen = 'lista';
+      svNavegarDirecto('presupuesto', function() {
+        _hide('ppto-list-view');
+        _hide('ppto-detalle-view');
+        _block('ppto-form-view');
+        if (typeof _pptoAsegurarFilaVacia === 'function') _pptoAsegurarFilaVacia();
+        if (typeof calcPpTotales === 'function') calcPpTotales();
+        notify('Volviste al presupuesto. Seleccioná nuevamente el producto para tomar el valor actualizado.');
+      }, document.querySelector('[onclick*="presupuesto"]'));
+      return;
+    }
+    if (_prodRevisionRetorno && (_prodDetalleOrigenAntesForm === 'revision-precios' || _prodDetalleOrigen === 'revision-precios')) {
+      var retornoRevision = _prodRevisionRetorno;
+      _prodRevisionRetorno = null;
+      _prodVistaOrigen = 'lista';
+      _prodDetalleOrigen = 'lista';
+      _prodDetalleOrigenAntesForm = 'lista';
+      _hide('prod-detail-view');
+      _revisionPreciosEstadoPendiente = retornoRevision;
+      var paginaRevision = document.querySelector('.page.active');
+      var paginaRevisionId = paginaRevision ? String(paginaRevision.id || '').replace(/^page-/, '') : '';
+      if (retornoRevision.pagina && retornoRevision.pagina !== paginaRevisionId && document.getElementById('page-' + retornoRevision.pagina)) {
+        _svNavegandoAtras = true;
+        try { showPage(retornoRevision.pagina, document.querySelector('.nav-item[onclick*="' + retornoRevision.pagina + '"]')); }
+        finally { _svNavegandoAtras = false; }
+      }
+      abrirGestionRevisionPrecios();
+      return;
+    }
+    if (_prodVistaOrigen === 'detalle' && editingProdId) {
+      var anterior=window._prodFichaScrollEstado;
+      window._prodFichaScrollEstado=null;
+      verProducto(editingProdId, _prodDetalleOrigenAntesForm);
+      if (anterior && anterior.fbKey===String(editingProdId)) aplicarRetornoProductos(anterior,document.getElementById('prod-detail-view'));
+      _prodVistaOrigen = 'lista';
+      return;
+    }
+    _block('prod-list-view');
+    actualizarStatProductos();
+    restaurarScrollListaProductos();
     _prodVistaOrigen = 'lista';
-    return;
   }
-  _block('prod-list-view');
-  actualizarStatProductos();
-  restaurarScrollListaProductos();
-  _prodVistaOrigen = 'lista';
 }
 
 var _pfMonedaVisualActual = 'ARS';
@@ -23330,6 +23515,7 @@ function verProducto(id, origen) {
   if (!p) { notify('Producto no encontrado'); return; }
   if (_prodDetalleOrigen === 'lista') guardarScrollListaProductos(id);
   _hide('prod-list-view'); _hide('prod-form-view'); _block('prod-detail-view');
+  window.registrarNivelProducto?.(false);
   actualizarStatProductoActual(p);
   var pc = precioGremioARSDesdeProducto(p);
   var pv = precioVentaCanonicoProducto(p).precioARS;
@@ -23512,6 +23698,7 @@ function cerrarDetalleProducto() {
   if (_proveedoresEnFicha) { cerrarFormProducto(); return; }
   if (window.SVExteriorPreparation?.returnFromProduct?.()) return;
   if (window.SVParaguayPortal?.returnFromProduct()) return;
+  window._prodLiberarNivel?.();
   _hide('prod-detail-view');
   if (_prodDetalleOrigen === 'auditoria-integral-precios' && _auditoriaPreciosEstadoRetorno) {
     _prodDetalleOrigen = 'lista';
@@ -47052,6 +47239,171 @@ var PPTO_ACCIONES = {
 };
 
 var pptoActualId = null;
+/* Retorno interno de Presupuestos. El cursor de módulos pertenece al router. */
+window.SVBudgetLevels = (function(){
+  var list=null, editor=null, closing=null, detail=null, unregister=null;
+  function detach(){
+    if(unregister)unregister();
+    unregister=null;
+  }
+  var approved={};
+  function mount(){
+    detach();
+    if(!window.SVBackNavigation?.registerLevel || !by('page-presupuesto')?.classList.contains('active'))return;
+    var owner=editor||detail;
+    unregister=window.SVBackNavigation.registerLevel({
+      canLeave:function(){return canLeave(owner);},
+      back:function(){
+        return owner===(editor||detail) && volverListaPpto(approved)===true;
+      }
+    });
+  }
+  function by(id){return document.getElementById(id);}
+  function scope(){
+    var active=svCapturarContextoOperacion(), db=window.fbDB, app=window.fbApp;
+    var url=app?.options?.databaseURL, view=window._impersonacionOriginal;
+    return function(){
+      return active() && db===window.fbDB && app===window.fbApp && url===app?.options?.databaseURL &&
+        view===window._impersonacionOriginal && window.fbAuth?.currentUser?.uid===window.currentUserUid &&
+        permisoModulo('presupuesto');
+    };
+  }
+  function row(key){
+    return Array.from(by('ppto-tbody-main')?.querySelectorAll('tr[data-ppto-ref]')||[]).find(function(tr){return tr.dataset.pptoRef===key;});
+  }
+  function position(node){
+    var points=[];
+    for(var parent=node?.parentElement;parent;parent=parent.parentElement){
+      if(parent.scrollHeight>parent.clientHeight||parent.scrollWidth>parent.clientWidth)
+        points.push({parent:parent,x:parent.scrollLeft,y:parent.scrollTop});
+    }
+    return {points:points,top:node?.getBoundingClientRect().top};
+  }
+  function apply(saved,target){
+    if(!saved)return;
+    saved.points.forEach(function(p){if(p.parent.isConnected){p.parent.scrollLeft=p.x;p.parent.scrollTop=p.y;}});
+    if(!target?.isConnected || !_svElementoVisible(target))return;
+    var delta=target.getBoundingClientRect().top-saved.top;
+    var inner=saved.points.find(function(p){return p.parent.isConnected && p.parent.scrollHeight>p.parent.clientHeight;});
+    if(inner && Math.abs(delta)>1)inner.parent.scrollTop+=delta;
+    if(target.tagName==='TR')target.setAttribute('tabindex','-1');
+    target.focus({preventScroll:true});
+  }
+  function signature(){
+    var form=by('ppto-form-view');
+    var controls=Array.from(form.querySelectorAll('input,select,textarea')).filter(function(el){
+      return !['file','button','submit','password'].includes(el.type);
+    }).map(function(el){return [el.id,el.value,el.checked,el.dataset.raw];});
+    var items=Array.from(form.querySelectorAll('tr')).map(function(tr){
+      return [tr.dataset.productoFbKey,tr.dataset.itemComercial,tr.dataset.descripcionPersonalizada];
+    });
+    return JSON.stringify([controls,items,window._pptoConIva,window._pptoConDetalle,window._pptoMonedaActual]);
+  }
+  function captureList(key){
+    if(!_svElementoVisible(by('ppto-list-view')))return;
+    list={valid:scope(),key:key,position:position(row(key)||by('ppto-tabla')),filters:
+      ['ppto-buscar','filtro-estado-ppto','ppto-mostrar-vencidos'].map(function(id){
+        var el=by(id);return el&&{id:id,value:el.value,checked:el.checked};
+      })};
+  }
+  function showDetail(key){
+    captureList(key);
+    detail={valid:scope(),key:key};
+    mount();
+  }
+  function beforeEdit(key){
+    var panel=by('ppto-detalle-view');
+    if(!_svElementoVisible(panel)||!detail||detail.key!==key)return null;
+    var selector='[data-ppto-accion="editar_ppto"]';
+    var button=panel.querySelector(selector);
+    var clicked=window.event?.target?.closest?.('button')||document.activeElement;
+    if(clicked && by('ppto-acciones-header')?.contains(clicked)){
+      selector='#ppto-acciones-header button[onclick^="abrirEditorPpto"]';
+      button=clicked;
+    }
+    return {key:key,selector:selector,position:position(button||panel),valid:detail.valid};
+  }
+  function begin(origin){
+    editor={origin:origin,valid:scope(),signature:signature(),key:window._pptoEditandoFbKey};
+    mount();
+  }
+  function retire(){
+    if(!list&&!editor&&!detail)return;
+    detach();
+    editor=detail=list=closing=null;
+    window._pptoEditorBase=window._pptoEditandoFbKey=window._pptoEditandoId=null;
+    pptoActualId=null;
+    _hide('ppto-form-view');_hide('ppto-detalle-view');
+    by('ppto-tbody-main')?.replaceChildren();
+    ['ppto-buscar','filtro-estado-ppto'].forEach(function(id){if(by(id))by(id).value='';});
+    _block('ppto-list-view');
+  }
+  function canLeave(current){
+    if(!current || current!==(editor||detail) || closing || window._pptoGuardadoEnCurso)return false;
+    if(!current.valid()){retire();return false;}
+    var entry=editor;
+    if(entry && entry.key!==window._pptoEditandoFbKey)return false;
+    if(entry && _svElementoVisible(by('ppto-form-view'))){
+      var fingerprint=signature();
+      if(entry.signature!==fingerprint){
+        closing=entry;
+        return svConfirm('Hay cambios sin guardar. ¿Volver sin guardar el presupuesto?',{titulo:'Cambios sin guardar',textoAceptar:'Volver sin guardar'}).then(function(ok){
+          if(!ok || editor!==entry || closing!==entry || window._pptoGuardadoEnCurso ||
+             entry.key!==window._pptoEditandoFbKey || !_svElementoVisible(by('ppto-form-view')) || signature()!==fingerprint)return false;
+          if(!entry.valid()){retire();return false;}
+          return true;
+        }).finally(function(){if(closing===entry)closing=null;});
+      }
+    }
+    return true;
+  }
+  function leave(reason,finish){
+    var saved=reason===true,entry=editor,current=entry||detail;
+    if(!current)return finish();
+    function back(){
+      if(current!==(editor||detail) || (!saved && (window._pptoGuardadoEnCurso || !by('page-presupuesto')?.classList.contains('active'))))return false;
+      if(!current.valid()){retire();return false;}
+      editor=null;
+      var origin=entry?.origin;
+      if(!saved && origin && origin.valid() && origin.key===window._pptoEditandoFbKey){
+        var record=buscarPptoPorRef(origin.key);
+        if(record && record.fbKey===origin.key){
+          window.svDrafts?.leave('presupuesto');
+          window._pptoEditorBase=window._pptoEditandoFbKey=window._pptoEditandoId=null;
+          verPpto(origin.key);
+          apply(origin.position,by('ppto-detalle-view').querySelector(origin.selector));
+          return true;
+        }
+      }
+      var state=list;
+      detach();
+      detail=list=null;
+      if(!saved && state?.valid())state.filters.forEach(function(f){
+        var el=f&&by(f.id);if(el){el.value=f.value;if(el.type==='checkbox')el.checked=f.checked;}
+      });
+      var result=finish();
+      if(!saved && state?.valid() && _svElementoVisible(by('ppto-list-view'))){
+        var anchor=row(state.key);
+        if(anchor)apply(state.position,anchor);
+        else by('ppto-buscar')?.focus({preventScroll:true});
+      }
+      return result!==false && _svElementoVisible(by('ppto-list-view'));
+    }
+    if(saved || reason===approved)return back();
+    var allow=canLeave(current);
+    if(allow && typeof allow.then==='function')return allow.then(function(ok){return ok===true && back();});
+    return allow===true && back();
+  }
+  ['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(name){
+    document.addEventListener('sisventas:'+name,retire);
+  });
+  document.addEventListener('sisventas:page-changed',function(){
+    if(!by('page-presupuesto')?.classList.contains('active'))detach();
+    else if(editor||detail)mount();
+  });
+  return {showDetail:showDetail,beforeEdit:beforeEdit,captureList:captureList,begin:begin,leave:leave};
+})();
+
 
 function _maxNumeroPptoLocal() {
   var max = 0;
@@ -47647,6 +47999,7 @@ function abrirEditorPpto(id) {
   if (!p) { notify('Presupuesto no encontrado o número duplicado. Abrilo nuevamente desde la lista.'); return; }
   if (!puedeEditarPresupuestoPermiso(p)) { notify('Sin permisos o presupuesto ya convertido a venta'); return; }
 
+  var returnPoint=window.SVBudgetLevels?.beforeEdit(p.fbKey);
   abrirNuevoPresupuesto();
   iaMarcarPresupuesto(p.creadoConIA === true);
   window._pptoEditorBase = JSON.parse(JSON.stringify(p));
@@ -47699,6 +48052,7 @@ function abrirEditorPpto(id) {
     }
     if (typeof calcPpTotales === 'function') calcPpTotales();
     if (window.svDrafts) window.svDrafts.begin('presupuesto');
+    window.SVBudgetLevels?.begin(returnPoint);
     notify('Editando presupuesto ' + (p.id||'') + ' — guardá cuando termines');
   }
 }
@@ -47765,6 +48119,7 @@ function verPpto(id) {
   }
   // Mantener la identidad técnica mientras el detalle está abierto. Si se
   // refresca Firebase, las acciones deben volver al mismo registro exacto.
+  window.SVBudgetLevels?.showDetail(p.fbKey || p.id || id);
   pptoActualId = p.fbKey || p.id || id;
   _hide('ppto-list-view');
   _block('ppto-detalle-view');
@@ -49240,7 +49595,7 @@ async function guardarPresupuesto(modo) {
       var filtroGuardado = document.getElementById('filtro-estado-ppto');
       if (filtroGuardado) filtroGuardado.value = '';
     }
-    volverListaPpto();
+    volverListaPpto(true);
   }
   if (!contextoPptoVigente()) return;
   window._pptoGuardadoEnCurso = true;
@@ -49312,6 +49667,9 @@ async function guardarPresupuesto(modo) {
 
 // Navegación
 function volverListaPpto() {
+  if (window.SVBudgetLevels) return window.SVBudgetLevels.leave(arguments[0],finish);
+  return finish();
+  function finish(){
   if (window.svDrafts) window.svDrafts.leave('presupuesto');
   if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.ownsPointView('presupuesto'))return window._svBudgetNoticeDetailHost.back();
   window.SVProjects?.resetBudgetContext();
@@ -49326,8 +49684,10 @@ function volverListaPpto() {
   pptoActualId = null;
   renderPptoTabla();
   document.dispatchEvent(new CustomEvent('sisventas:accion-notificacion-cerrada', { detail:{ tipo:'presupuesto' } }));
+  }
 }
 function abrirNuevoPresupuesto() {
+  window.SVBudgetLevels?.captureList('');
   var operacionGuardadoAnterior = window._pptoOperacionGuardado;
   if (operacionGuardadoAnterior && !operacionGuardadoAnterior.vigente()) operacionGuardadoAnterior.liberar();
   window.SVProjects?.resetBudgetContext();
@@ -49394,6 +49754,7 @@ function abrirNuevoPresupuesto() {
   }
   calcPpTotales();
   if (window.svDrafts) window.svDrafts.begin('presupuesto');
+  window.SVBudgetLevels?.begin(null);
 }
 function filtrarPptoTexto(v) {
   var estado = (document.getElementById('filtro-estado-ppto') || {}).value || '';
@@ -55174,6 +55535,7 @@ function verDetalleVenta(ventaId) {
   // reparación ni agrega auditorías sólo por abrir la ficha.
   ventaDetalleRepararVinculoOT(venta, { soloLectura:true });
   window._ventaDetActualId = ventaId;
+  window.SVSaleReturnV4?.detail(venta);
 
   var lv  = document.getElementById('ventas-list-view');
   var dv  = document.getElementById('venta-detalle-view');
@@ -55714,7 +56076,7 @@ function renderDetalleVenta(v) {
       '</div>'
     : '';
   var accionesEdicionVentaDetalleHtml = '<div style="display:flex;justify-content:flex-end;align-items:flex-start;gap:8px;margin:-4px 0 12px;flex-wrap:wrap;width:100%">' +
-    (puedeEditarVentaPermiso(v) ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirEditorVenta(\'' + escapeHTML(v.fbKey||'') + '\')"><i class="ti ti-edit"></i> Editar</button>' : '') +
+    (puedeEditarVentaPermiso(v) ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" data-sv-sale-edit onclick="abrirEditorVenta(\'' + escapeHTML(v.fbKey||'') + '\',this)"><i class="ti ti-edit"></i> Editar</button>' : '') +
   '</div>';
 
   dv.innerHTML =
@@ -56701,7 +57063,7 @@ function renderVentasTabla(lista, resolverEstadoPago) {
     const ventaRef = String(v.id || v.fbKey || '');
     const ventaNumeroVisible = String(v.id || (v.origenOT ? ('Adicional · ' + (v.otNumero || 'OT')) : 'Sin número'));
     const estadoPagoFila = typeof resolverEstadoPago === 'function' ? resolverEstadoPago(v) : estadoPagoEfectivoVenta(v);
-    return `<tr style="cursor:pointer;touch-action:pan-x pan-y" onpointerdown="svGuardarSeleccionInicialFila(event,this)" onclick="verVenta('${jsStringAttr(ventaRef)}',event)">
+    return `<tr data-sv-sale-row="${escapeHTML(v.fbKey||'')}" style="cursor:pointer;touch-action:pan-x pan-y" onpointerdown="svGuardarSeleccionInicialFila(event,this)" onclick="verVenta('${jsStringAttr(ventaRef)}',event)">
     <td style="font-weight:500;color:${v.id ? 'var(--text)' : 'var(--amber)'};font-family:monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(ventaNumeroVisible)}</td>
     <td style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(nombreClienteVigente(v,''))}</td>
     <td title="${escapeHTML(observacion)}" style="max-width:220px;color:${observacion ? 'var(--text2)' : 'var(--text3)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${observacion ? escapeHTML(observacion) : '—'}</td>
@@ -56967,6 +57329,7 @@ function _restaurarControlesFiltrosVentas() {
 // Ver detalle de una venta
 function verVenta(id, eventoFila) {
   if (svFilaTieneTextoSeleccionado(eventoFila, eventoFila?.currentTarget)) return;
+  window.SVSaleReturnV4?.select(eventoFila?.currentTarget);
   return verDetalleVenta(id);
 }
 
