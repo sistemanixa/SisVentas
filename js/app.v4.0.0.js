@@ -23671,6 +23671,7 @@ function volverAtrasSisVentas() {
   if (window.SisVentasCompras && typeof window.SisVentasCompras.closeOrderDetail === 'function' && window.SisVentasCompras.closeOrderDetail()) return true;
 
   if (typeof cerrarAccionesProducto === 'function' && cerrarAccionesProducto()) return true;
+  if (window.SVBackNavigation?.consumeLevel?.()) return true;
   var formProducto = document.getElementById('prod-form-view');
   if (_svElementoVisible(formProducto)) { cerrarFormProducto(); return true; }
   var detalleProducto = document.getElementById('prod-detail-view');

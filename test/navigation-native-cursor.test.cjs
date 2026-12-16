@@ -111,3 +111,62 @@ test('second native traversal during confirmation retires stale answer',async()=
  a.equal(f.active(),'ordenes');a.equal(f.location.hash,'#/ordenes');a.deepEqual(f.moves,[-1,-1,2]);
  a.equal(f.c.SVBackNavigation.busy(),false);
 });
+for(const action of ['native','esc','arrow'])test('internal levels consume once '+action,async()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation,log=[];
+ const parent=nav.guard(()=>{throw Error('page guard should not run')});
+ const release=nav.registerLevel({back(){log.push('detail');return true}});
+ let reply;
+ nav.registerLevel({canLeave:()=>new Promise(r=>reply=r),back(){log.push('editor');return true}});
+ const press=()=>{
+  if(action==='native'){f.history.back();f.step();a.equal(nav.busy(),true);f.key();f.step()}
+  else if(action==='esc')f.key();else f.back();
+ };
+ press();f.key();f.back();reply(false);await new Promise(setImmediate);
+ a.deepEqual(log,[]);a.equal(f.location.hash,'#/ordenes');a.equal(nav.busy(),false);
+ press();reply(true);await new Promise(setImmediate);a.deepEqual(log,['editor']);
+ press();a.deepEqual(log,['editor','detail']);release();parent();
+ a.deepEqual(f.c._svHistorialPaginas,['dashboard','productos']);a.equal(f.entries.length,3);
+ a.deepEqual(f.visits,['productos','ordenes']);a.equal(f.q.length,0);
+ f.back();f.step();a.equal(f.active(),'productos');
+});
+for(const race of ['release','replacement','session','db','native','route'])test('late internal approval ignored '+race,async()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation;let accept,calls=0;
+ const release=nav.registerLevel({canLeave:()=>new Promise(r=>accept=r),back(){calls++;return true}});
+ f.key();
+ if(race==='release')release();
+ if(race==='replacement'){nav.registerLevel({back(){calls+=2;return true}});release()}
+ if(race==='session')nav.invalidate();
+ if(race==='db')f.c.fbDB={};
+ if(race==='native'){f.history.back();f.step();f.step()}
+ if(race==='route')f.c.showPage('clientes');
+ accept(true);await new Promise(setImmediate);
+ a.equal(calls,0);a.equal(nav.busy(),false);a.equal(f.q.length,0);
+ a.equal(f.location.hash,race==='route'?'#/clientes':'#/ordenes');
+ if(race==='replacement'){f.key();a.equal(calls,2)}
+});
+test('failed approval or refused close keeps internal level without bubbling',async()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation;let count=0,calls=0;
+ nav.registerLevel({canLeave(){if(++count===1)throw Error('cancel');return count===2?Promise.reject(Error()):true},
+ back(){calls++;f.key();return calls===2}});
+ f.key();f.back();await new Promise(setImmediate);
+ f.key();f.back();a.equal(calls,2);a.equal(f.q.length,0);a.equal(nav.busy(),false);
+ f.key();f.step();a.equal(f.active(),'productos');
+});
+test('release during native compensation never closes replacement',()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation;let calls=0;
+ const release=nav.registerLevel({back(){calls++;return true}});
+ f.history.back();f.step();release();nav.registerLevel({back(){calls++;return true}});f.step();
+ a.equal(calls,0);a.equal(nav.busy(),false);a.equal(f.location.hash,'#/ordenes');
+});
+test('transient replacement retires older confirmation even when already released',async()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation;let accept,calls=0;
+ nav.registerLevel({canLeave:()=>new Promise(r=>accept=r),back(){calls++;return true}});
+ f.key();nav.registerLevel({back:()=>true})();accept(true);await new Promise(setImmediate);
+ a.equal(calls,0);a.equal(nav.busy(),false);a.equal(f.q.length,0);
+});
+test('registering a detail during close does not resurrect the old editor',()=>{
+ const f=fixture(),nav=f.c.SVBackNavigation;let closes=0;
+ nav.registerLevel({back(){closes++;nav.registerLevel({back(){closes++;return true}});return true}});
+ f.key();f.key();a.equal(f.q.length,0);f.key();f.step();
+ a.equal(f.active(),'productos');a.equal(closes,2);
+});

@@ -39,7 +39,63 @@ function saveStack(stack){
   window._svGuardarHistorialPaginas?.();
   svProgramarVolverGlobal();
 }
+// Internal views do not create history entries. Only the top registration
+// can answer. A stale release cannot remove a newer view.
+const levels=[];
+const pageId=()=>document.querySelector('.page.active')?.id;
+function registerLevel({canLeave=()=>true,back}={}){
+  const page=pageId();
+  if(!page||typeof back!=='function'||typeof canLeave!=='function')
+    throw TypeError('Falta la vista activa o la acción de retorno.');
+  live();
+  const item={page,back,canLeave,valid:window.svCapturarContextoOperacion(),db:window.fbDB};
+  if(pending?.level&&!pending.restore&&!pending.closing)pending=null;
+  levels.push(item);
+  return function release(){
+    const index=levels.indexOf(item);
+    if(index!==-1)levels.splice(index,1);
+    if(pending?.level===item&&!pending.restore&&!pending.closing)pending=null;
+  };
+}
+function retainPage(page){
+  for(let i=levels.length-1;i>=0;i--){
+    if(levels[i].page!=='page-'+page)levels.splice(i,1);
+  }
+}
+function topLevel(){
+  const item=levels[levels.length-1];
+  return item?.page===pageId()?item:null;
+}
+function consumeLevel(){
+  const item=topLevel();
+  if(!item)return false;
+  if(pending||!live())return true;
+  const wait={level:item};
+  pending=wait;
+  function current(){
+    if(pending!==wait||topLevel()!==item||!live())return false;
+    if(item.db===window.fbDB&&item.valid())return true;
+    invalidate();
+    return false;
+  }
+  function finish(allow){
+    try{
+      if(allow!==true||!current())return;
+      wait.closing=true;
+      if(item.back()===true){
+        const index=levels.indexOf(item);
+        if(index!==-1)levels.splice(index,1);
+      }
+    }finally{if(pending===wait)pending=null;}
+  }
+  let answer;
+  try{answer=current()&&item.canLeave();}catch{answer=false;}
+  if(answer&&typeof answer.then==='function')Promise.resolve(answer).then(finish,()=>finish(false));
+  else finish(answer);
+  return true;
+}
 function invalidate(){
+  levels.length=0;
   here=pending=owner=null;
   retired=serial;
   entries.clear();
@@ -64,6 +120,7 @@ function route(page,url,replace,returning){
   const h=window.history;
   if(!h?.replaceState||!h.back||!h.go||typeof window.svCapturarContextoOperacion!=='function')return false;
   live();
+  retainPage(page);
   const stack=window._svHistorialPaginas||[];
   const same=window.location.hash==='#/'+encodeURIComponent(page);
   if(same&&here&&historyEntry()===here&&here.page===page)return true;
@@ -126,9 +183,25 @@ function beforePop(page,actual){
     return true;
   }
   if(pending?.restore){
-    if(dest===here&&page===actual)pending=null;
+    if(dest===here&&page===actual){
+      const item=pending.level;
+      pending=null;
+      if(item&&topLevel()===item)window.volverAtrasSisVentas();
+    }
     return true;
   }
+  const item=topLevel();
+  if(item&&here&&dest&&dest!==here&&dest.page===page&&here.page===actual){
+    // Compensate only traversals inside this document. The matching
+    // hashchange is swallowed while waiting for the original entry.
+    const step=distance(here,dest)||-distance(dest,here);
+    if(step){
+      pending={restore:true,level:pending?.level?null:item};
+      try{window.history.go(step);}catch(e){pending=null;throw e;}
+      return true;
+    }
+  }
+  if(item&&pending?.level)return true;
   const allowed=pending?.approved||(pending?.allowed&&pending.id===dest?.id);
   pending=null;
   if(here&&dest&&dest.page===page&&page!==actual&&actual==='productos'&&window.cerrarAccionesProducto?.()){
@@ -153,6 +226,7 @@ function afterPop(page,actual,visible){
   const dest=historyEntry();
   if(!here||!dest||dest.page!==page||here.page!==actual)return false;
   if(visible==='page-'+page){
+    retainPage(page);
     here=dest;
     saveStack(dest.stack);
     return true;
@@ -169,6 +243,6 @@ function afterPop(page,actual,visible){
 }
 
 window.SVBackNavigation=Object.freeze({schedule:svProgramarVolverGlobal,sync:svSincronizarVolverGlobal,
-  route,back,beforePop,afterPop,busy:()=>!!pending&&!pending.approved&&live(),invalidate,guard});
+  route,back,beforePop,afterPop,busy:()=>!!pending&&!pending.approved&&live(),invalidate,guard,registerLevel,consumeLevel});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
