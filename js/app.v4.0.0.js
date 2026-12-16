@@ -11290,17 +11290,49 @@ var _svNavegandoAtras = false;
 var _svAplicandoRuta = false;
 var _SV_HISTORIAL_PAGINAS_KEY = 'sisventas:historial-paginas';
 
+var _svHistorialContexto = null;
+function _svContextoHistorial() {
+  var app=window.fbApp, uid=window.currentUserUid, role=window.currentRole;
+  var url=app?.options?.databaseURL, cfg=window.PERMISOS_ROLES?.[role];
+  if (!window.isAuthenticated || !uid || !role || !cfg || !url ||
+      window.fbDB?.app!==app || window.fbAuth?.app!==app ||
+      window.fbAuth.currentUser?.uid!==uid || window._impersonacionOriginal) return null;
+  return JSON.stringify([uid,url,role,cfg.indiceRevision??null]);
+}
+function _svInvalidarHistorialPaginas() {
+  _svHistorialPaginas.length=0;
+  _svHistorialContexto=null;
+  try { sessionStorage.removeItem(_SV_HISTORIAL_PAGINAS_KEY); } catch(e) {}
+  window.SVBackNavigation?.invalidate?.();
+}
+function _svVigilarHistorialPaginas() {
+  var scope=_svContextoHistorial();
+  if (_svHistorialContexto && scope!==_svHistorialContexto) _svInvalidarHistorialPaginas();
+  _svHistorialContexto=scope;
+  return scope;
+}
+['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(event){
+  document.addEventListener('sisventas:'+event,_svInvalidarHistorialPaginas);
+});
+document.addEventListener('sisventas:session-ready',function(){
+  if (!_svHistorialContexto) _svRestaurarHistorialPaginas.call(window);
+  else _svVigilarHistorialPaginas();
+});
+
 function _svGuardarHistorialPaginas() {
+  var scope=_svVigilarHistorialPaginas();
+  if (!scope) return;
   try {
-    sessionStorage.setItem(_SV_HISTORIAL_PAGINAS_KEY, JSON.stringify(_svHistorialPaginas.slice(-30)));
+    sessionStorage.setItem(_SV_HISTORIAL_PAGINAS_KEY, JSON.stringify({scope:scope,pages:_svHistorialPaginas.slice(-30)}));
   } catch (e) {}
 }
 
 function _svRestaurarHistorialPaginas() {
-  var restaurado = [];
+  var scope=_svVigilarHistorialPaginas(), restaurado=[];
+  if (!scope) return;
   try {
-    var guardado = JSON.parse(sessionStorage.getItem(_SV_HISTORIAL_PAGINAS_KEY) || '[]');
-    if (Array.isArray(guardado)) restaurado = guardado;
+    var guardado = JSON.parse(sessionStorage.getItem(_SV_HISTORIAL_PAGINAS_KEY) || 'null');
+    if (guardado?.scope===scope && Array.isArray(guardado.pages)) restaurado=guardado.pages;
   } catch (e) {}
   restaurado = restaurado.map(function(id){ return String(id || '').trim(); }).filter(function(id, indice, lista) {
     return id && document.getElementById('page-' + id) && lista[indice - 1] !== id;
@@ -11308,7 +11340,7 @@ function _svRestaurarHistorialPaginas() {
 
   // Una navegación o recarga directa conserva el referrer del mismo sistema.
   // Se usa únicamente su ruta interna; nunca se vuelve hacia otra web.
-  if (!restaurado.length && document.referrer) {
+  if (guardado?.scope===scope && !restaurado.length && document.referrer) {
     try {
       var anteriorUrl = new URL(document.referrer);
       if (anteriorUrl.origin === window.location.origin) {
@@ -23649,6 +23681,7 @@ function volverAtrasSisVentas() {
     return true;
   }
 
+  if (typeof _svVigilarHistorialPaginas==='function' && !_svVigilarHistorialPaginas()) return false;
   while (_svHistorialPaginas.length) {
     var anterior = _svHistorialPaginas[_svHistorialPaginas.length - 1];
     var actual = document.querySelector('.page.active');
