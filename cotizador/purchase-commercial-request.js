@@ -22,7 +22,33 @@ async function plan({request,read,query,actor,stamp,maxTargets=512}){
  if(saleKey&&!sale||listKey&&!list||list?.splitBase)throw fail();
  if(!Array.isArray(order.items))throw fail();
  const inventory={};
- for(const item of order.items){const id=item.productoKey||item.codigo;if(!key(id))throw fail();if(!Object.hasOwn(inventory,id))inventory[id]=await capture('sisventas/inventario_operativo/'+id);}
+ if(request.kind==='receipt'){
+  // Validate the entire order, but only the rows being received affect physical stock.
+  const ids=Array.from(order.items,item=>item?.productoKey||item?.codigo);
+  if(ids.some(id=>!key(id)))throw fail();
+  if(!Array.isArray(request.lines)||!request.lines.length||request.lines.length>100)throw fail();
+  const selected=new Set();
+  for(const line of request.lines){
+   const i=line?.index;
+   if(!Number.isSafeInteger(i)||i<0||i>=ids.length||!key(ids[i])||selected.has(i))throw fail();
+   selected.add(i);
+  }
+  const products=[...new Set(ids.filter((_,i)=>selected.has(i)))];
+  // Preserve order regardless of completion order. Drain in-flight reads before leaving the guard.
+  for(let i=0;i<products.length;i+=4){
+   const batch=products.slice(i,i+4);
+   const paths=batch.map(id=>'sisventas/inventario_operativo/'+id);
+   const values=await Promise.allSettled(paths.map(async p=>structuredClone(await read(p))));
+   for(const [j,value] of values.entries()){
+    if(value.status==='rejected')throw value.reason;
+    snapshots.set(paths[j],value.value);
+    dependencies.push(paths[j]);
+    inventory[batch[j]]=structuredClone(value.value);
+   }
+  }
+ }else{
+  for(const item of order.items){const id=item.productoKey||item.codigo;if(!key(id))throw fail();if(!Object.hasOwn(inventory,id))inventory[id]=await capture('sisventas/inventario_operativo/'+id);}
+ }
  let records;
  if(request.kind==='receipt'){
   const result=Receipt.plan({operationId:request.operationId,orderKey:request.orderKey,order,sale,inventory,lines:request.lines,stamp,actor});

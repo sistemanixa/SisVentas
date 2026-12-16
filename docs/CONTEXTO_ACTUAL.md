@@ -1,3 +1,7 @@
+## V4 local · 15/12/2026 · Arquitectura y recepción parcial
+
+[Plan, mediciones y pendientes](V4_ARQUITECTURA_OBJETIVO.md). Base 41bfd39b. En preparación simulada de dos productos de cien, 101 → 3 lecturas con registros y destinos idénticos. En todo el circuito comercial simulado sin venta, 284 → 88 GET. Foco de Compras 168/168 Node. Siguiente paso resolver el rechazo en el emulador antes de elegir el mecanismo de escritura. La eliminación secuencial de clientes sigue pendiente de atomicidad. Sin publicación ni modificación de producción.
+
 ## V4 local · 15/12/2026 · Compras y control de operador
 
 La suite sobre eea36189 registró 15.738 aprobadas, 1 fallo en la cantidad de un presupuesto a 390 px y 122 omitidas en 16 min 19 s. La cantidad incorrecta no se reprodujo en seis recontroles. Se corrigió por separado la pérdida de foco al editar antes de la apertura automática de la siguiente fila. Pasaron 21 pruebas de continuación y 5 recorridos en Chrome con datos ficticios, incluidos venta, presupuesto y cobro de dos actores. Falta la suite sobre el conjunto final.
