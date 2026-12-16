@@ -27,7 +27,7 @@ async function scenario(t,{linked=false,action='commit',participants=1,beforeApp
    const current=fs.lstatSync(dir,{bigint:true});
    a.ok(current.isDirectory()&&!current.isSymbolicLink()&&initial.dev===current.dev&&initial.ino===current.ino);
    a.equal(path.dirname(fs.realpathSync(dir)),parent);
-   for(const suffix of ['','-journal','-wal','-shm']){
+   for(const suffix of ['','-journal','-wal','-shm','.copy','.restored']){
     const target=file+suffix;
     const item=fs.lstatSync(target,{throwIfNoEntry:false});
     if(!item)continue;
@@ -263,4 +263,36 @@ test('phase3: replay after restart needs both intact reversed origins',async t=>
   a.deepEqual(x.db.snapshot(),before);a.equal(x.db.count(),3);
   concurrentChange(x.file,slot,()=>original);
  }
+});
+
+for(const linked of [false,true])test('phase8 offline copy restores exact business and receipt linked='+linked,async t=>{
+ const {DatabaseSync}=require('node:sqlite');
+ const hash=data=>require('node:crypto').createHash('sha256').update(data).digest('hex');
+ const x=await scenario(t,{linked,action:'lost'});
+ a.equal((await x.run('backup')).status,'committed');
+ a.deepEqual(x.results,[{exit:42}]);
+ const q=x.queries[0],expected=x.db.snapshot(),receipt=x.db.resolve(q);
+ a.ok(receipt);
+ const copy=x.file+'.copy',dest=x.file+'.restored';
+ const source=new DatabaseSync(x.file);
+ try{source.prepare('VACUUM INTO ?').run(copy);}finally{source.close();}
+ const bytes=fs.readFileSync(copy),pin=hash(bytes);
+ function restore(data){
+  if(hash(data)!==pin)throw Error('snapshot mismatch');
+  fs.writeFileSync(dest,data,{flag:'wx'});
+ }
+ a.throws(()=>restore(bytes.subarray(0,-1)),/snapshot mismatch/);
+ a.equal(fs.existsSync(dest),false);
+ restore(bytes);
+ a.throws(()=>restore(bytes),{code:'EEXIST'});
+ const restored=open(dest);
+ try{
+  a.deepEqual(restored.snapshot(),expected);
+  a.equal(restored.count(),1);
+  a.deepEqual(restored.resolve(q),receipt);
+ }finally{restored.close();}
+ a.deepEqual((await child(dest,'resolve',q)).ack,receipt);
+ a.equal(hash(fs.readFileSync(dest)),pin);
+ a.deepEqual(x.db.snapshot(),expected);
+ a.equal(x.requests.length,1);
 });

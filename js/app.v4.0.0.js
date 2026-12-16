@@ -2107,6 +2107,7 @@ function volverListaVentas() {
   var dv  = document.getElementById('venta-detalle-view');
   var lv  = document.getElementById('ventas-list-view') || document.getElementById('venta-list-view');
   var origen = window._ventaDesdeHistorialOrigen;
+  if (origen === 'historialcliente' && window.SVSaleReturnV4?.backClient?.()) return;
   if (origen) {
     window._ventaDesdeHistorialOrigen = null;
     if (dv)  dv.style.display  = 'none';
@@ -8401,7 +8402,49 @@ function cargarRegistroVentaEnEditor(v) {
 
 function _svCrearRetornoVenta() {
   let entry = null, generation = 0;
-  function invalidate() { entry?.release?.(); entry = null; generation++; }
+  const clientPage = 'historialcliente';
+  function invalidate() {
+    if (entry?.client && window._ventaDesdeHistorialOrigen === clientPage) window._ventaDesdeHistorialOrigen = null;
+    entry?.release?.();
+    entry = null;
+    generation++;
+  }
+  function fromClient(reference) {
+    invalidate();
+    entry = {client:true,reference:String(reference),generation,valid:svCapturarContextoOperacion(),
+      uid:window.currentUserUid,db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
+  }
+  function backClient() {
+    if (!entry?.client) return false;
+    if (!current(entry) || !_svEsPaginaActiva('detalle')) { invalidate(); return true; }
+    const stack = window._svHistorialPaginas;
+    if (stack?.[stack.length-1] !== clientPage || !permisoModulo(clientPage)) {
+      invalidate();
+      volverListaVentas();
+      return true;
+    }
+    if (window.SVBackNavigation?.back?.('detalle',clientPage)) return true;
+    const previous = _svNavegandoAtras;
+    _svNavegandoAtras = true;
+    try {
+      const ticket = entry;
+      showPage(clientPage,null);
+      if (_svEsPaginaActiva(clientPage) && ticket.valid() && ticket.db === window.fbDB &&
+          stack[stack.length-1] === clientPage) {
+        stack.pop();
+        _svGuardarHistorialPaginas();
+      }
+    } finally { _svNavegandoAtras = previous; }
+    return true;
+  }
+  document.addEventListener('sisventas:page-changed',event=>{
+    const e = entry;
+    if (!e?.client) return;
+    const page = event.detail?.page;
+    if (current(e) && page === 'venta' && e.edit && e.level === 'detail') return;
+    if (current(e) && page === 'detalle' && e.returning && resume()) return;
+    invalidate();
+  });
   function current(e) {
     return !!e && e.generation === generation && e.valid() && e.uid === window.fbAuth?.currentUser?.uid && e.db === window.fbDB &&
       e.url === window.fbDB?.app?.options?.databaseURL;
@@ -8441,6 +8484,13 @@ function _svCrearRetornoVenta() {
       db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
   }
   function detail(sale) {
+    if (entry?.client && current(entry) && window._ventaDesdeHistorialOrigen === clientPage &&
+        _svEsPaginaActiva('detalle') && sale.fbKey && [sale.fbKey,sale.id].some(id=>id!=null && String(id)===entry.reference)) {
+      entry.key = sale.fbKey;
+      entry.id = window._ventaDetActualId;
+      watchDetail(entry);
+      return;
+    }
     if (!current(entry) || entry.key !== sale.fbKey || window._ventaDesdeHistorialOrigen ||
         window.SVPostventaDemand?.claimsPointView('detalle')) return invalidate();
     entry.id = window._ventaDetActualId;
@@ -8478,6 +8528,8 @@ function _svCrearRetornoVenta() {
   function watchDetail(e) {
     e.release?.();
     e.level = 'detail';
+    // El historial de cliente ya es la página anterior del cursor.
+    if (e.client) return;
     e.release = window.SVBackNavigation?.registerLevel?.({
       back(){
         if (!current(e) || e !== entry || e.id !== window._ventaDetActualId || window._ventaDesdeHistorialOrigen) return false;
@@ -8520,7 +8572,7 @@ function _svCrearRetornoVenta() {
       return rows.length === 1 ? rows[0] : null;
     },e.list,false),()=>{ if (current(e)) notify("No se pudo recuperar la lista de ventas."); });
   }
-  return Object.freeze({select,detail,editing,baseline,list,resume,invalidate});
+  return Object.freeze({select,detail,editing,baseline,list,resume,invalidate,fromClient,backClient});
 }
 window.SVSaleReturnV4 = _svCrearRetornoVenta();
 
@@ -54902,10 +54954,10 @@ function verDetalleVentaDesdeId(ventaId) {
 
 function abrirVentaDesdeHistorialCliente(ventaRef) {
   if (typeof ventaRef !== 'string' && typeof ventaRef !== 'number') return;
-  window._ventaDesdeHistorialOrigen = 'historialcliente';
   svNavegarDirecto('detalle', function() {
-    verDetalleVenta(ventaRef);
+    window.SVSaleReturnV4?.fromClient(ventaRef);
     window._ventaDesdeHistorialOrigen = 'historialcliente';
+    verDetalleVenta(ventaRef);
   }, document.querySelector('[onclick*="detalle"]'));
 }
 // HERRAMIENTA: MIGRAR COBROS HISTÓRICOS (desde Configuración)

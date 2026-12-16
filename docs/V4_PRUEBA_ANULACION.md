@@ -122,7 +122,19 @@ Ejecutar `node --test test/v4-annul-scope.test.cjs`. Los cuatro casos usan el mo
 
 En los cuatro casos el cálculo devuelve orden e inventario y no aporta una modificación de venta. En el recorrido completo de la primera tabla se verificó además la persistencia de la venta sin cambios en memoria. No extrapolar ese alcance a otras implementaciones.
 
-Pendiente de decisión comercial para ingreso incorrecto. La recomendación es recalcular desde las recepciones válidas y el costo histórico aplicable a cada unidad restante. Distinguir una devolución al proveedor, una corrección posterior y una OC que incluya varios ingresos. No asumir que el catálogo actual es el presupuesto original. Antes de persistir habría que reunir las órdenes vigentes, comprobar las líneas, costos y revisiones al aplicar, y confirmar en conjunto venta, orden y stock sin tocar importes cobrados ni comisiones. Conservar la evidencia y las revisiones. La limpieza de una prueba es independiente.
+### Criterio aprobado por Gonzalo el 15/12/2026 · ingreso cargado por error
+
+Aplicar por renglón de venta al cancelar por ingreso incorrecto. Conservar el costo de las unidades con recepciones válidas de otras órdenes. Completar las unidades faltantes al costo histórico del presupuesto. El catálogo vigente no se usa. Recalcular el estado de compra a partir de los ingresos válidos y verificar el margen. La devolución real al proveedor tiene otro tratamiento.
+
+| Venta de $100, dos unidades presupuestadas a $7 | Costo vigente | Margen bruto |
+|---|---:|---:|
+| Dos unidades recibidas a $12 | $24 | $76 |
+| Anulación íntegra sin otras recepciones válidas | $14 | $86 |
+| Una unidad válida de otra orden a $12 y una sin respaldo | $19 | $81 |
+
+Una conciliación posterior, evidencia incompleta o asignación ambigua requiere revisión antes de escribir. Revalidar el conjunto de órdenes, líneas, cantidades, costos y revisiones al aplicar. Confirmar juntos venta, orden, stock y evidencia de reversión única. Conservar comprobantes y avanzar revisiones. No tocar precio de venta, pagos, importe cobrado ni comisiones. Un reintento no descuenta stock nuevamente.
+
+La decisión comercial está aprobada. La implementación y su verificación son independientes de la limpieza de un entorno de prueba. Los resultados de caracterización anteriores documentan el comportamiento previo.
 
 ## Dos ingresos de una orden
 
@@ -142,4 +154,4 @@ En la base histórica c80c4938, el caso estricto se ejecuta con SV_OC_IDENTITY_S
 
 El escenario ambiguo ahora es obligatorio sin variable de entorno. Joint registra la procedencia de cada ingreso por identificador en sv_purchase_receipt_origins/v1 y exige que el destino esté ausente al crear. La anulación compara el registro completo y añade reversedBy en la misma decisión condicionada. Si faltan datos, la operación pasa a revisión. La recuperación contrasta los comprobantes de la orden, las marcas de inventario y el origen de cada recepción antes de limpiar el intento. Si falta evidencia, se conserva el pendiente sin repetir la anulación.
 
-Los casos conjuntos tienen una diferencia técnica adicional de origen respecto a las 74 originales. No hay autorización de Firebase implícita para esta ruta. Las pruebas con almacenamiento en memoria y reinicio de proceso con JSON ficticio no acreditan persistencia remota. Sigue pendiente el tratamiento comercial del costo y estado de venta.
+Los casos conjuntos tienen una diferencia técnica adicional de origen respecto a las 74 originales. No hay autorización de Firebase implícita para esta ruta. Las pruebas con almacenamiento en memoria y reinicio de proceso con JSON ficticio no acreditan persistencia remota. En ese ensayo todavía no se aplicaba el criterio aprobado para el costo y el estado de venta.
