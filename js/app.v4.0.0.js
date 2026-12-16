@@ -11303,7 +11303,7 @@ function _svRestaurarHistorialPaginas() {
     if (Array.isArray(guardado)) restaurado = guardado;
   } catch (e) {}
   restaurado = restaurado.map(function(id){ return String(id || '').trim(); }).filter(function(id, indice, lista) {
-    return id && document.getElementById('page-' + id) && lista.indexOf(id) === indice;
+    return id && document.getElementById('page-' + id) && lista[indice - 1] !== id;
   }).slice(-30);
 
   // Una navegación o recarga directa conserva el referrer del mismo sistema.
@@ -11351,6 +11351,11 @@ function _svAbrirRutaActual() {
   finally {
     _svNavegandoAtras = false;
     _svAplicandoRuta = false;
+  }
+  if (document.querySelector('.page.active')?.id === 'page-' + id &&
+      _svHistorialPaginas[_svHistorialPaginas.length - 1] === id) {
+    _svHistorialPaginas.pop();
+    _svGuardarHistorialPaginas();
   }
 }
 
@@ -23574,14 +23579,22 @@ function volverAtrasSisVentas() {
   }
 
   while (_svHistorialPaginas.length) {
-    var anterior = _svHistorialPaginas.pop();
-    _svGuardarHistorialPaginas();
+    var anterior = _svHistorialPaginas[_svHistorialPaginas.length - 1];
     var actual = document.querySelector('.page.active');
     var actualId = actual ? String(actual.id || '').replace(/^page-/, '') : '';
-    if (!anterior || anterior === actualId || !document.getElementById('page-' + anterior) || !permisoModulo(anterior)) continue;
+    if (!anterior || anterior === actualId || !document.getElementById('page-' + anterior) || !permisoModulo(anterior)) {
+      _svHistorialPaginas.pop();
+      _svGuardarHistorialPaginas();
+      continue;
+    }
     _svNavegandoAtras = true;
     try { showPage(anterior, document.querySelector('.nav-item[onclick*="' + anterior + '"]')); }
     finally { _svNavegandoAtras = false; }
+    if (document.querySelector('.page.active')?.id !== 'page-' + anterior) return true;
+    if (_svHistorialPaginas[_svHistorialPaginas.length - 1] === anterior) _svHistorialPaginas.pop();
+    _svGuardarHistorialPaginas();
+    var actualRetorno = window.SVBackNavigation;
+    actualRetorno?.schedule?.();
     return true;
   }
   return false;
@@ -23589,6 +23602,7 @@ function volverAtrasSisVentas() {
 
 document.addEventListener('keydown', function(e) {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (e.repeat || e.isComposing) return;
   // Las ventanas con cierre propio reciben Escape antes de navegar el fondo.
   if (Array.from(document.querySelectorAll('[data-sv-escape-owner]')).some(_svElementoVisible)) return;
   if (volverAtrasSisVentas()) {

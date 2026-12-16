@@ -10,3 +10,22 @@ test('vista interna retorna antes de abandonar el módulo',()=>{let clicks=0;con
 test('retorno local que delega no genera recursión',()=>{const button={textContent:'Volver'};const {c,visits}=context([button]);button.click=()=>c.volverAtrasSisVentas();assert.equal(c.volverAtrasSisVentas(),true);assert.deepEqual(visits,['dashboard']);assert.equal(c._svEjecutandoRetornoLocal,false);});
 test('no inventa destino y omite módulos sin acceso',()=>{const {c,visits}=context([],['gastos','usuarios']);c.permisoModulo=id=>id!=='usuarios';c.volverAtrasSisVentas();assert.deepEqual(visits,['gastos']);assert.equal(c.volverAtrasSisVentas(),false);});
 test('contenido común incluye un único Volver debajo de la cabecera',()=>{const html=fs.readFileSync('index.html','utf8');assert.equal((html.match(/id="sv-volver-global"/g)||[]).length,1);assert.ok(html.indexOf('id="sv-volver-global"')<html.indexOf('id="page-dashboard"'));assert.ok(html.indexOf('id="sv-volver-global"')>html.indexOf('class="content"'));assert.match(html,/id="sv-volver-global"[^>]+onclick="if\(!volverAtrasSisVentas\(\)\)/);});
+
+test('cancelar la salida conserva el origen hasta que se acepta',()=>{
+ const {c}=context([],['dashboard','gastos']);
+ const open=c.showPage;
+ c.showPage=()=>{};
+ assert.equal(c.volverAtrasSisVentas(),true);
+ assert.deepEqual(c._svHistorialPaginas,['dashboard','gastos']);
+ c.showPage=open;
+ c.volverAtrasSisVentas();
+ assert.deepEqual(c._svHistorialPaginas,['dashboard']);
+});
+test('Atrás del navegador seguido de hashchange consume sólo un nivel',()=>{
+ const {c}=context([],['dashboard','gastos','clientes','gastos']);
+ Object.assign(c,{isAuthenticated:true,_svAplicandoRuta:false,_svPaginaDesdeRuta:()=> 'gastos'});
+ load(c,['_svAbrirRutaActual']);
+ c._svAbrirRutaActual();
+ c._svAbrirRutaActual();
+ assert.deepEqual(c._svHistorialPaginas,['dashboard','gastos','clientes']);
+});
