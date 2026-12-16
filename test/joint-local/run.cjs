@@ -1,0 +1,171 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{fork}=require('node:child_process');
+const Consumer=require('../../cotizador/purchase-receipt-internal-consumer-v4');
+const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1'),Projection=require('../../js/core/purchase-order-sale-projection.v1'),Joint=require('../../js/core/v4/receipt-joint');
+const {capture}=require('../helpers/v4-oc-plan-measure.fixture.cjs');
+const {fixture}=require('../helpers/purchase-order-receipt-persistence.fixture.cjs');
+const {open}=require('./store.cjs');
+function child(file,action,request,ready){
+ return new Promise((resolve,reject)=>{
+  const p=fork(path.join(__dirname,'process.cjs'),[file],{execArgv:[],serialization:'advanced',timeout:10000});
+  let reply;
+  p.on('message',msg=>{try{if(msg.ready)ready(()=>p.send('start'));else reply=msg;}catch(e){p.kill();p.once('exit',()=>reject(e));}});
+  p.on('error',reject);
+  p.on('exit',code=>{if(code===0&&reply)resolve(reply);else if(code===41||code===42)resolve({exit:code});else reject(Error('exit '+code));});
+  p.send({action,request});
+ });
+}
+async function scenario(t,{linked=false,action='commit',participants=1,beforeApply}={}){
+ const {before}=await capture(linked?'linked':'standalone');
+ const parent=fs.realpathSync(require('node:os').tmpdir());
+ const dir=fs.mkdtempSync(path.join(parent,'sv-joint-'));
+ const file=path.join(dir,'receipt.sqlite');
+ const initial=fs.lstatSync(dir,{bigint:true});
+ let db;
+ t.after(()=>{
+  try{db?.close();}finally{
+   const current=fs.lstatSync(dir,{bigint:true});
+   a.ok(current.isDirectory()&&!current.isSymbolicLink()&&initial.dev===current.dev&&initial.ino===current.ino);
+   a.equal(path.dirname(fs.realpathSync(dir)),parent);
+   for(const suffix of ['','-journal','-wal','-shm']){
+    const target=file+suffix;
+    const item=fs.lstatSync(target,{throwIfNoEntry:false});
+    if(!item)continue;
+    a.ok(item.isFile()&&!item.isSymbolicLink());
+    fs.unlinkSync(target);
+   }
+   fs.rmdirSync(dir);
+   a.equal(fs.existsSync(dir),false);
+   t.diagnostic('temporary-directory-removed');
+  }
+ });
+ db=open(file,before);
+ const f=await fixture();let req=f.request;
+ if(linked){const l=await require('../purchase-order-sale-projection.test.cjs').fixture();req={orderKey:l.orderKey,expectedRevision:l.order._svReadRevision||0,lines:l.lines};}
+ const stamp=Date.now();
+ const waiting=[],requests=[],results=[],queries=[];
+ const ready=go=>{waiting.push(go);if(waiting.length===participants)waiting.forEach(fn=>fn());};
+ const driver={
+  async commit(r){
+   requests.push(r);const res=await child(file,action,r,go=>{
+    if(beforeApply)beforeApply(file,r);
+    ready(go);
+   });results.push(res);
+   if(res.code)throw Object.assign(Error(res.code),{code:res.code});
+   if(res.exit)throw Error('no ACK');
+   return res.ack;
+  },
+  async resolve(q){queries.push(q);return (await child(file,'resolve',q)).ack;}
+ };
+ const consumer=Consumer.create({Adapter,Projection,Joint,readFresh:db.readFresh,conditionalDriver:driver,
+  authenticatedActor:async()=>({uid:'actor',claims:{uid:'actor',svAccessVersion:8}})});
+ function run(id,cost){
+  const port=Joint.client(body=>consumer.confirm(body)).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
+  const adapter=Adapter.create({...f.options,...port,readFresh:db.readFresh,operationId:()=>id,now:()=>stamp,projectSale:Projection.create()});
+  const attempt=structuredClone(req);if(cost)attempt.lines[0].unitCost=cost;
+  return adapter.prepare(attempt).then(handle=>adapter.commit(handle));
+ }
+ return {file,db,run,requests,results,queries,before,orderKey:req.orderKey};
+}
+function verify(x){
+ const tree=x.db.snapshot(),order=tree.sisventas.ordenes[x.orderKey];
+ a.equal(x.db.count(),1);a.equal(order.recepciones.length,1);
+ const id=order.recepciones[0].id;
+ a.deepEqual(Object.keys(tree.sv_purchase_receipt_origins.v1),[id]);
+ a.equal(tree.sv_purchase_receipt_origins.v1[id].orderKey,x.orderKey);
+ a.equal(tree.sisventas.inventario_operativo.product.general,11);
+ a.equal(tree.sisventas.compras_resumen.inventario_operativo.product.general,11);
+}
+for(const mode of ['different','identical','divergent'])test('two writers '+mode,async t=>{
+ const x=await scenario(t,{participants:2});
+ const result=await Promise.allSettled([x.run('one'),x.run(mode==='different'?'two':'one',mode==='divergent'?8:7)]);
+ a.equal(x.requests.length,2);a.equal(x.results.length,2);
+ a.equal(result.filter(r=>r.status==='fulfilled').length,mode==='identical'?2:1);
+ a.equal(x.results.filter(r=>r.code==='SV_OC_RECEIPT_CONFLICT').length,mode==='identical'?0:1);
+ if(mode==='identical'){a.equal(x.requests[0].fingerprint,x.requests[1].fingerprint);a.deepEqual(x.results[0],x.results[1]);}
+ a.equal(x.queries.length,0);verify(x);
+});
+for(const linked of [false,true])test('restart after lost ACK linked='+linked,async t=>{
+ const x=await scenario(t,{linked,action:'lost'});
+ a.equal((await x.run('only')).status,'committed');
+ a.deepEqual(x.results,[{exit:42}]);a.equal(x.requests.length,1);a.equal(x.queries.length,1);
+ const q=x.queries[0];a.equal(x.db.count(),1);
+ for(const field of ['actorUid','operationId','cutId','fingerprint'])a.equal(x.db.resolve({...q,[field]:'other'}),null);
+ for(const [p,v] of Object.entries(x.requests[0].patch))a.deepEqual(await x.db.readFresh(p),v);
+ if(!linked)verify(x);
+});
+test('exit before ACK insert rolls back entire transaction',async t=>{
+ const x=await scenario(t,{action:'before-ack'});
+ await a.rejects(x.run('none'),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+ a.deepEqual(x.results,[{exit:41}]);a.equal(x.db.count(),0);
+ a.equal(x.queries.length,1);a.deepEqual(x.db.snapshot(),x.before);
+});
+test('expiry at commit rolls back writes and receipt',async t=>{
+ const x=await scenario(t,{action:'expired'});
+ await a.rejects(x.run('late'));
+ a.deepEqual(x.results,[{code:'SV_OC_RECEIPT_CONFLICT'}]);
+ a.equal(x.queries.length,0);a.equal(x.db.count(),0);a.deepEqual(x.db.snapshot(),x.before);
+});
+test('read-only input changed after planning aborts without writes',async t=>{
+ const x=await scenario(t,{action:'changed'});
+ await a.rejects(x.run('stale'));
+ a.deepEqual(x.results,[{code:'SV_OC_RECEIPT_CONFLICT'}]);
+ const next=structuredClone(x.before);next.sisventas.config.stockFlow.cutId='changed';
+ a.equal(x.queries.length,0);a.equal(x.db.count(),0);a.deepEqual(x.db.snapshot(),next);
+});
+const {DatabaseSync}=require('node:sqlite');
+const {get,set}=require('../helpers/purchase-order-receipt-persistence.fixture.cjs');
+const owner='sv_client_accounts/v1/sources/sales/sale';
+const sale='sisventas/ventas/sale',page='sv_commercial_pages/v1/records/sales/sale',payment='sisventas/pagos/pay';
+function paymentIndex(r){
+ const keys=Object.keys(r.preconditions).filter(k=>k.startsWith('sv_labor_indexes/paymentRefs_v1/technical/'));
+ a.equal(keys.length,1);a.deepEqual(r.preconditions[keys[0]],{pay:true});return keys[0];
+}
+test('linked: stable owner and payment preserve read-only inputs and apply exact output',async t=>{
+ const x=await scenario(t,{linked:true});
+ a.equal((await x.run('stable')).status,'committed');
+ const [r]=x.requests,after=x.db.snapshot();
+ const expected=structuredClone(x.before);
+ for(const [k,v] of Object.entries(r.patch))set(expected,k,v);
+ a.deepEqual(after,expected);
+ for(const key of [owner,paymentIndex(r),payment]){
+  a.ok(Object.hasOwn(r.preconditions,key));a.ok(!Object.hasOwn(r.patch,key));
+  a.deepEqual(get(after,key),get(x.before,key));
+ }
+ a.equal(get(after,page).ownerUid,'actor');a.equal(get(after,sale).comisionTotal,8);
+ a.equal(get(after,sale).items[0].qty,2);
+ a.equal(after.sisventas.inventario_operativo.product.general,x.before.sisventas.inventario_operativo.product.general+get(after,'sisventas/ordenes/order').recepciones[0].items[0].cantidad);
+ a.equal(x.db.count(),1);a.deepEqual(Object.keys(after.sv_purchase_receipt_origins.v1),['stable']);
+});
+for(const variant of ['account-owner','page-owner','sale-owner','payment','payment-membership','new-member']){
+ test('linked: concurrent '+variant+' after final read blocks the entire receipt',async t=>{
+  let concurrent,pathChanged;
+  const x=await scenario(t,{linked:true,beforeApply(file,r){
+   const other=new DatabaseSync(file);
+   try{
+    other.exec('BEGIN IMMEDIATE');
+    concurrent=JSON.parse(other.prepare('SELECT body FROM fixture WHERE id=1').get().body);
+    const key=Object.keys(r.preconditions).find(k=>k.startsWith('sv_labor_indexes/paymentRefs_v1/technical/'));
+    pathChanged=({'account-owner':owner,'page-owner':page,'sale-owner':sale,payment,'payment-membership':key,'new-member':key})[variant];
+    const v=get(concurrent,pathChanged);
+    if(variant==='account-owner'){v.ownerUid='second';v.ownerEvidence.uids=['second'];}
+    if(variant==='page-owner')v.ownerUid='second';
+    if(variant==='sale-owner')v.responsableUid='second';
+    if(variant==='payment')v.monto=90;
+    if(variant==='new-member')v.second=true;
+    set(concurrent,pathChanged,variant==='payment-membership'?null:v);
+    other.prepare('UPDATE fixture SET body=? WHERE id=1').run(JSON.stringify(concurrent));
+    other.exec('COMMIT');
+   }finally{other.close();}
+  }});
+  await a.rejects(x.run('stale-linked'),{code:'SV_STOCK_WRITE_REJECTED'});
+  a.equal(x.requests.length,1);a.equal(x.queries.length,0);
+  const [r]=x.requests;paymentIndex(r);
+  a.deepEqual(r.preconditions[pathChanged],get(x.before,pathChanged));
+  a.notDeepEqual(get(concurrent,pathChanged),get(x.before,pathChanged));
+  const expected=structuredClone(x.before);set(expected,pathChanged,get(concurrent,pathChanged));
+  a.deepEqual(x.db.snapshot(),expected);
+  a.deepEqual(x.results,[{code:'SV_OC_RECEIPT_CONFLICT'}]);a.equal(x.db.count(),0);
+  a.equal(get(x.db.snapshot(),'sv_purchase_receipt_origins/v1/stale-linked'),null);
+ });
+}

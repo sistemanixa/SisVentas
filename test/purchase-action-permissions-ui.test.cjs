@@ -49,4 +49,47 @@ test('La recepción y la anulación no se pisan durante resolución ni abren dos
  state.receiptBusy=false;const obsolete=c.cancelReceivedOrder();state.receiptBusy=true;resolutions.shift()({status:'none'});await obsolete;assert.equal(forms,0);
  state.receiptBusy=false;const first=c.cancelReceivedOrder(),second=c.cancelReceivedOrder();assert.equal(resolutions.length,1);resolutions.shift()({status:'none'});await Promise.all([first,second]);assert.equal(forms,1);assert.equal(state.orderDeletePending,false);
  state.orderAnnulSending=true;await assert.rejects(c.finishReceipt(order,[]),/anulación/);state.orderAnnulSending=false;state.orderAnnulUnconfirmed=true;state.orderAnnulPendingOrder=order.fbKey;await assert.rejects(c.finishReceipt(order,[]),/anulación/);
-});
+});for (const [unidad,whole] of [['Unidad',true],['UNIDADES',true],['Metros',false]]) {
+ test('recepción limita al escribir y conserva costo e histórico en '+unidad,async()=>{
+  const f=renderFixture({registrarRecepcion:true});
+  f.c.SVInventoryBalance=require('../js/core/inventory-balance.v1');
+  f.c.SVCommercialMoney=require('../js/core/commercial-money.v1');
+  const order=await f.c.detail();
+  Object.assign(order.items[0],{unidad,cantidadOrdenada:whole?2:0.3,cantidadRecibida:whole?0.125:0.1});
+  const before=structuredClone(order);
+  f.c.detail=async()=>order;
+  await f.c.openOrder('order');
+  const body=f.document.getElementById('oc-order-modal-body');
+  const input=body.querySelector('.oc-receive-now'),cost=body.querySelector('.oc-real-cost');
+  assert.equal(input.getAttribute('type'),'text');
+  assert.equal(input.getAttribute('inputmode'),whole?'numeric':'decimal');
+  assert.equal(cost.getAttribute('type'),'number');
+  cost.value='17.25';
+  const provider={value:'p',selectedIndex:0,options:[{dataset:{name:'Proveedor'}}]};
+  const row={dataset:{orderIndex:'0'},querySelector:q=>q==='.oc-item-provider'?provider:body.querySelector(q)};
+  f.document.querySelectorAll=()=>[row];
+  const sent=[];
+  f.c.finishReceipt=async(o,m)=>sent.push(m[0]);
+  input.value=whole?'1':'0,20';
+  input.fire('input');
+  input.selectionStart=input.selectionEnd=input.value.length;
+  let blocked=false;
+  input.fire('beforeinput',{inputType:'insertText',data:whole?',':'1',preventDefault(){blocked=true;}});
+  assert.equal(blocked,true);
+  input.value+=whole?',5':'9';
+  input.fire('input');
+  assert.equal(input.value,whole?'1':'0,20');
+  assert.deepEqual(f.notes,[]);
+  f.c.registerReceipt();
+  assert.equal(sent[0].qty,whole?1:0.2);
+  assert.equal(sent[0].costoUnitarioReal,17.25);
+  input.value=whole?'2':'0.21';
+  f.c.registerReceipt();
+  assert.equal(sent.length,1);
+  input.value=whole?'1.5':'0.123';
+  f.c.registerReceipt();
+  assert.equal(sent.length,1);
+  if(!whole){input.value='0.20';f.c.registerReceipt();assert.equal(sent[1].qty,0.2);}
+  assert.deepEqual(order,before);
+ });
+}

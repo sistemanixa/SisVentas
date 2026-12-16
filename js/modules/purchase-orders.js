@@ -1963,14 +1963,14 @@
         var thumbnail = productThumbnail(item, product);
         var ordered = parseFloat(item.cantidadOrdenada || item.cantidad) || 0;
         var received = parseFloat(item.cantidadRecibida) || 0;
-        var pending = Math.max(0, ordered - received);
+        var pending = Math.max(0, window.SVCommercialMoney ? window.SVCommercialMoney.quantitySum([ordered, -received]) : ordered - received);
         var budgetUnit = parseFloat(item.costoUnitarioPresupuestado || item.costoUnitario) || 0;
         var actualUnit = parseFloat(item.ultimoCostoReal || item.costoUnitarioReal) || 0;
         var itemProviderKey = item.proveedorFinalKey || order.proveedorFinalKey || order.proveedorKey || '';
         var itemProviderName = item.proveedorFinal || order.proveedorFinal || order.proveedor || '';
         var providerCell = (editableReceipt || editableReconciliation) ? '<select class="search-input oc-item-provider" style="min-width:170px"><option value="">— Elegir proveedor —</option>' + providerSelectOptions(itemProviderKey, itemProviderName) + '</select>' : esc(itemProviderName || 'Sin informar');
         var purchaseUrl = safeProviderUrl(item.proveedorUrl);
-        return '<tr data-order-index="' + index + '" data-budget-unit="' + budgetUnit + '"><td><div style="display:flex;align-items:center;gap:10px;min-width:0">' + thumbnail + '<div style="min-width:0"><strong>' + esc(item.codigo || '') + '</strong><div style="font-size:12px">' + esc(item.descripcion || '') + '</div>' + (purchaseUrl ? '<a href="' + attr(purchaseUrl) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:11px;color:var(--blue)"><i class="ti ti-external-link"></i> Abrir link de compra</a>' : '') + '</div></div></td><td class="tr">' + ordered + '</td><td class="tr" style="color:var(--green)">' + received + '</td><td class="tr" style="color:var(--amber)">' + pending + '</td><td>' + providerCell + '</td><td class="tr">' + money(budgetUnit) + '<small style="display:block;color:var(--text3)">por unidad</small></td><td class="tr">' + ((editableReceipt || editableReconciliation) ? '<input class="search-input oc-real-cost" type="number" min="0" step="0.01" value="' + (actualUnit || budgetUnit) + '" oninput="ocActualizarResultadoCompra(this)" style="width:110px;text-align:right">' : (actualUnit ? money(actualUnit) : '—')) + '</td><td class="tr oc-purchase-difference">' + purchaseDifferenceLabel(budgetUnit, actualUnit) + '</td>' + (editableReceipt ? '<td class="tr"><input class="search-input oc-receive-now" type="number" min="0" max="' + pending + '" value="0" style="width:82px;text-align:right"></td>' : '') + '</tr>';
+        return '<tr data-order-index="' + index + '" data-budget-unit="' + budgetUnit + '"><td><div style="display:flex;align-items:center;gap:10px;min-width:0">' + thumbnail + '<div style="min-width:0"><strong>' + esc(item.codigo || '') + '</strong><div style="font-size:12px">' + esc(item.descripcion || '') + '</div>' + (purchaseUrl ? '<a href="' + attr(purchaseUrl) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:11px;color:var(--blue)"><i class="ti ti-external-link"></i> Abrir link de compra</a>' : '') + '</div></div></td><td class="tr">' + ordered + '</td><td class="tr" style="color:var(--green)">' + received + '</td><td class="tr" style="color:var(--amber)">' + pending + '</td><td>' + providerCell + '</td><td class="tr">' + money(budgetUnit) + '<small style="display:block;color:var(--text3)">por unidad</small></td><td class="tr">' + ((editableReceipt || editableReconciliation) ? '<input class="search-input oc-real-cost" type="number" min="0" step="0.01" value="' + (actualUnit || budgetUnit) + '" oninput="ocActualizarResultadoCompra(this)" style="width:110px;text-align:right">' : (actualUnit ? money(actualUnit) : '—')) + '</td><td class="tr oc-purchase-difference">' + purchaseDifferenceLabel(budgetUnit, actualUnit) + '</td>' + (editableReceipt ? '<td class="tr"><input class="search-input oc-receive-now" type="text" inputmode="' + (/^unidad(?:es)?$/i.test(String(item.unidad || 'Unidad').trim()) ? 'numeric' : 'decimal') + '" value="0" style="width:82px;text-align:right"></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' +
       '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div><strong>Total: ' + money(order.total || order.monto) + '</strong><div style="font-size:11px;color:var(--text3)">Los productos recibidos ingresan al disponible. La entrega a una OT descuenta la cantidad entregada.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
         (hasReceipts ? '<button class="btn" onclick="ocImprimirOrdenActual()"><i class="ti ti-file-description"></i> Ver comprobante</button>' : '') +
@@ -1985,6 +1985,9 @@
         (['recibida','recepcion_parcial'].includes(order.estado)?'<button class="btn" style="color:var(--red)" '+(cancellationAvailable()?'':'disabled title="La anulación todavía no está disponible en esta sesión"')+' data-purchase-kind="order-cancel-received" onclick="ocAnularOrdenActual()">Anular compra</button>':'') +
       (hasReceipts&&cancellationAvailable()?'<button class="btn" data-purchase-kind="order-cancel-received" onclick="ocVerificarAnulacionRecepcion()">Verificar anulación</button>':'')+
       '</div></div>';
+    body.querySelectorAll('.oc-receive-now').forEach(function(input){
+      window.SVInventoryBalance?.limitInput(input, input.getAttribute('inputmode') === 'numeric');
+    });
     if(legacyPending){body.querySelectorAll('button[onclick]').forEach(button=>{if(!/ocImprimirOrdenActual/.test(button.getAttribute('onclick')||''))button.disabled=true;});var recovery=document.createElement('p');recovery.setAttribute('role','status');recovery.textContent='Hay una operación anterior sin terminar. ';var verify=document.createElement('button');verify.type='button';verify.className='btn btn-primary';verify.dataset.purchaseJournal='true';verify.dataset.purchaseKind='recover-journal';verify.textContent='Verificar operación pendiente';verify.onclick=recoverLegacyOrder;recovery.appendChild(verify);body.prepend(recovery);}
     modal.style.display = 'flex';applyCommercialPending();
     close.focus({preventScroll:true});
@@ -2066,23 +2069,28 @@
     if(!requirePurchaseAction('receipt',{orderKey:order.fbKey}))return;
     if(order.recepcionPendiente){finishReceipt(order,[]).catch(function(e){window.notify(e.message);});return;}
     var rows = Array.from(document.querySelectorAll('#oc-order-modal-body tr[data-order-index]'));
-    var movements = [];
+    var movements = [], invalidQuantity = false;
     rows.forEach(function (row) {
       var index = parseInt(row.dataset.orderIndex, 10);
       var input = row.querySelector('.oc-receive-now');
       var costInput = row.querySelector('.oc-real-cost');
       var providerSelect = row.querySelector('.oc-item-provider');
       var providerOption = providerSelect && providerSelect.options[providerSelect.selectedIndex];
-      var qty = input ? parseFloat(input.value) || 0 : 0;
+      var raw = String(input?.value ?? '').trim();
+      var whole = /^unidad(?:es)?$/i.test(String(order.items[index].unidad || 'Unidad').trim());
+      var qty = Number(raw.replace(',', '.'));
+      if (!(whole ? /^\d*$/ : /^\d*(?:[,.]\d{0,2})?$/).test(raw) || !Number.isFinite(qty)) invalidQuantity = true;
       var realUnitCost = costInput ? parseFloat(costInput.value) || 0 : 0;
       var providerName = providerOption ? (providerOption.dataset.name || providerOption.textContent || '').trim() : '';
       var providerKey = providerSelect ? providerSelect.value : '';
       var item = order.items[index];
       var ordered = parseFloat(item.cantidadOrdenada || item.cantidad) || 0;
       var pending = Math.max(0, ordered - (parseFloat(item.cantidadRecibida) || 0));
-      qty = Math.max(0, Math.min(qty, pending));
+      var received = parseFloat(item.cantidadRecibida) || 0;
+      if (Number.isFinite(qty) && qty > 0 && (window.SVCommercialMoney ? window.SVCommercialMoney.quantitySum([received, qty]) > ordered : qty > pending)) invalidQuantity = true;
       if (qty > 0) movements.push({ index: index, item: item, qty: qty, costoUnitarioReal: realUnitCost, proveedor: providerName, proveedorKey: providerKey });
     });
+    if (invalidQuantity) { window.notify('Revisá la cantidad recibida y el saldo pendiente.'); return; }
     if (!movements.length) { if (typeof window.notify === 'function') window.notify('Indicá qué cantidades llegaron'); return; }
     if (movements.some(function (m) { return !m.proveedorKey; })) { if (typeof window.notify === 'function') window.notify('Elegí el proveedor real de cada material recibido'); return; }
     if (movements.some(function (m) { return !(m.costoUnitarioReal > 0); })) { if (typeof window.notify === 'function') window.notify('Indicá el costo unitario real de cada material recibido'); return; }
