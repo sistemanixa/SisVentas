@@ -108,3 +108,18 @@ Los identificadores de huella corresponden sólo a la semilla ficticia de esta e
 - `/sisventas/inventario_operativo/product/_svReadRevision`
 - `/sisventas/inventario_operativo/product/_svReadOperation`
 - `/sisventas/inventario_operativo/product/operaciones`
+
+## Alcance comercial del ingreso incorrecto · revisión sobre 5939f2b0
+
+Ejecutar `node --test test/v4-annul-scope.test.cjs`. Los cuatro casos usan el modelo vigente de recepción y el cálculo de anulación con declaración ficticia, sin custodia. La venta de 100 corresponde a dos unidades presupuestadas a 7 cada una, pago parcial 35 y comisión de 8. La OC anulada se recibe a 12. La prueba comprueba el alcance físico y registra los efectos que devuelve el modelo. No ejecuta una eliminación, una corrección contable real ni una escritura en Firebase.
+
+| Escenario | Costo antes de anular | Stock general después | Qué requiere decisión o revisión |
+|---|---:|---:|---|
+| Única orden, dos unidades | 24 | 10 | Si se revierte el costo erróneo, la referencia presupuestada suma 14 |
+| Una de dos unidades | 19 | 10 | La unidad pendiente se cancela junto con la orden. La venta aún figuraba parcial |
+| Dos órdenes, una unidad a 10 y otra a 12 | 22 | 11 | Conservar la primera recepción. Si se usa la referencia inicial para la segunda, 10 + 7 = 17 |
+| Corrección simulada posterior | 30 | 10 | No reemplazar la corrección por 14 ni 24. Identificar origen y solicitar revisión si hay ambigüedad |
+
+En los cuatro casos el cálculo devuelve orden e inventario y no aporta una modificación de venta. En el recorrido completo de la primera tabla se verificó además la persistencia de la venta sin cambios en memoria. No extrapolar ese alcance a otras implementaciones.
+
+Pendiente de decisión comercial para ingreso incorrecto. La recomendación es recalcular desde las recepciones válidas y el costo histórico aplicable a cada unidad restante. Distinguir una devolución al proveedor, una corrección posterior y una OC que incluya varios ingresos. No asumir que el catálogo actual es el presupuesto original. Antes de persistir habría que reunir las órdenes vigentes, comprobar las líneas, costos y revisiones al aplicar, y confirmar en conjunto venta, orden y stock sin tocar importes cobrados ni comisiones. Conservar la evidencia y las revisiones. La limpieza de una prueba es independiente.
