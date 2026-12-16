@@ -33,6 +33,34 @@ function create({databaseId,cutId,capture,current,storage,operationId,sendIntent
    clear(a,orderKey,pending);return{status:'committed',operationId:op,orderKey,recovered:ack.status==='replay'};
   }finally{busy.delete(id);}
  }
+ async function originsMatch(a,order,pending){
+  const ids=order.anulacionRecepcion.declaration.receiptIds,events=order.recepciones;
+  if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||
+     !Array.isArray(events)||events.length!==ids.length)return false;
+  for(const [position,operationId] of ids.entries()){
+   const event=events[position];
+   if(!key(operationId)||operationId===pending.operationId||event?.id!==operationId||
+      !key(event.usuario)||!Number.isSafeInteger(event.ts)||event.ts<=0||
+      !Array.isArray(event.items)||!event.items.length||event.items.length>100)return false;
+   const products=[],seen=new Set();
+   for(const line of event.items){
+    const i=line?.index,sku=order.items[i]?.productoKey;
+    if(!Number.isSafeInteger(i)||i<0||seen.has(i)||!key(sku)||!Number.isFinite(line.cantidad)||
+       line.cantidad<=0||!Number.isFinite(line.costoUnitarioReal)||line.costoUnitarioReal<0)return false;
+    seen.add(i);products.push([i,sku]);
+   }
+   let origin;
+   try{origin=await read(a,'sv_purchase_receipt_origins/v1/'+operationId);}
+   catch{check(a);return false;}
+   if(!origin||origin.reversedBy!==pending.operationId)return false;
+   // Same JSON tuple as purchase-receipt-identity-v4. The receiver can differ from the annuller.
+   const orderKey=pending.orderKey,eventHash=await fingerprint(a,event);
+   const bindingHash=await fingerprint(a,['joint-receipt-v1',orderKey,operationId,event.usuario,eventHash,products]);
+   const expected={schema:1,operationId,orderKey,actorUid:event.usuario,stamp:event.ts,eventHash,bindingHash,reversedBy:pending.operationId};
+   if(canonical(origin)!==canonical(expected))return false;
+  }
+  return true;
+ }
  async function resolve(orderKey){
   if(!key(orderKey))throw error('SV_OC_ANNUL_INPUT');const a=actor(),id=slot(a,orderKey);
   if(busy.has(id))throw error('SV_OC_ANNUL_UNCONFIRMED');busy.add(id);
@@ -46,6 +74,7 @@ function create({databaseId,cutId,capture,current,storage,operationId,sendIntent
    if(expected.size!==terminal.products.length||terminal.products.some(p=>!expected.has(p)))return unknown();
    if(await fingerprint(a,terminal.declaration)!==p.declarationHash)return unknown();
    for(const product of terminal.products){const stock=await read(a,'sisventas/inventario_operativo/'+product);if(stock?.operaciones?.[p.operationId]!==terminal.stamp)return unknown();}
+   if(!await originsMatch(a,o,p))return unknown();
    check(a);clear(a,orderKey,p);return{status:'committed',operationId:p.operationId,orderKey,recovered:true};
   }finally{busy.delete(id);}
  }
