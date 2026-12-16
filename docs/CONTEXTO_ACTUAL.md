@@ -6750,3 +6750,11 @@ scripts/v4-design-preview contiene una simulación de Dashboard, Productos, Pres
 Se compara ausencia al recibir y registro completo al revertir, junto con orden, inventario y marca de reversión. Prueba de anulación con 74 diferencias previas más el origen separado. 186 pruebas Node focales sin omisiones en almacenamiento simulado, incluidas dos OC, concurrencia y cadena OT. No habilitar el proveedor ni suponer admisión de Firebase. Falta resolver costo y estado de venta tras anular.
 
 Dashboard alternativo sólo en el comparador local con ?vista=noche. Se mantienen ambas propuestas con los mismos datos ficticios. La integración parcial de cuatro módulos y menú se probó aparte, sin llevar la estética al sitio.
+
+## Bloques funcionales locales tras 1fddca67
+
+Pausa de estética distribuida a los seis responsables. Conservar las variantes separadas y evitar cambios en las sesiones 8766 y 24204.
+
+- Compras. 489 casos Node focales sin omisiones en la copia de trabajo. Joint ahora requiere evidencia de origen para recuperar después de perder el acuse y distingue reversión. El comercial aprobado es otro protocolo. Recepción parcial nativa de dos productos entre cien en 69e5dec5, una escritura denegada, sin recibo ni modificación de saldos. No habilitar.
+- Borradores. Transacción por borrador, copia recuperable ante conflicto y separación de UID y URL v2. Las claves v1 se conservan sin atribución automática. 76 pruebas Node, incluida revalidación de permisos tras navegar. Antes del último ajuste de restore, SDK web 10.12.0 en VM con dos clientes RTDB de emulador, almacenamiento local simulado, identidad de base HTTPS ficticia y conexiones de datos sólo loopback. La edición remota y la local sobrevivieron. Con reglas de ensayo que no admiten borradores quedó sólo la copia local. Sin ventas ni contadores.
+- Pendiente verificar montaje y permisos de cada proveedor, cambio de corte, recuperación desde navegador y almacenamiento real, cierre de Caja, reversión de cliente y suite integral. Los resultados parciales no autorizan despliegue.

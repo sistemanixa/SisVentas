@@ -30,14 +30,36 @@
     return {data:result,conflicts:conflicts};
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { valid: valid, TTL: TTL, same:same, mergeForm:mergeForm }; return; }
+  // getDatabase(fbApp) en firebase.js. Capturar también la instancia para
+  // invalidar respuestas anteriores aunque se vuelva a la misma URL.
+  function database() {
+    var db=window.fbDB, app=window.fbApp, url=app?.options?.databaseURL;
+    if (!db || !app || db.app!==app || typeof url!=='string' || !/^https:\/\/[a-z0-9.-]+\/?$/i.test(url)) return '';
+    return url.toLowerCase().replace(/\/$/,'');
+  }
+  function scope() { return {uid:user(),url:database(),app:window.fbApp,db:window.fbDB}; }
+  function matches(s) {
+    return !!s && s.uid===user() && s.url===database() && s.app===window.fbApp && s.db===window.fbDB;
+  }
+  function localScope() { return !!database() && matches(bound) && owner===user() && !!owner && !suspended; }
+  function namespace() { return encodeURIComponent(user()) + ':' + encodeURIComponent(database()) + ':'; }
+  var bound=scope(), previousScope=null, needsBegin={};
+  function refreshScope() {
+    if (owner===user() && matches(bound)) return;
+    if (bound.uid && bound.url) previousScope=bound;
+    stopCloud();
+    bound=scope(); owner=user(); sessions={}; cloudWarned=false;
+    // El formulario aún visible puede pertenecer a la sesión anterior.
+    if (previousScope && !matches(previousScope)) needsBegin={venta:true,presupuesto:true};
+  }
   var sessions = {}, restoring = false, owner = user(), failed = false, cloudWarned = false;
   var cloudOwner = '', unsubscribe = null, cloudReady = false, pending = {}, cloudTimer = null, cloudEpoch = 0, cloudSending = null, suspended = false, cloudWriteBlocked = false;
   var observers = new Set(), deliveringObservers = false, observersPending = false;
   function canSync() {
-    return !suspended && typeof currentRole !== 'undefined' && !!currentRole && currentRole !== 'distribuidora' && currentRole !== 'compras_paraguay';
+    return localScope() && typeof currentRole !== 'undefined' && !!currentRole && currentRole !== 'distribuidora' && currentRole !== 'compras_paraguay';
   }
   function observerRole() { return typeof currentRole === 'undefined' ? '' : currentRole; }
-  function observerContext(observer) { return !suspended && observer.uid === user() && observer.role === observerRole(); }
+  function observerContext(observer) { return !suspended && matches(observer.scope) && observer.role === observerRole(); }
   function observerSnapshot() {
     var uid = user(), available = !!uid && owner === uid && canSync(), deletedIds = [], now = Date.now();
     if (available) {
@@ -88,12 +110,65 @@
   }
   function subscribe(callback) {
     if (typeof callback !== 'function') throw new TypeError('El observador de borradores debe ser una función');
-    var observer = { callback: callback, uid: user(), role: observerRole(), last: null };
+    var observer = { callback: callback, scope: scope(), role: observerRole(), last: null };
     observers.add(observer); notifyObservers();
     return function() { observers.delete(observer); };
   }
+  // RTDB omite nulos y contenedores vacíos. Comparar la representación persistida.
+  function wire(value) {
+    if (value == null || typeof value !== 'object') return value == null ? null : value;
+    var out = Object.create(null);
+    Object.keys(value).sort().forEach(function(k) {
+      var v = wire(value[k]); if (v !== null) out[k] = v;
+    });
+    return Object.keys(out).length ? out : null;
+  }
+  function equalDraft(a,b) { return JSON.stringify(wire(a)) === JSON.stringify(wire(b)); }
+  function baseKey(id) { return 'sv:draft-base:v2:' + namespace() + id; }
+  function localDraft(id) { return JSON.parse(localStorage.getItem(prefix()+id) || 'null'); }
+  function baseOf(id) { return JSON.parse(localStorage.getItem(baseKey(id)) || 'null'); }
+  function dirty(id) { return localStorage.getItem(baseKey(id)) != null; }
+  function draftId(id) { return typeof id==='string' && /^[-_A-Za-z0-9]+$/.test(id) && !['__proto__','constructor','prototype'].includes(id); }
+  function forked(id) { return id.indexOf('conflict-') === 0; }
+  var known = Object.create(null);
+  function reconcile(id, remote) {
+    var local = localDraft(id), queued = pending[id], sending = cloudSending?.batch[id];
+    if (equalDraft(local,remote)) {
+      delete pending[id]; known[id] = remote;
+      localStorage.removeItem(baseKey(id)); return;
+    }
+    if (sending && equalDraft(sending,remote)) {
+      known[id] = remote;
+      if (local) localStorage.setItem(baseKey(id),JSON.stringify(remote));
+      return;
+    }
+    if (local && dirty(id) && equalDraft(baseOf(id),remote)) {
+      known[id] = remote;
+      if (!sending) pending[id] = local;
+      return;
+    }
+    var active = Object.values(sessions).find(function(s){return s.id===id;});
+    if (local && !local.deleted && (dirty(id) || queued || active || (!cloudReady && !known[id] && !remote.deleted))) {
+      var copyId = 'conflict-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+      if (localDraft(copyId)) throw Error('Conflicto de identificador');
+      localStorage.setItem(prefix()+copyId,JSON.stringify(Object.assign({},local,{id:copyId})));
+      if (active) active.id = copyId;
+      notify('El borrador cambió en otro dispositivo. Tu edición se conserva como copia local en Borradores.');
+    } else if (active) delete sessions[Object.keys(sessions).find(function(k){return sessions[k]===active;})];
+    delete pending[id];
+    known[id] = remote;
+    var restored = JSON.parse(JSON.stringify(remote));
+    [restored.data,restored.baseData].forEach(function(data) {
+      if (data) { data.fields = data.fields || []; data.rows = data.rows || []; }
+    });
+    localStorage.setItem(prefix()+id,JSON.stringify(restored));
+    localStorage.removeItem(baseKey(id));
+  }
   function publish(d) {
-    if (d.deleted) localStorage.setItem(prefix()+d.id,JSON.stringify(d));
+    if (!draftId(d.id)) throw Error("Identificador inválido");
+    if (!forked(d.id) && !dirty(d.id)) localStorage.setItem(baseKey(d.id),JSON.stringify(known[d.id] || null));
+    localStorage.setItem(prefix()+d.id,JSON.stringify(d));
+    if (forked(d.id)) { if (d.deleted) localStorage.removeItem(prefix()+d.id); notifyObservers(); return; }
     pending[d.id] = d;
     cloudWriteBlocked = false;
     connect();
@@ -102,30 +177,47 @@
     notifyObservers();
   }
   function sendPending() {
-    if (cloudWriteBlocked || cloudSending || window.navigator?.onLine === false || !canSync() || !cloudReady || cloudOwner !== user() || !window.fbUpdate) return;
-    var batch = pending; pending = {};
-    if (!Object.keys(batch).length) return;
-    var uid = cloudOwner, flight = {uid:uid,epoch:cloudEpoch,ids:Object.keys(batch)}, success = false, task;
-    cloudSending = flight;
-    try { task = window.fbUpdate(window.fbRef(window.fbDB, 'sv_borradores/' + uid), batch); } catch (error) { task = Promise.reject(error); }
-    Promise.resolve(task).then(function() { success = true; if (user() === uid && flight.epoch === cloudEpoch) cloudWarned = false; }, function() {
-      if (user() !== uid || flight.epoch !== cloudEpoch) return;
+    if (cloudWriteBlocked || cloudSending || window.navigator?.onLine === false || !canSync() || !cloudReady || cloudOwner !== user()) return;
+    var id = Object.keys(pending)[0]; if (!id) return;
+    var d = pending[id], uid = cloudOwner, base, task, flight = {epoch:cloudEpoch,ids:[id],batch:{[id]:d}};
+    function current() { return cloudSending===flight && user()===uid && cloudEpoch===flight.epoch && canSync(); }
+    cloudSending = flight; delete pending[id];
+    try {
+      base = baseOf(id);
+      task = window.fbRunTransaction(window.fbRef(window.fbDB,'sv_borradores/'+uid+'/'+id),function(old) {
+        if (!current() || !equalDraft(localDraft(id),d) || equalDraft(old,d) || !equalDraft(old,base)) return;
+        return d;
+      },{applyLocally:false});
+    } catch(error) { task = Promise.reject(error); }
+    Promise.resolve(task).then(function(result) {
+      if (!current()) return;
+      var actual = result.snapshot.val();
+      if (!actual || actual.id!==id) throw Error('Borrador pendiente');
+      if (result.committed && !equalDraft(actual,d)) throw Error('Respuesta inesperada');
+      if (known[id] && !equalDraft(known[id],base) && !equalDraft(known[id],d) && equalDraft(actual,d)) return;
+      if (!result.committed && !equalDraft(localDraft(id),d) && equalDraft(actual,base)) return;
+      reconcile(id,actual);
+      cloudWarned = false; badges(); notifyObservers();
+    }).catch(function() {
+      if (!current()) return;
+      if (!dirty(id) && !equalDraft(localDraft(id),d)) return;
+      if (equalDraft(known[id],d)) return;
       cloudWriteBlocked = true;
-      Object.keys(batch).forEach(function(id) { if (!pending[id] || pending[id].updated < batch[id].updated) pending[id] = batch[id]; });
+      if (!pending[id]) pending[id] = d;
       if (!cloudWarned) { cloudWarned = true; notify('Borrador guardado en este navegador. La sincronización está pendiente.'); }
     }).finally(function() {
       if (cloudSending !== flight) return;
       cloudSending = null;
-      if (success && user() === uid && flight.epoch === cloudEpoch && Object.keys(pending).length) {
+      if (!cloudWriteBlocked && Object.keys(pending).length) {
         if (cloudTimer) clearTimeout(cloudTimer);
-        cloudTimer = setTimeout(sendPending, 500);
+        cloudTimer = setTimeout(sendPending,500);
       }
     });
   }
   function stopCloud() {
     cloudEpoch++; if (cloudTimer) clearTimeout(cloudTimer); cloudTimer = null;
     if (unsubscribe) unsubscribe(); unsubscribe = null;
-    cloudOwner = ''; cloudReady = false; cloudSending = null; pending = {}; cloudWriteBlocked = false;
+    known = Object.create(null); cloudOwner = ''; cloudReady = false; cloudSending = null; pending = {}; cloudWriteBlocked = false;
     notifyObservers();
   }
   function tombstone(id) { return {id:id,deleted:true,updated:Date.now()}; }
@@ -135,45 +227,46 @@
       if (unsubscribe || cloudOwner) stopCloud();
       return;
     }
-    if (cloudOwner === uid || !uid || !window.fbDB || !window.fbOnValue || !window.fbUpdate) return;
+    if (cloudOwner === uid || !uid || !window.fbDB || !window.fbOnValue) return;
     if (unsubscribe) unsubscribe();
     var epoch = ++cloudEpoch;
     cloudOwner = uid; cloudReady = false;
     var stop = window.fbOnValue(window.fbRef(window.fbDB, 'sv_borradores/' + uid), function(snapshot) {
       if (epoch !== cloudEpoch || user() !== uid || !canSync()) return;
       var remote = snapshot.val() || {};
-      Object.keys(remote).forEach(function(id) {
-        var d=remote[id], local; try { local=JSON.parse(localStorage.getItem(prefix()+id)); } catch (_) {}
-        if (d.deleted) {
-          localStorage.setItem(prefix()+id,JSON.stringify(d));
-          delete pending[id];
-          Object.keys(sessions).forEach(function(k){ if (sessions[k].id === id) delete sessions[k]; });
-        } else if (local && local.deleted) pending[id]=local;
-        else if (valid(d,Date.now()) && (!local || d.updated > local.updated || same(d,local))) localStorage.setItem(prefix()+id,JSON.stringify(d));
-      });
-      records().forEach(function(d) { if (!remote[d.id] || (!remote[d.id].deleted && d.updated > remote[d.id].updated)) pending[d.id]=d; });
-      Object.keys(localStorage).filter(function(k){return k.indexOf(prefix())===0;}).forEach(function(k){var d;try{d=JSON.parse(localStorage.getItem(k));}catch(_){}if(d&&d.deleted&&(!remote[d.id]||!remote[d.id].deleted))pending[d.id]=d;});
+      try {
+        Object.keys(remote).forEach(function(id) {
+          var d=remote[id];
+          if (draftId(id) && d && d.id===id && (d.deleted || valid(d,Date.now()))) reconcile(id,d);
+        });
+        Object.keys(localStorage).filter(function(k){return k.indexOf(prefix())===0;}).forEach(function(k){
+          var id=k.slice(prefix().length);
+          if (!draftId(id) || forked(id) || remote[id] || cloudSending?.ids.includes(id)) return;
+          var d=localDraft(id);
+          if (d && d.id===id && (d.deleted || valid(d,Date.now()))) pending[id]=d;
+        });
+      } catch (_) { warn(); return; }
       cloudReady = true; failed = false; badges(); sendPending(); notifyObservers();
     }, function() { if (epoch !== cloudEpoch || user() !== uid || !canSync()) return; stopCloud(); if (!cloudWarned) {cloudWarned=true;notify('No se pudieron sincronizar los borradores. Se conserva la copia local.');} });
     if (epoch === cloudEpoch) unsubscribe = stop; else stop?.();
   }
   function resumeCloud() {
-    if (owner !== user()) { stopCloud(); owner = user(); sessions = {}; cloudWarned = false; }
+    refreshScope();
     cloudWriteBlocked = false;
     connect(); flush(); sendPending(); if (!document.hidden) { installButtons(); badges(); }
   }
   function user() { return typeof currentUserUid !== 'undefined' && currentUserUid ? String(currentUserUid) : ''; }
-  function prefix() { return 'sv:commercial-draft:v1:' + encodeURIComponent(user()) + ':'; }
+  function prefix() { return 'sv:commercial-draft:v2:' + namespace(); }
   function root(kind) { return document.getElementById(kind === 'venta' ? 'page-venta' : 'ppto-form-view'); }
   function visible(kind) { var el = root(kind); return el && el.closest('.page')?.classList.contains('active') && el.getClientRects().length > 0; }
   function records() {
-    if (!user()) return [];
+    if (!localScope()) return [];
     var out = [], p = prefix();
     try {
       Object.keys(localStorage).filter(function (k) { return k.indexOf(p) === 0; }).forEach(function (k) {
         var d; try { d = JSON.parse(localStorage.getItem(k)); } catch (_) { return; }
         if (d && d.deleted) return;
-        if (valid(d, Date.now())) out.push(d); else localStorage.removeItem(k);
+        if (valid(d, Date.now())) out.push(d); else { localStorage.removeItem(k); localStorage.removeItem(baseKey(k.slice(p.length))); }
       });
     } catch (_) { warn(); }
     return out.sort(function (a, b) { return b.updated - a.updated; });
@@ -202,13 +295,14 @@
     return buscarPptoPorRef(data.edit);
   }
   function begin(kind) {
-    if (restoring || !user()) return;
+    if (restoring || !localScope()) return;
+    delete needsBegin[kind];
     var data = capture(kind);
     sessions[kind] = { id: Date.now() + '-' + Math.random().toString(36).slice(2), base: JSON.stringify(data), baseData:data, last: JSON.stringify(data), original: original(kind, data) ? JSON.parse(JSON.stringify(original(kind, data))) : null };
   }
   function save(kind) {
-    if (restoring || !user() || owner !== user()) return;
-    var s = sessions[kind]; if (!s) { if (visible(kind)) begin(kind); return; }
+    if (restoring || !localScope()) return;
+    var s = sessions[kind]; if (!s) { if (!needsBegin[kind] && visible(kind)) begin(kind); return; }
     var data = capture(kind), json = JSON.stringify(data); if (json === s.last) return;
     var meaningful = data.edit || data.rows.some(function (r) { return r.cod.trim() || r.price || (r.desc.trim() && r.desc.trim() !== 'Seleccioná un producto'); }) || data.fields.some(function (f) { return ['cli-inp', 'venta-obs', 'desc-general', 'pp-cli', 'pp-descuento','pp-obs','pp-titulo-solucion'].indexOf(f.id) >= 0 && f.value.trim() && f.value !== '0'; }) || data.fields.some(function (f) { return !f.id && f.value.trim(); });
     var d = { schema: 1, id: s.id, kind: kind, updated: Date.now(), data: data, original: s.original };
@@ -220,14 +314,14 @@
         // Conservar la marca previa evita revivirlo desde otra pestaña.
         if (previous && !previous.deleted) publish(tombstone(s.id));
       }
-      else { localStorage.setItem(prefix() + s.id, JSON.stringify(d)); publish(d); }
+      else publish(d);
       s.last = json; failed = false; badges();
     } catch (_) { warn(); }
   }
   function flush() { ['venta', 'presupuesto'].forEach(function (k) { if (visible(k)) save(k); }); }
   function complete(kind) {
     var s = sessions[kind];
-    if (s && owner === user()) { try {
+    if (s && localScope()) { try {
       var saved = JSON.parse(localStorage.getItem(prefix() + s.id));
       if ((saved && !saved.deleted) || (pending[s.id] && !pending[s.id].deleted) || cloudSending?.ids.includes(s.id)) publish(tombstone(s.id));
     } catch (_) { warn(); } }
@@ -241,7 +335,9 @@
     if (window._svSalesDraftGrid) renderGrid('venta');
   }
   function discard(d) {
-    localStorage.removeItem(prefix() + d.id);
+    if (!localScope()) return;
+    if (!equalDraft(localDraft(d.id),d)) { notify("El borrador cambió. Volvé a revisarlo."); return; }
+
     publish(tombstone(d.id));
     Object.keys(sessions).forEach(function (k) { if (sessions[k].id === d.id) delete sessions[k]; });
     badges(); notifyObservers();
@@ -261,6 +357,7 @@
       var customer = d.data.fields.find(function(f) { return f.id === 'cli-inp' || f.id === 'pp-cli'; });
       var values = [((d.original || {}).id || (d.kind === 'venta' ? 'Nueva venta' : 'Nuevo presupuesto')),new Date(d.updated).toLocaleString('es-AR'),customer && customer.value || 'CONSUMIDOR FINAL','—','—',new Date(d.updated + TTL).toLocaleDateString('es-AR'),(d.data.edit ? 'Cambios sin guardar' : 'Borrador · Nuevo'),typeof currentUser !== 'undefined' ? currentUser : 'Mi usuario'];
       if (sale) values = [values[0],values[2],(d.data.edit ? 'Cambios sin guardar' : 'Borrador · Nuevo'),values[1],'—','—','—',values[7],'—'];
+      if (forked(d.id)) values[0]+=' · Copia local';
       values.forEach(function(text) { var cell=document.createElement('td'); cell.textContent=text; row.appendChild(cell); });
       var actions=document.createElement('td');
       var resume=document.createElement('button');resume.className='btn btn-sm btn-primary';resume.textContent='Continuar';resume.onclick=function(){restore(d);};actions.appendChild(resume);
@@ -294,7 +391,7 @@
       var row = document.createElement('div'); row.style.cssText = 'padding:12px 0;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap';
       var label = document.createElement('span'); label.style.flex = '1';
       var customer = d.data.fields.find(function (f) { return f.id === 'cli-inp' || f.id === 'pp-cli'; });
-      label.textContent = (d.kind === 'venta' ? 'Venta' : 'Presupuesto') + (d.data.edit ? ' · Edición ' + ((d.original || {}).id || d.data.editId) : ' · Nuevo') + ' · ' + (customer && customer.value || 'CONSUMIDOR FINAL') + ' · ' + new Date(d.updated).toLocaleString('es-AR'); row.appendChild(label);
+      label.textContent = (d.kind === 'venta' ? 'Venta' : 'Presupuesto') + (d.data.edit ? ' · Edición ' + ((d.original || {}).id || d.data.editId) : ' · Nuevo') + ' · ' + (customer && customer.value || 'CONSUMIDOR FINAL') + ' · ' + new Date(d.updated).toLocaleString('es-AR'); if (forked(d.id)) label.textContent+=' · Copia local'; row.appendChild(label);
       var resume = document.createElement('button'); resume.className = 'btn btn-sm btn-primary'; resume.textContent = 'Continuar'; resume.onclick = function () { restore(d, dialog); }; row.appendChild(resume);
       var remove = document.createElement('button'); remove.className = 'btn btn-sm'; remove.textContent = 'Descartar'; remove.onclick = async function () {
         dialog.close();
@@ -305,8 +402,14 @@
     var close = document.createElement('button'); close.className = 'btn'; close.textContent = 'Cerrar'; close.onclick = function () { dialog.close(); dialog.remove(); }; dialog.appendChild(close); document.body.appendChild(dialog); dialog.showModal();
   }
   function restore(d, dialog) {
+    if (!localScope()) return;
     if (!permisoModulo(d.kind === 'venta' ? 'venta' : 'presupuesto')) { notify('Acceso restringido para tu rol.'); return; }
     if (!valid(d, Date.now())) { notify('El borrador venció.'); return; }
+    var restoreUid = user(), restoreEpoch = cloudEpoch, restoreScope = scope();
+    var role = observerRole(), revision = window.PERMISOS_ROLES?.[role]?.indiceRevision;
+    var session = window._svOperacionesSesionEpoch, actor = window.fbAuth?.currentUser, view = window._impersonacionOriginal;
+    if (!role || (window.fbAuth && actor?.uid !== restoreUid)) return;
+    if (!equalDraft(localDraft(d.id),d)) { notify('El borrador cambió. Volvé a abrirlo desde Borradores.'); return; }
     var current = d.data.edit ? (d.kind === 'venta' ? (ventasList || []).find(function (v) { return v.fbKey === d.data.edit; }) : buscarPptoPorRef(d.data.edit)) : null;
     if (d.data.edit && (!current || !(d.kind === 'venta' ? puedeEditarVentaPermiso(current) : puedeEditarPresupuestoPermiso(current)))) { notify('La operación ya no está disponible para edición.'); return; }
     var changed = current && !same(current,d.original);
@@ -317,6 +420,17 @@
     flush(); restoring = true; if (dialog) { dialog.close(); dialog.remove(); }
     svNavegarDirecto(d.kind === 'venta' ? 'venta' : 'presupuesto', function () {
       try {
+        // La navegación puede finalizar después de un cambio de sesión o permisos.
+        if (!localScope() || !matches(restoreScope) || restoreUid!==user() || restoreEpoch!==cloudEpoch ||
+            session!==window._svOperacionesSesionEpoch || actor!==window.fbAuth?.currentUser ||
+            (window.fbAuth && window.fbAuth.currentUser?.uid!==restoreUid) || view!==window._impersonacionOriginal ||
+            role!==observerRole() || revision!==window.PERMISOS_ROLES?.[role]?.indiceRevision ||
+            !valid(d,Date.now()) || !equalDraft(localDraft(d.id),d)) return;
+        if (!permisoModulo(d.kind)) return;
+        if (d.data.edit) {
+          var live = d.kind==='venta' ? (ventasList || []).find(function(v){return v.fbKey===d.data.edit;}) : buscarPptoPorRef(d.data.edit);
+          if (!live || !(d.kind==='venta' ? puedeEditarVentaPermiso(live) : puedeEditarPresupuestoPermiso(live))) return;
+        }
         var conflicts=[],baseData=d.baseData;
         if (changed) {
           // Solo preparar formularios; no escribir ventas ni descartar el respaldo.
@@ -357,12 +471,27 @@
           var label = document.getElementById('pmt-label'); if (label) label.textContent = d.data.currency;
           var thumb = document.getElementById('pmt-thumb'); if (thumb) thumb.style.transform = d.data.currency === 'USD' ? 'translateX(16px)' : 'translateX(0)';
         }
+        delete needsBegin[d.kind];
         sessions[d.kind] = { id: conflicts.length ? Date.now()+'-'+Math.random().toString(36).slice(2) : d.id, base: '', baseData:baseData, last: JSON.stringify(capture(d.kind)), original: presupuestoBase ? JSON.parse(JSON.stringify(presupuestoBase)) : current ? JSON.parse(JSON.stringify(current)) : d.original };
         notify(conflicts.length ? 'Borrador recuperado conservando los valores actuales en: '+conflicts.join(', ')+'. El borrador original queda disponible para revisar esas diferencias.' : 'Borrador recuperado. Se conservaron los cambios posteriores de la venta. Revisá y guardá para confirmar.');
       } finally { restoring = false; }
     });
   }
-  window.svDrafts = { begin: begin, flush: flush, complete: complete, renderGrid:renderGrid, subscribe: subscribe, leave: function (kind) { flush(); delete sessions[kind]; } };
+  // Sólo lectura explícita de originales sin procedencia. Nunca se incluyen
+  // en records(), pendientes, bajas ni en la restauración de la base activa.
+  function unassigned() {
+    if (!canSync()) return [];
+    var p='sv:commercial-draft:v1:'+encodeURIComponent(user())+':', out=[];
+    Object.keys(localStorage).forEach(function(k){
+      if (!k.startsWith(p) || !draftId(k.slice(p.length))) return;
+      try {
+        var d=JSON.parse(localStorage.getItem(k));
+        if (d?.id===k.slice(p.length) && !d.deleted && valid(d,Date.now())) out.push(d);
+      } catch (_) {}
+    });
+    return out;
+  }
+  window.svDrafts = { unassigned: unassigned, begin: begin, flush: flush, complete: complete, renderGrid:renderGrid, subscribe: subscribe, leave: function (kind) { flush(); delete sessions[kind]; } };
   document.addEventListener('input', function () { flush(); });
   document.addEventListener('change', function () { flush(); });
   document.addEventListener('click', flush, true);
@@ -383,7 +512,7 @@
   document.addEventListener('sisventas:page-changed', resumeCloud);
   document.addEventListener('visibilitychange', function() { if (!document.hidden) resumeCloud(); });
   setInterval(function () {
-    if (owner !== user()) { stopCloud(); owner = user(); sessions = {}; cloudWarned = false; }
+    refreshScope();
     // Sólo captura local: sin reconexión ni reenvío por reloj. La publicación
     // debounced existe únicamente cuando el contenido del borrador cambió.
     if (!canSync()) { if (unsubscribe || cloudOwner) stopCloud(); }

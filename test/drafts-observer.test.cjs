@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const source=fs.readFileSync('js/modules/commercial-drafts.js','utf8');
 const now=1792494000000,ttl=30*86400000;
 const plain=value=>JSON.parse(JSON.stringify(value));
-const key=(uid,id)=>'sv:commercial-draft:v1:'+encodeURIComponent(uid)+':'+id;
+const key=(uid,id)=>'sv:commercial-draft:v2:'+encodeURIComponent(uid)+':https%3A%2F%2Fa.example.test:'+id;
 const draft=(id,title,updated=now)=>({schema:1,id,kind:'presupuesto',updated,data:{fields:[{id:'pp-cli',value:title,data:{}}],rows:[],currency:'ARS'}});
 function node(tag){
  return {tagName:tag.toUpperCase(),dataset:{},children:[],appendChild(child){this.children.push(child);return child;},replaceChildren(){this.children=[];},querySelector(){return null;},setAttribute(){},get rows(){return this.children;}};
@@ -24,7 +24,8 @@ function fixture(initial={}){
   fbOnValue:(path,next,error)=>{const sub={path,next,error,stopped:0};subscriptions.push(sub);return()=>sub.stopped++;},
   fbUpdate:(path,batch)=>{writes.push({path,batch:plain(batch)});return Promise.resolve();},
   fbGet(){throw Error('El observador no debe consultar datos');},fbSet(){throw Error('El observador no debe crear registros');},fetch(){throw Error('Sin red en esta prueba');}};
- c.window=c;vm.runInNewContext(source,c);
+ require('./helpers/draft-transaction.cjs')(c);
+ c.fbApp={options:{databaseURL:'https://a.example.test'}};c.fbDB={app:c.fbApp};c.window=c;vm.runInNewContext(source,c);
  const emit=(name,event={})=>(events[name]||[]).forEach(callback=>callback(event));
  return {c,storage,subscriptions,writes,timers,messages,fields,body,get storageWrites(){return storageWrites;},emit,
   start(){emit('sisventas:session-ready');},receive(data,sub=subscriptions.at(-1)){sub.next({val:()=>plain(data)});},
@@ -59,7 +60,7 @@ test('cada snapshot es una copia profundamente inmutable y un observador que fal
  f.c.svDrafts.subscribe(state=>{a.push(state);if(state.records.length)state.records[0].data.fields[0].value='Cambio del observador';throw Error('Fallo del observador');});
  f.c.svDrafts.subscribe(state=>b.push(state));f.start();f.receive({});f.c.svDrafts.begin('presupuesto');f.edit('Contenido real');f.runTimers();
  const first=a.at(-1),second=b.at(-1);assert.notEqual(first,second);assert.ok(Object.isFrozen(first));assert.ok(Object.isFrozen(first.records));assert.ok(Object.isFrozen(first.records[0].data.fields[0]));
- assert.equal(second.records[0].data.fields[0].value,'Contenido real');assert.equal(Object.values(f.storage).map(JSON.parse)[0].data.fields[0].value,'Contenido real');assert.equal(f.writes[0].batch[first.records[0].id].data.fields[0].value,'Contenido real');
+ assert.equal(second.records[0].data.fields[0].value,'Contenido real');assert.equal(Object.keys(f.storage).filter(k=>k.startsWith('sv:commercial-draft:')).map(k=>f.storage[k]).map(JSON.parse)[0].data.fields[0].value,'Contenido real');assert.equal(f.writes[0].batch[first.records[0].id].data.fields[0].value,'Contenido real');
 });
 
 test('unsubscribe es idempotente y sólo retira su propio observador',()=>{
