@@ -27,7 +27,7 @@ function confirmOrigins(state,r){
  }
  Object.assign(state,structuredClone(r.originUpdates));
 }
-function fixture(){const order={_svReadRevision:3,estado:'recepcion_parcial',ventaFbKey:'v1',items:[{productoKey:'p1',cantidadOrdenada:3,cantidadRecibida:2,costoRealAcumulado:14,costoUnitarioReal:7}],recepciones:[{id:'receipt1',ts:10,usuario:'u',items:[{index:0,cantidad:2,costoUnitarioReal:7}]}],totalRealRecibido:14};const state={'sv_chat_roles/u':{activo:true,rol:'administrativo'},'sv_permisos/administrativo':{indiceVersion:2,indiceRevision:4,indiceModulos:{ordenes:true},acciones:{ordenes:{anularRecepcion:true}}},'sv_access_resets/u':{version:8},'sisventas/config/stockFlow':{schema:1,ready:true,cutId:'cut1'},'sisventas/ordenes/o1':order,'sisventas/inventario_operativo/p1':{general:8,enCompra:4,stockFlowRevision:7,costoReferenciaStock:{unit:7},operaciones:{receipt1:10}}};const declaration={kind:'incorrect-entry',reason:'Cantidad ingresada por error',receiptIds:['receipt1'],quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'};const input={orderKey:'o1',operationId:'annul1',expectedHash:F.sourceDigest(order),declaration};seedOrigin(state,'o1');const reads=[];return{state,reads,input,ports:{readFresh:async p=>{reads.push(p);return structuredClone(state[p]??null);},authenticatedActor:async()=>({uid:'u',claims:{uid:'u',svAccessVersion:8}}),now:()=>20}};}
+function fixture(){const order={_svReadRevision:3,estado:'recepcion_parcial',numero:'OC-1',items:[{productoKey:'p1',cantidadOrdenada:3,cantidadRecibida:2,costoRealAcumulado:14,costoUnitarioReal:7}],recepciones:[{id:'receipt1',ts:10,usuario:'u',items:[{index:0,cantidad:2,costoUnitarioReal:7}]}],totalRealRecibido:14};const state={'sv_chat_roles/u':{activo:true,rol:'administrativo'},'sv_permisos/administrativo':{indiceVersion:2,indiceRevision:4,indiceModulos:{ordenes:true},acciones:{ordenes:{anularRecepcion:true}}},'sv_access_resets/u':{version:8},'sisventas/config/stockFlow':{schema:1,ready:true,cutId:'cut1'},'sisventas/ordenes/o1':order,'sisventas/inventario_operativo/p1':{general:8,enCompra:4,stockFlowRevision:7,costoReferenciaStock:{unit:7},operaciones:{receipt1:10}}};const declaration={kind:'incorrect-entry',reason:'Cantidad ingresada por error',receiptIds:['receipt1'],quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'};const input={orderKey:'o1',operationId:'annul1',expectedHash:F.sourceDigest(order),declaration};seedOrigin(state,'o1');const reads=[];return{state,reads,input,ports:{readFresh:async p=>{reads.push(p);return structuredClone(state[p]??null);},authenticatedActor:async()=>({uid:'u',claims:{uid:'u',svAccessVersion:8}}),now:()=>20}};}
 test('declaración responsable autorizada compone cálculo real y preserva economía',async()=>{const f=fixture(),before=structuredClone(f.state),r=await Module.create(f.ports).prepare(f.input);assert.equal(r.status,'prepared');assert.deepEqual(f.state,before);assert.equal(r.committed,undefined);assert.equal(r.records.length,2);const order=r.records[0].after;assert.deepEqual(order.items,before['sisventas/ordenes/o1'].items);assert.deepEqual(order.recepciones,before['sisventas/ordenes/o1'].recepciones);assert.deepEqual(order.anulacionRecepcion.declaration,f.input.declaration);assert.equal(order.anulacionRecepcion.evidenceOrigin,'authorized-responsible-declaration');assert.equal(r.records[1].after.general,6);assert.equal(r.records[1].after.enCompra,3);assert.equal(r.records[1].after.stockFlowRevision,8);assert.deepEqual(r.records[1].after.costoReferenciaStock,{unit:7});assert.ok(!r.records.some(x=>x.path.includes('/ventas/')));});
 test('pérdida de ACK y recarga: misma intención no produce segundo descuento',async()=>{const f=fixture(),a=Module.create(f.ports),r=await a.prepare(f.input);let commits=0;
  // Atomic local fixture only: not Firebase/CAS authority evidence.
@@ -43,7 +43,7 @@ test('cambio concurrente conserva precondición original y no se confunde con CA
 const a='sisventas/ordenes/o1',b='sisventas/ordenes/o2',p='sisventas/inventario_operativo/p1';
 function pair(duplicate=false){
  const f=fixture(),s=f.state;
- s[b]=structuredClone(s[a]);s[b].ventaFbKey='v2';
+ s[b]=structuredClone(s[a]);s[b].numero='OC-2';
  if(!duplicate){
   Object.assign(s[b].recepciones[0],{id:'receipt2',ts:11});
   s[p].operaciones.receipt2=11;seedOrigin(s,'o2');
@@ -133,4 +133,12 @@ test('Sólo cambia el origen entre preparación y commit, o antes de confirmar u
  await deniedWithoutChanges(x,x.first);
  const y=pair();apply(y.s,await y.prepare(y.first));y.s[slot].reversedBy='competing';
  await deniedWithoutChanges(y,y.first);
+});
+
+test('venta vinculada ausente exige revisión, nunca anula sólo stock',async()=>{
+ const f=fixture(),order=f.state['sisventas/ordenes/o1'];
+ order.ventaFbKey='v1';f.input.expectedHash=F.sourceDigest(order);
+ const before=structuredClone(f.state);
+ await assert.rejects(Module.create(f.ports).prepare(f.input),{code:'SV_PURCHASE_ANNUL_REVIEW',statusCode:409});
+ assert.ok(f.reads.includes('sisventas/ventas/v1'));assert.deepEqual(f.state,before);
 });

@@ -155,3 +155,11 @@ En la base histórica c80c4938, el caso estricto se ejecuta con SV_OC_IDENTITY_S
 El escenario ambiguo ahora es obligatorio sin variable de entorno. Joint registra la procedencia de cada ingreso por identificador en sv_purchase_receipt_origins/v1 y exige que el destino esté ausente al crear. La anulación compara el registro completo y añade reversedBy en la misma decisión condicionada. Si faltan datos, la operación pasa a revisión. La recuperación contrasta los comprobantes de la orden, las marcas de inventario y el origen de cada recepción antes de limpiar el intento. Si falta evidencia, se conserva el pendiente sin repetir la anulación.
 
 Los casos conjuntos tienen una diferencia técnica adicional de origen respecto a las 74 originales. No hay autorización de Firebase implícita para esta ruta. Las pruebas con almacenamiento en memoria y reinicio de proceso con JSON ficticio no acreditan persistencia remota. En ese ensayo todavía no se aplicaba el criterio aprobado para el costo y el estado de venta.
+
+## Aplicación local del criterio aprobado, 15 de diciembre
+
+Al anular un ingreso incorrecto, el cálculo utiliza las recepciones válidas de cada renglón y el costo presupuestado original por las unidades sin respaldo. Una devolución al proveedor sigue su circuito propio. Una corrección posterior o una relación ambigua exige revisión. Se conserva la historia en la orden y en el origen, con revisiones crecientes.
+
+El caso de dos unidades a $12 devuelve el costo a $14 y el margen a $86 sobre $100. El control de diferencias registra 65 rutas frente al estado previo al ingreso. Hay 18 comerciales, 33 derivadas, 13 de evidencia y el registro de origen. Anular la orden tampoco elimina al cliente de prueba. Con dos órdenes válidas el ensayo secuencial conserva el aporte restante y verifica $24 → $17 → $14. El ensayo SQLite admite 64 condiciones y rechaza los casos que exceden el límite sin aplicar cambios parciales.
+
+La identidad v1 por sí sola no demuestra la asociación histórica de venta y renglón si todas las referencias se reemplazaron de forma coherente. La validación actual contrasta los registros disponibles. El proveedor SQLite es de ensayo. Queda pendiente acreditar el circuito nativo.

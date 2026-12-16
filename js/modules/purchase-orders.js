@@ -2462,7 +2462,15 @@
     }catch(error){
       if(cancellationCurrent(view)){
         state.orderAnnulUnconfirmed=error?.code!=='SV_OC_RECEIPT_CONFLICT';
-        view.status.textContent=error?.committed===true?'Anulación confirmada. Falta limpiar el pendiente local; usá Verificar anulación. No se reenviará.':state.orderAnnulUnconfirmed?'Anulación sin confirmar. Usá Verificar anulación; no se reenviará.':error.message;
+        var incorrect=declaration.kind==='incorrect-entry';
+        var originReview=incorrect && [error?.code,error?.cause?.code].includes('SV_OC_RECEIPT_ORIGIN_REVIEW');
+        if(error?.committed===true)view.status.textContent='Anulación confirmada. Falta limpiar el pendiente local; usá Verificar anulación. No se reenviará.';
+        else if(state.orderAnnulUnconfirmed){
+          view.status.textContent=(originReview?'Revisá el ingreso, las demás recepciones y los costos de cada renglón de venta. ':'')+
+            'Anulación sin confirmar. Usá Verificar anulación; no se reenviará.';
+        }else{
+          view.status.textContent=error.message+(incorrect?' Revisá la orden, las recepciones y los costos por renglón antes de volver a confirmar.':'');
+        }
         view.verify.hidden=!state.orderAnnulUnconfirmed;
       }
     }finally{

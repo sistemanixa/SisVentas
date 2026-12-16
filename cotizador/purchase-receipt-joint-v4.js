@@ -89,28 +89,48 @@ function cancellation({readFresh,authenticatedActor,atomicCommit,now}){
   const {operationId,records,preconditions}=prepared;
   if(prepared.status==='replay')return {status:'replay',operationId};
   if(prepared.status!=='prepared'||!records.length)throw Error('Sin propuesta');
-  const patch={};
-  for(const {path,before,after} of records){
-   if(!same(before,preconditions[path]))throw Error('Original divergente');
-   const [,domain,key]=path.split('/'),mirror='sisventas/compras_resumen/'+domain+'/'+key;
-   const original=await readFresh(mirror);
-   if(!same(original,Operational.summary(domain,before)))throw Error('Resumen desactualizado');
-   preconditions[mirror]=structuredClone(original);
-   Object.assign(patch,Operational.plan(path,before,after,operationId));
-   patch[mirror]=Operational.summary(domain,patch[path]);
-  }
-  const plan={patch,preconditions,operationId};
-  await augment(plan,readFresh);
-  const orderPath='sisventas/ordenes/'+body.orderKey;
-  const refs=retainedOrderRefs(orderPath,preconditions[orderPath],patch[orderPath]);
-  if(Object.keys(preconditions).length+refs.length>64)throw Error('Demasiadas referencias de compra.');
-  for(const ref of refs){
-   if(patch[ref]!==true||await readFresh(ref)!==true)throw Error('Referencia de compra desactualizada.');
-   preconditions[ref]=true;
-  }
-  for(const [slot,next] of Object.entries(prepared.originUpdates)){
-   if(!preconditions[slot]||Object.hasOwn(patch,slot))throw Error('Comprobante divergente');
-   patch[slot]=next;
+  let plan;
+  try{
+   const patch={};
+   const orderPath='sisventas/ordenes/'+body.orderKey;
+   const source=preconditions[orderPath];
+   const salePath=source.ventaFbKey&&body.declaration.kind==='incorrect-entry'?'sisventas/ventas/'+source.ventaFbKey:null;
+   for(const {path,before,after} of records){
+    if(!same(before,preconditions[path]))throw Error('Original divergente');
+    const [,domain,key]=path.split('/'),mirror='sisventas/compras_resumen/'+domain+'/'+key;
+    if(Object.hasOwn(patch,path))throw Error('Original duplicado');
+    if(domain==='ventas'){
+     if(path!==salePath||after._svReadOperation!==operationId||after._svReadRevision!==(before._svReadRevision??0)+1)throw Error('Venta divergente');
+     patch[path]=structuredClone(after);
+     continue;
+    }
+    const original=await readFresh(mirror);
+    if(!same(original,Operational.summary(domain,before)))throw Error('Resumen desactualizado');
+    preconditions[mirror]=structuredClone(original);
+    Object.assign(patch,Operational.plan(path,before,after,operationId));
+    patch[mirror]=Operational.summary(domain,patch[path]);
+   }
+   plan={patch,preconditions,operationId};
+   if(salePath){
+    if(!patch[salePath])throw Error('Falta reversión de costo');
+    const required=structuredClone(preconditions),sources=structuredClone(patch);
+    await require('./purchase-receipt-annul-projections-v4').augment(plan,readFresh);
+    for(const [path,value] of Object.entries(required))if(!same(value,preconditions[path]))throw Error('Condición divergente');
+    for(const [path,value] of Object.entries(sources))if(!same(value,patch[path]))throw Error('Original divergente');
+    if(!patch[Graph.recordPath(salePath)]||!patch[Graph.recordPath(orderPath)]||!patch[Graph.ROOT+'/coverage'])throw Error('Cobertura incompleta');
+   }else await augment(plan,readFresh);
+   const refs=retainedOrderRefs(orderPath,preconditions[orderPath],patch[orderPath]);
+   if(new Set([...Object.keys(preconditions),...refs]).size>64)throw Error('Demasiadas referencias de compra.');
+   for(const ref of refs){
+    if(patch[ref]!==true||await readFresh(ref)!==true)throw Error('Referencia de compra desactualizada.');
+    preconditions[ref]=true;
+   }
+   for(const [slot,next] of Object.entries(prepared.originUpdates)){
+    if(!preconditions[slot]||Object.hasOwn(patch,slot))throw Error('Comprobante divergente');
+    patch[slot]=next;
+   }
+  }catch(cause){
+   throw Object.assign(Error('Revisá los originales y las proyecciones de la compra.'),{code:'SV_PURCHASE_ANNUL_REVIEW',statusCode:409,cause});
   }
   const ack=await atomicCommit(plan);
   if(ack?.committed!==true||ack.operationId!==operationId)throw Error('Verificar anulación');

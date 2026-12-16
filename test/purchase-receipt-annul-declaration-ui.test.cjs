@@ -31,3 +31,29 @@ function typeCharacters(input,text){for(const char of text){input.selectionStart
 for(const separator of [',','.'])test('annul quantity typing '+separator+' uses shared limiter without notifications, rounding or writes',async()=>{const f=await fixture();f.order.items[0].unidad='Metro';const business=structuredClone(f.backend.t),v=await f.open(),input=v.body.querySelector('[data-annul-quantity]');assert.equal(input.getAttribute('type'),'text');assert.equal(input.getAttribute('inputmode'),'decimal');input.focus();typeCharacters(input,'0'+separator+'12');typeCharacters(input,'9');assert.equal(input.value,'0'+separator+'12');assert.equal(f.document.activeElement,input);assert.deepEqual(f.notes,[]);assert.equal(v.status.textContent,'');assert.equal(f.backend.calls,0);assert.deepEqual(f.backend.t,business);input.value='';input.fire('input');typeCharacters(input,'1'+separator+'00');f.fill(v);input.value='1'+separator+'00';const declaration=f.c.collectCancellationDeclaration(v);assert.equal(declaration.quantities[0].quantity,1);assert.deepEqual(f.notes,[]);assert.equal(f.backend.calls,0);});
 test('unit quantity prevents separator while typing without warning or changing previous business',async()=>{const f=await fixture(),business=structuredClone(f.backend.t),v=await f.open(),input=v.body.querySelector('[data-annul-quantity]');assert.equal(input.getAttribute('inputmode'),'numeric');typeCharacters(input,'1');typeCharacters(input,',');typeCharacters(input,'.');assert.equal(input.value,'1');assert.deepEqual(f.notes,[]);assert.equal(v.status.textContent,'');assert.deepEqual(f.backend.t,business);assert.equal(f.backend.calls,0);});
 test('paste with excess decimals keeps first two typed decimals without rounding or a warning',async()=>{const f=await fixture();f.order.items[0].unidad='Metro';const v=await f.open(),input=v.body.querySelector('[data-annul-quantity]');input.value='';input.fire('beforeinput',{data:'0,129',inputType:'insertFromPaste',isComposing:false});input.value='0,129';input.fire('input');assert.equal(input.value,'0,12');assert.deepEqual(f.notes,[]);assert.equal(v.status.textContent,'');assert.equal(f.backend.calls,0);});
+test('ingreso erróneo: revisión de origen conserva datos y sólo permite verificar, sin reenvío',async()=>{
+ let sends=0;
+ const f=await fixture({sendIntent:async()=>{sends++;throw Object.assign(Error('interno'),{code:'SV_OC_RECEIPT_ORIGIN_REVIEW'});}});
+ const v=await f.open(),before=structuredClone(f.backend.t);f.fill(v);
+ const reason=v.body.querySelector('[data-annul-reason]').value;
+ await f.c.submitCancellationDeclaration();
+ assert.match(v.status.textContent,/Revisá el ingreso/);assert.match(v.status.textContent,/costos/);
+ assert.match(v.status.textContent,/Verificar anulación/);assert.doesNotMatch(v.status.textContent,/interno/);
+ assert.equal(v.submit.disabled,true);assert.equal(v.verify.hidden,false);assert.equal(f.backend.cache.size,1);
+ await f.c.submitCancellationDeclaration();await f.c.verifyOrderCancellation();
+ assert.equal(sends,1);assert.equal(f.backend.cache.size,1);assert.equal(f.c.closes,0);
+ assert.equal(v.body.querySelector('[data-annul-reason]').value,reason);
+ assert.deepEqual(f.backend.t,before);
+});
+test('ingreso erróneo: rechazo definitivo recomienda revisar sin asumir qué cambió',async()=>{
+ const f=await fixture({sendIntent:async()=>{throw Object.assign(Error('Conflicto'),{code:'SV_OC_RECEIPT_CONFLICT'});}});
+ const v=await f.open();f.fill(v);await f.c.submitCancellationDeclaration();
+ assert.match(v.status.textContent,/Conflicto/);assert.match(v.status.textContent,/recepciones/);
+ assert.equal(f.backend.cache.size,0);assert.equal(v.submit.disabled,false);assert.equal(v.verify.hidden,true);
+});
+test('una devolución física no se presenta como corrección del costo de venta',async()=>{
+ const f=await fixture({sendIntent:async()=>{throw Object.assign(Error('Conflicto'),{code:'SV_OC_RECEIPT_CONFLICT'});}});
+ const v=await f.open();f.fill(v);v.body.querySelector('[data-annul-kind]').value='supplier-return';
+ await f.c.submitCancellationDeclaration();assert.equal(v.status.textContent,'Conflicto');
+ assert.equal(f.backend.cache.size,0);assert.equal(v.verify.hidden,true);
+});

@@ -15,9 +15,31 @@ function originSlots(plan,orderKey,uid,annul){
  const ids=annul?order?.recepciones?.map(r=>r.id):[operationId];
  if(!ids?.length||new Set(ids).size!==ids.length||Object.keys(old).length>64)throw conflict();
  const slots=ids.map(Identity.path);
+ // Other active receipts are comparison-only dependencies, never reversal targets.
+ let required=slots;
+ if(annul&&order.ventaFbKey&&after?.anulacionRecepcion?.kind==='incorrect-entry'){
+  const salePath='sisventas/ventas/'+order.ventaFbKey;
+  const sale=old[salePath],next=patch[salePath],kept={};
+  if(!next||!Array.isArray(sale?.ordenesCompraIds)||!sale.ordenesCompraIds.includes(orderKey))throw conflict();
+  const applied=Object.keys(sale.recepcionesAplicadas||{});
+  if(!ids.every(id=>applied.includes(id)))throw conflict();
+  required=applied.map(Identity.path);
+  for(const id of applied){
+   const record=old[Identity.path(id)];
+   if(!record||record.stamp!==sale.recepcionesAplicadas[id])throw conflict();
+   if(ids.includes(id))continue;
+   if(record.orderKey===orderKey||!sale.ordenesCompraIds.includes(record.orderKey))throw conflict();
+   const source=old['sisventas/ordenes/'+record.orderKey];
+   if(source?.ventaFbKey!==order.ventaFbKey||source.anulada||source.estado==='cancelada')throw conflict();
+   Identity.verify({orderKey:record.orderKey,order:source,operationId:id,record});
+   kept[id]=record.stamp;
+  }
+  if(!same(kept,next.recepcionesAplicadas??{}))throw conflict();
+ }
  for(const map of [old,patch]){
+  const allowed=map===old?required:slots;
   const paths=Object.keys(map).filter(p=>p.split('/')[0]==='sv_purchase_receipt_origins');
-  if(paths.length!==slots.length||paths.some(p=>!slots.includes(p)))throw conflict();
+  if(paths.length!==allowed.length||paths.some(p=>!allowed.includes(p)))throw conflict();
  }
  for(const [i,slot] of slots.entries()){
   const id=ids[i],record=annul?old[slot]:patch[slot];

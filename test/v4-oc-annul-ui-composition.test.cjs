@@ -11,7 +11,14 @@ test('explicit linked-sale UI declaration preserves economics and does not close
  assert.equal(done,false);assert.equal(x.calls,1);assert.equal(x.f.writes,2);assert.equal(x.cache.size,1);
  assert.equal(ui.c.closes,0);assert.equal(ui.c.cancellationDialog,view);assert.equal(ui.notes.some(n=>/confirmada/i.test(n)),false);await ui.c.submitCancellationDeclaration();assert.equal(x.calls,1);
  assert.equal(x.tree.sisventas.inventario_operativo.product.general,10);assert.equal(x.tree.sisventas.compras_resumen.inventario_operativo.product.general,10);
- assert.deepEqual(x.tree.sisventas.ventas,x.before.sisventas.ventas);assert.deepEqual(x.tree.sisventas.pagos,x.before.sisventas.pagos);assert.deepEqual(x.tree.sisventas.ordenes.order.items,x.before.sisventas.ordenes.order.items);assert.deepEqual(x.tree.sisventas.ordenes.order.recepciones,x.before.sisventas.ordenes.order.recepciones);
+ const expected=structuredClone(x.before.sisventas.ventas),v=expected.sale;
+ assert.equal(v.costoTotal,16);
+ delete v.recepcionesAplicadas;
+ for(const field of ['cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','proveedorCompraReal','proveedorCompraRealKey'])delete v.items[0][field];
+ Object.assign(v.items[0],{costoUnitarioCompra:7,costoTotalCompra:14});
+ Object.assign(v,{costoTotal:14,margenPct:86,compraEstado:'preparacion',_svReadRevision:v._svReadRevision+1,
+  _svReadOperation:'ui-annul-1',conciliacionCompraActualizadaEn:300});
+ assert.deepEqual(x.tree.sisventas.ventas,expected);assert.deepEqual(x.tree.sisventas.pagos,x.before.sisventas.pagos);assert.deepEqual(x.tree.sisventas.ordenes.order.items,x.before.sisventas.ordenes.order.items);assert.deepEqual(x.tree.sisventas.ordenes.order.recepciones,x.before.sisventas.ordenes.order.recepciones);
  assert.equal(x.request.expectedHash,Digest.sourceDigest(order));assert.equal(x.request.declaration.kind,'incorrect-entry');assert.equal(x.request.declaration.custody,'none-affected');assert.deepEqual(x.request.declaration.quantities,[{index:0,quantity:1}]);
  x.releaseAck();await pending;assert.equal(x.cache.size,0);assert.equal(ui.c.closes,1);assert.match(ui.notes.at(-1),/confirmada/);assert.equal(x.tree.sisventas.ordenes.order.anulada,true);
 });

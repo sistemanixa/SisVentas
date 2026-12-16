@@ -24,7 +24,20 @@ async function run(){
  ui.fill(view);await ui.c.submitCancellationDeclaration();
  assert.equal(x.calls,1);assert.equal(f.writes,2);assert.equal(read().general,10);
  assert.equal(tree.sisventas.compras_resumen.inventario_operativo.product.general,10);
- assert.deepEqual(tree.sisventas.ventas,sale);
+
+ const restored=tree.sisventas.ventas.sale;
+ assert.equal(sale.sale.costoTotal,24);
+ assert.equal(sale.sale.total-sale.sale.costoTotal,76);
+ assert.equal(restored.costoTotal,14);
+ assert.equal(restored.total-restored.costoTotal,86);
+ assert.equal(restored.items[0].costoUnitarioCompra,7);
+ assert.equal(restored.items[0].costoTotalCompra,14);
+ assert.equal(restored.compraEstado,'preparacion');
+ assert.equal(restored._svReadRevision,sale.sale._svReadRevision+1);
+ assert.equal(restored._svReadOperation,'ui-annul-1');
+ assert.equal(Object.keys(restored.recepcionesAplicadas||{}).length,0);
+ for(const field of ['productoKey','qty','punit','sub','costoUnitarioPresupuestado','costoTotalPresupuestado'])
+  assert.deepEqual(restored.items[0][field],before.sisventas.ventas.sale.items[0][field]);
  assert.deepEqual(tree.sisventas.ordenes.order.recepciones,order.recepciones);
  assert.equal(tree.sisventas.ordenes.order.totalRealRecibido,24);
  assert.equal(x.cache.size,0); assert.deepEqual(tree.sisventas.pagos,before.sisventas.pagos);
@@ -57,16 +70,16 @@ test('PRUEBA · la anulación revierte el ingreso físico y conserva diferencias
  const {reversedBy,...record}=origins.v1['fixture-receipt-1'];
  assert.equal(reversedBy,'ui-annul-1');
  assert.ok(require('../cotizador/purchase-receipt-identity-v4').verify({orderKey:'order',order:tree.sisventas.ordenes.order,operationId:'fixture-receipt-1',record}));
- assert.equal(diffs.length,75);
+ assert.equal(diffs.length,65);
  const report=diffs.filter(d=>d.path!=='/sv_purchase_receipt_origins').map(({path})=>[classify(path),path]);
- assert.equal(new Set(report.map(row=>row[1])).size,74);
+ assert.equal(new Set(report.map(row=>row[1])).size,64);
  const counts={};
  for(const [group] of report)counts[group]=(counts[group]||0)+1;
  t.diagnostic(JSON.stringify(counts));
  if(process.env.SV_PRUEBA_DIFF==='1')for(const row of report)t.diagnostic(row.join(' '));
- assert.deepEqual(counts,{comercial:26,derivado:34,evidencia:14});
+ assert.deepEqual(counts,{comercial:18,derivado:33,evidencia:13});
  assert.equal(before.sisventas.ventas.sale.costoTotal,14);
- assert.equal(tree.sisventas.ventas.sale.costoTotal,24);
+ assert.equal(tree.sisventas.ventas.sale.costoTotal,14);
  assert.equal(tree.sisventas.ordenes.order.estado,'cancelada');
  assert.equal(tree.sisventas.inventario_operativo.product.enCompra,0);
  assert.equal(tree.sisventas.inventario_operativo.product.stockFlowRevision,3);
