@@ -42852,71 +42852,78 @@ async function eliminarCliente(el) {
 
   var msg = '¿Eliminar cliente "' + (cli.nombre||'') + '"?\n\nEsta acción no se puede deshacer.';
   if (resumen.length) {
-    msg += '\n\nTambién se eliminará todo lo asociado:\n• ' + resumen.join('\n• ');
+    msg += '\n\nSe eliminarán en orden los siguientes registros. Si un paso falla, los anteriores no se recuperan automáticamente:\n• ' + resumen.join('\n• ');
   }
-  if (!await svConfirm(msg)||!vigente()||cli.fbKey!==clave) return;
-  if (!window.fbDB) { notify('Sin conexión'); return; }
-  var ventaFacturada = ventasCli.find(function(v){ return v.factura && v.factura.cae; });
-  if (ventaFacturada) {
-    notify('No se puede eliminar: el cliente tiene la venta ' + ventaFacturada.id + ' con factura electrónica (CAE) emitida. Anulá esa factura con una nota de crédito en ARCA antes de eliminar el cliente.');
-    return;
+  var enCurso = eliminarCliente.enCurso || (eliminarCliente.enCurso = new Set());
+  if (enCurso.has(clave)) { notify('Ya se está eliminando este cliente.'); return; }
+  enCurso.add(clave);
+  try {
+    if (!await svConfirm(msg)||!vigente()||cli.fbKey!==clave) return;
+    if (!window.fbDB) { notify('Sin conexión'); return; }
+    var ventaFacturada = ventasCli.find(function(v){ return v.factura && v.factura.cae; });
+    if (ventaFacturada) {
+      notify('No se puede eliminar: el cliente tiene la venta ' + ventaFacturada.id + ' con factura electrónica (CAE) emitida. Anulá esa factura con una nota de crédito en ARCA antes de eliminar el cliente.');
+      return;
+    }
+
+    var pasos = [], vistos = new Set();
+    function agregar(tipo, fila, borrar) {
+      var key = fila.fbKey;
+      if (typeof key !== 'string' || !key.trim()) return false;
+      var id = tipo + '/' + key;
+      if (!vistos.has(id)) {
+        vistos.add(id);
+        pasos.push({tipo:tipo, fila:fila, key:key, borrar:borrar});
+      }
+      return true;
+    }
+    function preparar() {
+      for (var venta of ventasCli) {
+        if (!agregar('venta', venta, ventasPagosPersistirEliminarVenta)) return false;
+        for (var ot of (otData||[])) {
+          if (_svRegistroPerteneceVenta(ot, venta) && !agregar('OT', ot, otPersistirEliminar)) return false;
+        }
+        for (var pago of (window._pagosListaActual||[])) {
+          if (_svRegistroPerteneceVenta(pago, venta) && !agregar('pago', pago, ventasPagosPersistirEliminarPago)) return false;
+        }
+      }
+      for (var p of pptosCli) {
+        if (!agregar('presupuesto', p, function(key){return pptoPersistirEliminar(key,null,null,'cascada-cliente');})) return false;
+      }
+      for (var o of otSueltasCli) if (!agregar('OT', o, otPersistirEliminar)) return false;
+      for (var suelto of pagosSueltosCli) if (!agregar('pago', suelto, ventasPagosPersistirEliminarPago)) return false;
+      return true;
+    }
+    if (!preparar()) {
+      notify('Faltan datos de movimientos vinculados. Recargá la ficha antes de eliminar.');
+      return;
+    }
+    // Cada persistencia mantiene sus controles propios. No iniciar otra si la anterior no se confirmó.
+    var confirmados=0, tipo='cliente';
+    try {
+      for (var paso of pasos) {
+        if (!vigente() || cli.fbKey!==clave) return;
+        tipo=paso.tipo;
+        if (paso.fila.fbKey!==paso.key) throw Error('Cambió el registro');
+        var resultado=await paso.borrar(paso.key);
+        if (!vigente() || cli.fbKey!==clave) return;
+        if (resultado===false || resultado?.committed===false || resultado?.pending===true || resultado?.ok===false) throw Error('Sin confirmar');
+        confirmados++;
+      }
+      if (!vigente() || cli.fbKey!==clave) return;
+      tipo='cliente';
+      var final=await window.fbRemove(window.fbRef(db, FB_PATHS.clientes + '/' + clave));
+      if (!vigente()) return;
+      if (final===false || final?.committed===false || final?.pending===true || final?.ok===false) throw Error('Sin confirmar');
+    } catch(error) {
+      if (vigente()) notify('No se confirmó la eliminación de '+tipo+'. '+(confirmados?'Registros ya eliminados: '+confirmados+'. ':'')+'Recargá la ficha y revisá los movimientos antes de volver a intentar.');
+      return;
+    }
+    notify('✓ Cliente eliminado' + (resumen.length ? ' (' + resumen.join(', ') + ')' : ''));
+    if (typeof registrarActividad === 'function') registrarActividad('Cliente eliminado en cascada', (cli.nombre||'') + ' — ' + resumen.join(', '));
+  } finally {
+    enCurso.delete(clave);
   }
-
-  var promesas = [];
-  var vinculados=ventasCli.concat(pptosCli,otSueltasCli,pagosSueltosCli,
-    (otData||[]).concat(window._pagosListaActual||[]).filter(function(row){
-      return ventasCli.some(function(v){return _svRegistroPerteneceVenta(row,v);});
-    }));
-  if(vinculados.some(function(row){return !row.fbKey;})){
-    notify('Faltan datos de movimientos vinculados. Recargá la ficha antes de eliminar.');
-    return;
-  }
-  // (borra también la OT vinculada y los pagos de esa venta)
-  ventasCli.forEach(function(v) {
-    if (!v.fbKey) return;
-    promesas.push(ventasPagosPersistirEliminarVenta(v.fbKey));
-    var otVinculadas = (otData||[]).filter(function(o){ return _svRegistroPerteneceVenta(o, v); });
-    otVinculadas.forEach(function(otVinculada) {
-      if (otVinculada && otVinculada.fbKey) {
-        promesas.push(otPersistirEliminar(otVinculada.fbKey));
-      }
-    });
-    var pagosVenta = (window._pagosListaActual||[]).filter(function(p){ return _svRegistroPerteneceVenta(p, v) && p.fbKey; });
-    pagosVenta.forEach(function(p) {
-      promesas.push(ventasPagosPersistirEliminarPago(p.fbKey));
-    });
-  });
-
-  // Presupuestos del cliente
-  pptosCli.forEach(function(p) {
-    if (p.fbKey) promesas.push(pptoPersistirEliminar(p.fbKey, null, null, 'cascada-cliente'));
-  });
-
-  // OT sueltas del cliente (sin venta asociada, ej. service/garantía directo)
-  otSueltasCli.forEach(function(o) {
-    if (o.fbKey) promesas.push(otPersistirEliminar(o.fbKey));
-  });
-
-  // Pagos sueltos del cliente (sin venta asociada)
-  pagosSueltosCli.forEach(function(p) {
-    if (p.fbKey) promesas.push(ventasPagosPersistirEliminarPago(p.fbKey));
-  });
-
-  return Promise.all(promesas)
-    .then(async function(resultados) {
-      if(!vigente()||cli.fbKey!==clave)return;
-      if(resultados.some(function(r){return r===false||r?.committed===false;})){
-        notify('No se confirmó la eliminación de todos los movimientos. Se conservó el cliente.');
-        return;
-      }
-      await window.fbRemove(window.fbRef(db, FB_PATHS.clientes + '/' + clave));
-      if(!vigente())return;
-      notify('✓ Cliente y todo lo asociado eliminado' + (resumen.length ? ' (' + resumen.join(', ') + ')' : ''));
-      if (typeof registrarActividad === 'function') {
-        registrarActividad('Cliente eliminado en cascada', (cli.nombre||'') + ' — ' + resumen.join(', '));
-      }
-    })
-    .catch(function(e){ if(vigente())notify('Error al eliminar: ' + e.message); });
 }
 
 function eliminarClienteDesdeHistorial() {

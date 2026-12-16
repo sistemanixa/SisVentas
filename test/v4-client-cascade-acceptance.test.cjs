@@ -33,3 +33,37 @@ test('Una venta vinculada sin clave impide iniciar el borrado',async()=>{
  const f=fixture();delete f.c.ventasList[0].fbKey;
  await f.run();assert.equal(f.attempts.length,0);
 });
+
+test('Eliminación confirmada paso a paso, sin repetir filas ni lanzar dos recorridos',async()=>{
+ const f=fixture(),paths=[];let release;
+ f.c.otData.push({...f.c.otData[0]});
+ f.c.fbRemove=ref=>{paths.push(ref.path);if(paths.length===1)return new Promise(r=>release=r);};
+ const run=f.run();await new Promise(setImmediate);await f.run();
+ assert.deepEqual(paths,['sisventas/ventas/v']);release();await run;
+ assert.deepEqual(paths,['sisventas/ventas/v','sisventas/ordenes_trabajo/ot','sisventas/pagos/p','sisventas/clientes/c']);
+});
+test('Un fallo posterior conserva la ficha, informa lo confirmado y detiene los pasos restantes',async()=>{
+ const f=fixture(),paths=[];
+ f.c.fbRemove=async ref=>{paths.push(ref.path);if(paths.length===2)throw Error('denied')};
+ await f.run();
+ assert.deepEqual(paths,['sisventas/ventas/v','sisventas/ordenes_trabajo/ot']);
+ assert.match(f.notes.at(-1),/eliminados: 1/);
+});
+test('Una operación pendiente no permite enviar el paso siguiente',async()=>{
+ const f=fixture(),paths=[];
+ f.c.fbRemove=async ref=>{paths.push(ref.path);return {pending:true}};
+ await f.run();assert.deepEqual(paths,['sisventas/ventas/v']);
+});
+
+test('Doble clic antes de confirmar no abre dos confirmaciones ni elimina al cancelar',async()=>{
+ const f=fixture();let accept,calls=0;
+ f.confirm(()=>{calls++;return new Promise(r=>accept=r)});
+ const a=f.run(),b=f.run();assert.equal(calls,1);accept(false);await Promise.all([a,b]);
+ assert.equal(f.attempts.length,0);
+ f.confirm(async()=>false);await f.run();assert.equal(f.attempts.length,0);
+});
+test('Una revocación durante el borrado impide despachar la siguiente instrucción',async()=>{
+ const f=fixture(),paths=[];
+ f.c.fbRemove=async ref=>{paths.push(ref.path);f.permission(false)};
+ await f.run();assert.deepEqual(paths,['sisventas/ventas/v']);
+});
