@@ -58,7 +58,7 @@ for(const mode of ['original','absent','otherOrder','hash','reversed','event','s
   if(!['event','stock'].includes(mode))assert.equal(out.reason,'origin');
  }else assert.equal(slots.size,0);
  assert.equal(!!out.reversed,mode==='cancel');
- assert.deepEqual(calls,['sisventas/ordenes/order',...(mode==='event'?[]:['sisventas/inventario_operativo/product'])]);
+ assert.deepEqual(calls,['sisventas/ordenes/order',...(mode==='event'?[]:['sisventas/inventario_operativo/product']),...(ok?['sisventas/config/stockFlow']:[])]);
  assert.equal(checks,['event','stock','changedCut','providerRemoved','unavailable'].includes(mode)?0:1);
  if(mode==='retry'){
   assert.equal((await open(true).resolve('order')).status,'committed');assert.equal(slots.size,0);

@@ -67,3 +67,26 @@ test('Una revocación durante el borrado impide despachar la siguiente instrucci
  f.c.fbRemove=async ref=>{paths.push(ref.path);f.permission(false)};
  await f.run();assert.deepEqual(paths,['sisventas/ventas/v']);
 });
+
+// Confirmación local. La atomicidad al aplicar requiere además el proveedor condicional.
+for(const [name,mutate] of [
+ ['venta facturada reemplazada', c=>c.ventasList=[{...c.ventasList[0],factura:{cae:'FICTICIO'}}]],
+ ['nueva venta', c=>c.ventasList.push({fbKey:'v2',clienteFbKey:'c'})],
+ ['nueva sede', c=>c.clientesData.push({fbKey:'s2',clientePrincipalFbKey:'c'})],
+ ['nuevo pago de la venta', c=>c._pagosListaActual.push({fbKey:'p2',ventaFbKey:'v',monto:4})],
+ ['cambio de importe en la misma referencia', c=>c.ventasList[0].total+=1],
+ ['nuevo presupuesto', c=>c.pptoData.push({fbKey:'pp',clienteFbKey:'c'})],
+ ['otra OT de la venta', c=>c.otData.push({fbKey:'o2',ventaFbKey:'v'})],
+ ['ficha retirada', c=>c.clientesData=[]]
+])test('V4-10 requiere revisar antes de eliminar si cambia el alcance: '+name,async()=>{
+ const f=fixture();f.confirm(async()=>{mutate(f.c);return true});
+ await f.run();assert.equal(f.attempts.length,0);assert.match(f.notes.at(-1),/revis/i);
+});
+test('V4-10 registros de otro cliente no bloquean la revisión de la ficha propia',async()=>{
+ const f=fixture();f.confirm(async()=>{f.c.ventasList.push({fbKey:'otra',clienteFbKey:'otro'});return true});
+ await f.run();assert.deepEqual(f.attempts.map(a=>a.path),['sisventas/ventas/v']);
+});
+test('V4-10 identificador ambiguo entre dos fichas no elige la primera',async()=>{
+ const f=fixture();f.c.clientesData.unshift({id:'c',fbKey:'otro',nombre:'Tercero'});
+ await f.run();assert.equal(f.attempts.length,0);assert.match(f.notes.at(-1),/revis/i);
+});

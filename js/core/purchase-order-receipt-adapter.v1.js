@@ -117,6 +117,14 @@
     try{evidence=await originState(actor,intent,order,matches[0],stocks);}catch{active(actor,uid);}
     active(actor,uid);
     if(!evidence)return{status:'unknown',reason:'origin',orderKey,operationId:intent.operationId};
+    // The provider may still hold the original cut after a restart. Check
+    // the live marker after the last asynchronous proof, before local cleanup.
+    let marker;
+    try{marker=await read(actor,uid,'sisventas/config/stockFlow');}
+    catch{active(actor,uid);}
+    active(actor,uid);
+    if(marker?.schema!==1||marker.ready!==true||marker.cutId!==intent.cutId)
+     return{status:'unknown',reason:'cut',orderKey,operationId:intent.operationId};
    }
    try{forget(intent);}catch(cause){throw Object.assign(error('SV_OC_RECEIPT_CLEANUP_REQUIRED','La recepción se confirmó; falta limpiar el pendiente local.'),{committed:true,operationId:intent.operationId,orderKey,cause});}return{status:'committed',orderKey,operationId:intent.operationId,recovered:true,...(evidence==='reversed'?{reversed:true}:{})};}
   return Object.freeze({prepare,commit,resolve});

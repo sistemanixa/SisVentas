@@ -42796,7 +42796,15 @@ async function eliminarCliente(el) {
   function vigente(){return sesion()&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar');}
   if(!db||!vigente())return;
   var cid = el.dataset.cid;
-  var cli = (clientesData||[]).find(function(c){ return String(c.id) === String(cid) || String(c.fbKey||'') === String(cid); });
+  function fichaUnica() {
+    if (cid == null || !String(cid).trim()) return null;
+    var candidatas=(clientesData||[]).filter(function(c){
+      return String(c.id??'')===String(cid) || String(c.fbKey||'')===String(cid);
+    });
+    return candidatas.length===1 ? candidatas[0] : null;
+  }
+  var cli=fichaUnica();
+  if (!cli) { notify('Revisá la ficha del cliente antes de continuar.'); return; }
   if (!cli||!cli.fbKey) return;
   var clave=cli.fbKey;
   var estructuraCliente = obtenerEstructuraClientePorLegacy(cli);
@@ -42854,11 +42862,31 @@ async function eliminarCliente(el) {
   if (resumen.length) {
     msg += '\n\nSe eliminarán en orden los siguientes registros. Si un paso falla, los anteriores no se recuperan automáticamente:\n• ' + resumen.join('\n• ');
   }
+  // Comparar lo revisado antes del primer envío. La caché no garantiza
+  // cobertura remota ni reemplaza una condición atómica en el proveedor.
+  function alcanceActual() {
+    var ficha=fichaUnica();
+    if (!ficha || ficha.fbKey!==clave || obtenerEstructuraClientePorLegacy(ficha)) return null;
+    if ((clientesData||[]).some(c=>String(c.clientePrincipalFbKey||'')===String(clave))) return null;
+    var propia=r=>_svRegistroPerteneceCliente(r,ficha,true);
+    var ventas=(ventasList||[]).filter(propia);
+    var vinculada=r=>propia(r)||ventas.some(v=>_svRegistroPerteneceVenta(r,v));
+    try {
+      return JSON.stringify([ficha,ventas,(pptoData||[]).filter(propia),
+        (otData||[]).filter(vinculada),(window._pagosListaActual||[]).filter(vinculada)]);
+    } catch (_) { return null; }
+  }
+  var revisado=alcanceActual();
+  if (!revisado) { notify('Revisá la ficha y sus movimientos antes de continuar.'); return; }
   var enCurso = eliminarCliente.enCurso || (eliminarCliente.enCurso = new Set());
   if (enCurso.has(clave)) { notify('Ya se está eliminando este cliente.'); return; }
   enCurso.add(clave);
   try {
-    if (!await svConfirm(msg)||!vigente()||cli.fbKey!==clave) return;
+    if (!await svConfirm(msg)||!vigente()) return;
+    if (cli.fbKey!==clave || alcanceActual()!==revisado) {
+      notify('Cambió la ficha o sus movimientos. Revisá los datos y volvé a confirmar.');
+      return;
+    }
     if (!window.fbDB) { notify('Sin conexión'); return; }
     var ventaFacturada = ventasCli.find(function(v){ return v.factura && v.factura.cae; });
     if (ventaFacturada) {
