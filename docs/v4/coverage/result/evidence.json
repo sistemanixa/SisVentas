@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "fc71eb1c59070983cb6b2d544a02c10e8cfdfe82f8f9ec57626d825c5e367edc",
-    "tables": "3d19a8c2a0a8760968cac3cb3a6094b0c0418a021fc69a47e217a83fd1b9ff57"
+    "inputs": "cee9acd0120f0081d8b254afbd56bb4e18541ef040aee3416fbea6600e85a1a4",
+    "tables": "d97bd5308743c834aab4f10742e327b7dbea540e777b6d702f91943ffadcaf7b"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "ad984432f5b15c6dffd4448e11d7a45b8017253b3e1f804e751d669eb4ca8265",
+    "js/app.v4.0.0.js": "a3c8b919c8e10bec8a26eef9be1ddfd525acbad25d98586b941346a715d695d1",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -500,7 +500,7 @@
     "js/modules/product-picker-runtime.js": "86407e60ab2a6fd041aef42d9a030180af63d18768f4544c93ade8bc409af935",
     "js/modules/product-query-guard.js": "98b3fb2c6126eb39578eea75bd8e4dd43aa9e377d3d9e45547debd42f5525123",
     "js/modules/product-ranking-dialog.js": "3b3a3c522d1e4677f9aa87eda169e715821bb17baa477848be360a7ff366af53",
-    "js/modules/product-url-import.js": "49e7dd7c945af2041a6be21c2ee23176f2858c18031d708834c4a91c3bcd70c0",
+    "js/modules/product-url-import.js": "f09b288aa1da36558172c020ebfe3d295c0a51003075a28ad3e4faf6ac349443",
     "js/modules/project-presentation-trial.js": "81959c7be52eb3d60bdd6549b44eaea5284944afd6db36c1d928104dd01d3917",
     "js/modules/projects.js": "8cca4284571f92088c57ab4bbad7b80a450054aa37250441dacd3b38b87ce6ac",
     "js/modules/proposal-deck.js": "b31e5ddd55a13bb0cd1e8aa15931d1ce5c1e0ef806a301d0c63cccb82ceca703",

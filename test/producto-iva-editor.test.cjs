@@ -14,7 +14,8 @@ test('exento sobrevive al ciclo de guardar y reabrir; ausente conserva 21%',()=>
   for(const iva of [0,10.5,21]){const guardado=ctx.alicuotaIvaProducto(String(iva));const registro=JSON.parse(JSON.stringify({iva:guardado}));assert.equal(ctx.alicuotaIvaProducto(registro.iva),iva);}
   for(const valor of [undefined,null,'',NaN])assert.equal(ctx.alicuotaIvaProducto(valor),21);
   assert.match(source,/getElementById\('pf-iva'\)\.value = alicuotaIvaProducto\(p\.iva\)/);
-  assert.match(source,/iva:\s+alicuotaIvaProducto\(document\.getElementById\('pf-iva'\)\.value\)/);
+  assert.match(source,/var ivaFicha = alicuotaIvaProducto\(document\.getElementById\('pf-iva'\)\.value\)/);
+  assert.match(source,/iva:\s+ivaFicha,/);
 });
 test('el selector llama al recálculo en el formulario publicado',()=>{
   assert.match(fs.readFileSync('index.html','utf8'),/id="pf-iva" onchange="calcMargen\(\)"/);

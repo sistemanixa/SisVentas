@@ -97,6 +97,7 @@
     usd.disabled=!(Number.isFinite(rate)&&rate>0);
     var fila=prodProveedoresActuales.find(function(p){return urlExacta(p.url)===urlExacta(el('pf-cod-web').value);});
     var fijo=fila&&Number.isFinite(fila.costoEnvioUSD)?fila.costoEnvioUSD:null;
+    ars._svEnvioUSD=fijo;
     usd.value=fijo!==null?String(fijo):usd.disabled?'':String(Money.quotient(Number(ars.value),rate));
     if(fijo!==null&&!usd.disabled)ars.value=String(Money.product(fijo,rate));
     usd.setCustomValidity('');
@@ -116,6 +117,7 @@
     }
     input.setCustomValidity(input.value!==''&&Money.isAmount(valor) && valor >= 0 ? '' : 'Ingresá un envío en pesos con hasta dos decimales, igual o mayor que cero');
     if(input.value===''||!Money.isAmount(valor) || valor < 0) return;
+    input._svEnvioUSD=moneda==='USD'?Number(usd.value):null;
     if(moneda!=='USD'){var rate=Number(obtenerDolarReferenciaProducto().valor);usd.value=rate>0?String(Money.quotient(valor,rate)):'';}
     var url = urlExacta(el('pf-cod-web').value);
     prodProveedoresActuales.forEach(function(p, i) {
@@ -240,7 +242,7 @@
     if (consulta) return;
     var url = urlExacta(el('pf-cod-web').value);
     prepararComprasParaguay(true);
-    if (esComprasParaguay(url) && !el('pf-envio-paraguay').reportValidity()) return;
+    if (admiteEnvioProducto(url) && !el('pf-envio-paraguay').reportValidity()) return;
     var proveedor = proveedores().find(function (p) { return clave(p) === el('pf-importar-proveedor').value; });
     if (!url) { estado('Pegá la URL exacta del producto. La web inicial del proveedor no sirve para esta consulta.'); return; }
     if (!proveedor) { estado('Seleccioná un proveedor registrado. Sus credenciales se usan desde el servidor.'); return; }
@@ -289,11 +291,15 @@
       if (!ficha || !String(ficha.nombre || '').trim()) throw new Error('El cotizador no devolvió la ficha del producto. No se modificaron los campos.');
       if (urlExacta(datos.url) !== url || !datos.identidad || datos.identidad.ok !== true) throw new Error('La respuesta no confirmó el producto de la URL consultada');
       if (!(Number(datos.precioArs) > 0) || !Number.isFinite(Number(datos.precioArs)) || datos.moneda !== 'ARS') throw new Error('El proveedor no informó un precio válido en ARS');
+      var envioFicha=el('pf-envio-paraguay');
       var precioProveedor = completarReferenciaProveedorProducto({
         nombre: proveedor.nombre, proveedorKey: clave(proveedor), url: url,
         ...(datos.tiendaOrigen ? {tiendaOrigen:datos.tiendaOrigen,urlOferta:datos.urlOferta || url} : {}),
         precio: Number(datos.precioArs), sinIva: datos.sinIva === true,
-        ...(admiteEnvioProducto(url) ? { costoEnvioArs: Number(el('pf-envio-paraguay').value) || 0, costoEnvioUSD:Number(el('pf-envio-paraguay-usd').value)||0 } : {}),
+        ...(admiteEnvioProducto(url) ? {
+          costoEnvioArs:Number(envioFicha.value)||0,
+          ...(Number.isFinite(envioFicha._svEnvioUSD)?{costoEnvioUSD:envioFicha._svEnvioUSD}:{})
+        } : {}),
         precioPublicadoOriginalArs: Number(datos.precioPublicadoArs || datos.precioArs),
         ...(datos.conversion ? {precioOriginal:datos.precioOriginal,monedaOriginal:datos.monedaOriginal,conversion:datos.conversion} : {}),
         descuentoProveedorPorcentaje: Number(datos.descuentoProveedorPorcentaje || 0),
@@ -301,7 +307,7 @@
         actualizadoEn: Date.now(), actualizadoOrigen: datos.fuente || 'consulta-url-exacta',
         disponibilidadProveedor: datos.disponibilidadProveedor || 'no_verificado',
         disponibilidadProveedorTexto: datos.disponibilidadProveedorTexto || 'No verificado'
-      }, url, datos.fuente || 'consulta-url-exacta');
+      }, url, datos.fuente || 'consulta-url-exacta', (el('pf-iva')||{}).value);
       var primaria = typeof _productoEditorBase !== 'undefined' && _productoEditorBase
         ? urlExacta(_productoEditorBase.codWeb || _productoEditorBase.urlProveedor || '') : '';
       var completarFicha = !editingProdId || !primaria || primaria === url;

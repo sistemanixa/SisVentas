@@ -14,7 +14,7 @@ function escenario() {
   const calls = [];
   let resolver;
   const context = {
-    URL, AbortController, setTimeout, clearTimeout, Option: function () {},
+    SVCommercialMoney:require('../js/core/commercial-money.v1'),URL, AbortController, setTimeout, clearTimeout, Option: function () {},
     editingProdId: null, prodProveedoresActuales: [],
     proveedoresData: [{ fbKey: 'bio', nombre: 'BIOSEGUR', web: 'https://www.biosegur.com.ar', password: 'no-debe-viajar' }],
     document: { getElementById: id => nodes[id] }, getComputedStyle: () => ({ display:'block' }),
@@ -171,4 +171,44 @@ test('importar proveedor secundario conserva imagen y ficha principal existente'
   assert.equal(s.context.prodProveedoresActuales[1].url,url);
   assert.equal(s.nodes['pf-nombre'].value,'NOMBRE PROPIO');assert.equal(s.nodes['pf-marca'].value,'MARCA PROPIA');assert.equal(s.nodes['pf-descripcion'].value,'DETALLE PROPIO');assert.equal(s.nodes['pf-imagen-url'].value,'https://favorito.example/foto.jpg');
   assert.equal(s.nodes['pf-cod-web'].value,url); // La URL escrita por el usuario tampoco se revierte automáticamente.
+});
+
+for(const currency of ['ARS','USD'])test('Alta por URL conserva la base del envío elegido en '+currency,async()=>{
+  const s=escenario(),c=s.context,n=s.nodes;
+  const link='https://nissei.com/py/producto-ficticio-b';
+  c.proveedoresData=[{fbKey:'b',nombre:'B',web:'https://nissei.com'}];
+  c.obtenerDolarReferenciaProducto=()=>({valor:1540});
+  n['pf-envio-paraguay-usd']={value:'',setCustomValidity(){}};
+  n['pf-envio-cambio']={};n['pf-categoria']={value:'COMPRAS PARAGUAY'};
+  n['pf-envio-paraguay'].reportValidity=()=>true;
+  n['pf-cod-web'].value=link;
+  c.sugerirProveedorFicha();n['pf-importar-proveedor'].value='b';
+  if(currency==='ARS')n['pf-envio-paraguay'].value='20000';
+  else n['pf-envio-paraguay-usd'].value='12.99';
+  c.actualizarEnvioComprasParaguay(currency);
+  const task=c.completarProductoDesdeUrl();await flush();
+  assert.equal(s.calls.length,1,n['pf-importar-estado'].textContent);
+  s.resolver({...respuesta(),url:link});await task;
+  assert.equal(c.prodProveedoresActuales.length,1,n['pf-importar-estado'].textContent);
+  const item=c.prodProveedoresActuales[0];
+  assert.equal(item.costoEnvioArs,currency==='ARS'?20000:20004.6);
+  if(currency==='ARS')assert.equal(Object.hasOwn(item,'costoEnvioUSD'),false);
+  else assert.equal(item.costoEnvioUSD,12.99);
+});
+test('Envío inválido de proveedor de categoría Paraguay impide iniciar la consulta',async()=>{
+  const s=escenario(),c=s.context,n=s.nodes;
+  n['pf-categoria']={value:'COMPRAS PARAGUAY'};
+  n['pf-cod-web'].value='https://nissei.com/py/producto-ficticio';
+  n['pf-envio-paraguay-usd']={value:'',setCustomValidity(){}};
+  n['pf-envio-cambio']={};
+  c.obtenerDolarReferenciaProducto=()=>({valor:1540});
+  c.sugerirProveedorFicha();n['pf-importar-proveedor'].value='bio';
+  let error='';
+  n['pf-envio-paraguay'].setCustomValidity=m=>{error=m;};
+  n['pf-envio-paraguay'].reportValidity=()=>!error;
+  n['pf-envio-paraguay-usd'].value='-1';c.actualizarEnvioComprasParaguay('USD');
+  assert.match(error,/envío válido/);
+  let requests=0;c.fetch=async()=>{requests++;throw Error('Consulta no esperada');};
+  await c.completarProductoDesdeUrl();
+  assert.equal(requests,0);assert.equal(c.prodProveedoresActuales.length,0);
 });

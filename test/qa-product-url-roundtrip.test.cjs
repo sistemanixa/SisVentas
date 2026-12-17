@@ -16,7 +16,7 @@ function open(record){
   obtenerMarcasProductosSistema:()=>[],productosNavegacionEditor:()=>[],stockOperativoProducto:()=>({known:false}),
   notify:m=>{throw Error(m);},fbGuardarProducto:async(data,old)=>{a.deepEqual(JSON.parse(JSON.stringify(old)),record);saved.push(JSON.parse(JSON.stringify(data)));return true;}};
  for(const n of 'restaurarBotonGuardarProducto guardarScrollListaProductos cancelarCotizacionProductoEditor _hide _block _set actualizarStatProductoActual quitarImagenProducto renderTablaProveedoresProducto actualizarPresentacionProducto mostrarVariacionPrecioPendienteEnEditor firmaNavegacionEditorProducto cerrarFormProducto _refrescarMoneyVisual'.split(' '))c[n]=noop;
- loadProductCostContext(c,'abrirFormProducto guardarProducto precioVentaCanonicoProducto alicuotaIvaProducto cambiarMonedaProducto mostrarPrecioCalculadoProducto completarReferenciaProveedorProducto recalcularCompraDesdeProveedores calcPrecioDesdeGremio calcMargen asegurarMargenProductoDefaultEnForm normalizarUrlProveedorProducto factorIvaProveedorProducto costoEnvioProveedorProducto proveedorProductoEsFavorito urlFavoritaProducto sincronizarUrlGeneralProveedorProducto metrosPorPresentacionFormulario _pfValorVisualDesdeARS costoUnitarioProveedorProducto costoRealProveedorProducto metrosPorPresentacionProducto precioVentaDesdeCostoUnitarioProducto _pfTipoCambioVisual detectarVentaArsDuplicadaPorDolar getMontoRaw _setMontoInput'.split(' '));
+ loadProductCostContext(c,'svTextoLegible escapeHTML abrirFormProducto guardarProducto precioVentaCanonicoProducto alicuotaIvaProducto cambiarMonedaProducto mostrarPrecioCalculadoProducto completarReferenciaProveedorProducto recalcularCompraDesdeProveedores calcPrecioDesdeGremio calcMargen asegurarMargenProductoDefaultEnForm urlsProveedorEquivalentes normalizarUrlComparacionProveedor normalizarUrlProveedorProducto alicuotaIvaProveedorProducto factorIvaProveedorProducto costoEnvioProveedorProducto proveedorProductoEsFavorito urlFavoritaProducto sincronizarUrlGeneralProveedorProducto metrosPorPresentacionFormulario _pfValorVisualDesdeARS costoUnitarioProveedorProducto costoRealProveedorProducto metrosPorPresentacionProducto precioVentaDesdeCostoUnitarioProducto _pfTipoCambioVisual detectarVentaArsDuplicadaPorDolar getMontoRaw _setMontoInput'.split(' '));
  vm.runInContext(fs.readFileSync(require.resolve('../js/modules/product-url-import.js'),'utf8'),c);
  c.abrirFormProducto('p');
  const view=()=>[c.getMontoRaw(el('pf-compra')),c.getMontoRaw(el('pf-precio-gremio')),c.getMontoRaw(el('pf-venta')),el('pf-venta-iva').value];
@@ -159,4 +159,46 @@ test('Pérdida de sesión antes del envío protegido no llama al escritor',async
   SVGuardedWrites:{save:async()=>{writes++;}},SVPublicCatalog:{syncProduct:async()=>{writes++;}}});
  const pending=c.guardarProducto();c.fbAuth.currentUser=null;await pending;
  a.equal(writes,0);
+});
+for(const [iva,declared,expected] of [[10.5,undefined,25102.7],[0,undefined,23030],[21,0,23030],[0,10.5,25102.7]]){
+ test('Costo por URL con envío USD, IVA de ficha '+iva+' y proveedor '+declared,async()=>{
+  const product=structuredClone(seed()),url='https://nissei.com/py/producto-ficticio-b';
+  product.iva=iva;
+  Object.assign(product.proveedores[1],{url,sinIva:true,costoEnvioUSD:2,costoEnvioArs:2000});
+  if(declared!==undefined)product.proveedores[1].ivaAlicuota=declared;
+  const {data,preview}=await open(product).save(url);
+  a.equal(preview[0],expected);a.equal(data.compra,expected);
+  const b=data.proveedores[1];
+  a.equal(b.costoRealArs,expected);a.equal(b.ivaAlicuota,declared);
+  a.equal(b.precioOriginal,12);a.equal(b.costoEnvioUSD,2);
+  const reload=open(data);
+  require('./helpers/app-functions.cjs').load(reload.c,['ordenarProveedoresComparacion']);
+  a.equal(reload.c.ordenarProveedoresComparacion(data.proveedores,data.iva).find(x=>x.proveedor.url===url).costo,expected);
+  a.equal(reload.view()[0],expected);a.equal(reload.c.prodProveedoresActuales[1].costoRealArs,expected);
+  await reload.c.guardarProducto();
+  a.equal(reload.saved[0].proveedores[1].costoRealArs,expected);
+  a.deepEqual(reload.saved[0].proveedores.map(p=>p.precio),[16450,19740]);
+ });
+}
+test('Alternar el flete en B sin retocar el precio, reabrir y volver a A conserva ambas ofertas',async()=>{
+ const p=structuredClone(seed()),url='https://nissei.com/py/producto-ficticio-b';
+ p.iva=10.5;Object.assign(p.proveedores[1],{url,sinIva:true});
+ const x=open(p),{el,c}=x;
+ require('./helpers/app-functions.cjs').load(c,['actualizarProveedorProducto']);
+ el('pf-categoria').value='COMPRAS PARAGUAY';
+ el('pf-cod-web').value=url;el('pf-cod-web').oninput();
+ el('pf-envio-paraguay-usd').value='2';c.actualizarEnvioComprasParaguay('USD');
+ a.equal(x.view()[0],25102.7);a.equal(c.prodProveedoresActuales[1].costoRealArs,25102.7);
+ el('pf-envio-paraguay').value='20000';c.actualizarEnvioComprasParaguay('ARS');
+ a.equal(x.view()[0],41812.7);
+ const {data}=await x.save(url);
+ a.equal(data.proveedores[1].costoRealArs,41812.7);
+ a.equal(Object.hasOwn(data.proveedores[1],'costoEnvioUSD'),false);
+ const reopened=open(data);
+ a.equal(reopened.view()[0],41812.7);
+ const back=await reopened.save(A);
+ a.equal(back.data.compra,16450);a.equal(back.data.proveedor,'A');
+ a.equal(back.data.proveedores[1].precioOriginal,12);
+ a.equal(back.data.proveedores[1].costoEnvioArs,20000);
+ a.equal(back.data.proveedores[1].costoRealArs,41812.7);
 });

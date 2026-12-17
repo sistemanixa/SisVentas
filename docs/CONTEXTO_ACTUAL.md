@@ -7155,3 +7155,7 @@ Opción interna clean-v1 para confirmaciones de compra vinculadas. Se cotejan st
 ### V4: persistir eliminación administrativa y respaldo por alcance en entorno local
 
 Proveedor SQLite con entrada expresamente ficticia. Domicilio, grupo y venta con revalidación, reversión neta de stock y respaldo independiente. 378 pruebas de Backend y 134 de integración superpuestas, sin sumar. Pendientes controlador conectado, transporte autorizado y custodia externa. No borra datos reales.
+
+### V4: conservar IVA de proveedor y envío al editar el producto
+
+Cotización por URL, base de envío, IVA cero y reapertura. 209 pruebas focales de Frontend y 66 de control integrado sin sumar. A→B→A en ensayo conserva precios originales y reproduce finales 27.866→33.440→27.866. Inventario actualizado sólo huellas y líneas. Validación real pendiente.

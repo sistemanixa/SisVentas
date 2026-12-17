@@ -16962,7 +16962,7 @@ function precioVentaDesdeCostoUnitarioProducto(p, costoUnitario) {
   return Math.round(costo * (1 + margen / 100) * 100) / 100;
 }
 
-function completarReferenciaProveedorProducto(pv, urlFallback, origen) {
+function completarReferenciaProveedorProducto(pv, urlFallback, origen, ivaProducto) {
   pv = Object.assign({}, pv || {});
   // Una cotización puede omitir la alícuota. Firebase no admite undefined;
   // conservarla ausente mantiene el cálculo de IVA existente sin inventar una tasa.
@@ -16985,7 +16985,7 @@ function completarReferenciaProveedorProducto(pv, urlFallback, origen) {
   var esReferenciaManual = String(pv.proveedorKey || pv.proveedorFbKey || '') === 'referencia-de-valor';
   var url = esReferenciaManual ? '' : normalizarUrlProveedorProducto(pv.url || urlFallback || '', pv.nombre || pv.proveedor || '');
   pv.url = url;
-  var costoReal = precio > 0 ? precio * factorIvaProveedorProducto(pv) + costoEnvioProveedorProducto(pv) : 0;
+  var costoReal = precio > 0 ? precio * factorIvaProveedorProducto(pv, ivaProducto) + costoEnvioProveedorProducto(pv) : 0;
   pv.nombre = String(pv.nombre || pv.proveedor || '').trim();
   pv.precio = Math.round(precio * 100) / 100;
   pv.precioArsPublicado = pv.precio;
@@ -22162,9 +22162,9 @@ function abrirFormProducto(id) {
     _mostrarPreviewImagenProducto(p.imagenUrl);
   }
   if (Array.isArray(p.proveedores) && p.proveedores.length) {
-    prodProveedoresActuales = p.proveedores.map(function(pv){ return completarReferenciaProveedorProducto(pv, p.codWeb || p.urlProveedor || '', pv.actualizadoOrigen || 'legacy'); });
+    prodProveedoresActuales = p.proveedores.map(function(pv){ return completarReferenciaProveedorProducto(pv, p.codWeb || p.urlProveedor || '', pv.actualizadoOrigen || 'legacy', p.iva); });
   } else if (p.proveedor) {
-    prodProveedoresActuales = [completarReferenciaProveedorProducto({ nombre: p.proveedor, precio: precioGremioARSDesdeProducto(p), actualizado: p.fechaActualizacionPrecio || '', url: p.codWeb || p.urlProveedor || '' }, p.codWeb || p.urlProveedor || '', 'legacy')];
+    prodProveedoresActuales = [completarReferenciaProveedorProducto({ nombre: p.proveedor, precio: precioGremioARSDesdeProducto(p), actualizado: p.fechaActualizacionPrecio || '', url: p.codWeb || p.urlProveedor || '' }, p.codWeb || p.urlProveedor || '', 'legacy', p.iva)];
   } else {
     prodProveedoresActuales = [];
   }
@@ -22545,7 +22545,7 @@ function actualizarProveedorProducto(idx, campo, valor) {
     prodProveedoresActuales[idx].actualizadoOrigen = 'manual';
   }
   if (campo === 'precio' || campo === 'url' || campo === 'sinIva' || campo === 'costoEnvioArs') {
-    prodProveedoresActuales[idx] = completarReferenciaProveedorProducto(prodProveedoresActuales[idx], (document.getElementById('pf-cod-web')||{}).value || '', prodProveedoresActuales[idx].actualizadoOrigen || 'manual');
+    prodProveedoresActuales[idx] = completarReferenciaProveedorProducto(prodProveedoresActuales[idx], (document.getElementById('pf-cod-web')||{}).value || '', prodProveedoresActuales[idx].actualizadoOrigen || 'manual', (document.getElementById('pf-iva')||{}).value);
   }
   recalcularCompraDesdeProveedores();
   calcMargen();
@@ -22580,7 +22580,7 @@ function sincronizarUrlGeneralProveedorProducto(indice) {
   if (candidatos.length === 1) {
     var actual = candidatos[0].pv;
     if (!urlsProveedorEquivalentes(actual.url, normalizadaGeneral)) {
-      prodProveedoresActuales[candidatos[0].idx] = completarReferenciaProveedorProducto(Object.assign({}, actual, { url: normalizadaGeneral }), normalizadaGeneral, actual.actualizadoOrigen || 'manual');
+      prodProveedoresActuales[candidatos[0].idx] = completarReferenciaProveedorProducto(Object.assign({}, actual, { url: normalizadaGeneral }), normalizadaGeneral, actual.actualizadoOrigen || 'manual', (document.getElementById('pf-iva')||{}).value);
     }
   }
 }
@@ -22734,7 +22734,7 @@ async function confirmarIdentidadProveedorConPrecioCargado(idx, url) {
     actualizado:actual.actualizado || svFechaLocalISO(),
     actualizadoEn:actual.actualizadoEn || Date.now(),
     actualizadoOrigen:actual.actualizadoOrigen || 'precio-manual-identidad-confirmada'
-  }), '', actual.actualizadoOrigen || 'precio-manual-identidad-confirmada');
+  }), '', actual.actualizadoOrigen || 'precio-manual-identidad-confirmada', (document.getElementById('pf-iva')||{}).value);
   renderTablaProveedoresProducto();
   recalcularCompraDesdeProveedores();
   calcMargen();
@@ -22779,7 +22779,7 @@ async function aprobarVariacionPrecioProveedor(idx, precioCandidato, precioAnter
     precioAnteriorAprobacion: precioAnterior,
     precioCandidatoAprobado: precioCandidato,
     variacionPendienteAprobacion: null
-  }), '', 'variacion-aprobada-manualmente');
+  }), '', 'variacion-aprobada-manualmente', (document.getElementById('pf-iva')||{}).value);
 
   renderTablaProveedoresProducto();
   recalcularCompraDesdeProveedores();
@@ -22914,7 +22914,7 @@ function procesarResultadoCotizacionProveedores(res, provCotizables, box, contex
         ivaAlicuota: r.ivaAlicuota != null && isFinite(parseFloat(r.ivaAlicuota))
           ? parseFloat(r.ivaAlicuota)
           : (prodProveedoresActuales[match.idx].ivaAlicuota == null ? null : prodProveedoresActuales[match.idx].ivaAlicuota)
-      }), '', r.fuente || r.origen || 'scraping-url-exacta');
+      }), '', r.fuente || r.origen || 'scraping-url-exacta', (document.getElementById('pf-iva')||{}).value);
       if (proveedorProductoEsFavorito(prodProveedoresActuales[match.idx]) && r.ivaAlicuota != null && isFinite(parseFloat(r.ivaAlicuota))) {
         var ivaProductoEl = document.getElementById('pf-iva');
         if (ivaProductoEl) ivaProductoEl.value = String(parseFloat(r.ivaAlicuota));
@@ -23950,11 +23950,12 @@ async function guardarProducto() {
   var proveedoresCandidatos = esManoObra ? [] : prodProveedoresActuales.filter(function(pv) {
     return (pv.nombre||'').trim() || (pv.url||'').trim() || parseFloat(pv.precio) > 0;
   });
+  var ivaFicha = alicuotaIvaProducto(document.getElementById('pf-iva').value);
   var proveedoresValidos = proveedoresCandidatos.map(function(pv) {
     // La URL general solo puede completar un único proveedor. Con dos o más,
     // copiarla a todas las filas vincularía productos de portales distintos.
     var fallbackSeguro = proveedoresCandidatos.length === 1 ? urlGeneralProveedor : '';
-    return completarReferenciaProveedorProducto(pv, fallbackSeguro, pv.actualizadoOrigen || 'manual');
+    return completarReferenciaProveedorProducto(pv, fallbackSeguro, pv.actualizadoOrigen || 'manual', ivaFicha);
   });
   var proveedorSinUrl = esManoObra ? null : proveedoresValidos.find(function(pv){ return String(pv.proveedorKey || pv.proveedorFbKey || '') !== 'referencia-de-valor' && (!pv.url || (window.urlExactaFichaProducto && !window.urlExactaFichaProducto(pv.url))); });
   if (!esManoObra && urlGeneralProveedor && window.urlExactaFichaProducto && !window.urlExactaFichaProducto(urlGeneralProveedor)) { notify('Usá la URL exacta del producto, no la web inicial del proveedor'); return; }
@@ -23996,7 +23997,7 @@ async function guardarProducto() {
     monedaCarga:  monedaCarga,
     compra:       compraARSFormulario,
     venta:        ventaARSFormulario,
-    iva:          alicuotaIvaProducto(document.getElementById('pf-iva').value),
+    iva:          ivaFicha,
     stockMin:     parseInt(document.getElementById('pf-stock-min').value) || 5,
     estado:       document.getElementById('pf-estado').value,
     unidad:       unidadGuardar,
@@ -24209,7 +24210,7 @@ function verProducto(id, origen) {
     if (!lista.length) {
       provBox.innerHTML = '<div style="text-align:center;color:var(--text3);padding:16px;font-size:13px">Sin proveedores cargados para este producto</div>';
     } else {
-      var comparacion = ordenarProveedoresComparacion(lista);
+      var comparacion = ordenarProveedoresComparacion(lista, iva);
       var referenciaLocal = referenciaCostoLocalComparacion(comparacion);
       var referenciaLocalConfirmada = referenciaLocal.confirmada;
       var menorCosto = referenciaLocal.menor;
@@ -24293,9 +24294,9 @@ function compararProveedoresPorOrigenYCosto(a, b, costoA, costoB) {
     (costoA > 0 ? costoA : Infinity) - (costoB > 0 ? costoB : Infinity);
 }
 
-function ordenarProveedoresComparacion(proveedores) {
+function ordenarProveedoresComparacion(proveedores, ivaProducto) {
   return (proveedores||[]).map(function(pv){
-    var normalizado=completarReferenciaProveedorProducto(pv,pv.url||'',pv.actualizadoOrigen||'');
+    var normalizado=completarReferenciaProveedorProducto(pv,pv.url||'',pv.actualizadoOrigen||'',ivaProducto);
     return {proveedor:pv,normalizado:normalizado,costo:Number(normalizado.costoRealArs)||Number(normalizado.precio)||0};
   }).sort(function(a,b){return (a.costo>0?a.costo:Infinity)-(b.costo>0?b.costo:Infinity);});
 }
