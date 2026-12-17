@@ -7207,3 +7207,7 @@ La actualización propia de decisiones ya no invalida el envío de confirmación
 ### V4: verificar cobertura del índice local antes de retornar una venta
 
 231/231 sobre almacenamiento SQLite de ensayo. Mantiene los controles en la escritura y la alternativa histórica sin índice. El almacenamiento RTDB no ofrece este proveedor y no se acredita ahorro real ni activación.
+
+### V4: documentar segunda ronda y comprobar reapertura de Caja
+
+Ver docs/v4/segunda-ronda-17-diciembre.md. Ocho pruebas de Caja aprobadas tras incluir el retiro y captura de sesión en las pruebas. Sólo local, sin activación.

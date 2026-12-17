@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const file=require.resolve('./cash-confirmation.test.cjs'),code=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n'),end=code.indexOf("\ntest('closing cash waits");
 assert(end>0);
 const box={require:createRequire(file),structuredClone};
-vm.runInNewContext(code.slice(0,end)+'\nthis.make=fixture;this.listener=fn("fbCargarCaja");',box);
+vm.runInNewContext(code.slice(0,end)+'\nthis.make=fixture;this.listener=fn("svRetirarCajaVisible")+"\\n"+fn("fbCargarCaja");',box);
 function open(role,state,options={}){
  const f=box.make({role,...options}),c=f.c;
  f.state.Other={apertura:50}; if(state)Object.assign(f.state,structuredClone(state));
