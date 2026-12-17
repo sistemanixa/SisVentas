@@ -21,7 +21,12 @@
   function store(s,m){s.check();try{if(load(s)!==null)throw Error();const raw=JSON.stringify(m);s.storage.setItem(s.slot,raw);if(s.storage.getItem(s.slot)!==raw)throw Error();}catch{throw fail('SV_EQUIPMENT_STORAGE','No se pudo conservar la identidad del alta. No se envió.');}}
   function clear(s,m){s.check();try{if(JSON.stringify(load(s))!==JSON.stringify(m))throw Error();s.storage.removeItem(s.slot);if(s.storage.getItem(s.slot)!==null)throw Error();return true;}catch{return false;}}
   function input(record){const value=copy(record);delete value.ts;value.serie=normalized(value.serie);return value;}
-  function shape(record){if(!record||typeof record!=='object'||Array.isArray(record)||fields.some(field=>!Object.hasOwn(record,field)||(field==='ts'?(!Number.isSafeInteger(record[field])||record[field]<1):typeof record[field]!=='string')))throw fail('SV_EQUIPMENT_INPUT');return Object.fromEntries(fields.map(field=>[field,record[field]]));}
+  function shape(record){
+   if(!record||typeof record!=='object'||Array.isArray(record)||fields.some(field=>!Object.hasOwn(record,field)||(field==='ts'?(!Number.isSafeInteger(record[field])||record[field]<1):typeof record[field]!=='string')))throw fail('SV_EQUIPMENT_INPUT');
+   const value=Object.fromEntries(fields.map(field=>[field,record[field]]));
+   if(Object.hasOwn(record,'fotos'))value.fotos=copy(record.fotos);
+   return value;
+  }
   async function reconcile(s,m){
    s.check();const status=await s.recovery.checkReference({id:m.operationId,digest:m.digest});s.check();
    if(status?.status==='rejected'){if(!clear(s,m))throw fail('SV_EQUIPMENT_STORAGE');throw fail('SV_EQUIPMENT_REJECTED','El intento anterior fue rechazado. No se reenvió.');}
@@ -37,7 +42,7 @@
    const entry={kind,record,promise:null};active=entry;entry.promise=Promise.resolve().then(()=>{s.check();return fn(s);}).finally(()=>{if(active===entry)active=null;});return entry.promise;
   }
   function save(record,{current}={}){return run('save',record,current,async s=>{
-   const value=shape(record);if(Object.keys(record).length!==fields.length||!normalized(value.serie))throw fail('SV_EQUIPMENT_INPUT');
+   const value=shape(record);if(Object.keys(record).length!==Object.keys(value).length||!normalized(value.serie))throw fail('SV_EQUIPMENT_INPUT');
    const inputHash=await s.writer.hash(input(value)),key='eqserie_'+await s.writer.hash(['equipo-serie',normalized(value.serie)]);s.check();
    const existing=load(s);if(existing){if(existing.key!==key||existing.inputHash!==inputHash)throw fail('SV_EQUIPMENT_PENDING','Hay un alta anterior con otros datos. Verificá ese intento antes de continuar.');const result=await reconcile(s,existing);if(result.status!=='committed')throw fail('SV_EQUIPMENT_UNCONFIRMED');return result;}
    s.recovery.assertAvailable();s.check();

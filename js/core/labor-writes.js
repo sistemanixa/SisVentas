@@ -179,9 +179,27 @@
     }
    });
   }
+  function equipmentPhotos(rows){
+   if(!rows||typeof rows!=='object'||Array.isArray(rows)||!Object.keys(rows).length)return false;
+   return Object.keys(rows).every((_,i)=>{
+    const photo=rows['foto_'+i],file=photo?.adjunto;
+    if(!file||Object.keys(photo).sort().join(',')!=='adjunto,fecha,metodo,tecnico,url'||Object.keys(file).sort().join(',')!=='data,metodo,nombre,optimizada,tamano,tamanoOriginal,tipo,ts')return false;
+    if(photo.metodo!=='adjunto_base64'||file.metodo!==photo.metodo||file.data!==photo.url||
+       typeof photo.fecha!=='string'||!photo.fecha||typeof photo.tecnico!=='string'||typeof file.nombre!=='string'||typeof file.optimizada!=='boolean'||
+       !Number.isSafeInteger(file.ts)||file.ts<1||!Number.isSafeInteger(file.tamanoOriginal)||file.tamanoOriginal<1||file.tamanoOriginal>25*1024*1024||
+       !Number.isSafeInteger(file.tamano)||file.tamano<1||file.tamano>900000||typeof file.tipo!=='string'||!/^image\/[a-zA-Z0-9.+-]+$/.test(file.tipo))return false;
+    const prefix='data:'+file.tipo+';base64,';
+    if(typeof file.data!=='string'||!file.data.startsWith(prefix))return false;
+    const encoded=file.data.slice(prefix.length);
+    return encoded.length===4*Math.ceil(file.tamano/3)&&/^[a-zA-Z0-9+/]+={0,2}$/.test(encoded)&&
+      encoded.length*3/4-(encoded.endsWith('==')?2:encoded.endsWith('=')?1:0)===file.tamano;
+   });
+  }
   async function createEquipment({key,value,operationId,onPlan}={}){
    const fields=['categoria','modelo','descripcion','serie','serie2','cliente','dir','tecnico','fechaInstalacion','garantiaMeses','estado','venta','obs','ts'];
-   if(!installed||!/^eqserie_[a-f0-9]{64}$/.test(key||'')||!/^[A-Za-z0-9_-]{8,160}$/.test(operationId||'')||typeof onPlan!=='function'||!value||Array.isArray(value)||Object.keys(value).length!==fields.length||fields.some(field=>!Object.hasOwn(value,field))||fields.some(field=>field!=='ts'&&typeof value[field]!=='string')||!Number.isSafeInteger(value.ts)||value.ts<1||!value.serie.trim())throw fail('SV_EQUIPMENT_CREATE_INPUT','La identidad del alta de equipo requiere revisión.');
+   const photos=!!value&&Object.hasOwn(value,'fotos');
+   if(!installed||!/^eqserie_[a-f0-9]{64}$/.test(key||'')||!/^[A-Za-z0-9_-]{8,160}$/.test(operationId||'')||typeof onPlan!=='function'||!value||Array.isArray(value)||Object.keys(value).length!==fields.length+Number(photos)||fields.some(field=>!Object.hasOwn(value,field))||fields.some(field=>field!=='ts'&&typeof value[field]!=='string')||!Number.isSafeInteger(value.ts)||value.ts<1||!value.serie.trim())throw fail('SV_EQUIPMENT_CREATE_INPUT','La identidad del alta de equipo requiere revisión.');
+   if(photos&&!equipmentPhotos(value.fotos))throw fail('SV_EQUIPMENT_CREATE_INPUT','Revisá las fotos antes de guardar el equipo.');
    const check=capture(),snapshot=copy(value);check();
    if('eqserie_'+await hash(['equipo-serie',snapshot.serie.trim().toUpperCase()])!==key)throw fail('SV_EQUIPMENT_CREATE_INPUT','La serie y su identidad no coinciden.');check();
    const path='sisventas/equipos/'+key;

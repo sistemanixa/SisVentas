@@ -93,14 +93,15 @@
   function createEquipment(options){return scoped(path=>{
     if(typeof path!=='string'||!/^sisventas\/equipos\/eqserie_[a-f0-9]{64}$/.test(path))throw error('SV_OT_READ_PATH');
     return path.split('/');
-  },options);}
+  },options,16*1024*1024);}
   function scoped(segments,{databaseURL, capture, current, fetch: request = globalThis.fetch,
-    timeoutMs = 20000, maxBytes = 4194304}) {
+    timeoutMs = 20000, maxBytes}, limit = 4194304) {
+    if(maxBytes===undefined)maxBytes=limit;
     const base = new URL(databaseURL);
     if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash ||
         typeof capture !== 'function' || typeof current !== 'function' || typeof request !== 'function' ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 20000 ||
-        !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 4194304) throw TypeError('Configuración de lectura OT inválida.');
+        !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > limit) throw TypeError('Configuración de lectura OT inválida.');
 
     let session;
     let refreshSequence = 0;

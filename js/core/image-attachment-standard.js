@@ -277,12 +277,17 @@
     tareasAdjuntos.set(clave,pendiente);return pendiente;
   }
 
+  window.svPreparandoFotosEquipo = function() {
+    return tareasAdjuntos.has(document.getElementById('eq-foto-input'));
+  };
   window.agregarFotosEquipo = function(input) {
     var files = Array.from((input && input.files) || []);
     if (!files.length) return Promise.resolve();
-    var contexto=contextoAdjunto();
+    var contexto=contextoAdjunto(),form=window._svPostventaFormularios?.equipos;
+    if(form?.operacion?.vigente())return Promise.resolve();
+    function vigente(){return contextoAdjuntoVigente(contexto)&&form===window._svPostventaFormularios?.equipos&&input?.isConnected!==false;}
     var pendiente=ejecutarAdjunto(input, 'Preparando imágenes…', function() { return Promise.all(files.map(function(file) { return prepararAdjuntoImagen(file); })).then(function(adjuntos) {
-      if(!contextoAdjuntoVigente(contexto)||input?.isConnected===false)return;
+      if(!vigente())return;
       window.eqFotosTemp = (window.eqFotosTemp || []).concat(adjuntos);
       var grid = document.getElementById('eq-fotos-grid');
       if (!grid) return;
@@ -295,7 +300,7 @@
         img.style.opacity = '.75';
         grid.appendChild(img);
       });
-    }).catch(function(error) { if(contextoAdjuntoVigente(contexto))informarError(input, error); }); });
+    }).catch(function(error) { if(vigente())informarError(input, error); }); });
     if (input) input.value = '';
     return pendiente;
   };

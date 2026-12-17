@@ -32344,7 +32344,7 @@ async function verificarAltaEquipoConSerie() {
     var record=Object.assign({},result.record,{fbKey:result.fbKey}),index=(equiposData||[]).findIndex(function(row){return row.fbKey===result.fbKey;});
     if(index<0)equiposData.push(record);else equiposData[index]=record;
     abrirFichaEquipo(result.fbKey);
-    notify(result.pendingCleanup?'El equipo está confirmado; falta limpiar la referencia local. No repitas el alta.':'Alta de equipo verificada. Se abrió la misma ficha, sin reenviar.');actualizarRecuperacionAltaEquipo();return result;
+    notify(result.pendingCleanup?'El equipo está confirmado; falta limpiar la referencia local. No repitas el alta.':result.changed?'El alta está confirmada. La ficha tiene cambios posteriores. Revisalos antes de continuar.':'Alta de equipo verificada. Se abrió la misma ficha, sin reenviar.');actualizarRecuperacionAltaEquipo();return result;
   }catch(error){if(current())notify(error.message||'No se pudo verificar el alta. No se reenvió.');}
   finally{if(button&&current()&&button===document.getElementById('eq-verificar-alta'))button.disabled=false;}
 }
@@ -32370,7 +32370,9 @@ async function persistirEquipoConSerie(estado,datos,operacion) {
 function guardarEquipo() {
   var estado=svPostventaFormulario('equipos',false,equipoActual,(equiposData||[]).find(function(eq){return eq.fbKey===equipoActual;}));
   if(estado.operacion?.vigente())return estado.operacion.promesa;
+  if(window.svPreparandoFotosEquipo?.()){notify('Esperá a que terminen de prepararse las fotos y volvé a guardar.');return Promise.resolve(false);}
   if(estado.db!==window.fbDB||!estado.sesion()){notify('La sesión cambió. Volvé a abrir la ficha del equipo antes de guardar.');return Promise.resolve(false);}
+  if(estado.revisarAlta){notify(estado.revisarAlta);return Promise.resolve(false);}
   if(window._impersonacionOriginal){notify('Volvé a tu usuario para guardar el equipo.');return Promise.resolve(false);}
   if (!window.fbDB||window.navigator?.onLine===false) { notify('Sin conexión. El equipo no se guardó.'); return Promise.resolve(false); }
   var g = function(id){ var el=document.getElementById(id); return el?el.value.trim():''; };
@@ -32392,12 +32394,27 @@ function guardarEquipo() {
   if (!datos.descripcion && !datos.modelo) { notify('Ingresá descripción o modelo'); return Promise.resolve(false); }
   if(!estado.id||estado.creada)datos.ts=estado.ultimoIntento?.ts||Date.now();
   var operacion=svPostventaOperacion('equipos','eq-ficha-view','button[onclick*="guardarEquipo"]',estado.id,estado.base),fotos=eqFotosTemp.slice(),usuario=currentUser||'',principalConfirmado=false;
+  // El alta con serie debe poder verificarse después de recargar, sin depender de archivos en memoria.
+  var altaConFotos=!estado.id&&datos.serie&&fotos.length>0;
+  if(altaConFotos){
+    datos.fotos={};
+    fotos.forEach(function(adjunto,i){
+      datos.fotos['foto_'+i]={url:adjunto?.data,fecha:new Date(adjunto?.ts).toLocaleDateString('es-AR'),tecnico:usuario,adjunto:adjunto,metodo:'adjunto_base64'};
+    });
+  }
   operacion.promesa=Promise.resolve().then(function(){return persistirEquipoConSerie(estado,datos,operacion);}).then(async function(confirmado){
     principalConfirmado=true;
-    if(confirmado.pendingCleanup||confirmado.changed){if(operacion.vigente())notify(confirmado.pendingCleanup?'El equipo está confirmado; falta limpiar el pendiente local. No repitas el alta.':'El equipo está confirmado y su ficha recibió otros cambios. Abrila antes de continuar.');return true;}
+    if(confirmado.pendingCleanup||confirmado.changed){
+      estado.revisarAlta=confirmado.pendingCleanup?'El equipo está confirmado; falta limpiar el pendiente local. Usá Verificar alta anterior.':'El equipo está confirmado y su ficha recibió otros cambios. Abrila antes de continuar.';
+      if(operacion.vigente()){
+        if(altaConFotos)eqFotosTemp=eqFotosTemp.filter(function(file){return !fotos.includes(file);});
+        notify(estado.revisarAlta);
+      }
+      return true;
+    }
     if(operacion.vigente())equipoActual=confirmado.fbKey;
-    if(operacion.vigente())operacion.progreso.actualizar?.('Guardando fotos…');
-    var resultado=await subirFotosEquipo({id:confirmado.fbKey,files:fotos,usuario:usuario,estado:estado,vigente:operacion.contextoVigente});
+    if(!altaConFotos&&operacion.vigente())operacion.progreso.actualizar?.('Guardando fotos…');
+    var resultado=altaConFotos?{guardadas:fotos,fallidas:[]}:await subirFotosEquipo({id:confirmado.fbKey,files:fotos,usuario:usuario,estado:estado,vigente:operacion.contextoVigente});
     if(operacion.vigente()){
       var guardadas=new Set(resultado.guardadas);eqFotosTemp=eqFotosTemp.filter(function(file){return !guardadas.has(file);});
       if(resultado.fallidas.length){notify('El equipo se guardó. Faltan '+resultado.fallidas.length+' fotos; reintentá sin cerrar la ficha.');}

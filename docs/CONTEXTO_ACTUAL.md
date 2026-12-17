@@ -7099,3 +7099,7 @@ El arnés reproduce verOT y fija la clave técnica antes del número visible. 13
 ### V4: unificar cotización y retirar acciones de chat y procesos al cambiar sesión
 
 294/294 en los bloques combinados y 26/26 en cierre de soporte. Guardado de moneda conserva vigencia y fecha. Progreso y limpieza del actualizador de precios comprobados por tarea. Avisos de destinatario incierto sin contenido ni apertura de entidad. Puede requerirse reactivar las preferencias por usuario y base. Pendiente entrega remota y comprobación real de baja push. El padrón ARCA de Clientes queda a cargo del auditor fuera del paquete. No se copiaron archivos ni datos del padrón.
+
+### V4: guardar fotos con el alta del equipo y validar el proyecto al exportar
+
+72/72 Node en integración. Alta con serie y dos fotos de tres confirmaciones a una. Tras pérdida del acuse se conservan ambas imágenes sin enviar de nuevo. Lector de recuperación puntual de Equipos limitado a 16 MiB por documento, no se elevan los demás. Comprobación del proyecto activo hasta la descarga. No se ejecutaron operaciones reales.

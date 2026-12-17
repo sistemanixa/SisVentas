@@ -5,7 +5,7 @@ const Labor=require('../../js/core/labor-writes'),Recovery=require('../../js/cor
 async function fixture(){
  const b=await createCoordinatedBackend({equipos:{},inventario_operativo:{p:{general:7.25,stockFlowRevision:3}},ventas:{sale:{id:'V-FIXTURE',total:100,responsableUid:'u'}},pagos:{keep:{ventaFbKey:'sale',monto:12.34}}});b.state.sv_permisos=P.build({admin:{}});
  let sequence=0,lose=null,denyRead=false;const requests=[],direct=[];
- function attach(f,{storage=new Map(),databaseURL='https://fixture.invalid/',series='ABC',ui=true}={}){
+ function attach(f,{storage=new Map(),databaseURL='https://fixture.invalid/',series='ABC',ui=true,coordinated=false}={}){
   const root=f.c,app={options:{databaseURL}},manualTransaction=root.fbRunTransaction;
   Object.assign(root,{isAuthenticated:true,fbApp:app,fbDB:{app},fbAuth:{app,currentUser:{uid:'u',getIdTokenResult:async()=>({token:'fixture-token',claims:{}})}},currentUserUid:'u',currentRole:'admin',_svOperacionesSesionEpoch:1,PERMISOS_ROLES:structuredClone(b.state.sv_permisos),crypto:{subtle:crypto.webcrypto.subtle,randomUUID:()=> 'equipment-operation-'+String(++sequence).padStart(8,'0')},sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)}});
   root.permisoModulo=name=>root.PERMISOS_ROLES[root.currentRole]?.indiceModulos?.[name]===true;
@@ -28,7 +28,8 @@ async function fixture(){
   const ref=(_db,path='')=>({path,key:path.split('/').at(-1),toString:()=>new URL(path,databaseURL).href});
   const sdk={ref,get:async r=>({val:()=>b.get(r.path),exists:()=>b.get(r.path)!==null}),push:r=>ref(root.fbDB,r.path+'/random-'+(++sequence))};
   for(const name of ['set','update','remove','runTransaction'])sdk[name]=()=>{direct.push(name);throw Error('Direct SDK write forbidden');};
-  root.SVLaborWrites=Labor.create(root);root.SVLaborWrites.install({sdk});root.fbRunTransaction=manualTransaction;
+  root.SVLaborWrites=Labor.create(root);root.SVLaborWrites.install({sdk});
+  if(coordinated)root.fbRef=ref;else root.fbRunTransaction=manualTransaction;
   root.SVLaborWriteRecovery=Recovery.create(root);root.SVEquipmentCreateSessionV4=Equipment;
   vm.runInNewContext(fs.readFileSync(require.resolve('../../js/core/data-readiness.js'),'utf8'),{URL,window:{addEventListener(){},set SVDataReadiness(value){root.SVDataReadiness=value;},get SVDataReadiness(){return root.SVDataReadiness;}},document:{addEventListener(){}},requestAnimationFrame(){}});
   root.SVDataReadiness.beginSource('equipos','sisventas/equipos').ready();f.nodes['eq-f-serie'].value=series;
