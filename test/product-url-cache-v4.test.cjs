@@ -7,8 +7,8 @@ test('editor de productos: arrancar sin red no reutiliza el importador anterior'
  a.equal(scripts.length,1);
  const url=s=>new URL(s,origin).href,entries=new Map([[url(old),'anterior']]),events={},requests=[],fallback=[];
  let shell,task;
- const self={location:{origin},addEventListener:(k,fn)=>events[k]=fn,skipWaiting(){}};
- const caches={open:async()=>({addAll:async files=>{shell=files.filter(s=>s.startsWith(base));}}),
+ const self={registration:{scope:origin+'/'},location:{origin},addEventListener:(k,fn)=>events[k]=fn,skipWaiting(){}};
+ const caches={open:async()=>({addAll:async files=>{shell=files.map(r=>{a.equal(r.cache,'reload');return '.'+r.url.slice(origin.length);}).filter(s=>s.startsWith(base));}}),
   match:async(req,opt)=>{fallback.push(opt.ignoreSearch);const value=entries.get(req.url);if(value)return new Response(value);}};
  vm.runInNewContext(read('sw.js'),{self,caches,URL,Request,Response,fetch:async req=>{requests.push(req.cache);throw Error('offline');}});
  events.install({waitUntil:p=>task=p});await task;

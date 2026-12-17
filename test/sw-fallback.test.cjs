@@ -67,7 +67,7 @@ test('un fallo de almacenamiento no impide activar la reparación del worker',as
 
 test('sin red no instala una shell incompleta ni retira el respaldo anterior',async()=>{
  const events={};let skipped=0,work;
- vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self:{addEventListener:(n,fn)=>events[n]=fn,skipWaiting:()=>skipped++},caches:{open:async()=>({addAll:async()=>{throw TypeError('Failed to fetch');}})}});
+ vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{URL,Request,self:{registration:{scope:'https://fixture.invalid/'},addEventListener:(n,fn)=>events[n]=fn,skipWaiting:()=>skipped++},caches:{open:async()=>({addAll:async()=>{throw TypeError('Failed to fetch');}})}});
  events.install({waitUntil:p=>work=p});await assert.rejects(work,/Failed to fetch/);assert.equal(skipped,0);
 });
 

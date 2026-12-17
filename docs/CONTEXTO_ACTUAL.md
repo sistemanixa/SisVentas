@@ -7167,3 +7167,7 @@ Revisión compuesta local de entrega, rendición, deshacer y circuito comercial 
 ### V4: conectar vista previa y confirmación de bajas con respaldo local
 
 70/70 integradas en Node, incluyendo cancelación persistente, comprobación del respaldo y recuperación del acuse. API de uso local documentada en docs/v4/controlador-bajas-local.md. Sin escritura externa ni activación desde interfaz.
+
+### V4: renovar caché por contenido y reparar precarga de dependencias
+
+Generación local 405 activos iniciales, nueve diferidos y 453 servidos. Se regeneró sw.js tras integrar. 16/16 de caché, pendiente navegador y nueva generación al cambiar los activos.

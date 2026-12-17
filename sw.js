@@ -1,6 +1,7 @@
-/* SisVentas NIXA - Service Worker v3.9.10
+/* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
+const BUILD_CACHE = CACHE + '-9679db3259c5cf4b5bfdc8dea2b6b2cdf3219ca8b41f636d1fedc1d00eb776b2';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -144,7 +145,6 @@ const SHELL = [
   './js/core/purchase-action-policy.v1.js?v=3.24.2',
   './js/core/purchase-approved-writes.js?v=3.24.2',
   './js/core/purchase-commercial.js?v=4.0.0',
-  './js/core/purchase-split-model.js?v=3.23.9',
   './js/core/operational-writes.js?v=4.0.0',
   './js/core/chat-header-model.js?v=3.17.7',
   './js/core/chat-read-model.js?v=3.17.7',
@@ -406,13 +406,16 @@ const SHELL = [
   './js/core/client-history-credentials-context.v1.js',
   './js/modules/client-history-credentials-host.v1.js',
   './js/modules/client-history-original-actions.v1.js',
-  './js/modules/client-history-bootstrap.v1.js?v=3.19.1'
+  './js/modules/client-history-bootstrap.v1.js?v=3.19.1',
+  './js/core/sale-economics-model.v1.js',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+    caches.open(BUILD_CACHE)
+      .then((cache) => cache.addAll(SHELL.map(path =>
+        new Request(new URL(path, self.registration.scope), { cache: 'reload' })
+      )))
       // La caché offline es opcional: un almacenamiento lleno/bloqueado no
       // debe impedir que una reparación online sustituya el worker anterior.
       .catch((error) => {
@@ -426,7 +429,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => /^sisventas-v\d/.test(key) && key !== CACHE).map((key) => caches.delete(key)),
+        keys.filter((key) => /^sisventas-v\d/.test(key) && key !== BUILD_CACHE).map((key) => caches.delete(key)),
       ))
       .catch(() => {})
       .then(() => self.clients.claim()),
@@ -442,13 +445,18 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
   if(url.origin===self.location.origin&&url.pathname==='/manifest.webmanifest'&&url.searchParams.has('sv_connection_probe'))return;
+  // Las consultas de versión con marca temporal deben ir sólo a la red.
+  if (url.origin === self.location.origin && (
+    (url.pathname.endsWith('/js/core/version.js') && url.searchParams.has('_v')) ||
+    (url.pathname.endsWith('/index.html') && url.searchParams.has('_version_fallback'))
+  )) return;
   // Datos/PDF privados nunca se escriben en Cache Storage ni usan fallback.
   if(event.request.headers?.has('Authorization') || url.pathname.startsWith('/privado/finanzas')) return;
   if (url.origin === 'https://www.gstatic.com' && url.pathname.indexOf('/firebasejs/') >= 0) {
     event.respondWith(
       (async () => {
         let cache;
-        try { cache = await caches.open(CACHE); } catch (_error) {}
+        try { cache = await caches.open(BUILD_CACHE); } catch (_error) {}
         // El SDK usa una versión exacta en la ruta: nunca cambia su contenido.
         let cached;
         try { cached = await cache?.match(event.request); } catch (_error) {}
@@ -480,10 +488,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Todo el cÃ³digo y los estilos deben salir de la red sin la cachÃ© HTTP
-  // intermedia. AsÃ­ una versiÃ³n nueva no mezcla mÃ³dulos nuevos y antiguos.
+  // Código y estilos se revalidan en red, con respaldo de la misma compilación.
   const esArchivoCritico = event.request.mode === 'navigate'
-    || /\/(?:index\.html|sw\.js|js\/.*\.js|css\/.*\.css)$/.test(url.pathname);
+    || /\/(?:index\.html|sw\.js|js\/.*\.m?js|css\/.*\.css)$/.test(url.pathname);
   const solicitudRed = esArchivoCritico
     ? new Request(event.request, { cache: 'no-store' })
     : event.request;
@@ -493,18 +500,18 @@ self.addEventListener('fetch', (event) => {
       .then((response) => {
         const copy = response.clone();
         if(response.ok && !/no-store|private/i.test(response.headers.get('cache-control')||'')) {
-          const saved = caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          const saved = caches.open(BUILD_CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {});
           if(event.waitUntil) event.waitUntil(saved);
         }
         return response;
       })
       .catch(async () => {
         // Un módulo con ?v= nuevo nunca se reemplaza por otro con ?v= antiguo.
-        const guardado = await caches.match(event.request, { ignoreSearch: event.request.mode === 'navigate' }).catch(() => undefined);
+        const guardado = await caches.match(event.request, { cacheName: BUILD_CACHE, ignoreSearch: event.request.mode === 'navigate' }).catch(() => undefined);
         if (guardado) return guardado;
         // El HTML solo recupera páginas: devolverlo como JavaScript rompe el arranque.
         if (event.request.mode === 'navigate') {
-          const pagina = await caches.match('./index.html').catch(() => undefined);
+          const pagina = await caches.match('./index.html', { cacheName: BUILD_CACHE }).catch(() => undefined);
           if (pagina) return pagina;
         }
         return Response.error();
