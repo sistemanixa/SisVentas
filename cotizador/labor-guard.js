@@ -199,8 +199,14 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     const changes=[];for(const record of records){const slash=record.indexOf('/'),domain=record.slice(0,slash),key=record.slice(slash+1),path='sisventas/'+record;changes.push({domain,key,before:await raw(path),after:await get(path)});}
     const patch=Object.fromEntries(staged);
     if(purchaseProjectionOperationId&&Object.keys(patch).some(path=>!(sourceShapePatch&&Object.hasOwn(sourceShapePatch,path)&&require('./purchase-exterior-source-shape').isProjectionEntry(path,patch[path])&&digest(sourceShapePatch[path])===digest(patch[path])||path.startsWith('sv_sale_delete_relations/v1/')||path==='sv_sale_delete_relations/config/ready'&&patch[path]===true||path==='sv_purchase_pending/'+purchaseProjectionOperationId&&patch[path]===null)))throw failure(400,'La proyección no puede modificar registros de negocio.');
+    let returnCoverage;
     const queryRaw=async(path,field,value)=>{parts(path);parts(field);live();const rows=await store.query(path,field,value);live();return copy(rows);};
-    await require('./ot-sale-create-command').validateWrites({actor,patch,raw,get});await require('./sale-economics-validation').validate({patch,raw,get});await require('./ot-closed-products').validate({actor,lease,patch,raw,get,canonical,beforeCommit:fn=>finalChecks.push(fn)});await require('./sale-return-to-budget').validate({actor,patch,raw,query:queryRaw,beforeCommit:fn=>finalChecks.push(fn),digest});await require('./sale-cost-correction').validateChangedCosts({actor,patch,raw,get,digest,beforeCommit:fn=>finalChecks.push(fn)});await validateExpenseRemovals({actor,raw,changes,patch});await validateSACWrites({actor,raw,get,query:queryRaw,changes,patch,digest});await validateBonusBatch({actor,raw,get,changes,patch,digest});
+    await require('./ot-sale-create-command').validateWrites({actor,patch,raw,get});await require('./sale-economics-validation').validate({patch,raw,get});await require('./ot-closed-products').validate({actor,lease,patch,raw,get,canonical,beforeCommit:fn=>finalChecks.push(fn)});await require('./sale-return-to-budget').validate({actor,patch,raw,query:queryRaw,
+     readReturnIndex:typeof store.readReturnIndex==='function'&&typeof store.commitReturnConditional==='function'?async(tokens,bytes)=>{
+      live();const result=await store.readReturnIndex(tokens,bytes);live();
+      returnCoverage=copy(result?.coverage);return result;
+     }:undefined,
+     beforeCommit:fn=>finalChecks.push(fn),digest});await require('./sale-cost-correction').validateChangedCosts({actor,patch,raw,get,digest,beforeCommit:fn=>finalChecks.push(fn)});await validateExpenseRemovals({actor,raw,changes,patch});await validateSACWrites({actor,raw,get,query:queryRaw,changes,patch,digest});await validateBonusBatch({actor,raw,get,changes,patch,digest});
     if(relationsPrepared&&Object.keys(patch).some(path=>!path.startsWith('sv_sale_delete_relations/')))throw failure(400,'La preparación no modifica registros de negocio.');
     const revalidateAdvancePeriod=await validateAdvanceDiscount({actor,raw,get,changes,patch,digest,readFresh:path=>store.read(path)});
     await require('./labor-commission-limit').validateCommissionLimit({raw,get,changes,patch});Object.assign(patch,Index.planIndexDelta(changes));
@@ -260,7 +266,10 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
      if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value,lease,patch);
     }
     const purchaseSourceShapeProof=require('./purchase-exterior-source-shape-authority').prepare(sourceShapePatch??relationsMaintenance.sourceShapePatch??{},patch,lease);
-    live();await store.commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,purchaseSourceShapeProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
+    const commit=returnCoverage?
+     (patch,lease,actor)=>store.commitReturnConditional(patch,lease,actor,returnCoverage):
+     (patch,lease,actor)=>store.commit(patch,lease,actor);
+    live();await commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,purchaseSourceShapeProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
    });
   }finally{phase='closed';if(!completed)await store.abort(lease).catch(()=>{});}
  }

@@ -73,3 +73,39 @@ for(const conversion of [true,false])for(const failure of ['none','denied','stal
   assert.equal(active,0);assert.equal(peak,2);assert.deepEqual(calls,[sale,budget]);
  });
 }
+test('retorno por Guard con SQLite exige cobertura en el commit o usa consultas históricas',async t=>{
+ for(const scenario of ['ok','late','legacy']){
+  const f=fixture(false);
+  const db=require('../cotizador/commercial-sqlite-v4').open({kind:'v4-fictional',
+   originals:{ventas:{s:f.sale},listas_materiales:{},agenda:{},ordenes:{},ordenesTrabajo:{},ordenes_trabajo:{},comisiones_generacion:{}}});
+  t.after(()=>db.close());
+  let queries=0;
+  f.store.query=async()=>{queries++;return {};};
+  f.store.readReturnIndex=db.readReturnIndex;
+  if(scenario!=='legacy')f.store.commitReturnConditional=async(patch,lease,actor,coverage)=>{
+   assert.equal(f.read('sv_labor_guard').fence,lease.fence);
+   if(scenario==='late')db.apply(db.coverage(),{'sisventas/ordenes/late':{ventaFbKey:'s'}});
+   const receipt=db.appendReturn(coverage,patch);
+   const confirmed=db.confirmed(receipt.revision);
+   assert.deepEqual(confirmed,{...patch});
+   await f.store.commit(confirmed,lease,actor);
+  };
+  const result=f.gateway.write({uid:'u',claims:{uid:'u'}},f.command);
+  if(scenario==='late'){
+   await assert.rejects(result,{code:'SV_COMMERCIAL_STORAGE'});
+   assert.equal(f.commits,0);
+   assert.equal(db.confirmed(2),null);
+   assert.equal(f.read('sisventas/ventas/s').id,f.sale.id);
+  }else{
+   assert.equal((await result).committed,true);
+   assert.equal(f.commits,1);
+  }
+  if(scenario==='legacy'){
+   assert.ok(queries>0);
+   assert.equal(db.stats().returnStatements,0);
+  }else{
+   assert.equal(queries,0);
+   assert.equal(db.stats().returnStatements,2);
+  }
+ }
+});

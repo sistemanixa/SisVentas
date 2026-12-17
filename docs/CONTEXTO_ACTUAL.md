@@ -7203,3 +7203,7 @@ La actualización propia de decisiones ya no invalida el envío de confirmación
 ### V4: verificar autoridad de compra, cotización de OT y consultas simultáneas
 
 195/195 en composición local con ensayo de autoridad, cotización y preparación comercial. Bonificaciones comparte consultas en curso. Pruebas de navegador del operador incorporadas sin habilitar escritores. Reglas reales y permisos sin cambios.
+
+### V4: verificar cobertura del índice local antes de retornar una venta
+
+231/231 sobre almacenamiento SQLite de ensayo. Mantiene los controles en la escritura y la alternativa histórica sin índice. El almacenamiento RTDB no ofrece este proveedor y no se acredita ahorro real ni activación.

@@ -8,7 +8,7 @@ const economics=require('../js/core/sale-economics-model.v1');
 const source='sisventas/presupuestos/demo',target='sisventas/ventas/ppto_demo',counter='sisventas/contadores/venta';
 const req={method:'POST',url:'/',headers:{authorization:'Bearer fixture-token'}};
 const other={...req,headers:{authorization:'Bearer fixture-second'}};
-async function fixture(){
+async function fixture(overrides={}){
  const p={id:'PP-1',estado:'aprobado',fecha:'2026-12-01',cliente:'Ficticio',clienteFbKey:'c',responsableUid:'u',
   creadorOriginalNombre:'Original',creadorOriginalUid:'u',items:[{cod:'P',qty:1,punit:100,costoUnitarioCompra:25}]};
  const b=await createCoordinatedBackend({presupuestos:{demo:p},ventas:{},contadores:{venta:9}},{secondCommercialActor:true});
@@ -39,7 +39,7 @@ async function fixture(){
   await b.store.commit(patch,lease,actor);
   if(b.lose)throw Error('lost');
  };
- const options={store:b.store,conversion:(...args)=>structuredClone(c.SVCommercialDocument.conversion(...args)),authorize:async request=>{
+ const options={...overrides,store:b.store,conversion:(...args)=>structuredClone(c.SVCommercialDocument.conversion(...args)),authorize:async request=>{
   const a=await b.gateway.authorize(request);
   const path='sv_chat_roles/'+a.uid;
   assert.equal(b.get(path).rol,'admin');
@@ -117,4 +117,71 @@ test('counter behind the commercial sequence uses the higher number',async()=>{
  b.state.sisventas.ventas.other={idOriginal:'V-31'};
  assert.equal((await cmd.execute(req,body)).number,'#V-000032');
  assert.equal(b.get(counter),32);
+});
+test('conversión agrupada conserva originales, permisos y condiciones del commit',async t=>{
+ const stamp=Date.now(),fixed={now:()=>stamp,guardOptions:{now:()=>stamp,uuid:()=> 'fixture-conversion'}};
+ const baseline=await fixture(fixed);
+ await baseline.cmd.execute(req,baseline.body);
+ for(const race of ['none','point','duplicate']){
+  const {b,cmd,body}=await fixture(fixed);
+  const sql=require('../cotizador/commercial-sqlite-v4').open({kind:'v4-fictional',derived:b.state,
+   originals:{ventas:b.state.sisventas.ventas,listas_materiales:{},ordenes_trabajo:{},ordenesTrabajo:{},agenda:{},ordenes:{},comisiones_generacion:{}}});
+  t.after(()=>sql.close());
+  let checks=0;
+  b.store.queryConversionAbsence=async(keys,bytes)=>{
+   checks++;
+   assert.equal(keys.length,4);
+   if(race==='duplicate'&&checks===2)sql.apply(sql.coverage(),{'sisventas/ventas/late':{pptoFbKey:'demo'}});
+   return sql.queryConversionAbsence(keys,bytes);
+  };
+  const paths=[],waves=[],calls={};
+  for(const k of ['read','readAsUser','highestSaleNumber','query']){
+   const fn=b.store[k];
+   b.store[k]=async(...args)=>{calls[k]=(calls[k]||0)+1;return fn.call(b.store,...args);};
+  }
+  b.store.readConversionPoints=async(keys,bytes)=>{
+   assert.ok(keys.length<=16);
+   assert.equal(bytes,262144);
+   waves.push(keys.length);
+   paths.push(...keys);
+   return sql.readConversionPoints(keys,bytes);
+  };
+  const conditional=b.store.commitConditional;
+  b.store.commitConditional=async(patch,lease,actor,conditions)=>{
+   for(const key of paths)assert.deepEqual(conditions.points[key],b.get(key));
+   if(race==='point')b.state.sv_client_history.v1.coverage.all.ventas.revision++;
+   return conditional(patch,lease,actor,conditions);
+  };
+  if(race!=='none'){
+   await assert.rejects(cmd.execute(req,body));
+   assert.equal(b.commits.length,0);
+  }else{
+   await cmd.execute(req,body);
+   assert.equal(b.commits.length,1);
+   assert.equal(calls.readAsUser,6);
+   assert.equal(checks,2);
+   assert.equal(calls.query,undefined);
+   assert.equal(calls.highestSaleNumber,2);
+   assert.equal(calls.read+paths.length,85);
+   assert.deepEqual(b.commits,baseline.b.commits);
+   assert.ok(calls.read+waves.length+checks+calls.readAsUser+calls.highestSaleNumber<=74);
+   assert.equal(sql.stats().pointKeys,70);
+   assert.equal(sql.stats().pointStatements,waves.length);
+   assert.equal(sql.stats().absenceKeys,4);
+   assert.equal(sql.stats().absenceStatements,2);
+  }
+ }
+});
+test('ambos alias de número y presupuesto impiden conversión y se limpian al desvincular',t=>{
+ const sql=require('../cotizador/commercial-sqlite-v4').open({kind:'v4-fictional',
+  originals:{ventas:{},listas_materiales:{},ordenes_trabajo:{},ordenesTrabajo:{},agenda:{},ordenes:{},comisiones_generacion:{}}});
+ t.after(()=>sql.close());
+ const keys=['id','idOriginal','presupuestoFbKey','pptoFbKey'].map((field,i)=>['sisventas/ventas',field,i<2?'#V-01':'pres']);
+ const check=()=>sql.queryConversionAbsence(keys,262144);
+ for(const [path,field,value]of keys){
+  sql.apply(sql.coverage(),{[path+'/v']:{[field]:value}});
+  assert.throws(check,{code:'SV_COMMERCIAL_STORAGE'});
+  sql.apply(sql.coverage(),{[path+'/v/'+field]:'other'});
+  assert.ok(check().every(row=>row.value===null));
+ }
 });

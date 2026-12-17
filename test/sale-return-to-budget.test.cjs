@@ -163,3 +163,85 @@ test('only an authorized sale deletion with a matching retained budget link is d
  for(const change of [{estado:'activo'},{anulado:false},{ventaRetiradaTipo:'devuelta'},{ventaRetiradaFbKey:'otro'}])
   await assert.rejects(run(actor,{...retained,...change}),/presupuesto cambió/);
 });
+const Storage=require('../cotizador/commercial-sqlite-v4');
+const linkDomains=['listas_materiales','ordenes_trabajo','ordenesTrabajo','agenda','ordenes','comisiones_generacion'];
+const seed=()=>({kind:'v4-fictional',originals:Object.fromEntries(['ventas',...linkDomains].map(domain=>[domain,{}]))});
+test('retorno SQL, paridad con histórico, cobertura, límites y cambio antes de confirmar',async t=>{
+ for(const scenario of ['ok','late','edited','revision','coverage','oversize','tampered']){
+  const f=fixture(),reference=fixture(),data=seed();
+  data.originals.listas_materiales.l=f.list;
+  data.originals.ordenes.foreign={ventaFbKey:'another',notes:'z'.repeat(300000)};
+  const sql=Storage.open(data);
+  t.after(()=>sql.close());
+  const plan=sql.explain().join(' ');
+  assert.match(plan,/SEARCH r USING PRIMARY KEY/);
+  assert.match(plan,/SEARCH o USING PRIMARY KEY/);
+  assert.doesNotMatch(plan,/SCAN [ro] /);
+  f.args.readReturnIndex=(tokens,bytes)=>{
+   const value=sql.readReturnIndex(tokens,bytes);
+   if(scenario==='coverage')value.coverage.domains.pop();
+   if(scenario==='tampered')value.rows=[];
+   return value;
+  };
+  if(scenario==='oversize')sql.apply(sql.coverage(),{'sisventas/listas_materiales/l/notes':'z'.repeat(300000)});
+  if(['coverage','oversize','tampered'].includes(scenario)){
+   await assert.rejects(R.validate(f.args));
+   assert.equal(f.checks.length,0);
+   continue;
+  }
+  await R.validate(reference.args);
+  await R.validate(f.args);
+  assert.deepEqual(f.patch,reference.patch);
+  assert.equal(f.queries.length,0);
+  assert.equal(reference.queries.length,132);
+  if(scenario==='late')sql.apply(sql.coverage(),{'sisventas/agenda/late':{ventaId:f.sale.id}});
+  if(scenario==='edited')sql.apply(sql.coverage(),{'sisventas/listas_materiales/l/estado':'recibida'});
+  if(scenario==='revision'){
+   sql.apply(sql.coverage(),{'sisventas/ordenes/tmp':{ventaKey:'s'}});
+   sql.apply(sql.coverage(),{'sisventas/ordenes/tmp':null});
+  }
+  const commit=f.checks[0]({readFresh:f.raw,queryFresh:()=>assert.fail('no reenvío')});
+  if(scenario!=='ok')await assert.rejects(commit);
+  else{
+   await commit;
+   await reference.checks[0]({readFresh:reference.raw,queryFresh:reference.query});
+   assert.equal(reference.queries.length,264);
+   assert.equal(sql.stats().returnStatements,2);
+   assert.equal(sql.stats().returnTokens,8);
+   assert.equal(sql.stats().matched,2);
+  }
+ }
+});
+for(const domain of linkDomains)test('índice nativo de altas, cambios, reemplazos y bajas en '+domain,async t=>{
+ const data=seed(),sql=Storage.open(data);
+ t.after(()=>sql.close());
+ const path='sisventas/'+domain+'/example',tokens=[['technical','s'],['visible','V-1']];
+ const read=()=>sql.readReturnIndex(tokens,262144).rows;
+ const write=(key,value)=>sql.apply(sql.coverage(),{[key]:value});
+ for(const [i,field]of ['ventaFbKey','ventaKey','ventaGeneradaFbKey','ventaOrigenFbKey','venta','ventaId','idVenta','nroVenta','numeroVenta','ventaNumero'].entries()){
+  const value=i<4?'s':'V-1';
+  const previous=sql.coverage();
+  write(path,{[field]:value});
+  assert.deepEqual(read(),[{domain,id:'example',row:{[field]:value}}]);
+  assert.throws(()=>sql.apply(previous,{[path]:null}));
+  write(path+'/'+field,'other');
+  assert.deepEqual(read(),[]);
+  write(path+'/'+field,value);
+  assert.equal(read().length,1);
+  write(path,{ventaKey:'s',ventaFbKey:'s',ventaId:'V-1'});
+  assert.equal(read().length,1);
+  write(path+'/ventaId',null);
+  assert.equal(read().length,1);
+  write(path,null);
+  assert.deepEqual(read(),[]);
+ }
+ const rev=sql.coverage();
+ assert.throws(()=>sql.apply(rev,{[path]:{ventaKey:'s'},'sisventas/agenda':null}));
+ assert.deepEqual(sql.coverage(),rev);
+ assert.deepEqual(read(),[]);
+});
+test('histórico con ámbito incompleto no genera cobertura',()=>{
+ const data=seed();
+ delete data.originals.ordenesTrabajo;
+ assert.throws(()=>Storage.open(data),{code:'SV_COMMERCIAL_STORAGE'});
+});

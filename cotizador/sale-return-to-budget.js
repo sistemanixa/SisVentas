@@ -30,10 +30,12 @@ function requestsFor(key,sale){
  return requests;
 }
 // One bounded pool per pass. Never reuse initial data at the commit barrier.
-async function readLinks(query,domains,key,sale,limit,blocked,inspect){
+function linkJobs(domains,key,sale){
  const specs=requestsFor(key,sale);
  // Probe each domain by technical key first, including the preparation.
- const jobs=specs.flatMap(([field,value])=>domains.map(domain=>({domain,field,value})));
+ return specs.flatMap(([field,value])=>domains.map(domain=>({domain,field,value})));
+}
+async function readLinks(query,jobs,limit,blocked,inspect){
  const seen=new Map();
  const results=new Array(jobs.length);
  let cursor=0,failure;
@@ -64,10 +66,10 @@ async function readLinks(query,domains,key,sale,limit,blocked,inspect){
  return found;
 }
 async function related(query,domain,key,sale){
- return (await readLinks(query,[domain],key,sale,6))[domain];
+ return (await readLinks(query,linkJobs([domain],key,sale),6))[domain];
 }
-async function checkLinks(query,key,sale,message,inspect){
- return (await readLinks(query,['listas_materiales',...roots],key,sale,16,message,inspect)).listas_materiales;
+async function checkLinks(query,jobs,message,inspect){
+ return (await readLinks(query,jobs,16,message,inspect)).listas_materiales;
 }
 
 // At most 16 reads in flight. Drain all launched work before returning to Guard.
@@ -102,7 +104,36 @@ async function checkPayments(read,sale,key,coverage){
  }
 }
 
-async function validate({actor,patch,raw,query,beforeCommit,digest}){
+function indexedLinks(read,jobs,digest){
+ const families=['listas_materiales',...roots];
+ const tokens=[...new Map(jobs.map(({field,value})=>{
+  const token=[technical.includes(field)?'technical':'visible',value];
+  return [JSON.stringify(token),token];
+ })).values()];
+ let previous;
+ return async(message,inspect)=>{
+  const result=await read(structuredClone(tokens),262144);
+  const {coverage,rows}=result||{};
+  if(!same(result?.tokens,tokens)||coverage?.schema!==1||!same(coverage.domains,families)||
+   !coverage.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<1||
+   !Array.isArray(rows)||result.digest!==digest(rows)||Buffer.byteLength(JSON.stringify(result))>262144)
+   throw fail('Falta verificar la cobertura de vínculos.');
+  const lists={};
+  for(const {domain,id,row}of rows){
+   if(!jobs.some(j=>j.domain===domain&&Object.hasOwn(row,j.field)&&row[j.field]===j.value))
+    throw fail('Vínculo inconsistente.');
+   Payments.recordKey(id);
+   if(domain!=='listas_materiales')throw fail(message);
+   if(Object.hasOwn(lists,id))throw fail('Vínculo repetido.');
+   inspect(id,row);
+   Object.defineProperty(lists,id,{value:row,enumerable:true});
+  }
+  if(previous&&!same(coverage,previous))throw fail('La revisión de vínculos cambió.');
+  previous=structuredClone(coverage);
+  return lists;
+ };
+}
+async function validate({actor,patch,raw,query,readReturnIndex,beforeCommit,digest}){
  // A deletion retains the origin link on the annulled budget for audit.
  const deleting=actor?.mode==='user'&&actor.operation==='sale-delete'&&actor.financialAction==='ventas.eliminar'&&actor.role==='admin';
  function deletionRecord(v){
@@ -130,7 +161,11 @@ async function validate({actor,patch,raw,query,beforeCommit,digest}){
  await assertNoPayments(raw,sale,key);
  const saleHash=digest(sale),budgetHash=digest(original);
  const permissionHash=digest({profile,cfg}),allowed=new Set([salePath,budgetPath]);
- const lists=await checkLinks(query,key,sale,'La venta tiene cobros, agenda, OT o compras vinculadas. No se eliminó ningún registro.',(id,list)=>{
+ // Only the predicates survive this pass. The final sale hash still fences the source.
+ const jobs=linkJobs(['listas_materiales',...roots],key,sale);
+ const indexed=readReturnIndex&&indexedLinks(readReturnIndex,jobs,digest);
+ const review=(reader,message,inspect)=>indexed?indexed(message,inspect):checkLinks(reader,jobs,message,inspect);
+ const lists=await review(query,'La venta tiene cobros, agenda, OT o compras vinculadas. No se eliminó ningún registro.',(id,list)=>{
   if(!list||!draftOnly(list))throw fail('La preparación ya tiene compras o stock reservado. Revisala antes de volver a presupuesto.');
   const path='sisventas/listas_materiales/'+id,next=patch[path];
   if(!next||!same(next,{...list,estado:'cancelada',exteriorCanceladoEn:stamp,ventaConvertidaPresupuesto:budget.id,canceladaPorUid:actor.uid}))throw fail('La preparación debe cancelarse conservando su historial.');
@@ -143,7 +178,7 @@ async function validate({actor,patch,raw,query,beforeCommit,digest}){
   await checkPayments(readFresh,sale,key,coverage);
   const [freshProfile,freshCfg]=await points(readFresh,[profilePath,'sv_permisos/'+profile.rol]);
   if(digest({profile:freshProfile,cfg:freshCfg})!==permissionHash)throw fail('Los permisos cambiaron.');
-  const current=await checkLinks(queryFresh,key,sale,'Se agregó actividad a la venta; no se guardaron cambios.',(id,list)=>{
+  const current=await review(queryFresh,'Se agregó actividad a la venta; no se guardaron cambios.',(id,list)=>{
    if(!Object.hasOwn(lists,id)||!same(lists[id],list))throw fail('La preparación cambió.');
   });
   if(digest(current)!==digest(lists))throw fail('La preparación cambió.');

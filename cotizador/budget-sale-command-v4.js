@@ -14,7 +14,10 @@ function create({store,authorize,prepareSale,conversion,guardOptions,now=Date.no
  // Include every original consulted by Guard projectors in the final comparison.
  for(const method of ['read','readAsUser']){
   guarded[method]=async(path,...args)=>{
-   const value=await store[method](path,...args), tracking=calls.getStore();
+   const tracking=calls.getStore();
+   const batch=method==='read'&&tracking?.points&&tracking.batch&&
+    /^(?:sv_client_history|sv_client_accounts|sv_commercial_pages)\/v1\/[^/]+\/[^/]+/.test(path);
+   const value=batch?await tracking.batch(path):await store[method](path,...args);
    if(tracking?.points){
     if(Object.hasOwn(tracking.points,path))check(digest(value)===digest(tracking.points[path]));
     else tracking.points[path]=structuredClone(value);
@@ -70,13 +73,21 @@ function create({store,authorize,prepareSale,conversion,guardOptions,now=Date.no
     check(Number.isSafeInteger(sequence));
     const number='#V-'+String(sequence).padStart(6,'0');
     const absent=['id','idOriginal','presupuestoFbKey','pptoFbKey'].map(field=>[sales,field,field.startsWith('id')?number:budgetKey]);
-    const unique=async query=>{
+    const unique=async(query,active)=>{
+     if(typeof store.queryConversionAbsence==='function'){
+      active();
+      const lookup=require('./commercial-exact-batch-v4').grouped((keys,bytes)=>store.queryConversionAbsence(keys,bytes));
+      const rows=await Promise.all(absent.map(lookup));
+      active();
+      check(rows.every(r=>r===null||r&&typeof r==='object'&&!Array.isArray(r)&&!Object.keys(r).length));
+      return;
+     }
      for(const args of absent){
       const rows=await query(...args);
       check(rows===null||rows&&typeof rows==='object'&&!Object.keys(rows).length);
      }
     };
-    await unique(scope.query);
+    await unique(scope.query,scope.assertActive);
     const stamp=now(), fecha=new Date(stamp).toISOString();
     const base=await prepareSale(structuredClone(p),actor,stamp);
     check(base&&base.items?.length&&base.clienteFbKey===p.clienteFbKey);
@@ -87,14 +98,18 @@ function create({store,authorize,prepareSale,conversion,guardOptions,now=Date.no
      vistoEn:p.vistoEn||fecha,vistoPor:p.vistoPor||actor.nombre,aceptadoEn:p.aceptadoEn||fecha,aceptadoPor:p.aceptadoPor||actor.nombre,
      audit:[...Object.values(p.audit||{}),{fecha,usuario:actor.nombre,accion:'Aceptado'},event]};
     const points={[source]:p,[target]:null,[counter]:n,[receipt]:null};
-    scope.beforeCommit(async({readFreshAsUser,queryFresh})=>{
+    scope.beforeCommit(async({readFreshAsUser,queryFresh,assertActive})=>{
      await current();
      const values=await Promise.all(paths.map(path=>readFreshAsUser(path)));
      check(values.every((v,i)=>digest(v)===digest(points[paths[i]])));
      check(await store.highestSaleNumber()===highest);
-     await unique(queryFresh);
+     await unique(queryFresh,assertActive);
     });
     Object.assign(calls.getStore(),{fence:scope.lease.fence,points,absent,highest,authority:structuredClone(actor.preconditions)});
+    if(typeof store.readConversionPoints==='function'){
+     const batch=require('./commercial-exact-batch-v4').grouped((paths,maxBytes)=>store.readConversionPoints(paths,maxBytes));
+     Object.defineProperty(calls.getStore(),'batch',{value:batch});
+    }
     await scope.update({[source]:next,[target]:venta,[counter]:sequence});
     return {ok:true,committed:true,id,saleKey,number};
    });
