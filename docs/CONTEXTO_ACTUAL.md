@@ -7163,3 +7163,7 @@ Cotización por URL, base de envío, IVA cero y reapertura. 209 pruebas focales 
 ### V4: fijar OT de la rendición y comprobar el circuito comercial completo local
 
 Revisión compuesta local de entrega, rendición, deshacer y circuito comercial por comandos, 93/93 sin omisiones. F8 en memoria recrea saldo, pagos, comisión, remito y cierre. En navegador aislado 390 y 1280 sólo se verificó presupuesto, venta, pago, recarga y retorno rechazado. Ningún resultado equivale a uso en Firebase original.
+
+### V4: conectar vista previa y confirmación de bajas con respaldo local
+
+70/70 integradas en Node, incluyendo cancelación persistente, comprobación del respaldo y recuperación del acuse. API de uso local documentada en docs/v4/controlador-bajas-local.md. Sin escritura externa ni activación desde interfaz.

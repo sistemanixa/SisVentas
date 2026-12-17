@@ -62,6 +62,10 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   });
   check(db.prepare('PRAGMA user_version').get().user_version===41927,'schema');
   actor();
+  // También admite reabrir un laboratorio creado antes de incorporar cancelaciones.
+  db.exec(`CREATE TABLE IF NOT EXISTS cancellations(id TEXT PRIMARY KEY REFERENCES reviews(id),body TEXT NOT NULL);
+   CREATE TRIGGER IF NOT EXISTS lock_cancellations_UPDATE BEFORE UPDATE ON cancellations BEGIN SELECT RAISE(ABORT,'append only'); END;
+   CREATE TRIGGER IF NOT EXISTS lock_cancellations_DELETE BEFORE DELETE ON cancellations BEGIN SELECT RAISE(ABORT,'append only'); END;`);
  }catch(e){db.close();throw e;}
  let databaseId,vault;
  try{
@@ -104,6 +108,11 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
  const has=(table,id)=>!!db.prepare('SELECT 1 FROM '+table+' WHERE id=?').get(id);
  function resolve(id){
   const review=reviewOf(id);
+  if(has('cancellations',id)){
+   const cancellation=get('cancellations',id);
+   check(!has('receipts',id)&&cancellation.id===id&&cancellation.reviewHash===review.hash,'cancelled');
+   return {id,status:'cancelled'};
+  }
   if(!has('receipts',id))return {id,status:current().hash===review.sourceHash?'prepared':'stale'};
   const receipt=get('receipts',id),source=get('cuts',review.cutId),after=get('cuts',receipt.cutId);
   check(receipt.id===id&&receipt.reviewHash===review.hash&&receipt.sourceHash===source.hash&&
@@ -135,6 +144,19 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
    return {id:review.id,reviewHash:digest(review),target:review.target,reverseSales:review.reverseSales,counts,stock};
   });
  }
+ function status({id,reviewHash}){
+  check(reviewOf(id).hash===reviewHash,'confirmation');
+  return resolve(id);
+ }
+ function cancel({id,reviewHash}){
+  return atomic(db,()=>{
+   const previous=status({id,reviewHash});
+   if(previous.status!=='prepared')return previous;
+   const review=reviewOf(id);
+   insert('cancellations',id,{id,reviewHash,actor:review.actor.uid,at:Date.now()});
+   return status({id,reviewHash});
+  });
+ }
  async function confirm({id,reviewHash}){
   const review=reviewOf(id);
   check(review.hash===reviewHash,'confirmation');
@@ -152,7 +174,7 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   checkpoint('planned');
   atomic(db,()=>{
    authorize(review);
-   if(has('receipts',id))return;
+   if(has('receipts',id)||has('cancellations',id))return;
    check(current().hash===source.hash&&same(reviewOf(id),review),'stale');
    check(verifyBackup(review).hash===backup.hash,'backup');
    insert('cuts',next.cutId,next);
@@ -192,6 +214,6 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   const access=actor();check(access.canDeleteClient&&access.canDeleteSale&&access.canDeleteOT,'inspection');
   return current();
  }
- return Object.freeze({prepare,confirm,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
+ return Object.freeze({databaseId,prepare,confirm,cancel,status,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
 }
 module.exports=Object.freeze({open,roots:Plan.roots});
