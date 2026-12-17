@@ -7067,3 +7067,7 @@ Integración 102/102 Node sin omisiones. Seguridad probó la baja de Agenda con 
 ### V4: conservar reclamos, adjuntos y adelantos al reabrir
 
 125/125 pruebas locales combinadas de Soporte, Posventa, Cuenta y Gastos. Sesión, operación y cliente se comprueban al volver a un reclamo. Un acuse perdido no debe repetir la nota. La recuperación de Soporte en memoria no cubre el cierre del proceso. Pendientes navegador, admisión remota y recorrido de adelanto iniciado en Gastos.
+
+### V4: verificar la conciliación de gastos de personal en ambos sentidos
+
+Cuenta crea adelantos y Gastos crea gastos de empresa vinculados. Repetición focal de ambos recorridos 4/4, pagos parciales, reversión y recarga. Sin cambios en las operaciones reales.
