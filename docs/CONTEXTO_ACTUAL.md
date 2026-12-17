@@ -7115,3 +7115,7 @@ El arnés reproduce verOT y fija la clave técnica antes del número visible. 13
 ### V4: conservar técnico, fotos y contexto al reabrir operaciones
 
 217/217 pruebas combinadas en Node. Reprogramación verifica licencia y técnico aunque coincida el nombre. Relevamientos compara ficha y resumen al recuperar. Servicios conserva stock. Asistente y presentación descartan respuestas anteriores. Sin dictado real, entrega de PDF real ni garantía de exclusión concurrente en el transporte de Relevamientos.
+
+### V4: reproducir el contexto del comprador y la revisión de presupuesto
+
+Se aportan documento, sala de sesión y base ficticia a los dos ensayos de Catálogo y Exterior. Se conservan los controles originales. 28/28 junto con dominios secundarios.
