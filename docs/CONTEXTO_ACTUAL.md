@@ -7231,3 +7231,7 @@ El detalle distingue importe contratado y costo recibido, incluso recepción par
 ### V4: unificar origen de materiales y recuperar navegación de Caja y OT
 
 101/101 Node. Avisos táctiles mantienen acciones y liberan área pasiva. Huella de caché normalizada para texto. Transporte parcial OT exclusivo para ensayo, sin cambio de permisos ni activación.
+
+### V4: verificar dependencias de baja y controles de recepción y ARCA
+
+El paquete aislado sigue inactivo. Mismas 108 dependencias más ot-stock-origin-v4. Pruebas de baja y cobertura conjunta 8/8. Móvil F8 local verificó importes previstos y recibidos en dos recorridos con datos ficticios. No acredita admisión real de la recepción vinculada.

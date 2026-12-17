@@ -8,7 +8,7 @@ const pkg=collect(read);
 const required=['sale-delete-delivery-reversal','sale-delete-live-financial-evidence',
  'sale-delete-targeted-evidence','sale-delete-target-index'].map(n=>n+'.js');
 test('closed transitive set with no service entrypoint',()=>{
- a.equal(pkg.manifest.activation,false);a.equal(pkg.files.size,108);
+ a.equal(pkg.manifest.activation,false);a.equal(pkg.files.size,109);a.ok(pkg.files.has("ot-stock-origin-v4.js"));
  for(const name of [...required,'payment-snapshot.js','payment-membership-index.js',
   'payment-membership-matcher.js','sale-financial-dependencies-provider.js'])a.ok(pkg.files.has(name),name);
  for(const n of ['index.js','labor-runtime.js','labor-rtdb-store.js'])a.ok(!pkg.files.has(n));

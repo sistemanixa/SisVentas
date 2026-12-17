@@ -168,6 +168,10 @@ async function purchase({operator,press,button,page,sale,navigate,shot,sp,saleKe
  await operator.install();await open();await shot('reopen');
  const cells=modal.locator('tr[data-order-index="0"] td');
  a.deepEqual((await cells.allTextContents()).slice(1,4),['2',String(received),String(2-received)]);
+ const detail=await modal.innerText();
+ a.match(detail,/Importe de la orden:\s*\$\s*40(?:[,.]00)?(?![\d,.])/);
+ if(!coordinated)a.match(detail,/Total recibido a costo real:\s*\$\s*44(?:[,.]00)?(?![\d,.])/);
+ else a.doesNotMatch(detail,/Total recibido a costo real:\s*\$\s*44/);
  a.equal(f.get(op).items[0].cantidadRecibida,received);
  checkStock(received,coordinated?0:1);
  a.equal(await page.evaluate(()=>SVPurchaseCommercial.hasPending()),false);
