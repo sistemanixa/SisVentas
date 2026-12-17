@@ -118,3 +118,21 @@ test('Balance renderiza una vez por cambio propio y retira el listener al desmon
  change({target:{matches:selector=>selector==='#screen-paraguay [data-display-currency]'}});assert.equal(runs,2);
  assert.equal(f.reads.length,1);f.api.reset();assert.equal(f.listeners.size,0);
 });
+for(const change of ['role','permission','database'])test('late documents ignored after '+change,async()=>{
+ const f=documentsFixture(),host=new f.Host();
+ f.root.PERMISOS_ROLES={admin:{indiceRevision:1}};
+ const task=f.api.mount(host);
+ if(change==='role')f.root.currentRole='otro';
+ if(change==='permission')f.root.PERMISOS_ROLES.admin.indiceRevision++;
+ if(change==='database')f.root.fbDB={};
+ f.finish();await task;
+ assert.equal(f.active().length,0);
+ assert.doesNotMatch(host.innerHTML,/data-documents/);
+});
+test('documents reject missing permission before either request',async()=>{
+ const f=documentsFixture(),host=new f.Host();
+ f.root.currentRole='distribuidora';f.root.SVDistribuidora={allowed:()=>false};
+ await f.api.mount(host);
+ assert.equal(f.requests.length,0);assert.equal(f.active().length,0);
+ assert.match(host.textContent,/Sin acceso/);
+});

@@ -5,16 +5,20 @@
   if(typeof value!=='string'||value.length>2400||/[\u0000-\u001f\u007f]/.test(value))return '';
   try{if(!value.trim())return '';const url=new URL(value,base),origin=new URL(base).origin;return !url.username&&!url.password&&(url.protocol==='https:'||url.origin===origin)&&['http:','https:'].includes(url.protocol)?url.href:'';}catch(_){return '';}
  }
- function matches(product,query,brand=''){
-  const terms=norm(query).split(/\s+/).filter(Boolean),text=norm([product.code,product.name,product.brand,product.description].join(' '));
-  return (!brand||product.brand===brand)&&terms.every(term=>text.includes(term));
+ const searchable=p=>norm([p.code,p.name,p.brand,p.description].join(' '));
+ const words=q=>norm(q).split(/\s+/).filter(Boolean);
+ const hit=(p,text,terms,brand)=>(!brand||p.brand===brand)&&terms.every(term=>text.includes(term));
+ function matches(product,query,brand=''){return hit(product,searchable(product),words(query),brand);}
+ function searchIn(source){
+  const text=source.map(searchable);
+  return (query,brand)=>{const terms=words(query);return source.filter((p,i)=>hit(p,text[i],terms,brand));};
  }
  const price=(p,currency)=>Number.isFinite(p[currency.toLowerCase()])&&p[currency.toLowerCase()]>0?p[currency.toLowerCase()]:null;
- const api={photo,matches,price};if(typeof module!=='undefined')module.exports=api;if(!root.document)return;
+ const api={photo,matches,price,searchIn};if(typeof module!=='undefined')module.exports=api;if(!root.document)return;
  let dialog=null,returnFocus=null,overflow='';
  function close(){if(!dialog)return;root.SVProductCodeSearch?.close();dialog.close();dialog.remove();dialog=null;document.body.style.overflow=overflow;if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null;}
  function open({products,currency='USD',onSelect,title='Buscar producto',subtitle='Catálogo de Distribuidora'}){
-  close();const source=products.slice();returnFocus=document.activeElement;overflow=document.body.style.overflow;document.body.style.overflow='hidden';
+  close();const source=products.slice(),filter=searchIn(source);returnFocus=document.activeElement;overflow=document.body.style.overflow;document.body.style.overflow='hidden';
   dialog=document.createElement('dialog');dialog.className='sv-catalog-picker';dialog.setAttribute('data-sv-escape-owner','true');dialog.setAttribute('aria-labelledby','catalog-picker-title');
   dialog.innerHTML='<header><div><h2 id="catalog-picker-title"></h2><p data-catalog-subtitle></p></div><button type="button" class="btn btn-icon" data-close aria-label="Cerrar buscador">×</button></header><section class="sv-catalog-picker-filters"><label>Buscar producto<input type="search" placeholder="Código, nombre o marca…" aria-label="Buscar producto en el catálogo"></label><label data-brand-label>Marca<select aria-label="Filtrar por marca"><option value="">Todas las marcas</option></select></label><p role="status" aria-live="polite" data-count></p></section><div class="sv-catalog-picker-results" role="list" aria-label="Productos del catálogo"></div><footer><span>Elegí un producto para agregarlo al comprobante.</span><button type="button" class="btn" data-cancel>Cancelar</button></footer>';
   const active=dialog;dialog.querySelector('h2').textContent=title;dialog.querySelector('[data-catalog-subtitle]').textContent=subtitle;document.body.append(dialog);
@@ -22,7 +26,7 @@
   const brands=[...new Set(source.map(p=>p.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
   for(const name of brands){const option=document.createElement('option');option.value=name;option.textContent=name;brand.append(option);}dialog.querySelector('[data-brand-label]').hidden=!brands.length;
   function render(){
-   const filtered=source.filter(p=>matches(p,search.value,brand.value)),shown=filtered.slice(0,80);results.replaceChildren();count.textContent=filtered.length>80?'Mostrando 80 de '+filtered.length+' productos. Afiná la búsqueda.':filtered.length+(filtered.length===1?' producto':' productos');
+   const filtered=filter(search.value,brand.value),shown=filtered.slice(0,80);results.replaceChildren();count.textContent=filtered.length>80?'Mostrando 80 de '+filtered.length+' productos. Afiná la búsqueda.':filtered.length+(filtered.length===1?' producto':' productos');
    if(!shown.length){const empty=document.createElement('p');empty.className='sv-catalog-picker-empty';empty.textContent='No encontramos productos del catálogo con esa búsqueda.';results.append(empty);return;}
    for(const product of shown){
     const row=document.createElement('div');row.setAttribute('role','listitem');const button=document.createElement('button');button.type='button';button.className='sv-catalog-picker-item';button.setAttribute('aria-label','Agregar '+product.name);button.disabled=price(product,currency)===null;

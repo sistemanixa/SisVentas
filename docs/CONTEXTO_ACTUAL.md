@@ -6943,3 +6943,7 @@ Se sustituyeron dos borrados independientes por un update multipath. notice184re
 ### V4: exigir respaldo de entrega y evitar lectura duplicada en comisiones
 
 86 pruebas locales de custodia, capacidades e impresión y 42 de comisiones. Se conserva comprobación fresca de cobertura. Se verificó la selección por clave en impresión y la variante de retorno por Accept. Ensayo separado de Seguridad con 8 recorridos de emulador, pendiente transporte integral y uso real.
+
+### V4: conservar precios ante actualización incompleta y validar filtros
+
+Catálogo y Distribuidora 15 pruebas en integración. Se comprueba el filtro al recibir empleados o vaciarse el directorio y se completa el DOM de ensayo de Clientes. 13 pruebas adicionales de filtros. Validación local.

@@ -13,8 +13,32 @@
  function warrantyBody(d){return '<section class="dd-warranty-sheet" style="break-before:page;page-break-before:always;margin-top:40px;border-top:2px solid #183e38;padding-top:24px"><h1>Informe de garantía</h1><p>'+esc(d.company?.nombre||'Distribuidora')+' · '+esc(d.company?.dir||'')+'</p><p>Remito: '+esc(d.number||'VISTA PREVIA · SIN EMITIR')+'<br>Cliente: '+esc(d.client?.name)+'<br>Emisión: '+new Date(d.createdAt||Date.now()).toLocaleDateString('es-AR')+'</p>'+(d.status==='anulado'?'<h2>COMPROBANTE ANULADO</h2>':'')+d.items.map(i=>'<section style="border-bottom:1px solid #ddd;padding:16px 0;break-inside:avoid"><h3>'+esc(i.name)+'</h3><p>Código: '+esc(i.code||'—')+' · Cantidad: '+esc(i.qty)+'</p><p>'+esc(warrantyLabel(i.warranty))+'</p>'+((i.serials||[]).filter(Boolean).length?'<p>Series: '+i.serials.filter(Boolean).map(esc).join(' · ')+'</p>':'')+'</section>').join('')+'<p><small>Condiciones guardadas al emitir este remito. La emisión del informe no registra una instalación ni reinicia una cobertura anterior.</small></p><div class="sign">Recibí el informe · Firma y aclaración</div></section>';}
  function printLayoutMarkup(){return root.SVPrintLayout?'<style>'+root.SVPrintLayout.css()+'</style><script>'+root.SVPrintLayout.source()+'</script>':'';}
  function printable(d){return '<!doctype html><html lang="es"><meta charset="utf-8"><title>'+esc(d.number||'Vista previa')+'</title><style>body{font:14px system-ui;color:#172238;max-width:850px;margin:35px auto;padding:20px}header{display:flex;justify-content:space-between;border-bottom:3px solid #183e38;padding-bottom:20px}h1{font-size:30px;margin:0}small{color:#596575}table{width:100%;border-collapse:collapse;table-layout:fixed;margin:28px 0}td,th{padding:12px 6px;border-bottom:1px solid #ddd;text-align:left}td:last-child,th:last-child{text-align:right}.total{text-align:right;font-size:24px}p{white-space:pre-wrap}.sign{margin-top:70px;border-top:1px solid #aaa;width:250px;padding-top:10px}*{box-sizing:border-box}header>div{min-width:0}h1,h2,h3,p,td,th{overflow-wrap:anywhere}h1,h2,h3{break-after:avoid-page}p{orphans:3;widows:3}.dd-warranty-sheet>p:last-of-type{break-after:avoid-page;page-break-after:avoid}thead{display:table-header-group}tfoot{display:table-row-group}tr,.total,.sign{break-inside:avoid;page-break-inside:avoid}@page{size:A4;margin:12mm}@media print{button{display:none}body{margin:0;padding:0;max-width:none}.dd-warranty-sheet{margin-top:0!important}}</style>'+printLayoutMarkup()+'<header><div><h2>'+esc(d.company?.nombre||'Distribuidora')+'</h2>'+esc(d.company?.dir||'')+'<br>'+esc([d.company?.cuit,d.company?.tel].filter(Boolean).join(' · '))+'</div><div><h1>'+ (d.type==='recibo'?'RECIBO':'REMITO')+'</h1><p>'+esc(d.number||'VISTA PREVIA · SIN EMITIR')+'<br>'+new Date(d.createdAt||Date.now()).toLocaleDateString('es-AR')+'</p></div></header><h3>'+esc(d.client?.name||'Cliente')+'</h3><p>'+esc([d.client?.address,d.client?.contact].filter(Boolean).join('\n'))+'</p>'+(d.status==='anulado'?'<h2>ANULADO</h2><p>'+esc(d.cancelReason)+'</p>':'')+'<table><colgroup><col style="width:49%"><col style="width:11%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>'+d.items.map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+i.qty+'</td><td>'+amount(i.unitPrice,d.currency)+'</td><td>'+amount(i.total??i.qty*i.unitPrice,d.currency)+'</td></tr>').join('')+'</tbody></table><p class="total"><strong>'+ (d.type==='recibo'?'Importe recibido: ':'Total: ')+amount(d.total,d.currency)+'</strong></p>'+(d.type==='recibo'?'<p>Medio: '+esc(d.method)+'</p>':'')+'<p>'+esc(d.notes||'')+'</p><p><small>Comprobante interno · No reemplaza la factura.</small></p><div class="sign">'+(d.type==='recibo'?'Firma de quien recibe el dinero':'Recibí conforme · Firma y aclaración')+'</div>'+(d.warrantyReport?warrantyBody(d):'')+'<p><button onclick="imprimirComprobante(this)">Imprimir / Guardar como PDF</button></p><script>async function imprimirComprobante(button){button.disabled=true;try{if(window.SVPrintLayout)await window.SVPrintLayout.ready(document);window.focus();window.print()}catch(error){alert(error.message||error)}finally{button.disabled=false}}</script></html>';}
- function createUI(transport){
+ function quoteRefresh(record,result){
+  const prices=new Map(),currency=record.currency.toLowerCase();
+  for(const p of result.products){
+   if(!p?.id||prices.has(p.id))throw Error('El catálogo tiene referencias ambiguas.');
+   prices.set(p.id,p);
+  }
+  return record.items.map(item=>{
+   const product=prices.get(item.id),unitPrice=product?.[currency];
+   if(!Number.isFinite(unitPrice)||unitPrice<=0)throw Error('Falta un precio vigente. Se conservaron los importes anteriores.');
+   return {unitPrice,warranty:product.warranty};
+  });
+ }
+ function createUI(send){
+  let mounted=null;
+  async function transport(path,body){
+   const valid=mounted;
+   if(!valid?.())throw Error('La sesión cambió');
+   const result=await send(path,body);
+   if(!valid())throw Error('La sesión cambió');
+   return result;
+  }
   let host=null,epoch=0,owner='',draft=null,options=null,documents=[],saving=false,closeLoading=null,productPicker=null;
+  const context=()=>{
+   const session=root._svOperacionesSesionEpoch,db=root.fbDB,user=root.fbAuth?.currentUser,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+   return ()=>session===root._svOperacionesSesionEpoch&&db===root.fbDB&&user===root.fbAuth?.currentUser&&role===root.currentRole&&revision===root.PERMISOS_ROLES?.[role]?.indiceRevision&&allowed();
+  };
   const agreedPrices=new WeakMap();
   function capturePrice(item,currency,rate){agreedPrices.set(item,{amount:item.unitPrice,currency,rate:Number(rate)});}
   function changeCurrency(record,currency,rate){
@@ -34,12 +58,14 @@
   const allowed=()=>root.currentRole==='admin'||root.SVDistribuidora?.allowed('comprobantes')||root.PERMISOS_ROLES?.[root.currentRole]?.distribuidora===true&&root.PERMISOS_ROLES?.[root.currentRole]?.acciones?.distribuidora?.comprobantes===true;
   function canLeave(){return !saving&&(!draft||!dirty()||root.confirm('Tenés un comprobante sin emitir. ¿Salir y descartar estos cambios?'));}
   function dirty(){return !!(draft&&(draft.items.length||draft.client.name||draft.client.address||draft.client.contact||draft.notes));}
-  function reset(){if(closeLoading)closeLoading();closeProductPicker();root.SVSerialCamera?.close();epoch++;host=null;draft=null;options=null;documents=[];saving=false;root.removeEventListener?.('beforeunload',beforeUnload);}
+  function reset(){mounted=null;if(closeLoading)closeLoading();closeProductPicker();root.SVSerialCamera?.close();epoch++;host=null;draft=null;options=null;documents=[];saving=false;root.removeEventListener?.('beforeunload',beforeUnload);}
   function beforeUnload(e){if(dirty()||saving){e.preventDefault();e.returnValue='';}}
   async function mount(target){reset();host=target;owner=root.currentUserUid;const current=epoch,actor=owner,centered=!!root.SVScreenLoading?.start;host.innerHTML='<section class="card"><h3>Comprobantes</h3>'+(centered?'':'<p role="status">Cargando comprobantes…</p>')+'</section>';root.addEventListener?.('beforeunload',beforeUnload);
    const close=root.SVScreenLoading?.start(target,'Cargando comprobantes…',{container:target.closest?.('#screen-paraguay')||undefined});let finished=false;
    const finishLoading=()=>{if(finished)return;finished=true;close?.();if(closeLoading===finishLoading)closeLoading=null;};closeLoading=finishLoading;
-   const valid=()=>current===epoch&&actor===root.currentUserUid&&host===target;
+   const access=context(),valid=()=>current===epoch&&actor===root.currentUserUid&&host===target&&access();
+   mounted=valid;
+   if(!valid()){finishLoading();host.textContent='Sin acceso a comprobantes.';return;}
    try{const [o,list]=await Promise.all([transport('/opciones'),transport('')]);if(!valid())return;options=o;documents=list.documents;renderList();}catch(e){if(!valid())return;host.innerHTML='<section class="card"><h3>Comprobantes</h3><p role="alert">'+esc(e.message)+'</p><button class="btn" data-retry>Reintentar</button></section>';host.querySelector('[data-retry]')?.addEventListener('click',()=>{if(valid())return mount(target);});}finally{finishLoading();}
   }
   const style='<style>.dd-wrap [hidden]{display:none!important}.dd-wrap{max-width:1180px;margin:auto}.dd-head{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:24px;flex-wrap:wrap}.dd-head h2{margin:0;font-size:25px}.dd-muted{font-size:12px;color:var(--text3);line-height:1.6}.dd-grid>*{min-width:0}.dd-fields>*{min-width:0}.dd-wrap .card{min-width:0}.dd-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}.dd-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dd-label{display:flex;flex-direction:column;gap:7px;color:var(--text3);font-size:12px}.dd-label input,.dd-label select,.dd-label textarea{width:100%;box-sizing:border-box;background:var(--surface2,#1c2942);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:12px;font:inherit;font-size:14px;min-height:44px}.dd-wrap .card{margin-bottom:18px}.dd-wrap th,.dd-wrap td{padding:12px 8px}.dd-wrap table{width:100%}.dd-summary{position:sticky;top:16px;background:var(--surface,#111e30)}.dd-summary strong{display:block;font-size:30px;margin:12px 0;color:var(--green)}.dd-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px;padding-top:18px;border-top:1px solid var(--border)}.dd-list-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}.dd-chip{border:1px solid var(--border);border-radius:20px;padding:5px 10px;font-size:11px}.dd-notice{padding:12px;border-left:3px solid var(--green);background:rgba(70,190,138,.07);border-radius:7px;line-height:1.6;font-size:12px}.dd-preview{width:100%;height:65vh;background:white;border:0;border-radius:10px}.dd-msg{color:var(--yellow);font-size:13px;white-space:pre-wrap}.dd-number{max-width:100%;overflow-wrap:anywhere}.dd-row-qty{width:68px;padding:10px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px}@media(max-width:720px){.dd-grid,.dd-fields{grid-template-columns:minmax(0,1fr)}.dd-summary{position:static}.dd-head h2{font-size:22px}.dd-table{overflow:auto}.dd-actions .btn{flex:1}.dd-wrap .card{padding:16px}}@media(min-width:601px) and (max-width:1100px) and (orientation:portrait){.dd-grid{grid-template-columns:minmax(0,1fr)}.dd-summary{position:static}.dd-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}</style>';
@@ -83,7 +109,24 @@
     }});
     productPicker={close:()=>root.SVCatalogProductPicker.close()};
    };
-   host.querySelector('[data-refresh]').onclick=async()=>{const stamp=epoch;try{const result=await transport('/opciones');if(stamp!==epoch||owner!==root.currentUserUid)return;options=result;for(const i of draft.items){const p=options.products.find(p=>p.id===i.id);i.unitPrice=p?.[draft.currency.toLowerCase()]||0;i.warranty=p?.warranty;capturePrice(i,draft.currency,options.rate);}renderLines();update();host.querySelector('[data-message]').textContent='Precios actualizados. Revisá el total antes de emitir.';}catch(e){host.querySelector('[data-message]').textContent=e.message;}};
+   const refresh=host.querySelector('[data-refresh]');
+   refresh.onclick=async()=>{
+    if(refresh.disabled||saving||!draft)return;
+    const stamp=epoch,record=draft,access=context(),snapshot=JSON.stringify(record.items),currency=record.currency;
+    const valid=()=>stamp===epoch&&owner===root.currentUserUid&&record===draft&&access()&&!saving&&host.querySelector('[data-refresh]')===refresh;
+    if(!valid())return;
+    refresh.disabled=true;
+    try{
+     const result=await transport('/opciones');
+     if(!valid())return;
+     if(currency!==record.currency||snapshot!==JSON.stringify(record.items))throw Error('El borrador cambió. Volvé a actualizar.');
+     const next=quoteRefresh(record,result);
+     options=result;
+     record.items.forEach((item,i)=>{Object.assign(item,next[i]);capturePrice(item,currency,result.rate);});
+     renderLines();update();host.querySelector('[data-message]').textContent='Precios actualizados. Revisá el total antes de emitir.';
+    }catch(e){if(valid())host.querySelector('[data-message]').textContent=e.message;}
+    finally{refresh.disabled=false;}
+   };
    host.querySelector('[data-preview]').onclick=()=>{read();const issues=warrantyIssues(draft);if(issues.length){host.querySelector('[data-message]').textContent=issues.join(' · ');return;}if(!draft.client.name.trim()||!draft.items.length||draft.items.some(i=>!Number.isInteger(i.qty)||i.qty<1||i.qty>999||!(i.unitPrice>0))){host.querySelector('[data-message]').textContent='Completá el cliente y revisá productos, cantidades y precios.';return;}showDocument({...draft,total:total(draft.items),company:options.company,rate:options.rate},true);};renderLines();update();
   }
   function renderLines(){host.querySelector('[data-lines]').innerHTML=draft.items.length?draft.items.map((i,n)=>'<tr><td><b>'+esc(i.name)+'</b><div class="dd-muted">'+esc(i.code)+'</div></td><td><input class="dd-row-qty" type="number" inputmode="numeric" min="1" max="999" step="1" data-qty="'+n+'" aria-label="Cantidad de '+esc(i.name)+'" value="'+i.qty+'"></td><td>'+amount(i.unitPrice,draft.currency)+'</td><td data-subtotal="'+n+'">'+amount(i.qty*i.unitPrice,draft.currency)+'</td><td><button class="btn btn-sm" data-remove="'+n+'" aria-label="Quitar '+esc(i.name)+'">×</button></td></tr>').join(''):'<tr><td colspan="5" class="dd-muted">Buscá y agregá los productos de este comprobante.</td></tr>';host.querySelectorAll('[data-qty]').forEach(e=>e.oninput=()=>{const i=draft.items[Number(e.dataset.qty)];i.qty=Number(e.value);host.querySelector('[data-subtotal="'+e.dataset.qty+'"]').textContent=amount(i.qty*i.unitPrice,draft.currency);renderWarranty();update();});host.querySelectorAll('[data-remove]').forEach(e=>e.onclick=()=>{draft.items.splice(Number(e.dataset.remove),1);renderLines();update();});renderWarranty();}
@@ -105,8 +148,15 @@
   }
   return {mount,reset,canLeave,allowed};
  }
- async function request(path,body){const user=root.fbAuth?.currentUser,uid=root.currentUserUid;if(!user||user.uid!==uid)throw Error('Ingresá con tu cuenta para emitir comprobantes');const token=await user.getIdToken();const r=await fetch(root.SISVENTAS_FUNCTIONS.cotizadorProveedor+'/distribuidora/comprobantes'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(60000)});if(root.fbAuth?.currentUser!==user||uid!==root.currentUserUid)throw Error('La sesión cambió');const result=await r.json();if(!r.ok||!result.ok)throw Error(result.mensaje||'No se pudo confirmar el comprobante');return result;}
- const api={createUI,printable,total,warrantyBody,warrantyIssues};if(typeof module!=='undefined')module.exports=api;
+ async function request(path,body){const user=root.fbAuth?.currentUser,uid=root.currentUserUid;if(!user||user.uid!==uid)throw Error('Ingresá con tu cuenta para emitir comprobantes');const base=root.SISVENTAS_FUNCTIONS.cotizadorProveedor,db=root.fbDB,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+  function check(){
+   if(root.fbAuth?.currentUser!==user||uid!==root.currentUserUid||role!==root.currentRole||db!==root.fbDB||
+      revision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||base!==root.SISVENTAS_FUNCTIONS.cotizadorProveedor||
+      !root.SVDistributorDocuments.allowed())throw Error('La sesión cambió');
+  }
+  check();const token=await user.getIdToken();check();
+  const r=await fetch(base+'/distribuidora/comprobantes'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(60000)});check();const result=await r.json();check();if(!r.ok||!result.ok)throw Error(result.mensaje||'No se pudo confirmar el comprobante');return result;}
+ const api={createUI,printable,total,warrantyBody,warrantyIssues,quoteRefresh};if(typeof module!=='undefined')module.exports=api;
  root.SVDistributorDocumentsFactory=api;
  if(root.document){root.SVDistributorDocuments=createUI(request);document.addEventListener('sisventas:session-ended',()=>root.SVDistributorDocuments.reset());}
 })(typeof window==='undefined'?{}:window);

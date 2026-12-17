@@ -14,7 +14,22 @@ function bloque(desde, hasta) {
 
 test('Gastos vuelve a poblar el filtro cuando finaliza la carga de empleados', () => {
   const carga = bloque('function fbCargarEmpleados()', '// HABERES DEL MES');
-  assert.ok((carga.match(/_cargarFiltroEmpleadosGastos\(\)/g) || []).length >= 2);
+  const filtros = [];
+  let listener;
+  const noop = () => {};
+  const contexto = {
+    window: { fbDB: {} }, document: { getElementById: () => null },
+    svPuedeLeerDominio: () => true,
+    svEscucharDirectorioEmpleados: fn => { listener = fn; },
+    renderTablaEmpleados: noop, actualizarCargosEmpleadosTooltip: noop,
+    renderAvisoProximasVacaciones: noop, renderAvisoAumentoValorHora: noop,
+    svActualizarCuentaTrasDatos: noop,
+    _cargarFiltroEmpleadosGastos: () => filtros.push(Object.keys(contexto.empData))
+  };
+  vm.runInNewContext(carga + '\nfbCargarEmpleados();', contexto);
+  listener({ val: () => ({ e1: { nombre: 'Demo' } }) });
+  listener({ val: () => null });
+  assert.deepEqual(filtros, [['e1'], []]);
 });
 
 test('el filtro de Gastos separa empleados activos del historial de inactivos', () => {
