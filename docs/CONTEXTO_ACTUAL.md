@@ -7407,3 +7407,7 @@ Con SV_V4_VERIFIED_FISCAL se usa el puente empaquetado y se cotejan los bytes de
 ### V4: conservar los manejadores de teclado simultáneos en la prueba de navegación
 
 El arnés sobrescribía el manejador anterior al suscribir un segundo evento. 20/35 antes y 36/36 después con la nueva regresión. 281/281 Node en 24 archivos complementarios con insumos exactos, sin cambios de interfaz.
+
+### V4: fijar 109 dependencias de baja y aislar contratos históricos
+
+Revisión 20105e8d. Cambiaron exclusivamente emisor, proyecciones y proyector de compras. La lista cerrada de 109 hojas se conserva. Recontrol 773 aprobadas y 8 históricas omitidas. Verificador de referencia separado sobre 57103b46 y b8a19f01, 1/1 y 9/9. No habilita la ruta histórica para el escritor V4.
