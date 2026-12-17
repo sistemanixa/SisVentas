@@ -28,8 +28,34 @@ async function run(change){
  await f.issuer.process('operation1');
  const approval=f.state.sv_purchase_approvals.operation1;
  assert.equal(approval.status,undefined,JSON.stringify(approval));
- const patch=require('../cotizador/commercial-models/purchase-approved-wire.v1').buildPatch(approval);
- assert.equal(require('../cotizador/labor-guard').digest(patch),'e979645a556742094572b7a2a0f43d4a2ae8914aa7cae03a05ac0d6f8a30b28a');
+ const wire=require('../cotizador/commercial-models/purchase-approved-wire.v1');
+ const patch=wire.buildPatch(approval);
+ // 792f4ae8: comprobar la aprobación histórica completa y reconstruir su documento
+ // sin retirar condiciones del objeto aprobado ni del documento actual.
+ assert.equal(approval.lastPreconditionSlot,'53');
+ assert.equal(approval.preconditions.length,54);
+ assert.deepEqual(approval.preconditions.slice(51),
+  ['listaMaterialesId','compraEstado','_svPurchaseOperation'].map((field,i)=>({
+   path:'sisventas/ventas/sale/'+field,present:false,previousSlot:String(50+i)
+  })));
+ const prior={...structuredClone(approval),lastPreconditionSlot:'50'};
+ prior.preconditions.length=51;
+ const {digest}=require('../cotizador/labor-guard');
+ assert.equal(digest(prior),'68d6cfe0b5ad5fac7a3331f907ca2bffe9f3900ba4af8502b1ce68a3624de042');
+ const expected=wire.buildPatch(prior);
+ assert.equal(require('../cotizador/labor-guard').digest(expected),'e979645a556742094572b7a2a0f43d4a2ae8914aa7cae03a05ac0d6f8a30b28a');
+ const proof=expected['sv_purchase_receipts/operation1'].proofs.preconditions;
+ for(const slot of ['51','52','53']){
+  assert.equal(Object.hasOwn(proof,slot),false);
+  proof[slot]=true;
+ }
+ assert.deepEqual(patch,expected);
+ assert.equal(Object.keys(patch).length,173);
+ assert.equal(queries,4);
+ assert.equal(bytes,5548);
+ assert.equal(Object.keys(counts).length,24);
+ assert.equal(Object.values(counts).reduce((sum,n)=>sum+n,0),52);
+ assert.equal(digest(counts),'ee4ce087dd774f9f0fdd83864b4f89ea48adc0a7b748fce552e1e972badfb3c5');
  const sub=Object.keys(counts).filter(p=>/^sisventas\/(productos|proveedores)\//.test(p)&&p.split('/').length>3);
  console.log(JSON.stringify({calls:Object.values(counts).reduce((x,y)=>x+y,0),queries,bytes,sub:sub.length,delay,ms:Math.round(performance.now()-start),wire:require('../cotizador/labor-guard').digest(patch)}));
  for(const path of ['productos/p1','proveedores/v1','proveedores/v2'])assert.equal(counts['sisventas/'+path],2);

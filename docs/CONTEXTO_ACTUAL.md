@@ -7363,3 +7363,7 @@ Casos 10 y 54 reproducidos con entradas de referencia y pruebas originales. 16/1
 ### V4: revalidar búsquedas sin reescribirlas y coordinar OT con historial
 
 305 pruebas locales aprobadas en joint328. En F8 se conservan los índices activos y el pago de $242. Se omiten 278 destinos iguales, validados al guardar y consultar. OT coordinada local con respaldo, reversión y concurrencia. Los contratos de ensayo en SQLite no habilitan ni sustituyen al transporte Firebase compartido.
+
+### V4: cotejar los cambios de selector y las tres condiciones de compra contra las referencias anteriores
+
+La corrida d8d0db24 dio 17.533 aprobadas, 75 omisiones y dos diferencias de referencia. Se identificaron las seis líneas de anclaje móvil y las tres condiciones de venta agregadas para rechazar carreras. Se conservan las huellas anteriores y se comprueba el cambio exacto. 19/19 focales. El contrato V3 del caso 18 pasa en 57103b46 con su propio materializador y falla con el de V4. La ruta coordinada V4 exige revisión y operación.
