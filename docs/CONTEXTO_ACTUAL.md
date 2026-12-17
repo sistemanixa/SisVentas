@@ -7031,3 +7031,7 @@ Se conservan las fuentes usadas por los ensayos. La selección local distingue l
 ### V4: conservar la identidad de conversión al seleccionar una venta para cobrar
 
 82 casos de integración, incluido el selector paginado que antes perdía el vínculo. Se preservan clave, número, origen e identificador. Registros históricos sin UUID se distinguen de proyecciones incompletas. No se ejecutó migración real.
+
+### V4: conservar prueba del circuito y verificar modelos de cobro del paquete local
+
+Se revisaron los tres modelos que cambiaron entre 108 dependencias y se fija el corte 676b399d. 57 casos dirigidos. La prueba de navegador se ejecutó a 390 y 1280 con el candidato anterior a77b4dd0 y servidor de ensayo. No se atribuye al último cambio de lectores.
