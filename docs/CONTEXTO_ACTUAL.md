@@ -7187,3 +7187,7 @@ Panel y comunicación con emulador de bajas sólo en laboratorio. El transporte 
 ### V4: compartir lecturas simultáneas dentro del cálculo de compra
 
 Se comparte por clave únicamente durante la planificación. La barrera final usa lecturas frescas. Ensayo con repeticiones concurrentes 44 a 42 llamadas, simple 36 sin cambio. 57/57 en recepción, confirmación y F8. No se midió latencia real.
+
+### V4: aceptar metadatos del presupuesto sin alterar el original de venta
+
+El registro de compra conserva imagenUrl acotada a 1048576 caracteres, orden, vigencia, descripción personalizada y porcentaje. El original se coteja íntegro. 90 pruebas aprobadas, una omitida, y 22/22 del historial tras reponer EventTarget en su entorno de prueba. Falta recorrido de navegador integrado.

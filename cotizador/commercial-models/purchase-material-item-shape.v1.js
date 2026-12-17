@@ -6,6 +6,14 @@ const enumeration=(...values)=>Object.freeze({type:'enum',values:Object.freeze(v
 const object=fields=>Object.freeze({type:'object',fields:Object.freeze(fields)});
 const optionalObject=fields=>Object.freeze({type:'object',nullable:true,fields:Object.freeze(fields)});
 const snapshot={};
+// Metadatos emitidos por getPpItems. Se cotejan contra la venta completa.
+// El plan no interpreta ni descarga la imagen.
+snapshot.imagenUrl=text(1048576);
+snapshot.descripcionPersonalizada=text(4096);
+snapshot.orden=Object.freeze({type:'integer',min:1});
+snapshot.precioActualizadoEn=Object.freeze({type:'integer',min:0});
+snapshot.precioVigencia=text(96);
+snapshot.porcentajeVentaCompra=Object.freeze({...money,nullable:true});
 for(const field of ['cod','codigo'])snapshot[field]=code;
 for(const field of ['productoKey','productoId','productoFbKey','pid','fbKeyProducto','id'])snapshot[field]=Object.freeze({type:'identity'});
 for(const field of ['desc','nombre','descripcion','observacion','observaciones','obs'])snapshot[field]=text(4096);

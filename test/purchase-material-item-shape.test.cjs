@@ -65,3 +65,29 @@ test('SaleWriter/SaleCosts/Stock/garantía/corrección OT REALES producen snapsh
  for(const [kind,raw]of Object.entries(fixtures)){const item=material();item.cantidadNecesaria=Number(raw.qty);item.cantidadComprar=Number(raw.qty);item.origenVentaItem=structuredClone(raw);const before=structuredClone(item);Shape.validateMaterial(item,{originalSaleItem:raw});assert.deepEqual(item,before,kind);assert.deepEqual(item.origenVentaItem,raw,kind);}
  assert.equal(fixtures.stock.costoStockReferencia.cantidad,1);assert.equal(fixtures.stock.costoStockReferencia.cantidadFueraStock,1);assert.equal(fixtures.stock.garantiaConfig.meses,12);assert.match(fixtures.corrected.correccionMaterialId,/^mfix_[a-f0-9]{32}$/);
 });
+test('la imagen del renglón se conserva como texto acotado y no sustituye la identidad',()=>{
+ for(const imagenUrl of ['', 'https://example.invalid/foto.jpg', 'data:image/png;base64,iVBORw0KGgo=']){
+  const item=material(),sale={...original,imagenUrl};
+  item.origenVentaItem.imagenUrl=imagenUrl;
+  const before=structuredClone(item);
+  Shape.validateMaterial(item,{originalSaleItem:sale});
+  assert.deepEqual(item,before);
+  review(()=>Shape.validateMaterial(item,{originalSaleItem:{...sale,imagenUrl:imagenUrl+'cambio'}}));
+ }
+ for(const value of [{url:'a'},true,123,'a'.repeat(1048577)]){
+  const item=material();item.origenVentaItem.imagenUrl=value;
+  review(()=>Shape.validateMaterial(item,{originalSaleItem:structuredClone(item.origenVentaItem)}));
+ }
+});
+test('metadatos del presupuesto convertido exigen igualdad con la venta',()=>{
+ const fields={orden:1,precioActualizadoEn:0,precioVigencia:'sin_verificar',descripcionPersonalizada:'Cable',porcentajeVentaCompra:null};
+ const item=material(),sale={...original,...fields};
+ item.origenVentaItem=structuredClone(sale);
+ Shape.validateMaterial(item,{originalSaleItem:sale});
+ for(const [k,v] of Object.entries({orden:0,precioActualizadoEn:-1,precioVigencia:1,descripcionPersonalizada:{},porcentajeVentaCompra:false})){
+  const invalid={...sale,[k]:v};
+  review(()=>Shape.validateMaterial({...item,origenVentaItem:invalid},{originalSaleItem:invalid}));
+  const missing={...sale};delete missing[k];
+  review(()=>Shape.validateMaterial(item,{originalSaleItem:missing}));
+ }
+});
