@@ -3,7 +3,7 @@ function setup(ot,permission=true){
  ot.fbKey=ot.fbKey||'ficticia';ot.ventaFbKey=ot.ventaFbKey||'sale';
  const buttons={}; for(const id of ['ot-materiales','ot-btn-entregar-materiales','ot-btn-todo-instalado'])buttons[id]={style:{}};
  let saved=0,prompt='',chosenRows=[];
- const c={window:{otData:[ot],otActualId:ot.id,prodData:{},tienePermiso:()=>permission,currentUser:'Admin',currentUserUid:'fiction',fbAuth:{currentUser:{uid:'fiction'}},crypto:{randomUUID:()=> 'receipt-fiction'},fbDB:{},fbRef:(_,p)=>p,svConfirm:async text=>{prompt=text;return true;},fbGuardarOT:async()=>assert.fail('OFF delivery must not use general OT saving'),notify:()=>{},otEstaCerrada:o=>o.estado==='completada',scrollTo:()=>{}},document:{getElementById:id=>buttons[id]||null,body:{},documentElement:{}},requestAnimationFrame:()=>{}};
+ const c={window:{otData:[ot],otActualId:ot.fbKey||ot.id,prodData:{},tienePermiso:()=>permission,currentUser:'Admin',currentUserUid:'fiction',fbAuth:{currentUser:{uid:'fiction'}},crypto:{randomUUID:()=> 'receipt-fiction'},fbDB:{},fbRef:(_,p)=>p,svConfirm:async text=>{prompt=text;return true;},fbGuardarOT:async()=>assert.fail('OFF delivery must not use general OT saving'),notify:()=>{},otEstaCerrada:o=>o.estado==='completada',scrollTo:()=>{}},document:{getElementById:id=>buttons[id]||null,body:{},documentElement:{}},requestAnimationFrame:()=>{}};
  // Real atomic delivery planner, with fictional storage and transport only.
  const Model=require('../cotizador/ot-delivery-model'),crypto=require('node:crypto');
  c.window.currentRole='admin';c.window.SVCommercialMoney=require('../js/core/commercial-money.v1');

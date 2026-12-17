@@ -7091,3 +7091,7 @@ Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserv
 ### V4: retirar datos de Oficina y respuestas de Configuración al cambiar permisos
 
 117/117 pruebas locales en la copia completa, incluidas las dos familias con dependencias históricas. Revisada la función de preferencias contra el texto previo descontando sólo el control de vigencia y la devolución del botón. La comparación histórica de V3 se conserva.
+
+### V4: reproducir la selección efectiva de OT en adicionales
+
+El arnés reproduce verOT y fija la clave técnica antes del número visible. 13/13 en entrega incremental y reapertura de remitos con los mismos controles de cantidad y rendición previa.
