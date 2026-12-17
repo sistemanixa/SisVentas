@@ -45,7 +45,12 @@ for(const marker of ['<div id="page-tareas">','showPage("procesos")','sisventas/
 test('continuidad 183/45, preservar las otras 181 filas y no duplicar al reejecutar',()=>{
  const {overlay}=require('../scripts/qa/v4-secondary-domain-audit.cjs');
  const csv=fs.readFileSync('docs/v4/coverage/result/183.csv','utf8').replaceAll('\r\n','\n');
- const report=verify(),out=overlay(csv,report),before=csv.split('\n'),after=out.split('\n');
+ const report=verify(),before=csv.split('\n');
+ // Probar actualización aun cuando el inventario ya incorpora ambas clasificaciones.
+ for(const n of [125,170]){
+  const cells=before[n].split('","');cells[5]='Clasificación anterior';before[n]=cells.join('","');
+ }
+ const out=overlay(before.join('\n'),report),after=out.split('\n');
  a.equal(overlay(out,report),out);
  a.deepEqual(after.map((r,n)=>r===before[n]?null:n).filter(Boolean),[125,170]);
  for(const n of [125,170]){

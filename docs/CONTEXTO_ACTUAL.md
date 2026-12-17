@@ -7123,3 +7123,7 @@ Se aportan documento, sala de sesión y base ficticia a los dos ensayos de Catá
 ### V4: preservar notas y firmas de la OT y renovar lecturas al cambiar de sesión
 
 197/197 en integración focal. Recuperación de firma y nota, archivo y cambios de contexto, cancelación de la promesa compartida de Configuración si deja de ser vigente. Los ensayos no garantizan exclusión entre dispositivos si la escritura de otro aún no llegó al cliente.
+
+### V4: actualizar inventario y relacionar los 61 casos con su evidencia
+
+Corte funcional cbd070e8. Se cotejaron 510 fuentes, 49 con cambios respecto de cd04c12e. Cambia la descripción de 4 operaciones y se conservan las cantidades y clasificaciones previas. 30/30 pruebas de inventario, 22/22 de vacaciones y guardado. Continúan pendientes las verificaciones reales y los requisitos de activación de cada circuito.

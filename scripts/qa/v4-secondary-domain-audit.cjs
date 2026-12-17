@@ -73,12 +73,11 @@ function table({rows}){
   .map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\n')+'\n';
 }
 // Only replace descriptive columns. Preserve the shared registry status and provenance.
-function overlay(source,report){
- const lines=source.replaceAll('\r\n','\n').trimEnd().split('\n');
+function updateRows(lines,report){
  assert.equal(lines.length,184);
  for(const [n,,id,usage,control,sdk,,refs] of report.rows){
-  const fields=lines[n].slice(1,-1).split('","');
-  assert.equal(fields.length,17);assert.equal(fields[0],String(n));assert.equal(fields[3],id);
+  const fields=lines[n];
+  assert.equal(fields.length,17);assert.equal(String(fields[0]),String(n));assert.equal(fields[3],id);
   const embedded=id==='procesos.consultar';
   fields[5]=usage;
   fields[6]=embedded?'Mostrar avance del lote autorizado':'Sin operación propia. El filtro de Agenda pertenece a Agenda';
@@ -87,8 +86,15 @@ function overlay(source,report){
   fields[11]=control+'. '+(embedded?'Mantener seguimiento puntual hasta tener señal equivalente y retiro de sesión.':'No contar tráfico. Revisar ante pantalla, ruta o lector nuevo.');
   fields[12]=embedded?'Actualizador de precios · ejecutarActualizadorMasivoBiosegur':'Sin entrada propia';
   fields[13]=refs;
-  lines[n]='"'+fields.join('","')+'"';
  }
+ return lines;
+}
+function overlay(source,report){
+ const lines=source.replaceAll('\r\n','\n').trimEnd().split('\n');
+ const rows=lines.slice();
+ for(const [n] of report.rows)rows[n]=lines[n].slice(1,-1).split('","');
+ updateRows(rows,report);
+ for(const [n] of report.rows)lines[n]='"'+rows[n].join('","')+'"';
  return lines.join('\n')+'\n';
 }
 if(require.main===module){
@@ -97,4 +103,4 @@ if(require.main===module){
  else if(process.argv[2]==='--verify')console.log(JSON.stringify(verify(),null,2));
  else console.log(JSON.stringify(audit(),null,2));
 }
-module.exports={audit,verify,table,overlay};
+module.exports={audit,verify,table,overlay,updateRows};

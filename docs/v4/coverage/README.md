@@ -1,4 +1,4 @@
-# Fases 1 y 7 · V4 cd04c12e
+# Fases 1 y 7 · V4 cbd070e8
 
 Auditoría estática de 510 fuentes y documentos del corte. Abrir docs/v4/coverage/result/183.csv por operación, docs/v4/coverage/result/45.csv por responsable funcional propuesto. El responsable señala el área que debería aprobar el retiro. No presupone una designación formal. Los destinos relacionados por módulo no se suman como llamadas.
 
@@ -18,3 +18,5 @@ Verificar en una copia limpia del Git indicado con Node 22 o posterior, desde la
 El verificador compara fuentes con finales de línea normalizados, decisiones, tablas y cobertura con scripts/v4-coverage/expected.json. No actualizar esa referencia automáticamente. Revisar antes las diferencias de evidence.json. Dos generaciones idénticas. 11/11 pruebas locales, siete mutaciones negativas en memoria, control y tres de contrato existente. Uso, latencia, permisos efectivos, proveedores, listeners y recuperación tras cortes pendientes de prueba autorizada con interfaz real y Firebase original.
 
 Corte actualizado desde cd0ae9d5. Cambiaron las huellas de la aplicación, operational-writes, inventory-count, sale-budget-transition y commercial-document-controls. El recuento incorpora verificación REST de ambos puntos tras reabrir, por intento y SKU, sin reenvío. Sin cambios en IDs ni grupos.
+
+Corte del 17 de diciembre. Se cotejaron las 49 fuentes modificadas desde cd04c12e. Cambiaron las decisiones descriptivas 4, 60, 125 y 170, además de las referencias de línea. Agenda mantiene una escucha puntual al borrar, Empleados compara ficha, cuenta y haberes, Procesos es una función del Actualizador de precios y Tareas no presenta lector propio. El inventario registra la política conservada.

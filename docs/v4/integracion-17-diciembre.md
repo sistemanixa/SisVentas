@@ -21,3 +21,35 @@ Desde ae8db181 hasta 5bf473cc se integraron 21 cambios locales en la rama codex/
 - Los permisos del emulador de referencia 17becd45 no cubren las ramas de historial y dependencias financieras en los lotes ensayados. No extrapolar a la base original ni ampliar permisos para hacer pasar pruebas.
 - El comando de conversión de una sola operación y el proveedor de Compras probado con SQLite son experimentales. No se habilitan por la existencia de estas pruebas.
 - La prueba autorizada de uso real queda reservada al titular y al auditor. Antes de empezar, comprobar referencias activas por clave exacta y descartar operaciones pendientes. Registrar desde la confirmación hasta la ficha utilizable, sin incluir datos comerciales en las trazas. Verificar un único vínculo, número e historial, y el estado del presupuesto original al volver. Ante incertidumbre consultar el mismo intento antes de repetir.
+
+## Segundo corte técnico
+
+La ronda parte de ae8db181 en la rama local codex/v4-limpieza-02. Se preservaron el trabajo de V3, las instancias del titular, los permisos y la base original. El [seguimiento de los 61 casos](casos-17-diciembre.md) distingue los 27 prioritarios y la evidencia que sigue faltando. Tener una revisión asociada no da por aceptado un caso.
+
+| Fase | Evidencia adicional | Qué falta |
+|---|---|---|
+| 1. Inventario | 183 operaciones en 45 módulos, 16 complementos. Procesos forma parte del Actualizador de precios. El filtro de tareas de Agenda es local. | Confirmar consumidores externos antes de retirar la política de Tareas. Las clasificaciones del inventario no sustituyen la aceptación de las 114 entradas pendientes. |
+| 2. Recepción | El lote de Compras y sus controles de origen se probaron en procesos locales con reinicio y pérdida del acuse. | Acreditar una escritura indivisible en Firebase con originales, proyecciones, autoridad y custodia. Mantener los pilotos apagados. |
+| 3. Comercial, Stock y OT | Conversión y retorno identificados por ciclo. Reutilización de la clave de venta, rechazo de una ficha previa y lectura de acuses. Lotes de Exterior condicionados a las órdenes originales. | Acreditar ausencia de una orden al confirmar el descarte. Rendición de varias líneas, reversión neta de entrega, concurrencia y persistencia remota. |
+| 4. Clientes y eliminación | Revisión 4aaaecd0. Un domicilio, ficha principal sin domicilio y grupo completo tienen efectos distintos. SQLite local conservó los originales ante interrupciones y recuperó el resultado tras perder la respuesta. | El plan interno exige respaldo y rechaza vínculos comerciales o compartidos que no pueda aislar. Faltan proveedor, restauración externa, lectores del grupo sin domicilio y derivados. No habilitar la eliminación desde la vista previa. |
+| 5. Finanzas | Dos operadores, doble clic y último centavo en Cuenta y Cobranzas. Un único pago y rechazo al otro operador. Adelanto y gasto de empresa conservan el período. Caja en emulador local pasó 31 pruebas. | Comprobar el acceso efectivo al día. Una vista personal filtrada no acredita aislamiento de filas si Tesorería o Gastos permiten leer el día. Verificar los flujos fiscales sin emitir comprobantes reales. |
+| 6. Servicios y administración | Agenda en emulador comprobó la baja con caché fría. Equipos con serie y dos fotos pasó de tres confirmaciones a una. En prueba local el cuerpo de recuperación de la ficha ocupó 4.321.849 bytes. | Pruebas con dispositivos y sesión autorizados. Confirmar el costo de recuperar fichas grandes y la revocación efectiva de notificaciones. El límite de 16 MiB se aplica sólo al lector de alta de Equipos. |
+| 7. Limpieza y rendimiento | Se retiraron cinco dependencias del paquete web y se unificó la cotización. No se alteraron los comprobantes históricos. | Medir tiempo hasta que el usuario puede operar en una ficha real. La concurrencia de consultas en memoria no prueba una mejora de red. |
+| 8. Aceptación | Chrome local a 390 y 1280 con datos ficticios. Tres conversiones y dos retornos con cinco identificadores de operación. En otro recorrido se cobró una venta de 242, se recargó con saldo cero y se rechazó volver a presupuesto sin escritura comercial. | Validación final sobre una sola revisión, pruebas reales autorizadas, recuperación, copia previa y despliegue coordinado. |
+
+### Compatibilidad y orden
+
+Primero se requiere un servidor compatible con identificadores de ciclo. El validador anterior puede reabrir un presupuesto como enviado aunque haya tenido otro estado. La prueba cruzada cubrió cuatro estados, clientes diferentes y pérdida de respuestas. Hay que conservar la compatibilidad mientras existan documentos creados con el contrato nuevo. No reconstruir una identidad por fecha, número visible o posición de un evento de auditoría.
+
+El laboratorio 17becd45 rechazó los lotes de conversión y retorno de 325 y 282 destinos. En ambos faltaba cobertura para 34 destinos de historial y 11 de dependencias financieras. El control de rechazo técnico confirmó únicamente el comprobante y la liberación. Esta evidencia se limita al laboratorio. No se modificaron las reglas ni se probaron escrituras comerciales en la base original.
+
+La vista de Clientes del auditor se conserva aparte. Incluye alta y edición, búsqueda, domicilios y consulta local del padrón fiscal. No se incorporaron datos del padrón ni el servidor de vista. Antes de unir las fuentes se debe verificar el alcance de cada acción, el ciclo de sesión, los permisos y la conservación del nombre fiscal, condición impositiva, fuente y fecha.
+
+### Verificaciones de uso reservadas al titular
+
+1. Confirmar la revisión efectiva de servidor y cliente y el estado de los vínculos existentes antes de convertir un presupuesto.
+2. Medir desde la confirmación hasta la ficha utilizable y registrar las etapas sin datos comerciales. Comprobar un solo número, una sola venta y un único ciclo activo.
+3. Tras un corte consultar la operación pendiente antes de repetirla. Al volver verificar estado original del presupuesto, importes, historial y ausencia de duplicados.
+4. No usar ventas ni clientes de producción para probar cascadas o recuperaciones. Las pruebas destructivas requieren una copia separada y restaurable.
+
+Nota de integración externa. La ficha fiscal del auditor distingue nombre y apellido editables, razón fiscal, condición impositiva, fecha y origen. Queda pendiente contrastar la condición impositiva por destinatario al emitir. La letra A por sí sola no acredita la condición del comprador. No se emitieron comprobantes ni se consultó el padrón desde esta rama.

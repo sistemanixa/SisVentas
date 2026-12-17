@@ -5,6 +5,8 @@ const overlay=require('../scripts/lib/active-action-feedback-overlay.cjs');
 const changes=require('../scripts/lib/active-action-feedback-patch.json');
 // V4 controla también el contexto entre la lectura y la escritura.
 const reviewed={
+ // Períodos completos con fechas válidas y días enteros.
+ guardarPeriodoVac:'53299b7933f6a5392dff476e403b1fee7f08d4fbff1e2176ad9ac4ae5a3794ec',
  guardarKit:'57fdcfbe1da9213bacd09551e431a79c9f56a8a5ea601af9620259497a2a356b',
  guardarDatosEmpresa:'e2720d567136991609a53effca5862f52c47f8c0b2b1c6b582aecb66defd5b1d',
  guardarAlicuotaIVA:'4d4206619f6aad61a32ca9cbe52c8b0651b1284bba3289723609bb1660641975',

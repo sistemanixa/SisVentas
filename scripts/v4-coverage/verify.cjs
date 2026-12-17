@@ -55,7 +55,7 @@ tareas|P|-|Sólo política de acceso. Agenda y necesidades de proyecto no son un
 sesion|E|/usuarios/acceso/estado /laboral/operacion|Separar Auth, comprobación de acceso y resolución por ID. El diagnóstico local no concede acceso.
 `.trim().split('\n').map(x=>x.split('|'))
 fs.mkdirSync(out,{recursive:true})
-const base='cd04c12ef202c31e2d93bfcd017a52dabaa575ac',app='js/app.v4.0.0.js',core='js/core/',v4=core+'v4/',mod='js/modules/'
+const base='cbd070e819bc4a46eaa9474ab0a55bbbccb1eafb',app='js/app.v4.0.0.js',core='js/core/',v4=core+'v4/',mod='js/modules/'
 const owner={}
 for(const [lead,modules] of Object.entries({
  'Comercial':'venta presupuesto detalle proyectos distribuidora',
@@ -143,6 +143,15 @@ for(const [m,,routes,reason] of decisions){
   if(['agenda.guardar','agenda.eliminar','agenda.reprogramar','remitos.guardar','ordentrabajo.entrega-manual','empleados.eliminar'].includes(id)){
    sdk='Referencia o transacción interceptada por el escritor laboral'
    more.push(proof(core+'labor-writes.js','const watched='))
+  }
+  if(id==='agenda.eliminar'){
+   sdk='Mantener una escucha puntual hasta confirmar la baja condicionada'
+   more.push(proof(core+'guarded-writes.js',"remove&&route[1]==='agenda'"))
+  }
+  if(id==='empleados.eliminar'){
+   sdk='Leer cuenta y haberes y conservar la ficha confirmada'
+   server='/laboral/escritura con tres comparaciones'
+   more.push(proof(app,'paths:[employee].concat(related)'))
   }
   if(id==='agenda.reprogramar')server='/laboral/disponibilidad y escritura protegida'
   if(id==='venta.preparar-eliminacion')server='/comerciales/ventas/eliminacion/impacto y /comerciales/ventas/eliminacion/preparar'
@@ -291,7 +300,9 @@ for(const file of [...scan,'index.html'])assert(!/sisventas\/tareas\b|id=["']pag
 for(const f of [office,core+'labor-writes.js',mod+'inventory-count.js',v4+'receipt-bootstrap.js',v4+'agenda-bootstrap.js'])assert(loaded.has(f),'falta carga '+f)
 const clientDelete=list.find(x=>x.id==='clientes.eliminar')
 assert(['clientes_unificados','pagos','relaciones','comprobante'].every(k=>clientDelete.dependencies.includes(k)),'dependencias de eliminación')
+const secondary=require('../qa/v4-secondary-domain-audit.cjs')
 const tables={'183':[ops[0],...ordered],'45':groups,complementos:extrasTable,rutas:routeRows,fondo:bg,inventario:clean}
+secondary.updateRows(tables[183],secondary.verify(root))
 for(const [name,table] of Object.entries(tables))csv(name,table)
 const result={base,rows:Object.fromEntries(Object.entries(tables).map(([k,v])=>[k,v.length-1])),by,routeActions:inputs,merged:inputs-routes.size,
  pendingRegistry:list.filter(x=>x.status==='pending').length,added:list.filter(r=>!history.has(r.id)),removed:[...history.keys()].filter(id=>!list.some(r=>r.id===id))}
