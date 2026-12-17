@@ -1,6 +1,7 @@
 'use strict';
 // Closed pure derivation: permanent draft deletion and retained received cancellation.
-const crypto=require('node:crypto'),BASES=["purchase-delete-server.js","purchase-order-delete.js"],SOURCES=[...BASES,'purchase-draft-delete-policy.js'];
+const Support=require('./delete-v4-package.cjs');
+const crypto=require('node:crypto'),BASES=["purchase-delete-server.js","purchase-order-delete.js"],SOURCES=Object.freeze([...BASES,'purchase-draft-delete-policy.js',...Object.keys(Support.purchase)]);
 const HUNKS={
   "purchase-delete-server.js": [
     {
@@ -31,7 +32,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),lf=b=>b.toStrin
 function derive({baselines,sources,expectedBaseHashes,expectedSourceHashes}){
  for(const [m,names]of [[baselines,BASES],[sources,SOURCES],[expectedBaseHashes,BASES],[expectedSourceHashes,SOURCES]])if(!m||Object.keys(m).sort().join('|')!==[...names].sort().join('|'))throw Error('Exact source maps required');
  for(const [m,pins]of [[baselines,expectedBaseHashes],[sources,expectedSourceHashes]])for(const[n,b]of Object.entries(m))if(!Buffer.isBuffer(b)||sha(b)!==pins[n])throw Error('Source hash changed');
- const files={};for(const n of BASES){let text=baselines[n].toString();const newline=baselines[n].includes(Buffer.from('\r\n'))?'\r\n':'\n',hunks=HUNKS[n].map(h=>({before:h.before.replace(/\n/g,newline),after:h.after.replace(/\n/g,newline)}));for(const h of hunks){if(text.split(h.before).length!==2)throw Error('Native anchor changed '+n);text=text.replace(h.before,()=>h.after);}if(lf(text)!==lf(sources[n]))throw Error('Unreviewed core change '+n);let reverse=text;for(const h of [...hunks].reverse()){if(reverse.split(h.after).length!==2)throw Error('Reverse anchor changed');reverse=reverse.replace(h.after,()=>h.before);}if(!Buffer.from(reverse).equals(baselines[n]))throw Error('Native preservation failed');files[n]=Buffer.from(text);}
- files['purchase-draft-delete-policy.js']=Buffer.from(sources['purchase-draft-delete-policy.js']);return {files,hunks:Object.fromEntries(BASES.map(n=>[n,HUNKS[n].length]))};
+ const files=Support.purchaseDependencies(sources);for(const n of BASES){let text=baselines[n].toString();const newline=baselines[n].includes(Buffer.from('\r\n'))?'\r\n':'\n',hunks=HUNKS[n].map(h=>({before:h.before.replace(/\n/g,newline),after:h.after.replace(/\n/g,newline)}));for(const h of hunks){if(text.split(h.before).length!==2)throw Error('Native anchor changed '+n);text=text.replace(h.before,()=>h.after);}if(lf(text)!==lf(sources[n]))throw Error('Unreviewed core change '+n);let reverse=text;for(const h of [...hunks].reverse()){if(reverse.split(h.after).length!==2)throw Error('Reverse anchor changed');reverse=reverse.replace(h.after,()=>h.before);}if(!Buffer.from(reverse).equals(baselines[n]))throw Error('Native preservation failed');files[n]=Buffer.from(text);}
+ files['purchase-draft-delete-policy.js']=Buffer.from(sources['purchase-draft-delete-policy.js']);return {files,manifest:{activation:false,files:Object.fromEntries(Object.entries(files).map(([n,b])=>[n,sha(b)]))},hunks:Object.fromEntries(BASES.map(n=>[n,HUNKS[n].length]))};
 }
 module.exports={derive,BASES,SOURCES};

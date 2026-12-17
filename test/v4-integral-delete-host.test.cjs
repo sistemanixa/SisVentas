@@ -126,6 +126,31 @@ test('baja integral · autoridad vigente, corte persistente, recuperación y res
  a.deepEqual(observer.inspect(),after);
  // Ninguna conexión previa, memoria del operador ni fuente de eventos en el hijo.
  for(const h of handles)h.close();
+ // Ensayo de recuperación independiente. Sólo la bóveda y el recibo viajan al proceso aislado.
+ const isolated=path.join(directory,'independent');
+ fs.mkdirSync(isolated);
+ const copy=path.join(isolated,'vault.sqlite');
+ fs.copyFileSync(path.join(directory,'backups','vault.sqlite'),copy);
+ const proofFile=fs.readFileSync(copy);
+ const restoreCheck=require('node:child_process').execFileSync(process.execPath,['-e',`
+  const {DatabaseSync}=require('node:sqlite');
+  const a=require('node:assert/strict');
+  const {project}=require(process.argv[1]);
+  const {digest}=require(process.argv[2]);
+  const receipt=JSON.parse(process.argv[3]);
+  const db=new DatabaseSync('vault.sqlite',{readOnly:true});
+  const {hash,...backup}=JSON.parse(db.prepare('SELECT body FROM backups WHERE id=?').get(receipt.id).body);
+  db.close();
+  a.equal(hash,receipt.backupHash);
+  a.equal(digest(backup),hash);
+  a.equal(backup.reviewHash,receipt.reviewHash);
+  a.equal(backup.id,receipt.id);
+  project(backup.raw).then(views=>process.stdout.write(JSON.stringify({originals:digest(backup.raw),views:digest(views)})));
+ `,require.resolve('../cotizador/local-admin-delete-plan-v4'),require.resolve('../cotizador/labor-guard'),JSON.stringify(ack)],
+ {cwd:isolated,encoding:'utf8',timeout:30000});
+ a.deepEqual(JSON.parse(restoreCheck),{originals:digest(before.raw),views:digest(before.views)});
+ a.deepEqual(fs.readFileSync(copy),proofFile);
+ a.deepEqual(fs.readdirSync(isolated),['vault.sqlite']);
  const child=require('node:child_process').execFileSync(process.execPath,['-e',`
   const {openIntegralHost}=require('./cotizador/local-admin-delete-host-v4');
   const [directory,actor,session]=JSON.parse(process.argv[1]);

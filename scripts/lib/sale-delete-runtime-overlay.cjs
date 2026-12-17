@@ -2,19 +2,20 @@
 // Pure extension over the reviewed native20 H/Financial derivation. Never copy
 // the Git cores wholesale: they contain other, unpublished feature families.
 const crypto=require('node:crypto');
-const path=require('node:path');
+const Support=require('./delete-v4-package.cjs');
 const HF=require('./sale-delete-history-financial-runtime-overlay.cjs');
 const MODULES=Object.freeze(['sale-delete-command.js','sale-delete-fence.js','sale-delete-relations.js','sale-delete-activity.js','sale-delete-http-adapter.js']);
-const SOURCES=Object.freeze([...HF.SOURCES,...MODULES]);
+const SOURCES=Object.freeze([...HF.SOURCES,...MODULES,...Object.keys(Support.sale),...Object.keys(Support.proofInputs)]);
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const LF=b=>b.toString().replace(/\r\n/g,'\n');
 const fail=message=>{throw Object.assign(Error(message),{code:'SV_SALE_DELETE_RUNTIME_OVERLAY'});};
 function derive(input){
  if(!input?.sources||!input.expectedSourceHashes||Object.keys(input.sources).sort().join('|')!==[...SOURCES].sort().join('|')||Object.keys(input.expectedSourceHashes).sort().join('|')!==[...SOURCES].sort().join('|'))fail('Exact reviewed sources required.');
  for(const n of SOURCES)if(!Buffer.isBuffer(input.sources[n])||hash(input.sources[n])!==input.expectedSourceHashes[n])fail('Source hash changed: '+n);
- const allowed=new Set([...SOURCES,...HF.PRESERVED_DEPENDENCIES,'ot-delete-policy.js']);
- for(const n of MODULES){const source=input.sources[n].toString(),imports=[...source.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];if(imports.length!==[...source.matchAll(/\brequire\s*\(/g)].length)fail('Dynamic dependency: '+n);for(const[,ref]of imports){if(!ref.startsWith('./')||!allowed.has(path.posix.normalize(ref.slice(2)+(ref.endsWith('.js')?'':'.js'))))fail('Dependency outside reviewed closure: '+ref);}}
  const select=(v,names)=>Object.fromEntries(names.map(n=>[n,v[n]]));
+ const dependencies=Support.saleDependencies(input.sources,fail);
+ Support.checkImports({...select(input.sources,MODULES),...dependencies},
+  [...HF.SOURCES,...HF.PRESERVED_DEPENDENCIES,'ot-delete-policy.js','record-list-model.js','commercial-models/commercial-money.v1.js'],fail);
  const initial=HF.derive({...input,sources:select(input.sources,HF.SOURCES),expectedSourceHashes:select(input.expectedSourceHashes,HF.SOURCES)});
  const files={...initial.files},hunks={};let name='';
  function once(text,before,after){if(!before||text.split(before).length!==2)fail('Native anchor missing or ambiguous: '+name);(hunks[name]??=[]).push({before,after});return text.replace(before,after);}
@@ -44,6 +45,9 @@ function derive(input){
  text=once(text,"  if(pathname.startsWith('/comerciales/')){",route+"  if(pathname.startsWith('/comerciales/')){");
  text=once(text,'adminExpense:adminExpenseCreate.capability(),otDelete:', 'adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},otDelete:');put(text);
  for(const n of MODULES)files[n]=Buffer.from(input.sources[n]);
- return {files,hunks,historyFinancial:initial.manifest,manifest:{schema:1,baseImage:HF.BASE_IMAGE,kind:'sale-delete-native20-extension',activation:false,newModules:[...HF.MODULES,...MODULES],changedNative:['index.js','labor-guard.js','labor-runtime.js','labor-rtdb-store.js'],nativePreservationByReverse:true,files:Object.fromEntries(Object.entries(files).map(([n,b])=>[n,hash(b)])),patches:Object.fromEntries(Object.entries(hunks).map(([n,hs])=>[n,hs.map(h=>({beforeSha256:hash(h.before),afterSha256:hash(h.after)}))]))}};
+ // files remains the reversible native20 overlay. Install packageFiles as a unit.
+ const packageFiles={...files,...dependencies};
+ const hashes=map=>Object.fromEntries(Object.entries(map).map(([n,b])=>[n,hash(b)]));
+ return {files,packageFiles,hunks,historyFinancial:initial.manifest,manifest:{schema:1,baseImage:HF.BASE_IMAGE,kind:'sale-delete-native20-extension',activation:false,newModules:[...HF.MODULES,...MODULES,...Object.keys(dependencies)],packageHashes:hashes(packageFiles),supportSources:hashes(select(input.sources,[...Object.keys(Support.sale),...Object.keys(Support.proofInputs)])),changedNative:['index.js','labor-guard.js','labor-runtime.js','labor-rtdb-store.js'],nativePreservationByReverse:true,files:Object.fromEntries(Object.entries(files).map(([n,b])=>[n,hash(b)])),patches:Object.fromEntries(Object.entries(hunks).map(([n,hs])=>[n,hs.map(h=>({beforeSha256:hash(h.before),afterSha256:hash(h.after)}))]))}};
 }
 module.exports={derive,MODULES,SOURCES};
