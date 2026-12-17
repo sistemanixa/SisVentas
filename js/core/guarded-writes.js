@@ -42,16 +42,26 @@
     return {db,active,check};
   }
   const pending=new Map();
-  async function transact(path,transform,verifyConflict,remove=false){
+  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false){
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
     if(pending.get(id)?.active())throw Object.assign(Error('Ya se está guardando este registro.'),{code:'SV_SAVE_PENDING'});
     pending.set(id,session);
+    let stop;
     try{
       const ref=root.fbRef(session.db,path);
       // El SDK puede iniciar la transacción con una caché vacía.
-      await root.fbGet(ref);
+      if(holdAgenda&&typeof root.fbOnValue==='function'){
+        // Mantener la lectura puntual hasta el acuse evita perder la caché al finalizar get().
+        let timer;
+        try{
+          await new Promise((resolve,reject)=>{
+            timer=setTimeout(()=>reject(conflict()),15000);
+            stop=root.fbOnValue(ref,()=>resolve(),reject);
+          });
+        }finally{clearTimeout(timer);}
+      }else await root.fbGet(ref);
       session.check();
       const apply=current=>session.active()?transform(current):undefined;
       const result=await root.fbRunTransaction(ref,apply,{applyLocally:false});
@@ -63,7 +73,7 @@
       const verified=await restTransaction(ref,apply,remove);
       if(!verified.committed){session.check();throw conflict();}
       return verified;
-    }finally{if(pending.get(id)===session)pending.delete(id);}
+    }finally{if(pending.get(id)===session)pending.delete(id);if(typeof stop==='function')stop();}
   }
   const snapshot=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
   async function save(path,baseline,changes,requireUnchanged,options){
@@ -109,7 +119,7 @@
       if(allowed(snapshot(current))!==true){refused=true;return undefined;}
       if(remove)return current&&equal(current,data)?null:undefined;
       return current===null?data:undefined;
-    },budget,budget).catch(err=>{
+    },budget,budget,remove&&route[1]==='agenda').catch(err=>{
       if(refused&&err.code==='SV_CONFLICT')throw denied();
       throw err;
     });

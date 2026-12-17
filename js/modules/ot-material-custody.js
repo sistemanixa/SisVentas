@@ -61,9 +61,14 @@
   }
 
   function currentOT() {
-    return (window.otData || []).find(function (ot) {
-      return ot && (ot.fbKey === window.otActualId || ot.id === window.otActualId);
-    }) || null;
+    // verOT stores the technical key, falling back to the number only for unkeyed rows.
+    var selected = null;
+    for (var ot of window.otData || []) {
+      if (!ot || !(ot.fbKey || ot.id) || (ot.fbKey || ot.id) !== window.otActualId) continue;
+      if (selected) return null;
+      selected = ot;
+    }
+    return selected;
   }
 
   // A subscription can replace this record while its own commit is awaiting a
@@ -665,8 +670,28 @@
       receipt.items.map(function(r){return '<tr><td>' + esc(r.codigo) + '</td><td>' + esc(r.descripcion) + (r.adicional ? ' · Adicional' : '') + '</td><td class="qty">' + esc(r.cantidad) + ' ' + esc(r.unidad) + '</td></tr>';}).join('') +
       '</tbody></table><p>Materiales entregados bajo custodia. Este remito no acredita su instalación.</p><footer><span>Entregó: ' + esc(receipt.entregadoPor) + '</span><span>Recibió: ____________________</span></footer></main><button onclick="window.print()">Imprimir / guardar PDF</button></body></html>';
   }
+  function deliveryReceipt(ot,id) {
+    if (!id || !ot?.remitosEntrega || !Object.hasOwn(ot.remitosEntrega,id)) return null;
+    var r=ot.remitosEntrega[id];
+    if (!r || r.id!==id || !Array.isArray(r.items) || !r.items.length ||
+        (r.otId!=null && r.otId!==(ot.id||''))) return null;
+    // Older receipts predate stock proofs. Never reconstruct them from current custody.
+    var last=ot.stockTransition, active=last?.operationId===id;
+    if (!active && !Object.hasOwn(r,'stockProof')) return r;
+    var proof=active?last:r.stockProof;
+    if (!proof || (active && r.stockProof) || proof.schema!==1 || proof.kind!=='delivery' ||
+        proof.operationId!==id || proof.otKey!==ot.fbKey || r.otId!==ot.id ||
+        !r.entregadoPorUid || proof.authority?.uid!==r.entregadoPorUid || proof.at!==r.fecha ||
+        proof.lineCount!==r.items.length || proof.lines?.length!==r.items.length) return null;
+    return r.items.every(function(item,i){
+      var line=proof.lines[i],group=proof.groups?.[line?.group];
+      return item && line && group && line.operationId===id && group.operationId===id &&
+        line.index===i && line.rowKey===String(item.index) && group.productKey===item.productoKey &&
+        line.qty>0 && group.denominator>0 && line.qty/group.denominator===item.cantidad;
+    })?r:null;
+  }
   function openDeliveryReceipt(id) {
-    var ot = currentOT(), receipt = ot && ot.remitosEntrega && ot.remitosEntrega[id];
+    var ot = currentOT(), receipt = deliveryReceipt(ot,id);
     if (!receipt || window._impersonacionOriginal || !window.fbAuth?.currentUser || window.fbAuth.currentUser.uid !== window.currentUserUid) return;
     var popup = window.open('','_blank');
     if (!popup) {window.notify('Permití abrir la ventana del remito.');return;}
@@ -677,12 +702,16 @@
     if (!anchor || !anchor.parentNode) return;
     var box = document.getElementById('ot-remitos-entrega');
     if (!box) {box = document.createElement('div');box.id = 'ot-remitos-entrega';anchor.parentNode.insertBefore(box,anchor.nextSibling);}
-    var receipts = Object.values(ot.remitosEntrega || {}).sort(function(a,b){return b.fecha-a.fecha;});
+    var receipts = Object.keys(ot.remitosEntrega || {}).map(function(id){return deliveryReceipt(ot,id);}).filter(Boolean).sort(function(a,b){return b.fecha-a.fecha;});
     box.innerHTML = receipts.length ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0"><strong style="font-size:12px">Remitos de entrega</strong>' + receipts.map(function(r){return '<button type="button" class="btn btn-sm" data-delivery-receipt="' + esc(r.id) + '">' + esc(r.numero) + '</button>';}).join('') + '</div>' : '';
     box.querySelectorAll('[data-delivery-receipt]').forEach(function(button){var view=confirmedView(ot,null);
-      var receipt=ot.remitosEntrega[button.dataset.deliveryReceipt];
+      var id=button.dataset.deliveryReceipt,receipt=deliveryReceipt(ot,id),snapshot=JSON.stringify(receipt);
       button.onclick=function(){
-        if(view.visible()&&currentOT()?.remitosEntrega?.[button.dataset.deliveryReceipt]===receipt)openDeliveryReceipt(button.dataset.deliveryReceipt);
+        if(!view.visible())return;
+        if(!receipt || deliveryReceipt(currentOT(),id)!==receipt || JSON.stringify(receipt)!==snapshot){
+          window.notify?.('El remito cambió. Volvé a abrir la OT para revisarlo.');return;
+        }
+        openDeliveryReceipt(id);
       };});
   }
 

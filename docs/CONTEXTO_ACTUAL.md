@@ -7059,3 +7059,7 @@ Se fija la ficha antes de confirmar y se incluyen los dos saldos en las condicio
 ### V4: comprobar el cobro completo tras convertir y recargar
 
 Integración Chrome 390 y 1280, revisión 9ae9114d, datos y transporte locales. Un cobro de $242 identificado, recarga y saldo cero. Rechazo posterior al intentar volver a presupuesto, sin mutación comercial ni reenvío. Sin evidencia de tiempos productivos.
+
+### V4: proteger la baja de Agenda y la reapertura del remito correcto
+
+Integración 102/102 Node sin omisiones. Seguridad probó la baja de Agenda con escucha puntual hasta el acuse, 9/9 en emulador con reglas locales 17becd45. Se mantiene si la sesión o el evento cambia. Remitos se identifican por OT y operación, pendiente verificación en Firebase original.
