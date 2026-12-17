@@ -78,7 +78,8 @@ async function run(width,t,purchaseLabWithoutHistory=false){
  const press=button=>touch?button.tap():button.click();
  const button=(root,name)=>root.getByRole('button',{name,exact:true});
  const list=page.locator('#ppto-list-view'),form=page.locator('#ppto-form-view'),detail=page.locator('#ppto-detalle-view'),sale=page.locator('#venta-detalle-view');
- const shot=async name=>{if(out){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,width+'-'+name+'.png')});}};
+ const tag=f8?(purchaseLabWithoutHistory?'received-':'rejected-'):'';
+ const shot=async name=>{if(out){fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,width+'-'+tag+name+'.png')});}};
  async function navigate(label,id){
   if(touch){await press(button(page,'Menú'));await page.locator('.sidebar.open').waitFor();}
   else await page.locator('.sidebar').hover();
@@ -168,6 +169,15 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   if(f8){
    phase='preparar compra';operator=await f8.connect(b,page,t);
    await f8.purchase({operator,press,button,page,sale,navigate,shot,sp,saleKey,b,t,phase:s=>{phase=s;}});
+   if(purchaseLabWithoutHistory){
+    phase='continuidad por comandos de OT tras relectura en pantalla';
+    await require('./helpers/f8-operator-ot.cjs').finishReceivedSale(b,saleKey);
+    const linked=b.get(sp+'/otId');
+    a.equal(b.get('sisventas/ordenes_trabajo/'+linked+'/clienteFbKey'),clientKey);
+    a.equal(b.get(sp+'/presupuestoFbKey'),key);
+    a.equal(b.get(bp+'/estado'),'convertido');
+    t.diagnostic('Mismo árbol local tras la recarga. OT creada, entregada, instalada y cerrada por comandos, sin pulsaciones de OT en navegador.');
+   }
    a.deepEqual(errors,[]);a.deepEqual(outside,[]);a.equal(requests.length,1);
    return;
   }

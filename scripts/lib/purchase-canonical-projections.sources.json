@@ -17,7 +17,7 @@
   },
   {
     "path": "cotizador/labor-guard.js",
-    "sha256": "5485fe74122604ce0deb726afa0b22277d97f8c395720dc109c8a701f87b5734"
+    "sha256": "36c1e332e840e1830d435c3dbd85a31baadc7ce4c5ba0ee760d9c37e9cfff9be"
   },
   {
     "path": "cotizador/payment-membership-matcher.js",
@@ -113,7 +113,7 @@
   },
   {
     "path": "cotizador/client-account-projections.js",
-    "sha256": "d88ec1549b9cdfbfa895cc0e7a27ea11780d4b62144a53c1c16533990154a224"
+    "sha256": "5a9929d71e2e53c0bb8ac2b41eba795fc9565ffb39ea700d6672e62c4b2ba58f"
   },
   {
     "path": "cotizador/commercial-models/client-account-mode.v1.js",

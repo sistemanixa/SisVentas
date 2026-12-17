@@ -3022,7 +3022,8 @@ module.exports={plan};
 'use strict';
 const Mode=require('./commercial-models/client-account-mode.v1');
 const P=require('./client-account-projection'),M=require('./commercial-pages-model'),Directory=require('./client-account-directory'),Ledger=require('./client-account-ledger');
-const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null),fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_ACCOUNTS_INCOMPLETE'}),copy=value=>value==null?null:structuredClone(value);
+const {isDeepStrictEqual}=require('node:util');
+const same=(a,b)=>isDeepStrictEqual(a??null,b??null),fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_ACCOUNTS_INCOMPLETE'}),copy=value=>value==null?null:structuredClone(value);
 function overlayEntries(path,value,entries){value=copy(value);for(const[p,v]of entries){if(p===path)value=copy(v);else if(p.startsWith(path+'/')){const parts=p.slice(path.length+1).split('/');let node=value||(value={});for(const k of parts.slice(0,-1))node=node[k]||(node[k]={});if(v===null)delete node[parts.at(-1)];else node[parts.at(-1)]=copy(v);}else if(path.startsWith(p+'/')){value=copy(v);for(const k of path.slice(p.length+1).split('/'))value=value?.[k]??null;}}return value;}
 const overlay=(path,value,patch)=>overlayEntries(path,value,Object.entries(patch));
 function compiledOverlay(patch){
@@ -3427,9 +3428,15 @@ module.exports={createPaymentSnapshot,pool};
 function resolve(from,request){if(request==='crypto'||request==='node:crypto')return request;if(!request.startsWith('.'))throw Error('Unsupported canonical dependency '+request);const parts=from.split('/');parts.pop();for(const p of request.split('/'))if(p==='..')parts.pop();else if(p!=='.')parts.push(p);let id=parts.join('/');if(!/\.(js|cjs)$/.test(id))id+='.js';return id;}
 function load(id){if(id==='crypto'||id==='node:crypto')return crypto;if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(definitions,id))throw Error('Missing canonical dependency '+id);const m={exports:{}};cache.set(id,m);try{definitions[id](m,m.exports,r=>{
  if(id==='cotizador/client-account-projections.js'&&r==='node:util'){
-  // Only for values already normalized by payment-membership-index.
-  const {canonical}=load('cotizador/labor-guard.js');
-  return {isDeepStrictEqual:(left,right)=>canonical(left)===canonical(right)};
+  // Scoped to account projections: plain RTDB records, lists and scalar values.
+  function isDeepStrictEqual(left,right){
+   if(Object.is(left,right))return true;
+   if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+   if(Array.isArray(left)!==Array.isArray(right)||Array.isArray(left)&&left.length!==right.length)return false;
+   const keys=Object.keys(left);
+   return keys.length===Object.keys(right).length&&keys.every(k=>Object.hasOwn(right,k)&&isDeepStrictEqual(left[k],right[k]));
+  }
+  return {isDeepStrictEqual};
  }
  return load(resolve(id,r));
 });}catch(e){cache.delete(id);throw e;}return m.exports;}

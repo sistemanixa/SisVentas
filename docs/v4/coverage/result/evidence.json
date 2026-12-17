@@ -25,7 +25,7 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "f93fab811163d85bfe17a9fa3312e794fb757763d41701134b32b68dc32a1f99",
+    "inputs": "cc287cc9a49315a683613de8eb1694069bbffe0ed83d5ae5b07d4121ee1d1c1c",
     "tables": "72c0ab7c050160a8870155cca43fd9da9b6148c7aad47a6ef26558e2c806f631"
   },
   "pins": {
@@ -175,7 +175,7 @@
     "js/core/purchase-action-policy.v1.js": "db25da6414c06f96911f88d09842eee170ed41672f7dddf918bea92e1b96e2dc",
     "js/core/purchase-approved-wire.v1.js": "351e43be195828b4c7317fb7b4a0eb4fc69e88dd39d56970b5c95346a90976c1",
     "js/core/purchase-approved-writes.js": "6c00a3c5fad151cf3d27bf4e35ca993be162080665d17ef125a665205334dc79",
-    "js/core/purchase-canonical-projections.v1.js": "95afb2ecfe2896a23c9dc508212f86b3d8a31ccfb411017952e4af9672799369",
+    "js/core/purchase-canonical-projections.v1.js": "0f52d1e10bcc2e58ad472977cd7ea2859025eeab47955a544cdda23f61058b71",
     "js/core/purchase-commercial.js": "7a61b4f6ce53ff6f1e00ff99452acdc78e23f6c368a6886fcf93c408061c30e8",
     "js/core/purchase-exterior-cancel-projection.v1.js": "358369627532a5b9c1a3a6b1c9059c1ba6b79f00240913d37e4d12813aec193e",
     "js/core/purchase-exterior-cancel-ui.v1.js": "580e952b7f77bfcb0f0f768beb3f9f7bf70351444546b2297d61d18e9c95ccdd",

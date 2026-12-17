@@ -3,8 +3,8 @@ const a=require('node:assert/strict');
 const Command=require('./f8-ot-commands.cjs');
 const {apply}=require('./labor-ui-flow.cjs');
 
-async function finishReceivedSale(b){
- const saleKey='s',k={sale:saleKey};
+async function finishReceivedSale(b,saleKey='s'){
+ const k={sale:saleKey};
  const before=b.get('sisventas');
  const sale=before.ventas[saleKey],item=sale.items[0];
  a.equal(item.productoKey,undefined);
@@ -39,7 +39,7 @@ async function finishReceivedSale(b){
  const draft=read();
  a.equal(Object.keys(draft.remitosEntrega).length,1);
  const remito=Object.values(draft.remitosEntrega)[0];
- a.deepEqual([remito.items[0].ventaFbKey,remito.items[0].cantidad],['s',2]);
+ a.deepEqual([remito.items[0].ventaFbKey,remito.items[0].cantidad],[saleKey,2]);
  a.equal(remito.ajustesStock,undefined);
  Object.assign(draft.materiales[0],{instalada:2,custodiaClasificada:true});draft.custodiaRendida=true;
  a.equal((await bridge.save(read(),draft,{kind:'custody'})).confirmed,true);
@@ -58,5 +58,6 @@ async function finishReceivedSale(b){
  for(const domain of ['inventario_operativo','compras_resumen'])a.deepEqual(b.get('sisventas/'+domain),delivered[domain],domain);
  for(const domain of ['pagos','cobros_grupos','presupuestos','gastos','comisiones','comisiones_generacion','ctaemp','ordenes'])
   a.deepEqual(b.get('sisventas')[domain],before[domain],domain);
+ await require('./f8-operator-cleanup.cjs').checkBlockedRemoval(b,saleKey);
 }
 module.exports={finishReceivedSale};

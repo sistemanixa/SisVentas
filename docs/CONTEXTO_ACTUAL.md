@@ -7223,3 +7223,7 @@ Al crear una OT, sólo se toma el dato técnico de producto si ambas claves coin
 ### V4: distinguir importe de la orden y costo real de lo recibido
 
 El detalle distingue importe contratado y costo recibido, incluso recepción parcial y anulada. 34/34 en detalle. Se exigen las 136 hojas anteriores más diez campos expresos de referencias de venta sin objetos arbitrarios. 21 aprobadas y una omitida. Sin activación de reglas.
+
+### V4: sincronizar las 38 fuentes de proyecciones y comprobar el cierre de OT
+
+49/49 de paquete, control de inventario, F8 y bajas en composición. Se regeneró el activo y la caché. El controlador conserva la venta y el respaldo si el circuito de OT completada impide la baja, todavía no admite esa cascada.

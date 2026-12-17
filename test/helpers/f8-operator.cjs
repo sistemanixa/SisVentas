@@ -129,7 +129,8 @@ async function purchase({operator,press,button,page,sale,navigate,shot,sp,saleKe
  };
  checkStock(0,0);await shot('ordered');
  await button(m,'Ver órdenes generadas').waitFor();
- await press(m.locator('.modal-head .sv-modal-close-btn'));await m.waitFor({state:'hidden'});
+ const close=page.viewportSize().width<600?button(m,'Ver órdenes generadas'):m.locator('.modal-head .sv-modal-close-btn');
+ await press(close);await m.waitFor({state:'hidden'});
  const open=async()=>{
   await navigate('Órdenes de compra','ordenes');
   await press(page.locator('#page-ordenes tr[onclick]:visible').filter({hasText:order.numero}).first());
