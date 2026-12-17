@@ -31,6 +31,8 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   headless:true,args:['--disable-background-networking','--disable-sync','--no-first-run']});
  page=await browser.newPage({viewport:{width,height:890},isMobile:touch,hasTouch:touch,serviceWorkers:'block'});
  page.setDefaultTimeout(7000);
+ const drafts=f8&&require('./helpers/f8-draft-port.cjs').create(b);
+ if(f8)await page.exposeFunction('f8DraftCompare',drafts.compare);
  page.on('pageerror',e=>errors.push(e.message));
  page.on('response',r=>{if(r.status()>=400)http.push([new URL(r.url()).pathname,r.status()]);});
  await page.route('**/*',async route=>{
@@ -60,6 +62,7 @@ async function run(width,t,purchaseLabWithoutHistory=false){
    const tag=require('./helpers/active-app').readActiveApp().index.match(/<script [^>]*src="[^"]*\/guarded-writes\.js[^"]*"><\/script>/)?.[0];
    if(tag&&!body.includes(tag))body=body.replace('<script src="/fixture-start.js">',tag+'<script src="/fixture-start.js">');
   }else if(url.pathname==='/fixture-start.js'){
+   if(f8)body=require('./helpers/f8-draft-port.cjs').install(body);
    if(f8)body=body.replace("ref.path+'/copy-fixture'","ref.path+(ref.path==='sisventas/clientes'?'/client-f8':'/copy-fixture')");
    body=body.replace('window.tienePermiso=()=>true;window.permisoModulo=()=>true;window.svPuedeLeerDominio=()=>true;','');
   }else if(url.pathname==='/fixture-bootstrap.js'){
@@ -105,6 +108,7 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   await press(button(page,'Seguir cargando'));
   await row.locator('.qty').fill('2');await row.locator('.qty').press('Tab');
   await form.locator('#pp-obs').fill('Operador sintético · pago total');
+  if(f8)await page.evaluate(()=>svDrafts.flush());
   await press(button(form,'Aprobar y guardar'));
   const confirm=button(page,'Confirmar');
   await list.filter({visible:true}).or(confirm).first().waitFor();
@@ -169,6 +173,17 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   if(f8){
    phase='preparar compra';operator=await f8.connect(b,page,t);
    await f8.purchase({operator,press,button,page,sale,navigate,shot,sp,saleKey,b,t,phase:s=>{phase=s;}});
+   const remote=b.get('sv_borradores/u');
+   a.ok(drafts.commits.some(x=>x.deleted),'El presupuesto confirmado debe retirar su borrador');
+   a.ok(Object.values(remote).every(x=>x.deleted===true));
+   const localState=await page.evaluate(()=>({
+    warnings:__moduleAudit.notes.filter(m=>/borrador guardado|baja del borrador|sincronizar los borradores/i.test(m)),
+    dirty:Object.keys(localStorage).filter(k=>k.startsWith('sv:draft-base:v2:')),
+    deleted:Object.keys(localStorage).filter(k=>k.startsWith('sv:commercial-draft:v2:')).map(k=>JSON.parse(localStorage[k]))
+   }));
+   a.deepEqual(localState.warnings,[]);a.deepEqual(localState.dirty,[]);
+   a.deepEqual(Object.fromEntries(localState.deleted.map(d=>[d.id,d])),remote);
+   t.diagnostic(JSON.stringify({draftTransactions:drafts.commits.length,removedDrafts:Object.keys(remote).length,dirty:localState.dirty.length}));
    if(purchaseLabWithoutHistory){
     phase='continuidad por comandos de OT tras relectura en pantalla';
     await require('./helpers/f8-operator-ot.cjs').finishReceivedSale(b,saleKey);

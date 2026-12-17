@@ -41,7 +41,7 @@ for(const rejected of [false,true])for(const width of [390,1280])test((rejected?
   if(rejected){
    const body=modal.locator('#oc-order-modal-body'),verify=modal.locator('[data-commercial-pending]').getByRole('button',{name:'Verificar guardado',exact:true});
    await verify.waitFor({state:'visible'});
-   await page.waitForFunction(()=>notes.some(n=>n.includes('Verificar recepción')));
+   await page.waitForFunction(()=>notes.some(n=>n.includes('Verificar guardado')));
    assert.equal(await body.isVisible(),false);
    assert.equal(await body.evaluate(el=>el.inert),true);
    assert.equal(await page.evaluate(()=>SVPurchaseCommercial.hasPending()),true);

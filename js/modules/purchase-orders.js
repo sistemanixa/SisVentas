@@ -2154,10 +2154,12 @@
         return;
       }
       var uncertain=['SV_OC_RECEIPT_UNCONFIRMED','SV_OC_RECEIPT_CLEANUP_REQUIRED'].includes(error?.code)||(approvedReceiptInstalled&&['SV_PURCHASE_APPROVAL_PENDING','SV_PURCHASE_REQUEST_UNCONFIRMED'].includes(error?.code));
+      var verifyLabel='Verificar recepción';
       if(approvedReceiptInstalled&&uncertain&&window.SVPurchaseCommercial?.hasPending?.()){
         state.commercialUncertain=true;applyCommercialPending();
+        verifyLabel='Verificar guardado';
       }
-      if(typeof window.notify==='function')window.notify(uncertain?'Recepción sin confirmar. Usá Verificar recepción para revisar esta misma operación. No se reenvió.':error.message);
+      if(typeof window.notify==='function')window.notify(uncertain?'Recepción sin confirmar. Usá '+verifyLabel+' para revisar esta misma operación. No se reenvió.':error.message);
     });
   }
 

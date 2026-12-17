@@ -204,7 +204,12 @@
       if (equalDraft(known[id],d)) return;
       cloudWriteBlocked = true;
       if (!pending[id]) pending[id] = d;
-      if (!cloudWarned) { cloudWarned = true; notify('Borrador guardado en este navegador. La sincronización está pendiente.'); }
+      if (!cloudWarned) {
+        cloudWarned = true;
+        notify(pending[id].deleted === true
+          ? 'La baja del borrador está pendiente de sincronización. Puede seguir visible en otros dispositivos.'
+          : 'Borrador guardado en este navegador. La sincronización está pendiente.');
+      }
     }).finally(function() {
       if (cloudSending !== flight) return;
       cloudSending = null;

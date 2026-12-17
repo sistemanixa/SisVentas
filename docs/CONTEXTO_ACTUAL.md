@@ -7247,3 +7247,7 @@ SQLite local con evidencia externa independiente de la petición, respaldo y rev
 ### V4: buscar clientes por nombre y apellido y mostrar un solo guardado
 
 111/111 Node. La búsqueda tolera espacios, acentos y orden, conserva las demás búsquedas y no pide otra lectura. El botón mantiene el estado ocupado y los errores siguen visibles. No cambia el transporte de la ficha.
+
+### V4: devolver el foco a la OT visible y conciliar avisos de borradores
+
+108/108 Node en integración. Caja y OT verificadas en Chromium aislado a 390 y 1280. Los borradores del laboratorio usan confirmación condicional. Un fallo al retirar el borrador no se anuncia como guardado. Sin Firebase real.

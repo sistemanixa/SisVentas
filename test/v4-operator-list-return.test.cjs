@@ -88,6 +88,21 @@ test('OT reconstruida recupera la fila por clave exacta y respeta foco posterior
  w._svRememberOTListReturn('1');content.scrollTop=0;document.activeElement={isConnected:false};
  w.volverListaOT();document.activeElement=document.body;run();
  assert.equal(content.scrollTop,311);assert.equal(document.activeElement,rows[1]);
+ const frames=[];
+ w.requestAnimationFrame=fn=>frames.push(fn);
+ for(const change of ['none','role','focus','scroll']){
+  document.activeElement=document.body;w.currentRole='admin';content.scrollTop=311;
+  w._svRememberOTListReturn('1');content.scrollTop=0;w.volverListaOT();
+  w.getComputedStyle=()=>({visibility:'hidden'});frames.shift()();
+  assert.equal(content.scrollTop,0);assert.equal(document.activeElement,document.body);
+  if(change==='role')w.currentRole='other';
+  if(change==='focus')document.activeElement=rows[0];
+  if(change==='scroll')content.scrollTop=11;
+  w.getComputedStyle=()=>({visibility:'visible'});frames.shift()();
+  assert.equal(content.scrollTop,change==='none'?311:change==='scroll'?11:0);
+  assert.equal(document.activeElement,change==='none'?rows[1]:change==='focus'?rows[0]:document.body);
+  assert.equal(frames.length,0);
+ }
 });
 test('cambio de base retira detalle de orden y OT antes de aceptar otra interacción',()=>{
  const {w,field}=fixture('ordenes');let resets=0,clears=0;

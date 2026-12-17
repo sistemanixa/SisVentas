@@ -51715,12 +51715,18 @@ function _svRestoreOTListReturn() {
   if(!_svOTListReturnCurrent(ticket)||document.hidden)return;
   var focusAtReturn=document.activeElement;
   var top=ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0,left=ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0;
-  requestAnimationFrame(function(){
+  var frames=0;
+  requestAnimationFrame(function restoreRow(){
     // Ocultar el detalle puede trasladar el foco de Volver al body durante el layout.
     if(document.activeElement!==focusAtReturn&&document.activeElement!==document.body)return;
     if(window._svOTListReturn||!_svOTListReturnCurrent(ticket)||document.hidden||ticket.scroll&&ticket.scroll.isConnected===false)return;
     if((ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0)!==top||(ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0)!==left)return;
     var button=Array.from(document.querySelectorAll('[data-ot-return-key]')).find(function(el){return el.dataset.otReturnKey===ticket.id;});
+    // La tabla aún puede estar ajustando las columnas y la altura de las filas.
+    if(button?.isConnected&&window.getComputedStyle?.(button)?.visibility==='hidden'){
+      if(++frames<12)requestAnimationFrame(restoreRow);
+      return;
+    }
     if(button?.isConnected&&button.getClientRects().length)button.focus({preventScroll:true});
     if(ticket.scroll){ticket.scroll.scrollTop=ticket.top;ticket.scroll.scrollLeft=ticket.left;}else window.scrollTo(ticket.left,ticket.top);
   });

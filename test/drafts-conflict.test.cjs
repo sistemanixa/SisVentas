@@ -26,6 +26,25 @@ function boot(localStorage=storage(),online=true,initial=10000,dbName='a'){
  local(){return JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('sv:commercial-draft:'))])}};
 }
 function start(online=true,initial=10000){const x=boot(storage(),online);x.snapshot({});x.edit('local');x.tick();return x}
+test('al completar, un rechazo real de la baja avisa de la baja pendiente y conserva la marca al reabrir',async()=>{
+ const x=start(),d=x.local();x.calls[0].finish(d,true);await wait();
+ x.c.svDrafts.complete('venta');x.tick();const removed=x.local();
+ a.equal(removed.deleted,true);x.calls[1].reject(Error('offline'));await wait();
+ a.equal(x.warnings.length,1);a.match(x.warnings[0],/baja del borrador/i);
+ a.doesNotMatch(x.warnings[0],/borrador guardado/i);
+ const y=boot(x.localStorage);y.snapshot({[d.id]:d});y.tick();a.equal(y.calls.length,1);
+ const tx=y.calls[0];a.deepEqual(structuredClone(tx.transform(d)),removed);tx.finish(removed,true);await wait();
+ const z=boot(y.localStorage);z.snapshot({[d.id]:removed});z.tick();
+ a.equal(z.warnings.length,0);a.equal(z.calls.length,0);a.equal(z.local().deleted,true);
+});
+test('si se completa durante un rechazo tardío avisa por la baja y no por contenido ya descartado',async()=>{
+ const x=start();x.c.svDrafts.complete('venta');x.calls[0].reject(Error('offline'));await wait();
+ a.equal(x.local().deleted,true);a.equal(x.warnings.length,1);a.match(x.warnings[0],/baja del borrador/i);
+});
+test('el aviso del borrador editable sigue visible si su guardado falla',async()=>{
+ const x=start();x.calls[0].reject(Error('offline'));await wait();
+ a.match(x.warnings[0],/Borrador guardado en este navegador/);a.equal(x.local().data.fields[0].value,'local');
+});
 function remote(d){const r=structuredClone(d);r.updated+=100;r.data.fields[0].value='posterior';return {[r.id]:r}}
 const wait=()=>new Promise(r=>setImmediate(r));
 function reopen(y,d){

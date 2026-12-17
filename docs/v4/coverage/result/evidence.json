@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "e56e96e4b9904ced9e0b0ddf96143a063bd48e9ed3ed06e32696b892328b722c",
-    "tables": "b4f0ab251e2f8b63d516f383bf9d74c0f2c83441136b284a90d35f5168bcd314"
+    "inputs": "f23a089dd25defc5c73d6db3b3ceba3918cbb225fc31b2b8596fe62705b8ae6b",
+    "tables": "5d22124b972459b7f9499785bf0cf0c99318ad69c77d27844ea81e441344fe39"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "3d2914b456ec9d7463f9b0c362bebfad30c1747d4bed49a97bd745fa324993d3",
+    "js/app.v4.0.0.js": "a66a0ec37ce08a1f4d864c87db6e04f222b62418c64096a297b9ef41909db788",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -417,7 +417,7 @@
     "js/modules/collections-indexed-host.v1.js": "e3da5ff53f9af4f3fead6a34d8852438e31108db5a42ff1af9ade3518f72ea0d",
     "js/modules/commercial-approval.js": "60dd3c907868dc4f302b3be2926c840df833013a2124f5b5c22fe04b698d53e9",
     "js/modules/commercial-document-controls.js": "8bf5a6b8d4a871e7627782b63e1a375e86d7806d080bc415602ea5b396832439",
-    "js/modules/commercial-drafts.js": "6d3933cae1251f861fda9cd855c0361218e379df5153b723a0545e2ec972caae",
+    "js/modules/commercial-drafts.js": "b109ac2839d27366bf7bf1f2f7c2eca0a15167020724cb1ac6f90327d5db91c8",
     "js/modules/commercial-pages-host.v1.js": "66c288d9e9461cedda8124e596e2a235cbb1a00ab644860b833d578d95422f28",
     "js/modules/commercial-pages-view.v1.js": "0c75d09da32146fbc9c999e1932e2c093248a6150584d40756ebabbcb4b7ce4e",
     "js/modules/commercial-report-host.v1.js": "1c79ffee7afc630ea6267aaa750f1dccf957c70bd1d2c5eff4b873aacb427271",
@@ -513,7 +513,7 @@
     "js/modules/purchase-gather-runtime.js": "61818cf378f7952c62b9bee6728d8d08c2aa28b2b4878273c58d1f945b8f64f8",
     "js/modules/purchase-gather-sources.js": "33f855186eebc3e8985f45d34ba5e2d813c67650a295ecf013f1c59ea3b445d1",
     "js/modules/purchase-order-search.v1.js": "e676c86b56764fd91e80bd0b1f2dc9a074949c9cede1e307ba54705c8dc5e616",
-    "js/modules/purchase-orders.js": "4cea4421e7e3209216128e41c8a99757bbdb9064ed4e18e469891351ead2246c",
+    "js/modules/purchase-orders.js": "32e0737b8f8d6a56c71b3ec65c2d37edd9288788dfa65b04bac192e82d69d576",
     "js/modules/purchase-pdf-import.js": "a8ee44d69859a10868abbae36e01d082658007d68dd47d43329e11705a716783",
     "js/modules/push-notifications.js": "bda0bcdaeada3c182eba7cf99f7934c081e389ed2f8326c6d1883fa52e662b09",
     "js/modules/pwa-install.js": "42a9b5df6484a045e08faf16ddfce0809ef4de2b7c9b6aed62a881e23aba52bb",

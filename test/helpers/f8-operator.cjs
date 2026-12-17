@@ -146,6 +146,7 @@ async function purchase({operator,press,button,page,sale,navigate,shot,sp,saleKe
  if(coordinated){
   const verify=button(modal,'Verificar guardado');
   await verify.waitFor();a.equal(denied.length,1);
+  a.match(await page.locator('#notif').innerText(),/Usá Verificar guardado/);
   a.deepEqual(f.get('sisventas'),before);
   await shot('verify');await press(verify);
   await page.waitForFunction(()=>__moduleAudit.notes.some(m=>m.includes('No se realizó el guardado')));

@@ -111,7 +111,7 @@ test('operator denial preserves the receipt draft and Verify resolves without a 
  try{
   t.c.registerReceipt();
   const message=await Promise.race([notice,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Denial waited for receipt')),1500);})]);
-  assert.match(message,/Verificar recepción/);
+  assert.match(message,/Verificar guardado/);
  }finally{clearTimeout(timer);}
  assert.equal(readsReceipt,0,'explicit denial does not wait on the receipt listener');
  assert.equal(t.closes(),0);
