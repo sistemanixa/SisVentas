@@ -72,7 +72,7 @@
   function confirmedView(ot, permission) {
     var key=ot.fbKey,uid=window.currentUserUid,user=window.fbAuth?.currentUser,role=window.currentRole,db=window.fbDB;
     var epoch=window._svOperacionesSesionEpoch,revision=window.PERMISOS_ROLES?.[role]?.indiceRevision,route=window.location?.hash;
-    function session(){return !window._impersonacionOriginal&&uid===window.currentUserUid&&user===window.fbAuth?.currentUser&&(!window.fbAuth||!!user&&user.uid===uid)&&role===window.currentRole&&db===window.fbDB&&epoch===window._svOperacionesSesionEpoch&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&window.tienePermiso?.(permission)===true;}
+    function session(){return !window._impersonacionOriginal&&uid===window.currentUserUid&&user===window.fbAuth?.currentUser&&(!window.fbAuth||!!user&&user.uid===uid)&&role===window.currentRole&&db===window.fbDB&&epoch===window._svOperacionesSesionEpoch&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&(permission===null||window.tienePermiso?.(permission)===true);}
     function visible(){var selected=currentOT(),page=document.getElementById('page-ordentrabajo'),detail=document.getElementById('ot-detalle-view');return session()&&selected?.fbKey===key&&route===window.location?.hash&&(!page||page.classList.contains('active'))&&(!detail||detail.style.display!=='none');}
     return {key:key,session:session,visible:visible};
   }
@@ -322,8 +322,14 @@
     if (!closed) {
       var documents=Object.values(ot.remitosEntrega||{});
       for(var doc of documents){
-        if(doc?.items?.[0]?.index!==index||!undoTarget(ot,index,doc.id))continue;
-        deliveryAction += '<button type="button" class="btn btn-sm" data-remito="'+esc(doc.id)+'" onclick="otCustodiaDeshacerEntrega(' + index + ',this.dataset.remito)">Deshacer entrega'+(documents.length>1?' · '+esc(doc.numero):'')+'</button>';
+        if(!Array.isArray(doc?.items)||!doc.items.some(it=>it?.index===index)||!undoTarget(ot,index,doc.id))continue;
+        var working=undoWork?.key===ot.fbKey;
+        if(doc.items[0].index!==index){
+          deliveryAction+='<button type="button" class="btn btn-sm" data-undo-link="'+esc(doc.id)+'" data-ot-key="'+esc(ot.fbKey)+'" '+(working?'disabled ':'')+'onclick="otCustodiaIrADeshacer('+index+',this)">Ir al remito '+esc(doc.numero)+' · fila '+(doc.items[0].index+1)+'</button>';
+          continue;
+        }
+        var label=working&&undoWork.id===doc.id?'Deshaciendo entrega…':doc.items.length>1?'Deshacer remito completo':'Deshacer entrega';
+        deliveryAction += '<button type="button" class="btn btn-sm" data-ot-key="'+esc(ot.fbKey)+'" '+(working?'disabled ':'')+'data-remito="'+esc(doc.id)+'" onclick="otCustodiaDeshacerEntrega(' + index + ',this.dataset.remito,this.dataset.otKey)">'+label+(documents.length>1||doc.items.length>1?' · '+esc(doc.numero):'')+'</button>';
       }
     }
     if (!mayRend(ot) || (ot.custodiaRendida && !correcting(ot) && !needsRendition(ot))) return deliveryAction;
@@ -507,7 +513,9 @@
     audit(next, 'Entrega ' + receipt.numero + ' a ' + current.tecnico + ' · ' + deliveryDescription(rows.map(function(r){return {vendida:r.cantidad,unidad:r.unidad};})));
     return next;
   }
+  var undoWork;
   function undoTarget(ot,index,id) {
+    if(typeof window.SVOTLifecycle?.prepare!=='function'||typeof window.SVOTLifecycle?.save!=='function')return;
     if (!ot || window.currentRole !== 'admin' || !deliveryAllowed(ot) || ot.eliminado || ot.custodiaRendida ||
         !['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado) || !Number.isSafeInteger(index)) return;
     try {
@@ -515,7 +523,7 @@
         if(!window.SVOTLifecycle.canUndoDelivery?.())return;
         if(id==null&&Object.keys(ot.remitosEntrega||{}).length!==1)return;
         var proof=window.SVStockCleanOTPatch?.undoTarget(ot,id??Object.keys(ot.remitosEntrega)[0],ot.fbKey);
-        return proof?.selected[0].rowKey===String(index)?proof:undefined;
+        return proof?.selected.some(x=>x.rowKey===String(index))?proof:undefined;
       }
       if(window.SVOTLifecycle?.route('delivery')!=='service'||!ot.deshacerEntrega)return;
     }catch(_){return;}
@@ -525,48 +533,92 @@
         m.enTecnico || m.faltante || m.danada || m.stockRevision!==1 || ot._svListOperation!==r.id) return;
     return {receipt:r,transfer:ot.deshacerEntrega.transfer,adjustment:ot.deshacerEntrega.adjustment};
   }
-  window.otCustodiaDeshacerEntrega = async function(index,id) {
-    var ot=currentOT(),proof=undoTarget(ot,index,id),r=proof?.receipt;
-    if (!r || deliveryBusy || renditionBusy || additionalBusy) return;
+  window.otCustodiaIrADeshacer = function(index,link){
+    var ot=currentOT(),id=link.dataset.undoLink;
+    if(!ot||ot.fbKey!==link.dataset.otKey||deliveryBusy||!undoTarget(ot,index,id))return;
+    var buttons=document.getElementById('ot-materiales')?.querySelectorAll('[data-remito]')||[];
+    for(var button of buttons){
+      if(button.dataset.otKey===ot.fbKey&&button.dataset.remito===id&&!button.disabled){
+        button.focus();
+        return;
+      }
+    }
+  };
+  window.otCustodiaDeshacerEntrega = async function(index,id,otKey) {
+    var ot=currentOT();
+    if(otKey!=null&&otKey!==ot?.fbKey)return;
+    var proof=undoTarget(ot,index,id),r=proof?.receipt;
+    if(!r){
+      if(id&&ot&&!Object.hasOwn(ot.remitosEntrega||{},id))window.notify('El remito ya no está vigente. Revisá las entregas de la OT.');
+      return;
+    }
+    if (deliveryBusy || renditionBusy || additionalBusy) return;
     var view=confirmedView(ot,'ot.entregarMateriales');
     function signature(target){
       if(!target)return null;
       return JSON.stringify([ot._svListRevision,target.receipt,target.moves,ot.stockTransition,ot.deshacerEntrega,
         target.receipt.items.map(it=>ot.materiales[it.index])]);
     }
-    var baseline=signature(proof);
-    function valid(){return view.session() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index,r.id))===baseline;}
-    var finish;
+    var baseline=signature(proof), lifecycle=window.SVOTLifecycle, retired=false, dismiss, finish;
+    function active(){return !retired&&lifecycle===window.SVOTLifecycle&&view.session();}
+    function valid(){return active() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index,r.id))===baseline;}
+    if(!valid())return;
+    function stopProgress(){
+      var close=finish;finish=null;
+      if(typeof close==='function')close();
+    }
+    function retire(){
+      retired=true;
+      dismiss?.();
+      stopProgress();
+      document.getElementById('ot-materiales')?.querySelectorAll?.('[data-remito],[data-undo-link]').forEach(function(button){
+        if(button.dataset.otKey===ot.fbKey)button.remove();
+      });
+    }
+    var events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:database-changed','sisventas:permissions-changed'];
+    events.forEach(name=>document.addEventListener?.(name,retire));
     deliveryBusy=true;
     try {
       var detalle=r.items.map(it=>it.cantidad+' × '+(it.codigo||it.descripcion||it.productoKey)+' (fila '+(it.index+1)+')').join('\n');
       var saldos=proof.moves?proof.moves.map(m=>m.productKey+': reintegro '+m.transfer+', ajuste anulado '+m.adjustment).join('\n'):
         'Vuelven al stock general '+proof.transfer+' unidades y se anula el ajuste de '+proof.adjustment+'.';
-      if (!await window.svConfirm('¿Deshacer la entrega del remito '+r.numero+'?\n'+detalle+'\n'+saldos))return;
+      var question='¿Deshacer la entrega del remito '+r.numero+'?\n'+
+        (r.items.length>1?'Se deshará el remito completo, no sólo la fila seleccionada.\n':'')+detalle+'\n'+saldos;
+      if (!await window.svConfirm(question,{onConfirmMounted:function(cancel){dismiss=cancel;if(!valid())cancel();}}))return;
+      dismiss=null;
       if (!valid()) return;
-      finish=window.SisVentas?.carga?.mostrar?.('Deshaciendo entrega…',{persistirAlNavegar:true});
+      undoWork={key:ot.fbKey,id:r.id};
+      render(ot);
+      finish=window.SisVentas?.carga?.mostrar?.('Deshaciendo entrega…');
       var prepared=await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
       if (!valid() || prepared?.atomicStock!==true) throw Error('Revisá la OT antes de continuar.');
       var result=await window.SVOTLifecycle.save(ot,{undoDelivery:r.id},{kind:'delivery',action:'Deshacer entrega al técnico',prepared});
-      if (!view.session()) return;
+      if (!active()) return;
       reconcileConfirmed(result.ot,view);
       if (view.visible()) window.notify('Entrega deshecha. El material quedó pendiente.');
     } catch(error) {
-      if(!view.session()||!view.visible())return;
-      if(error?.code==='SV_STOCK_WRITE_UNCONFIRMED'){
+      if(!active()||!view.visible())return;
+      if(error?.code==='SV_STOCK_WRITE_UNCONFIRMED'||error?.confirmed===true){
         try{
           var recovered=await window.SVOTLifecycle.resolve(ot);
-          if(!view.session()||!view.visible())return;
+          if(!active()||!view.visible())return;
           if(recovered?.confirmed&&recovered.ot?.stockTransition?.undoDelivery===r.id){
             reconcileConfirmed(recovered.ot,view);
             window.notify('Entrega deshecha. El material quedó pendiente.');
             return;
           }
         }catch(_){}
-        if(view.session()&&view.visible())window.notify('No se pudo verificar el remito '+r.numero+'. Revisá la operación pendiente. No vuelvas a enviarla.');
+        if(active()&&view.visible())window.notify('No se pudo verificar el remito '+r.numero+'. Revisá la operación pendiente. No vuelvas a enviarla.');
       }else window.notify('Revisá la entrega antes de reintentar. '+error.message);
     }
-    finally { deliveryBusy=false;if(typeof finish==='function')finish(); }
+    finally {
+      events.forEach(name=>document.removeEventListener?.(name,retire));
+      deliveryBusy=false;
+      var refresh=undoWork;
+      undoWork=null;
+      stopProgress();
+      if(refresh&&active()&&view.visible())render(currentOT());
+    }
   };
   async function deliver(itemIndex) {
     var ot = currentOT();
@@ -627,7 +679,11 @@
     if (!box) {box = document.createElement('div');box.id = 'ot-remitos-entrega';anchor.parentNode.insertBefore(box,anchor.nextSibling);}
     var receipts = Object.values(ot.remitosEntrega || {}).sort(function(a,b){return b.fecha-a.fecha;});
     box.innerHTML = receipts.length ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0"><strong style="font-size:12px">Remitos de entrega</strong>' + receipts.map(function(r){return '<button type="button" class="btn btn-sm" data-delivery-receipt="' + esc(r.id) + '">' + esc(r.numero) + '</button>';}).join('') + '</div>' : '';
-    box.querySelectorAll('[data-delivery-receipt]').forEach(function(button){button.onclick=function(){openDeliveryReceipt(button.dataset.deliveryReceipt);};});
+    box.querySelectorAll('[data-delivery-receipt]').forEach(function(button){var view=confirmedView(ot,null);
+      var receipt=ot.remitosEntrega[button.dataset.deliveryReceipt];
+      button.onclick=function(){
+        if(view.visible()&&currentOT()?.remitosEntrega?.[button.dataset.deliveryReceipt]===receipt)openDeliveryReceipt(button.dataset.deliveryReceipt);
+      };});
   }
 
   async function installOne(index) {

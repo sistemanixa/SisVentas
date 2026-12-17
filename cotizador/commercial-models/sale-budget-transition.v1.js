@@ -43,7 +43,32 @@
   if(!original||original.estado!=='convertido'||!links.length||links.some(key=>key!==saleKey)
    ||visibleLinks.some(id=>!numbers.includes(id))||![sale.pptoOrigen,sale.presupuestoId].filter(Boolean).every(id=>budgetNumbers.includes(String(id)))
    ||original.conversionEnCurso||!Number.isSafeInteger(at)||at<=0)throw Error('El vínculo con el presupuesto original cambió o requiere revisión.');
-  const reopened={...original,estado:'enviado',ventaOrigenFbKey:saleKey,ventaOrigenId:sale.id||sale.numero};
+  const reopened={...original,ventaOrigenFbKey:saleKey,ventaOrigenId:sale.id||sale.numero};
+  const changes=Object.values(original.audit||{}),events=Object.values(sale.audit||{});
+  const matches=e=>e?.tipo==='conversion_presupuesto_venta'&&e.ts===sale.convertidaEn;
+  const previous=changes.filter(matches),copies=events.filter(matches);
+  const review=()=>{throw Error('Revisá la auditoría del presupuesto antes de volver desde la venta.');};
+  const tracked=e=>e&&(Object.hasOwn(e,'estadoPresupuestoAnterior')||Object.hasOwn(e,'camposConversion'));
+  if([...events,...changes].some(e=>e?.tipo==='conversion_presupuesto_venta'&&tracked(e))){
+   if(previous.length!==1||copies.length!==1)review();
+   const e=previous[0],other=copies[0],contact=changes[changes.indexOf(e)-1];
+   if(!['aprobado_int','enviado','visto','aceptado'].includes(e.estadoPresupuestoAnterior)||
+      !Number.isSafeInteger(e.ts)||!numbers.includes(String(e.ventaId))||!budgetNumbers.includes(String(e.presupuestoId))||
+      !sale.presupuestoFbKey||e.presupuestoFbKey!==sale.presupuestoFbKey||
+      ['actorUid','ventaId','presupuestoId','presupuestoFbKey','estadoPresupuestoAnterior','camposConversion'].some(k=>other[k]!==e[k])||
+      typeof e.camposConversion!=='string')review();
+   reopened.estado=e.estadoPresupuestoAnterior;
+   const fields=['vistoEn','vistoPor','aceptadoEn','aceptadoPor'];
+   const added=e.camposConversion?e.camposConversion.split(','):[];
+   if(fields.filter(k=>added.includes(k)).join(',')!==e.camposConversion)review();
+   for(const k of added){
+    if(!contact||!original[k]||original[k]!==contact[k.endsWith('En')?'fecha':'usuario'])review();
+    delete reopened[k];
+   }
+  }else{
+   // Historical conversions did not record the previous state.
+   reopened.estado='enviado';
+  }
   for(const key of ['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId'])delete reopened[key];
   const prior=original.audit||[];
   const event={fecha:new Date(at).toISOString(),usuario:uid,accion:'Reabierto desde venta '+reopened.ventaOrigenId,ts:at};

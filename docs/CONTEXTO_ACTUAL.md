@@ -6903,3 +6903,7 @@ Dos fallos reproducidos en ag170red. Una lectura tardía ya no borra la referenc
 ### V4-57 y conversión concurrente
 
 Exterior retiene el documento solicitado antes de consultar identidad y comprueba UID, claim y versión hasta la decisión. Cuatro fallos en cancel171red y 36/36 en cancel171. Conversión incorpora 34DD989F y ensayo de dos actores. Seis fallos en conv172red por precio, cantidad y auditoría antes y durante conversión. conv172 59/59, convJS172 2/2, f8172 58/58 Node. La referencia al presupuesto se verifica dentro del escritor. Son pruebas de corrección local sin medición de rendimiento ni datos reales.
+
+### V4 — ida y vuelta comercial, OT e integración F8
+
+Preservar el estado anterior a convertir, con evento en ambos documentos y control de marcas de visto y aceptación. No inferir el pasado de conversiones previas sin registro, conservan la conducta anterior. Revisión de retorno con dos pasadas independientes, tope 16 por pasada. OT encuentra remito por línea pero revierte el remito completo. Recuperar apertura de venta sin nueva conversión. mix174 410/410 Node incl. Caja y restauración aislada. Pendiente proveedor real y uso en interfaz con Firebase original. Sin despliegue.

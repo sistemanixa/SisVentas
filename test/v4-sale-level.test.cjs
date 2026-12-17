@@ -111,3 +111,16 @@ test('venta ya confirmada no se reenvía ni reabre su editor con cambios',async(
   await f.leave(true);assert.equal(f.prompts.length,0);assert.equal(f.page,'detalle');
   assert.equal(f.nodes['venta-detalle-view'].style.display,'none');f.check();
 });
+
+test('al volver a la lista, una búsqueda iniciada antes del repintado conserva foco y posición',async()=>{
+ const f=scenario();
+ await f.leave(false);
+ f.ctx.volverListaVentas();
+ const input=f.nodes['ventas-search'];
+ input.value='otro';input.isConnected=true;
+ f.ctx.document.activeElement=input;
+ f.scroller.scrollTop=9;
+ await f.settle();
+ assert.equal(f.scroller.scrollTop,9);
+ assert.notEqual(f.focus,f.rows[1]);assert.equal(input.value,'otro');f.check();
+});

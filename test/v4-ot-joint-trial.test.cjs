@@ -167,7 +167,8 @@ function materialsScreen(f){
  Object.assign(root,{otData:[ot],otActualId:'ot',SVCommercialMoney:require('../js/core/commercial-money.v1'),
   SVStockCleanOTPatch:require('../js/core/stock-clean-ot-patch.v1'),
   svConfirm:async m=>{dialogs.push(m);return true;},notify:m=>notes.push(m)});
- const context={window:root,document:{getElementById:id=>id==='ot-materiales'?tbody:null,body:{},documentElement:{}},requestAnimationFrame:()=>{}};
+ Object.assign(root.document,{getElementById:id=>id==='ot-materiales'?tbody:null,body:{},documentElement:{}});
+ const context={window:root,document:root.document,requestAnimationFrame:()=>{}};
  vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../js/modules/ot-material-custody'),'utf8'),context);
  const render=()=>{root.otCustodiaRenderMateriales(ot);return tbody.innerHTML;};
  return {ot,root,tbody,render,dialogs,notes,vm};
@@ -241,4 +242,30 @@ for(const scenario of ['rechazo','saldo','espejo','incompleta','ausencia verific
  a.deepEqual(f.t,state);a.deepEqual(ot,prior);a.equal(tbody.innerHTML,html);a.equal(render(),html);
  a.match(notes.at(-1),/No se pudo confirmar la entrega/);
  a.doesNotMatch(notes.join(' '),/Entrega registrada|remito generado|✓/);
+});
+
+for(const phase of ['dialog','prepare','save'])test('deshacer retira confirmación o progreso al cambiar de sesión en '+phase,async t=>{
+ const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ await f.deliver(trial);
+ const {ot,root,tbody,render,dialogs,notes}=materialsScreen(f);
+ root.SVOTLifecycle=trial.lifecycle;
+ a.match(render(),/data-remito="op-1"/);
+ const removed=[],progress=[];
+ tbody.querySelectorAll=()=>[{dataset:{otKey:'ot'},remove:()=>removed.push('ot')},{dataset:{otKey:'other'},remove:a.fail}];
+ root.SisVentas={carga:{mostrar(m){progress.push(m);return ()=>progress.push('fin');}}};
+ const revoke=()=>{root.currentUserUid='other';root.document.dispatchEvent(new Event('sisventas:session-changed'));};
+ if(phase==='dialog')root.svConfirm=(m,options)=>new Promise(resolve=>{
+  dialogs.push(m);let closed=false;
+  options.onConfirmMounted(()=>{closed=true;resolve(false);});
+  revoke();a.equal(closed,true);
+ });
+ else root.SVOTLifecycle={...trial.lifecycle,[phase]:async(...args)=>{
+  const value=await trial.lifecycle[phase](...args);
+  revoke();return value;
+ }};
+ await root.otCustodiaDeshacerEntrega(0,'op-1','ot');
+ a.deepEqual(removed,['ot']);a.equal(dialogs.length,1);
+ a.deepEqual(progress,phase==='dialog'?[]:['Deshaciendo entrega…','fin']);
+ a.equal(f.writes,phase==='save'?2:1);a.deepEqual(notes,[]);
+ a.ok(ot.remitosEntrega['op-1']);
 });

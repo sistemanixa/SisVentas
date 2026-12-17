@@ -239,7 +239,10 @@ function _svCrearDialogoSistema(opciones) {
     (dialogoNativo || document.body).appendChild(overlay);
     document.addEventListener('keydown', teclado, true);
     svSincronizarPilaModales();
-    setTimeout(function() { (input || aceptar).focus(); }, 0);
+    if (tipo === 'confirm' && typeof opciones.onConfirmMounted === 'function') {
+      opciones.onConfirmMounted(function(){ cerrar(false); });
+    }
+    setTimeout(function() { if(!terminado)(input || aceptar).focus(); }, 0);
   });
 }
 
@@ -8509,10 +8512,12 @@ function _svCrearRetornoVenta() {
     for (let n = node.parentElement; n; n = n.parentElement) offsets.push([n.scrollTop,n.scrollLeft]);
     return offsets;
   }
-  function restore(e, locate, offsets, detail) {
+  function restore(e, locate, offsets, detail, previousFocus=document.activeElement) {
     requestAnimationFrame(function(){
       if (!current(e) || !_svEsPaginaActiva('detalle') ||
           detail !== (document.getElementById('venta-detalle-view')?.style.display !== 'none')) return;
+      const active=document.activeElement;
+      if (active && active!==previousFocus && active!==document.body && active!==document.documentElement && active.isConnected) return;
       const node = locate();
       if (!node) return;
       if (!detail) node.tabIndex = -1;
@@ -8620,12 +8625,13 @@ function _svCrearRetornoVenta() {
     e?.release?.();
     entry = null;
     if (!current(e) || e.level !== 'detail' || e.id !== window._ventaDetActualId) return;
+    const previousFocus=document.activeElement||null;
     window._filtrosVentas = {...e.filters};
     return rendered=>Promise.resolve(rendered).then(()=>restore(e,()=>{
       const rows = Array.from(document.querySelectorAll('#ventas-tbody [data-sv-sale-row]'))
         .filter(row=>row.dataset.svSaleRow === e.key);
       return rows.length === 1 ? rows[0] : null;
-    },e.list,false),()=>{ if (current(e)) notify("No se pudo recuperar la lista de ventas."); });
+    },e.list,false,previousFocus),()=>{ if (current(e)) notify("No se pudo recuperar la lista de ventas."); });
   }
   return Object.freeze({select,detail,editing,baseline,list,resume,invalidate,fromClient,backClient});
 }
@@ -18307,9 +18313,12 @@ function guardarScrollListaProductos(fbKey) {
 function restaurarScrollListaProductos() {
   var estado=_prodListaScrollEstado;
   _prodListaScrollEstado=null;
+  var focoAnterior=document.activeElement;
   // Esperar el cierre global de menús del mismo click de Volver.
   if (estado) queueMicrotask(function(){
-    if (!_prodListaScrollEstado) aplicarRetornoProductos(estado,document.getElementById('prod-list-view'));
+    var lista=document.getElementById('prod-list-view'), activo=document.activeElement;
+    if (activo && activo!==focoAnterior && lista?.contains(activo)) return;
+    if (!_prodListaScrollEstado) aplicarRetornoProductos(estado,lista);
   });
 }
 

@@ -1,0 +1,53 @@
+'use strict';
+const test=require('node:test'),a=require('node:assert/strict');
+const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
+const Chain=require('./helpers/historical-reference-chain.cjs');
+const {digest}=require('../cotizador/labor-guard');
+const Transition=require('../js/core/sale-budget-transition.v1');
+test('F8 aprobación interna sin envío vuelve al mismo presupuesto y conserva auditoría',async t=>{
+ const data={clientes:{other:{nombre:'Control'}},ventas:{},pagos:{},presupuestos:{},productos:{},ordenes:{},ordenes_trabajo:{}};
+ const backend=await createCoordinatedBackend(data);
+ const cfg=backend.state.sv_client_accounts_config;
+ const proof={schema:1,generation:cfg.generation,writerMode:'coordinated-v1',scopeBootstrapVersion:1};
+ Object.assign(cfg,proof);backend.state.sv_commercial_pages_config.accountWriter=proof;
+ backend.state.sv_usuarios={u:{uid:'u',nombre:'Integrante sintético 0',rol:'admin',activo:true}};
+ const f=await Chain.create({}, {...backend,synthetic:{data}});
+ const k=f.keys,bp='sisventas/presupuestos/'+k.budget,sp='sisventas/ventas/'+k.sale;
+ const other=structuredClone(f.get('sisventas/clientes/other'));
+ a.equal(f.get(bp),null);
+ const who='Integrante sintético 0',when='2026-11-04';
+ const approval={fecha:when,usuario:who,accion:'Aprobado internamente'};
+ const approved={id:'PP-QA-INT',fecha:when,clienteFbKey:k.client,cliente:'Cliente sintético',responsableUid:'u',creadaPorUid:'u',
+  items:[{cod:'P',codigo:'P',productoKey:k.product,productoFbKey:k.product,desc:'Producto',qty:3,punit:100,sub:300,costoUnitarioCompra:10,costoTotalCompra:30,costoUnitarioPresupuestado:10,costoTotalPresupuestado:30,costoVersion:1}],
+  subtotal:300,total:300,iva:0,conIva:false,descuento:0,estado:'aprobado_int',aprobadoPor:who,aprobadoUid:'u',aprobadoEn:when,audit:[approval]};
+ await f.atomic('qa-internal-approval',{[bp]:approved,['sisventas/clientes/'+k.client]:{id:'C-QA',nombre:approved.cliente,activo:true},['sisventas/productos/'+k.product]:{codigo:'P',nombre:'Producto',compraARS:10,pventa:100,unidad:'unidades'}});
+ const original=f.get(bp);
+ a.equal(original.estado,'aprobado_int');
+ a.equal(f.get(sp),null);
+ const conversion=await f.root._svCargaOperacion__convertirPresupuestoEnVentaAtomico({...original,fbKey:k.budget},structuredClone(approved),{fecha:when,usuario:who,accion:'Cliente considerado visto y aceptado al convertir a venta'});
+ const converted=f.get(bp),sale=f.get(sp);
+ a.equal(conversion.ventaFbKey,k.sale);a.equal(converted.estado,'convertido');
+ a.equal(sale.presupuestoFbKey,k.budget);a.equal(converted.ventaGeneradaFbKey,k.sale);
+ a.deepEqual(converted.audit[0],approval);
+ for(const field of ['enviadoEn','enviadoTs','fechaEnvio'])a.equal(converted[field],undefined);
+ const stamp=Date.now(),ret=Transition.reopenOriginal(sale,converted,k.sale,f.actor.uid,stamp);
+ const command={id:'qa-undo-internal',kind:'atomic',purpose:'sale-return-to-budget',path:'',
+  value:{[sp]:null,[bp]:ret},expectedHashes:{[sp]:digest(sale),[bp]:digest(converted)}};
+ const n=f.commits.length;
+ const ack=await f.gateway.write(f.actor,command);
+ a.equal(ack.committed,true);a.equal(f.commits.length,n+1);
+ const reopened=f.get(bp);
+ a.equal(f.get(sp),null);a.deepEqual(Object.keys(f.get('sisventas/presupuestos')),[k.budget]);
+ a.equal(reopened.ventaOrigenFbKey,k.sale);a.equal(reopened.ventaOrigenId,sale.id);
+ for(const field of ['ventaId','ventaFbKey','ventaGeneradaFbKey','ventaGeneradaId','enviadoEn','enviadoTs','fechaEnvio'])a.equal(reopened[field],undefined);
+ for(const field of ['id','clienteFbKey','items','subtotal','total','iva','aprobadoPor','aprobadoUid','aprobadoEn'])a.deepEqual(reopened[field],original[field],field);
+ a.deepEqual(reopened.audit.slice(0,-1),converted.audit);
+ a.equal(reopened.audit.at(-1).usuario,'u');a.equal(reopened.audit.at(-1).ts,stamp);
+ a.ok(reopened.audit.at(-1).accion.includes(sale.id));
+ a.deepEqual(f.get('sisventas/clientes/other'),other);a.deepEqual(f.get('sisventas/pagos'),{});
+ const saved=structuredClone(f.state);
+ a.deepEqual(await f.gateway.write(f.actor,structuredClone(command)),{ok:true,committed:true});
+ a.equal(f.commits.length,n+1);a.deepEqual(f.state,saved);
+ t.diagnostic(JSON.stringify({before:original.estado,converted:converted.estado,after:reopened.estado,events:reopened.audit.length}));
+ a.equal(reopened.estado,'aprobado_int');
+});

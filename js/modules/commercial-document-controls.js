@@ -46,6 +46,10 @@
  function conversion(p,base,actor,stamp=Date.now()){
   const author=root.SVCommercialOwnership.author(p),uid=p.creadorOriginalUid||p.creadaPorUid||p.creadoPorUid||p.empleadoUid||'',budgetId=p.id||base.presupuestoId||base.pptoOrigen||'Sin número';
   const event={tipo:'conversion_presupuesto_venta',fecha:new Date(stamp).toISOString(),ts:stamp,usuario:actor.nombre,actorUid:actor.uid||'',accion:'Presupuesto '+budgetId+' convertido en venta '+base.id+' · Creador original: '+author,presupuestoId:budgetId,presupuestoFbKey:base.presupuestoFbKey||'',ventaId:base.id,creadorOriginalNombre:author,creadorOriginalUid:uid};
+  if(['aprobado_int','enviado','visto','aceptado'].includes(p.estado)){
+   event.estadoPresupuestoAnterior=p.estado;
+   event.camposConversion=['vistoEn','vistoPor','aceptadoEn','aceptadoPor'].filter(k=>!p[k]).join(',');
+  }
   const venta={...base,usuario:author,creadaPor:author,creadorOriginalNombre:author,creadorOriginalUid:uid,convertidaPor:actor.nombre,convertidaPorUid:actor.uid||'',convertidaEn:stamp,ts:stamp,creadoEn:stamp,audit:Object.values(base.audit||{}).concat([event])};
   for(const k of ['responsableUid','responsableNombre','responsableRol','responsableRevision']){if(Object.hasOwn(p,k))venta[k]=p[k];}
   return {venta,event};

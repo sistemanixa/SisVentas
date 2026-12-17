@@ -1284,3 +1284,25 @@ for(const mode of ['valid','missing mirror','race mirror'])test('OT absence boun
   a.equal(f.calls,mode==='race mirror'?1:0);a.equal(f.attempts,f.calls);
  }
 });
+
+test('vínculo desde otra línea sólo enfoca el remito correcto, luego se deshace completo una vez',async()=>{
+ const {f,storage,read}=await several(Date.now),ot=read();
+ const {root,dialogs,notes,tbody}=mountUndo(f,ot,storage);
+ a.match(tbody.innerHTML,/data-undo-link="first"/);
+ a.match(tbody.innerHTML,/Deshacer remito completo/);
+ const focus=[];
+ tbody.querySelectorAll=()=>['next','first'].map(remito=>({dataset:{otKey:'ot',remito},focus:()=>focus.push(remito)}));
+ root.otCustodiaIrADeshacer(2,{dataset:{otKey:'ot',undoLink:'first'}});
+ a.deepEqual(focus,['first']);a.equal(dialogs.length,0);a.equal(f.writes,2);
+ await root.otCustodiaDeshacerEntrega(0,'first','otra');a.equal(dialogs.length,0);
+ const lifecycle=root.SVOTLifecycle;
+ root.SVOTLifecycle={...lifecycle,prepare:async(...args)=>{
+  a.match(tbody.innerHTML,/disabled data-remito="first"[^>]+>Deshaciendo entrega/);
+  return lifecycle.prepare(...args);
+ }};
+ await Promise.all([root.otCustodiaDeshacerEntrega(0,'first','ot'),root.otCustodiaDeshacerEntrega(0,'first','ot')]);
+ a.equal(dialogs.length,1);a.match(dialogs[0],/remito completo/);a.equal(f.writes,3,notes.join(' '));
+ a.doesNotMatch(tbody.innerHTML,/data-undo-link="first"|Deshaciendo entrega/);
+ await root.otCustodiaDeshacerEntrega(0,'first','ot');
+ a.match(notes.at(-1),/ya no está vigente/);a.equal(f.writes,3);
+});

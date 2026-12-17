@@ -3,7 +3,7 @@ const test=require('node:test'),a=require('node:assert/strict');
 const Chain=require('./helpers/historical-reference-chain.cjs');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const Payment=require('../cotizador/payment-commands');
-for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,true],[true,false,true],[true,false,true,true]])test(lost?'F8 acuse final perdido, comisión y sesión recreada':late?'F8 pago final tras recepción con comisión histórica única':interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
+for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,true],[true,false,true],[true,false,true,true]])test(lost?'F8 acuse final perdido, comisión y sesión recreada, recuperación OC/OT y arqueo':late?'F8 pago final tras recepción con comisión histórica única':interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
  const data={clientes:{},ventas:{},pagos:{},presupuestos:{},productos:{},ordenes:{},ordenes_trabajo:{}};
  if(late){
   data.empleados={syn_employee_00000:{nombre:'Integrante sintético 0',activo:true,estado:'Activo'}};
@@ -35,6 +35,7 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
    a.deepEqual(f.get('sisventas/clientes/other'),other);
  }
  if(lost){
+  require('./helpers/qa-f8-cash.cjs').start(t,()=>f);
   const root=f.root;
   root.FB_PATHS.clientes='sisventas/clientes';
   Object.assign(root,{clientesData:[],clientesUnificadosIndice:{},clientesUnificadosData:{}});
@@ -76,7 +77,7 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
  const service=()=>Payment.createPaymentCommands({authorize:f.gateway.authorize,db,store:f.store,guard:f.guard,enabled:true,now:()=>Date.UTC(2026,10,4,hour)});
  for(const [n,monto] of [[1,100],[2,200]]){
   const id='f8-payment-'+n,pagoKey='pago-'+n,grupoPago='group-'+n;
-  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,pagoKey,monto,pago:{fecha:'2026-11-04',...(late?{ts:Date.UTC(2026,10,4,n===1?15:17)}:{})}}]}};
+  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,pagoKey,monto,pago:{fecha:'2026-11-04',...(lost?{medio:'Efectivo'}:{}),...(late?{ts:Date.UTC(2026,10,4,n===1?15:17)}:{})}}]}};
   if(late&&n===2){
    a.equal(sale().comisionHabilitada,true);
    a.equal((await commission(f)).status,'pendiente_cobro');
@@ -213,6 +214,7 @@ async function purchase(f,t,other,interrupt,settle){
  apply(tree,{...graph.patch,[Shape.recordPath(path)]:Shape.image(path,s.ventas[k.sale])});
  const actor={uid:'u',name:'Integrante sintético 0',role:'admin',permissionRevision:1,accessVersion:null};
  const ports={capture:()=>actor,current:x=>x===actor,readFresh:async p=>get(tree,p),now:()=>at+1000};
+ const recover=!!settle&&k.client!==Chain.keys.client;
  let commits=0;
  const openReceipt=(id,session,extra={})=>require('../js/core/purchase-order-receipt-adapter.v1').create({...ports,
   capture:()=>session,current:x=>x===session,...extra,operationId:()=>id,canReceive:x=>x===session,projectSale:require('../js/core/purchase-order-sale-projection.v1').create(),
@@ -223,7 +225,9 @@ async function purchase(f,t,other,interrupt,settle){
     a.equal(pending.size,1);
     throw Object.assign(Error('Conflicto antes de aplicar'),{code:'SV_OC_RECEIPT_CONFLICT'});
    }
-   apply(tree,patch);commits++;return {committed:true,operationId};
+   apply(tree,patch);commits++;
+   if(recover)throw Error('Acuse de recepción perdido después de aplicar');
+   return {committed:true,operationId};
   }});
  const prepare=api=>api.prepare({orderKey,expectedRevision:1,lines:[{index:0,quantity:3,unitCost:12,providerKey:'prov',provider:'Proveedor ficticio',expectedItem:order.items[0]}]});
  let attempts=0;
@@ -240,10 +244,21 @@ async function purchase(f,t,other,interrupt,settle){
   a.equal(attempts,1);a.equal(commits,0);a.equal(pending.size,0);
   a.deepEqual(tree,before);
  }
- const api=openReceipt('f8receipt',interrupt?structuredClone(actor):actor,interrupt?storage():{});
+ const api=openReceipt('f8receipt',interrupt?structuredClone(actor):actor,(interrupt||recover)?storage():{});
  if(interrupt)a.equal((await api.resolve(orderKey)).status,'none');
  const handle=await prepare(api);
- a.equal((await api.commit(handle)).status,'committed');
+ if(recover){
+  await a.rejects(api.commit(handle),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+  const image=structuredClone(tree);
+  a.equal(pending.size,1);a.equal(commits,1);
+  const restored=openReceipt('neverResend',structuredClone(actor),storage());
+  await a.rejects(prepare(restored),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
+  const ack=await restored.resolve(orderKey);
+  a.deepEqual([ack.status,ack.recovered,ack.operationId],['committed',true,handle.operationId]);
+  a.equal((await restored.resolve(orderKey)).status,'none');
+  a.deepEqual(tree,image);
+  t.diagnostic('Recepción con acuse perdido. Adaptador recreado, mismo ID, un ingreso.');
+ }else a.equal((await api.commit(handle)).status,'committed');
  await a.rejects(api.commit(handle));a.equal(commits,1);
  a.equal(pending.size,0);
  if(settle){
@@ -269,14 +284,39 @@ async function purchase(f,t,other,interrupt,settle){
  const otPath='sisventas/ordenes_trabajo/'+k.ot;
  apply(tree,{[otPath]:ot,['sisventas/listados_resumen/ordenes_trabajo/'+k.ot]:require('../cotizador/record-list-model').summary('ordenes_trabajo',ot)});
  const operations=[];
- const adapter=require('../js/core/stock-clean-ot-adapter.v1').create({...ports,
+ const sessionStorage=require('./helpers/cash-storage.cjs').create();
+ const otPorts={...ports,
+  readConfirmed:async key=>get(tree,'sisventas/ordenes_trabajo/'+key),
   now:()=>at+3000+operations.length,operationId:()=> 'f8ot'+operations.length,isService:Lifecycle.service,
-  update:async patch=>{apply(tree,patch);operations.push(patch);}});
- const bridge=require('../js/core/stock-clean-ot-lifecycle-bridge.v1').create({adapter,readConfirmed:async key=>get(tree,'sisventas/ordenes_trabajo/'+key)});
+  update:async patch=>{
+   apply(tree,patch);operations.push(patch);
+   if(recover&&operations.length===1)throw Error('Acuse de entrega perdido después de aplicar');
+  }};
+ const openOT=()=>require('../js/core/stock-clean-ot-session.v1').create({...otPorts,databaseURL:'https://f8.invalid',sessionStorage});
+ let bridge;
+ if(recover)bridge=openOT();
+ else{
+  const adapter=require('../js/core/stock-clean-ot-adapter.v1').create(otPorts);
+  bridge=require('../js/core/stock-clean-ot-lifecycle-bridge.v1').create({adapter,readConfirmed:otPorts.readConfirmed});
+ }
  const current=()=>({...get(tree,otPath),fbKey:k.ot});
  async function save(kind,draft){
   const before=current(),prepared=await bridge.prepare(before,{kind});
-  const result=await bridge.save(before,draft,{kind,prepared});
+  const task=bridge.save(before,draft,{kind,prepared});
+  if(recover&&kind==='delivery'){
+   await a.rejects(task,{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+   const image=structuredClone(tree);
+   a.equal(sessionStorage.length,1);
+   bridge=openOT();
+   const ack=await bridge.resolve(before);
+   a.deepEqual([ack.status,ack.confirmed,ack.ot.fbKey,ack.ot.stockTransition.operationId],['committed',true,k.ot,'f8ot0']);
+   a.equal((await bridge.resolve(before)).status,'none');
+   a.equal(sessionStorage.length,0);a.equal(operations.length,1);
+   a.deepEqual(tree,image);
+   t.diagnostic('Entrega con acuse perdido. Sesión OT recreada, una salida y un remito.');
+   return;
+  }
+  const result=await task;
   a.equal(result.confirmed,true);a.equal(result.ot.fbKey,k.ot);
  }
  if(interrupt){
@@ -326,6 +366,7 @@ async function purchase(f,t,other,interrupt,settle){
   // El cierre de F8 es de modelo. Materializar su resultado únicamente en RAM.
   s.ordenes_trabajo[k.ot]=close.ot;s.ventas[k.sale]=finalSale;
   a.equal(close.ot.clienteFbKey,k.client);
+  await require('./helpers/qa-f8-cash.cjs').close(t,f,k);
   const before=structuredClone(s),root=f.root;
   root.FB_PATHS.clientes='sisventas/clientes';
   root.clientesData=[{...s.clientes[k.client],fbKey:k.client}];

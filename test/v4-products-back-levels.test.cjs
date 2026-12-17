@@ -140,3 +140,13 @@ test('guardar desde el editor retira su nivel y deja sólo la ficha',async()=>{
  f.press('native');await settle();assert.equal(f.list.hidden,false);
  assert.equal(f.counts()[2],1);assert.equal(f.c.SVBackNavigation.consumeLevel(),false);
 });
+
+test('la devolución diferida de Productos respeta el control ya elegido en lista',async()=>{
+ const {c,doc,content,list,by,item,menu}=fixture();
+ item.focus();c.guardarScrollListaProductos('p');list.hidden=true;
+ c.cerrarDetalleProducto();
+ by('prod-search').focus();content.scrollTop=4;
+ await Promise.resolve();
+ assert.equal(content.scrollTop,4);assert.equal(doc.activeElement,by('prod-search'));
+ assert.equal(menu.classList.contains('abierto'),false);
+});
