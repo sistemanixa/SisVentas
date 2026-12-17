@@ -1,6 +1,8 @@
 /* Relevamientos de campo: borrador por usuario, configuración técnica y adjuntos por ítem. */
 (function(){
   'use strict';
+  if(window.__svSurveyHandlersV4)return;
+  window.__svSurveyHandlersV4=true;
   const schemas={
     alarma:{name:'Alarma',icon:'shield-check',hint:'Central, zonas y dispositivos',fields:[['tecnologia','Tecnología','choice',['Cableada','Inalámbrica','Mixta']],['central','Central propuesta','product','central'],['comunicador','Comunicador','product','comunicador'],['zonas','Zonas necesarias','number'],['magneticos','Magnéticos','number'],['pir','Sensores infrarrojos interiores','number'],['exterior','Sensores exteriores','number'],['sirenas','Sirenas','number'],['teclados','Teclados','number']]},
     camaras:{name:'Cámaras',icon:'device-cctv',hint:'Cobertura y tipo de instalación',fields:[['conexion','Conexión','choice',['Cableada','Wi-Fi','Mixta']],['armado','Armado','choice',['Kit','Equipos separados']],['tecnologia','Sistema','choice',['IP','TVI / analógico','A definir']],['domo','Cámaras domo','number'],['bullet','Cámaras bullet','number'],['ptz','Cámaras PTZ','number'],['grabador','Grabador propuesto','product','grabador'],['almacenamiento','Días de grabación requeridos','number'],['recorrido','Recorrido del cable y alimentación','text']]},
@@ -222,7 +224,7 @@
   },true);
   function retireSession(){stopList();retireDraft();draft=null;pendingCleanup=null;loadedContext=null;loadedOwner='';if(root())root().innerHTML='';}
   for(const name of ['session-ended','database-changed','permissions-changed','session-changed','role-changed'])document.addEventListener('sisventas:'+name,retireSession);
-  document.addEventListener('sisventas:page-changed',e=>{if(e.detail.page==='relevamientos')open();else{stopList(true);retireDraft();}});
+  document.addEventListener('sisventas:page-changed',e=>{if(e.detail.page==='relevamientos'){if(window.SVBackNavigation?.returningList?.('relevamientos'))list();else open();}else{stopList(true);retireDraft();}});
   function checkList(){const state=listState;if(!state)return;if(!listForeground()&&state.fingerprint&&state.context.sameActor()){if(state.paused)return;state.paused=true;state.closed=true;listEpoch++;state.off?.();state.off=null;state.details.forEach(detail=>detail.stop(false));finishList(state);return;}if(listForeground()&&state.paused&&state.context.sameActor()){void list();return;}if(!state.context.sameActor())stopList(true);else if(!state.context.valid())retireList(state);}
   document.addEventListener('visibilitychange',checkList);
   document.addEventListener('sisventas:foreground-paused',checkList);

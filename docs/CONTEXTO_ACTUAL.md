@@ -7195,3 +7195,7 @@ El registro de compra conserva imagenUrl acotada a 1048576 caracteres, orden, vi
 ### V4: conservar moneda y cotización de ventas al preparar compras
 
 El controlador real genera también referencias en cero para ARS. Se conserva el original sin convertir, con comparación de cotización, tipo y moneda. 91 casos técnicos aprobados y uno omitido.
+
+### V4: conservar visita de materiales y retorno a la fila tras navegar
+
+La actualización propia de decisiones ya no invalida el envío de confirmación. Se revalida sesión, visita y modal. Se regeneró el manifiesto. 200/200 en navegación y vigencia, pendiente recorrido real integrado.

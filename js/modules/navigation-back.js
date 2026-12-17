@@ -1,6 +1,68 @@
 /* Un solo retorno visible por módulo; respeta los retornos de sus vistas internas. */
 (function(){
 'use strict';
+if(window.SVBackNavigation?.rememberList)return;
+const listPages=new Set(['ordenes','ordentrabajo','caja','facturas','relevamientos']);
+const positions=new Map();
+let restoring=null,lastControl=null;
+function cancelPosition(){
+  restoring?.observer?.disconnect();
+  restoring=null;
+}
+function rememberList(page,to,back){
+  cancelPosition();
+  const name=page?.id?.replace(/^page-/,'');
+  if(!back)positions.delete(to);
+  if(!listPages.has(name)||name===to||back||!window.fbDB||window._impersonacionOriginal)return;
+  const valid=window.svCapturarContextoOperacion?.(),db=window.fbDB;
+  if(!valid?.()||!window.permisoModulo?.(name))return;
+  const active=page.contains(document.activeElement)?document.activeElement:lastControl;
+  const control=active&&page.contains(active)?active:null;
+  const field=control?.id, key=control?.dataset?.otReturnKey;
+  const survey=control?.closest?.('details[data-survey-key]')?.dataset.surveyKey;
+  const content=document.querySelector('.content');
+  const offsets=[document.scrollingElement,content,...page.querySelectorAll('.table-wrap,[data-scroll-list]')]
+    .filter(el=>el&&(el.scrollTop||el.scrollLeft)).map(el=>({el,x:el.scrollLeft,y:el.scrollTop}));
+  positions.set(name,{page,control,field,key,survey,offsets,
+    list:name==='relevamientos'&&!!page.querySelector('.rel-saved'),
+    valid:()=>valid()&&db===window.fbDB&&!window._impersonacionOriginal&&window.permisoModulo(name)&&page===document.getElementById('page-'+name)});
+  lastControl=null;
+}
+function returningList(name){
+  const saved=positions.get(name);
+  return !!(window._svNavegandoAtras&&saved?.valid()&&saved.list);
+}
+function restoreList(name){
+  const saved=positions.get(name);
+  positions.delete(name);
+  if(!window._svNavegandoAtras||!saved?.valid())return;
+  const {page,field,key,survey,offsets}=saved;
+  const initial=document.activeElement;
+  restoring=saved;
+  function apply(){
+    if(restoring!==saved)return;
+    if(document.hidden||!saved.valid()||page!==document.querySelector('.page.active'))return cancelPosition();
+    if(saved.list&&!page.querySelector('.rel-saved'))return;
+    const find=(selector,prop,value)=>Array.from(page.querySelectorAll(selector)).find(el=>el.dataset[prop]===value);
+    let target=saved.control;
+    if(!target?.isConnected||!page.contains(target)){
+      target=field?document.getElementById(field):key?find('[data-ot-return-key]','otReturnKey',key):
+        survey?find('details[data-survey-key]','surveyKey',survey)?.querySelector('summary'):null;
+    }
+    if(target&&page.contains(target)&&document.activeElement===initial&&target.getClientRects().length)
+      target.focus({preventScroll:true});
+    for(const {el,x,y} of offsets)if(el.isConnected){el.scrollLeft=x;el.scrollTop=y;}
+    if(offsets.every(({el,x,y})=>!el.isConnected||(el.scrollTop===y&&el.scrollLeft===x)))cancelPosition();
+  }
+  if(window.MutationObserver){
+    saved.observer=new window.MutationObserver(apply);
+    saved.observer.observe(page,{childList:true,subtree:true});
+  }
+  requestAnimationFrame(apply);
+}
+document.addEventListener('focusin',e=>{if(e.target?.closest?.('.page.active'))lastControl=e.target;});
+for(const type of ['pointerdown','wheel','touchstart','keydown'])document.addEventListener(type,cancelPosition,{capture:true,passive:true});
+
 function svSincronizarVolverGlobal() {
   var barra = document.querySelector('.sv-retorno-modulo');
   if (!barra) return;
@@ -95,6 +157,7 @@ function consumeLevel(){
   return true;
 }
 function invalidate(){
+  cancelPosition();positions.clear();lastControl=null;
   levels.length=0;
   here=pending=owner=null;
   retired=serial;
@@ -243,6 +306,6 @@ function afterPop(page,actual,visible){
 }
 
 window.SVBackNavigation=Object.freeze({schedule:svProgramarVolverGlobal,sync:svSincronizarVolverGlobal,
-  route,back,beforePop,afterPop,busy:()=>!!pending&&!pending.approved&&live(),invalidate,guard,registerLevel,consumeLevel});
+  rememberList,returningList,restoreList,route,back,beforePop,afterPop,busy:()=>!!pending&&!pending.approved&&live(),invalidate,guard,registerLevel,consumeLevel});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

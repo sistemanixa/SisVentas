@@ -91,3 +91,18 @@ test('validación, formato de almacenamiento y detalle anterior quedan byteidén
 });
 
  test('campo producto conserva valores guardados y literales sin consultar catálogo',()=>{const a=source.indexOf('  function field('),b=source.indexOf('\n  function summary(',a),context={draft:{items:{}},esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;')};assert(a>=0&&b>a);vm.runInNewContext(source.slice(a,b),context);for(const value of ['A definir','No requiere','legacy-key']){context.draft.items={'alarma.modelo':{value,label:'Modelo guardado',note:'Nota',photo:{data:'data:fixture'}}};const html=context.field('alarma',['modelo','Modelo','product','central']);assert.match(html,/data-pick-product="alarma.modelo"/);assert.match(html,/data-product-kind="central"/);assert.match(html,/A definir en oficina/);assert.match(html,/No requiere/);assert.match(html,/Nota/);assert.match(html,/data:fixture/);if(value==='legacy-key')assert.match(html,/value="legacy-key" selected>Modelo guardado/);}assert.doesNotMatch(source.slice(a,b),/fbGet|fbOnValue|prodData/);});
+
+test('Atrás al listado abre una sola lectura nueva y no recupera datos de la sesión anterior',async()=>{
+ const f=fixture();
+ vm.runInContext(source,f.context);
+ f.window.SVBackNavigation={returningList:page=>page==='relevamientos'};
+ await f.list();f.deliver(0,sample);
+ f.active(false);f.emit('sisventas:page-changed',{page:'dashboard'});
+ assert.equal(f.watches[0].stops,1);
+ f.active(true);f.emit('sisventas:page-changed',{page:'relevamientos'});
+ assert.equal(f.watches.length,2);assert.doesNotMatch(f.page.innerHTML,/Cliente ficticio/);
+ f.deliver(1,sample);assert.match(f.page.innerHTML,/Cliente ficticio/);
+ f.emit('sisventas:database-changed');assert.equal(f.watches[1].stops,1);
+ assert.equal(f.deliver(1,sample).decoded,0);assert.equal(f.page.innerHTML,'');
+ assert.equal(f.writes.length,0);
+});

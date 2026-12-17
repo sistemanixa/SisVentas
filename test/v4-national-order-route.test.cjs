@@ -14,7 +14,7 @@ function fixture(){
    permisoModulo:()=>true,ocAbrirSimuladorParaguay:()=>calls.push('exterior'),
    svConfirm:async()=>true,notify:m=>assert.match(m,/^Compra confirmada/)},document:{getElementById:()=>modal},
    detail:async()=>list,renderMaterialListBody:()=>calls.push('materiales'),ensureModal:()=>modal,
-   setTimeout(){},renderBalanceCompra(){},applyCommercialPending(){},esc:String,saveCurrentList:async()=>calls.push('save'),
+   setTimeout(){},renderBalanceCompra(){},applyCommercialPending(){},esc:String,saveCurrentList:async()=>{state.detailEpoch++;calls.push('save')},
    commercialRun:async kind=>calls.push(kind),commercialBusy:(_k,_s,task)=>task()};
  vm.runInNewContext(['openMaterialList','captureReadContext','sameReadContext','generateOrdersFromList','confirmPlannedPurchase'].map(get).join('\n'),c);
  return {list,c,calls,row,state,modal};
@@ -43,10 +43,10 @@ for(const mode of ['confirmar','cancelar','permiso','base','lista','cerrar','des
   if(mode==='base')c.window.fbDB={};
   if(mode==='lista')state.activeList={...list};
   if(mode==='cerrar')modal.style.display='none';
-  if(mode==='después de guardar')c.saveCurrentList=async()=>{calls.push('save');state.detailEpoch++};
+  if(mode==='después de guardar')c.saveCurrentList=async()=>{calls.push('save');state.materialVisit={}};
   resolve(mode!=='cancelar');
   await first;
-  assert.deepEqual(calls,['materiales',...mode==='confirmar'?['save','confirm']:mode==='después de guardar'?['save']:[]]);
+  assert.deepEqual(calls,['materiales',...mode==='confirmar'?['save','confirm','materiales']:mode==='después de guardar'?['save']:[]]);
   assert.equal(state.preparingConfirmation,false);
  });
 }

@@ -635,6 +635,7 @@
   }
 
   async function openMaterialList(key) {
+    state.materialVisit={};
     var list = typeof key === 'object' ? key : state.lists.find(function (x) { return x.fbKey === key || x.numero === key; });
     if (!list) {
       var sale = saleRef(key);
@@ -1252,7 +1253,13 @@
   async function saveCurrentList(silent){
     var list=state.activeList;if(!list?.fbKey)throw Error('Lista no disponible.');materialRowsForDisplay(list).forEach(display=>materialChanged(display.index));
     var decisions=(list.items||[]).map((row,index)=>({row,index})).filter(x=>x.row.esManoDeObra!==true).map(x=>({index:x.index,include:!!x.row.incluir,existing:Number(x.row.usarExistente||0),providerKey:x.row.proveedorKey||'',unitCost:Number(x.row.costoUnitario)}));
-    await commercialRun('save-materials',{listKey:list.fbKey,decisions},PATH_LISTS+'/'+list.fbKey);var fresh=await detail(PATH_LISTS,list.fbKey);Object.assign(list,fresh);if(!silent)window.notify('Decisiones de compra guardadas.');return list;
+    await commercialRun('save-materials',{listKey:list.fbKey,decisions},PATH_LISTS+'/'+list.fbKey);var fresh=await detail(PATH_LISTS,list.fbKey);Object.assign(list,fresh);
+    if(!silent&&state.activeList===list){
+      renderMaterialListBody();
+      applyCommercialPending();
+      window.notify('Decisiones de compra guardadas.');
+    }
+    return list;
   }
 
   function nextOrderNumber(offset) {
@@ -1295,11 +1302,11 @@
   }
 
   async function generateOrdersFromList(){
-    var list=state.activeList,context=captureReadContext(),epoch=state.detailEpoch;
+    var list=state.activeList,context=captureReadContext(),visit=state.materialVisit,owner=document.getElementById('oc-material-list-modal');
     if(!list||state.confirmationBusy||state.preparingConfirmation)return;
     function current(){
       var modal=document.getElementById('oc-material-list-modal');
-      return state.activeList===list&&state.detailEpoch===epoch&&sameReadContext(context)&&
+      return state.activeList===list&&state.materialVisit===visit&&owner===modal&&sameReadContext(context)&&
         modal&&modal.style.display!=='none'&&window.permisoModulo?.('balancecompra')&&window.permisoModulo?.('ordenes');
     }
     if(!current())return;
@@ -1307,7 +1314,12 @@
     try{
       if(!await window.svConfirm('¿Confirmar la compra? Se conservarán los precios y el stock ingresará al recibir.')||!current())return;
       if(!list.simuladorParaguay)await saveCurrentList(true);
-      if(current())await confirmPlannedPurchase(list,list.simuladorParaguay,{authorized:true});
+      if(!current())return;
+      await confirmPlannedPurchase(list,list.simuladorParaguay,{authorized:true});
+      if(current()){
+        renderMaterialListBody();
+        applyCommercialPending();
+      }
     }catch(error){if(current())window.notify(error.message);}
     finally{state.preparingConfirmation=false;}
   }

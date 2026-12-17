@@ -11929,11 +11929,32 @@ function _svContextoHistorial() {
       window.fbAuth.currentUser?.uid!==uid || window._impersonacionOriginal) return null;
   return JSON.stringify([uid,url,role,cfg.indiceRevision??null]);
 }
-function _svInvalidarHistorialPaginas() {
+function _svInvalidarHistorialPaginas(event) {
   _svHistorialPaginas.length=0;
   _svHistorialContexto=null;
   try { sessionStorage.removeItem(_SV_HISTORIAL_PAGINAS_KEY); } catch(e) {}
   window.SVBackNavigation?.invalidate?.();
+  window._svOTListReturn=null;
+  if(event?.type==='sisventas:database-changed')window.SisVentasCompras?.reset?.();
+  for(const id of ['oc-order-modal','oc-material-list-modal']){
+    const modal=document.getElementById(id);
+    if(!modal?.style)continue;
+    modal.style.display='none';
+    for(const suffix of ['-title','-body'])document.getElementById(id+suffix)?.replaceChildren?.();
+  }
+  const ot=document.getElementById('ot-detalle-view');
+  if(ot?.style&&ot.style.display!=='none'){
+    ot.style.display='none';ot.inert=true;
+    if(typeof otActualId!=='undefined')otActualId=null;
+    if(typeof verOT==='function')verOT._svAperturaToken=null;
+  }
+  for(const id of ['ot-busq','ot-filtro-estado','ot-filtro-tecnico','ot-filtro-periodo','fv-ventas-facturadas-buscar','oc2-product-search','oc2-filter']){
+    const control=document.getElementById(id);
+    if(control?.tagName==='SELECT')control.selectedIndex=0;
+    else if(control?.tagName==='INPUT')control.value='';
+  }
+  if(typeof svRetirarCajaVisible==='function')svRetirarCajaVisible();
+  window._svCerrarDetalleFactura?.();
 }
 function _svVigilarHistorialPaginas() {
   var scope=_svContextoHistorial();
@@ -12221,7 +12242,11 @@ function showPage(id, el) {
   if (id === 'cobranzas' && paginaActualId !== id) {
     try { _cobroReiniciarIntento('cobranzas'); } catch (errorCobroPendiente) { notify(errorCobroPendiente.message);return; }
   }
-  if (paginaActualId && paginaActualId !== id) _svCerrarUITransitoriaAlNavegar();
+  if (paginaActualId && paginaActualId !== id) {
+    if(paginaActualId==='facturas') window._svCerrarDetalleFactura?.();
+    window.SVBackNavigation?.rememberList?.(paginaActual,id,_svNavegandoAtras);
+    _svCerrarUITransitoriaAlNavegar();
+  }
   // Preparar contenido y preferencias antes de hacer visible el módulo evita
   // que la tabla aparezca con una distribución y se acomode un instante luego.
   if (id === 'empleados') {
@@ -12324,11 +12349,16 @@ function showPage(id, el) {
   if (id === 'detalle')       { _svPrepararVistaModulo(id, 30, function(){ if(aperturaDirecta || window._ventaDesdeHistorialOrigen) return; if(typeof volverListaVentas==='function') volverListaVentas(); if(typeof renderMetricasVentas==='function') renderMetricasVentas(); }); }
   if (id === 'presupuesto')   { _svPrepararVistaModulo(id, 30, function(){ if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.claimsPointView(id))return; if(typeof renderPptoTabla==='function') renderPptoTabla(); }); }
   if (id === 'catalogo')      { _svPrepararVistaModulo(id, 30, function(){ if(typeof renderCatalogo==='function') renderCatalogo(); }); }
+  var listCurrent = null;
+  if (['ordenes','ordentrabajo','facturas','caja'].includes(id)) {
+    const current=svCapturarContextoOperacion(),db=window.fbDB;
+    listCurrent=()=>current()&&db===window.fbDB&&_svEsPaginaActiva(id)&&permisoModulo(id);
+  }
   if (id === 'ordentrabajo') {
     var aperturaOTEntrada = verOT._svAperturaToken || 0;
     _svPrepararVistaModulo(id, 30, function(){
-      if(aperturaDirecta || !_svEsPaginaActiva(id) || (verOT._svAperturaToken || 0) !== aperturaOTEntrada) return;
-      if(typeof volverListaOT==='function'){volverListaOT();renderOTTabla();}
+      if(aperturaDirecta || !listCurrent() || (verOT._svAperturaToken || 0) !== aperturaOTEntrada) return;
+      if(typeof volverListaOT==='function')volverListaOT();
     });
   }
   if (id === 'venta' && !preservarFormularioVenta && !aperturaDirecta) { setTimeout(function(){ if(typeof iniciarNuevaVenta==='function') iniciarNuevaVenta(); if(typeof iniciarMonedaVenta==='function') iniciarMonedaVenta(); }, 50); }
@@ -12363,7 +12393,7 @@ function showPage(id, el) {
   if (id === 'informes')       { setTimeout(function(){ renderTablaInformes(); }, 50); }
   if (id === 'equipos')        { setTimeout(function(){ renderEquiposCards(); actualizarMetricasEquipos(); }, 50); }
   if (id === 'balancecompra' && typeof window.renderBalanceCompra==='function') window.renderBalanceCompra();
-  if (id === 'ordenes')        { setTimeout(function(){ renderDashOrdenes(); }, 50); }
+  if (id === 'ordenes')        { setTimeout(function(){ if(listCurrent())renderDashOrdenes(); }, 50); }
   if (id === 'garantias')      { setTimeout(function(){ fbCargarGarantias(); }, 50); }
   if (id === 'soporte') {
     var contextoSoporte=svCapturarContextoOperacion(),dbSoporte=window.fbDB;
@@ -12379,10 +12409,10 @@ function showPage(id, el) {
   }, 300); }
   if (id === 'tablero')        { setTimeout(function(){ renderTablero(); }, 100); }
   if (id === 'creditofiscal')  { setTimeout(function(){ if(typeof cfRenderTodo==='function') cfRenderTodo(); if(typeof fvRenderTodo==='function') fvRenderTodo(); if(typeof fvRenderCompensacion==='function') fvRenderCompensacion(); }, 100); }
-  if (id === 'facturas')       { setTimeout(function(){ if(typeof fvRenderConciliacion==='function') fvRenderConciliacion(); if(typeof fvRenderVentasFacturadas==='function') fvRenderVentasFacturadas((document.getElementById('fv-ventas-facturadas-buscar')||{}).value||''); }, 100); }
+  if (id === 'facturas')       { setTimeout(function(){ if(!listCurrent())return; if(typeof fvRenderConciliacion==='function') fvRenderConciliacion(); if(typeof fvRenderVentasFacturadas==='function') fvRenderVentasFacturadas((document.getElementById('fv-ventas-facturadas-buscar')||{}).value||''); }, 100); }
   if (id === 'reportes' && !informePorEvento) { if(!window.SVCommercialReportHost)fbCargarGastos(); setTimeout(function(){ renderReportes(); }, 100); }
   if (id === 'estadisticas' && !informePorEvento) { setTimeout(function(){ if(typeof renderEstadisticas==='function') renderEstadisticas(); }, 150); }
-  if (id === 'caja')           { setTimeout(function(){ fbCargarCaja(); }, 50); }
+  if (id === 'caja')           { setTimeout(function(){ if(listCurrent())fbCargarCaja(); }, 50); }
   if (id === 'cobranzas')      { setTimeout(function(){ if(typeof iniciarMonedaCobranza==='function') iniciarMonedaCobranza(); fbCargarPagos(); renderHistorialCobranzas(); }, 50); }
   if (id === 'cuentacorriente'){ setTimeout(function(){ fbCargarPagos(); renderTablaCuentaCorriente(); }, 50); }
   if (id === 'notificaciones')  { setTimeout(function(){ if(typeof renderHistorialComunicados==='function') renderHistorialComunicados(); }, 50); }
@@ -12431,6 +12461,7 @@ function showPage(id, el) {
   if (window.SisVentas && window.SisVentas.Access) {
     window.SisVentas.Access.emit('page-changed', { page: id });
   }
+  window.SVBackNavigation?.restoreList?.(id);
 }
 
 function notify(msg, duracionMs, opcionesAviso) {
@@ -29553,14 +29584,25 @@ function fbCargarServicios() {
   });
 }
 
+function svRetirarCajaVisible(){
+  (window._cajaListenerStops||[]).forEach(function(stop){try{if(typeof stop==='function')stop();}catch(_){}});
+  window._cajaListenerStops=[];window._cajaListenerFirma='';window._svCajaActor=null;
+  for(const id of ['caja-scope-label','caja-movimientos','caja-apertura','caja-ingresos','caja-egresos','caja-saldo']){
+    const node=document.getElementById(id);if(node)node.textContent='';
+  }
+}
 function fbCargarCaja() {
-  if (!svPuedeLeerDominio('caja')) return;
-  if (!window.fbDB) return;
+  if (!window.fbDB || !svPuedeLeerDominio('caja')) return svRetirarCajaVisible();
   var hoy = svFechaLocalISO();
   var esAdmin = ventasPuedeVerTodas();
   var usuarioKey = (currentUser||'sinusuario').replace(/[.\#\$\[\]\/]/g,'_');
   var firmaCaja = hoy + '|' + (esAdmin ? 'consolidada' : usuarioKey);
-  if(window._cajaListenerFirma!==firmaCaja)(window._cajaListenerStops || []).forEach(function(stop){ try { if (typeof stop === 'function') stop(); } catch (e) {} });
+  if(window._cajaListenerFirma!==firmaCaja||!window._svCajaActor?.())svRetirarCajaVisible();
+  if(!window._svCajaActor){
+    const db=window.fbDB,valid=svCapturarContextoOperacion();
+    window._svCajaActor=()=>valid()&&db===window.fbDB&&svPuedeLeerDominio('caja');
+  }
+  const current=window._svCajaActor;
   window._cajaListenerStops = [];
   window._cajaListenerFirma = firmaCaja;
   var scopeEl = document.getElementById('caja-scope-label');
@@ -29573,6 +29615,7 @@ function fbCargarCaja() {
   if (esAdmin) {
     // Admin/administrativo ve la caja consolidada de todos los usuarios del día
     window._cajaListenerStops.push(_suscribirModuloUnaVez('cajaConsolidada','sisventas/caja/'+hoy,function(snap){
+      if(current!==window._svCajaActor||!current())return;
       var data = snap.val()||{};
       var apertura=0, ingresos=0, egresos=0;
       var todosLosMovs = [];
@@ -29593,10 +29636,12 @@ function fbCargarCaja() {
   } else {
     // Vendedor/técnico ve solo su propia caja del día
     window._cajaListenerStops.push(_suscribirModuloUnaVez('cajaPersonal','sisventas/caja/'+hoy+'/'+usuarioKey,function(snap){
+      if(current!==window._svCajaActor||!current())return;
       var d = snap.val()||{};
       _renderCajaUI(parseFloat(d.apertura)||0, parseFloat(d.ingresos)||0, parseFloat(d.egresos)||0);
     }));
     window._cajaListenerStops.push(_suscribirModuloUnaVez('cajaMovimientos','sisventas/caja/'+hoy+'/'+usuarioKey+'_movs',function(snap){
+      if(current!==window._svCajaActor||!current())return;
       var data = snap.val();
       var lista = data ? Object.values(data) : [];
       _renderMovimientosCaja(lista);
@@ -37512,8 +37557,18 @@ function fvAbrirDetalleVentaModal(ventaRef) {
     '<div class="table-wrap"><table><thead><tr><th>Producto</th><th class="tr">Cantidad</th><th class="tr">Unitario</th><th class="tr">Subtotal</th></tr></thead><tbody>'+filas+'</tbody></table></div></div>' +
     '<div class="modal-foot"><button class="btn" data-close>Cerrar</button><button class="btn btn-primary" id="fv-abrir-ficha-venta"><i class="ti ti-external-link"></i> Abrir ficha completa</button></div></div>';
   document.body.appendChild(modal);
-  modal.querySelectorAll('[data-close]').forEach(function(btn){ btn.onclick=function(){ modal.remove(); }; });
-  modal.querySelector('#fv-abrir-ficha-venta').onclick=function(){ modal.remove(); svNavegarDirecto('detalle', function(){ verVenta(venta.fbKey || venta.id); }, document.querySelector('[onclick*="detalle"]')); };
+  window._svCerrarDetalleFactura?.();
+  const origin=document.activeElement,db=window.fbDB,valid=svCapturarContextoOperacion();
+  function close(restore){
+    if(window._svCerrarDetalleFactura!==close)return false;
+    window._svCerrarDetalleFactura=null;modal.remove();
+    if(!valid()||db!==window.fbDB||!window.permisoModulo?.('facturas'))return false;
+    if(restore&&origin?.isConnected)origin.focus({preventScroll:true});
+    return true;
+  }
+  window._svCerrarDetalleFactura=close;
+  modal.querySelectorAll('[data-close]').forEach(function(btn){btn.onclick=function(){close(true);};});
+  modal.querySelector('#fv-abrir-ficha-venta').onclick=function(){if(!close(false)||!window.permisoModulo?.('detalle'))return; svNavegarDirecto('detalle', function(){ verVenta(venta.fbKey || venta.id); }, document.querySelector('[onclick*="detalle"]')); };
 }
 
 function fvNumeroNormalizado(valor) {
@@ -51654,9 +51709,10 @@ function _svRememberOTListReturn(id) {
 function _svRestoreOTListReturn() {
   var ticket=window._svOTListReturn;window._svOTListReturn=null;
   if(!_svOTListReturnCurrent(ticket)||document.hidden)return;
+  var focusAtReturn=document.activeElement;
   var top=ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0,left=ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0;
   requestAnimationFrame(function(){
-    if(!_svOTListReturnCurrent(ticket)||document.hidden||ticket.scroll&&ticket.scroll.isConnected===false)return;
+    if(document.activeElement!==focusAtReturn||window._svOTListReturn||!_svOTListReturnCurrent(ticket)||document.hidden||ticket.scroll&&ticket.scroll.isConnected===false)return;
     if((ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0)!==top||(ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0)!==left)return;
     var button=Array.from(document.querySelectorAll('[data-ot-return-key]')).find(function(el){return el.dataset.otReturnKey===ticket.id;});
     if(button?.isConnected&&button.getClientRects().length)button.focus({preventScroll:true});
@@ -51664,7 +51720,6 @@ function _svRestoreOTListReturn() {
   });
 }
 var _svAperturaOTToken = 0;
-['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'].forEach(function(name){document.addEventListener(name,function(){window._svOTListReturn=null;});});
 function abrirOTConCarga(id) {
   _svRememberOTListReturn(id);
   var token = ++_svAperturaOTToken;
