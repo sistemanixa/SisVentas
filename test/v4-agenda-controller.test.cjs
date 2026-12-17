@@ -215,3 +215,16 @@ test('lector Agenda y lector OT mantienen alcances separados',async()=>{
  }
  a.deepEqual(reads,[]);
 });
+test('Agenda conserva otro intento con la misma clave y distinta huella durante la lectura',async()=>{
+ const {store,row}=await lost(),slot=[...store.keys()][0];
+ const changed=JSON.stringify({...JSON.parse(store.get(slot)),hash:'f'.repeat(64)});
+ const g=browser(store,{row,hook:()=>store.set(slot,changed)});
+ await g.api.start();
+ a.equal(store.get(slot),changed);a.equal(g.api.pending(),'event');a.equal(g.s.writes.length,0);
+});
+test('Agenda descarta una lectura de una sesión ya retirada aunque el UID se conserve',async()=>{
+ const {store,row}=await lost(),before=[...store];
+ const g=browser(store,{row,hook:()=>g.api.dispose()});
+ await g.api.start();
+ a.deepEqual([...store],before);a.equal(g.s.writes.length,0);
+});

@@ -11,12 +11,12 @@
  const hosts=new WeakMap();
  const fail=()=>{throw Object.assign(Error('Verificá el estado del evento antes de continuar.'),{code:'SV_SAVE_PENDING'});};
  const validKey=k=>typeof k==='string'&&/^[-_a-zA-Z0-9]{1,160}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
- function recovery(root,session){
+ function recovery(root,session,currentHost){
   const actor=session.capture(),db=root.fbDB,user=root.fbAuth?.currentUser;
   const url=root.fbApp.options.databaseURL,identity=new URL(url).origin;
   const slot='sv.agenda.v4/'+encodeURIComponent(identity)+'/'+encodeURIComponent(actor.uid);
   const digest=root.SVStockImages.sourceDigest;
-  const valid=()=>session.current(actor)&&root.fbDB===db&&root.fbAuth?.currentUser===user&&
+  const valid=()=>currentHost()&&session.current(actor)&&root.fbDB===db&&root.fbAuth?.currentUser===user&&
    root.fbApp?.options?.databaseURL===url&&!actor.viewing&&session.canOpen(actor,'agenda')&&session.canRead(actor,'agenda');
   const reader=root.SVOTFirebaseRead.createAgenda({databaseURL:url,capture:()=>({uid:actor.uid,user}),current:valid,
    fetch:root.fetch.bind(root),maxBytes:262144});
@@ -47,7 +47,9 @@
    if(!valid()||!validKey(key)||item?.key!==key||root.navigator?.onLine===false)fail();
    await reader.refreshAccess();
    const row=await reader.readFresh('sisventas/agenda/'+key);
-   if(!row||row.tipo!=='interno'||await digest(row)!==item.hash||!valid()||pending()?.key!==key)fail();
+   if(!row||row.tipo!=='interno'||await digest(row)!==item.hash||!valid())fail();
+   const latest=pending();
+   if(latest?.key!==key||latest.hash!==item.hash)fail();
    clear(key);
    return true;
   }
@@ -72,7 +74,7 @@
    try{
     const actor=session.capture();
     if(actor.viewing||!session.canOpen(actor,'agenda')||!session.canRead(actor,'agenda'))return false;
-    const journal=recovery(root,session);
+    const journal=recovery(root,session,()=>!disposed&&epoch===n);
     host=root.SVAgendaControllerV4.install(root,{journal});
     if(journal.pending()){
      const ok=await resolve();
