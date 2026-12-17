@@ -7307,3 +7307,7 @@ Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes de
 ### V4: comprobar la auditoría conjunta de Clientes y OT en memoria
 
 76/76 pruebas focales. Sin activación, permisos ni admisión nativa. El modelo exclusivo sólo se usa en pruebas y compara la operación, el actor y las revisiones, conserva los terceros y protege el acuse.
+
+### V4: conservar la sede elegida en la lista y el historial de Clientes
+
+86/86 Node. Se conserva la sede al cambiar de solapa y el enlace de ubicación usa la dirección de esa sede. Sin confirmación visual de esta revisión.

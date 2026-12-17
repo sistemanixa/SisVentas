@@ -113,3 +113,33 @@ for(const change of ['db','role','session'])test('Historial descarta apertura pe
  if(change==='session')f.root.document.dispatchEvent(new Event('sisventas:session-ended'));
  await opening;assert.equal(f.calls.length,0);assert.equal(f.root.location.hash,'#clientes');
 });
+test('la sede de origen gobierna el encabezado, el filtro, la vuelta y el foco',async()=>{
+ const data={accountId:'a'.repeat(64),identity:{label:'Cliente',recordKey:'root'},selectedClientKey:'B',contact:{direccion:'Principal 1'},addresses:[{key:'root',label:'Principal 1'},{key:'B',label:'Sucursal 2'}]};
+ const f=fixture(true,{resolveClient:async()=>data}),el=id=>f.elements.get(id);
+ const doc=f.root.document,create=doc.createElement;doc.body={};doc.activeElement=doc.body;
+ doc.createElement=tag=>{const node=create(tag);node.focus=opts=>{assert.equal(opts.preventScroll,true);doc.activeElement=node};return node;};
+ await f.host.open('B');assert.equal(el('hc-dir').textContent,'Sucursal 2');assert.equal(f.calls.at(-1).address,'B');
+ const old=el('hc-sedes').children[2];assert.equal(old.getAttribute('aria-pressed'),'true');
+ await f.root.switchHistTab('pagos');await f.host.open('B');assert.equal(el('hc-dir').textContent,'Sucursal 2');
+ await el('hc-sedes').children[0].onclick();assert.equal(el('hc-dir').textContent,'Principal 1');assert.equal(f.calls.at(-1).address,null);
+ assert.equal(doc.activeElement,el('hc-sedes').children[0]);const count=f.calls.length;
+ await old.onclick();assert.equal(f.calls.length,count);
+ doc.activeElement=doc.body;await el('hc-sedes').children[2].onclick();assert.equal(el('hc-dir').textContent,'Sucursal 2');
+ assert.equal(doc.activeElement,el('hc-sedes').children[2]);assert.equal(f.calls.at(-1).domain,'pagos');
+ data.addresses=data.addresses.slice(0,1);const total=f.calls.length;
+ await f.host.open('B');assert.equal(f.calls.length,total);assert.equal(el('hc-dir').textContent,'—');
+});
+test('la sede sin calle no toma la dirección principal ni roba foco a otro campo',async()=>{
+ const f=fixture(true,{resolveClient:async()=>({accountId:'a'.repeat(64),identity:{recordKey:'r'},contact:{direccion:'Principal 1'},addresses:[{key:'B',label:''}]})});
+ await f.host.open('r');const doc=f.root.document,otro={};doc.body={};doc.activeElement=otro;
+ await f.elements.get('hc-sedes').children[1].onclick();assert.equal(f.elements.get('hc-dir').textContent,'—');assert.equal(doc.activeElement,otro);
+});
+test('al volver de otra pestaña el botón conservado sigue seleccionando la sede verificada',async()=>{
+ const f=fixture();await f.host.open('c');const doc=f.root.document;
+ const btn=f.elements.get('hc-sedes').children[1];
+ doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));doc.hidden=false;
+ await f.listeners.visibilitychange();
+ assert.equal(f.elements.get('hc-sedes').children[1],btn);
+ await btn.onclick();assert.equal(f.calls.at(-1).address,'A');
+ assert.equal(f.elements.get('hc-dir').textContent,'Domicilio A');
+});

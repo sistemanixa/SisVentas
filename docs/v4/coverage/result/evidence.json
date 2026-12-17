@@ -25,7 +25,7 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "7f3a0c6efec85dd571b39a87f572bca8fa0f5018d74a56eb2da78b3a5e513f69",
+    "inputs": "e3166a991249b79cda5aaded5ae9ef7946d59cc07face675a86dfe2a0a912a65",
     "tables": "e04fe030002de723db8666ce29d50173097d3e2ade1e7d4919176872a2ddf9d3"
   },
   "pins": {
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "f487ece6a1f5b6da228e84cfe85f691af849c60ffb77b9765923a151a150e02c",
-    "js/app.v4.0.0.js": "c9a1252f553329c3f90428a78d4cdcf86fcc690039e1d002b02c0918d3972685",
+    "js/app.v4.0.0.js": "268a311ce8750daca502af86ae6a7e3c0b6406585ac9a62e0605c693f7c61b02",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -411,7 +411,7 @@
     "js/modules/client-account-legacy-reconcile.v1.js": "c92ddb49a2960917409c362e921ed5635109b7560fcd6674c584538cc0c9342b",
     "js/modules/client-history-bootstrap.v1.js": "853e663c1e19c0ebf1795bf90a0aa65306e2b0aee005741de1ab69a7c32a081c",
     "js/modules/client-history-credentials-host.v1.js": "b45b036324caa31e3c7c9d661fdf2659d1fa22046dbacbaa131da5432d0d11ca",
-    "js/modules/client-history-host.v1.js": "18e5d24ac47a8980f084f0cbfe273a158ddc48b5b3e34b94d32c7a30a7eb5bcf",
+    "js/modules/client-history-host.v1.js": "c73389501dbf777ab0434b00c07436307a9fdbb53946bdf24db36bc60947f5c6",
     "js/modules/client-history-original-actions.v1.js": "a9ed41db5c33dfe282e7be96fcce4aeab37601a3d45d56863e9f5b4ee4e88f42",
     "js/modules/client-review-status.js": "bb9f24a2d12af97eab783663a9f93db2c410fb61e90b83f2348de4ac63fc3ad6",
     "js/modules/collections-indexed-host.v1.js": "e3da5ff53f9af4f3fead6a34d8852438e31108db5a42ff1af9ade3518f72ea0d",

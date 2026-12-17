@@ -1234,7 +1234,7 @@ function renderTablaClientes(filtro) {
         }
         return '<tr class="cli-sede-row">' +
           '<td></td><td><span class="cli-sede-ramal">↳</span><strong>'+escapeHTML(categoria)+'</strong></td>' +
-          '<td class="hide-mobile">'+escapeHTML(sede.dir||sede.direccion||'Sin dirección')+'</td>' +
+          '<td>'+escapeHTML(sede.dir||sede.direccion||sede.domicilio||'Sin dirección')+'</td>' +
           '<td class="hide-mobile">'+escapeHTML(clienteTelefono(sede) || '—')+'</td>' +
           '<td style="text-align:right;font-size:12px">'+estadoSede+(reactivarSede?'<div style="white-space:normal">'+reactivarSede+'</div>':'')+'</td><td style="text-align:right;white-space:nowrap">' +
             '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();editarClienteById(this)" title="Editar este domicilio"><i class="ti ti-pencil"></i></button>' +
@@ -56259,20 +56259,30 @@ function historialRegistroEnDomicilio(reg, domicilio, grupo) {
 }
 function seleccionarDomicilioHistorial(key) {
   if(!clienteActualId)return;
+  var foco=document.activeElement;
+  var enfocarSede=!foco||foco===document.body||document.getElementById('hc-sedes')?.contains?.(foco);
   window._histDomicilioSeleccionado=String(key||'');
   var activo=document.querySelector('.hist-tab-btn.active');
   var tab=(activo&&activo.getAttribute('onclick')||'').match(/switchHistTab\(['"]([^'"]+)/);
   verHistorialCliente(clienteActualId);
   if(tab)switchHistTab(tab[1],document.querySelector('.hist-tab-btn[onclick*="'+tab[1]+'"]'));
+  if(enfocarSede&&(!document.activeElement||document.activeElement===document.body||document.activeElement===foco)){
+    var botones=document.getElementById('hc-sedes')?.children || [];
+    Array.from(botones).find(function(b){return b.getAttribute('aria-pressed')==='true';})?.focus?.({preventScroll:true});
+  }
 }
 
 function verHistorialCliente(id, nombre) {
-  var cli = (clientesData || []).find(function(c){ return String(c.fbKey) === String(id) || String(c.id) === String(id); });
+  var candidatos=(clientesData||[]).filter(function(c){return c.fbKey && String(c.fbKey)===String(id);});
+  if(!candidatos.length)candidatos=(clientesData||[]).filter(function(c){return c.id!=null&&String(c.id)===String(id);});
+  var cli=candidatos.length===1?candidatos[0]:null;
   if (!cli) { notify('Cliente no encontrado (ID: '+id+')'); return; }
+  var origenKey=String(cli.fbKey||cli.id);
   cli = clienteRaizRegistro(cli) || cli;
   var clientesGrupoActual = clientesDelGrupo(cli);
   var raizKey=String(cli.fbKey||cli.id);
   if(window._histDomicilioRaiz!==raizKey){window._histDomicilioRaiz=raizKey;window._histDomicilioSeleccionado='';}
+  if(origenKey!==raizKey)window._histDomicilioSeleccionado=origenKey;
   var domicilioSeleccionado=clientesGrupoActual.find(function(c){return String(c.fbKey||c.id)===window._histDomicilioSeleccionado;})||null;
   if(!domicilioSeleccionado)window._histDomicilioSeleccionado='';
   var miembrosAmbito=domicilioSeleccionado?[domicilioSeleccionado]:clientesGrupoActual;
@@ -56295,11 +56305,12 @@ function verHistorialCliente(id, nombre) {
   _set('hc-nombre',cli.nombre);
   document.getElementById('hc-tel').innerHTML = '<i class="ti ti-phone" style="font-size:12px"></i> ' + (cli.tel||cli.telefono||'—');
   document.getElementById('hc-email').innerHTML = '<i class="ti ti-mail" style="font-size:12px"></i> ' + (cli.email||cli.mail||'—');
-  var direccionCliente = String(cli.dir || cli.direccion || '').trim();
+  var sedeVisible = domicilioSeleccionado || cli;
+  var direccionCliente = String(sedeVisible.dir || sedeVisible.direccion || sedeVisible.domicilio || '').trim();
   var dirHistEl = document.getElementById('hc-dir');
   if (dirHistEl) {
     dirHistEl.innerHTML = direccionCliente
-      ? '<button type="button" onclick="abrirDireccionClienteMaps(clienteActualId)" title="Abrir dirección en Google Maps" style="border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-align:left"><i class="ti ti-map-pin" style="font-size:12px;color:var(--blue)"></i><span style="text-decoration:underline;text-underline-offset:2px">' + escapeHTML(direccionCliente) + '</span><i class="ti ti-external-link" style="font-size:11px"></i></button>'
+      ? '<button type="button" data-sede-key="'+escapeHTML(String(sedeVisible.fbKey||sedeVisible.id))+'" onclick="abrirDireccionClienteMaps(this.dataset.sedeKey)" title="Abrir dirección en Google Maps" style="border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-align:left"><i class="ti ti-map-pin" style="font-size:12px;color:var(--blue)"></i><span style="text-decoration:underline;text-underline-offset:2px">' + escapeHTML(direccionCliente) + '</span><i class="ti ti-external-link" style="font-size:11px"></i></button>'
       : '<i class="ti ti-map-pin" style="font-size:12px"></i> Sin dirección cargada';
   }
   var sedesHistEl = document.getElementById('hc-sedes');
@@ -56308,7 +56319,7 @@ function verHistorialCliente(id, nombre) {
     sedesHistEl.innerHTML = clientesGrupoActual.length > 1
       ? '<button type="button" class="btn btn-sm '+(!domicilioSeleccionado?'hc-sede-activa':'')+'" onclick="seleccionarDomicilioHistorial(\'\')" aria-pressed="'+(!domicilioSeleccionado)+'">Todas las direcciones</button>'+clientesGrupoActual.map(function(sede) {
           var key=String(sede.fbKey||sede.id);var activa=domicilioSeleccionado&&key===String(domicilioSeleccionado.fbKey||domicilioSeleccionado.id);
-          return '<button type="button" class="btn btn-sm '+(activa?'hc-sede-activa':'')+'" data-sede-key="'+escapeHTML(key)+'" onclick="seleccionarDomicilioHistorial(this.dataset.sedeKey)" aria-pressed="'+!!activa+'"><i class="ti ti-map-pin"></i>'+escapeHTML(sede.dir||sede.direccion||'Sin dirección')+'</button>';
+          return '<button type="button" class="btn btn-sm '+(activa?'hc-sede-activa':'')+'" data-sede-key="'+escapeHTML(key)+'" onclick="seleccionarDomicilioHistorial(this.dataset.sedeKey)" aria-pressed="'+!!activa+'"><i class="ti ti-map-pin"></i>'+escapeHTML(sede.dir||sede.direccion||sede.domicilio||'Sin dirección')+'</button>';
         }).join('')
       : '';
   }
@@ -56448,11 +56459,13 @@ function verHistorialCliente(id, nombre) {
 }
 
 function abrirDireccionClienteMaps(id) {
-  var cli = (clientesData || []).find(function(c) {
-    return String(c.fbKey || '') === String(id || '') || String(c.id || '') === String(id || '');
-  });
+  if (!clienteActualId || String(id)!==String(window._histDomicilioSeleccionado||clienteActualId)) return;
+  var raices=(clientesData||[]).filter(function(c){return String(c.fbKey||c.id)===String(clienteActualId);});
+  if(raices.length!==1)return;
+  var sedes=clientesDelGrupo(raices[0]).filter(function(c){return String(c.fbKey||c.id)===String(id);});
+  var cli=sedes.length===1?sedes[0]:null;
   if (!cli) { notify('Cliente no encontrado'); return; }
-  var direccion = String(cli.dir || cli.direccion || '').trim();
+  var direccion = String(cli.dir || cli.direccion || cli.domicilio || '').trim();
   if (!direccion) { notify('Este cliente no tiene una dirección cargada'); return; }
   var ubicacion = [direccion, cli.localidad || cli.ciudad || '', cli.provincia || '', 'Argentina'].filter(Boolean).join(', ');
   window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ubicacion), '_blank', 'noopener');

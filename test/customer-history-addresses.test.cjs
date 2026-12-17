@@ -33,3 +33,27 @@ test('Tickets incorpora reclamos reales de Soporte y no los expone sin permiso',
  c.verHistorialCliente('r');assert.match(nodes['hc-tickets-body'].innerHTML,/R-B/);
  c.svPuedeLeerDominio=()=>false;c.verHistorialCliente('r');assert.doesNotMatch(nodes['hc-tickets-body'].innerHTML,/R-B/);
 });
+test('sede desde documento, enlace exacto y regreso a todas las direcciones',()=>{
+ const {c,nodes,group}=setup();load(c,['abrirDireccionClienteMaps']);
+ group[0].id='b';group[1].localidad='Pueblo Sur';let url;c.window.open=value=>{url=value};
+ c.verHistorialCliente('b');assert.match(nodes['hc-dir'].innerHTML,/Sucursal 2/);
+ assert.match(nodes['hc-dir'].innerHTML,/data-sede-key="b"/);c.abrirDireccionClienteMaps('b');
+ assert.match(decodeURIComponent(url),/Sucursal 2, Pueblo Sur/);assert.equal(c.clienteActualId,'r');
+ c.seleccionarDomicilioHistorial('');assert.match(nodes['hc-dir'].innerHTML,/Principal 1/);
+ url=null;c.abrirDireccionClienteMaps('b');assert.equal(url,null);
+});
+test('la fila móvil distingue dos sedes con la misma categoría y conserva su clave de edición',()=>{
+ const {source}=require('./helpers/active-app').readActiveApp(),vm=require('node:vm');
+ const start=source.indexOf("var skey = String(sede.fbKey",source.indexOf('function renderTablaClientes('));
+ const end=source.indexOf("}).join('');",start);assert.ok(start>0&&end>start);
+ const render=vm.runInNewContext('(function(sede,c){'+source.slice(start,end)+'})',{
+  _clienteCategoriaSede:()=> 'Local',obtenerEstructuraClientePorLegacy:()=>null,escapeHTML:String,clienteTelefono:()=> '1234567'
+ });
+ const c={fbKey:'A',dir:'Principal 1'};
+ for(const sede of [c,{fbKey:'B',direccion:'Sucursal 2'}]){
+  const html=render(sede,c);
+  assert.ok(html.includes('<td>'+(sede.dir||sede.direccion)+'</td>'));
+  assert.ok(html.includes('data-cid="'+sede.fbKey+'" onclick="event.stopPropagation();editarClienteById(this)"'));
+  assert.ok(html.includes('<td class="hide-mobile">1234567</td>'));
+ }
+});

@@ -100,13 +100,28 @@
    const point=returnPoint;
    const now=session(),same=clientId===id&&(!point||(!root._impersonacionOriginal&&point.actor.uid&&Object.keys(now).every(k=>k==='route'||now[k]===point.actor[k])));
    if(!same)returnPoint=null;
-   reset({keepAvailability:true});let at;client=null;root.clienteActualId=null;if(!same){address=null;tab='ventas';}clientId=id;let token;
+   reset({keepAvailability:true});let at;client=null;root.clienteActualId=null;if(!same){address=undefined;tab='ventas';}clientId=id;let token;
    document.querySelectorAll('.hist-tab-btn').forEach(element=>{const action=String(element.getAttribute('onclick')||'');for(const name of Object.keys(bodies))if(action.includes("'"+name+"'"))element.style.display=allowed().includes(name)?'':'none';if(action.includes("'timeline'"))element.style.display=timelineReader?'':'none';if(action.includes("'credenciales'"))element.style.display=canReadCredentials()?'':'none';});
    opening=true;try{root.showPage?.('historialcliente',null);onHistory=true;}finally{opening=false;}actor=session();if(!projectionAvailable())return false;returnPoint=null;at=epoch;token=root.SVDataReadiness?.beginSource?.('historialcliente','client-history/identity');identityToken=token;
    try{const resolved=await resolveClient(id);if(!valid(actor,at))return;if(!resolved||!/^[a-f0-9]{64}$/.test(resolved.accountId)||!Array.isArray(resolved.addresses))throw Error('No se pudo verificar la identidad del cliente.');client=resolved;const target=resolved.identity?.recordKey;if(typeof target==='string'&&target&&!/[.#$\[\]\/\x00-\x1f]/.test(target)&&!['__proto__','constructor','prototype'].includes(target))root.clienteActualId=target;text('hc-nombre',resolved.identity?.label||'Cliente');text('hc-titulo','Historial — '+(resolved.identity?.label||'Cliente'));
-    if(address&&!resolved.addresses.some(item=>item.key===address))address=null;const container=node('hc-sedes');if(container){container.style.display=resolved.addresses.length?'':'none';container.replaceChildren();for(const item of [{key:null,label:'Todas las direcciones'},...resolved.addresses]){const button=document.createElement('button');button.type='button';button.className='btn btn-sm';button.textContent=item.label||'Sin dirección';button.onclick=()=>chooseAddress(item.key);container.appendChild(button);}}onResolved(resolved,address);if(tab==='credenciales'?!canReadCredentials():tab==='timeline'?!timelineReader:!allowed().includes(tab))tab=allowed()[0]||'ventas';const back=same&&point&&point.clientId===id&&point.accountId===resolved.accountId&&point.address===address&&point.tab===tab;
+    if(address===undefined)address=resolved.selectedClientKey===id&&target&&target!==id?id:null;
+    const matched=address===null?[]:resolved.addresses.filter(item=>item.key===address);
+    if(address!==null&&matched.length!==1)throw Error('No se pudo verificar el domicilio seleccionado. Volvé a abrir el cliente.');
+    const selected=matched[0],container=node('hc-sedes');
+    if(container){
+     container.style.display=resolved.addresses.length?'':'none';container.replaceChildren();
+     for(const item of [{key:null,label:'Todas las direcciones'},...resolved.addresses]){
+      const button=document.createElement('button');button.type='button';button.className='btn btn-sm';
+      button.textContent=item.label||'Sin dirección';
+      button.setAttribute('aria-pressed',String(item.key===address));
+      button.setAttribute('data-sede-key',item.key??'');
+      button.onclick=()=>!paused&&Array.from(container.children).includes(button)&&chooseAddress(item.key,button);
+      container.appendChild(button);
+     }
+    }
+    onResolved(resolved,address);if(tab==='credenciales'?!canReadCredentials():tab==='timeline'?!timelineReader:!allowed().includes(tab))tab=allowed()[0]||'ventas';const back=same&&point&&point.clientId===id&&point.accountId===resolved.accountId&&point.address===address&&point.tab===tab;
     if(back&&point.page)pages[tab]=point.page;
-    const result=await load(tab,pages[tab]?.position||0);if(result&&valid(actor,at)){if(back)restore(point);for(const [id,field]of [['hc-tel','telefono'],['hc-email','email'],['hc-dir','direccion']])text(id,typeof resolved.contact?.[field]==='string'&&resolved.contact[field]?resolved.contact[field]:'—');token?.ready();return result;}token?.cancel();return false;
+    const result=await load(tab,pages[tab]?.position||0);if(result&&valid(actor,at)){if(back)restore(point);for(const [id,field]of [['hc-tel','telefono'],['hc-email','email']])text(id,typeof resolved.contact?.[field]==='string'&&resolved.contact[field]?resolved.contact[field]:'—');text('hc-dir',(selected?selected.label:resolved.contact?.direccion)||'—');token?.ready();return result;}token?.cancel();return false;
    }catch(error){if(at===epoch){reset();publishError(error);message(tab,error.message||'No se pudo verificar el cliente.');}return false;}
   }
   async function resume(){if(!projectionAvailable())return false;
@@ -129,7 +144,17 @@
    });
    return currentTask;
   }
-  async function chooseAddress(value){if(!client||value!==null&&!client.addresses.some(item=>item.key===value))return;address=value;return open(clientId);}
+  async function chooseAddress(value,source){
+   if(!client||!valid(actor,epoch)||value!==null&&!client.addresses.some(item=>item.key===value))return;
+   const restoreFocus=source&&(!document.activeElement||document.activeElement===document.body||document.activeElement===source);
+   address=value;
+   const result=await open(clientId);
+   if(result&&restoreFocus&&address===value&&valid(actor,epoch)&&(!document.activeElement||document.activeElement===document.body||document.activeElement===source)){
+    const button=Array.from(node('hc-sedes')?.children||[]).find(el=>el.getAttribute('data-sede-key')===(value??''));
+    button?.focus?.({preventScroll:true});
+   }
+   return result;
+  }
   function switchTab(name){if(name==='timeline'&&timelineReader)return load(name,pages.timeline?.position||0);if(name==='credenciales'&&canReadCredentials())return load(name);if(!bodies[name]){root.notify?.('Esta sección necesita verificar su contexto antes de abrirse. No se mostraron credenciales anteriores.');return;}return load(name,pages[name]?.position||0);}
   root.verHistorialCliente=open;root.switchHistTab=switchTab;root.seleccionarDomicilioHistorial=value=>chooseAddress(value||null);
   const visibility=()=>{if(document.hidden)pause();else if(onHistory&&clientId){currentTask=Promise.resolve().then(resume);return currentTask;}},changed=()=>{openSequence++;returnPoint=null;clientId=null;address=null;tab="ventas";reset();},pageChanged=event=>{if(opening)return;const wasHistory=onHistory,page=event.detail?.page;onHistory=page==='historialcliente';if(!onHistory){openSequence++;reset();}else if(!wasHistory&&clientId)return open(clientId);};
