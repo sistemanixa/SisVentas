@@ -7075,3 +7075,7 @@ Cuenta crea adelantos y Gastos crea gastos de empresa vinculados. Repetición fo
 ### V4: distinguir eliminación de domicilio y grupo en el plan interno
 
 Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserva ficha e índice sin dirección. Manifiestos sintéticos de credenciales actuales e históricas, vínculos compartidos o negocio asociado requieren revisión. Sólo admite un corte completo con respaldo verificado por el anfitrión. 103/103 técnicas incluidas 12 interrupciones y controles SQLite. Pendiente proveedor real, proyecciones, compatibilidad de lectores con ficha sin domicilio y respaldo restaurable de documentos y credenciales. No habilitar.
+
+### V4: vincular acuses y diagnósticos a la sesión que los inició
+
+166/166 Node en integración. Cuenta, rol, revisión, base y sesión se vuelven a comprobar antes de exponer los resultados. Las pruebas no implican activación en Firebase ni interfaz de producción.

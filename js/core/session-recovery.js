@@ -26,9 +26,10 @@
   const controller=new AbortController();let timer;
   try{
    // Ruta única y no navegable: el SW no puede confundir un índice cacheado con un servidor vivo.
-   const nonce=Date.now()+'-'+Math.random().toString(36).slice(2),url=new URL('./__sv_local_probe__/'+nonce,env.location.href);
+   const nonce=Date.now()+'-'+Math.random().toString(36).slice(2),url=new URL('/__sv_local_probe__/'+nonce,env.location.href);
+   if(url.hostname!==env.location.hostname||!['http:','https:'].includes(url.protocol)||url.username||url.password)return error;
    const timeout=new Promise((_,reject)=>{timer=(env.setTimeout||setTimeout)(()=>{controller.abort();reject(Error('Servidor sin respuesta'));},1500);});
-   const response=await Promise.race([env.fetch(url.href,{cache:'no-store',credentials:'omit',signal:controller.signal}),timeout]);
+   const response=await Promise.race([env.fetch(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal}),timeout]);
    if(response.type==='error'||!response.status||response.status===200&&response.headers?.get?.('x-sv-local-probe')!==nonce)throw Error('Servidor no disponible');
    // Un404 también confirma que el servidor está encendido; no ocultar el fallo de módulo.
   }catch(_){error.localServerUnavailable=true;error.userMessage='El servidor local está apagado o no responde. Inicialo y presioná «Reintentar carga».';}

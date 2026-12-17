@@ -13,12 +13,14 @@
     preparation: {src:'./js/modules/exterior-preparation.js?v=4.0.0', ready:function(){return !!window.SVExteriorPreparation;}},
     purchasePDF: {src:'./js/modules/purchase-pdf-import.js?v=3.23.9', ready:function(){return !!window.SVPurchasePDF;}}
   };
-  var pending = Object.create(null);
+  var pending = Object.create(null), lastFailure, sessionGeneration = 0;
+  function retireDiagnostics() { sessionGeneration++; lastFailure = undefined; clearMaintenance(); }
   function load(name) {
     var asset = assets[name];
     if (!asset) return Promise.reject(new Error('Módulo desconocido'));
     if (asset.ready()) return Promise.resolve();
     if (pending[name]) return pending[name];
+    var context = maintenanceContext();
     var script = document.createElement('script');
     // Los grupos se cargan en orden; no dependen del evento DOMContentLoaded.
     script.async = false;
@@ -31,7 +33,15 @@
         settled = true;
         clearTimeout(timer);
         script.onload = script.onerror = null;
-        if (error) {error.code='SV_ASSET_LOAD';error.message+=' ['+name+']';script.remove();try{if(window.SVSessionRecovery?.diagnoseLocalServer)await window.SVSessionRecovery.diagnoseLocalServer(error);}catch(_){}window.SVSessionAssets.lastFailure={module:name,src:asset.src,time:new Date().toISOString(),message:error.message};console.warn('[SisVentas] fallo de módulo',window.SVSessionAssets.lastFailure);reject(error);}
+        if (error) {
+          error.code='SV_ASSET_LOAD';error.message+=' ['+name+']';script.remove();
+          try { if (sameContext(context)) await window.SVSessionRecovery?.diagnoseLocalServer?.(error); } catch (_) {}
+          if (sameContext(context)) {
+            lastFailure={context:context,detail:{module:name,src:asset.src,time:new Date().toISOString(),message:error.message}};
+            console.warn('[SisVentas] fallo de módulo',lastFailure.detail);
+          }
+          reject(error);
+        }
         else resolve();
       }
       script.onload = function(){finish(asset.ready() ? null : new Error('No se pudo inicializar el módulo. Reintentá.'));};
@@ -61,11 +71,17 @@
     return !page || !page.classList || page.classList.contains('active');
   }
   function maintenanceContext() {
-    return {uid:window.currentUserUid, role:window.currentRole, auth:window.fbAuth?.currentUser,
+    return {generation:sessionGeneration,db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL,
+      revision:window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision,epoch:window._svOperacionesSesionEpoch,
+      uid:window.currentUserUid, role:window.currentRole, auth:window.fbAuth?.currentUser,
       authenticated:maintenanceAuthenticated(), view:window._impersonacionOriginal};
   }
   function maintenanceContextCurrent(context) {
-    return maintenanceSessionActive && context.authenticated !== false &&
+    return maintenanceSessionActive && context.authenticated !== false && sameContext(context);
+  }
+  function sameContext(context) {
+    return context.generation===sessionGeneration && context.db===window.fbDB && context.url===window.fbDB?.app?.options?.databaseURL &&
+      context.epoch===window._svOperacionesSesionEpoch && context.revision===window.PERMISOS_ROLES?.[context.role]?.indiceRevision &&
       context.uid === window.currentUserUid && context.role === window.currentRole &&
       context.auth === window.fbAuth?.currentUser && context.authenticated === maintenanceAuthenticated() &&
       context.view === window._impersonacionOriginal && (!context.uid || !context.auth || context.auth.uid === context.uid);
@@ -146,8 +162,10 @@
   document.addEventListener?.('sisventas:configuration-tab-changed', function(event) {
     if (event.detail?.tab !== 'mantenimiento' || (maintenanceCurrent && !maintenanceCurrentRequest(maintenanceCurrent))) clearMaintenance();
   });
-  document.addEventListener?.('sisventas:session-ended', function() { maintenanceSessionActive = false; clearMaintenance(); });
-  document.addEventListener?.('sisventas:session-ready', function() { maintenanceSessionActive = true; clearMaintenance(); });
-  document.addEventListener?.('sisventas:role-changed', clearMaintenance);
-  window.SVSessionAssets = {load:load, forRole:forRole, maintenance:maintenance};
+  document.addEventListener?.('sisventas:session-ended', function() { maintenanceSessionActive = false; retireDiagnostics(); });
+  document.addEventListener?.('sisventas:session-ready', function() { maintenanceSessionActive = true; retireDiagnostics(); });
+  document.addEventListener?.('sisventas:role-changed', retireDiagnostics);
+  window.SVSessionAssets = {load:load, forRole:forRole, maintenance:maintenance,
+    get lastFailure(){if(lastFailure&&!sameContext(lastFailure.context))lastFailure=undefined;return lastFailure?.detail;}
+  };
 })();

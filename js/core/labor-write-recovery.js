@@ -8,20 +8,30 @@
  return function create(root){
   const attempts=new Map(),removed=new Set();let loadedUid=null,checking=false,layer=null,previousFocus=null,restoreScroll=null,keyboard=null,focusin=null;
   // La clave histórica corresponde a la única base usada antes de v4.
+  const databaseURL=()=>root.fbDB?.app?.options?.databaseURL||root.fbApp?.options?.databaseURL;
   function storageKey(){
-   const url=root.fbDB?.app?.options?.databaseURL||root.fbApp?.options?.databaseURL;
+   const url=databaseURL();
    if(!url)return STORAGE_KEY;
-   const ref=new URL(url);
-   if(ref.username||ref.password||ref.search||ref.hash||ref.pathname!=='/')throw fail('SV_LABOR_SESSION','Revisá la conexión con la base de datos.');
+   const invalid=()=>fail('SV_LABOR_SESSION','Revisá la conexión con la base de datos.');
+   let ref;try{ref=new URL(url);}catch(_){throw invalid();}
+   if(!['http:','https:'].includes(ref.protocol)||ref.username||ref.password||ref.search||ref.hash||ref.pathname!=='/')throw invalid();
    return ref.origin==='https://nixa-sisventas-default-rtdb.firebaseio.com'?STORAGE_KEY:STORAGE_KEY+':'+ref.origin;
   }
-  let scope=null,database=null;
+  let scope=null,owner=null;
+  function capture(){
+   const auth=root.fbAuth?.currentUser,user=uid(),role=root.currentRole,epoch=root._svOperacionesSesionEpoch;
+   const revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,view=root._impersonacionOriginal;
+   const db=root.fbDB,url=databaseURL();
+   return ()=>auth===root.fbAuth?.currentUser&&user===uid()&&role===root.currentRole&&
+    revision===root.PERMISOS_ROLES?.[role]?.indiceRevision&&epoch===root._svOperacionesSesionEpoch&&
+    view===root._impersonacionOriginal&&db===root.fbDB&&url===databaseURL();
+  }
   function uid(){return root.currentUserUid&&root.fbAuth?.currentUser?.uid===root.currentUserUid?root.currentUserUid:null;}
   const metadata=()=>[...attempts.values()].map(({uid,id,digest})=>({uid,id,digest}));
   const storageId=attempt=>JSON.stringify([attempt.uid,attempt.id]);
   function stored(){let rows=[];try{rows=JSON.parse(root.sessionStorage.getItem(scope||storageKey())||'[]');}catch(_){return[];}return Array.isArray(rows)?rows.filter(a=>typeof a?.uid==='string'&&a.uid.length>0&&a.uid.length<=128&&/^[a-zA-Z0-9_-]{8,160}$/.test(a.id||'')&&/^[a-f0-9]{64}$/.test(a.digest||'')).map(({uid,id,digest})=>({uid,id,digest})):[];}
   function persist(required=false){try{const all=new Map(stored().filter(a=>!removed.has(storageId(a))).map(a=>[storageId(a),a]));for(const a of metadata())all.set(storageId(a),a);if(all.size)root.sessionStorage.setItem(scope||storageKey(),JSON.stringify([...all.values()]));else root.sessionStorage.removeItem(scope||storageKey());removed.clear();}catch(error){if(required)throw fail('SV_LABOR_RECOVERY_STORAGE','No se pudo preparar el guardado. Reintentá.');}}
-  function pending(){if(scope!==storageKey()||database!==root.fbDB)return;const current=uid();return [...attempts.values()].find(attempt=>attempt.uid===current&&attempt.status!=='sending');}
+  function pending(){if(!owner?.()||root._impersonacionOriginal)return;const current=uid();return [...attempts.values()].find(attempt=>attempt.uid===current&&attempt.status!=='sending');}
   function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,status:checking?'checking':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
   function render(){
    const current=state(),document=root.document;
@@ -40,7 +50,8 @@
     const card=document.createElement('div');card.className='sv-data-status';card.style.cssText='pointer-events:auto;width:min(480px,100%);min-width:0;max-height:calc(100dvh - 32px);overflow:auto;padding:24px;margin:0;align-items:center;text-align:center;border:1px solid var(--border,#34425c);border-radius:14px;background:var(--bg2,#111c2e);color:var(--text,#eef0f5);box-sizing:border-box;box-shadow:0 12px 36px #0007';
     card.tabIndex=-1;card.style.overscrollBehavior='contain';
     const message=document.createElement('p');message.id='sv-labor-recovery-status';message.setAttribute('role','status');message.setAttribute('aria-live','polite');
-    const button=document.createElement('button');button.type='button';button.className='btn btn-primary';button.style.cssText='align-self:center;background:#f0f2f5;color:#161b24;border:1px solid #f0f2f5;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer';button.textContent='Consultar operación';button.onclick=()=>check().catch(()=>{});
+    const button=document.createElement('button');button.type='button';button.className='btn btn-primary';button.style.cssText='align-self:center;background:#f0f2f5;color:#161b24;border:1px solid #f0f2f5;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer';button.textContent='Consultar operación';const opened=owner;
+    button.onclick=()=>layer?._button===button&&opened===owner&&opened()?check().catch(()=>{}):undefined;
     card.append(message,button);layer.append(card);
     layer._message=message;layer._button=button;layer._card=card;
     const overflow=document.body.style.overflow,htmlOverflow=document.documentElement?.style.overflow;
@@ -72,11 +83,10 @@
    try{if(root.CustomEvent)root.document?.dispatchEvent?.(new root.CustomEvent('sisventas:labor-write-recovery',{detail:state()}));}catch(_){}
   }
   function restore(){
-   const target=storageKey();
-   if(scope!==null&&(target!==scope||database!==root.fbDB))clear();
-   scope=target;database=root.fbDB;
+   if(owner&&!owner())clear();
+   scope=storageKey();owner??=capture();
    const current=uid();
-   if(current&&loadedUid!==current){
+   if(current&&!root._impersonacionOriginal&&loadedUid!==current){
     loadedUid=current;
     for(const item of stored())if(item.uid===current&&!attempts.has(item.id))attempts.set(item.id,{uid:current,id:item.id,digest:item.digest,status:'unknown'});
     persist();
@@ -88,7 +98,8 @@
    if(attempts.get(attempt.id)!==attempt)return;
    attempts.delete(attempt.id);removed.add(storageId(attempt));persist();emit();
    if(!attempt.resolve)return;
-   if(!error)try{attempt.validate();}catch(changed){error=changed;}
+   if(!attempt.current())error=fail('SV_LABOR_SESSION','La sesión cambió.');
+   else if(!error)try{attempt.validate();}catch(changed){error=changed;}
    if(error)attempt.reject(error);else attempt.resolve(result);
   }
   function uncertain(error){
@@ -104,28 +115,29 @@
    return ![400,401,403].includes(error?.statusCode);
   }
   async function execute(meta,send,validate){
-   validate();assertAvailable();if(meta.uid!==uid())throw fail('SV_LABOR_SESSION','La sesión cambió.');
+   validate();assertAvailable();if(!meta.uid||meta.uid!==uid()||root._impersonacionOriginal)throw fail('SV_LABOR_SESSION','La sesión cambió.');
+   if(attempts.has(meta.id))throw fail('SV_LABOR_PENDING_OPERATION','El guardado ya está en curso.');
    let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
-   const attempt={uid:meta.uid,id:meta.id,digest:meta.digest,status:'sending',resolve,reject,validate};attempts.set(meta.id,attempt);
+   const attempt={uid:meta.uid,id:meta.id,digest:meta.digest,status:'sending',current:owner,resolve,reject,validate};attempts.set(meta.id,attempt);
    try{persist(true);}catch(error){attempts.delete(meta.id);throw error;}
    // The response can fail after a commit. Preserve its cause only in memory,
    // and report it only after the receipt explicitly confirms rejection.
-   const db=database,key=scope;
    Promise.resolve().then(()=>{
-    if(attempts.get(meta.id)!==attempt||uid()!==meta.uid||root.fbDB!==db||storageKey()!==key)
+    if(attempts.get(meta.id)!==attempt||attempt.current!==owner||!attempt.current())
      throw Object.assign(fail('SV_LABOR_SESSION','La sesión cambió.'),{svLaborAttempted:false});
-    return send();
+    attempt.sent=true;return send();
    }).then(result=>finish(attempt,result),error=>{if(attempts.get(attempt.id)===attempt){if(uncertain(error)){attempt.rejectionError=error?.statusCode===409&&/^SV_OT_[A-Z0-9_]+$/.test(error?.code||'')?error:Object.assign(fail('SV_LABOR_REJECTED',error?.message||'El intento no se guardó. Podés volver a intentarlo.'),{cause:error});attempt.status='unknown';emit();}else finish(attempt,null,error);}});
    return promise;
   }
   async function check(id){
    restore();if(checking)return {status:'pending'};
    const attempt=id?attempts.get(id):pending();if(!attempt)return {status:'none'};
+   if(attempt.status==='sending')return {status:'pending'};
    const user=root.fbAuth?.currentUser,current=uid();if(!current||current!==attempt.uid||root._impersonacionOriginal)throw fail('SV_LABOR_SESSION','Volvé a tu cuenta para consultar el guardado.');
    checking=attempt;emit();
    try{
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Error('Servicio no disponible');
-    const origin=database,slot=scope,valid=root.svCapturarContextoOperacion?.(),assertCurrent=()=>{if(root.fbDB!==origin||storageKey()!==slot||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
+    const opened=owner,valid=root.svCapturarContextoOperacion?.(),assertCurrent=()=>{if(opened!==owner||!opened?.()||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
     const body=JSON.stringify({id:attempt.id,digest:attempt.digest});let response;
     for(let refresh=0;refresh<2;refresh++){
      assertCurrent();const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);assertCurrent();
@@ -150,10 +162,17 @@
   function clear(){
    // Ending the UI/session is not evidence that an in-flight commit failed.
    // Retain only uid/id/digest for an explicit check on that user's next login.
-   persist();const error=fail('SV_LABOR_SESSION','La sesión terminó.');for(const attempt of attempts.values())attempt.reject?.(error);attempts.clear();loadedUid=null;checking=false;emit();
+   const error=fail('SV_LABOR_SESSION','La sesión terminó.');
+   for(const attempt of attempts.values()){
+    if(attempt.status==='sending'&&!attempt.sent){attempts.delete(attempt.id);removed.add(storageId(attempt));}
+    attempt.reject?.(error);
+   }
+   if(!owner?.())previousFocus=null;
+   persist();attempts.clear();loadedUid=null;checking=false;owner=null;emit();
   }
   root.document?.addEventListener?.('sisventas:session-ended',clear);
   root.document?.addEventListener?.('sisventas:session-ready',restore);
+  root.document?.addEventListener?.('sisventas:role-changed',restore);
   return {execute,check,checkReference,assertAvailable,restore,state,clear,get STORAGE_KEY(){return storageKey();}};
  };
 });

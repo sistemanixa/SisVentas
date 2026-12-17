@@ -221,3 +221,100 @@ test('V4-58 cambio de base antes del envío conserva la clave histórica únicam
  await assert.rejects(pending,{code:'SV_LABOR_SESSION'});
  assert.equal(sends,0);assert.equal(storage.size,0);
 });
+const v58Changes={
+ rol:r=>{r.currentRole='vendedor';},revision:r=>{r.PERMISOS_ROLES.admin.indiceRevision++;},
+ sesion:r=>{r._svOperacionesSesionEpoch=8;},usuario:r=>{r.currentUserUid='other';r.fbAuth.currentUser={uid:'other'};},
+ auth:r=>{r.fbAuth.currentUser={uid:'u'};},vista:r=>{r._impersonacionOriginal={};},
+ base:r=>{r.fbDB={app:{options:{databaseURL:'https://demo-b.invalid'}}};}
+};
+const v58Meta={uid:'u',id:'attempt_58',digest:'8'.repeat(64)};
+for(const [name,change] of Object.entries(v58Changes)){
+ test('V4-58 cambio durante JSON de consulta '+name,async()=>{
+  const {root:r,storage,commands}=fixture(),api=r.SVLaborWriteRecovery,key=api.STORAGE_KEY;
+  storage.set(key,JSON.stringify([v58Meta]));api.restore();
+  let count=0;r.fetch=async(url,opts)=>{
+   count++;assert.match(url,/\/laboral\/operacion$/);
+   assert.deepEqual(JSON.parse(opts.body),{id:v58Meta.id,digest:v58Meta.digest});
+   return {ok:true,status:200,json:async()=>{change(r);return {ok:true,status:'confirmed'}}};
+  };
+  await assert.rejects(api.check(),{code:'SV_LABOR_SESSION'});
+  assert.equal(count,1);assert.equal(commands.length,0);
+  assert.deepEqual(JSON.parse(storage.get(key)),[v58Meta]);assert.equal(api.state(),null);
+ });
+ test('V4-58 invalida antes de enviar '+name,async()=>{
+  const {root:r,storage}=fixture(),api=r.SVLaborWriteRecovery;let writes=0;
+  const p=api.execute(v58Meta,async()=>{writes++;return{ok:true}},()=>{});
+  change(r);await assert.rejects(p,{code:'SV_LABOR_SESSION'});assert.equal(writes,0);assert.equal(storage.size,0);
+ });
+}
+test('V4-58 consulta sin red conserva referencia y sólo admite consulta explícita',async()=>{
+ const {root:r,storage,commands}=fixture(),api=r.SVLaborWriteRecovery;
+ storage.set(api.STORAGE_KEY,JSON.stringify([v58Meta]));api.restore();
+ let count=0;r.fetch=async url=>{assert.match(url,/\/laboral\/operacion$/);count++;throw Error('Offline')};
+ await assert.rejects(api.check(),/Offline/);api.restore();api.restore();
+ assert.equal(count,1);assert.equal(commands.length,0);assert.equal(api.state().status,'unknown');
+});
+test('V4-58 impide que un botón retirado consulte la operación de la nueva cuenta',async()=>{
+ const {root:r,storage,queries}=fixture(),api=r.SVLaborWriteRecovery;
+ storage.set(api.STORAGE_KEY,JSON.stringify([v58Meta,{...v58Meta,uid:'other',id:'attempt_59'}]));
+ api.restore();const old=r.document.body.children[0]._button;
+ v58Changes.usuario(r);api.restore();await old.onclick();
+ assert.equal(queries.length,0);assert.equal(api.state().id,'attempt_59');
+});
+test('V4-58 impide consultar o duplicar un envío todavía activo',async()=>{
+ const {root:r,queries}=fixture(),api=r.SVLaborWriteRecovery,gate=Promise.withResolvers();let writes=0;
+ const p=api.execute(v58Meta,()=>{writes++;return gate.promise},()=>{});
+ await Promise.resolve();
+ const result=await api.check(v58Meta.id);gate.resolve({ok:true});await p;
+ assert.equal(result.status,'pending');assert.equal(writes,1);assert.equal(queries.length,0);
+});
+test('V4-58 doble envío del mismo id se corta antes de reemplazar la referencia',async()=>{
+ const {root:r,storage}=fixture(),api=r.SVLaborWriteRecovery,gate=Promise.withResolvers();let writes=0;
+ const p=api.execute(v58Meta,()=>{writes++;return gate.promise},()=>{});await Promise.resolve();
+ await assert.rejects(api.execute(v58Meta,async()=>{writes++;return{}},()=>{}),{code:'SV_LABOR_PENDING_OPERATION'});
+ gate.resolve({ok:true});await p;assert.equal(writes,1);assert.equal(storage.size,0);
+});
+test('V4-58 un acuse tardío no devuelve contenido de otro rol',async()=>{
+ const {root:r,storage}=fixture(),api=r.SVLaborWriteRecovery,gate=Promise.withResolvers();
+ const task=api.execute(v58Meta,()=>gate.promise,()=>{});await Promise.resolve();
+ v58Changes.rol(r);gate.resolve({ok:true,privado:'sólo origen'});
+ await assert.rejects(task,{code:'SV_LABOR_SESSION'});assert.equal(storage.size,0);
+});
+test('V4-58 red interrumpida al cambiar actor permite consultar sólo al volver',{timeout:3000},async t=>{
+ const {root:r,commands,storage,queries,ref,when}=fixture(),api=r.SVLaborWriteRecovery; t.after(()=>api.clear());
+ const pending=r.fbSet(ref('sisventas/gastos/g/montoPagado'),20);
+ await when(()=>api.state());
+ const key=api.STORAGE_KEY,old=storage.get(key);assert.ok(api.state());
+ const stopped=assert.rejects(pending,{code:'SV_LABOR_SESSION'});
+ v58Changes.usuario(r);assert.equal(api.restore(),null);await stopped;
+ assert.equal(r.document.body.children.length,0);assert.equal((await api.check()).status,'none');
+ assert.equal(queries.length,0);assert.equal(storage.get(key),old);
+ r.currentUserUid='u';r.fbAuth.currentUser={uid:'u'};api.restore();
+ assert.equal((await api.check()).status,'confirmed');assert.equal(queries.length,1);
+ assert.equal(commands.length,1);assert.equal(storage.size,0);
+});
+test('V4-58 al cambiar de rol durante renovación no sale la segunda consulta',async()=>{
+ const {root:r,storage,commands}=fixture(),api=r.SVLaborWriteRecovery;
+ storage.set(api.STORAGE_KEY,JSON.stringify([v58Meta]));api.restore();
+ const renew=Promise.withResolvers(),ready=Promise.withResolvers();let sent=0;
+ r.SVServiceAuth.headers=async(h,refresh)=>{if(refresh){ready.resolve();await renew.promise;}return h;};
+ r.fetch=async url=>{assert.match(url,/\/laboral\/operacion$/);sent++;return {status:401}};
+ const check=api.check();await ready.promise;
+ v58Changes.rol(r);renew.resolve();await assert.rejects(check,{code:'SV_LABOR_SESSION'});
+ assert.equal(sent,1);assert.equal(commands.length,0);
+ assert.deepEqual(JSON.parse(storage.get(api.STORAGE_KEY)),[v58Meta]);
+});
+test('V4-58 cierre anterior al primer envío no deja referencia fantasma',async()=>{
+ const {root:r,storage}=fixture(),api=r.SVLaborWriteRecovery;let calls=0;
+ const result=api.execute(v58Meta,async()=>{calls++},()=>{});
+ api.clear();await assert.rejects(result,{code:'SV_LABOR_SESSION'});
+ assert.equal(calls,0);assert.equal(storage.size,0);assert.equal(api.restore(),null);
+});
+test('V4-58 base inválida retira el diagnóstico sin exponer el origen en el error',()=>{
+ const {root:r,storage}=fixture(),api=r.SVLaborWriteRecovery,key=api.STORAGE_KEY;
+ storage.set(key,JSON.stringify([v58Meta]));api.restore();
+ r.fbDB={app:{options:{databaseURL:'datos-ficticios-privados'}}};
+ assert.throws(()=>api.restore(),e=>e.code==='SV_LABOR_SESSION'&&!JSON.stringify(e).includes('datos-ficticios-privados'));
+ assert.equal(api.state(),null);assert.equal(r.document.body.children.length,0);
+ assert.deepEqual(JSON.parse(storage.get(key)),[v58Meta]);
+});

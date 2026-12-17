@@ -131,3 +131,19 @@ test('Excel permite reintentar después de timeout y valida que la librería exi
 });
 
 test('fallo identifica módulo y ruta estática sin datos de sesión',async()=>{const x=setup();const pending=x.load('planner');x.scripts[0].onerror();await assert.rejects(pending,/planner/);assert.equal(x.window.SVSessionAssets.lastFailure.module,'planner');assert.ok(x.window.SVSessionAssets.lastFailure.src.startsWith('./js/'));assert.deepEqual(Object.keys(x.window.SVSessionAssets.lastFailure).sort(),['message','module','src','time']);});
+for(const [name,change] of Object.entries({
+ actor:w=>w.currentUserUid='other',rol:w=>w.currentRole='vendedor',base:w=>w.fbDB={},
+ url:w=>w.fbDB.app.options.databaseURL='https://other.invalid',sesion:w=>w._svOperacionesSesionEpoch=2,
+ permisos:w=>w.PERMISOS_ROLES.admin.indiceRevision++
+})){
+ test('V4-58 retira diagnóstico al cambiar '+name,async()=>{
+  const x=setup(),w=x.window;Object.assign(w,{currentUserUid:'u',currentRole:'admin',fbDB:{app:{options:{databaseURL:'https://demo.invalid'}}},PERMISOS_ROLES:{admin:{indiceRevision:1}}});
+  const p=x.load('planner');x.scripts[0].onerror();await assert.rejects(p);assert.equal(w.SVSessionAssets.lastFailure.module,'planner');
+  change(w);assert.equal(w.SVSessionAssets.lastFailure,undefined);
+ });
+ test('V4-58 no entrega un diagnóstico tardío al cambiar '+name,async()=>{
+  const x=setup(),w=x.window,gate=Promise.withResolvers();Object.assign(w,{currentUserUid:'u',currentRole:'admin',fbDB:{app:{options:{databaseURL:'https://demo.invalid'}}},PERMISOS_ROLES:{admin:{indiceRevision:1}},SVSessionRecovery:{diagnoseLocalServer:()=>gate.promise}});
+  const p=x.load('planner');x.scripts[0].onerror();change(w);gate.resolve();await assert.rejects(p);
+  assert.equal(w.SVSessionAssets.lastFailure,undefined);
+ });
+}
