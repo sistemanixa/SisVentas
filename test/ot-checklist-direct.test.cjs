@@ -16,3 +16,17 @@ test('a lost acknowledgement is confirmed by its immutable change ID without rep
 test('a confirmed write followed by a read failure remains confirmed and requires reopening',async()=>{const f=setup(),row=await f.api.load(base());f.sdk.get=async()=>{throw Error('fictional read unavailable');};const saved=await f.api.save(row,{phase:'preparacion',index:1,value:true});a.equal(saved.checklistHistoryPending,true);a.equal(saved.checks.preparacion[1],true);a.equal(f.state().revision,1);await a.rejects(f.api.save(saved,{phase:'preparacion',index:2,value:true}),/abrir/);a.equal(f.state().revision,1);});
 test('checkbox persistence does not traverse or serialize attachments or materials',async()=>{const f=setup(),row=base();row.fotos={toJSON(){throw Error('Attachment serialization is forbidden');}};const loaded=await f.api.load(row),saved=await f.api.save(loaded,{phase:'instalacion',index:0,value:true});a.equal(saved.fotos,row.fotos);a.equal(saved.materiales,row.materiales);a.equal(saved.checks.instalacion[0],true);});
 for(const action of ['remove','legacy-check-edit'])test('genuine Guard cannot discard direct checklist activity through '+action,async()=>{const G=require('../cotizador/labor-guard');let state={sv_labor_config:{schema:1,ready:true},sv_ot_checklists:{ot:M.plan(null,base(),{phase:'preparacion',index:0,value:true,id:'fictional-direct-change',uid:'person',at:1000})},sisventas:{ordenes_trabajo:{ot:{id:'OT-FICTICIA',estado:'pendiente',checks:M.checks({}),materiales:[]}}}},commits=0;const read=p=>G.child(state,G.parts(p)),store={read:async p=>read(p),readAsUser:async p=>read(p),acquire:async v=>{state.sv_labor_guard=v;},abort:async()=>{delete state.sv_labor_guard;},commit:async()=>{commits++;}};const guard=G.createLaborGuard({store}),patch=action==='remove'?{'sisventas/ordenes_trabajo/ot':null}:{'sisventas/ordenes_trabajo/ot/checks/preparacion/0':true};await a.rejects(guard.run({uid:'person',mode:'user',opId:'fictional-guard-checklist',operation:'legacy-atomic',input:patch},scope=>scope.update(patch)),e=>e.code===(action==='remove'?'SV_OT_CHECKLIST_ACTIVITY':'SV_OT_CHECKLIST_SEPARATE'));a.equal(commits,0);a.equal(read('sv_ot_checklists/ot').revision,1);});
+for(const archived of [false,true])test('V4-07 confirmación de checklist conserva una versión posterior, archivada '+archived,async()=>{
+ const {functionSource}=require('./helpers/app-functions.cjs'),vm=require('node:vm');
+ const f=setup(),row=await f.api.load(base()),newer={...base(),eliminado:archived,notasTecnico:{n:{texto:'nueva'}},adjuntos:{a:'documento'},remitosEntrega:{r:{id:'r'}},firmaClienteUrl:'firma',materiales:[{cod:'FIC',vendida:2,entregada:1}],custodiaIniciada:true};
+ const before=structuredClone(newer),badges=[];
+ const c={...f.root,SVOTChecklist:f.api,otActualId:row.fbKey,otData:[row],CHECKLISTS:{preparacion:[1]},otEstaCerrada:()=>false,notify(){},svCapturarContextoOperacion:()=>()=>true,normalizarChecklistOT(){},_otChecklistGuardando:{},otChecklistMostrarGuardado:(_,busy)=>badges.push(busy),otHuellaDetalle:()=>''};
+ c.window=c;vm.runInNewContext(functionSource('otGuardarChecklistDirecto'),c);
+ const update=f.sdk.update;f.sdk.update=async(...args)=>{await update(...args);c.otData[0]=newer;};
+ await c.otGuardarChecklistDirecto(row,'preparacion',0,true);
+ a.equal(f.state().revision,1);
+ if(archived)a.deepEqual(c.otData[0],before);
+ else{
+  a.equal(c.otData[0].checks.preparacion[0],true);a.deepEqual(f.api.original(c.otData[0]),before);
+ }
+});

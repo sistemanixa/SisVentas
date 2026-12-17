@@ -7119,3 +7119,7 @@ El arnés reproduce verOT y fija la clave técnica antes del número visible. 13
 ### V4: reproducir el contexto del comprador y la revisión de presupuesto
 
 Se aportan documento, sala de sesión y base ficticia a los dos ensayos de Catálogo y Exterior. Se conservan los controles originales. 28/28 junto con dominios secundarios.
+
+### V4: preservar notas y firmas de la OT y renovar lecturas al cambiar de sesión
+
+197/197 en integración focal. Recuperación de firma y nota, archivo y cambios de contexto, cancelación de la promesa compartida de Configuración si deja de ser vigente. Los ensayos no garantizan exclusión entre dispositivos si la escritura de otro aún no llegó al cliente.

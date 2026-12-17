@@ -33,3 +33,73 @@ test('note changed while edit prompt is open is preserved without submitting old
 test('late save merges into the current OT snapshot instead of hiding concurrent notes',async()=>{const f=fixture(),d=deferred();f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otAgregarNota(f.save);await tick();const latest={...f.ot,notasTecnico:{concurrent:{texto:'Desde otro equipo',autor:'Otro'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.concurrent.texto,'Desde otro equipo');assert.equal(latest.notasTecnico.k1.texto,'Nota ficticia');assert.equal(f.c.otNotasRegistroActual(f.ot),latest);});
 test('late delete preserves notes delivered in a newer OT snapshot',async()=>{const f=fixture({a:{texto:'Borrar',autor:'Autor ficticio'}}),d=deferred();f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otEliminarNota(0,f.del);await tick();const latest={...f.ot,notasTecnico:{a:{texto:'Borrar',autor:'Autor ficticio'},newer:{texto:'Conservar'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.a,undefined);assert.equal(latest.notasTecnico.newer.texto,'Conservar');});
 test('late edit does not replace a newer correction already delivered by the server',async()=>{const f=fixture({a:{texto:'Original',autor:'Autor ficticio'}}),d=deferred();f.c.svPrompt=async()=> 'Mi corrección';f.c.otPersistirActualizar=()=>d.promise;const p=f.c.otEditarNota(0,f.del);await tick();const latest={...f.ot,notasTecnico:{a:{texto:'Corrección posterior',autor:'Autor ficticio'},newer:{texto:'Conservar'}}};f.c.otData=[latest];d.resolve();await p;assert.equal(latest.notasTecnico.a.texto,'Corrección posterior');assert.equal(latest.notasTecnico.newer.texto,'Conservar');});
+test('V4-07 archivo no permite agregar, editar ni eliminar una nota',async()=>{
+ const f=fixture({n:{texto:'Anterior',autor:'Autor ficticio',ts:5}});f.ot.eliminado=true;
+ f.c.svPrompt=async()=> 'Cambiada';
+ await f.c.otAgregarNota(f.save);await f.c.otEditarNota(0,f.save);await f.c.otEliminarNota(0,f.del);
+ assert.equal(f.writes.length,0);assert.equal(f.pushes,0);assert.equal(f.input.value,'Nota ficticia');
+});
+test('V4-07 archivo concurrente durante confirmación de baja preserva nota y adjunto',async()=>{
+ const f=fixture({n:{texto:'Anterior',autor:'Autor ficticio',ts:5,fotoUrl:'local'}}),row=structuredClone(f.ot);row.eliminado=true;
+ f.c.svConfirm=async()=>{f.c.otData=[row];return true};
+ await f.c.otEliminarNota(0,f.del);assert.equal(f.writes.length,0);assert.equal(row.notasTecnico.n.fotoUrl,'local');
+});
+test('V4-07 la nota pertenece a la clave técnica y no al número de otra OT',async()=>{
+ const f=fixture();f.c.otData.unshift({fbKey:'otra',id:'fic',notasTecnico:{}});
+ await f.c.otAgregarNota(f.save);assert.equal(f.writes[0].k,'fic');assert.deepEqual(f.c.otData[0].notasTecnico,{});
+});
+for(const task of [true,false])for(const mode of ['ok','ack','archive','missing','edit']){
+ test('V4-07 foto '+(task?'tarea ':'directa ')+mode,async()=>{
+  const f=fixture(),c=f.c,removed=[],file={name:'a.png',size:7,type:'image/png'};
+  c.otData.unshift({id:'fic',fbKey:'otra',notasTecnico:{}});
+  Object.assign(c,{setTimeout(){ /* visual dismissal only */ },fbStorage:{},fbStorageRef:(_,p)=>p,fbUploadBytes(){},fbGetDownloadURL:async()=>{
+    if(mode==='archive')f.ot.eliminado=true;
+    if(mode==='edit')f.input.value='Otra nota';
+    return 'foto';
+   },fbDeleteObject:async p=>removed.push(p),otMostrarFotoPendiente:()=>({cerrar(){},error(){},progreso(){}}),
+   otPrepararFotoParaSubir:async()=>({blob:file}),otSubirFotoConProgreso:async()=>{},otConTimeout:p=>p,
+   otComprobarFotoVisible:async()=>{},otV3Invocar:(_,args)=>task?{start:async()=>{
+    const adapter=args[0].adapter,uploaded=await adapter.upload({});
+    return {metadata:await adapter.saveMetadata({uploaded})};
+   }}:null});
+  if(mode==='missing')c.fbPush=()=>({});
+  const persist=c.otPersistirActualizar;
+  c.otPersistirActualizar=async(k,p)=>{await persist(k,p);if(mode==='ack')throw Error('Lost ACK')};
+  vm.runInContext(functionSource('otAgregarFoto'),c);
+  const control={files:[file],dataset:{}};
+  c.otAgregarFoto(control);await tick();
+  assert.equal(control.dataset.subiendo,'0');
+  assert.equal(f.writes.length,['archive','missing'].includes(mode)?0:1);
+  if(f.writes.length){
+   assert.equal(removed.length,0);
+   assert.equal(f.writes[0].k,'fic');
+   assert.deepEqual(Object.keys(f.writes[0].p),['notasTecnico/k1']);
+  }
+  if(mode==='edit')assert.equal(f.input.value,'Otra nota');
+ });
+}
+test('V4-07 baja aborta si cambia sólo el adjunto o desaparece la ficha',async()=>{
+ for(const missing of [true,false]){
+  const f=fixture({n:{texto:'Anterior',autor:'Autor ficticio',ts:5}});
+  f.c.svConfirm=async()=>{if(missing)f.c.otData=[];else f.ot.notasTecnico.n.adjunto='otro';return true};
+  await f.c.otEliminarNota(0,f.del);assert.equal(f.writes.length,0);
+ }
+});
+for(const scenario of ['única','compartida','ajena','reemplazada','base retirada'])test('V4-07 limpieza de foto '+scenario,async()=>{
+ const path='sisventas/ots/'+(scenario==='ajena'?'otra':'fic')+'/fotos/123_a.png';
+ const note={texto:'Foto',ts:123,autor:'Autor ficticio',fotoUrl:'https://fixture.invalid/a',fotoStoragePath:path};
+ const f=fixture({a:note}),files=[];
+ if(scenario==='compartida')f.ot.notasTecnico.b={...note,ts:124};
+ Object.assign(f.c,{fbStorage:{},fbStorageRef:(_,p)=>p,fbDeleteObject:async p=>files.push(p)});
+ const save=f.c.otPersistirActualizar;
+ f.c.otPersistirActualizar=async(k,p)=>{
+  await save(k,p);
+  if(scenario==='reemplazada')f.ot.notasTecnico.a={texto:'Nueva'};
+  if(scenario==='base retirada')f.c.fbAuth=null;
+ };
+ await f.c.otEliminarNota(0,f.del);
+ assert.equal(f.writes.length,1);
+ assert.deepEqual(files,scenario==='única'?[path]:[]);
+ if(scenario==='compartida')assert.equal(Object.values(f.ot.notasTecnico).length,1);
+ if(scenario==='reemplazada')assert.equal(f.ot.notasTecnico.a.texto,'Nueva');
+});

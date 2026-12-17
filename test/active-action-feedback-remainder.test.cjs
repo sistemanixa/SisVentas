@@ -8,6 +8,9 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 // sending session and preserve the identity of warranties across retries.
 // V4 prints the selected record using its database key before the displayed number.
 const v4Reviewed={
+ // La limpieza exige la clave técnica, el mismo contexto y una ruta propia.
+ firmaLimpiar:'504680bfedddf9cebbc5207f0e258815ee88141bd18ef73757305f78805b6142',
+ firmaTecnicoLimpiar:'9532d13583b64651e641dfa92f003e82880c439cfbfaa55adbc894984b076452',
  // V4 invalida el resultado y libera el botón al retirarse el contexto.
  guardarPreferenciasSistema:'ce2af7d55089e616100d9bd12a0d812b8644b316cf454956fbf5786b7f27698c',
  guardarTipoCambio:'8c8cfa779dbcafedd2c7998caa4b93542b17eecdc4658342bed9dee8200b4979',

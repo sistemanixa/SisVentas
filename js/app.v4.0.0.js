@@ -9202,8 +9202,9 @@ function otV3Invocar(metodo, argumentos, fallback) {
   return bridge.invoke('ordenesTrabajo', metodo, argumentos || [], fallback);
 }
 
-function otPersistirGuardar(ot) {
+function otPersistirGuardar(ot, vigente) {
   return Promise.resolve().then(function() {
+    if (vigente && !vigente()) throw Error('Cambió la ficha o la sesión. Reabrí la OT antes de guardar.');
     return otV3Invocar('save', [ot], function() {
       if (!window.fbDB) throw new Error('Firebase no está disponible');
       if (ot && ot.fbKey) {
@@ -9238,6 +9239,10 @@ function otPersistirEliminar(fbKey) {
 
 
 function fbGuardarOT(ot) {
+  if (ot?.eliminado === true || (ot?.fbKey && typeof otData !== 'undefined' &&
+      otData?.some(row=>row?.fbKey===ot.fbKey && row.eliminado===true))) {
+    return Promise.reject(new Error('Esta OT está archivada. No se guardaron cambios.'));
+  }
   if (window.SVOTChecklist) ot = window.SVOTChecklist.original(ot);
   if (!window.fbDB || !window.fbRef || !window.fbUpdate || !window.fbPush) {
     return Promise.reject(new Error('Firebase no está disponible'));
@@ -9250,14 +9255,26 @@ function fbGuardarOT(ot) {
     return Promise.reject(new Error('Un reclamo post-venta debe crearse desde Soporte y conservar el reclamo original'));
   }
   window._otGuardandoLocalHasta = Date.now() + 2500;
-  var prom;
+  var prom, vigente;
   if (ot.fbKey) {
+    var sesion=svCapturarContextoOperacion(), db=window.fbDB, clave=ot.fbKey;
+    var buscar=function(){return otData.find(row=>row?.fbKey===clave);};
+    var inicial=buscar();
+    vigente=function(){
+      return sesion() && db===window.fbDB && !window._impersonacionOriginal && inicial &&
+        buscar()===inicial && inicial.eliminado!==true && inicial.id===ot.id && ot.fbKey===clave;
+    };
     // Notas, fotos y firma se guardan en operaciones independientes. Excluirlas
     // del guardado general evita que una pantalla abierta con una copia anterior
     // vuelva a pisar evidencias subidas desde otro dispositivo.
     var cambiosOT = Object.assign({}, ot);
     [
       'fbKey',
+      // Cada circuito tiene su propio guardado. La ficha no restaura una copia anterior.
+      'eliminado', 'eliminadoEn', 'eliminadoPor',
+      'checks', 'progreso', 'checklistHistoryPending',
+      'materiales', 'stockFlowRevision', 'stockTransition',
+      'custodiaIniciada', 'custodiaRendida', 'custodiaRendidaEn', 'custodiaRendidaPor',
       'remitosEntrega', // Se anexan únicamente junto con la entrega condicional.
       'notasTecnico',
       'fotos',
@@ -9285,7 +9302,7 @@ function fbGuardarOT(ot) {
       'fechaFirmaTecnico'
     ].forEach(function(campo) { delete cambiosOT[campo]; });
     cambiosOT.fbKey = ot.fbKey;
-    prom = otPersistirGuardar(cambiosOT);
+    prom = otPersistirGuardar(cambiosOT, vigente);
   } else {
     prom = otPersistirGuardar(ot).then(function(guardada) {
       ot.fbKey = guardada && guardada.fbKey || '';
@@ -9293,8 +9310,9 @@ function fbGuardarOT(ot) {
     });
   }
   return prom.then(function(res){
+    if (vigente && !vigente()) return res;
     window.SVOTLifecycle?.rememberSnapshot(ot);
-    if (typeof otActualId !== 'undefined' && otActualId && (ot.id === otActualId || ot.fbKey === otActualId)) {
+    if (typeof otActualId !== 'undefined' && otActualId && (ot.fbKey || ot.id) === otActualId) {
       window._otDetalleHuella = otHuellaDetalle(ot);
       var avisoEl = document.getElementById('ot-aviso-cambio-externo');
       if (avisoEl) avisoEl.style.display = 'none';
@@ -52604,9 +52622,18 @@ function firmaInicializar() {
   return true;
 }
 
+function firmaOTPorClave(clave) {
+  var matches=(otData||[]).filter(function(row){return row && row.fbKey===clave;});
+  return matches.length===1 && matches[0].eliminado!==true ? matches[0] : null;
+}
+function firmaArchivoPropio(ot,path,carpeta) {
+  if (!ot || !path || typeof path!=='string' || firmaOTPorClave(ot.fbKey)!==ot) return false;
+  var prefix='sisventas/ots/'+ot.fbKey+'/'+carpeta+'/';
+  return path.startsWith(prefix) && /^\d+\.png$/.test(path.slice(prefix.length));
+}
 function firmaLimpiar(soloVisual) {
   var canvas = document.getElementById('firma-canvas');
-  if (!canvas) return;
+  if (!canvas || (soloVisual !== true && !firmaOTPorClave(otActualId))) return;
   if (_firmaCtx) {
     _firmaCtx.clearRect(0, 0, canvas.width / window.devicePixelRatio, canvas.height / window.devicePixelRatio);
   }
@@ -52619,10 +52646,11 @@ function firmaLimpiar(soloVisual) {
   document.getElementById('firma-placeholder').style.display = '';
   document.getElementById('firma-guardada-badge').style.display = 'none';
   if (soloVisual === true) return;
-  var ot = (otData||[]).find(function(o){ return o.fbKey === otActualId || o.id === otActualId; });
+  var ot = firmaOTPorClave(otActualId);
   if (!ot || !ot.fbKey || !window.fbDB) return;
   var firmaAnterior = otFirmaUrl(ot);
   var pathAnterior = ot.firmaStoragePath || '';
+  var vigenteArchivo = firmaArchivoVigente(ot, 'firmaClienteUrl', ot.firmaClienteUrl);
   window._otGuardandoLocalHasta = Date.now() + 2500;
   return otPersistirActualizar(ot.fbKey, {
     firmaClienteUrl: null,
@@ -52636,6 +52664,7 @@ function firmaLimpiar(soloVisual) {
     fechaFirma: null,
     conformidadCliente: null
   }).then(function() {
+    if (!vigenteArchivo() || otActualId!==ot.fbKey || (ot.firmaStoragePath||'')!==pathAnterior) return;
     ot.firmaClienteUrl = null;
     ot.firmaUrl = null;
     ot.firmaURL = null;
@@ -52649,7 +52678,7 @@ function firmaLimpiar(soloVisual) {
     var conformidadSelect = document.getElementById('ot-acta-conf');
     if (conformidadSelect) conformidadSelect.value = '';
     window._otDetalleHuella = otHuellaDetalle(ot);
-    if (pathAnterior && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) {
+    if (firmaArchivoPropio(ot,pathAnterior,'firma') && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) {
       window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(error) {
         console.warn('La firma se quitó de la OT, pero no se pudo limpiar su archivo:', error);
       });
@@ -52657,6 +52686,7 @@ function firmaLimpiar(soloVisual) {
     notify('✓ Firma eliminada');
     if (typeof actualizarPanelIntegridadOT === 'function') actualizarPanelIntegridadOT();
   }).catch(function(error) {
+    if (!vigenteArchivo() || otActualId!==ot.fbKey || (ot.firmaStoragePath||'')!==pathAnterior) return;
     ot.firmaClienteUrl = firmaAnterior;
     ot.firmaStoragePath = pathAnterior;
     firmaCargar(ot);
@@ -52696,6 +52726,16 @@ function firmaDataUrlCompacta(canvas) {
   return compacto.toDataURL('image/png');
 }
 
+function firmaArchivoVigente(ot, campo, respaldo) {
+  var sesion = svCapturarContextoOperacion(), db = window.fbDB, storage = window.fbStorage;
+  var app = window.fbApp, base = app?.options?.databaseURL, auth = window.fbAuth, key = ot.fbKey;
+  return function() {
+    return sesion() && !window._impersonacionOriginal && auth === window.fbAuth &&
+      db === window.fbDB && storage === window.fbStorage && app === window.fbApp &&
+      base === app?.options?.databaseURL && firmaOTPorClave(key) === ot && ot[campo] === respaldo;
+  };
+}
+
 function firmaAutoguardar() {
   var canvas = document.getElementById('firma-canvas');
   if (!canvas || !_firmaTiene) return Promise.resolve(false);
@@ -52708,7 +52748,7 @@ function firmaAutoguardar() {
   // densidad. Se normaliza antes de guardar para evitar escrituras enormes.
   var dataUrl = firmaDataUrlCompacta(canvas);
   var badge = document.getElementById('firma-guardada-badge');
-  var otFirma = (otData||[]).find(function(o){ return o.fbKey === otActualId || o.id === otActualId; });
+  var otFirma = firmaOTPorClave(otActualId);
   if (!otFirma || !otFirma.fbKey) {
     notify('No se encontró la OT donde se dibujó la firma');
     return Promise.reject(new Error('No se encontró la OT donde se dibujó la firma'));
@@ -52726,7 +52766,9 @@ function firmaAutoguardar() {
   // Primero se confirma una copia compacta en la OT. Así el cierre nunca queda
   // bloqueado esperando Storage. La migración al archivo definitivo se hace
   // después y, si falla, el respaldo ya confirmado continúa siendo válido.
+  var vigenteArchivo = firmaArchivoVigente(otFirma, 'firmaClienteUrl', dataUrl);
   return firmaGuardarEnOT(dataUrl, null, otFirmaId).then(function() {
+    if (!vigenteArchivo()) return true;
     var storageDisponible = window.fbStorage && window.fbStorageRef &&
       window.fbUploadBytes && window.fbGetDownloadURL;
     if (!storageDisponible) return true;
@@ -52737,16 +52779,15 @@ function firmaAutoguardar() {
     var path = 'sisventas/ots/' + otFirma.fbKey + '/firma/' + Date.now() + '.png';
     var ref = window.fbStorageRef(window.fbStorage, path);
     window.fbUploadBytes(ref, blob, { contentType:'image/png', cacheControl:'public,max-age=31536000' })
-      .then(function(snap){ return window.fbGetDownloadURL(snap.ref); })
-      .then(function(url){ return firmaGuardarEnOT(url, path, otFirmaId, { silencioso:true }); })
+      .then(function(snap){ if (vigenteArchivo()) return window.fbGetDownloadURL(snap.ref); })
+      .then(function(url){ if (url && vigenteArchivo()) return firmaGuardarEnOT(url, path, otFirmaId, { silencioso:true }); })
       .catch(function(errorStorage) {
         console.warn('[Firma] Se conserva el respaldo confirmado en la OT:', errorStorage);
       });
     return true;
   }).catch(function(error) {
     notify('No se pudo guardar la firma: ' + error.message);
-    var sigueAbiertaLaOTDeLaFirma = String(otActualId || '') === String(otFirma.fbKey || '') ||
-      String(otActualId || '') === String(otFirma.id || '');
+    var sigueAbiertaLaOTDeLaFirma = otActualId===otFirma.fbKey && firmaOTPorClave(otActualId)===otFirma;
     if (badge && sigueAbiertaLaOTDeLaFirma) {
       badge.style.background = 'var(--red-bg)';
       badge.style.color = 'var(--red)';
@@ -52788,18 +52829,20 @@ async function firmaPersistirConAcuse(ot, cambios) {
       original = await port.readFresh('sisventas/ordenes_trabajo/'+key);
     } catch (_) { throw error; }
     if (!vigente() || !original || original.eliminado===true ||
+        original.id!==ot.id || (original.fbKey!=null && original.fbKey!==key) ||
         !Object.keys(cambios).every(function(field){return (original[field]??null)===(cambios[field]??null);})) throw error;
   }
   if (!vigente()) throw Error('La sesión cambió. Volvé a abrir la OT.');
+  if (firmaOTPorClave(key)!==ot) throw Error('La ficha cambió. Verificá la firma en la OT antes de continuar.');
 }
 function firmaGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
   opciones = opciones || {};
   var objetivo = otObjetivoId || otActualId;
-  var ot = (otData||[]).find(function(o){ return o.fbKey === objetivo || o.id === objetivo; });
+  var ot = firmaOTPorClave(objetivo);
   if (!ot || !ot.fbKey || !window.fbDB) return Promise.reject(new Error('No se encontró la OT de la firma'));
   var pathAnterior = ot.firmaStoragePath || '';
   var fechaFirma = typeof svFechaLocalISO === 'function' ? svFechaLocalISO() : new Date().toLocaleDateString('en-CA');
-  var conformidadActual = String(ot.conformidadCliente || ((document.getElementById('ot-acta-conf') || {}).value) || '').trim();
+  var conformidadActual = String(ot.conformidadCliente || (otActualId===ot.fbKey && (document.getElementById('ot-acta-conf') || {}).value) || '').trim();
   var conformidadFirma = conformidadActual || 'conforme';
   window._otGuardandoLocalHasta = Date.now() + 2500;
   return firmaPersistirConAcuse(ot, {
@@ -52814,9 +52857,9 @@ function firmaGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
     ot.firmada = true;
     ot.fechaFirma = fechaFirma;
     ot.conformidadCliente = conformidadFirma;
-    var sigueAbiertaLaMismaOT = ot.fbKey === otActualId || ot.id === otActualId;
+    var sigueAbiertaLaMismaOT = ot.fbKey === otActualId && firmaOTPorClave(otActualId)===ot;
     if (sigueAbiertaLaMismaOT) window._otDetalleHuella = otHuellaDetalle(ot);
-    if (pathAnterior && pathAnterior !== storagePath && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) {
+    if (firmaArchivoPropio(ot,pathAnterior,'firma') && pathAnterior !== storagePath && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) {
       window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(error) {
         console.warn('La firma nueva quedó guardada, pero no se pudo limpiar la anterior:', error);
       });
@@ -52928,7 +52971,7 @@ function firmaTecnicoInicializar() {
 
 function firmaTecnicoLimpiar(soloVisual) {
   var canvas = document.getElementById('firma-tecnico-canvas');
-  if (!canvas) return;
+  if (!canvas || (soloVisual !== true && !firmaOTPorClave(otActualId))) return;
   if (_firmaTecnicoCtx) _firmaTecnicoCtx.clearRect(0, 0, canvas.width / window.devicePixelRatio, canvas.height / window.devicePixelRatio);
   canvas.style.backgroundImage = 'none';
   firmaAplicarBloqueo('tecnico', false);
@@ -52941,22 +52984,25 @@ function firmaTecnicoLimpiar(soloVisual) {
   if (placeholder) placeholder.style.display = '';
   if (badge) badge.style.display = 'none';
   if (soloVisual === true) return;
-  var ot = (otData || []).find(function(o) { return o.fbKey === otActualId || o.id === otActualId; });
+  var ot = firmaOTPorClave(otActualId);
   if (!ot || !ot.fbKey || !window.fbDB) return;
   var firmaAnterior = otFirmaTecnicoUrl(ot);
   var pathAnterior = ot.firmaTecnicoStoragePath || '';
+  var vigenteArchivo = firmaArchivoVigente(ot, 'firmaTecnicoUrl', ot.firmaTecnicoUrl);
   window._otGuardandoLocalHasta = Date.now() + 2500;
   return otPersistirActualizar(ot.fbKey, { firmaTecnicoUrl:null, firmaTecnicoBase64:null, firmaTecnico:null, firmaTecnicoStoragePath:null, firmadaTecnico:false, fechaFirmaTecnico:null })
     .then(function() {
+      if (!vigenteArchivo() || otActualId!==ot.fbKey || (ot.firmaTecnicoStoragePath||'')!==pathAnterior) return;
       ot.firmaTecnicoUrl = null;
       ot.firmaTecnicoBase64 = null;
       ot.firmaTecnico = null;
       ot.firmaTecnicoStoragePath = null;
       ot.firmadaTecnico = false;
       ot.fechaFirmaTecnico = null;
-      if (pathAnterior && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(){});
+      if (firmaArchivoPropio(ot,pathAnterior,'firma-tecnico') && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(){});
       notify('Firma del técnico eliminada');
     }).catch(function(error) {
+      if (!vigenteArchivo() || otActualId!==ot.fbKey || (ot.firmaTecnicoStoragePath||'')!==pathAnterior) return;
       ot.firmaTecnicoUrl = firmaAnterior;
       ot.firmaTecnicoStoragePath = pathAnterior;
       firmaTecnicoCargar(ot);
@@ -52975,7 +53021,7 @@ function firmaTecnicoProgramarAutoguardado() {
 function firmaTecnicoGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
   opciones = opciones || {};
   var objetivo = otObjetivoId || otActualId;
-  var ot = (otData || []).find(function(o) { return o.fbKey === objetivo || o.id === objetivo; });
+  var ot = firmaOTPorClave(objetivo);
   if (!ot || !ot.fbKey || !window.fbDB) return Promise.reject(new Error('No se encontró la OT de la firma del técnico'));
   var pathAnterior = ot.firmaTecnicoStoragePath || '';
   var fecha = typeof svFechaLocalISO === 'function' ? svFechaLocalISO() : new Date().toLocaleDateString('en-CA');
@@ -52986,9 +53032,9 @@ function firmaTecnicoGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) 
       ot.firmaTecnicoStoragePath = storagePath || null;
       ot.firmadaTecnico = true;
       ot.fechaFirmaTecnico = fecha;
-      var sigueAbiertaLaMismaOT = ot.fbKey === otActualId || ot.id === otActualId;
+      var sigueAbiertaLaMismaOT = ot.fbKey === otActualId && firmaOTPorClave(otActualId)===ot;
       if (sigueAbiertaLaMismaOT) window._otDetalleHuella = otHuellaDetalle(ot);
-      if (pathAnterior && pathAnterior !== storagePath && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(){});
+      if (firmaArchivoPropio(ot,pathAnterior,'firma-tecnico') && pathAnterior !== storagePath && window.fbDeleteObject && window.fbStorageRef && window.fbStorage) window.fbDeleteObject(window.fbStorageRef(window.fbStorage, pathAnterior)).catch(function(){});
       if (!sigueAbiertaLaMismaOT) return firmaUrl;
       var badge = document.getElementById('firma-tecnico-guardada-badge');
       if (badge) {
@@ -53008,12 +53054,14 @@ function firmaTecnicoGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) 
 function firmaTecnicoAutoguardar() {
   var canvas = document.getElementById('firma-tecnico-canvas');
   if (!canvas || !_firmaTecnicoTiene || _firmaTecnicoGuardando) return Promise.resolve(false);
-  var ot = (otData || []).find(function(o) { return o.fbKey === otActualId || o.id === otActualId; });
+  var ot = firmaOTPorClave(otActualId);
   if (!ot || !ot.fbKey) return Promise.reject(new Error('No se encontró la OT donde se dibujó la firma'));
   _firmaTecnicoGuardando = true;
   _firmaTecnicoGuardadoPendiente = false;
   var dataUrl = firmaDataUrlCompacta(canvas);
+  var vigenteArchivo = firmaArchivoVigente(ot, 'firmaTecnicoUrl', dataUrl);
   return firmaTecnicoGuardarEnOT(dataUrl, null, ot.fbKey).then(function() {
+    if (!vigenteArchivo()) return true;
     var storageDisponible = window.fbStorage && window.fbStorageRef && window.fbUploadBytes && window.fbGetDownloadURL;
     if (!storageDisponible) return true;
     var partes = dataUrl.split(','), mime = partes[0].match(/:(.*?);/)[1], binario = atob(partes[1]), largo = binario.length, bytes = new Uint8Array(largo);
@@ -53021,8 +53069,8 @@ function firmaTecnicoAutoguardar() {
     var path = 'sisventas/ots/' + ot.fbKey + '/firma-tecnico/' + Date.now() + '.png';
     var ref = window.fbStorageRef(window.fbStorage, path);
     window.fbUploadBytes(ref, new Blob([bytes], {type:mime}), { contentType:'image/png', cacheControl:'public,max-age=31536000' })
-      .then(function(snap) { return window.fbGetDownloadURL(snap.ref); })
-      .then(function(url) { return firmaTecnicoGuardarEnOT(url, path, ot.fbKey, {silencioso:true}); })
+      .then(function(snap) { if (vigenteArchivo()) return window.fbGetDownloadURL(snap.ref); })
+      .then(function(url) { if (url && vigenteArchivo()) return firmaTecnicoGuardarEnOT(url, path, ot.fbKey, {silencioso:true}); })
       .catch(function(error) { console.warn('[Firma técnico] Se conserva el respaldo en la OT:', error); });
     return true;
   }).catch(function(error) { notify('No se pudo guardar la firma del técnico: ' + error.message); return false; })
@@ -53366,8 +53414,18 @@ async function otPersistirNota(ot,noteKey,before,after,attempt) {
   return otPersistirActualizar(ot.fbKey||otActualId,{['notasTecnico/'+noteKey]:after});
 }
 function otContextoOperacionNota(ot) {
-  var uid=window.currentUserUid,role=currentRole,db=window.fbDB,auth=window.fbAuth&&window.fbAuth.currentUser,epoch=window._svOperacionesSesionEpoch||0,route=window.location&&window.location.hash;
-  return function(pantalla){return window.currentUserUid===uid&&currentRole===role&&window.fbDB===db&&(!window.fbAuth||window.fbAuth.currentUser===auth)&&(window._svOperacionesSesionEpoch||0)===epoch&&(!pantalla||(!document.hidden&&(!window.location||window.location.hash===route)&&(String(otActualId)===String(ot.fbKey||ot.id)||String(otActualId)===String(ot.id))));};
+  var uid=window.currentUserUid, role=currentRole, db=window.fbDB, auth=window.fbAuth, user=auth?.currentUser;
+  var epoch=window._svOperacionesSesionEpoch||0, route=window.location?.hash, revision=window.PERMISOS_ROLES?.[role]?.indiceRevision;
+  var clave=ot.fbKey||ot.id, id=ot.id, storage=window.fbStorage;
+  return function(pantalla){
+    if (!clave || (ot.fbKey||ot.id)!==clave || ot.id!==id) return false;
+    var rows=(otData||[]).filter(function(row){return row && (row.fbKey||row.id)===clave;});
+    return rows.length===1 && rows[0].eliminado!==true && rows[0].id===id &&
+      !window._impersonacionOriginal && revision===window.PERMISOS_ROLES?.[role]?.indiceRevision &&
+      window.currentUserUid===uid && currentRole===role && window.fbDB===db && window.fbStorage===storage &&
+      window.fbAuth===auth && auth?.currentUser===user && (window._svOperacionesSesionEpoch||0)===epoch &&
+      (!pantalla || (!document.hidden && window.location?.hash===route && otActualId===clave));
+  };
 }
 function otProgresoOperacionNota(boton,texto) {
   var controles=Array.from(document.querySelectorAll('#ot-notas-lista button[aria-label="Eliminar nota"],#ot-notas-lista button[aria-label="Editar nota"],#ot-nota-guardar')).map(function(el){var before=el.disabled;el.disabled=true;return {el:el,before:before};});
@@ -53375,7 +53433,7 @@ function otProgresoOperacionNota(boton,texto) {
   return function(){progreso.finalizar();controles.forEach(function(c){if(c.el.isConnected)c.el.disabled=c.before;});};
 }
 async function otEditarNota(indice,boton) {
-  var ot=otData.find(function(o){return o.id===otActualId||o.fbKey===otActualId;});if(!ot||!window.fbDB)return false;
+  var ot=otData.find(function(o){return (o.fbKey||o.id)===otActualId;});if(!ot||ot.eliminado===true||!window.fbDB)return false;
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var n=otNotasNormalizadas(ot)[indice],rol=String(currentRole||'').toLowerCase();
   if(!n||n._fotoLegacy||otFotoUrlDeNota(n)){notify('Sólo se editan notas de texto');return false;}
@@ -53403,14 +53461,14 @@ async function otEditarNota(indice,boton) {
 }
 
 async function otEliminarNota(indice,boton) {
-  var ot=otData.find(function(o){return o.id===otActualId||o.fbKey===otActualId;});
-  if(!ot||!window.fbDB){notify('No se encontró la OT');return;}
+  var ot=otData.find(function(o){return (o.fbKey||o.id)===otActualId;});
+  if(!ot||ot.eliminado===true||!window.fbDB){notify('No se encontró la OT');return;}
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var notas=otNotasNormalizadas(ot).slice(),nota=notas[indice];if(!nota||nota._fotoLegacy){notify('La nota ya no está disponible para eliminar');return;}
   var rol=String(currentRole||'').toLowerCase(),gestion=rol==='admin'||rol==='administrativo',autor=String(nota.autor||'').trim().toLocaleLowerCase('es-AR')===String(currentUser||'').trim().toLocaleLowerCase('es-AR');
   if(!gestion&&!autor){notify('Solo podés eliminar tus propias notas');return;}
   var path=Array.isArray(ot.notasTecnico)&&nota._arrayIndex!=null?String(nota._arrayIndex):(nota._firebaseKey!=null?String(nota._firebaseKey):'');
-  var identidad=function(n){return n?JSON.stringify([n.texto,n.ts,n.autor,otFotoUrlDeNota(n)]):'';},original=identidad(ot.notasTecnico&&ot.notasTecnico[path]);
+  var identidad=function(n){return n?JSON.stringify(n):'';},original=identidad(ot.notasTecnico&&ot.notasTecnico[path]);
   var vigente=otContextoOperacionNota(ot),operacion={};_otNotasEnCurso[key]=operacion;
   operacion.promesa=Promise.resolve().then(async function(){
     if(!await svConfirm('¿Eliminar esta nota de la OT?\n\n'+String(nota.texto||'Foto adjunta')))return false;
@@ -53425,7 +53483,10 @@ async function otEliminarNota(indice,boton) {
         var actual=otNotasRegistroActual(ot);if(actual.notasTecnico&&identidad(actual.notasTecnico[path])===original)delete actual.notasTecnico[path];
         window._otDetalleHuella=otHuellaDetalle(otNotasRegistroActual(ot));
       }
-      if(vigente(false)&&nota.fotoStoragePath&&window.fbDeleteObject&&window.fbStorageRef&&window.fbStorage)window.fbDeleteObject(window.fbStorageRef(window.fbStorage,nota.fotoStoragePath)).catch(function(error){console.warn('No se pudo limpiar el archivo de la nota eliminada:',error);});
+      var ruta=nota.fotoStoragePath, prefijo='sisventas/ots/'+key+'/fotos/';
+      if(vigente(false) && !otNotasRegistroActual(ot).notasTecnico?.[path] && typeof ruta==='string' && ruta.startsWith(prefijo) && /^\d+_[a-zA-Z0-9._-]+$/.test(ruta.slice(prefijo.length)) &&
+          !Object.values(otNotasRegistroActual(ot).notasTecnico||{}).some(n=>n && (n.fotoStoragePath===ruta || n.storagePath===ruta || otFotoUrlDeNota(n)===otFotoUrlDeNota(nota) && otFotoUrlDeNota(nota))) &&
+          window.fbDeleteObject&&window.fbStorageRef&&window.fbStorage)window.fbDeleteObject(window.fbStorageRef(window.fbStorage,nota.fotoStoragePath)).catch(function(error){console.warn('No se pudo limpiar el archivo de la nota eliminada:',error);});
       if(vigente(true))notify('✓ Nota eliminada');return true;
     }catch(e){if(vigente(true))notify('No se pudo confirmar la eliminación: '+e.message);return false;}
     finally{cerrar();}
@@ -53476,7 +53537,7 @@ function otCerrarFoto() {
 function otAgregarNota(boton) {
   var inp=document.getElementById('ot-nota-nueva'),texto=inp?inp.value.trim():'';
   if(!texto){notify('Ingresá el texto de la nota');return Promise.resolve(false);}
-  var ot=otData.find(function(o){return o.id===otActualId||o.fbKey===otActualId;});if(!ot||!window.fbDB||!window.fbPush)return Promise.resolve(false);
+  var ot=otData.find(function(o){return (o.fbKey||o.id)===otActualId;});if(!ot||ot.eliminado===true||!window.fbDB||!window.fbPush)return Promise.resolve(false);
   var key=ot.fbKey||otActualId;if(_otNotasEnCurso[key])return _otNotasEnCurso[key].promesa;
   var vigente=otContextoOperacionNota(ot),operacion={};_otNotasEnCurso[key]=operacion;
   var cerrar;try{cerrar=otProgresoOperacionNota(boton||document.getElementById('ot-nota-guardar'),'Guardando…');}catch(error){delete _otNotasEnCurso[key];notify('No se pudo iniciar el guardado: '+error.message);return Promise.resolve(false);}
@@ -53733,11 +53794,34 @@ function otAgregarFoto(input) {
   }
   var inp  = document.getElementById('ot-nota-nueva');
   var texto = inp ? inp.value.trim() : 'Foto adjunta';
-  var ot = otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
-  if (!ot) { input.value=''; notify('No se encontró la OT abierta'); return; }
+  var ot = otData.find(function(o){ return (o.fbKey || o.id) === otActualId; });
+  if (!ot || ot.eliminado===true || !ot.fbKey) { input.value=''; notify('No se encontró la OT abierta'); return; }
   if (input.dataset.subiendo === '1') { notify('Esperá a que termine la foto anterior'); return; }
   input.dataset.subiendo = '1';
-  var otIdAlSubir = ot.fbKey || ot.id || otActualId;
+  var vigente=otContextoOperacionNota(ot);
+  function verificarFoto() {
+    if (!vigente(true)) throw Error('Cambió la OT o la sesión. Volvé a verificar la foto.');
+  }
+  function prepararRegistro() {
+    verificarFoto();
+    var ref=window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo+'/'+ot.fbKey+'/notasTecnico'));
+    if (typeof ref?.key!=='string' || !ref.key || /[.#$\[\]\/]/.test(ref.key)) throw Error('Falta la clave de la foto.');
+    registroIncierto=true;
+    return ref;
+  }
+  function mostrarFoto(nota) {
+    pendiente.cerrar();
+    if (!vigente(false)) return false;
+    otIncorporarNotaConfirmada(ot,nota);
+    if (!vigente(true)) return false;
+    var actual=otNotasRegistroActual(ot);
+    window._otDetalleHuella=otHuellaDetalle(actual);
+    otRenderNotas(actual);
+    if (inp && inp.value.trim()===texto) inp.value='';
+    input.value='';
+    notify('✓ Foto guardada en la OT y visible en la galería');
+    return true;
+  }
   var pendiente = otMostrarFotoPendiente(file);
   var nombreSeguro = String(file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]+/g, '_');
   var path = '';
@@ -53761,6 +53845,7 @@ function otAgregarFoto(input) {
           var extension = preparacion.optimizada ? '.jpg' : ((nombreSeguro.match(/\.[a-zA-Z0-9]+$/) || ['.jpg'])[0]);
           var baseNombre = nombreSeguro.replace(/\.[a-zA-Z0-9]+$/, '') || 'foto';
           var nombreSubida = preparacion.optimizada ? baseNombre + extension : nombreSeguro;
+          verificarFoto();
           path = 'sisventas/ots/'+(ot.fbKey||otActualId)+'/fotos/'+Date.now()+'_'+nombreSubida;
           sRef = window.fbStorageRef(window.fbStorage, path);
           if (preparacion.optimizada) {
@@ -53802,7 +53887,7 @@ function otAgregarFoto(input) {
           fotoOptimizada: subida.optimized
         };
         var key = ot.fbKey || otActualId;
-        var refFoto = window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo+'/'+key+'/notasTecnico'));
+        var refFoto = prepararRegistro();
         notaFoto._firebaseKey = refFoto && refFoto.key || '';
         pendiente.progreso(100, 'Guardando la foto en la OT…');
         return otPersistirActualizar(key, { ['notasTecnico/' + notaFoto._firebaseKey]: notaFoto }).then(function() {
@@ -53819,20 +53904,14 @@ function otAgregarFoto(input) {
   if (tareaFotoV3) {
     tareaFotoV3.start().then(function(resultado) {
       var nota = resultado.metadata;
-      otIncorporarNotaConfirmada(ot,nota);
-      window._otDetalleHuella = otHuellaDetalle(ot);
-      pendiente.cerrar();
-      if (String(otActualId) === String(otIdAlSubir) || String(otActualId) === String(ot.id || '')) otRenderNotas(ot);
-      if (inp) inp.value='';
-      input.value='';
-      notify('✓ Foto guardada en la OT y visible en la galería');
+      if (!mostrarFoto(nota)) return;
       otComprobarFotoVisible(nota.fotoUrl).catch(function() {});
     }).catch(function(error) {
-      if (!fotoRegistradaEnOT && sRef && window.fbDeleteObject) window.fbDeleteObject(sRef).catch(function(){});
-      pendiente.error('No se pudo guardar');
+      if (!fotoRegistradaEnOT && !registroIncierto && vigente(false) && sRef && window.fbDeleteObject) window.fbDeleteObject(sRef).catch(function(){});
+      pendiente.error(registroIncierto ? 'Guardado sin confirmar' : 'No se pudo guardar');
       setTimeout(function(){ pendiente.cerrar(); }, 4500);
       input.value='';
-      if (typeof isAuthenticated === 'undefined' || isAuthenticated) notify('Error al subir la foto: ' + error.message);
+      if (typeof isAuthenticated === 'undefined' || isAuthenticated) notify(registroIncierto ? 'Guardado sin confirmar. Reabrí la OT para verificar la foto.' : 'Error al subir la foto: ' + error.message);
     }).finally(function() {
       input.dataset.subiendo = '0';
     });
@@ -53843,6 +53922,7 @@ function otAgregarFoto(input) {
     var extension = preparacion.optimizada ? '.jpg' : ((nombreSeguro.match(/\.[a-zA-Z0-9]+$/) || ['.jpg'])[0]);
     var baseNombre = nombreSeguro.replace(/\.[a-zA-Z0-9]+$/, '') || 'foto';
     var nombreSubida = preparacion.optimizada ? baseNombre + extension : nombreSeguro;
+    verificarFoto();
     path = 'sisventas/ots/'+(ot.fbKey||otActualId)+'/fotos/'+Date.now()+'_'+nombreSubida;
     sRef = window.fbStorageRef(window.fbStorage, path);
     if (preparacion.optimizada) {
@@ -53869,22 +53949,18 @@ function otAgregarFoto(input) {
     };
     var key = ot.fbKey || otActualId;
     window._otGuardandoLocalHasta = Date.now() + 2500;
-    var refFoto = window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo+'/'+key+'/notasTecnico'));
+    var refFoto = prepararRegistro();
     pendiente.progreso(100, 'Guardando la foto en la OT…');
     return otConTimeout(
       otPersistirActualizar(key, { ['notasTecnico/' + refFoto.key]: notaFoto }),
       45000,
       'La foto subió, pero la conexión no confirmó el guardado en la OT'
     ).catch(function(errorGuardado) {
-      if (errorGuardado && errorGuardado.codigo === 'timeout') {
+      if (vigente(false) && errorGuardado && errorGuardado.codigo === 'timeout') {
         return otConTimeout(window.fbGet(refFoto), 10000, 'No se pudo confirmar el registro').then(function(snap) {
           var guardada = snap && snap.val ? snap.val() : null;
           if (guardada && guardada.fotoUrl === notaFoto.fotoUrl) return;
-          registroIncierto = true;
           throw errorGuardado;
-        }).catch(function(errorVerificacion) {
-          registroIncierto = true;
-          throw errorVerificacion;
         });
       }
       throw errorGuardado;
@@ -53894,16 +53970,9 @@ function otAgregarFoto(input) {
         return { nota:notaFoto, url:url };
     });
   }).then(function(resultado){
-    otIncorporarNotaConfirmada(ot,resultado.nota);
-    window._otDetalleHuella = otHuellaDetalle(ot);
-    pendiente.cerrar();
-    if (String(otActualId) === String(otIdAlSubir) || String(otActualId) === String(ot.id || '')) {
-      otRenderNotas(ot);
-    }
-    if(inp) inp.value='';
-    input.value='';
-    notify('✓ Foto guardada en la OT y visible en la galería');
+    if (!mostrarFoto(resultado.nota)) return;
     otComprobarFotoVisible(resultado.url).catch(function() {
+      if (!vigente(true)) return;
       var estadoFotos = document.getElementById('ot-fotos-estado');
       if (estadoFotos) {
         estadoFotos.style.color = 'var(--amber)';
@@ -53911,7 +53980,7 @@ function otAgregarFoto(input) {
       }
     });
   }).catch(function(e){
-    if (!fotoRegistradaEnOT && !registroIncierto && sRef && window.fbDeleteObject) {
+    if (!fotoRegistradaEnOT && !registroIncierto && vigente(false) && sRef && window.fbDeleteObject) {
       window.fbDeleteObject(sRef).catch(function(){});
     }
     pendiente.error(registroIncierto ? 'Guardado sin confirmar' : 'No se pudo guardar');
@@ -54081,7 +54150,7 @@ function otChecklistMostrarGuardado(ot, guardando) {
   }
 }
 async function otGuardarChecklistDirecto(ot, fase, indice, valor) {
-  if (!ot || !CHECKLISTS[fase] || otEstaCerrada(ot)) return;
+  if (!ot || ot.eliminado===true || !CHECKLISTS[fase] || otEstaCerrada(ot)) return;
   if (window.tienePermiso?.('ot.editar') !== true) return;
   if (ot.checklistHistoryPending) { notify('El checklist ya se guardó. Reabrí la OT para actualizarlo.'); return; }
   var vigente = svCapturarContextoOperacion();
@@ -54096,7 +54165,19 @@ async function otGuardarChecklistDirecto(ot, fase, indice, valor) {
     var actualizada = await window.SVOTChecklist.save(ot,{phase:fase,index:indice,value:valor});
     if (!vigente()) return;
     var posicion = otData.findIndex(function(row){return row.fbKey === ot.fbKey;});
-    if (posicion >= 0) otData[posicion] = actualizada;
+    if (posicion < 0) return;
+    var latest=otData[posicion];
+    if (latest.eliminado===true || latest.id!==ot.id) return;
+    if (latest!==ot) {
+      // Aplicar sólo el checklist confirmado sobre la última ficha recibida.
+      if (actualizada.checklistHistoryPending) {
+        Object.defineProperty(latest,'checklistHistoryPending',{value:true,configurable:true});
+        notify('Checklist guardado. Reabrí la OT para actualizar el historial.');
+        return;
+      }
+      actualizada=window.SVOTChecklist.cached(latest);
+    }
+    otData[posicion]=actualizada;
     otChecklistMostrarGuardado(actualizada, false);
     if (actualizada.checklistHistoryPending) notify('Checklist guardado. Reabrí la OT para actualizar el historial.');
     if (otActualId === clave) window._otDetalleHuella = otHuellaDetalle(actualizada);
@@ -54108,13 +54189,13 @@ async function otGuardarChecklistDirecto(ot, fase, indice, valor) {
   } finally { delete _otChecklistGuardando[clave]; }
 }
 function toggleChecklistFase(fase) {
-  var ot = otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
+  var ot = otData.find(function(o){ return (o.fbKey || o.id) === otActualId; });
   if (!ot || ot.eliminado===true || !CHECKLISTS[fase]) return;
   normalizarChecklistOT(ot);
   return otGuardarChecklistDirecto(ot,fase,null,!ot.checks[fase].every(Boolean));
 }
 function toggleCheckOT(otId, fase, idx) {
-  var ot = otData.find(function(o){ return o.id === otId || o.fbKey === otId; });
+  var ot = otData.find(function(o){ return (o.fbKey || o.id) === otId; });
   if (!ot || ot.eliminado===true || !CHECKLISTS[fase] || !Number.isInteger(idx) || idx < 0 || idx >= CHECKLISTS[fase].length) return;
   normalizarChecklistOT(ot);
   return otGuardarChecklistDirecto(ot,fase,idx,!ot.checks[fase][idx]);
@@ -54258,7 +54339,7 @@ async function completarOT() {
 }
 
 function actualizarOT(direccionEditada) {
-  var ot = otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
+  var ot = otData.find(function(o){ return (o.fbKey || o.id) === otActualId; });
   if (!ot) return;
   if(ot.eliminado===true){notify('Esta OT está archivada. Podés resolver la custodia pendiente desde Materiales.');return Promise.resolve(null);}
 
@@ -58762,7 +58843,12 @@ function cargarConfigComisiones() {
     return Promise.resolve();
   }
   if (!window.fbDB) return;
-  if (window._cargaConfigComisionesPromesa && window._configComisionesCarga?.vigente()) return window._cargaConfigComisionesPromesa;
+  if (window._configComisionesCarga?.vigente()) {
+    if (window._cargaConfigComisionesPromesa) return window._cargaConfigComisionesPromesa;
+  } else {
+    window._cargaConfigComisionesPromesa = null;
+    window._configComisionesCarga = null;
+  }
   const actual=svVigenciaLecturaConfig();
   if (!actual()) return Promise.resolve();
   const cargaConfig = {vigente};
