@@ -7335,3 +7335,7 @@ Historia de cliente. Integración del ajuste de sede con la verificación de con
 ### V4: conservar selector móvil al compensar el desplazamiento de cabecera
 
 Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas locales aprobadas con seis de garantía omitidas en pick317. QA incremental acumulado por caso 503 aprobadas y dos omitidas por emulador, sin sumar baterías solapadas. Historial y sede recontrolados juntos en navegador 390 y 1280, 2/2. Sin despliegue ni cambios en datos reales.
+
+### V4: recuperar domicilio y auditoría de OT tras un corte local
+
+81 casos locales aprobados. SQLite de ensayo conserva intención, ficha, grupo y OT. Se interrumpió un proceso antes y después del commit, se recuperó el ticket desde disco y se comprobó la competencia entre dos conexiones. No habilita la operación en Firebase ni reemplaza la autorización remota.
