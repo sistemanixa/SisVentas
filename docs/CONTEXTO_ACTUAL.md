@@ -7279,3 +7279,7 @@ Se conserva la clave técnica del cliente elegido y se descartan asignaciones am
 ### V4: distinguir el rechazo y el guardado pendiente de Clientes
 
 169/169 Node. Retira la ficha al cambiar la base de sesión, no reutiliza acuses en una edición posterior y distingue rechazo, conflicto y falta de confirmación.
+
+### V4: impedir altas rápidas duplicadas y conservar apellidos con apóstrofo
+
+150/150 pruebas Node. El alta rápida usa el mismo comando de Clientes, se retira al cambiar la sesión y la selección de OT no guarda dos veces. El control en navegador previo a este ajuste es el de c786e7b4.

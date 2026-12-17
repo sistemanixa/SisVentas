@@ -62,3 +62,21 @@ test('reabrir equipo o crear otro limpia el vínculo en memoria y conserva la di
   assert.equal(get('eq-f-dir').value,next==='abrirFichaEquipo'?'Anterior':'');
  }
 });
+
+test('dos elecciones del mismo resultado OT y blur no duplican la escritura en curso',async()=>{
+ const {w,get}=fixture(),i=get('ot-det-cliente');
+ let finish;w.fbGuardarOT=()=>{w.writes++;return new Promise(r=>{finish=r;});};
+ w._gFilterDropSel('ot-det-cliente','Ana María Pérez','B');
+ w._gFilterDropSel('ot-det-cliente','Ana María Pérez','B');w.otClienteManualConfirmar(i);
+ assert.equal(w.writes,1);finish();await Promise.resolve();
+});
+test('la acción generada para un apellido con apóstrofo conserva la clave tras decodificar HTML',()=>{
+ const {w,get,rows}=fixture();
+ require('./helpers/app-functions.cjs').load(w,['svTextoLegible','escapeHTML']);
+ rows[1].nombre="Ana D'Angelo";rows[1].apellidos='';
+ const i=get('pp-cli');i.value='Angelo';w.filterDrop('pp-cli');
+ const attr=w.html.match(/onmousedown="([^"]+)"/)[1];
+ const action=attr.replaceAll('&#39;',"'").replaceAll('&quot;','"').replaceAll('&amp;','&');
+ vm.runInContext(action,Object.assign(w,{event:{preventDefault(){}}}));
+ assert.equal(i.dataset.clienteKey,'B');assert.equal(i.value,"Ana D'Angelo");
+});

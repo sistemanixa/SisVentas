@@ -3,7 +3,7 @@
 "empleados","Personal","Editar ficha","SDK interceptable por escritor laboral","Verificar versión y conservar vínculos","js/app.v4.0.0.js:30887"
 "empleados","Personal","Baja y reactivación","Transacción de ficha y adjunto independiente","Conservar historia y resolver adjunto huérfano. No equivale a eliminar","js/app.v4.0.0.js:43701"
 "clientes","Clientes","Baja y reactivación","Escritor laboral atómico","Verificar cliente, índice y grupo, separados del borrado físico","js/app.v4.0.0.js:43630"
-"venta","Comercial","Retorno a presupuesto","Servidor, capacidades y comando","Respetar titularidad, importes, vínculos y presupuesto original","js/app.v4.0.0.js:56162"
+"venta","Comercial","Retorno a presupuesto","Servidor, capacidades y comando","Respetar titularidad, importes, vínculos y presupuesto original","js/app.v4.0.0.js:56165"
 "presupuesto","Comercial","Conversión en venta","SDK y preparación comercial","Respetar versión, contador y operación idempotente","js/app.v4.0.0.js:49874"
 "presupuesto","Comercial","Borradores compartidos con venta","SDK por UID e ID","No usar una copia de otra sesión","js/modules/commercial-drafts.js:187"
 "caja","Finanzas","Cierre de día","Transacción SDK","Firma de movimientos y marcador único","js/app.v4.0.0.js:33057"

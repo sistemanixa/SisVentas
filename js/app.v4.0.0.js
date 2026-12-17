@@ -51493,14 +51493,17 @@ function otSeleccionarClienteManual(clave, nombre) {
   }
   _ocultarDropGlobal();
   var campo = document.getElementById('ot-det-cliente');
-  if (campo) campo.dataset.clienteAplicado = String(cliente.fbKey || cliente.id);
+
+  var claveElegida = String(cliente.fbKey || cliente.id);
+  if (campo && campo.dataset.clienteAplicado === claveElegida && campo.dataset.clienteNombre === svNombreClienteRapido(cliente) && campo.value === campo.dataset.clienteNombre) return;
+  if (campo) campo.dataset.clienteAplicado = claveElegida;
   _otAplicarClienteVinculado(ot, cliente, true)
     .then(function() {
       notify('✓ Cliente y dirección vinculados a la OT');
       if (!String(ot.dir || '').trim()) notify('El cliente no tiene una dirección cargada en su ficha');
     })
     .catch(function(error) {
-      if (campo) delete campo.dataset.clienteAplicado;
+      if (campo && campo.dataset.clienteAplicado === claveElegida) delete campo.dataset.clienteAplicado;
       notify('No se pudo vincular el cliente: ' + error.message);
     });
 }
@@ -59280,6 +59283,9 @@ function filterDropProv(inp) {
 }
 
 function filterDrop(inputId, dropId) {
+  function argumento(valor) {
+    return escapeHTML(String(valor).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n'));
+  }
   var inp = document.getElementById(inputId);
   if (!inp) return;
   var v = inp.value.trim().toLowerCase();
@@ -59295,7 +59301,7 @@ function filterDrop(inputId, dropId) {
   if (!v) { _ocultarDropGlobal(); return; }
   var rapido = ['pp-cli','eq-f-cliente','ot-det-cliente'].includes(inputId);
   var matches = rapido ? svBuscarClientesRapidos(v,10) : (clientesData||[]).filter(function(c){ return c && c.activo !== false && (c.nombre||'').toLowerCase().includes(v); });
-  var btnAgregar = '<div style="padding:10px 12px;cursor:pointer;border-top:0.5px solid var(--border);font-size:13px;color:var(--blue);display:flex;align-items:center;gap:8px;font-weight:500" onmousedown="event.preventDefault();_abrirAltaRapidaCliente(\''+inputId+'\',\''+inp.value.trim().replace(/'/g,"\\'")+'\')"><i class="ti ti-user-plus"></i> Agregar cliente nuevo</div>';
+  var btnAgregar = '<div style="padding:10px 12px;cursor:pointer;border-top:0.5px solid var(--border);font-size:13px;color:var(--blue);display:flex;align-items:center;gap:8px;font-weight:500" onmousedown="event.preventDefault();_abrirAltaRapidaCliente(\''+inputId+'\',\''+argumento(inp.value.trim())+'\')"><i class="ti ti-user-plus"></i> Agregar cliente nuevo</div>';
   if (!matches.length) {
     _mostrarDropGlobal(inp, '<div style="padding:8px 12px;font-size:12px;color:var(--text3)">Sin resultados</div>' + btnAgregar);
     return;
@@ -59305,7 +59311,7 @@ function filterDrop(inputId, dropId) {
     var dir = (inputId === 'eq-f-cliente' && c.dir) || c.direccion || c.dir || c.domicilio || '';
     var subtext = dir ? '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+escapeHTML(dir)+'</div>' : '';
     return '<div style="padding:8px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);font-size:13px" ' +
-      'onmousedown="event.preventDefault();_gFilterDropSel(\''+inputId+'\',\''+escapeHTML(nombre).replace(/'/g,"\\'")+'\',\''+escapeHTML(c.fbKey||c.id||'').replace(/'/g,"\\'")+'\')">'+
+      'onmousedown="event.preventDefault();_gFilterDropSel(\''+inputId+'\',\''+argumento(nombre)+'\',\''+argumento(c.fbKey||c.id||'')+'\')">'+
       '<div>'+escapeHTML(nombre)+'</div>'+subtext+
       '</div>';
   }).join('') + btnAgregar;
@@ -59612,6 +59618,13 @@ function _abrirAltaRapidaCliente(inputOrigen, nombrePrevio) {
   var nombrePre = partes.join(' ');
   var overlay = document.createElement('div');
   overlay.id = 'modal-alta-rapida-cli';
+  var contexto = _clienteContextoPersistencia(false), base = window.fbDB, origen = document.getElementById(inputOrigen);
+  var orden = inputOrigen === 'ot-det-cliente' ? otActualId : null;
+  overlay._svAltaVigente = function(){
+    return contexto() && window.fbDB === base && document.getElementById(overlay.id) === overlay &&
+      origen && document.getElementById(inputOrigen) === origen && (inputOrigen !== 'ot-det-cliente' || orden === otActualId);
+  };
+  overlay._svOrigen = inputOrigen;
   overlay.style.cssText = 'position:fixed;inset:0;z-index:10100;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
   overlay.innerHTML =
     '<div style="background:var(--bg2);border-radius:var(--radius-lg);width:100%;max-width:500px;box-shadow:0 16px 48px rgba(0,0,0,.5)">' +
@@ -59639,11 +59652,15 @@ function _abrirAltaRapidaCliente(inputOrigen, nombrePrevio) {
       '</div>' +
     '</div>';
   document.body.appendChild(overlay);
-  overlay.addEventListener('mousedown', function(e){ if(e.target===overlay) overlay.remove(); });
+  overlay.addEventListener('mousedown', function(e){ if(e.target===overlay && !overlay._svGuardando) overlay.remove(); });
   setTimeout(function(){ var el=document.getElementById('arc-nombre'); if(el) el.focus(); }, 100);
 }
 
 async function _guardarAltaRapidaCliente(inputOrigen) {
+  var modal = document.getElementById('modal-alta-rapida-cli');
+  if (!modal || modal._svOrigen !== inputOrigen || modal._svGuardando) return;
+  var vigente = modal._svAltaVigente;
+  if (!vigente?.()) { notify('Reabrí el alta de cliente para verificar el acceso y el destino.'); return; }
   var nombre   = (document.getElementById('arc-nombre').value||'').trim();
   var apellido = (document.getElementById('arc-apellido').value||'').trim();
   if (!nombre && !apellido) { notify('Ingresá al menos el nombre'); return; }
@@ -59659,14 +59676,32 @@ async function _guardarAltaRapidaCliente(inputOrigen) {
     email: (document.getElementById('arc-email').value||'').trim(),
     fechaAlta: new Date().toLocaleDateString('es-AR'), ts: Date.now()
   };
+  var intento = modal._svIntento || (modal._svIntento = {});
+  if (intento.datos) {
+    nuevo.fechaAlta = intento.datos.fechaAlta;
+    nuevo.ts = intento.datos.ts;
+  }
+  modal._svGuardando = true;
+  var controles = Array.from(modal.querySelectorAll('input:not(:disabled),button:not(:disabled)'));
+  controles.forEach(function(el){ el.disabled = true; });
   try {
-    var ref = await window.fbPush(window.fbRef(window.fbDB,'sisventas/clientes'), nuevo);
-    nuevo.fbKey = ref.key;
-    clientesData.unshift(nuevo);
-    _gFilterDropSel(inputOrigen, nombreCompleto, nuevo.fbKey);
-    document.getElementById('modal-alta-rapida-cli').remove();
+    var resultado = await fbGuardarCliente(nuevo,{vigente:vigente,intento:intento});
+    if (!vigente()) return;
+    var ficha = resultado.cliente, clave = ficha.fbKey;
+    var indice = clientesData.findIndex(function(c){ return c.fbKey === clave; });
+    if (indice < 0) clientesData.unshift(ficha);
+    else clientesData[indice] = Object.assign({},clientesData[indice],ficha);
+    if (!clientesUnificadosIndice[clave]) clientesUnificadosIndice[clave] = intento.confirmado.mapa;
+    if (typeof invalidarCacheClientes === 'function') invalidarCacheClientes();
+    _gFilterDropSel(inputOrigen, nombreCompleto, clave);
+    modal.remove();
     notify('✓ Cliente "'+nombreCompleto+'" creado y seleccionado');
-  } catch(e) { notify('Error: '+e.message); }
+  } catch(e) {
+    if (vigente()) notify('No se pudo confirmar el alta. Verificá el resultado antes de volver a guardar.');
+  } finally {
+    modal._svGuardando = false;
+    controles.forEach(function(el){ el.disabled = false; });
+  }
 }
 document.addEventListener('click', function(e) {
   if (!e.target.closest('.sw')) {

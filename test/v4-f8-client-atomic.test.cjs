@@ -98,3 +98,58 @@ test('F8 · baja del actor antes de autorizar el segundo domicilio impide el alt
  await a.rejects(save(),{statusCode:403});a.equal(f.state.sv_chat_roles.u.activo,false);
  a.deepEqual(f.get('sisventas'),before);a.equal(f.commits.length,1);
 });
+
+async function quickFixture(){
+ const {f}=await open(),w=f.root,nodes={},selected=[],messages=[],push=w.fbPush;
+ let direct=0;
+ const input=id=>nodes[id]??={value:'',dataset:{},focus(){}};
+ Object.assign(w,{_ocultarDropGlobal(){},escapeHTML:String,notify:text=>messages.push(text),
+  fbPush(...args){if(args.length>1){direct++;throw Error('Alta directa fuera de contrato');}return push(...args);},
+  document:{getElementById:id=>id==='modal-alta-rapida-cli'?nodes[id]:input(id),
+   createElement:()=>({style:{},addEventListener(){},querySelectorAll(){return [];},remove(){delete nodes[this.id];}}),
+   body:{appendChild(node){nodes[node.id]=node;}}},
+  _gFilterDropSel:(origin,name,key)=>selected.push({origin,name,key})});
+ require('./helpers/app-functions.cjs').load(w,['_abrirAltaRapidaCliente','_guardarAltaRapidaCliente']);
+ w._abrirAltaRapidaCliente('pp-cli','Ana Pérez');
+ input('arc-nombre').value='Ana';input('arc-apellido').value='Pérez';input('arc-dir').value='Nueva 14';
+ return {f,w,selected,messages,direct:()=>direct,save:()=>w._guardarAltaRapidaCliente('pp-cli')};
+}
+test('alta rápida · doble pulsación vincula una vez ficha, índice y sede con el escritor de Clientes',async()=>{
+ const {f,w,selected,messages,direct,save}=await quickFixture();
+ await Promise.all([save(),save()]);a.equal(direct(),0);a.equal(f.commands.length,2,messages.join(' '));
+ a.equal(f.commits.length,2);a.equal(selected.length,1);
+ const {key,name}=selected[0];a.equal(name,'Ana Pérez');a.equal(f.get(client+key).direccion,'Nueva 14');
+ F8.checkClientCommit(f,key,f.get(index+key).clienteKey);
+ a.equal(w.clientesData.filter(r=>r.fbKey===key).length,1);
+});
+test('alta rápida · cambio de identidad desde apertura impide escribir o seleccionar',async()=>{
+ const {f,w,direct,selected,save}=await quickFixture();
+ w.currentUserUid='otro';await save();a.equal(direct(),0);a.equal(f.commands.length,1);a.equal(selected.length,0);
+});
+test('alta rápida · sin acuse espera el recibo del mismo ID antes de seleccionar, sin otro envío',async()=>{
+ const {f,w,direct,selected,save}=await quickFixture();
+ const send=w.fetch,store=new Map(),checks=[];
+ w.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ w.fbDB.app={options:{databaseURL:'https://cliente-f8.invalid'}};
+ const recovery=w.SVLaborWriteRecovery=require('../js/core/labor-write-recovery').create(w);
+ let lost,after;
+ const committed=new Promise(resolve=>{lost=resolve;});
+ w.fetch=async(url,options)=>{
+  const route=new URL(url).pathname;
+  if(route==='/laboral/operacion'){
+   const actor=await f.gateway.authorize({method:options.method,url:route,headers:{authorization:options.headers.Authorization}});
+   const body=JSON.parse(options.body);checks.push(body);
+   return Response.json(await f.gateway.resolve(actor,body));
+  }
+  const response=await send(url,options);a.equal(response.ok,true);
+  after=structuredClone(f.state);lost();throw Error('Respuesta perdida');
+ };
+ const running=save();
+ await Promise.race([committed,running.then(()=>a.fail('Se cerró el alta antes del acuse'))]);
+ await new Promise(resolve=>setImmediate(resolve));
+ const pending=recovery.state();a.equal(pending.status,'unknown');a.equal(pending.id,f.commands[1].id);
+ await save();a.equal(selected.length,0);a.equal(store.size,1);
+ a.equal((await recovery.check()).status,'confirmed');await running;
+ a.deepEqual(checks,[{id:pending.id,digest:pending.digest}]);a.equal(selected.length,1);
+ a.equal(f.commands.length,2);a.equal(f.commits.length,2);a.equal(direct(),0);a.deepEqual(f.state,after);a.equal(store.size,0);
+});
