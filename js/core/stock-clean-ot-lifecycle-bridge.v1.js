@@ -61,9 +61,9 @@
   }
   async function resolve(ot){
    if(!key(ot?.fbKey)||typeof adapter.resolve!=='function')throw review();
-   const result=await adapter.resolve({otKey:ot.fbKey});
+   const result=await adapter.resolve({otKey:ot.fbKey},readConfirmed);
    if(result?.status!=='committed')return result;
-   const fresh=await readConfirmed(ot.fbKey,result.operationId);
+   const fresh=result.ot??await readConfirmed(ot.fbKey,result.operationId);
    if(fresh?.stockTransition?.operationId!==result.operationId)return result;
    return {...result,confirmed:true,ot:{...fresh,fbKey:ot.fbKey}};
   }

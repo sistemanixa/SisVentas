@@ -2,67 +2,16 @@
 // Local provider experiment only. No route, remote DB, credentials or user data.
 const assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
-const {digest:hash}=require('../cotizador/labor-guard');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {create,createRecovery}=require('../cotizador/legacy-client-delete-service-v4');
-const {roots}=require('../cotizador/legacy-client-delete-plan-v4');
-const actor={uid:'fixtureAdmin',role:'admin',impersonating:false,canDeleteClient:true,permissionRevision:4};
-const scope={databaseId:'fixtureDB',cutId:'fixtureCut',clientKey:'old',uid:actor.uid,permissionRevision:actor.permissionRevision};
+const {provider,seed,actor,scope,byID,initial,derive,image}=require('./helpers/client-delete-sqlite.cjs');
 const filename='synthetic.sqlite';
-const initial={
- 'sisventas/clientes/old':{nombre:'Cliente de prueba'},'sisventas/clientes/other':{nombre:'Otro'},
- 'sisventas/ventas/v':{clienteKey:'old',total:25},'sisventas/pagos/p':{ventaKey:'v',monto:25},
- 'sisventas/ordenes_trabajo/ot':{ventaKey:'v'},'sisventas/presupuestos/b':{clienteKey:'old',total:14}
-};
-function seed(db){
- db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE originals(path TEXT PRIMARY KEY, row TEXT NOT NULL); CREATE TABLE requests(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE receipts(id TEXT PRIMARY KEY REFERENCES requests(id), body TEXT NOT NULL)');
- db.exec("CREATE UNIQUE INDEX one_slot ON requests(json_extract(body,'$.databaseId'),json_extract(body,'$.cutId'),json_extract(body,'$.clientKey'))");
- const insert=db.prepare('INSERT INTO originals VALUES(?,?)');
- for(const [p,row] of Object.entries(initial))insert.run(p,JSON.stringify(row));
-}
-function snapshot(db){
- const originals=Object.fromEntries(roots.map(r=>[r,{}]));
- for(const {path:p,row} of db.prepare('SELECT * FROM originals ORDER BY path').all()){
-  const i=p.lastIndexOf('/');
-  originals[p.slice(0,i)][p.slice(i+1)]=JSON.parse(row);
- }
- return {actor:{...actor},snapshot:{databaseId:scope.databaseId,cutId:scope.cutId,exhaustive:true,originals}};
-}
-const byID=(db,id)=>db.prepare('SELECT requests.body AS request, receipts.body AS receipt FROM requests LEFT JOIN receipts USING(id) WHERE requests.id=?').get(id);
 async function apply(stop){
  const db=new DatabaseSync(filename);
- db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
- const service=create({provider:{
-  inspect:()=>snapshot(db),
-  reserve(request){
-   db.prepare('INSERT INTO requests VALUES(?,?)').run(request.operationId,JSON.stringify(request));
-   return JSON.parse(byID(db,request.operationId).request);
-  },
-  conditionalCommit({operationId,clientKey,request:reserved,decide}){
-   db.exec('BEGIN IMMEDIATE');
-   try{
-    const entry=byID(db,operationId);
-    assert.ok(entry&&!entry.receipt);
-    const request=JSON.parse(entry.request),state=snapshot(db);
-    assert.deepEqual(request,reserved);
-    assert.deepEqual(request,{...scope,operationId,clientKey,sourceHash:hash(state)});
-    const patch=decide(state);
-    const remove=db.prepare('DELETE FROM originals WHERE path=?');
-    let count=0;
-    for(const [p,v] of Object.entries(patch)){
-     assert.equal(v,null);assert.equal(remove.run(p).changes,1);
-     if(++count===2&&stop==='second')process.exit(72);
-    }
-    const ack={operationId,clientKey,status:'committed',committed:true};
-    db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify({...ack,count,requestHash:hash(request)}));
-    if(stop==='staged')process.exit(73);
-    db.exec('COMMIT');
-    if(stop==='ack')process.exit(74);
-    return ack;
-   }catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}
-  }
- }});
+ const service=create({provider:provider(db,point=>{
+  if(point===stop)process.exit({second:72,staged:73,ack:74,derived:75}[point]);
+ })});
  const handle=await service.prepare({clientKey:scope.clientKey});
  fs.writeFileSync(1,handle.operationId);
  await service.commit(handle);
@@ -110,13 +59,13 @@ if(process.argv[2]==='--fixture-commit'){
  recover().catch(e=>{console.error(e);process.exitCode=1;});
 }else{
  const test=require('node:test');
- for(const [stop,exit] of [['second',72],['staged',73],['ack',74],['normal',0]]){
-  test('client delete persistent same ID after restart: '+stop,t=>{
+ for(const [stop,exit] of [['derived',75],['second',72],['staged',73],['ack',74],['normal',0]]){
+  test('client delete persistent same ID after restart: '+stop,async t=>{
    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-client-ack-'));
    t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
    const file=path.join(dir,filename);
-   const open=fn=>{const db=new DatabaseSync(file);try{return fn(db);}finally{db.close();}};
-   open(seed);
+   const open=async fn=>{const db=new DatabaseSync(file);try{return await fn(db);}finally{db.close();}};
+   await open(seed);
    function child(args,status){
     const p=spawnSync(process.execPath,[__filename,...args],{cwd:dir,encoding:'utf8',timeout:10000});
     assert.equal(p.status,status,p.stderr);return p.stdout;
@@ -125,7 +74,8 @@ if(process.argv[2]==='--fixture-commit'){
    assert.match(id,/^[0-9a-f-]{36}$/);
    const committed=stop==='ack'||stop==='normal';
    // Open normally once for SQLite crash recovery of an interrupted journal.
-   open(db=>{
+   await open(async db=>{
+    assert.deepEqual(image(db),await derive(db));
     assert.equal(db.prepare('SELECT count(*) n FROM requests').get().n,1);
     assert.equal(db.prepare('SELECT count(*) n FROM receipts').get().n,Number(committed));
     const data=Object.fromEntries(db.prepare('SELECT * FROM originals').all().map(r=>[r.path,JSON.parse(r.row)]));

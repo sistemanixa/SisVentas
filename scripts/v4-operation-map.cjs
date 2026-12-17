@@ -9,11 +9,13 @@ function read(file){
 function locate(op,name){
  if(!name)return '—';
  const declaration=new RegExp('(?:function\\s+|\\b(?:const|var|let)\\s+|window\\.)'+name+'\\s*[(=]|(?:^|[,{])\\s*(?:async\\s+)?'+name+'\\s*\\([^)]*\\)\\s*\\{');
+ const matches=[];
  for(const file of op.sources){
   const arrow=new RegExp('\\b'+name+'\\s*:\\s*(?:async\\s+)?(?:\\w+|\\([^)]*\\))\\s*=>');
   const n=read(file).findIndex(line=>line.includes(name)&&(declaration.test(line)||arrow.test(line)));
-  if(n>=0)return '['+name+'](../'+file+'#L'+(n+1)+')';
+  if(n>=0)matches.push('['+name+'](../'+file+'#L'+(n+1)+')');
  }
+ if(matches.length)return matches.join(' · ');
  throw Error('Sin declaración de '+name+' en '+op.id);
 }
 function build(){

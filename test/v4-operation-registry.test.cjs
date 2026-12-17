@@ -58,3 +58,11 @@ test('todas las declaraciones existen y el mapa reproduce la base',()=>{
  const table=s=>s.split('## Operaciones')[1].split('## Integración pendiente')[0].replace(/#L[0-9]+/g,'');
  assert.ok(table(actual)===table(expected),'Regenerar el mapa si cambian contratos o archivos de origen');
 });
+
+test('el mapa conserva las dos vías de recepción sin depender del orden de fuentes',()=>{
+ const {locate}=require('../scripts/v4-operation-map.cjs'),op=registry.get('ordenes.receipt');
+ for(const name of [op.reader,op.writer])for(const sources of [op.sources,[...op.sources].reverse()]){
+  const links=locate({...op,sources},name);
+  for(const file of [op.sources[0],op.sources[2]])assert.ok(links.includes('../'+file+'#L'));
+ }
+});

@@ -121,18 +121,25 @@
     return result;
    }finally{busy.delete(scopeKey);}
   }
-  async function resolve({otKey}){
+  async function resolve({otKey},readConfirmed){
    if(!key(otKey))throw review();
    const actor=capture(),io=port(actor),id=scope(actor,otKey),intent=lookup(id);
    if(busy.has(id))throw uncertain();
    if(!intent)return {status:'none'};
+   // Leer el documento antes de los punteros para no reutilizar evidencia anterior.
+   let ot;
    const result=await io.resolve({...intent,readEvidence:async()=>{
-    const certificate=await read(actor,otPath+otKey+'/stockTransition'),pointers={};
+    if(readConfirmed)ot=await readConfirmed(otKey,intent.operationId);
+    if(!current(actor))throw retired();
+    const certificate=readConfirmed?ot?.stockTransition:await read(actor,otPath+otKey+'/stockTransition');
+    const pointers={};
     for(const sku of Object.keys(intent.expected.pointers))pointers[sku]=await read(actor,stockPath+sku+'/stockTransition');
     return {certificate,pointers};
    }});
-   if(result.status==='committed')forget(id,intent);
-   return result;
+   if(result.status!=='committed')return result;
+   if(!current(actor))throw retired();
+   forget(id,intent);
+   return readConfirmed?{...result,ot}:result;
   }
   return Object.freeze({prepare,save,resolve});
  }

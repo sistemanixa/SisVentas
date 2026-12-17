@@ -30,6 +30,7 @@ async function report(t){
 }
 async function setup(mode='normal',closing=false){
  let t=wire((await capture('linked')).before),stamp=Date.UTC(2026,11,13);
+ if(closing)await addControl(t);
  const now=()=>stamp,readFresh=async p=>get(t,p);
  const actor={uid:'actor',name:'Admin',role:'administrativo',permissionRevision:4,accessVersion:8};
  const role=t.sv_permisos.administrativo;
@@ -256,5 +257,80 @@ test('Fase 8: recepción parcial, entrega, rendición y cierre de venta cobrada'
  a.equal(saved.ot.materiales[0].custodiaClasificada,true);
  a.equal(result.saleStatus.estadoInst,'instalado');
  a.equal(result.ot.progreso,100);
+ await checkClean(f.tree,result,t);
  a.deepEqual(Object.keys(result.saleChanges).sort(),['audit','estadoInst']);
 });
+
+const Accounts=require('../cotizador/client-account-projections');
+const control={id:'V-OTHER',cliente:'Cliente de control',fecha:'2026-12-12',total:71,subtotal:71,estadoPago:'pago_parcial',responsableUid:'actor',pagos:[{monto:11}]};
+const payment={id:'P-OTHER',ventaFbKey:'other',monto:11,medio:'transferencia',fecha:control.fecha};
+async function rebuild(tree){
+ const {ventas:sales,pagos:payments}=tree.sisventas;
+ const built=await Accounts.prepare({sales,payments,customers:{clients:{},index:{},structures:{}},budgets:{},owner:()=> 'actor',generation:'fixture-generation-1'});
+ const next={};
+ for(const [path,value] of Object.entries(built.patch))set(next,path,value);
+ return wire(next.sv_client_accounts);
+}
+async function addControl(tree){
+ set(tree,'sisventas/ventas/other',structuredClone(control));
+ set(tree,'sisventas/pagos/other',structuredClone(payment));
+ tree.sv_client_accounts=await rebuild(tree);
+ const {ventas:sales,pagos:payments}=tree.sisventas;
+ const pages=await require('../cotizador/commercial-pages-projections').prepare({sales,payments,owner:()=> 'actor',generation:'fixture-generation-1',nativeCollections:true});
+ const index=require('../cotizador/payment-membership-index').buildIndex(payments,{generation:'fixture-payment-index',ready:true});
+ for(const built of [pages,index])for(const [p,v] of Object.entries(built.patch))set(tree,p,wire(v));
+}
+async function checkClean(tree,result,t){
+ const data=tree.sisventas,source=data.ventas.sale;
+ const key='legacy:'+source.cliente;
+ const balances=accounts=>Object.fromEntries(Object.values(accounts.v1.records.all).map(r=>[
+  r.identity.accountKey,[r.totalCents,r.paidCents,r.balanceCents,r.salesRecords,r.paymentRecords]
+ ]));
+ const other={'legacy:Cliente de control':[7100,1100,6000,1,1]};
+ const expected={...other,[key]:[10000,10000,0,1,1]};
+ a.deepEqual(balances(tree.sv_client_accounts),expected);
+ const closed={...source,...result.saleChanges};
+ a.equal(closed.estadoInst,'instalado');
+ a.equal(result.ot.ventaFbKey,'sale');
+ a.equal(result.ot.ventaId,closed.id);
+ a.equal(data.pagos.pay.ventaFbKey,'sale');
+ a.equal(data.ordenes.order.ventaFbKey,'sale');
+ a.deepEqual(data.ventas.other,control);a.deepEqual(data.pagos.other,payment);
+ // Project the close in memory only. No claim of a committed close.
+ const projected=await rebuild({sisventas:{ventas:{...data.ventas,sale:closed},pagos:data.pagos}});
+ a.deepEqual(balances(projected),expected);
+ a.equal(projected.v1.totals.all.balanceCents,6000);
+ // Disposable fixture only. Never send a deletion or inverse patch to a store.
+ const isolated=tree;
+ isolated.sisventas.ventas.sale=closed;
+ isolated.sisventas.ordenes_trabajo.ot=result.ot;
+ const originals=isolated.sisventas;
+ for(const [bucket,keys] of Object.entries({
+  ventas:['sale'],pagos:['pay'],ordenes:['order'],ordenes_trabajo:['ot'],
+  productos:['product'],inventario_operativo:['product']
+ })){
+  for(const k of keys){a.ok(Object.hasOwn(originals[bucket],k));delete originals[bucket][k];}
+  if(!Object.keys(originals[bucket]).length)delete originals[bucket];
+ }
+ const retained={ventas:{other:control},pagos:{other:payment}};
+ a.deepEqual(Object.keys(originals.compras_resumen).sort(),['inventario_operativo','ordenes']);
+ a.deepEqual(Object.keys(originals.listados_resumen.ordenes_trabajo),['ot']);
+ for(const [domain,id] of [['inventario_operativo','product'],['ordenes','order']])
+  a.deepEqual(Object.keys(originals.compras_resumen[domain]),[id]);
+ const scratch=['config','compras_resumen','listados_resumen'];
+ for(const k of scratch)delete originals[k];
+ a.deepEqual(originals,retained);
+ const remaining=await rebuild(isolated);
+ a.deepEqual(balances(remaining),other);
+ a.equal(remaining.v1.totals.all.balanceCents,6000);
+ a.deepEqual(remaining,await rebuild({sisventas:structuredClone(retained)}));
+ // These namespaces exist only inside this disposable test object.
+ for(const k of ['sv_sale_delete_relations','sv_commercial_pages','sv_labor_indexes',
+  'sv_commercial_pages_config','sv_client_accounts_config','sv_purchase_exterior_source_shapes',
+  'sv_chat_roles','sv_permisos','sv_access_resets','sv_purchase_receipt_origins']){
+  a.ok(Object.hasOwn(isolated,k),k);delete isolated[k];
+ }
+ isolated.sv_client_accounts=remaining;
+ a.deepEqual(isolated,{sisventas:retained,sv_client_accounts:remaining});
+ t.diagnostic(JSON.stringify({cliente:key,saldo:0,saldoControl:6000,moneda:'centavos',retained:Object.keys(originals)}));
+}

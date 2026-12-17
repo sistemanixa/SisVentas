@@ -6817,3 +6817,9 @@ Recontrol posterior a b6ac9b99. Se corrigió el 409 de revisión y el armado de 
 Se integraron las seis revisiones en docs/V4_LIMPIEZA.md. 45 módulos y 183 operaciones inventariadas. Selección conjunta Node 616/616 sin omisiones, incluida recuperación de Clientes mediante proveedor SQLite de ensayo. Plan Hosting 457 archivos. Chrome aislado verificó precarga y modelo de materiales sin conexión. Pendientes la prueba integral, admisión de Compras en emulador, proveedor real de eliminación y revisión visual. Sin despliegue ni cambios de permisos.
 
 Fase 8 posterior al bloque de limpieza. Rendición por renglón con autor y fecha. 37/37 pruebas Node, incluidas entrega parcial, dos filas, devolución pendiente y cierre de venta cobrada. Datos ficticios, sin validación remota. Paquete tras esta corrección de OT de 22.609.779 bytes.
+
+## V4 local · 17 diciembre 2026 · base 80073ea2
+
+El generador conserva las declaraciones alternativas de recepción. Prueba de rechazo sincronizada con el aviso en lugar de contar ciclos. Sobre la copia combinada incluida recuperación OT en evaluación, selección Node 1022 aprobadas y una comparación histórica opcional omitida. Recontrol tras preservar el perfil administrativo en el arnés de Compras 28/28. SQLite de ensayo acredita decisión local y recuperación de Clientes, sin habilitación remota. Prueba de cierre con saldo cero y cliente ajeno intacto, limpieza sólo RAM. La admisión nativa de Compras continúa pendiente.
+
+Recontrol final de 135 archivos Node con recuperación OT integrada y derivados de Clientes. 1037 aprobadas, 0 fallidas y una comparación histórica de Oficina omitida. Tras perder acuse se lee la OT confirmada antes de consultar una referencia por producto. Ante cambio o ausencia se conserva el intento sin reenvío. Las lecturas independientes no garantizan una instantánea atómica. Pruebas SQLite sin proveedor productivo.
