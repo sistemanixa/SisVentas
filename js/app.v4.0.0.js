@@ -2666,6 +2666,59 @@ var _iaCtxLabel    = 'Modo general';
 var _iaThinking    = false;
 var _iaNoLeidos    = 0;
 
+var _iaPendiente=null, _iaGeneracion=0, _iaPropietario=null, _iaPreparacion=null;
+function iaCapturarVigencia(conversacion){
+  var epoch=_iaGeneracion, user=window.fbAuth?.currentUser, uid=window.currentUserUid;
+  var db=window.fbDB, url=db?.app?.options?.databaseURL, role=currentRole;
+  var revision=window.PERMISOS_ROLES?.[role]?.indiceRevision, sesion=window._svOperacionesSesionEpoch;
+  var input=document.getElementById('ia-input'),endpoint=window.SV_IA_ENDPOINT;
+  return function(){
+    return !!uid && uid===user?.uid && uid===window.currentUserUid && user===window.fbAuth?.currentUser &&
+      db===window.fbDB && url===db?.app?.options?.databaseURL && (conversacion||epoch===_iaGeneracion) &&
+      role===currentRole && revision===window.PERMISOS_ROLES?.[role]?.indiceRevision &&
+      sesion===window._svOperacionesSesionEpoch && !window._impersonacionOriginal &&
+      input===document.getElementById('ia-input') && endpoint===window.SV_IA_ENDPOINT;
+  };
+}
+function iaRetirarTareas(){
+  _iaGeneracion++;
+  var tarea=_iaPendiente;
+  _iaPendiente=null;
+  _iaThinking=false;
+  if(tarea){
+    tarea.pregunta?.remove();
+    tarea.controller.abort();
+    tarea.indicador?.remove();
+    if(tarea.mensaje && _iaHistorial.at(-1)===tarea.mensaje)_iaHistorial.pop();
+  }
+  if(_iaPreparacion){_iaPreparacion.close();_iaPreparacion=null;}
+  window.svIaDictation?.cancel();
+  window.svIaLearning?.stop();
+}
+function iaRetirarSesion(opciones){
+  iaCerrar();
+  _iaPropietario=null;
+  _iaHistorial=[];
+  _iaContexto='';
+  _iaCtxLabel='Modo general';
+  _iaNoLeidos=0;
+  iaActualizarBadge();
+  var input=document.getElementById('ia-input'),msgs=document.getElementById('ia-messages');
+  if(input&&opciones?.conservarEntrada!==true){input.value='';input.style.height='';}
+  var suggestions=document.getElementById('ia-sugerencias');
+  if(suggestions)suggestions.innerHTML='';
+  if(msgs)msgs.innerHTML='';
+  var label=document.getElementById('ia-ctx-label');
+  if(label)label.textContent=_iaCtxLabel;
+}
+['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(name){
+  document.addEventListener('sisventas:'+name,iaRetirarSesion);
+});
+document.addEventListener('sisventas:page-changed',iaCerrar);
+document.addEventListener('sisventas:session-ready',function(){
+  if(_iaPropietario&&!_iaPropietario())iaRetirarSesion();
+});
+window.addEventListener('pagehide',iaRetirarSesion);
 function iaActualizarBadge() {
   var badge = document.getElementById('ia-badge');
   var boton = document.getElementById('ia-fab');
@@ -2681,6 +2734,10 @@ function iaActualizarBadge() {
 }
 
 function iaAbrir(contexto, label) {
+  if((_iaPropietario&&!_iaPropietario())||_iaContexto!==(contexto||''))iaRetirarSesion();
+  var vigente=iaCapturarVigencia();
+  _iaPropietario=iaCapturarVigencia(true);
+  if(!vigente())return;
   var ensenarBtn=document.getElementById('ia-ensenar');if(ensenarBtn)ensenarBtn.hidden=currentRole!=='admin';
   var reglasBtn = document.getElementById('ia-reglas'); if (reglasBtn) reglasBtn.hidden = currentRole !== 'admin';
   _iaNoLeidos = 0;
@@ -2706,7 +2763,7 @@ function iaAbrir(contexto, label) {
       : bienvenidaBase + bienvenidaRol;
     iaMostrarMensaje('bot', bienvenida);
   }
-  setTimeout(function(){ var inp = document.getElementById('ia-input'); if(inp) inp.focus(); if(window.svIaLearning)svIaLearning.syncComposer(); iaInputCambio(inp); }, 200);
+  setTimeout(function(){ if(!vigente())return;var inp = document.getElementById('ia-input'); if(inp) inp.focus(); if(window.svIaLearning)svIaLearning.syncComposer(); iaInputCambio(inp); }, 200);
 }
 
 function iaAbrirDesdeOT() {
@@ -2738,14 +2795,17 @@ function iaAbrirDesdeOT() {
 }
 
 function iaCerrar() {
-  if(window.svIaDictation)window.svIaDictation.cancel();
-  if (window.svIaLearning) window.svIaLearning.stop();
+  iaRetirarTareas();
   var modal = document.getElementById('ia-modal');
-  if (modal) modal.classList.remove('open');
-  document.body.style.overflow = '';
+  if (modal?.classList.contains('open')) {
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+  }
 }
 
 function iaLimpiar() {
+  iaRetirarTareas();
+  _iaPropietario=null;
   _iaHistorial = [];
   var msgs = document.getElementById('ia-messages');
   if (msgs) msgs.innerHTML = '';
@@ -2876,14 +2936,16 @@ function iaReglasInstalacion(items, interno) {
 function _svAssistantBudgetCurrency(){return window.TIPO_CAMBIO_CONFIG?.monedaPresupuestos==='USD'?'USD':'ARS';}
 function _svVerifiedAssistantProduct(item,itemType){return {fbKey:item.selection.productKey,codigo:item.code,nombre:item.name,unidad:item.unit,esManoDeObra:itemType==='labor'};}
 async function iaPrepararPresupuestoGuiado(texto) {
+  var vigente=iaCapturarVigencia();
+  if(!vigente())return true;
   if(!/presupuesto/i.test(texto)||!(/prepar|arm|crea|gener/i.test(texto)||/^\s*(?:un\s+)?presupuesto\s+para\s+/i.test(texto)))return false;
   if(!['admin','administrativo'].includes(String(currentRole||'')) || !window.tienePermiso('presupuestos.crear')){iaMostrarMensaje('bot','La preparación guiada requiere un rol administrativo o admin con permiso para crear presupuestos.');return true;}
-  if (window.svIaLearning) { try { await window.svIaLearning.load(); } catch(e) { iaMostrarMensaje('bot','No se pudieron cargar las reglas compartidas. Intentá nuevamente: '+e.message); return true; } }
+  if (window.svIaLearning) { try { await window.svIaLearning.load(); if(!vigente())return true; } catch(e) { if(!vigente())return true;iaMostrarMensaje('bot','No se pudieron cargar las reglas compartidas. Intentá nuevamente: '+e.message); return true; } }
   var m=texto.match(/para\s+(.+?)(?:\s+con\s+|$)(.*)/i);
   var nombre=m?m[1].trim():'',pedido=m?m[2]:'';
   var descuentoMatch=texto.match(/(\d+(?:[.,]\d+)?)\s*%/),descuento=descuentoMatch?Number(descuentoMatch[1].replace(',','.')):0;
   if(descuento>100){iaMostrarMensaje('bot','El descuento debe estar entre 0 y 100 %.');return true;}
-  var d=document.createElement('dialog');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(650px,92vw);max-height:85vh;overflow:auto;padding:24px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px';document.body.appendChild(d);d.addEventListener('close',function(){if(_svProductSelection?.dialog===d)_svCloseProductSelection();d.remove();});d.showModal();
+  var d=document.createElement('dialog');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(650px,92vw);max-height:85vh;overflow:auto;padding:24px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px';if(_iaPreparacion)_iaPreparacion.close();_iaPreparacion=d;document.body.appendChild(d);d.addEventListener('close',function(){if(_iaPreparacion===d)_iaPreparacion=null;if(_svProductSelection?.dialog===d)_svCloseProductSelection();d.remove();});d.showModal();
   var cliente=null,items=[],consultas=pedido.replace(/(?:y\s+|con\s+|un\s+)?\d+(?:[.,]\d+)?\s*%\s*(?:de\s+descuento)?/ig,'').split(/,|\s+y\s+/).map(function(x){return x.trim();}).filter(Boolean),paso=0,manoObraRevisada=false,reglasRevisadas=false;
   function norm(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
   function extraerCantidadInicio(texto){
@@ -2907,7 +2969,7 @@ async function iaPrepararPresupuestoGuiado(texto) {
     return {cantidad:1, resto: t};
   }
   function base(t){d.innerHTML='';d.style.boxShadow='0 24px 80px rgba(0,0,0,.4)';var h=document.createElement('h3');h.textContent=t;h.style.cssText='font-size:18px;margin:0 0 18px';d.appendChild(h);}
-  function btn(t,fn){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='margin:8px 8px 0 0;white-space:normal;text-align:left;border-radius:8px;padding:9px 14px';b.textContent=t;b.onclick=fn;d.appendChild(b);return b;}
+  function btn(t,fn){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='margin:8px 8px 0 0;white-space:normal;text-align:left;border-radius:8px;padding:9px 14px';b.textContent=t;b.onclick=function(e){if(vigente()&&d===_iaPreparacion)return fn.call(this,e);};d.appendChild(b);return b;}
   function elegirCliente(){base('Elegí el cliente y domicilio');var input=document.createElement('input');input.className='search-input';input.placeholder='Nombre del cliente';input.value=nombre;d.appendChild(input);var lista=document.createElement('div');d.appendChild(lista);function buscar(){lista.innerHTML='';(clientesData||[]).filter(function(c){return c.activo!==false&&norm(input.value).split(/\s+/).filter(function(t){return !/^(de|calle|la|el)$/.test(t);}).every(function(t){return norm((c.nombre||c.empresa||'')+' '+(c.dir||c.direccion||c.domicilio||'')).includes(t);});}).slice(0,30).forEach(function(c){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='display:block;margin:8px 0;white-space:normal;text-align:left';b.textContent=(c.nombre||c.empresa)+' · '+(c.dir||c.direccion||c.domicilio||'Sin dirección registrada');b.onclick=function(){cliente=c;elegirProducto();};lista.appendChild(b);});if(!lista.children.length)lista.textContent='Sin coincidencias. Probá otro nombre.';}input.oninput=buscar;buscar();btn('Cancelar',function(){d.close();});}
   function elegirProducto(){
     base('Elegí el producto registrado');var parsed=extraerCantidadInicio(consultas[paso]||''),query=document.createElement('input');query.className='search-input';query.placeholder='Nombre o código del producto';query.value=parsed.resto;d.appendChild(query);window.SVProductCodeSearch?.attach(query);
@@ -2938,28 +3000,45 @@ async function iaPrepararPresupuestoGuiado(texto) {
     });
     btn('Continuar',function(){var added=[];for(var control of controles){if(control.check.checked)continue;var n=Number(control.cantidad.value);if(control.cantidad.value===''||!Number.isInteger(n)||n<0){notify('Revisá la cantidad: '+control.r.label);return;}if(!n)continue;if(!control.verified){notify('Elegí el producto o marcá No agregar: '+control.r.label);return;}if(control.verified.quote.currency!==_svAssistantBudgetCurrency()){notify('La moneda cambió. Volvé a verificar el producto.');return;}added.push({p:_svVerifiedAssistantProduct(control.verified,control.itemType),verified:control.verified,qty:n,automatico:true});}items=manuales.concat(added);reglasRevisadas=true;manoObraRevisada=true;resumen();});btn('Cancelar',function(){d.close();});
   }
-  function resumen(){if(!reglasRevisadas&&iaReglasInstalacion(items).length){revisarAutomaticos();return;}if(!manoObraRevisada){base('Mano de obra del presupuesto');var aviso=document.createElement('p');aviso.textContent='¿Qué instalación o servicio necesitás agregar a los productos seleccionados?';aviso.style.cssText='color:var(--text2);line-height:1.6';d.appendChild(aviso);btn('Agregar mano de obra',function(){consultas[paso]='';elegirProducto();var tipo=d.querySelector('select');tipo.value='labor';tipo.dispatchEvent(new Event('change'));});btn('Continuar sin mano de obra',function(){manoObraRevisada=true;resumen();});btn('Cancelar',function(){d.close();});return;}base('Revisar presupuesto');var info=document.createElement('p');info.textContent=(cliente.nombre||cliente.empresa)+' · '+(cliente.dir||cliente.direccion||cliente.domicilio||'Sin dirección registrada');d.appendChild(info);items.forEach(function(i){var p=document.createElement('p');p.textContent=i.qty+' × '+(i.p.nombre||i.p.descripcion)+' · '+i.verified.quote.currency+' '+i.verified.quote.amount;d.appendChild(p);var review=btn('Revisar producto',function(){var kind=i.p.esManoDeObra?'labor':'product',capture=_svProductSelectionScope(d,()=>!!window.tienePermiso?.('presupuestos.crear'),()=>String(cliente?.fbKey||cliente?.id||'')+':review:'+i.p.fbKey+':'+i.qty,()=>d.open&&items.includes(i)&&d.contains(review));var selection=_svOpenVerifiedProduct({title:'Revisar producto del presupuesto',consumer:'asistente',opener:review,expanded:true,advancedFilters:true,initialQuery:i.p.codigo,captureContext:capture,getContext:()=>({documentId:_svPickerDocumentId(d,null),operation:'create',currency:_svAssistantBudgetCurrency(),itemType:kind}),onAdd:function(item){_svVerifiedQuote(item,_svAssistantBudgetCurrency());i.p=_svVerifiedAssistantProduct(item,kind);i.verified=structuredClone(item);reglasRevisadas=false;resumen();}});if(selection)selection.dialog=d;});});var label=document.createElement('label');label.textContent='Descuento general (%)';var desc=document.createElement('input');desc.type='number';desc.min='0';desc.max='100';desc.step='0.01';desc.value=descuento;desc.className='search-input';desc.style.cssText='display:block;margin:8px 0 16px;width:140px';label.appendChild(desc);d.appendChild(label);btn('Agregar producto',function(){consultas[paso]='';elegirProducto();});btn('Agregar mano de obra',function(){consultas[paso]='';elegirProducto();var tipo=d.querySelector('select');tipo.value='labor';tipo.dispatchEvent(new Event('change'));});btn('Cancelar',function(){d.close();});btn('Abrir presupuesto',async function(){var valor=Number(desc.value);if(!Number.isFinite(valor)||valor<0||valor>100){notify('Descuento inválido');return;}if(!window.tienePermiso('presupuestos.crear'))return;var currency=_svAssistantBudgetCurrency();try{items.forEach(function(item){_svVerifiedQuote(item.verified,currency);});}catch(error){notify('La selección o la moneda cambió. Volvé a revisar los productos antes de abrir el presupuesto.');return;}var stillCurrent=window.svCapturarContextoOperacion?.();if((window._pptoEditandoFbKey||getPpItems().length)&&!await svConfirm('Hay un presupuesto abierto. ¿Reemplazar el formulario sin guardar?'))return;if(stillCurrent&&!stillCurrent()||currency!==_svAssistantBudgetCurrency()||!window.tienePermiso('presupuestos.crear'))return;showPage('presupuesto');abrirNuevoPresupuesto();iaMarcarPresupuesto(true);var body=document.getElementById('pp-body');body.innerHTML='';items.forEach(function(i){var tr=crearFilaProducto('', '',0,i.qty,0);body.appendChild(tr);_svApplyVerifiedProductRow(tr,i.verified,currency);tr.dataset.itemComercial=JSON.stringify(Object.assign(JSON.parse(tr.dataset.itemComercial),{productoFbKey:i.verified.selection.productKey,pid:i.verified.selection.productKey,esManoDeObra:i.p.esManoDeObra===true}));tr.querySelectorAll('.qty,.price,.disc').forEach(function(inp){inp.addEventListener('input',function(){calcRow(inp);calcPpTotales();});});var qty=tr.querySelector('.qty');if(qty)calcRow(qty);});document.getElementById('pp-cli').value=cliente.nombre||cliente.empresa||'';document.getElementById('pp-cli-id').value=cliente.fbKey||cliente.id;document.getElementById('pp-descuento').value=valor;_pptoAsegurarFilaVacia();calcPpTotales();actualizarAccesoVentasClientePpto(cliente);d.close();iaCerrar();iaMostrarMensaje('bot','Presupuesto preparado en el formulario. Revisá los importes y guardalo; las aprobaciones se aplican por el circuito habitual.');});}
+  function resumen(){if(!reglasRevisadas&&iaReglasInstalacion(items).length){revisarAutomaticos();return;}if(!manoObraRevisada){base('Mano de obra del presupuesto');var aviso=document.createElement('p');aviso.textContent='¿Qué instalación o servicio necesitás agregar a los productos seleccionados?';aviso.style.cssText='color:var(--text2);line-height:1.6';d.appendChild(aviso);btn('Agregar mano de obra',function(){consultas[paso]='';elegirProducto();var tipo=d.querySelector('select');tipo.value='labor';tipo.dispatchEvent(new Event('change'));});btn('Continuar sin mano de obra',function(){manoObraRevisada=true;resumen();});btn('Cancelar',function(){d.close();});return;}base('Revisar presupuesto');var info=document.createElement('p');info.textContent=(cliente.nombre||cliente.empresa)+' · '+(cliente.dir||cliente.direccion||cliente.domicilio||'Sin dirección registrada');d.appendChild(info);items.forEach(function(i){var p=document.createElement('p');p.textContent=i.qty+' × '+(i.p.nombre||i.p.descripcion)+' · '+i.verified.quote.currency+' '+i.verified.quote.amount;d.appendChild(p);var review=btn('Revisar producto',function(){var kind=i.p.esManoDeObra?'labor':'product',capture=_svProductSelectionScope(d,()=>!!window.tienePermiso?.('presupuestos.crear'),()=>String(cliente?.fbKey||cliente?.id||'')+':review:'+i.p.fbKey+':'+i.qty,()=>d.open&&items.includes(i)&&d.contains(review));var selection=_svOpenVerifiedProduct({title:'Revisar producto del presupuesto',consumer:'asistente',opener:review,expanded:true,advancedFilters:true,initialQuery:i.p.codigo,captureContext:capture,getContext:()=>({documentId:_svPickerDocumentId(d,null),operation:'create',currency:_svAssistantBudgetCurrency(),itemType:kind}),onAdd:function(item){_svVerifiedQuote(item,_svAssistantBudgetCurrency());i.p=_svVerifiedAssistantProduct(item,kind);i.verified=structuredClone(item);reglasRevisadas=false;resumen();}});if(selection)selection.dialog=d;});});var label=document.createElement('label');label.textContent='Descuento general (%)';var desc=document.createElement('input');desc.type='number';desc.min='0';desc.max='100';desc.step='0.01';desc.value=descuento;desc.className='search-input';desc.style.cssText='display:block;margin:8px 0 16px;width:140px';label.appendChild(desc);d.appendChild(label);btn('Agregar producto',function(){consultas[paso]='';elegirProducto();});btn('Agregar mano de obra',function(){consultas[paso]='';elegirProducto();var tipo=d.querySelector('select');tipo.value='labor';tipo.dispatchEvent(new Event('change'));});btn('Cancelar',function(){d.close();});btn('Abrir presupuesto',async function(){var valor=Number(desc.value);if(!Number.isFinite(valor)||valor<0||valor>100){notify('Descuento inválido');return;}if(!window.tienePermiso('presupuestos.crear'))return;var currency=_svAssistantBudgetCurrency();try{items.forEach(function(item){_svVerifiedQuote(item.verified,currency);});}catch(error){notify('La selección o la moneda cambió. Volvé a revisar los productos antes de abrir el presupuesto.');return;}var stillCurrent=window.svCapturarContextoOperacion?.();if((window._pptoEditandoFbKey||getPpItems().length)&&!await svConfirm('Hay un presupuesto abierto. ¿Reemplazar el formulario sin guardar?'))return;if(!vigente()||_iaPreparacion!==d||!d.open||stillCurrent&&!stillCurrent()||currency!==_svAssistantBudgetCurrency()||!window.tienePermiso('presupuestos.crear'))return;showPage('presupuesto');abrirNuevoPresupuesto();iaMarcarPresupuesto(true);var body=document.getElementById('pp-body');body.innerHTML='';items.forEach(function(i){var tr=crearFilaProducto('', '',0,i.qty,0);body.appendChild(tr);_svApplyVerifiedProductRow(tr,i.verified,currency);tr.dataset.itemComercial=JSON.stringify(Object.assign(JSON.parse(tr.dataset.itemComercial),{productoFbKey:i.verified.selection.productKey,pid:i.verified.selection.productKey,esManoDeObra:i.p.esManoDeObra===true}));tr.querySelectorAll('.qty,.price,.disc').forEach(function(inp){inp.addEventListener('input',function(){calcRow(inp);calcPpTotales();});});var qty=tr.querySelector('.qty');if(qty)calcRow(qty);});document.getElementById('pp-cli').value=cliente.nombre||cliente.empresa||'';document.getElementById('pp-cli-id').value=cliente.fbKey||cliente.id;document.getElementById('pp-descuento').value=valor;_pptoAsegurarFilaVacia();calcPpTotales();actualizarAccesoVentasClientePpto(cliente);d.close();iaCerrar();iaMostrarMensaje('bot','Presupuesto preparado en el formulario. Revisá los importes y guardalo; las aprobaciones se aplican por el circuito habitual.');});}
   var respuesta=iaMostrarMensaje('bot','Elegí el cliente y domicilio para continuar con la preparación del presupuesto.');
-  if(respuesta){var retomar=document.createElement('button');retomar.type='button';retomar.className='btn btn-sm';retomar.textContent='Abrir preparación';retomar.style.display='block';retomar.style.marginTop='8px';retomar.onclick=function(){if(d.isConnected){if(!d.open)d.showModal();}else iaPrepararPresupuestoGuiado(texto);};respuesta.appendChild(retomar);}
+  if(respuesta){var retomar=document.createElement('button');retomar.type='button';retomar.className='btn btn-sm';retomar.textContent='Abrir preparación';retomar.style.display='block';retomar.style.marginTop='8px';retomar.onclick=function(){if(!vigente())return;if(d.isConnected){if(!d.open)d.showModal();}else iaPrepararPresupuestoGuiado(texto);};respuesta.appendChild(retomar);}
   elegirCliente();return true;
 }
 
 async function iaEnviar() {
+  if(_iaPropietario&&!_iaPropietario()){iaRetirarSesion();return;}
   if (_iaThinking) return;
+  var vigente=iaCapturarVigencia();
+  _iaPropietario=iaCapturarVigencia(true);
+  if(!vigente())return;
   var inp = document.getElementById('ia-input');
   var texto = (inp ? inp.value.trim() : '');
   if (!texto) return;
   inp.value = '';
   inp.style.height = ''; iaInputCambio(inp); if(window.svIaLearning)svIaLearning.syncComposer();
 
-  iaMostrarMensaje('user', texto);
-  if (await iaPrepararPresupuestoGuiado(texto)) return;
-  _iaHistorial.push({ role: 'user', content: texto });
+  var tarea=_iaPendiente={controller:new AbortController()};
+  _iaThinking=true;
+  try {
+    tarea.pregunta=iaMostrarMensaje('user',texto);
+    if (await iaPrepararPresupuestoGuiado(texto) || !vigente()) return;
+    await iaResponderConsulta(texto,tarea,vigente);
+  } finally {
+    if(_iaPendiente===tarea){
+      if(!vigente())iaRetirarSesion({conservarEntrada:true});
+      else {_iaPendiente=null;_iaThinking=false;}
+    }
+  }
+}
+
+async function iaResponderConsulta(texto,tarea,vigente){
+  tarea.mensaje={role:'user',content:texto};
+  _iaHistorial.push(tarea.mensaje);
 
   // Indicador de pensamiento
-  var thinkDiv = iaMostrarMensaje('bot', '...');
+  var thinkDiv = tarea.indicador = iaMostrarMensaje('bot', '...');
   if (thinkDiv) thinkDiv.classList.add('thinking');
-  _iaThinking = true;
 
   // Construir system prompt con contexto filtrado según ROL
   var hoy = new Date().toLocaleDateString('es-AR');
@@ -3012,15 +3091,19 @@ async function iaEnviar() {
   // Llamar a la Cloud Function proxy
   try {
     var mensajes = _iaHistorial.slice(-12);
+    var headers=await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey});
+    if(!vigente())return;
     var resp = await fetch(window.SV_IA_ENDPOINT || 'https://asistente-171899432710.southamerica-east1.run.app', {
       method:  'POST',
-      headers: await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey}),
+      headers: headers,signal:tarea.controller.signal,
       body: JSON.stringify({ system: systemPrompt, messages: mensajes })
     });
+    if(!vigente())return;
     var data = await resp.json();
+    if(!vigente())return;
     if (data.error) {
       if (thinkDiv) { thinkDiv.textContent = '⚠️ ' + (data.error.message || data.mensaje || 'Error del asistente.'); thinkDiv.classList.remove('thinking'); }
-      _iaThinking = false; return;
+      return;
     }
     var respText = (data.content && data.content[0] && data.content[0].text) || 'No pude procesar la respuesta.';
     if (thinkDiv) { thinkDiv.textContent = respText; thinkDiv.classList.remove('thinking'); }
@@ -3031,12 +3114,12 @@ async function iaEnviar() {
       iaActualizarBadge();
     }
   } catch(e) {
+    if(!vigente())return;
     var msgError = e && e.message && e.message.includes('Failed to fetch')
       ? 'No se pudo conectar con el asistente. Verificá tu conexión a internet.'
       : 'Error: ' + (e.message || 'problema desconocido');
     if (thinkDiv) { thinkDiv.textContent = msgError; thinkDiv.classList.remove('thinking'); }
   }
-  _iaThinking = false;
 }
 
 // Mostrar FAB de IA después del login
@@ -39774,6 +39857,7 @@ function agReprogramar(key) {
   AG_REPROGRAMAR=key;
   var panel=document.getElementById('ag-panel-contenido');
   panel.insertAdjacentHTML('beforeend','<div id="ag-reprogramar-form"><label>Fecha<input id="ag-r-fecha" type="date" value="'+escapeHTML(ot.fecha||'')+'"></label><label>Inicio<input id="ag-r-inicio" type="time" value="'+escapeHTML(ot.hora||'')+'"></label><label>Fin<input id="ag-r-fin" type="time" value="'+escapeHTML(ot.horaFin||'')+'"></label><button class="btn btn-primary" onclick="agGuardarReprogramacion()">Guardar horario</button></div>');
+  document.getElementById('ag-reprogramar-form')._svScheduleKey=window.SVAgendaTimeLayout.scheduleKey(ot);
 }
 async function agGuardarReprogramacion() {
   if(!window.tienePermiso('agenda.reprogramar'))return;
@@ -39781,19 +39865,36 @@ async function agGuardarReprogramacion() {
   var ot=(otData||[]).find(function(o){return String(o.fbKey||o.id)===String(AG_REPROGRAMAR);});
   if(!ot || otEstaCerrada(ot))return;
   var fecha=document.getElementById('ag-r-fecha').value,inicio=document.getElementById('ag-r-inicio').value,fin=document.getElementById('ag-r-fin').value;
-  if(!fecha||!inicio||!fin||fin<=inicio){notify('Completá fecha y horario; el fin debe ser posterior al inicio');return;}
+  var horaValida=h=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h);
+  if(!fecha||!horaValida(inicio)||!horaValida(fin)||fin<=inicio){notify('Completá fecha y horario; el fin debe ser posterior al inicio');return;}
   var proposed={fecha:fecha,hora:inicio,horaFin:fin,duracion:''};
-  var conflicto=agGetTodosEventos(true).some(function(e){return String(e.fbKey)!==String(ot.fbKey)&&window.SVAgendaTimeLayout.overlaps(proposed,e);});
+  var layout=window.SVAgendaTimeLayout,form=document.getElementById('ag-reprogramar-form');
+  var baseline=form?._svScheduleKey||layout.scheduleKey(ot);
+  var conflicts=()=>layout.scheduleConflicts(agGetTodosEventos(true),ot.fbKey,proposed);
+  var conflicto=conflicts();
+  function vigente(){
+    return valid()&&selectedKey===AG_REPROGRAMAR&&window.tienePermiso('agenda.reprogramar')&&
+      (!form?._svScheduleKey||document.getElementById('ag-reprogramar-form')===form)&&
+      document.getElementById('ag-r-fecha').value===fecha&&document.getElementById('ag-r-inicio').value===inicio&&document.getElementById('ag-r-fin').value===fin;
+  }
+  function validar(actual){
+    var live=(otData||[]).find(o=>o.fbKey===ot.fbKey);
+    if(disponibilidad&&(disponibilidad!==window._vacDisponibilidadScope||disponibilidad.fecha!==fecha||!disponibilidad.valid()))throw Error('Cambió la disponibilidad.');
+    if(!vigente()||[actual,live].some(o=>!o||o.eliminado||otEstaCerrada(o)||layout.scheduleKey(o)!==baseline)||
+       conflicts()!==conflicto)throw Error('Cambió la agenda.');
+    if((actual.tecnico||actual.tecnicoFbKey)&&periodoVacacionesPara(actual.tecnico,fecha,actual.tecnicoFbKey))throw Error('Técnico no disponible.');
+  }
   if(conflicto&&!await svConfirm('Ya existe una actividad en ese horario. ¿Guardar de todos modos?'))return;
-  if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
+  if(!vigente())return;
   try{
     await svConsultarDisponibilidadVacaciones(fecha);
-    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
-    if(ot.tecnico&&periodoVacacionesPara(ot.tecnico,fecha))throw Error('El técnico está de vacaciones en esa fecha.');
-    await window.SVOTFields.load(ot);
-    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
-    var saved=await window.SVOTFields.save(ot.fbKey,'programacion',proposed);
-    if(!valid()||selectedKey!==AG_REPROGRAMAR)return;
+    if(!vigente())return;
+    var disponibilidad=window._vacDisponibilidadScope;
+    validar(ot);
+    var actual=await window.SVOTFields.load(ot);
+    validar(actual);
+    var saved=await window.SVOTFields.save(ot.fbKey,'programacion',proposed,validar);
+    if(!vigente())return;
     for(var field of window.SVOTFieldsModel.groups.programacion.concat(window.SVOTFieldsModel.markers,window.SVOTFieldsModel.listFields))if(Object.prototype.hasOwnProperty.call(saved,field))ot[field]=saved[field];
     notify('Horario actualizado');_hide('ag-panel-evento');fbCargarAgenda();
   }catch(e){notify('No se pudo guardar el horario. Revisá los datos y volvé a intentarlo.');}
@@ -43147,10 +43248,11 @@ function guardarPeriodoVac() {
   var vigente=svCapturarContextoOperacion(),database=window.fbDB;
   var fkey = window._modalVacEmpKey || (document.getElementById('vac-emp-sel')?document.getElementById('vac-emp-sel').value:'');
   var desde=document.getElementById('vac-desde').value, hasta=document.getElementById('vac-hasta').value;
-  var dias=parseInt(document.getElementById('vac-dias').value)||0;
+  var dias=Number(document.getElementById('vac-dias').value);
   if (!fkey||!desde||!hasta) { notify('Completá los datos'); return; }
   var emp=Object.values(empData||{}).find(function(e){return e.fbKey===fkey;});
-  if (hasta<desde || dias<=0) { notify('Revisá las fechas y la cantidad de días'); return; }
+  var fechaValida=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  if (!fechaValida(desde)||!fechaValida(hasta)||hasta<desde||!Number.isSafeInteger(dias)||dias<=0) { notify('Revisá las fechas y la cantidad de días'); return; }
   var payload={
     empleadoId:fkey, empleadoNombre:emp?emp.nombre:'', desde:desde, hasta:hasta, dias:dias,
     obs:document.getElementById('vac-obs').value, ts:Date.now()
@@ -43163,7 +43265,7 @@ function guardarPeriodoVac() {
     ? window.fbUpdate(window.fbRef(database,'sisventas/vacaciones/'+periodoKey),payload)
     : window.fbPush(window.fbRef(database,'sisventas/vacaciones'),payload);
   var guardado=operacion.then(function(){
-    if(!vigente()||!window.tienePermiso('vacaciones.editar')||window._modalVacPeriodoKey!==periodoKey)return;
+    if(!vigente()||database!==window.fbDB||!window.tienePermiso('vacaciones.editar')||window._modalVacPeriodoKey!==periodoKey)return;
     var empleadoActual=window._modalVacEmpKey||(document.getElementById('vac-emp-sel')?document.getElementById('vac-emp-sel').value:'');
     if(empleadoActual!==fkey||document.getElementById('vac-desde')!==formulario)return;
     if(formulario.value!==desde||document.getElementById('vac-hasta').value!==hasta||
@@ -43188,13 +43290,13 @@ function _empleadoPorNombreVacaciones(nombre) {
   })||null;
 }
 
-function periodoVacacionesPara(nombreTecnico, fecha) {
-  var emp=_empleadoPorNombreVacaciones(nombreTecnico);
+function periodoVacacionesPara(nombreTecnico, fecha, tecnicoFbKey) {
+  var emp=tecnicoFbKey?{fbKey:tecnicoFbKey}:_empleadoPorNombreVacaciones(nombreTecnico);
   var clave=_normalizarNombreVacaciones(nombreTecnico);
   var scope=window._vacDisponibilidadScope;
   var periodos=scope?.fecha===fecha&&scope.valid()?window._vacDisponibilidad||[]:svPuedeLeerDominio('vacaciones') ? (window._vacPeriodos||[]) : (window._vacDisponibilidad||[]);
   return periodos.find(function(p){
-    var mismo=emp ? p.empleadoId===emp.fbKey : _normalizarNombreVacaciones(p.empleadoNombre)===clave;
+    var mismo=emp&&p.empleadoId ? p.empleadoId===emp.fbKey : !!clave&&_normalizarNombreVacaciones(p.empleadoNombre)===clave;
     var estado=_normalizarNombreVacaciones(p.estado);
     return mismo && estado!=='rechazado' && estado!=='cancelado' && p.desde<=fecha && p.hasta>=fecha;
   })||null;

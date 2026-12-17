@@ -8,12 +8,36 @@ async function load(row){var c=context();if(!sdk||!M.key(row?.fbKey))throw Error
 function valuesOf(row,group){return Object.fromEntries(M.groups[group].map(function(field){return [field,Object.prototype.hasOwnProperty.call(row,field)?row[field]:undefined];}));}
 function remember(key,id){var ids=confirmed.get(key)||[];ids.push(id);confirmed.set(key,ids.slice(-32));}
 function applyPlan(row,p){return {...clone(row),...p.values,_svOTFieldsBase:clone(p.base),_svOTFieldsRevision:p.revision,_svOTFieldsOperation:p.operation,_svListRevision:p.listRevision,_svListOperation:p.operation};}
-async function once(key,group,values,c){c.check();var entry=records.get(key);if(!entry)throw Error('Volvé a abrir la OT antes de cambiar sus datos.');entry.check();if(!allowed(entry.row,group))throw Error('No tenés permiso para modificar este campo.');M.validateValues(group,values);if(equal(valuesOf(entry.row,group),values))return {...clone(entry.row),fbKey:key};var id=root.crypto.randomUUID(),before=clone(entry.row),expected=valuesOf(before,group),attempt=0;pending.set(key,id);
- try{while(true){c.check();if(!allowed(before,group))throw Error('Los permisos cambiaron.');var p=M.plan(before,group,values,{id:id,uid:c.uid,at:Date.now()}),patch=M.wire(key,p);patch['sv_ot_fields_audit/'+key+'/'+id].at=sdk.serverTimestamp();
+async function once(key,group,values,c,beforeSchedule){c.check();var entry=records.get(key);if(!entry)throw Error('Volvé a abrir la OT antes de cambiar sus datos.');entry.check();if(!allowed(entry.row,group))throw Error('No tenés permiso para modificar este campo.');M.validateValues(group,values);if(equal(valuesOf(entry.row,group),values))return {...clone(entry.row),fbKey:key};var id=root.crypto.randomUUID(),before=clone(entry.row),expected=valuesOf(before,group),attempt=0;pending.set(key,id);
+ try{while(true){c.check();if(beforeSchedule)beforeSchedule({...clone(before),fbKey:key});if(!allowed(before,group))throw Error('Los permisos cambiaron.');var p=M.plan(before,group,values,{id:id,uid:c.uid,at:Date.now()}),patch=M.wire(key,p);patch['sv_ot_fields_audit/'+key+'/'+id].at=sdk.serverTimestamp();
   try{await sdk.update(sdk.ref(c.db),patch);c.check();var next=applyPlan(before,p);records.set(key,{row:next,check:c.check});remember(key,id);var events=historyCache.get(key)||[];events.push(p.change);historyCache.set(key,events.slice(-50));return {...clone(next),fbKey:key};}
   catch(error){c.check();var audit=(await sdk.get(sdk.ref(c.db,'sv_ot_fields_audit/'+key+'/'+id))).val();c.check();if(audit){if(audit.id!==id||audit.uid!==c.uid||audit.group!==group||!equal(audit.values,values))throw Error('El intento de guardado no corresponde a este cambio.');var committed=await read(key,c);remember(key,id);return {...clone(committed),fbKey:key};}var fresh=await read(key,c);if(attempt===0&&(fresh._svListRevision??0)!==(before._svListRevision??0)&&equal(valuesOf(fresh,group),expected)){before=fresh;attempt++;continue;}if(!equal(valuesOf(fresh,group),expected))throw Object.assign(Error('Este campo cambió durante el guardado. Revisá el dato actual antes de volver a guardar.'),{code:'SV_OT_FIELDS_CONFLICT',current:{...clone(fresh),fbKey:key}});throw error;}
  }}finally{if(pending.get(key)===id)pending.delete(key);}}
-function save(key,group,values){var c;try{c=context();}catch(error){return Promise.reject(error);}if(!sdk||!M.key(key)||!M.groups[group])return Promise.reject(Error('Volvé a abrir la OT.'));var queueKey=key+':'+group,existing=queues.get(queueKey);if(existing){existing.values=clone(values);return existing.promise;}var entry={values:clone(values),promise:null};queues.set(queueKey,entry);var previous=queues.get(key)?.promise||Promise.resolve();entry.promise=previous.catch(function(){}).then(async function(){var result;while(true){var desired=entry.values;result=await once(key,group,desired,c);if(desired===entry.values)return result;}}).finally(function(){if(queues.get(queueKey)===entry)queues.delete(queueKey);if(queues.get(key)===entry)queues.delete(key);});queues.set(key,entry);return entry.promise;}
+function save(key,group,values,validateSchedule){
+ // La disponibilidad corresponde sólo a la OT revisada, incluso al reintentar por revisión.
+ var beforeSchedule=group==='programacion'&&typeof validateSchedule==='function'?validateSchedule:null;
+ var c;
+ try{c=context();}catch(error){return Promise.reject(error);}
+ if(!sdk||!M.key(key)||!M.groups[group])return Promise.reject(Error('Volvé a abrir la OT.'));
+ var queueKey=key+':'+group,existing=queues.get(queueKey);
+ if(existing){
+  if(existing.beforeSchedule||beforeSchedule)return Promise.reject(Error('Hay un horario pendiente de confirmación.'));
+  existing.values=clone(values);return existing.promise;
+ }
+ var entry={values:clone(values),promise:null,beforeSchedule:beforeSchedule};
+ queues.set(queueKey,entry);
+ var previous=queues.get(key)?.promise||Promise.resolve();
+ entry.promise=previous.catch(function(){}).then(async function(){
+  while(true){
+   var desired=entry.values,result=await once(key,group,desired,c,beforeSchedule);
+   if(desired===entry.values)return result;
+  }
+ }).finally(function(){
+  if(queues.get(queueKey)===entry)queues.delete(queueKey);
+  if(queues.get(key)===entry)queues.delete(key);
+ });
+ queues.set(key,entry);return entry.promise;
+}
 function snapshotStatus(row){var key=row?.fbKey,id=row?._svOTFieldsOperation;if(!key||!id||row._svListOperation!==id)return null;return pending.get(key)===id?'pending':(confirmed.get(key)||[]).includes(id)?'confirmed':null;}
 async function loadHistory(row){var c=context();if(!sdk||!M.key(row?.fbKey))return [];var ref=sdk.query(sdk.ref(c.db,'sv_ot_fields_audit/'+row.fbKey),sdk.orderByChild('revision'),sdk.limitToLast(50)),snap=await sdk.get(ref);c.check();var merged=new Map();for(var event of (historyCache.get(row.fbKey)||[]).concat(Object.values(snap.val()||{})))if(event&&event.id)merged.set(event.id,event);historyCache.set(row.fbKey,[...merged.values()].sort(function(a,b){return a.revision-b.revision;}).slice(-50));return history(row);}
 function history(row){return (historyCache.get(row.fbKey)||[]).slice().sort(function(a,b){return a.revision-b.revision;}).map(function(e){return {fecha:new Date(e.at).toLocaleString('es-AR'),usuario:e.uid===root.currentUserUid?root.currentUser||'Ficha OT':'Ficha OT',actorUid:e.uid,accion:'Campo actualizado: '+({programacion:'programación',tecnico:'técnico',tipoVisita:'tipo de visita',direccion:'dirección',obs:'notas administrativas',obsTecnico:'notas de visita',prioridad:'prioridad'}[e.group]||'datos')};});}

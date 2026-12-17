@@ -1,19 +1,37 @@
 (function () {
   'use strict';
   var rules = [], recognition = null, teachingTurns = [], teaching = null, teachingOwner = null, teachingEpoch = 0;
-  function teachingContext(){var user=window.fbAuth&&window.fbAuth.currentUser,uid=window.currentUserUid,role=typeof currentRole==='undefined'?'':currentRole;return {user:user,uid:uid,auth:window.fbAuth,db:window.fbDB,role:role,epoch:teachingEpoch,sessionEpoch:window._svOperacionesSesionEpoch,revision:JSON.stringify((window.PERMISOS_ROLES||{})[role]||null),view:window._impersonacionOriginal,headers:window.SVServiceAuth,endpoint:window.SV_IA_ENDPOINT,input:document.getElementById('ia-input'),button:document.getElementById('ia-ensenar')};}
-  function teachingCurrent(c){var n=teachingContext();return !!c&&!!c.user&&c.user.uid===c.uid&&admin()&&!window._impersonacionOriginal&&Object.keys(c).every(function(k){return c[k]===n[k];});}
-  function retireTeaching(){teachingEpoch++;if(teaching&&teaching.controller)teaching.controller.abort();teaching=null;teachingOwner=null;teachingTurns=[];stop();}
-  ['sisventas:session-ended','sisventas:session-ready','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:database-changed'].forEach(function(name){document.addEventListener(name,retireTeaching);});
+  function teachingContext(){var user=window.fbAuth&&window.fbAuth.currentUser,uid=window.currentUserUid,role=typeof currentRole==='undefined'?'':currentRole;return {user:user,uid:uid,auth:window.fbAuth,db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL,role:role,epoch:teachingEpoch,sessionEpoch:window._svOperacionesSesionEpoch,revision:JSON.stringify((window.PERMISOS_ROLES||{})[role]||null),view:window._impersonacionOriginal,headers:window.SVServiceAuth,endpoint:window.SV_IA_ENDPOINT,input:document.getElementById('ia-input'),button:document.getElementById('ia-ensenar')};}
+  var settings=null, rulesOwner=null;
+  function sameContext(c){var n=teachingContext();return !!c&&!window._impersonacionOriginal&&Object.keys(c).every(function(k){return c[k]===n[k];});}
+  function teachingCurrent(c){return sameContext(c)&&!!c.user&&c.user.uid===c.uid&&admin();}
+  function retireTeaching(){
+    teachingEpoch++;
+    var pending=teaching;
+    teaching=null;teachingOwner=null;teachingTurns=[];rules=[];rulesOwner=null;
+    if(pending){
+      pending.controller?.abort();
+      var button=pending.owner.button;
+      if(button){button.disabled=false;button.textContent='Enseñar';}
+    }
+    if(settings){settings.close();settings=null;}
+    stopRecognition();
+  }
+  document.addEventListener('sisventas:session-ready',retireTeaching);
+  if(!window.iaRetirarSesion)['session-ended','session-changed','role-changed','permissions-changed','database-changed','page-changed'].forEach(function(name){document.addEventListener('sisventas:'+name,retireTeaching);});
   function admin() { return typeof currentRole !== 'undefined' && currentRole === 'admin'; }
   function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
   async function load() {
     if (!window.fbDB || !window.fbGet) throw Error('Esperá a que conecte el sistema.');
+    var owner=teachingContext();
     var snap = await window.fbGet(window.fbRef(window.fbDB, 'sv_ia_reglas'));
+    if(!sameContext(owner))return;
+    rulesOwner=owner;
     rules = Object.values(snap.val() || {}).filter(function (r) { return r && r.activa === true; });
   }
   function apply(items, base) {
     var out = base.slice();
+    if(!sameContext(rulesOwner))return out;
     rules.forEach(function (r) {
       var qty = items.filter(function(i) { return !i.automatico && norm(i.p.categoria) === norm(r.categoria); }).reduce(function(n,i) { return n + Number(i.qty || 0); },0);
       if (!qty) return;
@@ -28,7 +46,8 @@
   async function manage(proposal,owner) {
     owner=owner||teachingContext();if (!teachingCurrent(owner)) return;
     try { await load();if(!teachingCurrent(owner))return; } catch(e) { if(teachingCurrent(owner))notify('No se pudieron leer las reglas: '+e.message); return; }
-    var d=document.createElement('dialog'); d.className='ia-settings'; d.style.cssText='position:fixed;inset:0;margin:auto;width:min(650px,92vw);max-height:85vh;overflow:auto;padding:24px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px';
+    if(settings)settings.close();
+    var d=settings=document.createElement('dialog'); d.className='ia-settings'; d.style.cssText='position:fixed;inset:0;margin:auto;width:min(650px,92vw);max-height:85vh;overflow:auto;padding:24px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px';
     function el(tag,text,parent) {var e=document.createElement(tag);e.textContent=text||'';(parent||d).appendChild(e);return e;}
     var head=el('div');head.className='ia-settings-head';el('h3','Configuración del asistente',head);var close=el('button','×',head);close.className='btn btn-sm';close.setAttribute('aria-label','Cerrar configuración');close.onclick=function(){d.close();};
     el('p','Las reglas confirmadas se aplican también a administración.').className='ia-settings-help';var manual=el('details');manual.className='ia-settings-section';manual.open=!!proposal;el('summary','Configurar una regla manualmente',manual);var original=d;d=manual;
@@ -39,10 +58,10 @@
     var l=el('label','Cantidad por unidad de la categoría'),q=el('input','',l);q.type='number';q.min='1';q.step='1';q.value='1';q.className='search-input';
     if(proposal){cat.value=proposal.categoria;prod.value=proposal.codigo;q.value=proposal.cantidad;}
     var preview=el('p');function update(){preview.textContent='Por cada producto de '+cat.value+', agregar '+q.value+' × '+prod.options[prod.selectedIndex]?.textContent+'. Reemplaza la sugerencia de ese mismo código.';}cat.onchange=prod.onchange=q.oninput=update;update();
-    function button(text,fn){var b=el('button',text);b.type='button';b.className='btn btn-sm';b.onclick=fn;return b;}
+    function button(text,fn){var b=el('button',text);b.type='button';b.className='btn btn-sm';b.onclick=function(e){if(!b.disabled&&settings===original&&original.open&&teachingCurrent(owner))return fn.call(b,e);};return b;}
     button('Confirmar y guardar regla',async function(){if(!teachingCurrent(owner))return;var n=Number(q.value);if(!cat.value||!prod.value||!Number.isInteger(n)||n<=0){notify('Revisá categoría, producto y cantidad.');return;}var b=this;b.disabled=true;try{var key=encodeURIComponent(cat.value+'|'+prod.value).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key),{categoria:cat.value,codigo:prod.value,cantidad:n,activa:true,actualizadaEn:Date.now(),autor:currentUserUid||''});if(teachingCurrent(owner)){notify('Regla compartida guardada.');d.close();}}catch(e){if(teachingCurrent(owner))notify('No se guardó la regla: '+e.message);}finally{if(teachingCurrent(owner))b.disabled=false;}});
     d=original;el('h4','Reglas guardadas ('+rules.length+')');if(!rules.length)el('p','Todavía no hay reglas guardadas.').className='ia-settings-help';rules.forEach(function(r){el('p',r.categoria+' → '+r.cantidad+' × '+r.codigo);button('Desactivar',async function(){if(!teachingCurrent(owner))return;this.disabled=true;try{var key=encodeURIComponent(r.categoria+'|'+r.codigo).replace(/\./g,'%2E');await window.fbSet(window.fbRef(window.fbDB,'sv_ia_reglas/'+key+'/activa'),false);if(teachingCurrent(owner)){d.close();notify('Regla desactivada.');}}catch(e){if(teachingCurrent(owner)){this.disabled=false;notify(e.message);}}});});
-    button('Cerrar',function(){d.close();});d.addEventListener('close',function(){d.remove();});document.body.appendChild(d);d.showModal();
+    button('Cerrar',function(){d.close();});d.addEventListener('close',function(){if(settings===d)settings=null;d.remove();});document.body.appendChild(d);d.showModal();
   }
   async function runTeaching(entry){
     var owner=entry.owner;function current(){return teaching===entry&&teachingCurrent(owner);}if(!current())return;
@@ -72,19 +91,25 @@
     var entry={owner:owner,controller:typeof AbortController==='function'?new AbortController():null,promise:null};teaching=entry;
     entry.promise=Promise.resolve().then(function(){return runTeaching(entry);}).finally(function(){if(teaching===entry)teaching=null;});return entry.promise;
   }
-  function stop(){if(recognition){recognition.abort();recognition=null;}}
+  function stopRecognition(){
+    var r=recognition;if(!r)return;
+    recognition=null;
+    var button=document.getElementById('ia-dictar');
+    if(button){button.textContent='Dictar';button.setAttribute('aria-pressed','false');}
+    try{r.abort();}catch(_){}
+  }
   function dictate(){
     if(recognition){recognition.stop();return;}
     var R=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!R){notify('Este navegador no admite dictado. Podés usar el micrófono del teclado del celular.');return;}
     var input=document.getElementById('ia-input'),button=document.getElementById('ia-dictar'),prefix=input.value.trim();
-    var r=new R();recognition=r;r.lang='es-AR';r.continuous=false;r.interimResults=false;
-    r.onresult=function(e){var text=Array.from(e.results).map(function(result){return result[0].transcript;}).join(' ');input.value=(prefix?prefix+' ':'')+text;input.dispatchEvent(new Event('input',{bubbles:true}));};
-    r.onerror=function(e){notify(e.error==='not-allowed'?'Permití el micrófono para dictar.':'No se pudo transcribir el audio. Intentá nuevamente.');};
-    r.onend=function(){recognition=null;button.textContent='Dictar';button.setAttribute('aria-pressed','false');};
+    var owner=teachingContext(),r=new R();recognition=r;r.lang='es-AR';r.continuous=false;r.interimResults=false;
+    r.onresult=function(e){if(recognition!==r||!sameContext(owner))return;var text=Array.from(e.results).map(function(result){return result[0].transcript;}).join(' ');input.value=(prefix?prefix+' ':'')+text;input.dispatchEvent(new Event('input',{bubbles:true}));};
+    r.onerror=function(e){if(recognition!==r||!sameContext(owner))return;notify(e.error==='not-allowed'?'Permití el micrófono para dictar.':'No se pudo transcribir el audio. Intentá nuevamente.');};
+    r.onend=function(){if(recognition!==r)return;recognition=null;button.textContent='Dictar';button.setAttribute('aria-pressed','false');};
     try{r.start();button.textContent='Detener';button.setAttribute('aria-pressed','true');}catch(e){recognition=null;notify(e.message);}
   }
   function syncComposer(){var i=document.getElementById('ia-input'),b=document.getElementById('ia-ensenar');if(b)b.hidden=!admin()||!i||!i.value.trim();}
   document.addEventListener('input',function(e){if(e.target.id==='ia-input')syncComposer();});
-  window.svIaLearning={syncComposer:syncComposer,teach:teach,load:load,apply:apply,manage:manage,dictate:dictate,stop:stop};
+  window.svIaLearning={syncComposer:syncComposer,teach:teach,load:load,apply:apply,manage:manage,dictate:dictate,stop:retireTeaching};
 })();

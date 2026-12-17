@@ -266,3 +266,16 @@ test('superficie del módulo no contiene escrituras, consultas de raíz ni arran
   assert.doesNotMatch(source, /fbGet\(|fbSet\(|fbUpdate\(|fbRemove\(|fbRunTransaction\(|setInterval\(|setTimeout\(/);
   assert.doesNotMatch(source, /sisventas\/gastos|sisventas:session-ready/);
 });
+
+test('V4-19 descarta una respuesta de la base anterior antes de decodificar haberes',async()=>{
+ const pending=Promise.withResolvers();
+ let decoded=0;
+ const f=fixture({employees:{a:{fbKey:'a',nombre:'Persona ficticia',cargoId:'cargo'}},read:()=>pending.promise});
+ const task=f.api.review();await pause();
+ assert.equal(f.requests.length,1);
+ f.root.fbDB={};
+ pending.resolve({ok:true,json:async()=>{decoded++;return {monto:700};}});
+ assert.equal((await task).status,'cancelled');
+ assert.equal(decoded,0);
+ assert.equal(f.notices.length,0);
+});

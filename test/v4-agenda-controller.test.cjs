@@ -17,7 +17,7 @@ function fixture(){
    removeRecord:async(p,d,allowed)=>{a.equal(allowed(d),true);s.guard.push(p);return {committed:true};}}};
  const fields=require('../js/modules/ot-fields-direct').create(root,require('../js/core/ot-fields-model'));
  fields.install({ref:(_,p='')=>p,get:async p=>({val:()=>p==='sisventas/ordenes_trabajo/ot'?structuredClone(row):null}),
-  update:async(_,patch)=>s.writes.push(patch),serverTimestamp:()=>123});
+  update:async(_,patch)=>{if(s.onUpdate)await s.onUpdate();s.writes.push(patch);},serverTimestamp:()=>123});
  root.SVOTFields=fields;
  const api=create({root,session,view:{current:()=>s.live,selected:()=>s.key},now:()=>100});
  return {api,s,selected,row,root};
@@ -239,4 +239,84 @@ test('Agenda: salir y volver con acuse perdido y permiso revocado mantiene el pe
  const h=browser(store,{row});await h.api.start();
  a.equal(h.api.pending(),null);a.equal(store.size,0);a.equal(h.s.writes.length,0);
  a.deepEqual(h.reads,['/sisventas/agenda/event.json']);h.api.dispose();
+});
+
+test('V4-36 un homónimo con otra clave no hereda la disponibilidad del técnico anterior',async()=>{
+ const {api,s,selected,row}=fixture();
+ selected.tecnicoFbKey='uno';row.tecnicoFbKey='dos';
+ await a.rejects(api.reschedule(selected,slot),/AGENDA_CHANGED/);
+ a.deepEqual(s.writes,[]);
+});
+test('V4-36 la licencia se consulta por la clave del técnico de la OT',async()=>{
+ const {api,s,selected,row,root}=fixture();
+ selected.tecnicoFbKey=row.tecnicoFbKey='dos';
+ root.periodoVacacionesPara=(name,date,key)=>key==='dos'&&date===slot.fecha;
+ await a.rejects(api.reschedule(selected,slot),/AGENDA_VACATION/);
+ a.deepEqual(s.writes,[]);
+});
+for(const conflict of ['nuevo','reemplazado','tecnico'])test('V4-36 revalida el cruce tras verificar licencia: '+conflict,async()=>{
+ const {api,s,selected}=fixture();
+ const existing={...event,fbKey:'otra',horaFin:'10:30',tecnico:'Ana'};
+ if(conflict!=='nuevo')s.events=[existing];
+ s.hook=()=>{s.events=[{...existing,fbKey:conflict==='tecnico'?'otra':'nueva',tecnico:'Sol'}];};
+ await a.rejects(api.reschedule(selected,slot),/AGENDA_CHANGED/);
+ a.deepEqual(s.writes,[]);
+});
+test('V4-36 no reutiliza la confirmación al reintentar si cambió el técnico remoto',async()=>{
+ const {api,s,selected,row}=fixture();
+ row.tecnicoFbKey=selected.tecnicoFbKey='primero';
+ let attempts=0;
+ s.onUpdate=()=>{if(++attempts===1){row.tecnicoFbKey='otro';row._svListRevision++;throw Error('conflicto de revisión');}};
+ await a.rejects(api.reschedule(selected,slot),/AGENDA_CHANGED/);
+ a.equal(attempts,1);a.deepEqual(s.writes,[]);
+});
+test('V4-36 cruce confirmado sin cambios permite una única escritura',async()=>{
+ const {api,s,selected}=fixture();
+ s.events=[{...event,fbKey:'otra',horaFin:'10:30'}];
+ await api.reschedule(selected,slot);
+ a.deepEqual(s.calls,['confirm']);a.equal(s.writes.length,1);
+});
+
+for(const scenario of ['válida','homónimo','cambio de ficha','cambio de hora','reemplazo del formulario']){
+ test('V4-36 apertura real y confirmación en el controlador instalado: '+scenario,async()=>{
+  const {root,s,fields,install}=hostFixture();
+  const vm=require('node:vm'),{functionSource}=require('./helpers/app-functions.cjs');
+  const row=await root.SVOTFields.load({fbKey:'ot'});
+  root.otData=[row];root.escapeHTML=String;root.window=root;
+  fields['ag-panel-contenido']={insertAdjacentHTML(){
+   fields['ag-reprogramar-form']={remove(){}};
+   for(const [name,value]of Object.entries(slot))fields['ag-r-'+name]={value};
+  }};
+  vm.runInNewContext(functionSource('agReprogramar'),root);
+  install();root.agReprogramar('ot');
+  if(scenario==='homónimo')row.tecnicoFbKey='otra-persona';
+  s.hook=()=>{
+   if(scenario==='cambio de ficha')root.otData=[{...row,tecnico:'Sol'}];
+   if(scenario==='cambio de hora')fields['ag-r-inicio'].value='11:30';
+   if(scenario==='reemplazo del formulario')root.agReprogramar('ot');
+  };
+  const ok=scenario==='válida';
+  a.equal(await root.agGuardarReprogramacion(),ok);
+  a.equal(s.writes.length,ok?1:0);
+  a.equal(s.calls.includes('hide'),ok);
+ });
+}
+
+test('V4-36 los cambios de programación no absorben una confirmación de otro horario en cola',async()=>{
+ const {root,s}=fixture();
+ const fields=root.SVOTFields;
+ await fields.load({fbKey:'ot'});
+ const proposal={fecha:slot.fecha,hora:slot.inicio,horaFin:slot.fin,duracion:''};
+ let checks=0;
+ const pending=fields.save('ot','programacion',proposal,()=>checks++);
+ await a.rejects(fields.save('ot','programacion',{...proposal,horaFin:'12:00'}),/pendiente de confirmación/);
+ const saved=await pending;
+ a.equal(saved.horaFin,'11:00');a.equal(checks,1);a.equal(s.writes.length,1);
+});
+test('V4-36 una actualización ajena al horario conserva el reintento autorizado',async()=>{
+ const {api,s,selected,row}=fixture();
+ let attempts=0;
+ s.onUpdate=()=>{if(++attempts===1){row.obs='Conservar';row._svListRevision++;throw Error('revisión nueva');}};
+ const saved=await api.reschedule(selected,slot);
+ a.equal(saved.obs,'Conservar');a.equal(attempts,2);a.equal(s.writes.length,1);
 });

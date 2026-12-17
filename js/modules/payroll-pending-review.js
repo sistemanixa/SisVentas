@@ -53,7 +53,7 @@
 
     // These listeners only cancel a user-requested review; they never start I/O.
     if (root.document && typeof root.document.addEventListener === 'function') {
-      ['sisventas:session-ended', 'sisventas:role-changed', 'sisventas:page-changed', 'sisventas:foreground-paused'].forEach(function(event) {
+      ['sisventas:session-ended', 'sisventas:session-changed', 'sisventas:database-changed', 'sisventas:permissions-changed', 'sisventas:role-changed', 'sisventas:page-changed', 'sisventas:foreground-paused'].forEach(function(event) {
         root.document.addEventListener(event, cancel);
       });
       root.document.addEventListener('visibilitychange', function() { if (!visible()) cancel(); });
@@ -61,7 +61,7 @@
     if (typeof root.addEventListener === 'function') root.addEventListener('hashchange', cancel);
 
     function contextCurrent(operation) {
-      var same = visible() && route() === operation.route &&
+      var same = root.fbDB === operation.db && visible() && route() === operation.route &&
         root.currentUserUid === operation.uid && root.fbAuth && root.fbAuth.currentUser === operation.user &&
         root.currentRole === operation.role && (root._svOperacionesSesionEpoch || 0) === operation.epoch &&
         !root._impersonacionOriginal && allowed() && root._empleadosDatosListos === true && !root._empleadosCargaError;
@@ -97,7 +97,7 @@
     async function readMonth(operation, employee, month, token) {
       assertCurrent(operation);
       var path = 'sisventas/haberes/' + employee.key + '/' + month.key;
-      var reference = root.fbRef(root.fbDB, path);
+      var reference = root.fbRef(operation.db, path);
       var url = new URL(String(reference).replace(/\/$/, '') + '.json');
       // A Firebase reference supplies the origin; only this exact leaf is read.
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
@@ -155,7 +155,7 @@
         return { status: 'no-employees', month: month.key };
       }
       var role = root.currentRole, revision = root.PERMISOS_ROLES && root.PERMISOS_ROLES[role];
-      var operation = { uid: uid, user: user, role: role, revision: revision && revision.indiceRevision,
+      var operation = { db: root.fbDB, uid: uid, user: user, role: role, revision: revision && revision.indiceRevision,
         epoch: root._svOperacionesSesionEpoch || 0, route: route(), directory: directorySignature(),
         controller: new root.AbortController(), cancelled: false, failed: false };
       var restoreButton = buttonBusy();

@@ -107,29 +107,36 @@
     return {key:fbKey,confirmed:true};
    });
   }
-  async function reschedule(selected,{fecha,inicio,fin}){
+  async function reschedule(selected,{fecha,inicio,fin},unchanged=()=>true){
    const {fbKey}=selected;
    if(!key(fbKey)||!date(fecha)||!time(inicio)||!time(fin)||fin<=inicio)fail('AGENDA_FIELDS');
    const proposed={fecha,hora:inicio,horaFin:fin,duracion:''},fields=root.SVOTFields;
-   const baseline=JSON.stringify([selected.tecnico,selected.fecha,selected.hora,selected.horaFin,selected.duracion]);
+   const baseline=layout.scheduleKey(selected);
    function valid(row){
     check('reprogramar');
     if(!session.canRead(actor,'ordenesTrabajo')||view.selected()!==fbKey||fields!==root.SVOTFields||
       row?.fbKey!==fbKey||row.eliminado||root.otEstaCerrada(row)||
-      JSON.stringify([row.tecnico,row.fecha,row.hora,row.horaFin,row.duracion])!==baseline)fail('AGENDA_CHANGED');
+      !unchanged()||layout.scheduleKey(row)!==baseline||layout.scheduleKey(selected)!==baseline)fail('AGENDA_CHANGED');
    }
    valid(selected);
    return run('ot/'+fbKey,JSON.stringify([baseline,proposed]),async()=>{
     valid(selected);
     const row=await fields.load({fbKey});
     valid(row);
-    const overlaps=events(true).some(e=>!(e.ref&&String(e.fbKey)===fbKey)&&layout.overlaps(proposed,e));
+    const conflicts=()=>layout.scheduleConflicts(events(true),fbKey,proposed);
+    const overlaps=conflicts();
     if(overlaps&&!await root.svConfirm('Ya existe una actividad en ese horario. ¿Guardar de todos modos?'))return {cancelled:true};
     valid(row);
     await root.svConsultarDisponibilidadVacaciones(fecha);
-    valid(fields.current(fbKey));
-    if(row.tecnico&&root.periodoVacacionesPara(row.tecnico,fecha))fail('AGENDA_VACATION');
-    const saved=await fields.save(fbKey,'programacion',proposed);
+    const availability=root._vacDisponibilidadScope;
+    function beforeWrite(current){
+     if(availability&&(availability!==root._vacDisponibilidadScope||availability.fecha!==fecha||!availability.valid()))fail('AGENDA_CHANGED');
+     valid(current);
+     if(conflicts()!==overlaps)fail('AGENDA_CHANGED');
+     if((row.tecnico||row.tecnicoFbKey)&&root.periodoVacacionesPara(row.tecnico,fecha,row.tecnicoFbKey))fail('AGENDA_VACATION');
+    }
+    beforeWrite(fields.current(fbKey));
+    const saved=await fields.save(fbKey,'programacion',proposed,beforeWrite);
     check('reprogramar');
     if(view.selected()!==fbKey||saved?.fbKey!==fbKey||saved.fecha!==fecha||saved.hora!==inicio||saved.horaFin!==fin)fail('AGENDA_UNCONFIRMED');
     return saved;
@@ -206,8 +213,14 @@
   bindings.agGuardarReprogramacion=async function(){
    try{
     const key=root.AG_REPROGRAMAR,row=root.otData.find(x=>x.fbKey===key);
-    const saved=await api.reschedule(row,{fecha:byId('ag-r-fecha').value,inicio:byId('ag-r-inicio').value,fin:byId('ag-r-fin').value});
-    if(saved.cancelled||!active()||key!==root.AG_REPROGRAMAR)return false;
+    const form=byId('ag-reprogramar-form'),baseline=form?._svScheduleKey||layout.scheduleKey(row);
+    const read=()=>({fecha:byId('ag-r-fecha').value,inicio:byId('ag-r-inicio').value,fin:byId('ag-r-fin').value});
+    const slot=read(),sameForm=()=>byId('ag-reprogramar-form')===form&&JSON.stringify(read())===JSON.stringify(slot);
+    const saved=await api.reschedule(row,slot,()=>{
+     const live=root.otData.find(x=>x.fbKey===key);
+     return sameForm()&&!!live&&!live.eliminado&&!root.otEstaCerrada(live)&&layout.scheduleKey(live)===baseline;
+    });
+    if(saved.cancelled||!active()||key!==root.AG_REPROGRAMAR||!sameForm())return false;
     root._hide('ag-panel-evento');notify('Horario actualizado');api.refresh();return true;
    }catch(e){return report(e);}
   };

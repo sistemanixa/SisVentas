@@ -179,7 +179,14 @@
       const opened=Array.from(root().querySelectorAll('details[open]')).map(n=>context.summaries?n.dataset.surveyKey:n.querySelector('summary')?.textContent);
       const data=snap.val()||{};if(!current()){retireList(state);return;}
       const all=context.summaries?context.summaryApi.parseIndex(data):Object.values(data).sort((a,b)=>String(b.savedAt).localeCompare(String(a.savedAt)));
-      const fingerprint=JSON.stringify(all);if(state.fingerprint===fingerprint){state.loadingSource?.ready();return;}state.fingerprint=fingerprint;state.details.forEach(detail=>detail.stop(false));
+      const fingerprint=JSON.stringify(all),unchanged=state.fingerprint===fingerprint;
+      if(context.summaries&&(!unchanged||!state.summariesByKey)){
+        state.summariesByKey=new Map(all.map(({key,...row})=>[key,row]));
+        // Al volver de una pausa el listado sigue dibujado, pero sus escuchas ya se retiraron.
+        if(unchanged)root().querySelectorAll('details[open]').forEach(node=>openSummaryDetail(node,state,false));
+      }
+      if(unchanged){state.loadingSource?.ready();return;}
+      state.fingerprint=fingerprint;state.details.forEach(detail=>detail.stop(false));
       root().innerHTML='<div class="rel-shell"><header class="rel-heading"><h1>Relevamientos guardados</h1><button class="btn btn-primary" data-resume>'+ (draft?'Volver al borrador':'Nuevo relevamiento')+'</button></header><div class="rel-saved">'+(all.map(d=>'<details class="rel-summary" '+(context.summaries?'data-survey-key="'+esc(d.key)+'"':'')+'><summary><strong>'+esc(d.cliente)+'</strong><span>'+esc(d.direccion)+' · '+esc(d.savedAt?new Date(d.savedAt).toLocaleDateString('es-AR'):'Sin fecha')+'</span></summary>'+(context.summaries?'<div data-survey-body></div>':'<p>'+esc(d.id)+' · '+esc(d.autor)+'</p>'+summary(d))+'</details>').join('')||'<p>Todavía no hay relevamientos guardados.</p>')+'</div></div>';
       root().querySelectorAll('details').forEach(n=>{n.open=opened.includes(context.summaries?n.dataset.surveyKey:n.querySelector('summary')?.textContent);});state.loadingSource?.ready();
       }catch(_){failure();}finally{if(current())finishList(state);}
@@ -188,6 +195,7 @@
   function openSummaryDetail(node,state,retry){
     if(!state||listState!==state||state.closed||!state.context.summaries||!state.context.valid()||!node.open||node.isConnected===false)return;
     const key=node.dataset.surveyKey,api=state.context.summaryApi;if(!api.key(key))return;
+    const expected=state.summariesByKey?.get(key);if(!expected)return;
     const previous=state.details.get(key);if(previous&&!retry)return;previous?.stop(false);
     const body=node.querySelector('[data-survey-body]');if(!body)return;
     const detail={closed:false,off:null,stop(clear=true){if(detail.closed)return;detail.closed=true;try{if(typeof detail.off==='function')detail.off();}finally{detail.off=null;if(state.details.get(key)===detail)state.details.delete(key);if(clear)body.innerHTML='';}}};
@@ -198,7 +206,11 @@
     try{
       const off=state.context.onValue(state.context.ref(state.context.db,api.DETAIL+'/'+key),snap=>{
         if(!current()){detail.stop();return;}
-        try{const data=snap.val();if(!current()){detail.stop();return;}body.innerHTML=data?'<p>'+esc(data.id||key)+' · '+esc(data.autor||'')+'</p>'+summary(data):'<p>Este relevamiento ya no está disponible.</p>';}catch(_){failure();}
+        try{
+          const data=snap.val();if(!current()){detail.stop();return;}
+          if(data&&!mismoDato(expected,api.summary(data,key))){failure();return;}
+          body.innerHTML=data?'<p>'+esc(data.id||key)+' · '+esc(data.autor||'')+'</p>'+summary(data):'<p>Este relevamiento ya no está disponible.</p>';
+        }catch(_){failure();}
       },failure);
       if(detail.closed){if(typeof off==='function')off();}else detail.off=off;
     }catch(_){failure();}

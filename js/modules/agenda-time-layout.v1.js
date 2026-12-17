@@ -111,5 +111,13 @@ function mobile(model,options){let html='<div class="sv-ag-time-mobile">';for(co
 function render(events,dates,options={}){const model=layout(events,dates,options);let desktop='<div class="'+(options.day?'sv-ag-time-day-grid':'sv-ag-time-week-grid')+'">';const bandDays=model.days.filter(day=>day.allDay.length||day.untimed.length||day.segments.some(row=>!row.known));for(const day of bandDays)desktop+='<section style="border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--bg2)"><h3 style="margin:0;padding:8px 12px;font-size:12px">'+escape(dateLabel(day.date))+'</h3>'+bands(day,options)+'</section>';desktop+=grid(model,options)+'</div>';const invalid=model.invalid.length?'<section class="sv-ag-time-list" aria-label="Eventos sin fecha válida"><strong style="font-size:12px;color:var(--amber)">Eventos sin fecha válida</strong>'+model.invalid.map(row=>button(row,options)).join('')+'</section>':'';return styles+'<div class="sv-ag-time-layout"'+(options.mobile?' style="--sv-ag-mobile:1"':'')+'>'+(options.day?desktop:options.mobile?mobile(model,options).replace('class="sv-ag-time-mobile"','class="sv-ag-time-mobile" style="display:block"'):desktop+mobile(model,options))+invalid+'</div>';}
 function renderWeek(events,dates,options){return render(events,dates,options);}
 function renderDay(events,date,options={}){return render(events,[date],{...options,day:true});}
-return Object.freeze({interval,overlaps,layout,renderWeek,renderDay,durationMinutes,durationLabel});
+// Identidad de la ficha abierta y de los cruces que el operador pudo confirmar.
+function scheduleKey(row){
+ return JSON.stringify([row.fbKey,row.tecnicoFbKey||'',row.tecnico||'',row.fecha||'',row.hora||'',row.horaFin||'',row.duracion||'']);
+}
+function scheduleConflicts(events,key,proposed){
+ return events.filter(e=>!(e.ref&&String(e.fbKey)===key)&&overlaps(proposed,e))
+  .map(e=>JSON.stringify([!!e.ref,e.tipo,e.ref?.tecnicoFbKey,e.titulo,scheduleKey(e)])).sort().join('\n');
+}
+return Object.freeze({interval,overlaps,scheduleKey,scheduleConflicts,layout,renderWeek,renderDay,durationMinutes,durationLabel});
 });
