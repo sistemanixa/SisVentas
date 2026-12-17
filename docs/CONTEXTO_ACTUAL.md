@@ -7391,3 +7391,7 @@ Seguridad comprobó cuatro tiempos de servidor iguales, dos recuperaciones y sie
 ### V4: rechazar índices financieros incoherentes antes de aprobar y compartir el cotejo
 
 406/406 controles de venta, emisor, proyector, concurrencia y circuito integrado. La rama sin índice añade dos comprobaciones superficiales de ausencia y dos respuestas de cobertura nula. Se conservan las lecturas y huella de referencia. Sin activar en Firebase.
+
+### V4: probar la vinculación fiscal sobre el paquete ensamblado
+
+Con SV_V4_VERIFIED_FISCAL se usa el puente empaquetado y se cotejan los bytes del puente, guard y almacén con las fuentes. Dos casos en fuente y dos en paquete local 40613155. Con relaciones incompletas no se adjunta. La referencia histórica 6cb0e515 conserva su prueba separada. Datos ficticios sin emisión.

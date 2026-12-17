@@ -2,8 +2,21 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process'),{createRequire,Module}=require('node:module');
 const sourceRoot=process.env.SV_FISCAL_TARGET_SOURCE||path.resolve(__dirname,'..'),at=createRequire(path.join(sourceRoot,'cotizador/index.js'));
 function bridgeRuntime({db,fetchImpl,enabled=true,onError=()=>{}}){
- const own=path.resolve(__dirname,'../cloud-functions/emitir-factura/labor-bridge.cjs'),local=createRequire(own),Store=at('./labor-rtdb-store'),mod=new Module(own),env={COMMERCIAL_PAGES_ENABLED:'true',CLIENT_ACCOUNTS_ENABLED:'true',CLIENT_HISTORY_ENABLED:'false',SALE_FINANCIAL_DEPENDENCIES_ENABLED:'false',SALE_DELETE_RELATIONS_ENABLED:enabled?'true':'false'};
- const RealGuard=at('./labor-guard');mod.filename=own;mod.require=name=>name==='../../cotizador/labor-guard'?{...RealGuard,createLaborGuard:options=>{const guard=RealGuard.createLaborGuard(options),run=guard.run;guard.run=(...args)=>run(...args).catch(error=>{onError(error);throw error;});return guard;}}:name==='../../cotizador/labor-rtdb-store'?{...Store,createLaborRtdbStore:options=>Store.createLaborRtdbStore({...options,fetchImpl})}:local(name);
+ const staged=process.env.SV_V4_VERIFIED_FISCAL;
+ const own=staged?path.resolve(staged,'labor-bridge.cjs'):path.resolve(__dirname,'../cloud-functions/emitir-factura/labor-bridge.cjs');
+ const local=createRequire(own),prefix=staged?'./vendor/labor/':'../../cotizador/';
+ if(staged){
+  a.ok(fs.existsSync(path.join(staged,'vendor/labor/manifest.json')));
+  a.deepEqual(fs.readFileSync(own),fs.readFileSync(path.resolve(__dirname,'../cloud-functions/emitir-factura/labor-bridge.cjs')));
+ }
+ const load=name=>{
+  if(!staged)return at('./'+name);
+  const file=local.resolve(prefix+name);
+  a.deepEqual(fs.readFileSync(file),fs.readFileSync(at.resolve('./'+name)));
+  return local(prefix+name);
+ };
+ const Store=load('labor-rtdb-store'),mod=new Module(own),env={COMMERCIAL_PAGES_ENABLED:'true',CLIENT_ACCOUNTS_ENABLED:'true',CLIENT_HISTORY_ENABLED:'false',SALE_FINANCIAL_DEPENDENCIES_ENABLED:'false',SALE_DELETE_RELATIONS_ENABLED:enabled?'true':'false'};
+ const RealGuard=load('labor-guard');mod.filename=own;mod.require=name=>name===prefix+'labor-guard'?{...RealGuard,createLaborGuard:options=>{const guard=RealGuard.createLaborGuard(options),run=guard.run;guard.run=(...args)=>run(...args).catch(error=>{onError(error);throw error;});return guard;}}:name===prefix+'labor-rtdb-store'?{...Store,createLaborRtdbStore:options=>Store.createLaborRtdbStore({...options,fetchImpl})}:local(name);
  mod._compile(fs.readFileSync(own,'utf8'),own);
  const app={options:{databaseURL:'http://127.0.0.1:1/?ns=demo-sale-delete-native-http-lab',credential:{getAccessToken:async()=>({access_token:'FICTITIOUS_FISCAL_ADC'})}}};
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));try{Object.assign(process.env,env);return mod.exports.runtime({app:()=>app,database:()=>db});}finally{for(const[k,v]of Object.entries(previous))if(v===undefined)delete process.env[k];else process.env[k]=v;}
