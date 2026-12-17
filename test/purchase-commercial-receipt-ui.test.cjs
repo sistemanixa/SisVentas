@@ -40,7 +40,18 @@ for(const width of [390,1280])for(const ack of ['held','lost'])test('actual link
   if(ack==='held')x.holdAck();else x.lostAck();await declaration.locator('[data-annul-submit]').click();
   if(ack==='held'){await x.written;assert.equal(await modal.isVisible(),true);assert.equal(await declaration.isVisible(),true);assert.equal(await page.evaluate(()=>notes.some(n=>n.startsWith('Anulación confirmada'))),false);assert.equal(x.cache.size,0,'Browser Session uses actual sessionStorage, not helper storage');x.releaseAck();await page.waitForFunction(()=>notes.some(n=>n.startsWith('Anulación confirmada')));}
   else{await declaration.locator('[data-annul-verify]').waitFor({state:'visible'});assert.equal(await declaration.locator('[data-annul-submit]').isDisabled(),true);assert.equal(x.calls,1);await page.evaluate(()=>{SisVentasCompras.uninstallCancellation(annulPort);annulPort=SVReceiptAnnulSessionV4.create({databaseId:'demo_db',cutId:'fixture-cut',capture:()=>({uid:'actor'}),current:()=>currentUserUid==='actor',storage:sessionStorage,operationId:()=> 'never-resend',now:()=>300,readFresh:fixtureRead,sendIntent:fixtureCancellation});SisVentasCompras.installCancellation(annulPort);return ocVerificarAnulacionRecepcion();});await page.waitForFunction(()=>notes.some(n=>n.startsWith('Anulación confirmada')));}
-  assert.equal(x.calls,1);assert.equal(x.f.writes,2);assert.equal(x.tree.sisventas.inventario_operativo.product.general,10);assert.equal(x.tree.sisventas.ordenes.order.anulada,true);assert.deepEqual(x.tree.sisventas.ordenes.order.recepciones,history);assert.deepEqual(x.tree.sisventas.ordenes.order.items,received.ordenes.order.items);assert.deepEqual(x.tree.sisventas.ventas,received.ventas);assert.deepEqual(x.tree.sisventas.pagos,received.pagos);
+  assert.equal(x.calls,1);assert.equal(x.f.writes,2);assert.equal(x.tree.sisventas.inventario_operativo.product.general,10);assert.equal(x.tree.sisventas.ordenes.order.anulada,true);assert.deepEqual(x.tree.sisventas.ordenes.order.recepciones,history);assert.deepEqual(x.tree.sisventas.ordenes.order.items,received.ordenes.order.items);
+  assert.equal(x.tree.sisventas.compras_resumen.inventario_operativo.product.general,10);
+  assert.equal(x.tree.sisventas.ordenes.order.totalRealRecibido,24);
+ const expected=structuredClone(received.ventas),v=expected.sale,line=v.items[0];
+ assert.equal(v.costoTotal,24);
+ for(const name of ['cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','proveedorCompraReal','proveedorCompraRealKey'])delete line[name];
+ delete v.recepcionesAplicadas;
+ Object.assign(line,{costoTotalCompra:14,costoUnitarioCompra:7});
+ Object.assign(v,{costoTotal:14,margenPct:86,compraEstado:'preparacion',_svReadRevision:v._svReadRevision+1,
+  _svReadOperation:'ui-annul-1',conciliacionCompraActualizadaEn:300});
+ assert.deepEqual(x.tree.sisventas.ventas,expected);
+  assert.deepEqual(x.tree.sisventas.pagos,received.pagos);
   assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('sv.oc.annul.v1:')||k.startsWith('sv.oc.receipt.pending.v1:')).length),0);assert.equal(await page.evaluate(()=>httpWrites),0);assert.equal(await page.evaluate(()=>legacyWrites),0);assert.equal(await modal.isVisible(),false);assert.deepEqual(errors,[]);
  }finally{receiptAck.resolve();await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 });

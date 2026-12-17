@@ -20,4 +20,35 @@ function cancellation(state,{onCommit=()=>{},uid='fixture_admin',accessVersion=n
  }});
  return {readFresh:async p=>clone(get(state,p)),sendIntent:async b=>{calls++;return cancel(JSON.parse(JSON.stringify(b)));},get writes(){return writes;},get calls(){return calls;},patches};
 }
-module.exports={initial,cancellation,get};
+const Shape=require('../../cotizador/purchase-exterior-source-shape');
+const Pages=require('../../cotizador/commercial-pages-projections');
+const Accounts=require('../../cotizador/client-account-projections');
+const Payments=require('../../cotizador/payment-membership-index');
+const {set}=require('./purchase-order-receipt-persistence.fixture.cjs');
+
+async function seedLinkedSale(s){
+ // El flujo genérico de borradores parte sin pagos ni imagen de venta.
+ const sales=s.sisventas.ventas,payments=s.sisventas.pagos,owner=record=>record.responsableUid;
+ const pages=await Pages.prepare({sales,payments,owner,generation:s.sv_commercial_pages_config.generation,nativeCollections:true});
+ const accounts=await Accounts.prepare({sales,payments,owner,generation:s.sv_client_accounts_config.generation,customers:{clients:{},structures:{},index:{}}});
+ const membership=Payments.buildIndex(payments,{generation:'fixture-membership',ready:true});
+ // Reemplazar las proyecciones sintéticas completas para no retener filas del usuario genérico.
+ s.sv_commercial_pages={};s.sv_client_accounts={};
+ for(const plan of [pages,accounts,membership])for(const [path,value] of Object.entries(plan.patch))set(s,path,value);
+ const path='sisventas/ventas/sale';
+ set(s,Shape.recordPath(path),Shape.image(path,sales.sale));
+ assert.equal(get(s,'sv_commercial_pages/v1/coverage/payments'),1);
+ assert.equal(get(s,'sv_client_accounts/v1/coverage/all/paymentRecords'),1);
+}
+function assertReversed(s,before,operationId,uid){
+ const expected=structuredClone(before.ventas),sale=expected.sale,line=sale.items[0];
+ assert.equal(line.costoTotalPresupuestado,14);assert.equal(line.costoUnitarioPresupuestado,7);
+ for(const k of ['cantidadCompraReal','costoRealCompraAcumulado','ultimoCostoCompraReal','proveedorCompraReal','proveedorCompraRealKey'])delete line[k];
+ delete sale.recepcionesAplicadas;
+ Object.assign(line,{costoTotalCompra:14,costoUnitarioCompra:7});
+ Object.assign(sale,{costoTotal:14,margenPct:86,compraEstado:'preparacion',_svReadRevision:sale._svReadRevision+1,
+  _svReadOperation:operationId,conciliacionCompraActualizadaEn:300,conciliacionCompraActualizadaPor:uid});
+ assert.deepEqual(get(s,'sisventas/ventas'),expected);
+ assert.deepEqual(get(s,Shape.recordPath('sisventas/ventas/sale')),Shape.image('sisventas/ventas/sale',sale));
+}
+module.exports={initial,cancellation,get,seedLinkedSale,assertReversed};

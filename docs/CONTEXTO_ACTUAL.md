@@ -7323,3 +7323,7 @@ El materializador es el único cambio entre las 109 fuentes del paquete inactivo
 ### V4: exigir cobertura de entrega, ajuste y reversión antes de seleccionar OT y enviar
 
 OT y disponibilidad. 336/336 locales en ot312, transportes ficticios explícitos. Matriz de admisión 5D8894CB y revisión del paquete 7b840e3c anexas. La cobertura real de ajustes y reversión sigue pendiente. De 11 comprobaciones adicionales sobre insumos locales, 10 pasan y el mapa histórico de recepción vinculada rechaza _svReadRevision y _svReadOperation de venta. No activar.
+
+### V4: compartir preparación de ventas y pagos para anulación y cotejar costos recuperados
+
+QA de Compras. Ensayos locales con comprobante de $24, costo recuperado $14 y margen 86%, pagos sin cambios. Seis casos Chrome informados por QA y tres comprobaciones Node de composición y recepción en qa315. Otros controles locales separados en annul313 (52) y durable314 (63). Sin validación remota.
