@@ -1,3 +1,7 @@
+## V3.24.16 · Próximo cierre de tarjetas
+
+Resumen muestra nextClose junto al vencimiento. Si falta la fecha se indica Sin dato. Sin cambios de cálculo ni persistencia. Comprobar versión y tabla tras publicar.
+
 ## V3.24.15 · Fechas de cuotas impresas en el PDF
 
 El lector usa el año de la línea del PDF con fecha numérica o mes abreviado cuando coinciden página, día y mes, concepto, importe y cuota de forma unívoca. Se conserva el control del cierre. Pruebas locales del lector y ciclo 48/48. El commit por sí solo no acredita despliegue ni importación. Verificar los activos publicados y el año de cada cuota antes de guardar.

@@ -285,9 +285,9 @@ function currentMonthStatements(period,statements){
   const ars=paid(s),usd=paid(s,'USD');
   const payment=ars||usd?[ars?money(ars):'',usd?money(usd,'USD'):''].filter(Boolean).join(' + '):'Sin abonos registrados';
   const action=button('Registrar pago','payment',`data-id="${esc(s.id)}" aria-label="Registrar pago de ${esc(cname(s.card))}"`,'small ghost');
-  return `<tr class="monthly-statement-row" data-action="review" data-id="${esc(s.id)}"><td><button type="button" class="monthly-statement-link" aria-label="Ver liquidación de ${esc(cname(s.card))}, vence ${esc(date(s.due))}">${bankLabel(s.card)}</button></td><td>${date(s.due)}</td><td class="money">${money(s.total)}${s.usd?`<small>+ ${money(s.usd,'USD')}</small>`:''}</td><td class="money ${ars||usd?'green-text':''}">${payment}</td><td>${action}</td></tr>`;
+  return `<tr class="monthly-statement-row" data-action="review" data-id="${esc(s.id)}"><td><button type="button" class="monthly-statement-link" aria-label="Ver liquidación de ${esc(cname(s.card))}, vence ${esc(date(s.due))}">${bankLabel(s.card)}</button></td><td>${date(s.due)}</td><td>${s.nextClose?date(s.nextClose):"Sin dato"}</td><td class="money">${money(s.total)}${s.usd?`<small>+ ${money(s.usd,'USD')}</small>`:''}</td><td class="money ${ars||usd?'green-text':''}">${payment}</td><td>${action}</td></tr>`;
  }).join('');
- const body=rows?`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th>Vencimiento</th><th class="money">Saldo del resumen</th><th class="money">Abonado</th><th>Acción</th></tr></thead><tbody>${rows}</tbody></table></div>`:
+ const body=rows?`<div class="tablewrap"><table><thead><tr><th>Tarjeta</th><th>Vencimiento</th><th>Próximo cierre</th><th class="money">Saldo del resumen</th><th class="money">Abonado</th><th>Acción</th></tr></thead><tbody>${rows}</tbody></table></div>`:
   '<div class="panelbody dim">Todavía no hay liquidaciones cargadas con vencimiento este mes.</div>';
  return panel(`Liquidaciones con vencimiento en ${month(period)}`,body);
 }
