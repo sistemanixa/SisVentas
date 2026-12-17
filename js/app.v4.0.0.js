@@ -1150,10 +1150,12 @@ function renderTablaClientes(filtro) {
   reconstruirCacheClientes();
   var lista = _clientesGruposCache.slice();
   if (filtro) {
-    var f = filtro.toLowerCase();
+    var f = filtro.trim().toLowerCase();
+    var palabras = _prodNormalizarBusqueda(f).split(' ');
     lista = lista.filter(function(grupo) {
       return grupo.miembros.some(function(c) {
-        return (c.nombre||'').toLowerCase().includes(f) ||
+        var nombre = _prodNormalizarBusqueda([c.nombre,c.apellido].join(' '));
+        return palabras.every(function(p){ return nombre.includes(p); }) ||
                String(c.id||'').includes(f) ||
                (c.empresa||'').toLowerCase().includes(f) ||
                _clienteCategoriaSede(c).toLowerCase().includes(f) ||
@@ -7254,7 +7256,6 @@ function fbGuardarCliente(cli, opciones) {
     // El cliente ya está confirmado. Un fallo de una proyección posterior no
     // revierte ese acuse ni debe invitar a repetir un alta que ya existe.
     if (!vigente()) { resultado.pendientes.push('OT y domicilios'); return resultado; }
-    if (opciones.etapa) { try { opciones.etapa('Actualizando domicilios…'); } catch (_) {} }
     try { if (anterior) resultado.cantidadOT = await sincronizarDireccionClienteEnOTs(anterior, datos, { vigente:vigente }); }
     catch (errorOT) { resultado.cantidadOT = errorOT.otConfirmadas || 0; resultado.pendientes.push('direcciones de OT'); }
     if (!vigente()) { resultado.pendientes.push('estructura de domicilios'); return resultado; }
@@ -30749,15 +30750,6 @@ function guardarClienteDesdeModal(nuevo) {
   var controles = Array.from(modal.querySelectorAll('button, input, select, textarea')).map(function(el){ return {el:el, disabled:el.disabled}; });
   var boton = modal.querySelector('button[onclick="guardarNuevoGenerico()"]');
   var textoBoton = boton && boton.innerHTML;
-  var estado = document.createElement('p');
-  if (modal._clienteEstado && modal._clienteEstado.token === token) modal._clienteEstado.elemento.remove();
-  modal._clienteEstado = { token:token, elemento:estado };
-  estado.className = 'cliente-guardado-estado';
-  estado.setAttribute('role','status'); estado.setAttribute('aria-live','polite');
-  estado.style.cssText = 'margin:12px 0 0;color:var(--text2);font-size:12px';
-  estado.textContent = 'Guardando cliente…';
-  var cuerpo = document.getElementById('modal-nuevo-body');
-  if (cuerpo) cuerpo.appendChild(estado);
   controles.forEach(function(item){ item.el.disabled = true; });
   if (boton) { boton.setAttribute('aria-busy','true'); boton.innerHTML = '<i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite" aria-hidden="true"></i> Guardando…'; }
   var operacion = { token:token, promise:null, confirmado:false };
@@ -30766,11 +30758,10 @@ function guardarClienteDesdeModal(nuevo) {
     modal._clienteSaving = null;
     controles.forEach(function(item){ item.el.disabled = item.disabled; });
     if (boton) { boton.innerHTML = textoBoton; boton.removeAttribute('aria-busy'); }
-    if (estado.isConnected !== false && operacion.confirmado) estado.remove();
   };
   modal._clienteSaving = operacion;
   operacion.promise = Promise.resolve().then(function(){
-    return fbGuardarCliente(nuevo, { vigente:vigente, intento:intento, baseEdicion:modal._svClienteEditBase?.token===token?modal._svClienteEditBase.record:null, etapa:function(texto){ if (vigente()) estado.textContent = texto; } });
+    return fbGuardarCliente(nuevo, { vigente:vigente, intento:intento, baseEdicion:modal._svClienteEditBase?.token===token?modal._svClienteEditBase.record:null });
   }).then(function(resultado){
     operacion.confirmado = true;
     if (!vigente()) return true;
@@ -30804,7 +30795,6 @@ function guardarClienteDesdeModal(nuevo) {
   }).catch(function(error){
     if (vigente()) {
       var mensaje = operacion.confirmado ? 'El cliente se guardó. Actualizá la vista para ver los cambios.' : 'No se pudo confirmar el guardado del cliente: ' + error.message;
-      estado.textContent = mensaje;
       notify(mensaje);
     }
     return operacion.confirmado;

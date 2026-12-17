@@ -45,7 +45,7 @@ function fixture(editing=true){
 }
 
 test('cliente devuelve promesa, ocupa el formulario y sólo cierra/registra después de acuses',async()=>{
- const f=fixture();const first=f.ctx.guardarNuevoGenerico(),second=f.ctx.guardarNuevoGenerico();assert.equal(first,second);assert.equal(f.state.closed,0);assert.equal(f.activity.length,0);assert.ok(f.controls.every(c=>c.disabled));assert.match(f.save.innerHTML,/Guardando/);
+ const f=fixture();const first=f.ctx.guardarNuevoGenerico(),second=f.ctx.guardarNuevoGenerico();assert.equal(first,second);assert.equal(f.state.closed,0);assert.equal(f.activity.length,0);assert.ok(f.controls.every(c=>c.disabled));assert.match(f.save.innerHTML,/Guardando/);assert.equal(f.body.children.length,0);assert.equal(f.save.getAttribute("aria-busy"),"true");
  await tick();assert.equal(f.writes.length,1);assert.equal(f.writes[0].path,'sisventas/clientes/client-demo');assert.equal(f.state.closed,0);f.writes[0].resolve();await tick();assert.equal(f.writes.length,2);assert.equal(f.writes[1].path,'');assert.equal(f.activity.length,0);
  f.writes[1].resolve();assert.equal(await first,true);assert.equal(f.state.closed,1);assert.equal(f.activity.length,1);assert.ok(f.notices.at(-1).includes('Cliente guardado'));assert.ok(f.controls.every(c=>!c.disabled));assert.equal(f.save.innerHTML,'Guardar');
 });

@@ -7243,3 +7243,7 @@ Se incorporan dos dependencias al paquete y se comprueban las 316 fuentes locale
 ### V4: comprobar compensaciones antes de la baja en el ensayo integral
 
 SQLite local con evidencia externa independiente de la petición, respaldo y revisión de referencias compartidas. 74/74 Node, incluye dependencias del contenedor. No habilita un servicio real ni permite inferir devoluciones a partir del saldo.
+
+### V4: buscar clientes por nombre y apellido y mostrar un solo guardado
+
+111/111 Node. La búsqueda tolera espacios, acentos y orden, conserva las demás búsquedas y no pide otra lectura. El botón mantiene el estado ocupado y los errores siguen visibles. No cambia el transporte de la ficha.
