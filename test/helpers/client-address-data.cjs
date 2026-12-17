@@ -1,4 +1,5 @@
 'use strict';
+const a=require('node:assert/strict');
 const {createCoordinatedBackend}=require('./coordinated-backend.cjs');
 const {open}=require('./client-address-exclusive-trial.cjs');
 const List=require('../../cotizador/record-list-model'),Fields=require('../../cotizador/ot-fields-model');
@@ -19,4 +20,19 @@ async function fixture(){
  const start=checkpoint=>open({kind:'v4-fictional',store,session:()=>session,checkpoint});
  return {store,session,start,image,orders};
 }
-module.exports={fixture,input};
+async function caller(checkpoint){
+ const f=await fixture(),raw=f.image.sisventas,base={...raw.clientes.c,fbKey:'c'};
+ const host={currentRole:'admin',currentUserUid:'u',fbAuth:{currentUser:{uid:'u'}},fbDB:{},
+  PERMISOS_ROLES:structuredClone(f.image.sv_permisos),tienePermiso:key=>['clientes.editar','ot.editar','ot.editarDatosAdministrativos'].includes(key),
+  permisoModulo:key=>key==='ordentrabajo',SVClientAccountHost:{coordinated:()=>true},
+  SVV4ClientAddressEdit:require('../../js/core/v4/client-address-edit'),SVGuardedWrites:require('../../js/core/guarded-writes'),
+  SVLaborWrites:{atomic:a.fail},SVClientAddressCoordinator:f.start(checkpoint)};
+ host.SVOTFields=require('../../js/modules/ot-fields-direct').create(host,Fields);
+ const box={window:host,currentUser:'Demo',_clienteContextoPersistencia:()=>()=>true,_clienteCategoriaSede:()=>'',
+  clientesUnificadosIndice:raw.clientes_unificados_indice,clientesUnificadosData:structuredClone(raw.clientes_unificados),
+  otData:Object.entries(raw.ordenes_trabajo).map(([fbKey,row])=>({...row,fbKey}))};
+ const src=require('./active-app').readActiveApp().source;
+ require('node:vm').runInNewContext(src.slice(src.indexOf('function fbGuardarCliente('),src.indexOf('function normalizarProductosFirebase(')),box);
+ return {...f,host,box,save:(extra={})=>box.fbGuardarCliente({...base,dir:'Nueva',direccion:'Nueva',...extra},{baseEdicion:base})};
+}
+module.exports={fixture,input,caller};

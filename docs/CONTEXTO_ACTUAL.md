@@ -7339,3 +7339,7 @@ Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas lo
 ### V4: recuperar domicilio y auditoría de OT tras un corte local
 
 81 casos locales aprobados. SQLite de ensayo conserva intención, ficha, grupo y OT. Se interrumpió un proceso antes y después del commit, se recuperó el ticket desde disco y se comprobó la competencia entre dos conexiones. No habilita la operación en Firebase ni reemplaza la autorización remota.
+
+### V4: conectar la edición de domicilio al coordinador exclusivo con consulta de comprobante
+
+104 pruebas locales en ad319. Proveedor aislado opcional, corrección de ficha con dos OT y recuperación desde SQLite sin reenviar. Una sesión sustituida cancela la operación pendiente. Sin proveedor la ruta incompatible sigue bloqueada. Pendiente autorización de un lote conjunto por Firebase.

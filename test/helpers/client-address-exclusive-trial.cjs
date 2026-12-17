@@ -27,7 +27,7 @@ function authority(image,session){
   cfg.acciones.ot.editarDatosAdministrativos===true,'permission');
  return {uid,sessionId,role,revision:cfg.indiceRevision,stamp:digest({session,profile,cfg,reset:reset??null})};
 }
-function select(image,clientKey,address){
+function select(image,clientKey,address,allowEmpty=false){
  check(valid(clientKey)&&typeof address==='string'&&address.trim()===address&&address.length>0,'input');
  const raw=image.sisventas,client=raw.clientes[clientKey],index=raw.clientes_unificados_indice[clientKey];
  check(client&&client.activo!==false&&(!client.fbKey||client.fbKey===clientKey)&&valid(index?.clienteKey)&&valid(index.sedeKey),'client');
@@ -59,7 +59,7 @@ function select(image,clientKey,address){
    /^(pendiente|programada|en[_ -]+curso|en[_ -]+progreso|en[_ -]+instalaci[oó]n|iniciada|asignada)$/i.test(row.estado),'order');
   ids.push(key);
  }
- check(ids.length>0&&ids.length<=62,'scope');
+ check((allowEmpty||ids.length>0)&&ids.length<=62,'scope');
  return {clientKey,group:index.clienteKey,office:index.sedeKey,from,address,orders:ids.sort()};
 }
 function open({kind,store,session,checkpoint=()=>{}}){
@@ -68,6 +68,9 @@ function open({kind,store,session,checkpoint=()=>{}}){
  function prepare({clientKey,address,...extra}){
   check(!Object.keys(extra).length,'input');
   const actor=current(),scope=select(store.image,clientKey,address);
+  return issue(actor,scope);
+ }
+ function issue(actor,scope){
   const review={id:randomUUID(),op,actor,scope,source:digest(store.image)};
   store.reviews.set(review.id,review);
   return {id:review.id,hash:digest(review),scope:copy(scope)};
@@ -92,7 +95,15 @@ function open({kind,store,session,checkpoint=()=>{}}){
   }
   return {status:'committed',id:r.id,record:copy(record)};
  }
- async function confirm(ticket){
+ function prepareAddress({clientKey,address,baseline,structure,group,office,orders,uid,role,revision}){
+  const actor=current(),raw=store.image.sisventas;
+  check(actor.uid===uid&&actor.role===role&&actor.revision===revision,'actor');
+  check(same(raw.clientes[clientKey],baseline)&&(!structure||same(raw.clientes_unificados[group],structure)),'baseline');
+  const scope=select(store.image,clientKey,address,true);
+  check(scope.group===group&&scope.office===office&&same(scope.orders,[...orders].sort()),'scope');
+  return issue(actor,scope);
+ }
+ async function confirm(ticket,validate=()=>{}){
   const t=copy(ticket),review=verified(t),previous=resolve(t);
   if(previous.status==='committed')return previous;
   check(previous.status==='prepared','stale');
@@ -104,7 +115,7 @@ function open({kind,store,session,checkpoint=()=>{}}){
   for(const k of Object.keys(b.state))delete b.state[k];
   Object.assign(b.state,copy(source));
   const identity=await b.gateway.authorize({method:'POST',url:'/laboral/escritura',headers:{authorization:'Bearer fixture-token'}});
-  check(identity.uid===review.actor.uid&&same(review.scope,select(source,t.scope.clientKey,t.scope.address)),'identity');
+  check(identity.uid===review.actor.uid&&same(review.scope,select(source,t.scope.clientKey,t.scope.address,true)),'identity');
   const actor={...identity,opId:t.id,operation:op,mode:'user',transportDigest:t.hash};
   const {clientKey,group,office,address,orders}=review.scope;
   const cp='sisventas/clientes/'+clientKey,gp='sisventas/clientes_unificados/'+group;
@@ -123,6 +134,7 @@ function open({kind,store,session,checkpoint=()=>{}}){
   }
   intended['sv_client_address_trial/'+t.id]=record;
   const recheck=()=>{
+   validate();
    verified(t);
    check(digest(store.image)===review.source,'stale');
   };
@@ -157,6 +169,6 @@ function open({kind,store,session,checkpoint=()=>{}}){
   await checkpoint('committed');
   return resolve(t);
  }
- return Object.freeze({prepare,confirm,resolve});
+ return Object.freeze({prepare,prepareAddress,confirm,resolve});
 }
 module.exports={open};

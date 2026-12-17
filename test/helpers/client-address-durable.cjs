@@ -31,9 +31,9 @@ function connect(file,{initial,session,checkpoint=()=>{},readOnly=false}){
   const store={kind,image:JSON.parse(snapshot.body),reviews};
   return {store,api:open({kind,store,session})};
  }
- function prepare(input){
+ function prepare(input,method="prepare"){
   return transaction(()=>{
-   const row=read(),{store,api}=stage(row),ticket=api.prepare(input);
+   const row=read(),{store,api}=stage(row),ticket=api[method](input);
    db.prepare('INSERT INTO intents VALUES(?,?,?,?)').run(ticket.id,row.revision,
     JSON.stringify(store.reviews.get(ticket.id)),JSON.stringify(ticket));
    return ticket;
@@ -60,13 +60,14 @@ function connect(file,{initial,session,checkpoint=()=>{},readOnly=false}){
   return matches;
  }
  function resolve(ticket){return inspect(ticket).result;}
- async function confirm(ticket){
+ async function confirm(ticket,validate=()=>{}){
   const stable=structuredClone(ticket),before=inspect(stable);
   if(before.result.status==='committed')return before.result;
   requireState(before.result.status==='prepared','stale');
-  await before.api.confirm(stable);
+  await before.api.confirm(stable,validate);
   await checkpoint('planned');
   const result=transaction(()=>{
+   validate();
    const current=inspect(stable);
    if(current.result.status==='committed')return current.result;
    requireState(current.result.status==='prepared'&&current.row.revision===before.row.revision&&
@@ -82,6 +83,6 @@ function connect(file,{initial,session,checkpoint=()=>{},readOnly=false}){
   await checkpoint('committed');
   return result;
  }
- return {prepare,recover,resolve,confirm,close:()=>db.close(),read:()=>JSON.parse(read().body)};
+ return {prepare:input=>prepare(input),prepareAddress:input=>prepare(input,"prepareAddress"),recover,resolve,confirm,close:()=>db.close(),read:()=>JSON.parse(read().body)};
 }
 module.exports={connect};

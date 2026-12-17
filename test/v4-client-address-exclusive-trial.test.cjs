@@ -3,7 +3,7 @@ const test=require('node:test'),a=require('node:assert/strict');
 const {open}=require('./helpers/client-address-exclusive-trial.cjs');
 const List=require('../cotizador/record-list-model'),Fields=require('../cotizador/ot-fields-model');
 const {digest}=require('../cotizador/labor-guard');
-const {fixture,input}=require('./helpers/client-address-data.cjs');
+const {fixture,input,caller}=require('./helpers/client-address-data.cjs');
 test('una identidad y una operación para ficha, sede y dos OT',async()=>{
  const {start,store,orders,image}=await fixture(),api=start(),t=api.prepare(input);
  a.deepEqual(t.scope.orders,['o','other']);
@@ -90,4 +90,67 @@ test('segunda edición conserva procedencia y ambos comprobantes',async()=>{
  a.equal(row.dir,'Tercera');a.equal(row._svListRevision,9);
  a.deepEqual(Fields.sourceOT(row),Fields.sourceOT(orders.o));
  a.deepEqual(Object.keys(store.image.sv_ot_fields_audit.o),[first.id,second.id]);
+});
+
+test('ficha con dos OT comparte un solo comprobante y respeta las exclusiones',async()=>{
+ const f=await caller();
+ const [r,s]=await Promise.all([f.save(),f.save()]);
+ a.equal(r.cantidadOT,2);a.deepEqual(s,r);
+ const {sisventas:raw,sv_ot_fields_audit:events}=f.store.image;
+ const [id]=f.store.reviews.keys();a.equal(f.store.reviews.size,1);
+ a.equal(raw.clientes.c.dir,'Nueva');a.equal(raw.clientes_unificados.g.sedes.sede_c.direccion,'Nueva');
+ for(const k of ['o','other']){
+  a.equal(raw.ordenes_trabajo[k].dir,'Nueva');a.equal(raw.listados_resumen.ordenes_trabajo[k].dir,'Nueva');
+  a.deepEqual(Object.keys(events[k]),[id]);a.equal(events[k][id].uid,'u');
+ }
+ for(const k of ['custom','foreign','closed'])a.deepEqual(raw.ordenes_trabajo[k],f.orders[k]);
+});
+test('acuse perdido se verifica sin volver a confirmar',async()=>{
+ let commits=0;
+ const f=await caller(stage=>{if(stage==='committed'){commits++;throw Error('Sin acuse');}});
+ await a.rejects(f.save(),/Sin acuse/);
+ a.equal((await f.save()).cantidadOT,2);a.equal(commits,1);a.equal(f.store.reviews.size,1);
+});
+for(const [name,change] of Object.entries({
+ base:f=>f.host.fbDB={},sesion:f=>f.host.fbAuth.currentUser={uid:'u'},rol:f=>f.host.currentRole='lector',
+ revision:f=>f.host.PERMISOS_ROLES.admin.indiceRevision++,permiso:f=>f.host.permisoModulo=()=>false,
+ concurrente:f=>f.store.image.sisventas.ordenes_trabajo.o.notas='Otro'
+}))test('ficha interrumpida antes de publicar por '+name,async()=>{
+ const f=await caller(stage=>{if(stage==='prepared')change(f);});
+ await a.rejects(f.save(),e=>['SV_V4_CLIENT_ADDRESS_CONFLICT','SV_CLIENT_ADDRESS_TRIAL'].includes(e.code));
+ a.equal(f.store.image.sisventas.clientes.c.dir,'Uno');a.equal(f.store.image.sisventas.ordenes_trabajo.other.dir,'Uno');
+ a.equal(f.store.image.sv_client_address_trial,undefined);
+});
+test('sin pérdida silenciosa de campos ni cobertura incompleta',async()=>{
+ const f=await caller();
+ await a.rejects(f.save({tel:'222'}),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+ f.box.otData=f.box.otData.filter(o=>o.fbKey!=='other');
+ await a.rejects(f.save(),{reason:'scope'});a.equal(f.store.reviews.size,0);
+});
+
+test('una lista local vacía no deja guardar sólo la ficha si hay OT abiertas',async()=>{
+ const f=await caller();f.box.otData=[];
+ await a.rejects(f.save(),{reason:'scope'});
+ a.equal(f.store.reviews.size,0);a.equal(f.store.image.sisventas.clientes.c.dir,'Uno');
+});
+test('sin OT vinculadas se guarda el domicilio sin inventar eventos',async()=>{
+ const f=await caller(),raw=f.store.image.sisventas;
+ for(const k of ['o','other']){
+  raw.ordenes_trabajo[k].estado='completada';
+  raw.listados_resumen.ordenes_trabajo[k]=List.summary('ordenes_trabajo',raw.ordenes_trabajo[k]);
+ }
+ f.box.otData=[];
+ a.equal((await f.save()).cantidadOT,0);
+ a.equal(f.store.image.sisventas.clientes.c.dir,'Nueva');
+ a.equal(f.store.image.sv_ot_fields_audit,undefined);
+});
+
+test('dos formularios con la misma base no publican dos confirmaciones',async()=>{
+ const f=await caller(),copy=await caller();
+ copy.host.SVClientAddressCoordinator=f.host.SVClientAddressCoordinator;
+ const results=await Promise.allSettled([f.save(),copy.save()]);
+ a.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ a.equal(results.find(r=>r.status==='rejected').reason.reason,'stale');
+ a.equal(Object.keys(f.store.image.sv_client_address_trial).length,1);
+ a.equal(Object.keys(f.store.image.sv_ot_fields_audit.o).length,1);
 });

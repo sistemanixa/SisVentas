@@ -60,11 +60,12 @@
       (linked&&connection.clienteKey!==group)||(moving&&(!linked||!address(next)))||
       (editing&&(prior.fbKey!==id||prior.id!==next.id||destination||!safeAddress(prior,address(prior)))))throw conflict();
    if(editing){delete next.activo;delete next.activoRevision;}
+   const db=root.fbDB,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
    const user=root.fbAuth?.currentUser,uid=root.currentUserUid;
    const mayEdit=editing?(root.SVV4Session?.bind(root).editGuard('clientes.guardar',{cliente:prior})??
     (()=>root.tienePermiso?.('clientes.editar')===true)):context;
    function check(ready=true){
-    if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||
+    if(root.fbDB!==db||root.currentRole!==role||root.PERMISOS_ROLES?.[role]?.indiceRevision!==revision||!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||
        root._impersonacionOriginal||root.navigator?.onLine===false||!context()||!mayEdit()||
        host!==root.SVClientAccountHost||writer!==root.SVLaborWrites||guard!==root.SVGuardedWrites||
        (host.coordinated()!==true&&(ready||typeof host.start!=='function'||typeof host.prepareWrite!=='function')))throw conflict();
@@ -75,13 +76,13 @@
    const identity={uid,group,site,next,prior,destination:destination||''};
    const old=attempts.get(attempt);
    if(old){
-    if(old.user!==user||!old.context()||!guard.equal(old.identity,identity))throw conflict();
+    if(old.db!==db||old.role!==role||old.revision!==revision||old.user!==user||!old.context()||!guard.equal(old.identity,identity))throw conflict();
     if(old.running)return old.running;
    }
    const ids=moving?[...new Set(orders.filter(ot=>boundOT(ot,id,prior)).map(ot=>ot.fbKey))]:[];
    if(ids.length>125||!ids.every(key))throw conflict();
    const paths=old?.paths||[client,index,structurePath,...ids.map(k=>'sisventas/ordenes_trabajo/'+k)];
-   const state=old||{identity,paths,user,context};
+   const state=old||{identity,paths,user,context,db,role,revision};
    const before=clean(prior),intended=clean(next),at=Date.now(),expected=structuredClone(structure);
    const done={cliente:next,cantidadOT:paths.length-3,pendientes:[]};
    const retry=!!state.after;
@@ -152,9 +153,43 @@
     state.after=persisted(after);
     return patch;
    }
+   // Puerto exclusivo: el escritor genérico nunca recibe eventos de auditoría de OT.
+   const port=root.SVClientAddressCoordinator;
+   async function coordinated(){
+    const validate=()=>{
+     check();
+     if(root.SVClientAddressCoordinator!==port||!port||canBuild&&!canBuild()||
+        root.permisoModulo?.('ordentrabajo')!==true||
+        orders.some(o=>ids.includes(o.fbKey)&&root.SVOTFields?.allowed?.(o,'direccion')!==true))throw conflict();
+    };
+    if(host.coordinated()!==true)await host.prepareWrite();
+    validate();
+    if(!state.ticket){
+     if(typeof port.prepareAddress!=='function'||typeof port.confirm!=='function'||typeof port.resolve!=='function'||
+        Object.keys(intended).some(k=>!['dir','direccion'].includes(k)&&!guard.equal(before[k],intended[k]))||
+        typeof category==='string'&&category!==projection(prior).categoria)throw conflict();
+     const ticket=await port.prepareAddress({clientKey:id,address:address(next),baseline:before,structure:expected,
+      group,office:site,orders:ids,uid,role,revision});
+     validate();
+     const scope=ticket?.scope;
+     if(!key(ticket?.id)||typeof ticket.hash!=='string'||!ticket.hash||scope?.clientKey!==id||scope.group!==group||scope.office!==site||
+        scope.from!==address(prior)||scope.address!==address(next)||!guard.equal(scope.orders,[...ids].sort()))throw conflict();
+     state.ticket=structuredClone(ticket);
+     state.port=port;
+     await port.confirm(ticket,validate);
+    }
+    validate();
+    if(state.port!==port)throw conflict();
+    const proof=await port.resolve(structuredClone(state.ticket));
+    validate();
+    if(proof?.status!=='committed'||proof.id!==state.ticket.id||proof.record?.uid!==uid||
+       !guard.equal(proof.record.scope,state.ticket.scope))throw conflict();
+    return {...done,cliente:{...prior,dir:address(next),direccion:address(next)}};
+   }
    attempts.set(attempt,state);
    state.running=Promise.resolve().then(async()=>{
     try{
+     if(state.ticket||(!retry&&port&&moving))return await coordinated();
      const result=await writer.atomic({paths,build});
      check();
      if(!matched&&(!state.after||result?.committed!==true))throw conflict();
@@ -162,7 +197,7 @@
      return done;
     }catch(error){
      const refused=error?.svLaborAttempted===false||error?.code==='SV_CAS_CONFLICT'||[400,401,403,422].includes(error?.statusCode);
-     if(!state.after||(!retry&&refused))attempts.delete(attempt);
+     if(!state.ticket&&(!state.after||(!retry&&refused)))attempts.delete(attempt);
      throw error;
     }finally{state.running=null;}
    });

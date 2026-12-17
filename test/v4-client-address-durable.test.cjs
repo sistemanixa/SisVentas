@@ -70,3 +70,35 @@ test('sesión reemplazada tras preparar el lote impide confirmar o consultar y n
   a.deepEqual(db.read(),original);
  }finally{db.close();}
 });
+
+for(const changed of [false,true])test('ficha real contra coordinador persistente, cambio de sesión '+changed,async t=>{
+ const {caller}=require('./helpers/client-address-data.cjs');
+ const f=await caller(),dir=fs.mkdtempSync(join(tmpdir(),'site-v4-')),file=join(dir,'client.sqlite');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const options={session:()=>f.session};
+ const db=connect(file,{...options,initial:f.image,checkpoint:phase=>{
+  if(changed&&phase==='planned')f.host.fbAuth.currentUser={uid:'u'};
+  if(phase==='committed')throw Error('Sin acuse');
+ }});
+ f.host.SVClientAddressCoordinator=db;
+ try{
+  const before=db.read();
+  if(changed){
+   await a.rejects(f.save(),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+   a.deepEqual(db.read(),before);
+   return;
+  }
+  await a.rejects(f.save(),/Sin acuse/);
+  const after=db.read();
+  a.equal((await f.save()).cantidadOT,2);
+  a.deepEqual(db.read(),after);
+ }finally{db.close();}
+ const view=connect(file,{...options,readOnly:true});
+ try{
+  const rows=view.recover('c');
+  a.equal(rows.length,1);
+  a.equal(rows[0].status,'committed');
+  a.equal(view.resolve(rows[0].ticket).id,rows[0].ticket.id);
+  a.equal(view.read().sisventas.clientes.c.dir,'Nueva');
+ }finally{view.close();}
+});
