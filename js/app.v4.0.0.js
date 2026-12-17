@@ -23391,34 +23391,44 @@ function actualizarContadorProductoCatalogo() {
   }
 }
 function renderCarritoCatalogo() {
+  globalThis.catalogoComprobarSesion?.();
   actualizarContadorProductoCatalogo();
   var box = document.getElementById('catalogo-carrito');
   if (!box) return;
-  var productos = productosVisiblesCatalogo();
-  var subtotalCarrito = Array.from(catalogoCarrito).reduce(function(total, entry) {
-    var producto = productos.find(function(p){return String(p.fbKey) === entry[0];});
-    return total + (producto ? precioVentaCanonicoProducto(producto).precioARS * entry[1] : 0);
-  }, 0);
-  // Cada producto conserva su alícuota, incluidos los exentos.
-  var impuestoCarrito=Array.from(catalogoCarrito).reduce(function(total,entry){
-    var producto=productos.find(function(p){return String(p.fbKey)===entry[0];});
-    return total+(producto?precioVentaCanonicoProducto(producto).precioARS*entry[1]*alicuotaIvaProducto(producto.iva)/100:0);
-  },0);
-  var totalCarrito = subtotalCarrito + _redondearPrecioActual(impuestoCarrito);
-  box.innerHTML = '<button type="button" class="catalogo-carrito-indicador" onclick="abrirSeleccionCatalogo()" style="background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer" aria-label="Ver productos seleccionados"><i class="ti ti-shopping-cart" aria-hidden="true"></i><span class="catalogo-carrito-contador">' + catalogoCarrito.size + '</span><span class="catalogo-carrito-importe">' + escapeHTML(importeComprobanteVenta(totalCarrito)) + ' <small>Precio final</small></span></button><button type="button" class="catalogo-preparar-icono" onclick="prepararPresupuestoCatalogo()" aria-label="' + catalogoAccionSeleccion() + '" title="' + catalogoAccionSeleccion() + '" ' + (!catalogoCarrito.size ? 'disabled' : '') + '><i class="ti ti-file-description" aria-hidden="true"></i><i class="ti ti-arrow-right" aria-hidden="true"></i></button>';
+  var resumen=resumenCarritoCatalogo();
+  var totalCarrito=resumen.total;
+  box.innerHTML = '<button type="button" class="catalogo-carrito-indicador" onclick="abrirSeleccionCatalogo()" style="background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer" aria-label="Ver productos seleccionados"><i class="ti ti-shopping-cart" aria-hidden="true"></i><span class="catalogo-carrito-contador">' + catalogoCarrito.size + '</span><span class="catalogo-carrito-importe">' + (resumen.completo?escapeHTML(importeComprobanteVenta(totalCarrito)):'—') + ' <small>Precio final</small></span></button><button type="button" class="catalogo-preparar-icono" onclick="prepararPresupuestoCatalogo()" aria-label="' + catalogoAccionSeleccion() + '" title="' + catalogoAccionSeleccion() + '" ' + (!catalogoCarrito.size ? 'disabled' : '') + '><i class="ti ti-file-description" aria-hidden="true"></i><i class="ti ti-arrow-right" aria-hidden="true"></i></button>';
+}
+function resumenCarritoCatalogo() {
+  var porClave=new Map(productosVisiblesCatalogo().map(function(p){return [String(p.fbKey),p];}));
+  var items=[],neto=0,impuesto=0;
+  catalogoCarrito.forEach(function(qty,key){
+    var p=porClave.get(key);
+    if(!p||!Number.isFinite(qty)||qty<=0)return;
+    var price=precioVentaCanonicoProducto(p).precioARS;
+    if(!Number.isFinite(price)||price<0)return;
+    var sub=_redondearPrecioActual(price*qty),iva=alicuotaIvaProducto(p.iva);
+    items.push({pid:p.fbKey,productoFbKey:p.fbKey,cod:p.codigo||'',desc:p.nombre||p.descripcion||'',qty:qty,punit:price,disc:0,sub:sub,iva:iva,orden:items.length+1,unidad:p.unidad||'Unidad'});
+    neto+=sub;
+    impuesto+=sub*iva/100;
+  });
+  var subtotal=_redondearPrecioActual(neto),iva=_redondearPrecioActual(impuesto);
+  return {items:items,completo:items.length===catalogoCarrito.size,subtotal:subtotal,iva:iva,total:_redondearPrecioActual(subtotal+iva)};
 }
 async function prepararPresupuestoCatalogo() {
+  window.catalogoComprobarSesion?.();
   if (!catalogoCarrito.size) return;
   if (!window.tienePermiso('presupuestos.crear')) { abrirSeleccionCatalogo(); return; }
-  var productos = productosVisiblesCatalogo();
-  var seleccion = Array.from(catalogoCarrito).map(function(entry){return {p:productos.find(function(p){return String(p.fbKey) === entry[0];}),qty:entry[1]};});
-  if (seleccion.some(function(it){return !it.p;})) { notify('Quitá de la selección los productos que ya no están disponibles'); return; }
+  var actual=svCapturarContextoOperacion(),db=window.fbDB,resumen=resumenCarritoCatalogo();
+  if (!resumen.completo) { notify('Quitá de la selección los productos que ya no están disponibles'); return; }
   if (window._pptoEditandoFbKey || getPpItems().length) {
     if (!await svConfirm('Hay un presupuesto abierto. Preparar uno nuevo reemplazará el formulario sin guardar. ¿Continuar?')) return;
   }
-  var filas = seleccion.map(function(it){
-    var p=it.p, tr=crearFilaProducto(p.codigo || '', p.nombre || p.descripcion || '', precioVentaCanonicoProducto(p).precioARS, it.qty, 0);
-    tr.dataset.productoFbKey=p.fbKey; tr.dataset.unidad=p.unidad || 'Unidad';
+  if(!actual()||db!==window.fbDB||window._impersonacionOriginal||!window.tienePermiso('presupuestos.crear'))return;
+  if(JSON.stringify(resumen)!==JSON.stringify(resumenCarritoCatalogo())){notify('La selección cambió. Revisala antes de continuar.');return;}
+  var filas = resumen.items.map(function(it){
+    var tr=crearFilaProducto(it.cod,it.desc,it.punit,it.qty,0);
+    tr.dataset.productoFbKey=it.productoFbKey; tr.dataset.unidad=it.unidad;
     tr.querySelectorAll('.qty,.price,.disc').forEach(function(inp){inp.addEventListener('input',function(){calcRow(inp);calcPpTotales();});});
     return tr;
   });

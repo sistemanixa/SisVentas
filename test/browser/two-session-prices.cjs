@@ -8,7 +8,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
    const page=await context.newPage();pages.push(page);page.on('pageerror',e=>errors.push(e.message));
    await page.setContent('<body></body>');
    await page.evaluate(uid=>{
-    window.currentUserUid=uid;window.currentUser=uid;window.currentRole='compras_paraguay';window.fbDB={};
+    window.currentUserUid=uid;window.fbAuth={currentUser:{uid}};window.currentUser=uid;window.currentRole='compras_paraguay';window.fbDB={};
     window.callbacks=new Map();window.fbRef=(_,p)=>p;window.fbQuery=p=>p;window.fbOrderByChild=()=>{};window.fbEqualTo=()=>{};
     window.records={};window.commits=0;
     window.read=p=>records[p]??records[p.slice(0,p.lastIndexOf('/'))]?.[p.slice(p.lastIndexOf('/')+1)]??null;

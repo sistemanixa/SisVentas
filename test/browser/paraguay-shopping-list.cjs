@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.evaluate(()=>{
  const products={a:{codigo:'P-1',nombre:'Monopatín eléctrico de prueba con nombre largo',categoria:'COMPRAS PARAGUAY',compra:100,venta:200,compraUSD:420},b:{codigo:'P-2',nombre:'Otro producto',categoria:'COMPRAS PARAGUAY',compra:50,venta:80}};
  window.saved={};window.failSave=false;window.holdSave=false;
- Object.assign(window,{currentRole:'compras_paraguay',currentUserUid:'test',fbDB:{},fbRef:(_,p)=>p,fbQuery:p=>p,fbOrderByChild:()=>{},fbEqualTo:()=>{},fbPush:()=>({key:'list1'}),fbServerTimestamp:()=>123,
+ Object.assign(window,{currentRole:'compras_paraguay',currentUserUid:'test',fbAuth:{currentUser:{uid:'test'}},fbDB:{},fbRef:(_,p)=>p,fbQuery:p=>p,fbOrderByChild:()=>{},fbEqualTo:()=>{},fbPush:()=>({key:'list1'}),fbServerTimestamp:()=>123,
  fbGet:async p=>({val:()=>p.startsWith('sv_chat_roles')?{rol:'compras_paraguay',activo:true}:saved[p]}),fbSet:async(p,v)=>{if(failSave)throw Error('Prueba sin conexión');if(holdSave)await new Promise(resolve=>window.releaseSave=resolve);saved[p]=v},fbOnValue:(p,fn)=>{fn({val:()=>p==='sisventas/productos'?products:p.startsWith('sv_chat_roles')?{rol:'compras_paraguay',activo:true}:{}});return()=>{}},imagenCatalogoHTML:()=>'',obtenerDolarReferenciaProducto:()=>({valor:1000}),SVGuardedWrites:{save:async(p,b,d)=>{saved[p]=d;return d}}});
  });
  await page.addScriptTag({path:'js/modules/paraguay-shopping-access.js'});await page.evaluate(()=>SVParaguayPortal.open('Prueba'));

@@ -30,10 +30,10 @@ test('V4-49 proyección pública y solicitud conservan precio acordado y excluye
  await root.SVPublicCatalog.syncProduct({...product,catalogoVisible:false},product);assert.equal(writes[1]['sv_catalogo_publico/p'],null);assert.equal(writes[1]['sv_catalogo_publico_index/p'],null);
 });
 test('V4-50 dos usuarios sólo eliminan su lista y retiro de actor durante confirmación conserva origen',async()=>{
- const modulePath=require.resolve('../js/modules/paraguay-shopping-access'),writes=[],root={currentUserUid:'a',currentRole:'distribuidora',fbDB:{},confirm:()=>true,fbRef:(_db,p)=>p,fbSet:async(p,v)=>writes.push([p,v])};
+ const modulePath=require.resolve('../js/modules/paraguay-shopping-access'),writes=[],root={currentUserUid:'a',currentRole:'distribuidora',fbAuth:{currentUser:{uid:'a'}},fbDB:{},confirm:()=>true,fbRef:(_db,p)=>p,fbSet:async(p,v)=>writes.push([p,v])};
  const module={exports:{}};vm.runInNewContext(fs.readFileSync(modulePath,'utf8'),{window:root,module,require:createRequire(modulePath),URL});const remove=module.exports.removeShoppingList;
  await assert.rejects(remove('b','list','Ajena'),/permiso/);assert.equal(writes.length,0);
  assert.equal(await remove('a','list','Propia'),true);assert.deepEqual(writes,[['sv_listas_paraguay/a/list',null]]);
- root.currentUserUid='b';await assert.rejects(remove('a','list','Ajena'),/permiso/);await remove('b','list','Propia');assert.equal(writes[1][0],'sv_listas_paraguay/b/list');
+ root.currentUserUid='b';root.fbAuth.currentUser={uid:'b'};await assert.rejects(remove('a','list','Ajena'),/permiso/);await remove('b','list','Propia');assert.equal(writes[1][0],'sv_listas_paraguay/b/list');
  root.confirm=()=>{root.currentUserUid='c';return true;};await assert.rejects(remove('b','list','Propia'),/sesión/);assert.equal(writes.length,2);
 });

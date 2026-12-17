@@ -40,9 +40,16 @@
     return result;
   }
 
+  function listSession(){
+    const db=root.fbDB,auth=root.fbAuth,user=auth?.currentUser,role=root.currentRole,actor=root.currentUserUid;
+    const revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;
+    return ()=>!!actor&&root.currentUserUid===actor&&role===root.currentRole&&!!db&&root.fbDB===db&&
+      auth===root.fbAuth&&user===auth?.currentUser&&user?.uid===actor&&!root._impersonacionOriginal&&
+      revision===root.PERMISOS_ROLES?.[role]?.indiceRevision&&epoch===root._svOperacionesSesionEpoch;
+  }
   async function removeShoppingList(ownerUid, key, name) {
-    const actor=root.currentUserUid, role=root.currentRole;
-    const allowed=()=>root.currentUserUid===actor&&root.currentRole===role&&!!actor&&
+    const actor=root.currentUserUid, role=root.currentRole, current=listSession();
+    const allowed=()=>current()&&
       ((role==='admin'&&(root.permisoModulo?.('balancecompra')||root.permisoModulo?.('distribuidora')))||((['compras_paraguay','distribuidora'].includes(role)||root.permisoModulo?.('distribuidora'))&&ownerUid===actor));
     if(!allowed()||![ownerUid,key].every(v=>typeof v==='string'&&v.length&&!/[.#$\[\]\/]/.test(v)))throw Error('Sin permiso para eliminar esta lista.');
     if(!root.confirm('¿Eliminar la lista «'+name+'»? Esta acción no modifica productos, stock ni órdenes de compra.'))return false;
@@ -199,7 +206,7 @@
   }).filter(Boolean)].map(row => row.map(csvCell).join(';')).join('\r\n');
   if (typeof module !== 'undefined') module.exports = {orderForExport,filterBalanceRows,eligible, quote, csv, salePrice, saleAmounts, mlComparison, removeShoppingList, pdfEntries, pdfPages, paginateOfferSheets, providerSelection, subscribeExchangeRate, pdfComparisonText, listHistory, listSavings, listCostSummary, itemProfit, captureAgreedSale};
   if (!root.document) return;
-  let orderTools=null;
+  let orderTools=null,portalActive=null;
   let adminListOptions=[], detailModal, pdfPreview, purchases = {}, panel, stops = [], products = {}, lists = {}, selected = {}, listKey = '', listBaseline = null, busy = false, generation = 0;
   let openListProductPicker;
   let cartDraft = {productos:{}, comprasFinales:{}, nombre:''};
@@ -281,6 +288,7 @@
     try{root.verProducto(key,'ofertas');if(host.querySelector('#pd-codigo-lbl')?.textContent!==String(products[key].codigo||''))throw Error('Producto pendiente de cargar');host.querySelector('button')?.focus();}catch(e){returnFromProduct();root.alert('No se pudo abrir la ficha del producto.');}
   }
   function close() {
+    portalActive=null;
     orderTools=null;
     root.SVDistributorDocuments?.reset();
     balanceRefresh=null;
@@ -569,7 +577,11 @@
     if ((!admin && !['compras_paraguay','distribuidora'].includes(root.currentRole)) || !root.currentUserUid) return;
     const actor = root.currentUserUid, role = root.currentRole, session = generation;
     const uid = root.currentRole==='admin' && options.ownerUid || actor;
-    const valid = () => generation === session && root.currentUserUid === actor && root.currentRole === role && (!internal || root.permisoModulo?.('distribuidora'));
+    const current=listSession();
+    const valid=()=>generation===session&&current()&&(!internal||root.permisoModulo?.('distribuidora'))&&
+      (role!=='admin'||internal||root.permisoModulo?.('balancecompra'));
+    if(!valid())return;
+    portalActive=valid;
     const roleQuery = root.fbRef(root.fbDB, 'sv_chat_roles/'+actor);
     const identity = (await root.fbGet(roleQuery)).val();
     if (!valid()) return;
@@ -848,6 +860,7 @@
     if(role==='admin'){
       const allListsLabel=document.createElement('label');allListsLabel.style.cssText='display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12px;cursor:pointer';allListsLabel.innerHTML='<input type="checkbox" data-all-lists> Ver todas';panel.querySelector('.py-list-fields').before(allListsLabel);const allListsToggle=allListsLabel.querySelector('input');allListsToggle.checked=!!options.viewAllLists;allListsToggle.onchange=()=>{if(!allListsToggle.checked&&uid!==actor){if(panel.querySelector('[data-save]').classList.contains('py-save-pending')&&!root.confirm('Hay cambios sin guardar. ¿Volver a tus listas y descartarlos?')){allListsToggle.checked=true;return;}open(nombre,{...options,ownerUid:actor,ownerName:nombre,listKey:'',showLists:true,viewAllLists:false});return;}renderLists();};
       root.SVUserDirectory.read().then(async snap=>{
+        if(!valid()||!panel)return;
         const owners=new Map();Object.values(snap.val()||{}).forEach(user=>{if(user.uid&&user.uid!==uid)owners.set(user.uid,user);});if(uid!==actor)owners.set(actor,{nombre:nombre||root.currentUser});
         const groups=await Promise.all([...owners].map(async([owner,user])=>{const snapshot=await root.fbGet(root.fbRef(root.fbDB,'sv_listas_paraguay/'+owner));return Object.entries(snapshot.val()||{}).map(([key,list])=>({value:'owner:'+owner+':'+key,uid:owner,key,name:user.nombre||user.usuario||'Usuario',label:list.nombre+' ('+(user.nombre||user.usuario||'Usuario')+')'}));}));
         if(!valid()||!panel)return;adminListOptions=groups.flat().sort((a,b)=>a.label.localeCompare(b.label,'es'));renderLists();
@@ -1033,6 +1046,7 @@
           saved=await root.SVGuardedWrites.save(path,listBaseline,data,true,{ignoreUpdatedTimestamp:true});
         }else{
           await root.fbSet(root.fbRef(root.fbDB,path),data);
+          if(!valid())return;
           saved=(await root.fbGet(root.fbRef(root.fbDB,path))).val();
         }
         if(valid())listBaseline=structuredClone(saved);
@@ -1056,5 +1070,8 @@
     if (container) container.insertAdjacentHTML('afterbegin','<section class="card" aria-label="Rol Compras Paraguay"><div class="card-head"><span class="card-title">Compras Paraguay</span><span class="badge">Acceso limitado</span></div><p>Catálogo exclusivo de la categoría COMPRAS PARAGUAY, listas de compra propias y ajustes de apariencia.</p><p style="font-size:12px;color:var(--text3)">Este rol se asigna desde Usuarios. No tiene acceso a los módulos generales ni modifica productos.</p></section>');
   };
   document.addEventListener('sisventas:session-ended',close);
+  for(const event of ['session-changed','database-changed','permissions-changed','role-changed']){
+    document.addEventListener('sisventas:'+event,()=>{if(portalActive&&!portalActive())close();});
+  }
   root.SVParaguayPortal = {listCostSummary,listSavings,open,close,removeList:removeShoppingList,returnFromProduct,isProductSheetOpen:()=>!!productSheet};
 })(typeof window === 'undefined' ? {} : window);

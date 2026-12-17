@@ -1,7 +1,27 @@
 (function(){
   'use strict';
+  let cartSession=null;
+  function retireCart(){
+    cartSession=null;
+    window._catalogoEnviandoRevision=null;
+    document.getElementById('catalogo-seleccion-dialog')?.remove();
+    window.catalogoCarrito?.clear();
+    const box=document.getElementById('catalogo-carrito');
+    if(box)box.innerHTML='';
+    window.actualizarContadorProductoCatalogo?.();
+  }
+  window.catalogoComprobarSesion=function(){
+    if(cartSession&&!cartSession())retireCart();
+    if(!cartSession&&window.catalogoCarrito?.size&&window.svCapturarContextoOperacion){
+      const session=window.svCapturarContextoOperacion(),db=window.fbDB;
+      cartSession=()=>session()&&db===window.fbDB;
+    }
+  };
+  for(const event of ['session-ended','database-changed'])document.addEventListener('sisventas:'+event,retireCart);
+  for(const event of ['session-changed','role-changed','permissions-changed'])document.addEventListener('sisventas:'+event,window.catalogoComprobarSesion);
   window.catalogoAccionSeleccion=function(){return window.tienePermiso('presupuestos.crear')?'Preparar presupuesto':'Enviar a revisión';};
   window.abrirSeleccionCatalogo=function(){
+    window.catalogoComprobarSesion();
     var old=document.getElementById('catalogo-seleccion-dialog');if(old)old.remove();
     var d=document.createElement('dialog');d.id='catalogo-seleccion-dialog';
     d.style.cssText='position:fixed;inset:0;margin:auto;width:min(660px,92vw);max-height:85vh;overflow:auto;border:1px solid var(--border);border-radius:14px;background:var(--bg2);color:var(--text);padding:20px';
@@ -28,7 +48,12 @@
       if(!catalogoCarrito.size){rows.textContent='No hay productos seleccionados.';return;}
       catalogoCarrito.forEach(function(qty,key){var p=products.find(function(x){return String(x.fbKey)===key;});
         var row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--border)';
-        var name=document.createElement('span');name.style.flex='1';name.textContent=p?(p.codigo||'')+' · '+(p.nombre||p.descripcion||''):'Producto no disponible';row.appendChild(name);
+        var name=document.createElement('span');name.style.flex='1';name.textContent=p?(p.codigo||'')+' · '+(p.nombre||p.descripcion||''):'Producto no disponible';
+        if(p&&window.svPuedeLeerDominio?.('ordenes')===true){
+          var balance=window.stockOperativoProducto?.(p);
+          name.textContent+=' · Disponible: '+(balance?.known?balance.general:'—');
+        }
+        row.appendChild(name);
         var count=document.createElement('span');
         function action(label,fn){var b=document.createElement('button');b.type='button';b.className='btn btn-sm';b.textContent=label;b.onclick=function(){fn();render();};row.appendChild(b);}
         action('−',function(){restarCarritoCatalogo(key);});count.textContent=qty;row.appendChild(count);
@@ -45,20 +70,27 @@
       if(window.tienePermiso('presupuestos.crear')){d.close();await prepararPresupuestoCatalogo();return;}
       if(!window.tienePermiso('catalogo.solicitarPresupuesto')){notify('No tenés permiso para enviar una selección a revisión');return;}
       next.disabled=true;next.textContent='Enviando…';
-      try{await enviarSeleccionCatalogoRevision(customer.value,notes.value);d.close();}catch(e){notify('No se pudo enviar: '+e.message);}finally{next.disabled=false;next.textContent=catalogoAccionSeleccion();}
+      try{await enviarSeleccionCatalogoRevision(customer.value,notes.value);d.close();}catch(e){if(d.isConnected)notify('No se pudo enviar: '+e.message);}finally{next.disabled=false;next.textContent=catalogoAccionSeleccion();}
     };footer.appendChild(next);d.appendChild(footer);document.body.appendChild(d);d.addEventListener('close',function(){d.remove();});d.showModal();
   };
   window.enviarSeleccionCatalogoRevision=async function(cliente,notas){
     if(!window.tienePermiso('catalogo.solicitarPresupuesto'))throw Error('Sin permiso para solicitar revisión');
     if(window._catalogoEnviandoRevision)throw Error('La selección ya se está enviando');
-    window._catalogoEnviandoRevision=true;
+    var db=window.fbDB,session=svCapturarContextoOperacion(),turno={};
+    function vigente(){return window._catalogoEnviandoRevision===turno&&db&&window.fbDB===db&&session()&&!window._impersonacionOriginal&&window.tienePermiso('catalogo.solicitarPresupuesto');}
+    window._catalogoEnviandoRevision=turno;
     try{
-      var products=productosVisiblesCatalogo();
-      var items=Array.from(catalogoCarrito).map(function(entry,i){var p=products.find(function(x){return String(x.fbKey)===entry[0];});if(!p)throw Error('Quitá los productos que ya no están disponibles');var price=precioVentaCanonicoProducto(p).precioARS;return {pid:p.fbKey,productoFbKey:p.fbKey,cod:p.codigo||'',desc:p.nombre||p.descripcion||'',qty:entry[1],punit:price,disc:0,sub:_redondearPrecioActual(price*entry[1]),orden:i+1,unidad:p.unidad||'Unidad'};});
+      if(!vigente())throw Error('Revisá la sesión antes de enviar.');
+      var resumen=resumenCarritoCatalogo(),items=resumen.items,subtotal=resumen.subtotal,iva=resumen.iva;
+      if(!resumen.completo)throw Error('Quitá los productos que ya no están disponibles');
       if(!items.length)throw Error('La selección está vacía');
-      var subtotal=_redondearPrecioActual(items.reduce(function(n,i){return n+i.sub;},0)),iva=_redondearPrecioActual(subtotal*.21),id=await reservarSiguientePptoId();
-      var record={id:id,numero:id,origen:'catalogo_solicitud',cliente:String(cliente||'').trim()||'CONSUMIDOR FINAL',observaciones:String(notas||'').trim(),items:items,subtotal:subtotal,iva:iva,total:_redondearPrecioActual(subtotal+iva),conIva:true,descuento:0,descuentoGeneral:0,descuentoAmt:0,estado:'revision',requiereAprobacion:true,motivo:'Selección del catálogo pendiente de revisión comercial',creadoPor:currentUser||'',usuario:currentUser||'',empleado:currentUser||'',empleadoUid:currentUserUid||'',empleadoEmail:currentUserEmail||'',fecha:new Date().toLocaleDateString('es-AR'),ts:Date.now(),audit:[{fecha:new Date().toLocaleString('es-AR'),usuario:currentUser||'',accion:'Selección enviada desde catálogo para revisión comercial'}]};
-      await fbGuardarPresupuesto(record);catalogoCarrito.clear();renderCarritoCatalogo();notify('Selección enviada a Presupuestos pendientes para revisión');return record;
-    }finally{window._catalogoEnviandoRevision=false;}
+      var firma=JSON.stringify(resumen),id=await reservarSiguientePptoId();
+      if(!vigente()||firma!==JSON.stringify(resumenCarritoCatalogo()))throw Error('La sesión o la selección cambió. Revisala antes de continuar.');
+      var record={id:id,numero:id,origen:'catalogo_solicitud',cliente:String(cliente||'').trim()||'CONSUMIDOR FINAL',observaciones:String(notas||'').trim(),items:items,subtotal:subtotal,iva:iva,total:resumen.total,conIva:true,descuento:0,descuentoGeneral:0,descuentoAmt:0,estado:'revision',requiereAprobacion:true,motivo:'Selección del catálogo pendiente de revisión comercial',creadoPor:currentUser||'',usuario:currentUser||'',empleado:currentUser||'',empleadoUid:currentUserUid||'',empleadoEmail:currentUserEmail||'',fecha:new Date().toLocaleDateString('es-AR'),ts:Date.now(),audit:[{fecha:new Date().toLocaleString('es-AR'),usuario:currentUser||'',accion:'Selección enviada desde catálogo para revisión comercial'}]};
+      await fbGuardarPresupuesto(record);
+      if(!vigente())return;
+      if(firma===JSON.stringify(resumenCarritoCatalogo()))catalogoCarrito.clear();
+      renderCarritoCatalogo();notify('Selección enviada a Presupuestos pendientes para revisión');return record;
+    }finally{if(window._catalogoEnviandoRevision===turno)window._catalogoEnviandoRevision=false;}
   };
 })();

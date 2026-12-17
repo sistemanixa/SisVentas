@@ -30,8 +30,8 @@ function contact(body){
 }
 function createCatalogRequest({db,periodsAPI,now=Date.now}){
  async function persist(id,payload){
-  const result=await db.ref('sv_catalogo_solicitudes/'+id).transaction(current=>current?(isDeepStrictEqual(current,payload)?current:undefined):payload);
-  if(!result.committed)throw fail(409,'Identificador ya utilizado.');
+  const result=await db.ref('sv_catalogo_solicitudes/'+id).transaction(current=>current==null?payload:undefined);
+  if(!result.committed&&!isDeepStrictEqual(result.snapshot.val(),payload))throw fail(409,'Identificador ya utilizado.');
   return payload;
  }
  async function limit(kind,key,max){

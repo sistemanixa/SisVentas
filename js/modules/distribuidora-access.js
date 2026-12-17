@@ -3,23 +3,38 @@
  const CATEGORY='COMPRAS PARAGUAY';
  const defaults={chat:true,detalle:true,editar:false,crear:false,solicitudes:false,comprobantes:false};
  const labels={chat:'Chat general y mensajes directos',detalle:'Abrir ficha interna del producto',editar:'Editar datos del producto',crear:'Crear productos en su catálogo',solicitudes:'Ver solicitudes del catálogo y marcar su atención',comprobantes:'Emitir y consultar remitos y recibos propios'};
- let permissions=null,stop=null,editor=null,detailBox=null,providersStop=null;
+ let active=null,providerRun=null,providerRows=null,permissions=null,stop=null,editor=null,detailBox=null,providersStop=null;
  const eligible=p=>!!p&&p.categoria===CATEGORY&&p.activo!==false&&p.estado!=='Inactivo'&&!p.esManoDeObra;
  const clean=value=>Object.fromEntries(Object.keys(defaults).map(k=>[k,typeof value?.[k]==='boolean'?value[k]:defaults[k]]));
- function allowed(key){return root.currentRole==='admin'||(root.currentRole==='distribuidora'&&!!permissions?.[key]);}
+ function allowed(key){return root.currentRole==='admin'||(root.currentRole==='distribuidora'&&!!active?.()&&!!permissions?.[key]);}
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function publicProviders(list){
   const out={};for(const p of list||[]){const id=p.fbKey||p.key||p.id;if(!id)continue;out[id]={};for(const k of ['nombre','web','pais','monedaPrecios','activo','base','favorito','preciosSinIva','descuentoPorcentaje'])if(p[k]!==undefined)out[id][k]=p[k];}return out;
  }
  if(typeof module!=='undefined')module.exports={clean,eligible,publicProviders};
  if(!root.document)return;
+ function releaseProviders(){
+  providerRun=null;providersStop?.();providersStop=null;
+  if(providerRows&&root.proveedoresData===providerRows)root.proveedoresData=[];
+  providerRows=null;
+ }
+ function retire(){
+  active=null;stop?.();stop=null;permissions=null;releaseProviders();closeEditor();closeDetail();
+ }
  async function start(){
-  stop?.();permissions=null;
-  const role=root.currentRole,uid=root.currentUserUid;
+  retire();
+  const role=root.currentRole,uid=root.currentUserUid,db=root.fbDB,user=root.fbAuth?.currentUser;
+  const revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;
+  const current=()=>active===current&&!!uid&&user?.uid===uid&&user===root.fbAuth?.currentUser&&db===root.fbDB&&
+   role===root.currentRole&&uid===root.currentUserUid&&!root._impersonacionOriginal&&
+   revision===root.PERMISOS_ROLES?.[role]?.indiceRevision&&epoch===root._svOperacionesSesionEpoch;
+  active=current;
+  if(!current())throw Error('Revisá la sesión de Distribuidora.');
+
   return new Promise((resolve,reject)=>{let first=true;stop=root.fbOnValue(root.fbRef(root.fbDB,'sv_distribuidora_permisos'),snap=>{
-   if(root.currentRole!==role||root.currentUserUid!==uid)return;
+   if(!current())return;
    permissions=clean(snap.val());
-   if(role==='distribuidora'&&(permissions.editar||permissions.crear))startProviders();
+   if(role==='distribuidora'&&(permissions.editar||permissions.crear))startProviders(current);else releaseProviders();
    if(detailBox&&!allowed('detalle'))closeDetail();
    if(editor&&!allowed(editor.dataset.new==='1'?'crear':'editar')){closeEditor();}
    document.dispatchEvent(new CustomEvent('sisventas:distribuidora-permissions'));
@@ -27,20 +42,22 @@
    if(!permissions.chat&&root.currentRole==='distribuidora'){root.chatCerrar?.();document.dispatchEvent(new CustomEvent('sisventas:chat-disabled'));}
    else if(!first&&root.currentRole==='distribuidora'){document.dispatchEvent(new CustomEvent('sisventas:chat-ready',{detail:{uid}}));root.chatInicializar?.();}
    if(first){first=false;resolve();}
-  },err=>{permissions=null;reject(err);});});
+  },err=>{if(current())retire();reject(err);});});
  }
 
- function startProviders(){
-  if(providersStop)return;
+ function startProviders(current){
+  if(providerRun)return;
+  const ticket=providerRun={};
   providersStop=root.fbOnValue(root.fbRef(root.fbDB,'sv_catalogo_proveedores'),snap=>{
-   if(root.currentRole!=='distribuidora')return;
+   if(providerRun!==ticket||!current()||!permissions||!(permissions.editar||permissions.crear))return;
    root.proveedoresData=Object.entries(snap.val()||{}).map(([fbKey,p])=>({...p,fbKey}));
    if(root.proveedoresConReferenciaDeValor)root.proveedoresData=root.proveedoresConReferenciaDeValor(root.proveedoresData);
+   providerRows=root.proveedoresData;
    if(editor&&!root.productoFichaConsultando?.())root.inicializarFichaProducto?.();
-  },()=>root.notify?.('No se pudo cargar el listado de proveedores.'));
+  },()=>{if(current()&&providerRun===ticket){releaseProviders();root.notify?.('No se pudo cargar el listado de proveedores.');}});
  }
  async function saveProduct(product){
-  if(!editor)throw Error('Abrí el producto desde tu catálogo.');
+  if(!editor||!editor._current())throw Error('Abrí el producto desde tu catálogo.');
   const isNew=editor.dataset.new==='1',id=editor.dataset.productId;
   if(!allowed(isNew?'crear':'editar')||product.categoria!==CATEGORY||product.esManoDeObra||(!isNew&&product.fbKey!==id))throw Error('El producto no pertenece al catálogo autorizado.');
   const data={...product};delete data.fbKey;
@@ -48,7 +65,10 @@
   const changes={};if(isNew)changes['sisventas/productos/'+key]=data;else for(const [k,v] of Object.entries(data))changes['sisventas/productos/'+key+'/'+k]=v;
   const audit=root.fbPush(root.fbRef(root.fbDB,'sv_distribuidora_auditoria')).key;
   changes['sv_distribuidora_auditoria/'+audit]={uid:root.currentUserUid,producto:key,accion:isNew?'crear':'editar',fecha:root.fbServerTimestamp(),campos:Object.keys(data).join(',')};
-  await root.fbUpdate(root.fbRef(root.fbDB),changes);return {...data,fbKey:key};
+  const form=editor;
+  await root.fbUpdate(root.fbRef(root.fbDB),changes);
+  if(!form._current())throw Error('El guardado pertenece a la sesión anterior. Verificá el catálogo.');
+  return {...data,fbKey:key};
  }
  function closeEditor(){if(editor){const current=editor;root.cancelarFichaProducto?.();root.cancelarCotizacionProductoEditor?.();editor=null;current._restore?.();current.remove();}}
  function edit(key,product,onSaved){
@@ -59,12 +79,18 @@
   const marker=document.createComment('distribuidora-product-editor');native.before(marker);
   const previousHTML=native.innerHTML,previousStyle=native.getAttribute('style');
   const related=['prod-list-view','prod-detail-view'].map(id=>document.getElementById(id)).filter(Boolean).map(node=>[node,node.getAttribute('style')]);
-  const form=document.createElement('section');editor=form;form.dataset.svModalBehavior='compact';form.dataset.new=isNew?'1':'0';form.dataset.productId=key||'';form.setAttribute('role','dialog');form.setAttribute('aria-modal','true');form.setAttribute('aria-label',isNew?'Nuevo producto de Distribuidora':'Editar producto de Distribuidora');
+  const form=document.createElement('section');editor=form;
+  const uid=root.currentUserUid,role=root.currentRole,db=root.fbDB,user=root.fbAuth?.currentUser,access=active;
+  form._current=()=>editor===form&&root.currentUserUid===uid&&root.currentRole===role&&root.fbDB===db&&
+    root.fbAuth?.currentUser===user&&!root._impersonacionOriginal&&(role==='admin'||access?.());
+  form.dataset.svModalBehavior='compact';form.dataset.new=isNew?'1':'0';form.dataset.productId=key||'';form.setAttribute('role','dialog');form.setAttribute('aria-modal','true');form.setAttribute('aria-label',isNew?'Nuevo producto de Distribuidora':'Editar producto de Distribuidora');
   form.style.cssText='position:fixed;inset:0;z-index:100200;background:var(--bg);color:var(--text);overflow:auto;padding:20px;box-sizing:border-box';
   form.appendChild(native);document.body.appendChild(form);
   form._restore=()=>{native.innerHTML=previousHTML;if(previousStyle===null)native.removeAttribute('style');else native.setAttribute('style',previousStyle);marker.replaceWith(native);related.forEach(([node,style])=>{if(style===null)node.removeAttribute('style');else node.setAttribute('style',style);});};
-  const oldProducts=root.prodData;const restoreForm=form._restore;form._restore=()=>{restoreForm();root.prodData=oldProducts;};
-  try{root.prodData=isNew?[]:[{...product,fbKey:key}];root.abrirFormProducto(key||null);}catch(error){closeEditor();root.notify?.('No se pudo mostrar el formulario');return;}
+  const oldProducts=root.prodData,isolated=isNew?[]:[{...product,fbKey:key}];
+  const restoreForm=form._restore;
+  form._restore=()=>{restoreForm();if(root.prodData===isolated)root.prodData=oldProducts;};
+  try{root.prodData=isolated;root.abrirFormProducto(key||null);}catch(error){closeEditor();root.notify?.('No se pudo mostrar el formulario');return;}
   const category=native.querySelector('#pf-categoria');
   category.disabled=root.currentRole!=='admin';
   if(root.currentRole!=='admin'){category.innerHTML='<option value="COMPRAS PARAGUAY">COMPRAS PARAGUAY</option>';category.value=CATEGORY;}
@@ -113,6 +139,9 @@
   root.fbGet(root.fbRef(root.fbDB,'sv_distribuidora_permisos')).then(s=>{baseline=clean(s.val());card.querySelector('[data-options]').innerHTML=Object.entries(labels).map(([k,label])=>'<label style="display:block;margin:14px 0"><input type="checkbox" data-permission="'+k+'" '+(baseline[k]?'checked':'')+'> '+label+'</label>').join('');card.querySelector('[data-save]').disabled=false;}).catch(()=>card.querySelector('[data-status]').textContent='No se pudieron cargar los permisos.');
   card.querySelector('[data-save]').onclick=async()=>{const b=card.querySelector('[data-save]');b.disabled=true;try{const next=Object.fromEntries(Array.from(card.querySelectorAll('[data-permission]')).map(n=>[n.dataset.permission,n.checked]));await root.fbSet(root.fbRef(root.fbDB,'sv_distribuidora_permisos'),next);baseline=next;card.querySelector('[data-status]').textContent='Permisos guardados. Se aplican en la sesión de Distribuidora.';}catch(e){card.querySelector('[data-status]').textContent='No se guardaron los permisos.';}finally{b.disabled=false;}};
  }
- document.addEventListener('sisventas:session-ended',()=>{stop?.();stop=null;providersStop?.();providersStop=null;permissions=null;closeEditor();closeDetail();});
+ document.addEventListener('sisventas:session-ended',retire);
+ for(const event of ['session-changed','database-changed','permissions-changed','role-changed']){
+  document.addEventListener('sisventas:'+event,()=>{if(active&&!active())retire();});
+ }
  root.SVDistribuidora={allowed,start,edit,detail,renderSettings,saveProduct,returnFromProduct,isEditing:()=>!!editor};
 })(typeof window==='undefined'?{}:window);

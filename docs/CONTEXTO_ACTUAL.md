@@ -7107,3 +7107,7 @@ El arnés reproduce verOT y fija la clave técnica antes del número visible. 13
 ### V4: sumar fracciones por producto y preservar históricos de kits
 
 82/82 en integración local. Identidad del componente, fracciones, costo desconocido y sesión durante el guardado. Se usó sólo el diferencial posterior a Configuración. Pendiente interfaz real y validación remota.
+
+### V4: conservar impuestos por producto y aislar solicitudes y listas
+
+46/46 casos combinados de Catálogo y Distribuidora en Node. Repetir la misma solicitud no vuelve a guardar y se rechaza una distinta con el mismo identificador. No se probaron dos dispositivos ni se publicaron ofertas.
