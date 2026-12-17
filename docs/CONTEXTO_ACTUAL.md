@@ -7331,3 +7331,7 @@ QA de Compras. Ensayos locales con comprobante de $24, costo recuperado $14 y ma
 ### V4: conservar sede, solapa y foco al regresar al historial de cliente
 
 Historia de cliente. Integración del ajuste de sede con la verificación de contexto al retornar de Presupuestos. 83/83 locales en hist316. Recontrol de las 74 omisiones documentado por separado, con ocho fallos conservados.
+
+### V4: conservar selector móvil al compensar el desplazamiento de cabecera
+
+Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas locales aprobadas con seis de garantía omitidas en pick317. QA incremental acumulado por caso 503 aprobadas y dos omitidas por emulador, sin sumar baterías solapadas. Historial y sede recontrolados juntos en navegador 390 y 1280, 2/2. Sin despliegue ni cambios en datos reales.

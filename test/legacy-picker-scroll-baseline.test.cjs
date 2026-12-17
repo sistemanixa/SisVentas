@@ -3,3 +3,18 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),Legacy=re
 for(const target of ['ancestor','document'])test('queued '+target+' scroll at unchanged position preserves the open dropdown',()=>{const f=Legacy.fixture(),r=f.row();f.open(r);const drop=f.document.getElementById('prod-drop-global');f.document.dispatchEvent({type:'scroll',target:target==='document'?f.document:r.page});assert.equal(drop.style.display,'block');assert.equal(f.c._prodDropTR,r.tr);assert.equal(f.calls.length,0);});
 for(const coordinate of ['scrollTop','scrollLeft'])test('real '+coordinate+' before selection closes dropdown without incorporation',()=>{const f=Legacy.fixture(),r=f.row();f.open(r);r.page[coordinate]=1;f.document.dispatchEvent({type:'scroll',target:r.page});assert.equal(f.document.getElementById('prod-drop-global').style.display,'none');assert.equal(f.c._prodDropTR,null);assert.equal(r.price.value,'0');assert.equal(r.tr.dataset.productoFbKey,undefined);assert.equal(f.calls.length,0);});
 for(const coordinate of ['scrollTop','scrollLeft'])test('real '+coordinate+' after instant selection preserves committed form values and retires dropdown',async()=>{const f=Legacy.fixture(),r=f.row();f.open(r);await f.choose(r);const snapshot=r.tr.dataset.itemComercial;assert.equal(r.price.value,'139');assert.equal(r.qty.value,'2');assert.equal(JSON.parse(snapshot).costoUnitarioCompra,40);assert.equal(JSON.parse(snapshot).costoTotalCompra,80);f.open(r);r.page[coordinate]=1;f.document.dispatchEvent({type:'scroll',target:r.page});assert.equal(f.document.getElementById('prod-drop-global').style.display,'none');assert.equal(f.c._prodDropTR,null);assert.equal(r.tr.dataset.itemComercial,snapshot);assert.equal(f.calls.length,0);});
+test('document scroll compensation keeps the picker only while the trigger stays in place',()=>{
+ const f=Legacy.fixture(),r=f.row(),doc=f.document,scroller=doc.scrollingElement||doc.documentElement||doc.body;
+ let top=20;
+ r.opener.getBoundingClientRect=()=>({top,bottom:top+24,left:0,right:320,width:320,height:24});
+ f.open(r);
+ const drop=doc.getElementById('prod-drop-global');
+ scroller.scrollTop=72;
+ doc.dispatchEvent({type:'scroll',target:doc});
+ assert.equal(drop.style.display,'block');
+ top=19;
+ scroller.scrollTop++;
+ doc.dispatchEvent({type:'scroll',target:doc});
+ assert.equal(drop.style.display,'none');
+ assert.equal(f.calls.length,0);
+});

@@ -292,7 +292,10 @@ test('Soporte espera Reclamos, no se libera con Tickets y recupera la escucha re
  Object.assign(e.c,{SP_DATA:{},SP_MODAL_KEY:null,spRenderLista:()=>renders++,spActualizarMetricas(){},refrescarHistorialClienteLectura(){}});
  e.root.fbDB={};e.root.fbRef=(_,path)=>'https://fixture.invalid/'+path;
  e.root.fbOnValue=(ref,callback)=>{const row={callback,loading:e.api.begin(ref),active:true};listeners.push(row);return()=>{row.active=false;row.loading.cancel();};};
- load(e.c,['_suscribirModuloUnaVez','spCargar']);e.c.svCargarDatosDePaginaActual=page=>{assert.equal(page,'soporte');e.c.spCargar();};
+ const uid='support-fixture',role='soporte';e.root.currentUserUid=e.c.currentUserUid=uid;e.c.currentRole=role;
+ e.root.fbAuth={currentUser:{uid}};e.root.PERMISOS_ROLES={[role]:{indiceRevision:1}};
+ e.root.svPuedeLeerDominio=e.c.svPuedeLeerDominio=name=>name==='reclamos';
+ load(e.c,['svCapturarContextoOperacion','spContextoVigente','spRetirarDatos','_suscribirModuloUnaVez','spCargar']);e.c.svCargarDatosDePaginaActual=page=>{assert.equal(page,'soporte');e.c.spCargar();};
  for(const key of ['clientes','ordenes_trabajo','ventas'])e.api.beginSource(key).ready();e.c.spCargar();e.api.beginSource('tickets').ready();e.flush();
  assert.deepEqual(Array.from(e.api.statusFor('soporte').missing),['reclamos']);assert.equal(e.page.classList.contains('sv-data-pending'),true);
  e.timeout();e.retry().onclick();e.flush();assert.equal(listeners.length,2);assert.equal(listeners[0].active,false);assert.equal(listeners[1].active,true);

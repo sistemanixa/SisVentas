@@ -59960,6 +59960,11 @@ function _crearDropGlobal() {
     if (drop.contains(e.target)) return;
     var scrolling=e.target===document?(document.scrollingElement||document.documentElement||document.body):e.target;
     var baseline=_prodDropScrollBaseline.get(e.target);
+    // Al cambiar la altura de la cabecera, el navegador puede compensar el scroll sin mover el selector.
+    if(e.target===document && baseline?.anchor?.isConnected){
+      var current=baseline.anchor.getBoundingClientRect();
+      if(current.top===baseline.y && current.left===baseline.x && current.bottom===baseline.bottom)return;
+    }else
     if(baseline&&Number(scrolling?.scrollTop||0)===baseline.top&&Number(scrolling?.scrollLeft||0)===baseline.left)return;
     drop.style.display = 'none';
     if(!_svLegacyReviewOpen)_svCancelLegacySelection();
@@ -59989,6 +59994,7 @@ function abrirSelectorProducto(selectorEl, manualContext) {
 
   // Posicionar bajo el botón
   var rect = selectorEl.getBoundingClientRect();
+  Object.assign(_prodDropScrollBaseline.get(document),{anchor:selectorEl,x:rect.left,y:rect.top,bottom:rect.bottom});
   drop.style.top  = (rect.bottom + 4) + 'px';
   drop.style.left = rect.left + 'px';
 
