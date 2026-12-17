@@ -50,3 +50,42 @@ test('cola ofrece Guardar para listo válido y Revisar con motivo si falta recon
  const f=fixture(),good=f.context.stage,bad=structuredClone(good);bad.statement.id='incomplete';bad.statement.due='';f.context.icon=()=>'';f.context.importQueue={entries:[{id:'one',name:'uno.pdf',status:'ready',result:good},{id:'two',name:'dos.pdf',status:'ready',result:bad}]};
  vm.runInContext(source.slice(source.indexOf('function queuePanel(){'),source.indexOf('function queueChanged(){')),f.context);const html=f.context.queuePanel();assert.equal((html.match(/data-action="queue-save"/g)||[]).length,1);assert.match(html,/>Guardar<\/button>/);assert.match(html,/>Revisar<\/button>/);assert.match(html,/Falta reconocer vencimiento/);
 });
+test('previsualizar no persiste y reintentar tras perder el acuse de tarjeta conserva ambas identidades',async()=>{
+ const {actor,memoryDB,now}=require('./helpers/private-finance-fixtures.cjs');
+ const db=memoryDB(),api=require('../cotizador/private-finance').createPrivateFinance({db,ownerUid:actor.uid,enabled:true,now:()=>now});
+ const {context:c,errors}=fixture({newCard:true});
+ delete c.stage.newFile;
+ c.state=(await api.get(actor)).state;
+ c.pendingCommand=null;c.baseUpdated=false;
+ const sent=[];
+ c.bridge.request=async(path,cmd)=>{
+  assert.equal(path,'/guardar');
+  sent.push(structuredClone(cmd));
+  const result=await api.save(actor,cmd);
+  if(sent.length===1)throw Error('Acuse perdido');
+  return result;
+ };
+ vm.runInContext(source.slice(source.indexOf('async function mutate('),source.indexOf('function currentMonthStatements(')),c);
+ const before=structuredClone(db.root);
+ c.statementPage();
+ assert.deepEqual(db.root,before);assert.equal(sent.length,0);
+ await c.saveResult();
+ assert.equal(errors[0]?.message,'Acuse perdido');
+ assert.equal((await api.get(actor)).state.cards.length,1);
+ await c.saveResult();
+ assert.deepEqual(sent[1],sent[0]);
+ assert.equal(sent.length,3);
+ const state=(await api.get(actor)).state;
+ assert.equal(state.cards.length,1);assert.equal(state.statements.length,1);
+ assert.equal(state.statements[0].card,state.cards[0].id);
+ assert.equal(state.revision,2);
+});
+test('saldo por moneda con precisión inválida bloquea el envío sin redondear',async()=>{
+ const {context:c,calls}=fixture();
+ c.stage.statement.extracted.previousUSD={value:0};
+ c.stage.statement.usd=1;
+ c.stage.movements.push({currency:'USD',amount:1.001});
+ assert.equal(c.resultChecks(c.stage).blocked,true);
+ await c.saveResult();
+ assert.deepEqual(calls,[]);
+});

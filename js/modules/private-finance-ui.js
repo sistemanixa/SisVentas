@@ -68,7 +68,6 @@ function reassignStatement(id){
  select('Ficha original','target',options([['','Elegí la ficha original'],...targets.map(c=>[c.id,cname(c.id)+(c.masked?' · '+c.masked:'')])],''))+field('Últimos cuatro dígitos verificados en ambos PDF','verifiedMasked',source.masked||'','text','required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'),
  '<button type="submit" class="btn primary">Mover resumen y quitar ficha duplicada</button>','statementreassign');
 }
-function paymentTable(ps){return `<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Tipo / origen</th><th class="money">Importe</th><th>Nota</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td>${date(p.date)}</td><td>${esc(p.type)}<small>${esc(p.origin)}</small></td><td class="money">${money(p.amount,p.currency)}</td><td style="min-width:190px">${esc(p.note)}</td><td>${p.initial?button('Completar','editpay',`data-id="${p.id}"`,'small'):button('Anular','voidpay',`data-id="${p.id}"`,'small danger')}</td></tr>`).join('')||'<tr><td colspan="5">Sin pagos registrados.</td></tr>'}</tbody></table></div>`}
 function paymentHint(changed=''){
  const f=document.getElementById('modalForm');if(!f||f.dataset.kind!=='payment')return;
  const s=state.statements.find(s=>s.id===f.elements.statement.value);if(!s)return;
@@ -349,9 +348,19 @@ function previewRender(){page='statement';render();window.scrollTo(0,0);}
 function resultChecks(target){
  const s=target.statement,missing=[];
  for(const [key,label]of [['period','período'],['close','cierre'],['due','vencimiento'],['total','saldo en pesos']])if(s[key]===null||s[key]===undefined||s[key]==='')missing.push(label);
- const rows=target.movements.filter(m=>m.currency==='ARS');
- const cents=value=>Math.round(Number(value)*100);
- const mismatch=['ARS','USD'].some(currency=>{const previous=currency==='ARS'?s.previous:s.extracted?.previousUSD?.value,total=currency==='ARS'?s.total:s.usd,movements=target.movements.filter(m=>m.currency===currency);return previous!=null&&total!=null&&movements.every(m=>m.amount!=null)&&cents(previous)+movements.reduce((sum,m)=>sum+cents(m.amount),0)!==cents(total);});
+ // Comparar con la misma escala exacta en cada moneda, sin redondear la lectura.
+ function scaled(value){
+  if(Number.isSafeInteger(value))return BigInt(value)*100n;
+  try{return BigInt(M.amount(value,true));}catch(_){return null;}
+ }
+ const mismatch=['ARS','USD'].some(currency=>{
+  const previous=currency==='ARS'?s.previous:s.extracted?.previousUSD?.value;
+  const total=currency==='ARS'?s.total:s.usd;
+  const amounts=target.movements.filter(m=>m.currency===currency).map(m=>m.amount);
+  if([previous,total,...amounts].some(v=>v!=null&&scaled(v)===null))return true;
+  if(previous==null||total==null||amounts.some(v=>v==null))return false;
+  return amounts.reduce((sum,v)=>sum+scaled(v),scaled(previous))!==scaled(total);
+ });
  const selected=target.cardCreated||s.card,needsCard=!selected||selected==='__new_card__'&&!target.proposedCard;
  const duplicate=state.statements.find(x=>x.id!==s.id&&x.card===selected&&x.period===s.period);
  const monthly=!!(!missing.length&&selected&&selected!=='__new_card__'&&M.continuity(state,{...s,card:selected,movements:target.movements}).some(l=>!l.selected));return {missing,mismatch,needsCard,duplicate,monthly,blocked:!!(missing.length||mismatch||needsCard||duplicate||monthly)};
@@ -438,7 +447,7 @@ async function saveResult(){
   const data=readReview();
   if(data.card==='__new_card__'){
    if(!target.proposedCard)throw Error('No se reconoció la tarjeta del resumen.');
-   if(!target.cardCreated){const matches=pdfCardMatches(target.proposedCard.bank,target.proposedCard.brand);if(matches.length>1)throw Error('Hay más de una tarjeta de ese banco y marca. Elegí cuál corresponde.');if(matches.length===1)target.cardCreated=matches[0].id;else{const id=crypto.randomUUID();await mutate('card-save',{id,bank:target.proposedCard.bank,brand:target.proposedCard.brand,masked:'',color:'#dfb767',status:'Activa',policy:'Sin nuevos consumos',note:'Creada al revisar un PDF.'});if(dead||stage!==target)return;target.cardCreated=id;}}
+   if(!target.cardCreated){const matches=pdfCardMatches(target.proposedCard.bank,target.proposedCard.brand);if(matches.length>1)throw Error('Hay más de una tarjeta de ese banco y marca. Elegí cuál corresponde.');if(matches.length===1)target.cardCreated=matches[0].id;else{const id=target.cardAttemptId??=crypto.randomUUID();await mutate('card-save',{id,bank:target.proposedCard.bank,brand:target.proposedCard.brand,masked:'',color:'#dfb767',status:'Activa',policy:'Sin nuevos consumos',note:'Creada al revisar un PDF.'});if(dead||stage!==target)return;target.cardCreated=id;}}
    data.card=target.cardCreated;
   }
   if(M.continuity(state,data).some(l=>!l.selected))throw Error('Revisá la continuidad de los seguros y cuotas antes de guardar.');

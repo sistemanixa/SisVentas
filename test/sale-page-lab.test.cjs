@@ -21,6 +21,8 @@ function install(f){
  const read=f.runtime.store.read.bind(f.runtime.store);
  let sale,coverage,reader;
  f.runtime.store.read=async path=>{
+  // Configuration travels beside coverage and is never a page slot. Keep both live reads.
+  if(path===M.CONFIG)return read(path);
   if(reader&&path==='sv_labor_config'){
    await reader.finish();reader=null;sale=null;coverage=null;
   }
@@ -116,4 +118,47 @@ test('32 KiB cap rejects even if the offline source really contains that much me
  local(t);const f=await lab();
  const rows=Object.fromEntries(Array.from({length:500},(_,i)=>[i.toString(16).padStart(64,'0'),true]));
  a.throws(()=>P.build('sale',f.get(salePath),f.get(cov),p=>p.startsWith(M.ROOT+'/refs/')?rows:f.get(p)),{code:'PAGE_REVIEW'});
+});
+test('only the initial preview reuses its own indexed budget, never the fresh pass or commit',async t=>{
+ local(t);
+ const f=await lab(),budget='sisventas/presupuestos/budget';
+ const count=()=>f.calls.filter(c=>c.path===budget).length;
+ await f.impact();
+ a.equal(count(),3);
+ await f.execute();
+ a.equal(count(),6);
+ a.equal(f.commits.length,1);
+});
+test('budget changed after first snapshot is rejected even without an index refresh',async t=>{
+ local(t);
+ const f=await lab(),budget='sisventas/presupuestos/budget';
+ let seen=0;
+ f.control.beforeRead=async p=>{
+  if(p===cov&&++seen===2)f.set(budget,{...f.get(budget),obs:'edición concurrente'});
+ };
+ await a.rejects(f.impact());
+ a.equal(f.get(budget).obs,'edición concurrente');
+ a.equal(f.commits.length,0);
+});
+test('parallel closing configuration remains live and can veto preview',async t=>{
+ local(t);
+ const f=await lab();install(f);
+ let seen=0;
+ f.control.beforeRead=async p=>{
+  if(p===M.CONFIG&&++seen===2)f.set(M.CONFIG,null);
+ };
+ await a.rejects(f.impact(),e=>e.code!=='PAGE_REVIEW'&&e.statusCode>=400);
+ a.equal(seen,2);
+ a.equal(f.commits.length,0);
+});
+test('after dropping the first response same ID resolves without another page or business write',async t=>{
+ local(t);
+ const f=await lab();install(f);
+ await f.execute();
+ const original=f.get('sisventas'),pages=f.calls.filter(c=>c.path===page).length;
+ const recovered=await f.execute();
+ a.equal(recovered.statusCode,200);
+ a.equal(f.commits.length,1);
+ a.equal(f.calls.filter(c=>c.path===page).length,pages);
+ a.deepEqual(f.get('sisventas'),original);
 });

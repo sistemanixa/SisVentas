@@ -153,11 +153,22 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   const read=path=>store.read(path),captured=await access(read,actor);
   if(Live.isProvider(store.saleDeleteFinancialEvidence))await Live.assertAbsent({read,exists:path=>store.exists(path)});
   const timestamp=now();
-  const inspect=()=>plan(read,(...args)=>store.query(...args),key(ventaKey),actor,timestamp,expectedHash,'preview-'+expectedHash,captured.permissions,false);
-  const {snapshot,patch}=await inspect();
+  const inspect=reader=>plan(reader,(...args)=>store.query(...args),key(ventaKey),actor,timestamp,expectedHash,'preview-'+expectedHash,captured.permissions,false);
+  // The first indexed pass already fetched the exact budget to verify its
+  // reverse link. Keep only that pass's originals until forward-link validation.
+  async function firstPass(){
+   if(!Targeted.isProvider(store.saleDeleteTargetedEvidence))return inspect(read);
+   const budgets=new Map();
+   return inspect(async path=>{
+    if(!/^sisventas\/presupuestos\/[^/]+$/.test(path))return read(path);
+    if(!budgets.has(path))budgets.set(path,await read(path));
+    return structuredClone(budgets.get(path));
+   });
+  }
+  const {snapshot,patch}=await firstPass();
   const total=snapshot.sale.total;
   if(!Number.isFinite(total))throw fail('El total de la venta requiere revisión.');
-  const fresh=await inspect();
+  const fresh=await inspect(read);
   const currentAccess=await access(read,actor);
   if(digest(fresh.snapshot)!==digest(snapshot)||digest(currentAccess)!==digest(captured))throw fail('La venta o los permisos cambiaron.');
   return {ventaKey,expectedHash,total,pagos:Object.keys(snapshot.pagos).length,

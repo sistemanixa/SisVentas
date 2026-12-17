@@ -3,11 +3,11 @@
  let capability=false,context='',checked=null,epoch=0,frame=null,overlay=null,previousHash='',oldOverflow='',oldScroll=0,pending=null,pendingContext=null,returnFocus=null;
  const inertElements=new Map();
  const requests=new Set();
- const session=()=>({user:root.fbAuth?.currentUser,view:root._impersonacionOriginal,uid:root.currentUserUid,role:root.currentRole||'',epoch});
- const sameIdentity=(a,b)=>!!a&&!!b&&a.user===b.user&&a.uid===b.uid&&a.role===b.role&&a.view===b.view;
+ const session=()=>({user:root.fbAuth?.currentUser,view:root._impersonacionOriginal,uid:root.currentUserUid,role:root.currentRole||'',epoch,auth:root.fbAuth,db:root.fbDB,app:root.fbApp,revision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision,sessionEpoch:root._svOperacionesSesionEpoch,service:root.SISVENTAS_FUNCTIONS?.cotizadorProveedor,analysis:root.SV_IA_ENDPOINT});
+ const sameIdentity=(a,b)=>!!a&&!!b&&Object.keys(a).every(k=>k==='epoch'||a[k]===b[k]);
  const sameSession=(a,b)=>sameIdentity(a,b)&&a.epoch===b.epoch;
  const authenticated=()=>typeof isAuthenticated!=='undefined'&&isAuthenticated===true;
- const valid=c=>c.epoch===epoch&&c.user===root.fbAuth?.currentUser&&c.uid===root.currentUserUid&&c.role===(root.currentRole||'')&&c.uid===c.user?.uid&&!root._impersonacionOriginal&&!c.view&&authenticated();
+ const valid=c=>sameSession(c,session())&&!!c.uid&&c.uid===c.user?.uid&&!root._impersonacionOriginal&&!c.view&&authenticated();
  const menu=()=>document.getElementById('nav-personal-finance');
  const visible=()=>typeof root.SVForegroundSession?.isVisible==='function'?root.SVForegroundSession.isVisible():document.hidden!==true;
  async function waitForeground(c,existingSignal){
@@ -41,18 +41,18 @@
   try{return await Promise.race([Promise.resolve().then(()=>c.user.getIdToken()),cancelled]);}finally{signal.removeEventListener('abort',abort);}
  }
  async function request(path='',body,raw=false){
-  const c=session();if(!valid(c)||!c.user)throw Error('Volvé a tu sesión propia para abrir el espacio privado');
+  const c=session();if(!valid(c)||!c.user||(path!=='/acceso'&&!allowed()))throw Error('Volvé a tu sesión propia para abrir el espacio privado');
   if(!['','/acceso','/guardar','/documentos'].includes(path)&&!/^\/documentos\/[a-f0-9]{64}$/.test(path))throw Error('Ruta privada inválida');
   const controller=new AbortController();requests.add(controller);let timer=path==='/acceso'?null:setTimeout(()=>controller.abort(),45000);
   try{
    while(path==='/acceso'&&!visible())if(!await waitForeground(c,controller.signal))throw Error('La sesión cambió');
-   const token=await c.user.getIdToken();if(!valid(c))throw Error('La sesión cambió');
+   const token=await tokenFor(c,controller.signal);if(!valid(c)||controller.signal.aborted)throw Error('La sesión cambió');
    while(path==='/acceso'&&!visible())if(!await waitForeground(c,controller.signal))throw Error('La sesión cambió');
    if(path==='/acceso')timer=setTimeout(()=>controller.abort(),45000);
    const base=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor;if(!base)throw Error('Servicio privado no disponible');
    const response=await fetch(base+'/privado/finanzas'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:controller.signal});
    const data=raw&&response.ok?await response.blob():await response.json().catch(()=>({}));
-   if(!valid(c))throw Error('La sesión cambió');if(!response.ok||!raw&&!data.ok){
+   if(!valid(c)||controller.signal.aborted)throw Error('La sesión cambió');if(!response.ok||!raw&&data?.ok!==true){
     if([401,403].includes(response.status)){
      reset();
      // Un rechazo definitivo sólo evita repetir la consulta automática de menú.
@@ -60,7 +60,14 @@
      const current=session();if(path==='/acceso'&&response.status===403&&valid(current)&&sameIdentity(c,current))checked=current;
     }
     throw Object.assign(Error(data.mensaje||'No se pudo confirmar la operación privada'),{status:response.status});
-   }return data;
+   }
+   if(path==='/acceso'){
+    if(data.allowed!==true){reset();throw Error('Acceso privado no confirmado');}
+   }else if(!raw){
+    if(data.state?.ownerUid!==c.uid){reset();throw Error('No se pudo verificar el titular');}
+    if(path==='/guardar'&&(!body?.id||data.operationId!==body.id))throw Error('Acuse no confirmado. Reintentá la misma operación.');
+   }
+   return data;
   }finally{clearTimeout(timer);requests.delete(controller);}
  }
  async function analyzePDF(data,signal){

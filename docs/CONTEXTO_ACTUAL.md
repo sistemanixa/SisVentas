@@ -6979,3 +6979,7 @@ Dos pares de lecturas, preservando las barreras inicial y final. 23 pruebas loca
 ### V4: distinguir baja administrativa de retorno al presupuesto
 
 El presupuesto anulado por el comando administrativo de eliminación conserva el vínculo para trazabilidad. La identificación exige actor, rol, acción, estado y clave exactos. Caso reproducido antes, 72 pruebas aprobadas después. No se habilita una ruta de escritura.
+
+### V4: aislar Finanzas personales y reutilizar presupuesto dentro de la revisión inicial
+
+74 pruebas en integración. Se retira la lectura repetida dentro de la primera revisión sin reutilizarla al confirmar. Se retiran datos personales al invalidar el contexto y se preserva la referencia de reintento de tarjeta. Datos ficticios.
