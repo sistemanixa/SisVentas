@@ -218,12 +218,23 @@
       sincronizarEnvioUSD();
     }
   };
+  var urlFavoritaEditor = '';
   window.sugerirProveedorFicha = function (aplicarValores) {
     prepararComprasParaguay(aplicarValores !== false);
     var url = urlExacta(el('pf-cod-web').value);
-    if (!url) return;
-    var sugerido = proveedorSugerido(url);
-    if (sugerido) el('pf-importar-proveedor').value = clave(sugerido);
+    if (url) {
+      var sugerido = proveedorSugerido(url);
+      if (sugerido) el('pf-importar-proveedor').value = clave(sugerido);
+    }
+    // Al abrir se conservan los importes guardados. input y change son el mismo cambio.
+    var anterior = urlFavoritaEditor;
+    urlFavoritaEditor = url ? url.split('#')[0] : '';
+    if (aplicarValores === false || anterior === urlFavoritaEditor) return;
+    if (typeof prodProveedoresActuales === 'undefined' || !prodProveedoresActuales.length) return;
+    renderTablaProveedoresProducto();
+    if (url && prodProveedoresActuales.filter(function(pv){return proveedorProductoEsFavorito(pv);}).length === 1) {
+      recalcularCompraDesdeProveedores();
+    }
   };
   window.completarProductoDesdeUrl = async function () {
     if (consulta) return;

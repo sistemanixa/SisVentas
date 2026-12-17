@@ -1,6 +1,10 @@
 'use strict';
 // Explicit Node fixture only. No listener, port, app config or real fetch on import.
-const Joint=require('../../js/core/v4/ot-joint-session');
+function loadJoint(){
+ const sandbox={SVPurchaseCanonicalProjections:require('../../js/core/purchase-canonical-projections.v1')};
+ require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../../js/core/v4/ot-joint-session'),'utf8'),sandbox);
+ return sandbox.SVOTJointV4;
+}
 const Transport=require('../../js/core/v4/receipt-transport');
 const Session=require('../../js/core/v4/session');
 const Lifecycle=require('../../js/modules/ot-lifecycle');
@@ -10,7 +14,7 @@ const refuse=()=>{throw Object.assign(Error('El ensayo de OT no está disponible
 const events=['sisventas:session-ready','sisventas:session-ended','sisventas:session-changed',
  'sisventas:role-changed','sisventas:permissions-changed','sisventas:database-changed','firebase-ready'];
 
-async function install(root,{cutId,readFresh,send,signal}={}){
+async function install(root,{cutId,readFresh,send,signal,provider:injected}={}){
  if(!root||root===globalThis||root.location||root.fbApp?.options?.databaseURL!==databaseURL||
     root.SVOTDirectConfig?.enabled||active.has(root)||typeof readFresh!=='function'||
     typeof send!=='function'||!root.SVServiceAuth?.headers||!root.document?.addEventListener||
@@ -64,8 +68,8 @@ async function install(root,{cutId,readFresh,send,signal}={}){
   if(!current())refuse();
   for(const event of events)doc.addEventListener(event,dispose);
   signal?.addEventListener('abort',dispose,{once:true});
-  const provider=Transport.create({databaseURL,serviceOrigin});
-  await Joint.install(host,{provider,cutId,signal:controller.signal,confirmCut:async()=>current()});
+  const SVOTJointV4=loadJoint(),provider=injected===undefined?Transport.create({databaseURL,serviceOrigin}):injected;
+  await SVOTJointV4.install(host,{provider,cutId,signal:controller.signal,confirmCut:async()=>current()});
   if(!current()||lifecycle.route('delivery')!=='direct')refuse();
   return Object.freeze({lifecycle,dispose,current});
  }catch(error){dispose();throw error;}

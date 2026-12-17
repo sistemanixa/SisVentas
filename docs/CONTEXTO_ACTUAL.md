@@ -6847,3 +6847,9 @@ Pruebas locales reg133 antes de incrementales 1468 aprobadas y una comparación 
 Un solo lector de pendientes OT en adaptador. Ensayo HTTP local al perder respuesta, recuperación de 1.405.496 a 1.450 bytes con dos lecturas. Preparación aún incluye OT completa. Baja y reactivación de Clientes comparten exclusión por clave y sesión. com137 265 aprobadas sin omisiones.
 
 Reproducción offline con node scripts/v4-oc-local-guards.cjs seguido de la ruta privada FULL3 exacta. Exige hash de entrada y de salida, sin ruta de salida sólo verifica. Cinco guardas evitan construir rutas ausentes de OT y de comprobante exterior. Candidato 17becd45 de 10.428.612 bytes. Proyección emulador sin OT previa simple 940 ms, vinculada 1604 ms, 4 rechazos por perfil y stock. Falta validar reglas completas. No publicar el archivo ni subir capturas.
+
+### Recepción sin OT previa — archivo completo de reglas en emulador local
+
+El mismo candidato 17becd45 obtuvo 6/6 en el emulador local. Una muestra simple 842 ms (73 destinos) y una vinculada 1324 ms (90 destinos), ambas con árbol íntegro esperado. Perfil inactivo y stock obsoleto rechazados en cada variante sin cambios. Verificar evidencia existente con node scripts/v4-oc-check-local-report.cjs seguido de informe local y snapshot FULL3 original. Cuatro informes alterados rechazados. Sin despliegue, sin generalizar a otros flujos ni latencia real.
+
+Productos cambia de favorito sin reescribir precios de proveedores. A-B-A guardado y reapertura con precio manual y controles sin URL 7/7, com138 70/70 con montaje de ensayo OT. Pendiente control de caché y navegador.

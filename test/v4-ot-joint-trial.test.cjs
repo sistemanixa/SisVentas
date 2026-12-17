@@ -88,7 +88,7 @@ for(const [name,change] of Object.entries({
  corte:f=>f.options.cutId='otro',base:f=>f.root.fbApp.options.databaseURL='https://otro.invalid',
  modulo:f=>f.root.PERMISOS_ROLES.admin.indiceModulos.ordentrabajo=false,
  visor:f=>f.root._impersonacionOriginal={uid:'actor'},activo:f=>f.root.SVOTDirectConfig={enabled:true},
- puerto:f=>delete f.options.send
+ proveedor:f=>f.options.provider=null,puerto:f=>delete f.options.send
 }))test('instalación bloqueada por '+name,async()=>{
  const f=await fixture();change(f);await a.rejects(f.mount());
  a.equal(f.calls.length,0);a.equal(f.writes,0);a.equal(getEventListeners(f.root.document,event).length,0);
@@ -163,7 +163,11 @@ for(const first of [true,false])test('montaje conjunto recupera sólo el remito 
  a.equal(f.calls.length,3);a.equal(f.writes,3);
 });
 test('pantalla de materiales: proveedor vigente, selección por botón y retiro',async t=>{
- const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ const f=await fixture();
+ const local=require('../js/core/v4/receipt-transport').create({databaseURL,serviceOrigin:'https://service.invalid'});
+ let mounts=0;
+ f.options.provider={otMaterials(ctx){mounts++;a.equal(ctx.current(),true);a.equal(ctx.cutId,cutId);return local.otMaterials(ctx);}};
+ const trial=await f.mount();a.equal(mounts,1);t.after(trial.dispose);
  for(let i=0;i<2;i++)await trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:1}]},{kind:'delivery'});
  const ot=f.ot(),tbody={innerHTML:''},dialogs=[],notes=[],root=f.root,vm=require('node:vm');
  Object.assign(root,{otData:[ot],otActualId:'ot',SVCommercialMoney:require('../js/core/commercial-money.v1'),
@@ -189,6 +193,6 @@ test('pantalla de materiales: proveedor vigente, selección por botón y retiro'
  a.equal(dialogs.length,1);a.equal(f.writes,3,notes.join(' '));
  a.deepEqual(f.calls[2].intent.lines,[{undoDelivery:'op-2'}]);
  a.deepEqual(Object.keys(ot.remitosEntrega),['op-1']);a.equal(ot.materiales[0].entregada,1);
- trial.dispose();await click(buttons[0]);a.doesNotMatch(render(),/Deshacer entrega/);
+ root.document.dispatchEvent(new Event(event));a.equal(trial.current(),false);await click(buttons[0]);a.doesNotMatch(render(),/Deshacer entrega/);
  a.equal(dialogs.length,1);a.equal(f.calls.length,3);
 });
