@@ -7103,3 +7103,7 @@ El arnés reproduce verOT y fija la clave técnica antes del número visible. 13
 ### V4: guardar fotos con el alta del equipo y validar el proyecto al exportar
 
 72/72 Node en integración. Alta con serie y dos fotos de tres confirmaciones a una. Tras pérdida del acuse se conservan ambas imágenes sin enviar de nuevo. Lector de recuperación puntual de Equipos limitado a 16 MiB por documento, no se elevan los demás. Comprobación del proyecto activo hasta la descarga. No se ejecutaron operaciones reales.
+
+### V4: sumar fracciones por producto y preservar históricos de kits
+
+82/82 en integración local. Identidad del componente, fracciones, costo desconocido y sesión durante el guardado. Se usó sólo el diferencial posterior a Configuración. Pendiente interfaz real y validación remota.

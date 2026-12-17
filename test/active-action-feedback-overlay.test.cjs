@@ -5,6 +5,7 @@ const overlay=require('../scripts/lib/active-action-feedback-overlay.cjs');
 const changes=require('../scripts/lib/active-action-feedback-patch.json');
 // V4 controla también el contexto entre la lectura y la escritura.
 const reviewed={
+ guardarKit:'57fdcfbe1da9213bacd09551e431a79c9f56a8a5ea601af9620259497a2a356b',
  guardarDatosEmpresa:'e2720d567136991609a53effca5862f52c47f8c0b2b1c6b582aecb66defd5b1d',
  guardarAlicuotaIVA:'4d4206619f6aad61a32ca9cbe52c8b0651b1284bba3289723609bb1660641975',
  guardarImpuestosGenerales:'72cb8b86bee0de64775805058cd0661ead587f057b7fe2b5a4c9dd060f3f70d0',

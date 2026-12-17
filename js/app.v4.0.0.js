@@ -1283,17 +1283,22 @@ function actualizarStatsKits() {
   var lista = Object.values(KITS_DATA);
   _set('kit-stat-total', lista.length);
   if (!lista.length) { _set('kit-stat-costo','$0'); _set('kit-stat-margen','0%'); return; }
-  var costoProm = lista.reduce(function(s,k){ return s+costoKitVigente(k); },0) / lista.length;
+  const costos=lista.map(costoKitVigente);
+  var costoProm = costos.includes(null)?null:costos.reduce((sum,n)=>sum+n,0)/lista.length;
   var margenProm = lista.reduce(function(s,k){ return s+(parseFloat(k.margenPct)||0); },0) / lista.length;
-  _set('kit-stat-costo', '$' + Math.round(costoProm).toLocaleString('es-AR'));
+  _set('kit-stat-costo', costoProm===null?'—':'$' + Math.round(costoProm).toLocaleString('es-AR'));
   _set('kit-stat-margen', Math.round(margenProm) + '%');
 }
 
+// Un código sólo identifica filas antiguas sin clave cuando hay un único producto.
+function productoComponenteKit(c) {
+  if(!c || !(c.pid || String(c.codigo??'').trim()))return null;
+  const matches=Object.values(prodData||{}).filter(p=>p?.fbKey &&
+    (c.pid ? p.fbKey===c.pid : String(p.codigo??'')===String(c.codigo)));
+  return matches.length===1?matches[0]:null;
+}
 function imagenComponenteKitHTML(componente) {
-  var c = componente || {};
-  var productos = Object.values(prodData || {});
-  var producto = productos.find(function(p){return c.pid && String(p.fbKey) === String(c.pid);})
-    || productos.find(function(p){return c.codigo && p.codigo === c.codigo;});
+  var producto=productoComponenteKit(componente);
   var url = producto ? urlImagenProductoVisual(producto, '') : '';
   return url ? '<img src="'+escapeHTML(url)+'" alt="" loading="lazy" style="width:64px;height:64px;object-fit:contain;background:white;border-radius:8px;flex-shrink:0" onerror="this.style.display=\'none\'">'
     : '<span title="Sin imagen del producto" style="width:64px;height:64px;display:inline-flex;align-items:center;justify-content:center;background:var(--bg3);border-radius:8px;flex-shrink:0;color:var(--text3)"><i class="ti ti-photo"></i></span>';
@@ -1302,15 +1307,32 @@ function imagenComponenteKitHTML(componente) {
 function componenteKitVigente(c) {
   if (_kitComponentesActual.includes(c)) {
     var captured=_svKitCostCaptures.get(c);
-    if(!captured){captured={costo:Number(c.costo)||0,productoNoEncontrado:c.productoNoEncontrado===true};_svKitCostCaptures.set(c,captured);}
+    if(!captured){captured={costo:c.costo,productoNoEncontrado:c.productoNoEncontrado===true};_svKitCostCaptures.set(c,captured);}
     return Object.assign({},c,captured);
   }
-  var productos=Object.values(prodData||{});
-  var p=productos.find(function(p){return c.pid && p.fbKey===c.pid;}) || productos.find(function(p){return c.codigo && p.codigo===c.codigo;});
-  return Object.assign({},c,{costo:p?_cfgVmCostoActualArs(p):0,productoNoEncontrado:!p});
+  const p=productoComponenteKit(c);
+  const costo=p?_cfgVmCostoActualArs(p):null;
+  // Mismo criterio de cero declarado que usa la cotización canónica de Kits.
+  const conocido=Number.isFinite(costo)&&(costo>0||costo===0&&['compraARS','precioGremio','compra','precioArsPublicado'].some(key=>{
+    const value=p[key];
+    return Object.hasOwn(p,key)&&(typeof value==='number'||typeof value==='string'&&value.trim()!=='')&&Number(value)===0;
+  }));
+  return Object.assign({},c,{costo:conocido?costo:null,productoNoEncontrado:!p});
 }
 function costoKitVigente(k) {
-  return (k.componentes||[]).reduce(function(total,c){return total+componenteKitVigente(c).costo*(Number(c.cantidad)||1);},0);
+  const money=window.SVCommercialMoney;
+  if(!money || !Array.isArray(k.componentes) || !k.componentes.length)return null;
+  try {
+    // Mantener fracciones de centavo hasta el cierre, incluso con varias filas del mismo SKU.
+    const importes=k.componentes.map(row=>{
+      const c=componenteKitVigente(row);
+      if(c.productoNoEncontrado||money.decimal(c.costo).n<0n||money.decimal(c.cantidad).n<=0n)throw Error('Componente no válido');
+      return money.rawProduct(c.costo,c.cantidad);
+    });
+    const total=money.quantitySum(importes);
+    money.amount(total);
+    return total;
+  } catch (_) {return null;}
 }
 function renderTablaKits(filtro) {
   var tbody = document.getElementById('kits-tbody');
@@ -1326,14 +1348,16 @@ function renderTablaKits(filtro) {
   }
   tbody.innerHTML = lista.map(function(k) {
     var stockDisp = calcularStockDisponibleKit(k);
+    const costo=costoKitVigente(k),precio=precioKitConMargen(costo,Number(k.margenPct??0));
+    const mostrarMonto=v=>v===null?'—':'$'+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
     var stockColor = stockDisp === null ? 'var(--text3)' : stockDisp === 0 ? 'var(--red)' : stockDisp <= 2 ? 'var(--amber)' : 'var(--green)';
     return '<tr>' +
       '<td><span class="badge b-blue">'+escapeHTML(k.codigo||'')+'</span></td>' +
       '<td><div style="display:flex;align-items:center;gap:12px">'+imagenComponenteKitHTML((k.componentes||[])[0])+'<span>'+escapeHTML(k.nombre||'')+'</span></div></td>' +
       '<td style="font-size:12px;color:var(--text3)">'+(k.componentes?k.componentes.length:0)+' productos</td>' +
-      '<td>$'+costoKitVigente(k).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+'</td>' +
+      '<td>'+mostrarMonto(costo)+'</td>' +
       '<td>'+(k.margenPct||0)+'%</td>' +
-      '<td style="font-weight:600;color:var(--green)">$'+(precioKitConMargen(costoKitVigente(k),Number(k.margenPct)||0) ?? 0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+'</td>' +
+      '<td style="font-weight:600;color:var(--green)">'+mostrarMonto(precio)+'</td>' +
       '<td style="color:'+stockColor+';font-weight:600">'+(stockDisp===null?'—':stockDisp)+'</td>' +
       '<td style="white-space:nowrap">' +
         '<button class="btn btn-sm btn-icon" onclick="editarKit(\''+k.fbKey+'\')" title="Editar"><i class="ti ti-edit" style="font-size:14px"></i></button>' +
@@ -1345,17 +1369,25 @@ function renderTablaKits(filtro) {
 
 function calcularStockDisponibleKit(kit) {
   if (!Array.isArray(kit.componentes) || !kit.componentes.length) return 0;
-  var money=window.SVCommercialMoney, groups=new Map(), catalog=Object.values(prodData||{});
+  var money=window.SVCommercialMoney, groups=new Map();
   if(!money?.decimal)return null;
   try {
     for(var component of kit.componentes){
-      var candidates=catalog.filter(function(p){return component.pid?p.fbKey===component.pid:String(p.codigo||'')===String(component.codigo||'');});
-      if(candidates.length!==1)return null;
-      var product=candidates[0];if(product.esManoDeObra===true||typeof esProductoManoDeObra==='function'&&esProductoManoDeObra(product))continue;
-      var stock=stockOperativoProducto(product),quantity=money.decimal(component.cantidad);
-      if(!stock.known||quantity.n<=0n)return null;
-      var previous=groups.get(product.fbKey);
-      groups.set(product.fbKey,previous?{stock:previous.stock,n:previous.n*quantity.d+quantity.n*previous.d,d:previous.d*quantity.d}:{stock:money.decimal(stock.general),n:quantity.n,d:quantity.d});
+      var product=productoComponenteKit(component);
+      if(!product)return null;
+      if(product.esManoDeObra===true||typeof esProductoManoDeObra==='function'&&esProductoManoDeObra(product))continue;
+      const quantity=money.decimal(component.cantidad);
+      if(quantity.n<=0n)return null;
+      const previous=groups.get(product.fbKey);
+      if(previous){
+        const d=previous.d>quantity.d?previous.d:quantity.d;
+        previous.n=previous.n*(d/previous.d)+quantity.n*(d/quantity.d);
+        previous.d=d;
+      }else{
+        const stock=stockOperativoProducto(product);
+        if(!stock.known)return null;
+        groups.set(product.fbKey,{stock:money.decimal(stock.general),n:quantity.n,d:quantity.d});
+      }
     }
     var minimum=null;
     for(var group of groups.values()){
@@ -1370,7 +1402,8 @@ function calcularStockDisponibleKit(kit) {
 function filtrarKits(v) { renderTablaKits(v); }
 
 function abrirNuevoKit() {
-  _svKitEdicion=null;
+  if(!window.permisoModulo('kits')||!window.tienePermiso('kits.editar')||window._impersonacionOriginal)return;
+  _svKitEdicion={clave:null,sesion:svCapturarContextoOperacion(),db:window.fbDB};
   _kitEditandoFbKey = null;
   _kitComponentesActual = [];
   _set2('kit-nombre','');
@@ -1390,7 +1423,11 @@ function editarKit(fbKey) {
   if(!window.permisoModulo('kits')||!window.tienePermiso('kits.editar')||window._impersonacionOriginal)return;
   _svKitEdicion={clave:fbKey,registro:structuredClone(k),sesion:svCapturarContextoOperacion(),db:window.fbDB};
   _kitEditandoFbKey = fbKey;
-  _kitComponentesActual = (k.componentes||[]).map(componenteKitVigente);
+  _kitComponentesActual = (k.componentes||[]).map(function(row){
+    const component=componenteKitVigente(row),product=productoComponenteKit(row);
+    if(product&&!component.pid)component.pid=product.fbKey;
+    return component;
+  });
   _set2('kit-nombre', k.nombre||'');
   _set2('kit-descripcion', k.descripcion||'');
   _set2('kit-margen', k.margenPct ?? 30);
@@ -1428,13 +1465,13 @@ function renderComponentesKit() {
   }
   tbody.innerHTML = _kitComponentesActual.map(function(c, idx) {
     c = componenteKitVigente(c);
-    var subtotal = (c.costo||0) * (c.cantidad||1);
-    var productoCantidad=Object.values(prodData||{}).find(function(p){return c.pid?p.fbKey===c.pid:String(p.codigo||'')===String(c.codigo||'');}),unidadCantidad=String(productoCantidad?.unidad||c.unidad||'Unidad').trim().toLowerCase(),cantidadEntera=['unidad','unidades'].includes(unidadCantidad);
+    const subtotal=c.costo!=null && c.cantidad>0 ? costoKitVigente({componentes:[_kitComponentesActual[idx]]}):null;
+    var productoCantidad=productoComponenteKit(c),unidadCantidad=String(productoCantidad?.unidad||c.unidad||'Unidad').trim().toLowerCase(),cantidadEntera=['unidad','unidades'].includes(unidadCantidad);
     return '<tr>' +
       '<td><div style="display:flex;align-items:center;gap:12px">'+imagenComponenteKitHTML(c)+'<span>'+escapeHTML(c.nombre||'')+' <span style="color:var(--text3);font-size:11px">('+escapeHTML(c.codigo||'')+')</span></span></div></td>' +
-      '<td>$'+(c.costo||0).toLocaleString('es-AR')+'</td>' +
-      '<td><input type="text" inputmode="'+(cantidadEntera?'numeric':'decimal')+'" value="'+(c.cantidad||1)+'" style="width:70px" onchange="actualizarCantidadKit('+idx+',this.value)"></td>' +
-      '<td style="font-weight:600">$'+Math.round(subtotal).toLocaleString('es-AR')+'</td>' +
+      '<td>'+(c.costo==null?'—':'$'+Number(c.costo).toLocaleString('es-AR'))+'</td>' +
+      '<td><input type="text" inputmode="'+(cantidadEntera?'numeric':'decimal')+'" value="'+escapeHTML(String(c.cantidad??''))+'" style="width:70px" onchange="actualizarCantidadKit('+idx+',this.value)"></td>' +
+      '<td style="font-weight:600">'+(subtotal===null?'—':'$'+subtotal.toLocaleString('es-AR',{maximumFractionDigits:2}))+'</td>' +
       '<td><button class="btn btn-sm btn-icon" onclick="quitarComponenteKit('+idx+')" style="color:var(--red)"><i class="ti ti-x" style="font-size:14px"></i></button></td>' +
     '</tr>';
   }).join('');
@@ -1443,7 +1480,7 @@ function renderComponentesKit() {
 
 function cantidadComponenteKitValida(componente, valor) {
   try {
-    var producto=Object.values(prodData||{}).find(function(p){return componente.pid?p.fbKey===componente.pid:String(p.codigo||'')===String(componente.codigo||'');});
+    var producto=productoComponenteKit(componente);
     if(!producto)return null;
     var unidad=String(producto.unidad||componente.unidad||'Unidad').trim().toLowerCase(),entera=unidad==='unidad'||unidad==='unidades';
     var decimal=window.SVCommercialMoney.decimal(valor),numero=Number(valor);
@@ -1454,11 +1491,14 @@ function cantidadComponenteKitValida(componente, valor) {
 }
 
 function validarCantidadesKit() {
-  var anteriores=_kitEditandoFbKey&&KITS_DATA[_kitEditandoFbKey]?.componentes;
+  const anteriores=_kitEditandoFbKey?(_svKitEdicion?.registro?.componentes||[]).slice():[];
   for(var i=0;i<_kitComponentesActual.length;i++){
-    var componente=_kitComponentesActual[i];if(cantidadComponenteKitValida(componente,componente.cantidad)!==null)continue;
-    var anterior=anteriores&&anteriores[i];
-    if(anterior&&anterior.pid===componente.pid&&anterior.codigo===componente.codigo&&anterior.cantidad===componente.cantidad)continue;
+    const componente=_kitComponentesActual[i],producto=productoComponenteKit(componente);
+    if(!producto){notify('Revisá el producto del renglón '+(i+1)+': falta o es ambiguo.');return false;}
+    if(cantidadComponenteKitValida(componente,componente.cantidad)!==null)continue;
+    const previo=anteriores.findIndex(row=>row.cantidad===componente.cantidad&&row.codigo===componente.codigo&&
+      productoComponenteKit(row)?.fbKey===producto.fbKey);
+    if(previo>=0 && Number.isFinite(Number(componente.cantidad)) && Number(componente.cantidad)>0){anteriores.splice(previo,1);continue;}
     notify('Revisá la cantidad: enteros en Unidad y hasta 2 decimales en otras unidades.');
     document.querySelectorAll('#kit-componentes-tbody input')[i]?.focus();return false;
   }
@@ -1483,23 +1523,27 @@ function quitarComponenteKit(idx) {
 function precioKitConMargen(costo, porcentaje) {
   var margen = Number(porcentaje);
   if (!Number.isFinite(margen) || margen < 0 || margen >= 100) return null;
-  return Number(costo) / (1 - margen / 100);
+  if(costo==null)return null;
+  const money=window.SVCommercialMoney;
+  try{return money.ratio([costo,100],[money.quantitySum([100,-margen])]);}catch(_){return null;}
 }
 function actualizarMargenKitDesdePrecio() {
   var costo=costoKitVigente({componentes:_kitComponentesActual});
   var precio=Number(document.getElementById('kit-precio-final').value);
-  if(!(precio>0)||precio<costo){notify('El precio final debe ser mayor o igual al costo');return;}
+  if(costo===null||!(precio>0)||precio<costo){notify('El precio final debe ser mayor o igual al costo');return;}
   document.getElementById('kit-margen').value=((precio-costo)/precio)*100;
   calcKitTotales();
 }
 function calcKitTotales() {
   var costoTotal = costoKitVigente({componentes:_kitComponentesActual});
-  var margenPct  = parseFloat(document.getElementById('kit-margen').value) || 0;
+  var margenPct  = Number(document.getElementById('kit-margen').value);
   var precioVenta = precioKitConMargen(costoTotal, margenPct);
-  if (precioVenta === null) { _set('kit-calc-margen', '—'); _set('kit-calc-venta', '—'); _set('kit-calc-margen-pct', 'Ingresá un margen desde 0 hasta menos de 100%'); return; }
+  if (precioVenta === null) {
+    const input=document.getElementById('kit-precio-final');if(input)input.value='';
+    _set('kit-calc-costo','—'); _set('kit-calc-margen', '—'); _set('kit-calc-venta', '—'); _set('kit-calc-margen-pct', costoTotal===null?'Revisá los componentes':'Ingresá un margen desde 0 hasta menos de 100%'); return; }
   var margenMonto = precioVenta - costoTotal;
 
-  _set('kit-calc-costo', '$' + Math.round(costoTotal).toLocaleString('es-AR'));
+  _set('kit-calc-costo', '$' + window.SVCommercialMoney.amount(costoTotal).toLocaleString('es-AR',{maximumFractionDigits:2}));
   _set('kit-calc-margen', '$' + margenMonto.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}));
   _set('kit-calc-margen-pct', margenPct.toLocaleString('es-AR',{maximumFractionDigits:6}) + '% sobre venta');
   _set('kit-calc-venta', '$' + precioVenta.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}));
@@ -1560,7 +1604,7 @@ function filtrarSelectorKit(texto) {
   lista = lista.slice(0, 50); // limitar resultados
   if (!lista.length) { cont.innerHTML = '<div style="text-align:center;color:var(--text3);padding:16px">Sin resultados</div>'; return; }
   cont.innerHTML = lista.map(function(p) {
-    var yaAgregado = _kitComponentesActual.some(function(c){ return c.pid === p.fbKey || c.codigo === p.codigo; });
+    var yaAgregado = _kitComponentesActual.some(function(c){ return c.pid ? c.pid === p.fbKey : !!c.codigo && c.codigo === p.codigo; });
     return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px;border-bottom:0.5px solid var(--border);'+(yaAgregado?'opacity:.4':'cursor:pointer')+'" '+
       (yaAgregado?'':'onclick="agregarComponenteKit(\''+p.fbKey+'\')"') + '>' +
       '<div><div style="font-size:13px">'+escapeHTML(p.nombre||'')+'</div><div style="font-size:11px;color:var(--text3)">'+escapeHTML(p.codigo||'')+' · $'+Math.round(_cfgVmCostoActualArs(p)).toLocaleString('es-AR')+'</div></div>' +
@@ -1574,7 +1618,7 @@ async function agregarComponenteKit(pid) {
   var turn=modal?._svClassicCatalogTurn,formKey=String(_kitEditandoFbKey||'new');
   var p=Object.values(prodData||{}).find(product=>product.fbKey===pid);
   if(!p||!modal||modal.style.display==='none'||modal._svVerifyingProduct||typeof window.verificarSeleccionProductoClasico!=='function')return;
-  var capture=_svProductSelectionScope(owner,()=>!!window.permisoModulo?.('kits')&&!!window.tienePermiso?.('kits.'+(formKey==='new'?'crear':'editar')),
+  var capture=_svProductSelectionScope(owner,()=>!!window.permisoModulo?.('kits')&&!!window.tienePermiso?.('kits.editar'),
     ()=>String(_kitEditandoFbKey||'new')+':'+JSON.stringify(_kitComponentesActual.map(c=>[c.pid,c.codigo,c.cantidad,c.costo])),
     ()=>components===_kitComponentesActual&&modal._svClassicCatalogTurn===turn&&modal.style.display!=='none');
   modal._svVerifyingProduct=true;
@@ -1583,7 +1627,7 @@ async function agregarComponenteKit(pid) {
       indicativeQuote:{amount:_cfgVmCostoActualArs(p),currency:'ARS',basis:'unit-cost'}},
     getContext:()=>({documentId:_svPickerDocumentId(components,_kitEditandoFbKey),operation:_kitEditandoFbKey?'edit':'create'}),
     onAdd:function(item){
-      if(!capture().allowed||components.some(c=>c.pid===item.selection.productKey||c.codigo===item.code))throw Error('El componente ya está agregado o el kit cambió.');
+      if(!capture().allowed||components.some(c=>c.pid ? c.pid===item.selection.productKey : !!c.codigo&&c.codigo===item.code))throw Error('El componente ya está agregado o el kit cambió.');
       var cost=_svVerifiedQuote(item,'ARS');
       var component={pid:item.selection.productKey,codigo:item.code,nombre:item.name,costo:cost,cantidad:1};
       _svKitCostCaptures.set(component,{costo:cost,productoNoEncontrado:false});components.push(component);
@@ -1595,6 +1639,12 @@ async function agregarComponenteKit(pid) {
 }
 
 function guardarKit() {
+  const editor=_svKitEdicion;
+  function vigente(){return editor && editor===_svKitEdicion && editor.clave===_kitEditandoFbKey &&
+    editor.sesion() && editor.db===window.fbDB && !window._impersonacionOriginal &&
+    window.permisoModulo('kits') && window.tienePermiso('kits.editar');}
+  if(!vigente()){notify('Volvé a abrir el kit para revisar los cambios.');return;}
+  if(editor.pending)return editor.pending;
   if(!validarCantidadesKit())return;
   if (_kitComponentesActual.some(function(c){return componenteKitVigente(c).productoNoEncontrado;})){notify('Hay componentes que ya no se encuentran en Productos. Revisalos antes de guardar');return;}
   var nombre = document.getElementById('kit-nombre').value.trim();
@@ -1602,7 +1652,8 @@ function guardarKit() {
   if (!_kitComponentesActual.length) { notify('Agregá al menos un producto al kit'); return; }
 
   var costoTotal = costoKitVigente({componentes:_kitComponentesActual});
-  var margenPct  = parseFloat(document.getElementById('kit-margen').value) || 0;
+  if(costoTotal===null){notify('Revisá el costo de los componentes.');return;}
+  var margenPct  = Number(document.getElementById('kit-margen').value);
   var precioVenta = precioKitConMargen(costoTotal, margenPct);
   if (precioVenta === null) { notify('El margen debe ser desde 0 hasta menos de 100%'); return; }
 
@@ -1611,21 +1662,18 @@ function guardarKit() {
     descripcion:  document.getElementById('kit-descripcion').value.trim(),
     categoria:    document.getElementById('kit-categoria').value,
     componentes:  _kitComponentesActual.map(componenteKitVigente),
-    costoTotal:   Math.round(costoTotal*100)/100,
+    costoTotal:   window.SVCommercialMoney.amount(costoTotal),
     margenPct,
-    precioVenta:  Math.round(precioVenta*100)/100,
+    precioVenta:  precioVenta,
     actualizadoPor: currentUser||'',
     ts: Date.now()
   };
 
   if (_kitEditandoFbKey) {
-    var contexto=_svKitEdicion,guard=window.SVGuardedWrites;
-    function vigente(){return contexto&&contexto===_svKitEdicion&&contexto.clave===_kitEditandoFbKey&&
-      contexto.sesion()&&contexto.db===window.fbDB&&!window._impersonacionOriginal&&
-      window.permisoModulo('kits')&&window.tienePermiso('kits.editar');}
-    if(!vigente()||!guard||!/^[-a-zA-Z0-9_]+$/.test(contexto.clave)){notify('Volvé a abrir el kit para revisar los cambios.');return;}
-    return guard.conditionalUpdate('sisventas/kits/'+contexto.clave,function(actual){
-      return vigente()&&guard.equal(actual,contexto.registro);
+    var guard=window.SVGuardedWrites;
+    if(!vigente()||!guard||!/^[-a-zA-Z0-9_]+$/.test(editor.clave)){notify('Volvé a abrir el kit para revisar los cambios.');return;}
+    editor.pending=guard.conditionalUpdate('sisventas/kits/'+editor.clave,function(actual){
+      return vigente()&&guard.equal(actual,editor.registro);
     },kit).then(function(){
       if(vigente()){notify('✓ Kit actualizado');volverListaKits();}
     }).catch(function(error){if(vigente())notify(guard.errorMessage(error));});
@@ -1635,9 +1683,10 @@ function guardarKit() {
       return n > max ? n : max;
     }, 0);
     kit.codigo = 'KIT-' + String(maxNum+1).padStart(3,'0');
-    return window.fbPush(window.fbRef(window.fbDB, 'sisventas/kits'), kit)
-      .then(function(){ notify('✓ Kit creado: ' + kit.codigo); volverListaKits(); });
+    editor.pending=window.fbPush(window.fbRef(window.fbDB, 'sisventas/kits'), kit)
+      .then(function(){ if(vigente()){notify('✓ Kit creado: ' + kit.codigo); volverListaKits();} });
   }
+  return editor.pending=editor.pending.finally(()=>{editor.pending=null;});
 }
 
 async function eliminarKit(fbKey) {
