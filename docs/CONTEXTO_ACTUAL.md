@@ -6915,3 +6915,7 @@ V4 conserva los equivalentes funcionales del aviso de aprobación, indicador cen
 Se integraron los cambios de gateway, eliminación de ventas y empaquetado. close176 215/215 Node tras reponer dependencias locales. Sin afirmar mejora de velocidad. Verificación separada de paquete aislado por huella pendiente de registrar tras fijar el commit del productor. En copia 03d619d3 la composición 19cdf03b, 71476c99 y 776c230c dio 84/84, sin ejecutar despliegue.
 
 Pendientes críticos: veto fiscal por ventaKey o CAE (QA conserva dos fallos), proveedor de respaldo inmutable y eliminación completa con dependencias, validación de reversión y stock cero en reglas, controles por cambio de base y reserva, WhatsApp y acciones completas, y validación de uso y rendimiento exclusivamente con interfaz y Firebase original autorizados. Entregas de cierre de Soporte y Clientes en revisión. V3 y producción fuera de este bloque.
+
+El verificador aislado de eliminación V4 se fijó al productor 1fbe6d02. Sobre 108 archivos cotejados contra ec66135a sólo difieren sale-delete-command, sale-delete-delivery-reversal, sale-return-to-budget y el modelo sale-budget-transition. seal176 3/3. Los contratos históricos externos no se modifican. No equivale a autorización de publicación.
+
+Pendientes de integración local guardados por el equipo: front-5a32-visitas/visita.patch, restore-ec66/client-recoverable.patch y p05a/cash-advance.patch, period-links.patch. Seguridad conserva informe ec-ot/review. Los seis turnos finalizaron al cierre solicitado.
