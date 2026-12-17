@@ -29,3 +29,13 @@ for(const mode of ['canal','sesion','permiso','vigente'])test('limpiar conversac
  if(mode==='permiso')f.c.tienePermiso=()=>false;
  f.done(true);await work;assert.deepEqual(f.calls,mode==='vigente'?['general']:[]);
 });
+test('retirar el canal cancela el indicador y descarta eventos fuera de contexto',()=>{
+ const {c}=fixture(),indicator={style:{}},events=[];
+ Object.assign(c,{_chatTypingListener:null,fbRef:(_,p)=>p,fbOnValue:(_,fn)=>{events.push(fn);return ()=>{};}});
+ c.document.getElementById=()=>indicator;
+ load(c,['chatEscucharEscribiendo']);
+ const emit=fn=>fn({val:()=>({x:{nombre:'Otra persona',ts:Date.now()}})});
+ c.chatEscucharEscribiendo('general');emit(events[0]);assert.match(indicator.textContent,/Otra persona/);
+ c.chatEscucharEscribiendo('general');emit(events[0]);assert.equal(indicator.textContent,'');
+ c.fbDB={};emit(events[1]);assert.equal(indicator.textContent,'');
+});

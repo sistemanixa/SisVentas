@@ -7,7 +7,7 @@
  const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,240}$/.test(value)&&!['constructor','prototype','__proto__'].includes(value);
  return function create(root){
   function paths(channel,key){if(!valid(channel)||key!==undefined&&!valid(key))throw Error('Conversación inválida');return {body:'sv_chat/'+channel+(key?'/'+key:''),header:'sv_chat_headers/'+channel+(key?'/'+key:'')};}
-  function session(){const user=root.fbAuth?.currentUser,uid=root.currentUserUid;return function(){if(!user||user!==root.fbAuth?.currentUser||uid!==root.currentUserUid||uid!==user.uid||root._impersonacionOriginal)throw Error('La sesión cambió. Volvé a abrir el chat.');};}
+  function session(){const db=root.fbDB,user=root.fbAuth?.currentUser,uid=root.currentUserUid;return function(){if(!user||root.fbDB!==db||user!==root.fbAuth?.currentUser||uid!==root.currentUserUid||uid!==user.uid||root._impersonacionOriginal)throw Error('La sesión cambió. Volvé a abrir el chat.');};}
   async function send(channel,message){
    const check=session();check();const p=paths(channel),reference=root.fbPush(root.fbRef(root.fbDB,p.body));
    const row={...message,autorUid:root.currentUserUid};const target=paths(channel,reference.key),patch={};

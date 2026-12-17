@@ -3,7 +3,21 @@ const {digest}=require('./labor-guard'),Model=require('./office-stock-model'),is
 const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v),fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code,svLaborAttempted:false});
 const stockPath=k=>'sisventas/inventario_operativo/'+k,productPath=k=>'sisventas/productos/'+k;
 const alias=v=>String(v||'').replace(/[.#$\[\]\/]/g,'_').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120);
-async function resolve(productKey,product,read){const candidates=[...new Set([productKey,product?.id,product?.codigo,product?.cod].filter(Boolean).map(alias))].filter(key),values=await Promise.all(candidates.map(async k=>[k,await read(k)])),found=values.filter(([,v])=>v!==null);if(found.length>1)throw fail(409,'Hay más de un registro de stock para este producto. Revisá las referencias antes de ajustar.','SV_OFFICE_STOCK_AMBIGUOUS');return found.length?{inventoryKey:found[0][0],inventory:found[0][1]}:{inventoryKey:candidates[0],inventory:null};}
+async function resolve(productKey,product,read){
+ const legacy=alias(productKey);
+ const candidates=[...new Set([productKey,legacy,...[product?.id,product?.codigo,product?.cod].filter(Boolean).map(alias)])].filter(key);
+ const values=await Promise.allSettled(candidates.map(async k=>[k,await read(k)]));
+ const found=[];
+ for(const result of values){
+  if(result.status==='rejected')throw result.reason;
+  const [k,v]=result.value;
+  if(v===undefined)throw fail(503,'No se pudo comprobar el stock. Volvé a intentar.','SV_OFFICE_STOCK_UNVERIFIED');
+  if(v!==null)found.push([k,v]);
+ }
+ if(found.length>1||legacy!==productKey&&found.some(([k])=>k===legacy))
+  throw fail(409,'Hay más de una referencia posible de stock para este producto. Revisá las referencias antes de ajustar.','SV_OFFICE_STOCK_AMBIGUOUS');
+ return found.length?{inventoryKey:found[0][0],inventory:found[0][1]}:{inventoryKey:productKey,inventory:null};
+}
 const referenceHash=ref=>digest(ref);
 const allowedProfile=profile=>profile?.activo===true&&['admin','administrativo'].includes(profile.rol);
 function context(profile,cfg){
@@ -45,10 +59,18 @@ function create({authorize,store,guard,queryPage,projectedList=false,enabled=fal
   const entries=remaining.slice(0,pageSize);
   const rows=[];
   const compact=body.compact===true;
+  // Only within this page and authority snapshot. Preserve string vs numeric equality.
+  const lookups=new Map();
+  function lookup(field,equalTo){
+   if(typeof equalTo==='number'&&!Number.isFinite(equalTo))throw fail(409,'Revisá el código de producto.');
+   const id=JSON.stringify([field,equalTo]);
+   if(!lookups.has(id))lookups.set(id,Promise.resolve().then(()=>queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2})));
+   return lookups.get(id);
+  }
   async function productFor(inventoryKey,inventory){
    const direct=await store.read(productPath(inventoryKey));if(direct)return{productKey:inventoryKey,product:direct};
    const references=[...new Set([inventory.codigo,inventoryKey].filter(v=>typeof v==='string'||typeof v==='number'))],matches=new Map();
-   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2});for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);if(matches.size>1)return{productKey:null,product:null};}}
+   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await lookup(field,equalTo);for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);if(matches.size>1)return{productKey:null,product:null};}}
    return matches.size===1?{productKey:[...matches.keys()][0],product:[...matches.values()][0]}:{productKey:null,product:null};
   }
   for(let start=0;start<entries.length;start+=12){

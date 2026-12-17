@@ -11,3 +11,12 @@ test('opening loads a bounded latest page, never the unbounded root',()=>{const 
 test('older pages use timestamp and key cursor, preserve equal timestamps and exhaust exactly',async()=>{const f=setup();await f.watch.older();await f.watch.older();await f.watch.older();assert.equal(Object.keys(f.events.at(-1).data).length,9);assert.equal(f.events.at(-1).hasOlder,false);assert.equal(f.reads,3);assert.deepEqual(f.requests[1].parts.find(p=>p.kind==='end'),{kind:'end',ts:3,key:'m3'});assert.equal(f.events.at(-1).older,true);f.watch.stop();});
 test('messages leaving the latest window retain live point updates; deletion is not confused with pagination',()=>{const f=setup();f.data.m9={ts:9,texto:'nuevo'};f.notify();assert.ok(f.events.at(-1).data.m6);f.data.m6.texto='editado';f.notify();assert.equal(f.events.at(-1).data.m6.texto,'editado');delete f.data.m6;f.notify();assert.equal(f.events.at(-1).data.m6,undefined);f.watch.stop();assert.ok(f.subscriptions.every(s=>!s.active));});
 test('session change and cancellation ignore late results and remove every listener',async()=>{const f=setup();let finish;f.root.fbGet=()=>new Promise(r=>finish=r);const pending=f.watch.older();f.watch.stop();const count=f.events.length;finish({val:()=>({secret:{ts:0}})});await pending;assert.equal(f.events.length,count);assert.ok(f.subscriptions.every(s=>!s.active));});
+for(const reason of ['base','permiso','vista'])test('historial descarta páginas tardías al cambiar '+reason,async()=>{
+ const f=setup(),older=f.watch.older(),events=f.events.length;
+ if(reason==='base')f.root.fbDB={};
+ if(reason==='permiso')f.root.chatPuedeAccederCanal=()=>false;
+ if(reason==='vista')f.root._impersonacionOriginal={};
+ await older;f.notify();await f.watch.older();
+ assert.equal(f.requests.length,1);assert.equal(f.events.length,events);
+ assert.equal(f.queries.length,1);assert.equal(f.reads,0);f.watch.stop();
+});

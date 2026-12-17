@@ -3069,8 +3069,9 @@ function chatInputCambio(inp) {
   });
   var enviar = document.getElementById('chat-send');
   if (enviar) enviar.style.display = hayTexto ? '' : 'none';
-  if (!window.fbDB || !currentUser || !_chatCanal || _chatCanal === 'directos') return;
-  var ref = window.fbRef(window.fbDB, chatTypingRuta(_chatCanal));
+  if (!window.fbDB || !currentUser || !_chatCanal || _chatCanal === 'directos'||window._impersonacionOriginal||!chatPuedeAccederCanal(_chatCanal)||window.fbAuth?.currentUser?.uid!==currentUserUid) return;
+  var vigente=svCapturarContextoOperacion(),base=window.fbDB,canal=_chatCanal;
+  var ref = window.fbRef(base, chatTypingRuta(canal));
   clearTimeout(_chatTypingTimer);
   if (!String((inp && inp.value) || '').trim()) {
     window.fbRemove(ref).catch(function(){});
@@ -3078,14 +3079,17 @@ function chatInputCambio(inp) {
   }
   window.fbSet(ref, { nombre:currentUser, ts:Date.now() }).catch(function(){});
   if (window.fbOnDisconnect) window.fbOnDisconnect(ref).remove();
-  _chatTypingTimer = setTimeout(function(){ window.fbRemove(ref).catch(function(){}); }, 2200);
+  _chatTypingTimer = setTimeout(function(){ if(vigente()&&base===window.fbDB&&!window._impersonacionOriginal&&chatPuedeAccederCanal(canal))window.fbRemove(ref).catch(function(){}); }, 2200);
 }
 
 function chatEscucharEscribiendo(canal) {
   if (_chatTypingListener) { _chatTypingListener(); _chatTypingListener = null; }
   var indicador = document.getElementById('chat-typing');
   if (!window.fbDB || !indicador || canal === 'directos') { if (indicador) indicador.style.display='none'; return; }
-  _chatTypingListener = window.fbOnValue(window.fbRef(window.fbDB, 'sv_chat_escribiendo/' + canal), function(snap) {
+  indicador.textContent='';indicador.style.display='none';
+  var base=window.fbDB,actual=svCapturarContextoOperacion(),activo=true;
+  var stop = window.fbOnValue(window.fbRef(window.fbDB, 'sv_chat_escribiendo/' + canal), function(snap) {
+    if(!activo||!actual()||window.fbDB!==base||window._impersonacionOriginal||canal!==_chatCanal||!chatPuedeAccederCanal(canal))return;
     var ahora = Date.now();
     var nombres = Object.values(snap.val() || {}).filter(function(item) {
       return item && item.nombre !== currentUser && ahora - (Number(item.ts) || 0) < 5000;
@@ -3093,6 +3097,7 @@ function chatEscucharEscribiendo(canal) {
     indicador.textContent = nombres.length === 1 ? nombres[0] + ' está escribiendo…' : (nombres.length > 1 ? nombres.join(', ') + ' están escribiendo…' : '');
     indicador.style.display = nombres.length ? 'block' : 'none';
   });
+  _chatTypingListener=function(){activo=false;stop();indicador.textContent='';indicador.style.display='none';};
 }
 
 function _chatUsuarioKey(nombre) {
@@ -3259,7 +3264,8 @@ function chatCerrar() {
   document.body.style.overflow = '';
   if (_chatListener) { _chatListener(); _chatListener = null; }
   if (_chatTypingListener) { _chatTypingListener(); _chatTypingListener = null; }
-  if (window.fbDB && currentUser && _chatCanal && _chatCanal !== 'directos') window.fbRemove(window.fbRef(window.fbDB, chatTypingRuta(_chatCanal))).catch(function(){});
+  clearTimeout(_chatTypingTimer);
+  if (window.fbDB && currentUser && _chatCanal && _chatCanal !== 'directos' && !window._impersonacionOriginal && window.fbAuth?.currentUser?.uid===currentUserUid && chatPuedeAccederCanal(_chatCanal)) window.fbRemove(window.fbRef(window.fbDB, chatTypingRuta(_chatCanal))).catch(function(){});
 }
 
 function chatAlternarMaximizado() {
@@ -3285,6 +3291,7 @@ function chatCambiarCanal(canal, btn) {
 }
 
 function chatPuedeAccederCanal(canal, rol) {
+  if(window._chatAccesoPresencia?.activo===false)return false;
   rol = rol || (typeof window._chatRolServidor === 'string' ? window._chatRolServidor : currentRole);
   if(rol === 'distribuidora' && !window.SVDistribuidora?.allowed('chat')) return false;
   if (canal === 'general' || canal === 'directos') return !!rol;
@@ -3292,13 +3299,33 @@ function chatPuedeAccederCanal(canal, rol) {
   if (canal === 'admin') return ['admin','administrativo','vendedor','tecnico_vendedor'].includes(rol);
   if (String(canal).startsWith('directo_')) {
     var miKey = currentUserUid || '';
-    return !!miKey && (canal.startsWith('directo_' + miKey + '_') || canal.endsWith('_' + miKey));
+    if(!miKey||!rol)return false;
+    var prefix='directo_'+miKey+'_',suffix='_'+miKey;
+    var peer=canal.startsWith(prefix)?canal.slice(prefix.length):canal.endsWith(suffix)?canal.slice(8,-suffix.length):'';
+    if(!peer||peer===miKey)return false;
+    if(window._chatDirectorioListo===true){
+      var entry=window._chatDirectorio?.[peer];
+      return !!entry&&entry.activo!==false&&window.chatDirectoId(peer)===canal;
+    }
+    return window._chatDirectorioListo!==false;
   }
   return false;
 }
+function chatRetirarContenido(){
+  ++_chatCargaId;
+  if(_chatListener){_chatListener();_chatListener=null;}
+  if(_chatTypingListener){_chatTypingListener();_chatTypingListener=null;}
+  clearTimeout(_chatTypingTimer);
+  _chatListaVisible=[];
+  window.SVChatSearch?.reset();
+  document.getElementById('chat-messages')?.replaceChildren();
+  document.getElementById('chat-history-controls')?.remove();
+  for(const id of ['chat-input','chat-buscar']){const el=document.getElementById(id);if(el)el.value='';}
+  chatCancelReply();chatAudioCancelar();chatCerrarAdjuntos();
+}
 function chatAplicarAccesos() {
   document.querySelectorAll('.chat-canal-btn').forEach(function(btn) { btn.hidden = !chatPuedeAccederCanal(btn.getAttribute('data-canal')); });
-  if (!chatPuedeAccederCanal(_chatCanal)) { if (_chatListener) {_chatListener();_chatListener=null;} var msgs=document.getElementById('chat-messages');if(msgs)msgs.replaceChildren();_chatCanal = 'general'; }
+  if (!chatPuedeAccederCanal(_chatCanal)) { chatRetirarContenido();_chatCanal = 'general'; }
 }
 function chatOnlineEnCanal(canal) {
   // Mapeo de canal → roles que pertenecen

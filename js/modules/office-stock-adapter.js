@@ -30,9 +30,14 @@
 
 
 (function(root){'use strict';
+const saving=new WeakMap();
 function create(){
  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
- function session(){return{uid:root.currentUserUid,role:root.currentRole,revision:root._svOperacionesSesionEpoch||0,active:root.fbAuth?.currentUser===user&&user?.uid===uid&&root.currentUserUid===uid&&root.currentRole===role&&(root._svOperacionesSesionEpoch||0)===epoch,viewAs:!!root._impersonacionOriginal,allowed:root.permisoModulo?.('stockoficina')===true&&root.tienePermiso?.('stock.ajustar')===true};}
+ const db=root.fbDB,auth=root.fbAuth,app=root.fbApp;
+ const snapshot=()=>[db?.app?.options?.databaseURL,app?.options?.databaseURL,root.PERMISOS_ROLES?.[role]?.indiceRevision,root.SISVENTAS_FUNCTIONS?.cotizadorProveedor];
+ const scope=snapshot();
+ const sameScope=()=>root.fbDB===db&&root.fbAuth===auth&&root.fbApp===app&&snapshot().every((v,i)=>v===scope[i]);
+ function session(){return{uid:root.currentUserUid,role:root.currentRole,revision:root._svOperacionesSesionEpoch||0,active:sameScope()&&root.fbAuth?.currentUser===user&&user?.uid===uid&&root.currentUserUid===uid&&root.currentRole===role&&(root._svOperacionesSesionEpoch||0)===epoch,viewAs:!!root._impersonacionOriginal,allowed:root.permisoModulo?.('stockoficina')===true&&root.tienePermiso?.('stock.ajustar')===true};}
  function check(){const s=session();if(!s.active||s.viewAs||!s.allowed||!['admin','administrativo'].includes(s.role))throw Error('La sesión o los permisos cambiaron.');}
  function readError(response,cause){
    const status=response?.status;
@@ -51,6 +56,8 @@ function create(){
    if(response.status>=500||response.status===401||response.status===403)throw readError(response,data);
    if(!data||typeof data.ok!=='boolean'||(data.ok&&['listar','historial'].includes(action)&&!Array.isArray(data.rows)))throw readError(response);
  }
+ if(action==='ajustar'&&response.ok&&data?.ok===true&&(data.committed!==true||data.operationId!==body.id))
+   throw Error('No se pudo verificar el mismo conteo. Consultá el guardado antes de repetir.');
  if(!response.ok||data.ok!==true)throw Object.assign(Error(data.mensaje||'No se pudo completar la consulta.'),{code:data.code,...(data.svLaborAttempted===false?{svLaborAttempted:false}:{})});return data;}
  async function provenance(row){
  check();const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);if(!valid(row.key)||!valid(row.productKey||row.key)||row.review)throw Error('Primero hay que identificar el producto de este registro.');
@@ -92,7 +99,28 @@ function create(){
    document.addEventListener('sisventas:stock-catalog-changed',callback);
    return ()=>document.removeEventListener('sisventas:stock-catalog-changed',callback);
  }
- return{session,provenance,redecorate,onCatalogChange,openPurchase:async key=>{check();if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||root.permisoModulo?.('ordenes')!==true||root.permisoModulo?.('balancecompra')!==true)throw Error('No tenés permiso para abrir esta compra.');if(!root.SisVentasCompras?.openOrder)throw Error('No está disponible el detalle de Compras.');await root.SisVentasCompras.openOrder(key);check();},list,detail:productKey=>request('detalle',{productKey}),history:async productKey=>(await request('historial',{productKey})).rows,save:async body=>{check();if(!root.SVLaborWriteRecovery?.execute||!root.SVLaborWrites?.hash)throw Object.assign(Error('El guardado seguro no está listo.'),{svLaborAttempted:false});root.SVLaborWriteRecovery.assertAvailable();const command={id:body.id,productKey:body.productKey,quantity:body.quantity,reason:body.reason,expectedHash:body.expectedHash},digest=await root.SVLaborWrites.hash(command);check();return root.SVLaborWriteRecovery.execute({uid,id:command.id,digest},()=>request('ajustar',command),check);}};
+ async function submit(command,recovery){
+  check();
+  if(recovery!==root.SVLaborWriteRecovery||!root.SVLaborWrites?.hash)throw Object.assign(Error('El guardado seguro no está listo.'),{svLaborAttempted:false});
+  recovery.assertAvailable();
+  const digest=await root.SVLaborWrites.hash(command);check();
+  if(recovery!==root.SVLaborWriteRecovery)throw Object.assign(Error('La sesión cambió.'),{svLaborAttempted:false});
+  return recovery.execute({uid,id:command.id,digest},()=>request('ajustar',command),check);
+ }
+ function save(body){
+  try{check();}catch(error){return Promise.reject(error);}
+  const command={id:body.id,productKey:body.productKey,quantity:body.quantity,reason:body.reason,expectedHash:body.expectedHash};
+  const recovery=root.SVLaborWriteRecovery;
+  if(!recovery?.execute)return Promise.reject(Object.assign(Error("El guardado seguro no está listo."),{svLaborAttempted:false}));
+  const activeSave=saving.get(recovery);
+  if(activeSave){
+   if(activeSave.owner===save&&Object.keys(command).every(k=>Object.is(command[k],activeSave.command[k])))return activeSave.promise;
+   return Promise.reject(Object.assign(Error('Hay un conteo en curso. Verificá el guardado antes de continuar.'),{svLaborAttempted:false}));
+  }
+  const promise=Promise.resolve().then(()=>submit(command,recovery)).finally(()=>{saving.delete(recovery);});
+  saving.set(recovery,{owner:save,command,promise});return promise;
+ }
+ return{session,provenance,redecorate,onCatalogChange,openPurchase:async key=>{check();if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||root.permisoModulo?.('ordenes')!==true||root.permisoModulo?.('balancecompra')!==true)throw Error('No tenés permiso para abrir esta compra.');if(!root.SisVentasCompras?.openOrder)throw Error('No está disponible el detalle de Compras.');await root.SisVentasCompras.openOrder(key);check();},list,detail:productKey=>request('detalle',{productKey}),history:async productKey=>(await request('historial',{productKey})).rows,save};
 }
 root.SVOfficeStockAdapter=Object.freeze({create});
 })(window);

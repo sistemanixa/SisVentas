@@ -6987,3 +6987,7 @@ El presupuesto anulado por el comando administrativo de eliminación conserva el
 ### V4: verificar comprobantes y dependencias del paquete aislado
 
 Se revisaron las seis fuentes cambiadas del paquete de 108 dependencias de eliminación. Huella asociada a d4dc05b4. 61 pruebas de comprobantes, paquete y relaciones de retorno. El índice nuevo está sólo en ensayos hasta acreditar todos los escritores.
+
+### V4: proteger ajustes de Oficina y retirar suscripciones al cambiar la sesión
+
+24 pruebas locales de Oficina y 35 de Chat y Notificaciones. Confirmación protegida, recuperación, referencias y agrupación de avisos. No se acredita persistencia de un recuento completo tras cierre ni acceso real.

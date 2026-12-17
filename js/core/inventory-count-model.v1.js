@@ -21,13 +21,26 @@ function plan(current,command){
  const clean=Object.hasOwn(command,'expectedRevision');
  if(clean&&Object.hasOwn(command,'expectedReserved')||!clean&&current?.stockFlowRevision!=null)throw Error('El formato de stock cambió. Volvé a abrir el recuento.');
  const original=current||{},ledger=original.ajustesConteo||{},found=ledger[command.id];
+ if(clean){
+  const prior=command.expectedRevision;
+  if((prior!==null&&(!Number.isSafeInteger(prior)||prior<0||prior>=Number.MAX_SAFE_INTEGER))||
+     !Number.isSafeInteger(command.ts)||command.ts<=0||
+     ['reservado','consumido','asignaciones','rendicionesOT','confirmacionesOT','regularizacionesOT','cancelacionesOT','correccionesOT'].some(k=>Object.hasOwn(original,k)))
+   throw Error('El stock cambió durante el conteo. Actualizá y revisá la cantidad antes de guardar.');
+  if(found){
+   const before=stored(command.expectedGeneral);
+   if(!Number.isSafeInteger(original.stockFlowRevision)||original.stockFlowRevision<=(prior??0)||
+      found.tipo!=='conteo_oficina'||Object.hasOwn(found,'reservadoAlContar')||found.fecha!==command.ts||
+      found.cantidadAnterior!==before||found.diferencia!==Money.quantitySum([target,-before])||
+      (prior===null&&before!==0)||(original.stockFlowRevision===(prior??0)+1&&original.general!==target))
+    throw Error('El comprobante no coincide con el recuento original.');
+  }
+ }
  if(found){if(found.usuarioUid!==command.uid||found.cantidadContada!==target||found.motivo!==reason)throw Error('La referencia del ajuste ya tiene otros datos.');return JSON.parse(JSON.stringify(original));}
  if(clean){
   const initial=command.expectedRevision===null;
-  if(initial?current!=null:!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0||
-    command.expectedRevision>=Number.MAX_SAFE_INTEGER||original.stockFlowRevision!==command.expectedRevision||
-    typeof original.general!=='number'||!Number.isFinite(original.general)||original.general!==stored(original.general)||
-    ['reservado','consumido','asignaciones','rendicionesOT'].some(k=>Object.hasOwn(original,k)))
+  if(initial?current!=null:original.stockFlowRevision!==command.expectedRevision||
+    typeof original.general!=='number'||!Number.isFinite(original.general)||original.general!==stored(original.general))
     throw Error('El stock cambió durante el conteo. Actualizá y revisá la cantidad antes de guardar.');
  }
  const before=stored(original.general??0),reserved=stored(original.reservado??0);

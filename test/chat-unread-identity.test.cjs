@@ -7,7 +7,7 @@ test('usa la identidad del UID desde el directorio aunque el nombre visible sea 
   chatDetectarMensajesNuevos:()=>[],chatEstaLeyendo:()=>false,setInterval:fn=>{tick=fn;},document:{addEventListener:(name,fn)=>{events[name]=fn;}}};
  c.window=c;c.fbAuth={currentUser:{uid:c.currentUserUid}};vm.createContext(c);vm.runInContext(fs.readFileSync('js/core/chat-read-model.js','utf8'),c);vm.runInContext(fs.readFileSync('js/modules/chat-access.js','utf8'),c);
  tick=()=>c.chatIniciarDirectosSeguros();
- events['sisventas:session-ready']({detail:{uid:'u1'}});tick();listeners.sv_chat_directorio({val:()=>({u1:{nombre:'Usuario real'},u2:{nombre:'Otro'}})});
+ events['sisventas:session-ready']({detail:{uid:'u1'}});tick();c.chatPuedeAccederCanal=key=>key.startsWith('directo_');listeners['sv_chat_roles/u1']({val:()=>({activo:true,rol:'admin'})});listeners.sv_chat_directorio({val:()=>({u1:{nombre:'Usuario real'},u2:{nombre:'Otro'}})});
  listeners['sv_chat_headers/directo_u1_u2']({val:()=>({a:{autor:'Usuario real'},b:{autor:'Otro',leido:{'Usuario real':true}},c:{autor:'Otro'}})});
  assert.equal(counts.directo_u1_u2,1);
  c._impersonacionOriginal={user:'Usuario real'};c.currentUser='Otro usuario';tick();assert.equal(counts.directo_u1_u2,1);
@@ -27,7 +27,7 @@ test('al recargar no cuenta antes de resolver la sesión y conserva los pendient
  tick();tick();assert.equal(Object.keys(listeners).length,0,'el UID solo no alcanza');
  c.currentUser='Usuario real';tick();assert.equal(Object.keys(listeners).length,0);
  events['sisventas:session-ready']({detail:{uid:'u1'}});
- listeners.sv_chat_directorio({val:()=>({u1:{nombre:'Usuario real'},u2:{nombre:'Otro'}})});
+ c.chatPuedeAccederCanal=key=>key.startsWith('directo_');listeners['sv_chat_roles/u1']({val:()=>({activo:true,rol:'admin'})});listeners.sv_chat_directorio({val:()=>({u1:{nombre:'Usuario real'},u2:{nombre:'Otro'}})});
  const receive=listeners['sv_chat_headers/directo_u1_u2'];
  receive({val:()=>({a:{autor:'Usuario real'},b:{autor:'Otro',leido:{'Usuario real':true}}})});
  assert.deepEqual(painted,[0],'nunca muestra los dos mensajes como pendientes');
@@ -62,4 +62,37 @@ test('chat sin sondeo periódico: los eventos de sesión crean y cancelan conexi
  const c={currentUserUid:'u1',currentUser:'Real',_chatNoLeidos:{},fbDB:{},fbRef:(_,p)=>p,fbOnValue:()=>{subscriptions++;return()=>stops++;},chatActualizarBadges(){},setInterval(){throw Error('No debe iniciar polling');},document:{addEventListener:(n,f)=>events[n]=f}};
  c.window=c;c.fbAuth={currentUser:{uid:c.currentUserUid}};vm.createContext(c);vm.runInContext(fs.readFileSync('js/core/chat-read-model.js','utf8'),c);vm.runInContext(fs.readFileSync('js/modules/chat-access.js','utf8'),c);assert.equal(subscriptions,0);
  events['sisventas:chat-ready']({detail:{uid:'u1'}});assert.equal(subscriptions,2);events['sisventas:chat-ready']({detail:{uid:'u1'}});assert.equal(subscriptions,2);events['sisventas:session-ended']();assert.equal(stops,2);
+});
+test('directos esperan permiso, purgan al revocar e ignoran entregas tardías después de recuperar',()=>{
+ const events={},subs=[],counts={};
+ const c={currentUserUid:'u1',currentUser:'Ana',_chatNoLeidos:counts,_chatCanal:'general',fbDB:{},fbAuth:{currentUser:{uid:'u1'}},
+  fbRef:(_,path)=>path,fbOnValue:(path,next,error)=>{const s={path,next,error};subs.push(s);return()=>s.off=true;},
+  chatPuedeAccederCanal:key=>key.startsWith('directo_'),chatActualizarBadges(){},_chatFueLeido:()=>false,
+  chatDetectarMensajesNuevos:()=>[],chatEstaLeyendo:()=>false,document:{addEventListener:(name,fn)=>events[name]=fn}};
+ c.window=c;vm.createContext(c);
+ for(const file of ['js/core/chat-read-model.js','js/modules/chat-access.js'])vm.runInContext(fs.readFileSync(file,'utf8'),c);
+ const start=()=>events['sisventas:session-ready']({detail:{uid:'u1'}});
+ start();
+ const [role,dir]=subs,channel='directo_u1_u2',send=(s,data)=>s.next({val:()=>data});
+ const peers={u1:{nombre:'Ana',activo:true},u2:{nombre:'Beto',activo:true}};
+ send(dir,peers);assert.equal(subs.length,2);
+ send(role,{activo:true,rol:'admin'});send(dir,peers);assert.equal(subs.length,3);
+ const old=subs[2];send(old,{a:{autor:'Beto'}});assert.equal(counts[channel],1);
+ send(role,{activo:false,rol:'admin'});assert.ok(old.off);assert.equal(c.chatHeadersSnapshot(channel),null);
+ send(role,{activo:true,rol:'admin'});send(old,{a:{autor:'Beto'}});assert.equal(counts[channel],undefined);
+ send(subs[3],{a:{autor:'Beto'}});assert.equal(counts[channel],1);
+ send(dir,{u1:peers.u1});assert.ok(subs[3].off);assert.equal(c.chatHeadersSnapshot(channel),null);
+ c.fbDB={};start();assert.equal(subs.length,6);send(dir,peers);assert.equal(subs.length,6);
+});
+test('permiso cancelado al suscribir retira la escucha y permite una apertura explícita',()=>{
+ const events={},paths=[];let stops=0;
+ const c={currentUserUid:'u1',currentUser:'Ana',_chatNoLeidos:{},fbDB:{},fbAuth:{currentUser:{uid:'u1'}},
+  fbRef:(_,path)=>path,fbOnValue:(path,next,error)=>{paths.push(path);if(paths.length===1)error(Error('denegado'));return()=>stops++;},
+  document:{addEventListener:(name,fn)=>events[name]=fn}};
+ c.window=c;vm.runInNewContext(fs.readFileSync('js/modules/chat-access.js','utf8'),c);
+ events['sisventas:session-ready']({detail:{uid:'u1'}});
+ assert.deepEqual(paths,['sv_chat_roles/u1']);assert.equal(stops,1);
+ c.chatIniciarDirectosSeguros();c.chatIniciarDirectosSeguros();
+ assert.deepEqual(paths,['sv_chat_roles/u1','sv_chat_roles/u1','sv_chat_directorio']);
+ events['sisventas:session-ended']();assert.equal(stops,3);
 });

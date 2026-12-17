@@ -72,6 +72,8 @@
   }
   function notifStorageKey(){
     var u = currentIdentity().replace(/[^a-z0-9]+/g,'_');
+    var db=global.fbDB?.app?.options?.databaseURL,uid=global.fbAuth?.currentUser?.uid;
+    if(db&&uid)return 'sv_notif_state_v4_'+JSON.stringify([db,uid,currentIdentity()]);
     return 'sv_notif_state_v3_' + u;
   }
   function nKey(id){ return String(id||'').replace(/[.#$\[\]/]/g,'_'); }
@@ -205,16 +207,28 @@
       stack.appendChild(tarjeta);
     });
   }
+  var syncCurrent=null, limpiezaActual=null;
+  function capturarSesionNotif(){
+    var user=global.fbAuth?.currentUser,db=global.fbDB,key=notifStorageKey(),identity=currentIdentity(),role=sessionContext().rol;
+    var revision=global.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=global._svOperacionesSesionEpoch,view=global._impersonacionOriginal;
+    return function(){
+      return user===global.fbAuth?.currentUser&&db===global.fbDB&&key===notifStorageKey()&&identity===currentIdentity()&&role===sessionContext().rol
+        &&revision===global.PERMISOS_ROLES?.[role]?.indiceRevision&&epoch===global._svOperacionesSesionEpoch&&view===global._impersonacionOriginal;
+    };
+  }
   function iniciarSyncNotificaciones(){
+    if(syncCurrent&&!syncCurrent())window.detenerSyncNotificaciones();
+    if(global._impersonacionOriginal||global.fbAuth&&!global.fbAuth.currentUser)return;
     var identity=currentIdentity();
     if(!identity||identity==='local'||!global.fbDB||!global.fbOnValue) return;
     var userKey=nKey(identity);
     if(notifStateUser===userKey&&typeof notifStateUnsubscribe==='function') return;
     if(typeof notifStateUnsubscribe==='function') notifStateUnsubscribe();
+    var current=syncCurrent=capturarSesionNotif();
     notifStateUser=userKey;
     var epoch=++notifSyncEpoch, authUser=global.fbAuth&&global.fbAuth.currentUser;
     notifMigrationAttempts=new Set();
-    function vigente(){return epoch===notifSyncEpoch&&notifStateUser===userKey&&currentIdentity()===identity&&authUser===(global.fbAuth&&global.fbAuth.currentUser);}
+    function vigente(){return epoch===notifSyncEpoch&&notifStateUser===userKey&&current();}
     notifState=loadState();
     var ref=global.fbRef(global.fbDB,'sisventas/notificaciones_estado/'+userKey);
     var cancelled=false;
@@ -239,8 +253,8 @@
         return changed?next:undefined;
       },{applyLocally:false}).catch(function(error){if(vigente())console.warn('[Notificaciones] No se pudo migrar estado local',error);});
       refreshNotifUI();
-    },function(error){cancelled=true;if(vigente()){notifStateUnsubscribe=null;console.error('[Notificaciones] Error de sincronización',error);}});
-    if(!cancelled)notifStateUnsubscribe=unsubscribe;
+    },function(error){cancelled=true;if(vigente()){notifSyncEpoch++;notifStateUnsubscribe=null;console.error('[Notificaciones] Error de sincronización',error);}});
+    if(!cancelled&&vigente())notifStateUnsubscribe=unsubscribe;else unsubscribe?.();
   }
   window.iniciarSyncNotificaciones=iniciarSyncNotificaciones;
   window.detenerSyncNotificaciones=function(){
@@ -248,12 +262,15 @@
     avisoCriticoTimer=null;
     var aviso=document.getElementById('modal-aviso-critico-presupuesto');
     if(aviso) aviso.remove();
+    document.getElementById('notif-lista')?.replaceChildren?.();
+    for(const id of ['notif-count-label','notif-badge']){var node=document.getElementById(id);if(node)node.textContent='';}
     var stack=document.getElementById('sv-important-alert-stack');
     if(stack) stack.remove();
     if(typeof notifStateUnsubscribe==='function'){
       try{ notifStateUnsubscribe(); }catch(e){}
     }
     notifStateUnsubscribe=null;
+    syncCurrent=limpiezaActual=leyendo=null;
     notifStateUser='';
     notifSyncEpoch++;notifMigrationAttempts=new Set();
     notifState={};
@@ -262,6 +279,7 @@
     avisosCriticosActuales={};
   };
 
+  document.addEventListener('sisventas:session-ended',window.detenerSyncNotificaciones);
   function vigilarAvisoCriticoPersistente(){
     if(avisoCriticoObserver||!global.MutationObserver||!document.documentElement) return;
     avisoCriticoObserver=new MutationObserver(function(){
@@ -279,10 +297,11 @@
     avisoCriticoObserver.observe(document.documentElement,{childList:true,subtree:true});
   }
   function setN(id, patch){
+    if(global._impersonacionOriginal||global.fbAuth&&!global.fbAuth.currentUser||syncCurrent&&!syncCurrent())return;
+    iniciarSyncNotificaciones();
     var k=nKey(id);
     notifState[k]=Object.assign(notifState[k]||{},patch,{updatedAt:new Date().toISOString(),usuario:svCurrentUserName()});
     saveState(notifState);
-    iniciarSyncNotificaciones();
     var identity=currentIdentity();
     if (window.fbDB && identity && identity !== 'local') {
       window.fbSet(window.fbRef(window.fbDB,'sisventas/notificaciones_estado/'+nKey(identity)+'/'+k),notifState[k]).catch(function(error){console.error('[Notificaciones] Error guardando estado',error);});
@@ -298,21 +317,26 @@
       return estado===''||estado==='leida';
     });
   }
-  function guardarEstadosNotificacionesEnLote(cambios){
+  async function guardarEstadosNotificacionesEnLote(cambios){
+    if(!cambios.length)return true;
+    if(global._impersonacionOriginal||global.fbAuth&&!global.fbAuth.currentUser||syncCurrent&&!syncCurrent())return false;
+    iniciarSyncNotificaciones();
+    var current=capturarSesionNotif(),epoch=notifSyncEpoch,identity=currentIdentity();
     var ahora=new Date().toISOString(), usuario=svCurrentUserName(), remotos={};
     cambios.forEach(function(cambio){
       var k=nKey(cambio.id);
-      notifState[k]=Object.assign(notifState[k]||{},cambio.patch,{updatedAt:ahora,usuario:usuario});
-      remotos[k]=notifState[k];
+      remotos[k]=Object.assign({},notifState[k]||{},cambio.patch,{updatedAt:ahora,usuario:usuario});
     });
-    saveState(notifState);
-    iniciarSyncNotificaciones();
-    var identity=currentIdentity();
     if(global.fbDB&&global.fbUpdate&&identity&&identity!=='local'){
-      return global.fbUpdate(global.fbRef(global.fbDB,'sisventas/notificaciones_estado/'+nKey(identity)),remotos)
-        .catch(function(error){ console.error('[Notificaciones] Error guardando limpieza masiva',error); });
+      try{await global.fbUpdate(global.fbRef(global.fbDB,'sisventas/notificaciones_estado/'+nKey(identity)),remotos);}
+      catch(_){if(current()&&epoch===notifSyncEpoch)global.notify?.('No se pudo confirmar el cambio. Revisá la sincronización.');return false;}
     }
-    return Promise.resolve();
+    if(!current()||epoch!==notifSyncEpoch)return false;
+    for(const [key,value] of Object.entries(remotos)){
+      if(!notifState[key]||stateTime(notifState[key])<=stateTime(value))notifState[key]=value;
+    }
+    saveState(notifState);
+    return true;
   }
   function visibleNotif(n, filtro){
     var st = getN(n.id), estado = st.estado || '';
@@ -330,23 +354,44 @@
   window.notifPosponer = function(id,dias){ var d=new Date(); d.setDate(d.getDate()+(dias||1)); setN(id,{estado:'pospuesta',reaparece:svLocalISO(d)}); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); if(typeof notify==='function') notify('Oculta hasta mañana; volverá a aparecer automáticamente.'); };
   window.marcarLeida = function(id){ setN(id,{estado:'leida'}); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); };
   window.marcarNoLeida = function(id){ setN(id,{estado:'',reaparece:null}); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); if(typeof notify==='function') notify('Notificación marcada como no leída.'); };
-  window.marcarTodasLeidas = function(){ notifSource().forEach(function(n){ if(visibleNotif(n,(document.getElementById('notif-filtro')||{}).value||'')) setN(n.id,{estado:'leida'}); }); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); if(typeof notify==='function') notify('Notificaciones visibles marcadas como leídas'); };
+  var leyendo=null;
+  window.marcarTodasLeidas = async function(){
+    if(leyendo&&leyendo())return;
+    var current=capturarSesionNotif();
+    leyendo=current;
+    try{
+      var filtro=document.getElementById('notif-filtro')?.value||'';
+      var cambios=notifSource().filter(n=>visibleNotif(n,filtro)&&getN(n.id).estado!=='leida').map(n=>({id:n.id,patch:{estado:'leida'}}));
+      if(!await guardarEstadosNotificacionesEnLote(cambios)||!current())return;
+      refreshNotifUI();
+      global.notify?.('Notificaciones visibles marcadas como leídas');
+    }finally{if(leyendo===current)leyendo=null;}
+  };
   window.limpiarTodasNotificaciones = async function(){
+    if(limpiezaActual&&limpiezaActual())return;
+    var current=capturarSesionNotif(),epoch=notifSyncEpoch;
+    var vigente=function(){return current()&&epoch===notifSyncEpoch;};
     var pendientes=notificacionesPendientesParaLimpiar();
     if(!pendientes.length){ if(typeof notify==='function') notify('No hay notificaciones pendientes para limpiar.'); return; }
     var paraManana=pendientes.filter(esNotificacionGestionable);
     var paraDesestimar=pendientes.filter(function(n){ return !esNotificacionGestionable(n); });
     var mensaje='Se limpiarán '+pendientes.length+' notificaciones. '+paraManana.length+' gestión'+(paraManana.length===1?'':'es')+' volverá'+(paraManana.length===1?'':'n')+' mañana y '+paraDesestimar.length+' aviso'+(paraDesestimar.length===1?'':'s')+' informativo'+(paraDesestimar.length===1?'':'s')+' se desestimará'+(paraDesestimar.length===1?'':'n')+'.';
-    if(typeof global.svConfirm==='function'&&!(await global.svConfirm(mensaje))) return;
-    var manana=new Date(); manana.setDate(manana.getDate()+1);
-    var reaparece=svLocalISO(manana), cambios=[];
-    paraManana.forEach(function(n){ cambios.push({id:n.id,patch:{estado:'pospuesta',reaparece:reaparece}}); });
-    paraDesestimar.forEach(function(n){ cambios.push({id:n.id,patch:{estado:'resuelta',reaparece:null}}); });
-    await guardarEstadosNotificacionesEnLote(cambios);
-    pendientes.forEach(function(n){ quitarTarjetaAvisoCritico(n.id); });
-    avisoCriticoLote=null;
-    refreshNotifUI();
-    if(typeof notify==='function') notify(paraManana.length+' para mañana · '+paraDesestimar.length+' desestimadas');
+    if(typeof global.svConfirm!=='function'||global._impersonacionOriginal)return;
+    function snapshot(list){return JSON.stringify(list.map(n=>[n.id,n.accion,getN(n.id)]));}
+    var before=snapshot(pendientes);
+    limpiezaActual=vigente;
+    try{
+      if(!await global.svConfirm(mensaje)||!vigente()||before!==snapshot(notificacionesPendientesParaLimpiar()))return;
+      var manana=new Date(); manana.setDate(manana.getDate()+1);
+      var reaparece=svLocalISO(manana), cambios=[];
+      paraManana.forEach(function(n){ cambios.push({id:n.id,patch:{estado:'pospuesta',reaparece:reaparece}}); });
+      paraDesestimar.forEach(function(n){ cambios.push({id:n.id,patch:{estado:'resuelta',reaparece:null}}); });
+      if(!await guardarEstadosNotificacionesEnLote(cambios)||!current()||limpiezaActual!==vigente)return;
+      pendientes.forEach(function(n){ quitarTarjetaAvisoCritico(n.id); });
+      avisoCriticoLote=null;
+      refreshNotifUI();
+      if(typeof notify==='function') notify(paraManana.length+' para mañana · '+paraDesestimar.length+' desestimadas');
+    }finally{if(limpiezaActual===vigente)limpiezaActual=null;}
   };
   window.notifAbrirAccion = function(id){
     var n=notifSource().find(function(x){return x.id===id;});
