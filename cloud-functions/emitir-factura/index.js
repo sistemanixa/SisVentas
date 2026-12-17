@@ -417,10 +417,8 @@ exports.emitirFactura = onRequest(
         provincia:       provincia,
         envia_por_mail:  venta.clienteEmail ? 'S' : 'N',
         condicion_pago:  '201',
-        // Las notas de crédito A deben conservar la condición del receptor
-        // de la Factura A asociada. Comparar solo "FACTURA A" hacía que
-        // "NOTA DE CREDITO A" se enviara erróneamente como Consumidor Final.
-        condicion_iva:   /\sA$/.test(String(tipoComprobante || '').trim()) ? 'RI' : 'CF',
+        condicion_iva: data.condicionIvaReceptor,
+        condicion_iva_operacion: data.condicionIvaReceptor,
         reclama_deuda:   'N',
         rg5329:          'N'
       },
@@ -534,7 +532,7 @@ exports.emitirFactura = onRequest(
       integridadFiscalCompleta:  integridadFiscalCompleta,
       estadoIntegridadFiscal:    integridadFiscalCompleta ? 'completa' : 'pendiente_verificacion',
       datos_fiscales: {
-        cliente: respData.cliente || body.cliente || {},
+        cliente: {...(respData.cliente||{}),...body.cliente},
         comprobante: respData.comprobante || {},
         tipo: tipoComprobante,
         punto_venta: puntoFiscal,

@@ -25,14 +25,14 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "9e176f60b46bb3a670557efef293b015777bc6ed15151a5a6920d8faa417db05",
-    "tables": "8983286a578b76ab09240f9c2ee1e151b14ce53bd39a543f853355eaa0a77ec6"
+    "inputs": "fc71eb1c59070983cb6b2d544a02c10e8cfdfe82f8f9ec57626d825c5e367edc",
+    "tables": "3d19a8c2a0a8760968cac3cb3a6094b0c0418a021fc69a47e217a83fd1b9ff57"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
     "cloud-functions/commission-events/index.js": "75f3a7996ab177bd6ba2fad82df0a943d76337d765e24e496c40d23a21abbff7",
     "cloud-functions/cost-guard/index.js": "4181317fcd78f7a38878b27ae10b4f735faf6214a567f27e1731e630cbc083ec",
-    "cloud-functions/emitir-factura/index.js": "d9f74efc2c8823a9cec78e358e4e4baa0b0828301db34cc633d8eb3dfd079065",
+    "cloud-functions/emitir-factura/index.js": "3fad58da0fb5dfa351e2a3b324d7ced219ae44ad30969588cbff0f167e8da885",
     "cloud-functions/product-picker-index/index.js": "3a2c1484517945550e496af264acae6bd2236bd8bf2282fad4c28be609dc20a2",
     "cloud-functions/solicitudes-correo/index.js": "e9866da3abc5a61e15461d8c7ee8ba256d45e0e9009a1143557289224f062408",
     "cotizador/index.js": "1665d95dab3363af5eb37b299085953aa49bd1519b1d4cbef4b0b5d0fc5f6901",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "f1c282f3c0bc63aff9baf3a11c4b89f1803456578a8e73eaae3ddf5c92fa4ee0",
+    "js/app.v4.0.0.js": "ad984432f5b15c6dffd4448e11d7a45b8017253b3e1f804e751d669eb4ca8265",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",

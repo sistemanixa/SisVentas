@@ -7139,3 +7139,7 @@ V4-17. Ocho pruebas locales del controlador de cotización. Si cambia la URL gen
 ### V4: retirar recepción y anulación al cambiar de ficha
 
 Compras. Se validan ficha, sesión, permiso y proveedor antes del envío y después de esperar. Se distingue confirmación con limpieza pendiente. 207/207 del responsable y 43/43 de navegación. Revisión integrada de 77 pruebas aprobadas, inventario actualizado sólo para purchase-orders.js y cotejado con tablas idénticas. Pendiente aceptación nativa.
+
+### V4: verificar condición fiscal del receptor por identidad y conservarla en notas de crédito
+
+QA 157 pruebas técnicas. Integración 77/77 incluyendo control de inventario, cambios de referencias sólo de línea. Ficha individual y titular del grupo. Cliente y servicio deben validarse y habilitarse juntos. Faltan homologación, interfaz autorizada y datos históricos incompletos. Sin emisión ni despliegue.

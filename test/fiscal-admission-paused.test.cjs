@@ -1,9 +1,9 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const {createBackend,copy,apply}=require('./helpers/labor-ui-flow.cjs'),Auth=require('../cloud-functions/emitir-factura/service-auth.cjs'),Fiscal=require('../cloud-functions/emitir-factura/fiscal-contract.cjs'),{createFiscalLaborBridge}=require('../cloud-functions/emitir-factura/labor-bridge.cjs');
-const sale=()=>({fbKey:'v',id:'V-FICTICIA',items:[{qty:1,punit:121,precioUnitarioSinIvaFiscal:100,desc:'Producto ficticio',cod:'FICTICIO'}],totalFiscalEsperado:121,total:121,cliente:'Cliente ficticio'});
-const request=()=>({venta:sale(),tipoComprobante:'FACTURA B',provincia:'Buenos Aires',puntoVenta:1,usuario:'Ficticio'});
-const original=()=>({cae:'CAE-ANTERIOR',numero:'00001-00000100',tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',datos_fiscales:{cae:'CAE-ANTERIOR',numero:100,tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',total:121,detalle:[{codigo:'FICTICIO',descripcion:'Producto ficticio',cantidad:1,precio_unitario:100,precio_total:100,alicuota:21}]}});
+const sale=()=>({fbKey:'v',id:'V-FICTICIA',items:[{qty:1,punit:121,precioUnitarioSinIvaFiscal:100,desc:'Producto ficticio',cod:'FICTICIO'}],totalFiscalEsperado:121,total:121,cliente:'CONSUMIDOR FINAL'});
+const request=()=>({venta:sale(),condicionIvaReceptor:'CF',tipoComprobante:'FACTURA B',provincia:'Buenos Aires',puntoVenta:1,usuario:'Ficticio'});
+const original=()=>({cae:'CAE-ANTERIOR',numero:'00001-00000100',tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',datos_fiscales:{cliente:{condicion_iva:'CF',documento_tipo:'OTRO',documento_nro:'0'},cae:'CAE-ANTERIOR',numero:100,tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',total:121,detalle:[{codigo:'FICTICIO',descripcion:'Producto ficticio',cantidad:1,precio_unitario:100,precio_total:100,alicuota:21}]}});
 const nc=()=>({...request(),esNotaCredito:true,tipoComprobante:'NOTA DE CREDITO B',comprobante_asociado:{tipo:'FACTURA B',punto_venta:1,numero:100,fecha:'01/10/2026'}});
 function fixture(flag,credit=false){
  const f=createBackend({ventas:{v:{...sale(),...(credit?{factura:original()}:{})}}}),env=flag===undefined?{}:{SV_FISCAL_ADMISSION_PAUSED:flag};let seq=0,tail=Promise.resolve(),revoked=false,checks=0;const providers=[];

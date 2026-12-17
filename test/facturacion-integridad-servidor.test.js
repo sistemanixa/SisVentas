@@ -39,8 +39,11 @@ test('servidor bloquea antes de emitir si los renglones difieren de la venta', (
   }), /Integridad fiscal/);
 });
 
-test('nota de crédito A conserva condición Responsable Inscripto', () => {
-  assert.match(source, /condicion_iva:\s*\/\\sA\$\/\.test\(String\(tipoComprobante/);
+test('el adaptador envía ambas condiciones validadas antes del despacho, sin inferir RI por letra', () => {
+  assert.match(source, /condicion_iva:\s*data\.condicionIvaReceptor/);
+  assert.match(source, /condicion_iva_operacion:\s*data\.condicionIvaReceptor/);
+  const check=source.indexOf('fiscalBridge().begin(');
+  assert.ok(check>0 && source.indexOf('body: JSON.stringify(body)',check)>check);
 });
 
 test('comprobantes A exigen CUIT de exactamente 11 dígitos antes de llamar a ARCA', () => {

@@ -9826,18 +9826,12 @@ async function emitirFactura(venta, tipoComprobante, opciones) {
     notify('Configurá TusFacturasApp en Configuración → Facturación');
     return null;
   }
-  var cuitResuelto = obtenerCuitClienteVenta(venta);
-  if (cuitResuelto) venta.clienteCuit = cuitResuelto;
-  var razonSocialResuelta = obtenerRazonSocialClienteVenta(venta);
-  if (razonSocialResuelta) venta.clienteRazonSocial = razonSocialResuelta;
-  if (tipoComprobante === 'FACTURA A' && !cuitResuelto) {
-    notify('El cliente no tiene CUIT cargado — la Factura A lo requiere obligatoriamente');
-    return null;
-  }
-  if (tipoComprobante === 'FACTURA A' && !razonSocialResuelta) {
-    notify('El cliente no tiene razón social cargada — completala en Clientes antes de emitir la Factura A');
-    return null;
-  }
+  let receptor;
+  try{receptor=receptorVentaV4(venta);}catch(e){notify(e.message);return null;}
+  if(receptor.type!==tipoComprobante){notify('Revisá el tipo de comprobante y el IVA del cliente.');return null;}
+  const fichaFiscal=receptor.cliente;
+  venta=Object.assign({},venta,{clienteCuit:receptor.cuit.length===11?receptor.cuit:'',clienteDni:receptor.cuit.length!==11?receptor.cuit:'',clienteRazonSocial:receptor.nombre,
+    clienteEmail:fichaFiscal?.email||fichaFiscal?.mail||'',clienteDir:fichaFiscal?.dir||fichaFiscal?.direccion||''});
   if (!TFAPP_CONFIG.provincia) {
     notify('Falta configurar la provincia del emisor en Configuración → Facturación');
     return null;
@@ -9869,6 +9863,7 @@ async function emitirFactura(venta, tipoComprobante, opciones) {
       headers: await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey}),
       body: JSON.stringify({
         venta: ventaParaFiscal,
+        condicionIvaReceptor: receptor.code,
         tipoComprobante: tipoComprobante,
         provincia: TFAPP_CONFIG.provincia,
         puntoVenta: TFAPP_CONFIG.punto_venta,
@@ -9923,6 +9918,111 @@ async function vincularEmisionFiscalPendiente(operacionId, ventaId) {
 }
 
 // Abrir modal para elegir tipo de factura
+function receptorIvaV4(){
+ const norm=v=>String(v??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ');
+ const aliases=new Map([['RESPONSABLE INSCRIPTO','RI'],['IVA RESPONSABLE INSCRIPTO','RI'],['MONOTRIBUTO','M'],['MONOTRIBUTISTA','M'],['RESPONSABLE MONOTRIBUTO','M'],['CONSUMIDOR FINAL','CF'],['IVA EXENTO','E'],['EXENTO','E'],['IVA SUJETO EXENTO','E'],['NO ALCANZADO','IVNA'],['IVA NO ALCANZADO','IVNA']]);
+ const labels=new Map([['RI','Responsable inscripto'],['M','Monotributista'],['CF','Consumidor final'],['E','Exento'],['IVNA','IVA no alcanzado']]);
+ const code=v=>aliases.get(norm(v))||(labels.has(norm(v))?norm(v):'');
+ const digits=v=>String(v??'').replace(/\D/g,'');
+ const error=message=>{throw Object.assign(new Error(message),{statusCode:409});};
+ function key(sale){
+  const ids=[...new Set([sale.clienteFbKey,sale.clienteKey,sale.fbKeyCliente].filter(Boolean).map(String))];
+  if(ids.length>1||ids.some(k=>!/^[-a-zA-Z0-9_]{1,128}$/.test(k)||['constructor','prototype','__proto__'].includes(k)))error('Revisá el vínculo fiscal de la venta.');
+  return ids[0]||'';
+ }
+ function checked(id){
+  if(typeof id!=='string'||!id||key({clienteKey:id})!==id)error('Revisá la referencia del cliente.');
+  return id;
+ }
+ function owner(sale,site,index,group){
+  const id=key(sale);
+  if(!site||site.activo===false||site.fbKey&&site.fbKey!==id||sale.domicilioFbKey&&sale.domicilioFbKey!==id)error('Revisá el domicilio de la venta.');
+  let primary=site.clientePrincipalFbKey||id;
+  if(index){
+   const siteRecord=group?.sedes?.[index.sedeKey];
+   if(group?.esquema!==1||!Array.isArray(group.legacyFbKeys)||!group.legacyFbKeys.includes(id)||
+      !group.legacyFbKeys.includes(group.principalLegacyFbKey)||siteRecord?.legacyFbKey!==id||
+      site.clientePrincipalFbKey&&site.clientePrincipalFbKey!==group.principalLegacyFbKey)
+    error('Revisá el titular y el domicilio agrupado.');
+   primary=group.principalLegacyFbKey;
+  }
+  const ref=sale.clientePrincipalKey;
+  if(ref&&ref!==id&&ref!==primary&&ref!==index?.clienteKey)error('Cambió el titular del domicilio.');
+  return checked(primary);
+ }
+ function fiscalSale(sale,site,primary,client){
+  if(!client||client.activo===false||client.clientePrincipalFbKey||client.fbKey&&client.fbKey!==primary)error('Revisá la ficha del titular.');
+  const result=resolve({...sale,clienteFbKey:primary,clienteKey:primary,fbKeyCliente:primary},client);
+  const siteCode=site.condicionImpositiva||site.condicionIva||site.condicionIVA;
+  if(site!==client&&((siteCode&&code(siteCode)!==result.code)||[site.cuit,site.CUIT].some(v=>v&&digits(v)!==result.cuit)))
+   error('Los datos fiscales del domicilio y el titular no coinciden.');
+  return result;
+ }
+ function documentType(v){
+  const t=norm(v);
+  return ({'CUIT (80)':'CUIT','DNI (96)':'DNI','OTRO (99)':'OTRO'})[t]||t;
+ }
+ function resolve(sale,client){
+  const id=key(sale);
+  if(!id){
+   if(norm(sale.cliente)==='CONSUMIDOR FINAL'&&![sale.clienteId,sale.idCliente,sale.clientePrincipalKey,sale.domicilioFbKey,sale.clienteCuit,sale.cuitCliente,sale.cuit].some(Boolean))
+    return {id:'',code:'CF',label:labels.get('CF'),type:'FACTURA B',cuit:'',nombre:'Consumidor Final'};
+   error('Vinculá la venta con la ficha del cliente antes de facturar.');
+  }
+  if(!client||client.fbKey&&client.fbKey!==id)error('Falta la ficha vinculada a la venta. Actualizá Clientes.');
+  const conditions=[client.condicionImpositiva,client.condicionIva,client.condicionIVA].filter(Boolean).map(code);
+  const fiscal=conditions[0];
+  if(conditions.some(c=>c!==fiscal))error('Revisá las condiciones de IVA contradictorias del cliente.');
+  if(!fiscal)error('Completá la condición frente al IVA en Clientes antes de facturar.');
+  const cuit=digits(client.cuit||client.CUIT||client.cuitDni||client.documentoFiscal||client.dniFiscal);
+  const nombre=String(client.razonSocial||client.razon_social||'').trim();
+  if(fiscal!=='CF'&&(!/^\d{11}$/.test(cuit)||!nombre))error('Completá el CUIT y el nombre fiscal en Clientes.');
+  if(cuit&&!/^(?:[0-9]{7,8}|[0-9]{11})$/.test(cuit))error('Revisá el documento fiscal.');
+  if(cuit&&cuit.length===11){
+   const n=11-[5,4,3,2,7,6,5,4,3,2].reduce((s,w,i)=>s+w*Number(cuit[i]),0)%11;
+   if((n===11?0:n===10?9:n)!==Number(cuit[10]))error('Revisá el CUIT del cliente.');
+  }
+  if([sale.clienteCuit,sale.cuitCliente].some(v=>v&&digits(v)!==cuit))error('El CUIT de la venta no coincide con el cliente. Revisá el vínculo.');
+  return {id,code:fiscal,label:labels.get(fiscal),type:['RI','M'].includes(fiscal)?'FACTURA A':'FACTURA B',cuit,nombre};
+ }
+ function validate(sale,info,data,provider){
+  const receptor=provider.cliente;
+  if(!receptor)error('Falta el receptor fiscal.');
+  let actual;
+  if(data.esNotaCredito){
+   const original=sale.factura?.datos_fiscales?.cliente;
+   actual=code(original?.condicion_iva_operacion||original?.condicion_iva);
+   if(!actual)error('Verificá la condición de IVA del comprobante original antes de emitir la nota de crédito.');
+   if(digits(original.documento_nro)!==digits(receptor.documento_nro)||documentType(original.documento_tipo)!==documentType(receptor.documento_tipo))error('El receptor no coincide con el comprobante original.');
+   if(original.razon_social)receptor.razon_social=original.razon_social;
+  }else{
+
+   actual=info.code;
+   if(data.tipoComprobante!=='FACTURA C'&&info.type!==data.tipoComprobante)error('La condición de IVA requiere '+info.type+'. Revisá la venta.');
+   if(info.cuit.length===11&&(receptor.documento_tipo!=='CUIT'||digits(receptor.documento_nro)!==info.cuit||norm(receptor.razon_social)!==norm(info.nombre)))error('El receptor fiscal cambió. Volvé a abrir la venta.');
+   if(info.cuit.length!==11&&(info.cuit?receptor.documento_tipo!=='DNI'||digits(receptor.documento_nro)!==info.cuit:receptor.documento_tipo!=='OTRO'||String(receptor.documento_nro)!=='0'))error('El documento no coincide con la ficha.');
+  }
+  if(receptor.condicion_iva!==actual||receptor.condicion_iva_operacion!==actual)error('La condición de IVA cambió. Volvé a abrir el comprobante.');
+ }
+ return {key,checked,owner,fiscalSale,documentType,resolve,validate,code,label:v=>labels.get(code(v))||''};
+}
+function receptorVentaV4(venta){
+ const fiscal=receptorIvaV4(),id=fiscal.key(venta);
+ if(!id)return fiscal.resolve(venta);
+ function find(key){
+  const rows=Object.values(clientesData||{}).filter(c=>c?.fbKey===key);
+  if(rows.length!==1)throw Error('Revisá la ficha vinculada a la venta.');
+  return rows[0];
+ }
+ const site=find(id),index=typeof clientesUnificadosIndice!=='undefined'&&clientesUnificadosIndice?.[id];
+ const group=index&&typeof clientesUnificadosData!=='undefined'&&clientesUnificadosData?.[fiscal.checked(index.clienteKey)];
+ const primary=fiscal.owner(venta,site,index,group);
+ return {...fiscal.fiscalSale(venta,site,primary,find(primary)),cliente:site};
+}
+function selloReceptorV4(venta,r){
+ return JSON.stringify([venta.fbKey,venta.id,venta.conversionId,r.id,r.cuit,r.nombre,r.code]);
+}
+
 function abrirModalFactura(ventaId, opciones) {
   opciones = opciones || {};
   if (!window._facturaEmisionPendiente) window._facturaEmisionPendiente = {};
@@ -9936,13 +10036,11 @@ function abrirModalFactura(ventaId, opciones) {
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:600;display:flex;align-items:center;justify-content:center;padding:16px';
   overlay.id = 'modal-factura';
 
-  var cli = resolverClienteDeVenta(venta);
-  var cuitCliente = obtenerCuitClienteVenta(venta);
-  var tieneCuit = !!cuitCliente;
-  if (tieneCuit) venta.clienteCuit = cuitCliente;
-  // La emisión parte de Factura B, que es el comprobante habilitado aun cuando
-  // el cliente no posee CUIT. Si se elige A, el importe se recalcula en vivo.
-  var resumenInicial = resumenFiscalParaComprobanteVenta(venta, 'FACTURA B');
+  let receptor;
+  try {receptor=receptorVentaV4(venta);} catch(err){notify(err.message);return;}
+  const tieneCuit=receptor.cuit.length===11;
+  overlay.dataset.receptor=selloReceptorV4(venta,receptor);
+  var resumenInicial=resumenFiscalParaComprobanteVenta(venta,receptor.type);
   var totalFmt = importeComprobanteVenta(resumenInicial.total);
 
   var html = '<div style="background:var(--bg2);border-radius:var(--radius-lg);padding:24px;width:100%;max-width:380px;box-shadow:0 8px 32px rgba(0,0,0,.15)">';
@@ -9951,14 +10049,9 @@ function abrirModalFactura(ventaId, opciones) {
   html += '<div style="font-size:16px;font-weight:600;margin-bottom:16px">' + tituloModal + ' — ' + venta.id + '</div>';
   html += '<div style="font-size:13px;color:var(--text2);margin-bottom:6px">Cliente: ' + venta.cliente + '</div>';
   html += '<div id="modal-factura-total-estimado" style="font-size:13px;color:var(--text2);margin-bottom:' + (tieneCuit ? '16' : '4') + 'px">Total fiscal estimado: ' + totalFmt + '</div>';
-  if (!tieneCuit) {
-    html += '<div style="font-size:12px;color:var(--amber);margin-bottom:16px;padding:8px;background:var(--amber-bg);border-radius:6px">⚠️ El cliente no tiene CUIT — solo podés emitir Factura B</div>';
-  }
-  html += '<div style="font-size:12px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">Tipo de comprobante</div>';
-  html += '<div style="display:flex;gap:8px;margin-bottom:20px">';
-  html += '<button onclick="selTipoFactura(this,this.dataset.tipo)" data-tipo="FACTURA A" class="btn btn-sm tipo-factura" style="flex:1;' + (!tieneCuit ? 'opacity:.4;pointer-events:none' : '') + '">Factura A</button>';
-  html += '<button onclick="selTipoFactura(this,this.dataset.tipo)" data-tipo="FACTURA B" class="btn btn-sm btn-primary tipo-factura" style="flex:1" id="btn-fact-b">Factura B</button>';
-  html += '</div>';
+  if(receptor.nombre)html+='<div>Titular fiscal · '+escapeHTML(receptor.nombre)+'</div>';
+  html+='<div style="margin:12px 0">Condición frente al IVA · <strong>'+escapeHTML(receptor.label)+'</strong></div>';
+  html+='<div style="margin-bottom:16px"><strong>'+escapeHTML(receptor.type)+'</strong></div>';
   html += '<div style="display:flex;gap:8px">';
   html += '<button onclick="document.getElementById(&quot;modal-factura&quot;).remove()" class="btn" style="flex:1">Cancelar</button>';
   html += '<button onclick="confirmarEmisionFactura(&quot;' + ventaId + '&quot;)" class="btn btn-primary" style="flex:1" id="btn-emitir-factura">' + ctaModal + '</button>';
@@ -9967,34 +10060,7 @@ function abrirModalFactura(ventaId, opciones) {
   overlay.innerHTML = html;
   overlay.dataset.ventaId = ventaId;
   document.body.appendChild(overlay);
-  _facturaSelTipo = 'FACTURA B';
-}
-
-var _facturaSelTipo = 'FACTURA B';
-function selTipoFactura(btn, tipo) {
-  _facturaSelTipo = tipo;
-  document.querySelectorAll('#modal-factura .tipo-factura').forEach(function(b) {
-    b.classList.remove('btn-primary');
-  });
-  btn.classList.add('btn-primary');
-  var modal = document.getElementById('modal-factura');
-  if (!modal) return;
-  var ventaRef = _svResolverVentaRegistro(modal.dataset.ventaId);
-  if (!ventaRef) return;
-  var resumen = resumenFiscalParaComprobanteVenta(ventaRef, tipo);
-  var totalEl = document.getElementById('modal-factura-total-estimado');
-  if (totalEl) totalEl.textContent = 'Total fiscal estimado: ' + importeComprobanteVenta(resumen.total);
-}
-
-function _obtenerTipoFacturaSeleccionado() {
-  var modal = document.getElementById('modal-factura');
-  if (!modal) return _facturaSelTipo || 'FACTURA B';
-  var sel = modal.querySelector('.tipo-factura.btn-primary[data-tipo]');
-  if (sel && sel.dataset && sel.dataset.tipo) {
-    _facturaSelTipo = sel.dataset.tipo;
-    return sel.dataset.tipo;
-  }
-  return _facturaSelTipo || 'FACTURA B';
+  overlay.dataset.tipoFiscal=receptor.type;
 }
 
 async function obtenerSnapshotFiscalParaNotaCredito(venta) {
@@ -10010,7 +10076,7 @@ async function obtenerSnapshotFiscalParaNotaCredito(venta) {
   var cuitExistente = existente && existente.cliente
     ? String(existente.cliente.documento_nro || '').replace(/\D/g, '') : '';
   var copiaCompleta = existente && existente.cae && Array.isArray(existente.detalle) && existente.detalle.length && existente.total != null;
-  if (copiaCompleta && (!esComprobanteA || cuitExistente.length === 11)) return existente;
+  if (copiaCompleta && receptorIvaV4().code(existente.cliente?.condicion_iva_operacion||existente.cliente?.condicion_iva) && (!esComprobanteA || cuitExistente.length === 11)) return existente;
   var datos = _datosPdfFiscalFactura(venta);
   if (!datos.tipo || !datos.puntoVenta || !datos.numero) {
     datos = await _recuperarIdentidadFiscalFactura(venta, datos);
@@ -10035,6 +10101,8 @@ async function obtenerSnapshotFiscalParaNotaCredito(venta) {
       documento_nro: cuitRespuesta
     });
   }
+  if(!receptorIvaV4().code(snapshot.cliente?.condicion_iva_operacion||snapshot.cliente?.condicion_iva))throw Error('Falta la condición de IVA del comprobante original.');
+  if(venta.factura?.cae&&String(venta.factura.cae)!==String(snapshot.cae))throw Error('Cambió el comprobante original. Revisá el CAE.');
   await _guardarSnapshotFiscalVenta(venta, snapshot);
   return snapshot;
 }
@@ -10162,13 +10230,23 @@ async function _svCargaOperacion_emitirNotaCredito(ventaId) {
   notify('Validando la factura original y emitiendo la nota de crédito en ARCA...');
 
   // Determinar tipo de NC según tipo de factura original
-  var tipoNC = v.factura.tipo === 'FACTURA A' ? 'NOTA DE CREDITO A' : 'NOTA DE CREDITO B';
+  var tipoNC;
 
   try {
     var snapshot = await obtenerSnapshotFiscalParaNotaCredito(v);
     var nroComp = parseInt(snapshot.numero, 10) || 0;
     if (!nroComp || !snapshot.punto_venta) throw new Error('La factura original no tiene una identidad fiscal verificable');
     var ventaFiscalNC = prepararVentaParaNotaCredito(v, snapshot);
+    const tipoOriginal=String(snapshot.tipo||v.factura.tipo||'').trim().toUpperCase();
+    const letra=({'1':'A','6':'B','11':'C'})[tipoOriginal.replace(/^0+/,'')]||/^FACTURA ([ABC])$/.exec(tipoOriginal)?.[1];
+    if(!letra)throw Error('Verificá el tipo de factura original.');
+    tipoNC='NOTA DE CREDITO '+letra;
+    const original=snapshot.cliente||{};
+    const condicionNC=receptorIvaV4().code(original.condicion_iva_operacion||original.condicion_iva);
+    if(!condicionNC)throw Error('Verificá la condición de IVA de la factura original.');
+    ventaFiscalNC.clienteRazonSocial=original.razon_social||ventaFiscalNC.clienteRazonSocial;
+    ventaFiscalNC.clienteCuit=receptorIvaV4().documentType(original.documento_tipo)==='CUIT'?String(original.documento_nro):'';
+    ventaFiscalNC.clienteDni=receptorIvaV4().documentType(original.documento_tipo)==='DNI'?String(original.documento_nro):'';
     var fechaHoy = new Date().toLocaleDateString('es-AR');
     var auditNC = Array.isArray(v.audit) ? v.audit.slice() : [];
     auditNC.push({
@@ -10182,6 +10260,7 @@ async function _svCargaOperacion_emitirNotaCredito(ventaId) {
       headers: await window.SVServiceAuth.headers({'Content-Type':'application/json','X-Frontend-Key':SISVENTAS_FUNCTIONS.frontendKey}),
       body: JSON.stringify({
         venta: ventaFiscalNC,
+        condicionIvaReceptor: condicionNC,
         tipoComprobante: tipoNC,
         esNotaCredito: true,
         provincia: TFAPP_CONFIG.provincia,
@@ -10414,7 +10493,7 @@ function _textoConsultaFiscal(valor) {
 function _snapshotConsultaFiscal(respuesta) {
   var raiz = (respuesta && respuesta.comprobante) || respuesta || {};
   var comprobante = raiz.comprobante || raiz;
-  var cliente = raiz.cliente || {};
+  var cliente = respuesta?.cliente || raiz.cliente || comprobante.cliente || {};
   if (!comprobante || !comprobante.cae || !Array.isArray(comprobante.detalle) || comprobante.total == null) return null;
   var detalle = (Array.isArray(comprobante.detalle) ? comprobante.detalle : []).map(function(linea) {
     var producto = linea.producto || {};
@@ -10451,6 +10530,8 @@ function _snapshotConsultaFiscal(respuesta) {
     detalle: detalle,
     cliente: {
       razon_social: _textoConsultaFiscal(cliente.razon_social),
+      condicion_iva: _textoConsultaFiscal(cliente.condicion_iva),
+      condicion_iva_operacion: _textoConsultaFiscal(cliente.condicion_iva_operacion),
       documento_tipo: _textoConsultaFiscal(cliente.documento_tipo),
       documento_nro: _textoConsultaFiscal(cliente.documento_nro),
       domicilio: _textoConsultaFiscal(cliente.domicilio),
@@ -11298,13 +11379,13 @@ async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
       return false;
     });
   }
-  var cli = resolverClienteDeVenta(venta);
-  if (cli) {
-    venta.clienteCuit  = cli.cuit || cli.CUIT || cli.cuitDni || cli.documentoFiscal || venta.clienteCuit || '';
-    venta.clienteRazonSocial = cli.razonSocial || cli.razon_social || venta.clienteRazonSocial || '';
-    venta.clienteEmail = cli.email || '';
-    venta.clienteDir   = cli.dir || cli.direccion || '';
+  const modalFiscal=document.getElementById('modal-factura');
+  let receptor;
+  try{receptor=receptorVentaV4(venta);}catch(error){notify(error.message);return;}
+  if(!modalFiscal||modalFiscal.dataset.receptor!==selloReceptorV4(venta,receptor)||modalFiscal.dataset.tipoFiscal!==receptor.type){
+    notify('Cambió el receptor. Volvé a abrir Facturar.');return;
   }
+  var tipoSeleccionado=receptor.type;
   document.getElementById('modal-factura').remove();
   if (window._facturaEmisionPendiente) {
     clavesBusqueda.forEach(function(clave) {
@@ -11318,11 +11399,6 @@ async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
     ? Object.assign({}, venta.factura) : null;
   var notaCreditoAnteriorRefacturacion = opcionesEmision.refacturar && venta.notaCredito
     ? Object.assign({}, venta.notaCredito) : null;
-  var tipoSeleccionado = _obtenerTipoFacturaSeleccionado();
-  if (!tipoSeleccionado) {
-    notify('No se pudo determinar el tipo de comprobante para facturar');
-    return;
-  }
   var data = await emitirFactura(venta, tipoSeleccionado, opcionesEmision);
   if (!data) return;
   if(data.persistenciaPendiente){mostrarVinculacionFiscalPendiente(data,venta.id||venta.fbKey||ventaId);return;}
@@ -30094,7 +30170,8 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro) {
 
   // Datos adicionales para comprobante
   var formaPago = (v.pagos && v.pagos.length) ? v.pagos.map(function(p){ return p.medio||p.forma||''; }).filter(Boolean).join(', ') : (v.formaPago||'');
-  var condIVA   = tipoComp.includes(' A') ? 'Responsable Inscripto' : 'Consumidor Final';
+  const receptorImpreso=clienteFiscal;
+  var condIVA=receptorIvaV4().label(receptorImpreso?.condicion_iva_operacion||receptorImpreso?.condicion_iva)||'Sin verificar';
   var numeroFiscalGuardado = facturaVenta.numero_comprobante || facturaVenta.numeroComprobante || facturaVenta.numero || facturaVenta.nroComprobante || '';
   var numeroFiscalPartes = String(numeroFiscalGuardado).split('-').map(function(parte){ return parte.replace(/\D/g, ''); }).filter(Boolean);
   var nroComp = numeroFiscalPartes.length ? String(numeroFiscalPartes[numeroFiscalPartes.length - 1]).padStart(8, '0') : '';

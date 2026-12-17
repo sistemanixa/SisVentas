@@ -4,10 +4,10 @@ const {createBackend,copy,apply}=require('./helpers/labor-ui-flow.cjs');
 const {createFiscalLaborBridge}=require('../cloud-functions/emitir-factura/labor-bridge.cjs');
 const authModule=require('../cloud-functions/emitir-factura/service-auth.cjs');
 const {load}=require('./helpers/app-functions.cjs');
-const sale=()=>({fbKey:'v',id:'V-FICTICIA',items:[{qty:1,punit:121,precioUnitarioSinIvaFiscal:100,desc:'Producto ficticio',cod:'FICTICIO'}],totalFiscalEsperado:121,total:121,cliente:'Cliente ficticio'});
-const request=()=>({venta:sale(),tipoComprobante:'FACTURA B',provincia:'Buenos Aires',puntoVenta:1,usuario:'Titular ficticio'});
+const sale=()=>({fbKey:'v',id:'V-FICTICIA',items:[{qty:1,punit:121,precioUnitarioSinIvaFiscal:100,desc:'Producto ficticio',cod:'FICTICIO'}],totalFiscalEsperado:121,total:121,cliente:'CONSUMIDOR FINAL'});
+const request=()=>({venta:sale(),condicionIvaReceptor:'CF',tipoComprobante:'FACTURA B',provincia:'Buenos Aires',puntoVenta:1,usuario:'Titular ficticio'});
 const authorized=(cae='CAE-FICTICIO-1')=>({ok:true,status:200,json:async()=>({error:'N',comprobante:{cae,cae_vencimiento:'30/10/2026',numero:'123',punto_venta:1,fecha:'20/10/2026',comprobante_pdf_url:'https://provider.invalid/comprobante.pdf'}})});
-const originalFiscal=()=>({cae:'CAE-ANTERIOR',numero:'00001-00000100',tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',datos_fiscales:{cae:'CAE-ANTERIOR',numero:100,tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',total:121,detalle:[{codigo:'FICTICIO',descripcion:'Producto ficticio',cantidad:1,precio_unitario:100,precio_total:100,alicuota:21}]}});
+const originalFiscal=()=>({cae:'CAE-ANTERIOR',numero:'00001-00000100',tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',datos_fiscales:{cliente:{condicion_iva:'CF',documento_tipo:'OTRO',documento_nro:'0'},cae:'CAE-ANTERIOR',numero:100,tipo:'FACTURA B',punto_venta:1,fecha:'01/10/2026',total:121,detalle:[{codigo:'FICTICIO',descripcion:'Producto ficticio',cantidad:1,precio_unitario:100,precio_total:100,alicuota:21}]}});
 function fixture(initial={}){
  const f=createBackend({ventas:{v:sale()},...initial});let transactionTail=Promise.resolve(),sequence=0,providerCalls=0,provider=()=>authorized(),jobFailures=0;
  const logs=[];
@@ -139,15 +139,15 @@ test('Sin resultado durable, el aviso conserva el PDF y no ofrece un reintento d
 
 test('emitirFactura del frontend conserva200 pendiente y no lo convierte en un error de emisión',async()=>{
  const f=fixture(),b=browser(f);f.setRejectPatch(patch=>{if(Object.keys(patch).some(path=>path.startsWith('sisventas/ventas/')))throw Error('Fallo ficticio');});
- Object.assign(b.c,{svValidarSalidaComercial:()=>true,TFAPP_CONFIG:{activo:true,provincia:'Buenos Aires',punto_venta:1,rubro:'Ficticio'},obtenerCuitClienteVenta:()=>'',obtenerRazonSocialClienteVenta:()=>'',prepararVentaParaFacturacion:venta=>({venta,totalEsperado:121}),importeComprobanteVenta:String,currentUser:'Titular ficticio',currentUserEmail:''});
- load(b.c,['emitirFactura']);const result=await b.c.emitirFactura(sale(),'FACTURA B');assert.equal(result.cae,'CAE-FICTICIO-1');assert.equal(result.persistenciaPendiente,true);assert.match(b.messages.at(-1),/no hace falta emitirlo otra vez/);assert.equal(f.providerCalls,1);
+ Object.assign(b.c,{svValidarSalidaComercial:()=>true,TFAPP_CONFIG:{activo:true,provincia:'Buenos Aires',punto_venta:1,rubro:'Ficticio'},prepararVentaParaFacturacion:venta=>({venta,totalEsperado:121}),importeComprobanteVenta:String,currentUser:'Titular ficticio',currentUserEmail:''});
+ load(b.c,['receptorIvaV4','receptorVentaV4','emitirFactura']);const result=await b.c.emitirFactura(sale(),'FACTURA B');assert.equal(result.cae,'CAE-FICTICIO-1');assert.equal(result.persistenciaPendiente,true);assert.match(b.messages.at(-1),/no hace falta emitirlo otra vez/);assert.equal(f.providerCalls,1);
 });
 
 test('La confirmación pendiente se detiene antes de refacturar/reescribir la venta y ofrece la vinculación',async()=>{
  const f=fixture(),b=browser(f);let writes=0;
  const pending={cae:'CAE-FICTICIO',pdf_url:'https://provider.invalid/original.pdf',persistenciaPendiente:true,vinculacionDisponible:true,emisionOperacionId:'a'.repeat(64)};
- Object.assign(b.c,{ventasList:[sale()],_svTxtClave:value=>String(value||''),resolverClienteDeVenta:()=>null,document:{getElementById:()=>({remove(){}})},_obtenerTipoFacturaSeleccionado:()=> 'FACTURA B',emitirFactura:async()=>pending,_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
- load(b.c,['_svCargaOperacion_confirmarEmisionFactura']);await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
+ Object.assign(b.c,{ventasList:[sale()],_svTxtClave:value=>String(value||''),document:{},emitirFactura:async()=>pending,_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
+ load(b.c,['receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']); b.c.document.getElementById=()=>({remove(){},dataset:{receptor:b.c.selloReceptorV4(sale(),b.c.receptorVentaV4(sale())),tipoFiscal:'FACTURA B'}});await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
 });
 
 test('Una venta cambiada en precio, cantidad, descuento o descripción se rechaza antes de despachar',async()=>{
@@ -207,8 +207,9 @@ test('Los seis tipos actuales y sus códigos conservan clase fiscal canónica y 
   assert.equal(normalized.tipoComprobante,type);assert.equal(normalized.esNotaCredito,type.startsWith('NOTA DE CREDITO'));
  }
  for(const type of ['FACTURA A','FACTURA B','FACTURA C']){
-  const f=fixture(),input={...request(),tipoComprobante:type};
-  input.venta.clienteCuit='20111111112';input.venta.clienteRazonSocial='Cliente fiscal ficticio';
+  const c={fbKey:'c',cuit:'20111111112',razonSocial:'Cliente fiscal ficticio',condicionImpositiva:type==='FACTURA A'?'RI':'E'};
+  const f=fixture({ventas:{v:{...sale(),clienteFbKey:'c'}},clientes:{c}}),input={...request(),tipoComprobante:type,condicionIvaReceptor:c.condicionImpositiva};
+  Object.assign(input.venta,{clienteFbKey:'c',clienteCuit:c.cuit,clienteRazonSocial:c.razonSocial});
   f.state.sv_chat_roles.u.rol='administrativo';
   const res=await f.send(input);assert.equal(res.code,200);assert.equal(res.body.tipo,type);assert.equal(f.providerCalls,1);
  }
@@ -263,4 +264,90 @@ test('El reintento con CAE guardado no pisa otra factura entre preflight y vincu
  assert.equal(calls,2);assert.equal(retry.body.persistenciaPendiente,true);
  assert.equal(f.get('sisventas/ventas/v/factura').cae,'CAE-OTRO');
  assert.equal(f.providerCalls,1);
+});
+for(const [condicionImpositiva,code,letter] of [['Monotributista','M','A'],['Responsable inscripto','RI','A'],['Exento','E','B'],['No alcanzado','IVNA','B']]){
+ test('IVA desde ficha vinculada '+code,async()=>{
+ const c={fbKey:'c',cuit:'20111111112',razonSocial:'Empresa ficticia',condicionImpositiva};
+ const v={...sale(),clienteFbKey:'c',cliente:'Empresa ficticia'};
+ const f=fixture({ventas:{v},clientes:{c}});
+ let sent;f.setProvider(body=>{sent=body.cliente;return authorized();});
+ const input={...request(),venta:{...v,clienteCuit:c.cuit,clienteRazonSocial:c.razonSocial},tipoComprobante:'FACTURA '+letter,condicionIvaReceptor:code};
+ assert.equal((await f.send({...input,condicionIvaReceptor:'CF'})).code,409);
+ assert.equal(f.providerCalls,0);
+ const res=await f.send(input);assert.equal(res.code,200,JSON.stringify(res.body));
+ assert.equal(sent.condicion_iva,code);assert.equal(sent.condicion_iva_operacion,code);
+ assert.equal(res.body.datos_fiscales.cliente.condicion_iva,code);
+ });
+}
+test('Paridad IVA entre interfaz y servicio',()=>{
+ const source=file=>fs.readFileSync(file,'utf8').split('function receptorIvaV4(){')[1].split('\n}')[0];
+ assert.equal(source('js/app.v4.0.0.js'),source('cloud-functions/emitir-factura/labor-bridge.cjs'));
+});
+
+for(const code of ['M','RI'])test('NC A conserva '+code+' de la factura aunque la ficha actual cambió',async()=>{
+ const original=originalFiscal();
+ original.tipo=original.datos_fiscales.tipo='FACTURA A';
+ original.datos_fiscales.cliente={documento_tipo:'CUIT (80)',documento_nro:'20111111112',razon_social:'Original ficticio',condicion_iva:code};
+ const f=fixture({ventas:{v:{...sale(),clienteFbKey:'c',factura:original}},clientes:{c:{condicionImpositiva:'E'}}});
+ let sent;f.setProvider(body=>{sent=body.cliente;return authorized();});
+ const input={...request(),venta:{...sale(),clienteCuit:'20111111112',clienteRazonSocial:'Original ficticio'},esNotaCredito:true,tipoComprobante:'NOTA DE CREDITO A',condicionIvaReceptor:code,comprobante_asociado:{tipo:'FACTURA A',punto_venta:1,numero:100,fecha:original.fecha}};
+ for(const bad of [{condicionIvaReceptor:code==='M'?'RI':'M'},{tipoComprobante:'NOTA DE CREDITO B'}]){
+  assert.equal((await f.send({...input,...bad})).code,409);assert.equal(f.providerCalls,0);
+ }
+ const r=await f.send(input);assert.equal(r.code,200,JSON.stringify(r.body));
+ assert.equal(sent.condicion_iva,code);assert.equal(sent.condicion_iva_operacion,code);
+ assert.equal((await f.send(input)).code,200);assert.equal(f.providerCalls,1);
+ assert.deepEqual(f.get('sisventas/ventas/v/factura'),original);
+});
+function grouped(){
+ const v={...sale(),cliente:'Sucursal',clienteFbKey:'s',clienteKey:'s',domicilioFbKey:'s',clientePrincipalKey:'g'};
+ const clientes={s:{fbKey:'s',dir:'Sede ficticia'},p:{fbKey:'p',cuit:'20111111112',razonSocial:'Titular ficticio',condicionImpositiva:'Monotributista'}};
+ const clientes_unificados_indice={s:{clienteKey:'g',sedeKey:'sede_s'},p:{clienteKey:'g',sedeKey:'sede_p'}};
+ const clientes_unificados={g:{esquema:1,legacyFbKeys:['p','s'],principalLegacyFbKey:'p',sedes:{sede_s:{legacyFbKey:'s'},sede_p:{legacyFbKey:'p'}}}};
+ const raw={ventas:{v},clientes,clientes_unificados,clientes_unificados_indice};
+ const context=()=>load({clientesData:Object.values(clientes),clientesUnificadosIndice:clientes_unificados_indice,clientesUnificadosData:clientes_unificados},['receptorIvaV4','receptorVentaV4']);
+ return {raw,v,context};
+}
+test('domicilio agrupado toma la identidad principal verificada y preserva el domicilio',async()=>{
+ const {raw,v,context}=grouped(),info=context().receptorVentaV4(v);
+ assert.equal(info.code,'M');assert.equal(info.id,'p');assert.equal(info.cliente.dir,'Sede ficticia');
+ const f=fixture(raw);
+ const res=await f.send({...request(),venta:{...v,clienteCuit:info.cuit,clienteRazonSocial:info.nombre},tipoComprobante:info.type,condicionIvaReceptor:info.code});
+ assert.equal(res.code,200,JSON.stringify(res.body));assert.equal(f.providerCalls,1);
+});
+for(const [name,mutate] of Object.entries({
+ indice:r=>delete r.clientes_unificados_indice.s,
+ sede:r=>r.clientes_unificados.g.sedes.sede_s.legacyFbKey='otra',
+ titular:r=>delete r.clientes.p,
+ conflicto:r=>r.clientes.s.condicionImpositiva='RI'
+}))test('grupo inconsistente '+name+' detiene interfaz y servidor',async()=>{
+ const {raw,v,context}=grouped(),info=context().receptorVentaV4(v);
+ mutate(raw);assert.throws(()=>context().receptorVentaV4(v));
+ const f=fixture(raw);
+ const res=await f.send({...request(),venta:{...v,clienteCuit:info.cuit,clienteRazonSocial:info.nombre},tipoComprobante:info.type,condicionIvaReceptor:info.code});
+ assert.equal(res.code,409);assert.equal(f.providerCalls,0);assert.equal(f.get('sv_fiscal_emissions'),null);
+});
+test('el cliente activo prepara el cuerpo agrupado y el servicio lo contrasta sin red',async()=>{
+ const {raw,v,context}=grouped(),ctx=context(),f=fixture(raw),messages=[],before=copy(v);
+ Object.assign(ctx,{svValidarSalidaComercial:()=>true,TFAPP_CONFIG:{activo:true,provincia:'Buenos Aires',punto_venta:1},
+  currentUser:'Ficticio',currentUserEmail:'',SISVENTAS_FUNCTIONS:{emitirFactura:'fixture'},SVServiceAuth:{headers:async()=>({})},
+  notify:m=>messages.push(m),importeComprobanteVenta:String,fetch:async(url,opts)=>{
+   assert.equal(url,'fixture');
+   const result=await f.send(JSON.parse(opts.body));return {ok:result.code===200,json:async()=>result.body};
+  }});
+ ctx.window=ctx;
+ load(ctx,[...require('../cloud-functions/emitir-factura/fiscal-contract.cjs').names,'emitirFactura']);
+ const result=await ctx.emitirFactura(v,'FACTURA A');
+ assert.equal(result?.datos_fiscales.cliente.condicion_iva,'M',messages.join(' '));
+ assert.equal(result.datos_fiscales.cliente.domicilio,'Sede ficticia');assert.equal(f.providerCalls,1);assert.deepEqual(v,before);
+});
+test('consulta anidada conserva el IVA de operación para NC',()=>{
+ const c=load({},['_textoConsultaFiscal','_normalizarCaeFactura','_snapshotConsultaFiscal']);
+ const snapshot=c._snapshotConsultaFiscal({cliente:{condicion_iva_operacion:'M',documento_nro:'20111111112'},comprobante:{cae:'12345678901',total:121,detalle:[{cantidad:1}]}});
+ assert.equal(snapshot.cliente.condicion_iva_operacion,'M');assert.equal(snapshot.cliente.documento_nro,'20111111112');
+});
+test('la reconversión en la misma clave impide despachar el comprobante anterior',async()=>{
+ const f=fixture({ventas:{v:{...sale(),conversionId:'nueva'}}});
+ const res=await f.send({...request(),venta:{...sale(),conversionId:'anterior'}});
+ assert.equal(res.code,409);assert.equal(f.providerCalls,0);assert.equal(f.get('sv_fiscal_emissions'),null);
 });
