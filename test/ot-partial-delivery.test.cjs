@@ -64,3 +64,32 @@ test('four product delivery bounds independent reads and revalidates each stock 
  assert.equal(f.commits.length,1);assert(peak>=4&&peak<=6,'independent bounded batch');for(const p of ['p','p1','p2','p3'])assert.equal(counts.get('sisventas/inventario_operativo/'+p),2,'one original + one fresh stock read');assert(elapsed<delayed*200,'parallel waits reduce the serial network bound');
  console.log('Fictitious four-product delivery: '+delayed+' delayed reads, peak '+peak+', elapsed '+elapsed+'ms, serialized network bound '+delayed*200+'ms');
 });
+
+test('delivery reuses full primary OT rows and still validates the final query',async()=>{
+ const f=await fixture({deployed:true}),root='sisventas/ordenes_trabajo';
+ f.state.sisventas.ordenes_trabajo.ot.notasTecnico='x'.repeat(1390000);
+ apply(f.state,{[Index.index+'/ordenes_trabajo/ot']:Index.summary('ordenes_trabajo',f.state.sisventas.ordenes_trabajo.ot)});
+ let bytes=0,calls=0,other=0,queries=0;
+ for(const name of ['read','readAsUser','query']){
+  const fn=f.store[name].bind(f.store);
+  f.store[name]=async(...args)=>{
+   const result=await fn(...args);
+   if(args[0]===root&&name==='query')queries++;
+   if(args[0]===root+'/other'&&name==='read')other++;
+   bytes+=Buffer.byteLength(JSON.stringify(result??null));calls++;
+   return result;
+  };
+ }
+ await f.api.execute(f.identity,f.body());
+ console.log({bytes,calls,other,queries});
+ assert.equal(f.commits.length,1);assert.equal(queries,2);assert.equal(other,0);
+});
+test('delivery rejects another OT changed at the final sale query',async()=>{
+ const f=await fixture({deployed:true}),fn=f.store.query;let calls=0;
+ f.store.query=async(...args)=>{
+  if(args[0]==='sisventas/ordenes_trabajo'&&++calls===2)f.state.sisventas.ordenes_trabajo.other.observaciones='concurrent';
+  return fn(...args);
+ };
+ await assert.rejects(f.api.execute(f.identity,f.body()),{code:'SV_OT_DELIVERY_CONFLICT'});
+ assert.equal(calls,2);assert.equal(f.commits.length,0);
+});

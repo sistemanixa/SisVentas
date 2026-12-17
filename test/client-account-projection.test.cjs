@@ -23,3 +23,14 @@ test('zero-sale known owner has explicit empty coverage; missing owner is not in
 test('complete owner evidence enables a certified empty scope without scanning or changing originals',async()=>{const built=await P.build({...base,sales:{s:{total:100,clienteFbKey:'c',responsableUid:'old'}},payments:{}}),f=database(built.patch),before=structuredClone(f.db),patch=await P.prepareEmptyScope({uid:'new',aliases:['Nueva persona'],generation:base.generation,read:f.read});assert.equal(patch[P.ROOT+'/coverage/u_new'].ready,true);assert.equal(patch[P.ROOT+'/totals/u_new'].balanceCents,0);assert.equal(patch[P.ROOT+'/ownerEvidence'].revision,2);assert.equal(patch[P.ROOT+'/coverage/all'].revision,2);assert.equal(patch[P.ROOT+'/totals/all'].balanceCents,10000);assert.deepEqual(f.db,before);assert(f.reads.every(p=>p.startsWith(P.ROOT+'/')));assert(!f.reads.some(p=>p===P.ROOT+'/sources'||p===P.ROOT+'/records'));});
 test('historical aliases and deleted or reassigned explicit owners remain conservative blockers',async()=>{const built=await P.build({...base,sales:{s:{total:100,clienteFbKey:'c',creadaPor:'Persona anterior'}},payments:{}}),f=database(built.patch),old=source(built,'sales','s'),patch=await P.delta([{kind:'sales',key:'s',before:old,after:null}],{read:f.read,generation:base.generation,revision:2});f.apply(patch);await assert.rejects(P.prepareEmptyScope({uid:'new',aliases:[' PERSONA ANTERIOR '],generation:base.generation,read:f.read}),/verificar/);assert.equal(f.db[P.ROOT+'/ownerEvidence'].salesRecords,0);const explicit=await P.build({...base,sales:{s:{total:1,clienteFbKey:'c',responsableUid:'new'}},payments:{}}),g=database(explicit.patch);await assert.rejects(P.prepareEmptyScope({uid:'new',aliases:['Otra persona'],generation:base.generation,read:g.read}),/verificar/);});
 test('unpaired or missing owner evidence prevents writes and cannot certify an absent user',async()=>{const built=await P.build({...base,sales:{s:{total:100,clienteFbKey:'c'}},payments:{}}),f=database(built.patch),before=source(built,'sales','s');delete f.db[P.ROOT+'/ownerEvidence'];await assert.rejects(P.delta([{kind:'sales',key:'s',before,after:null}],{read:f.read,generation:base.generation,revision:2}),/evidencia/);await assert.rejects(P.prepareEmptyScope({uid:'new',aliases:['Nueva persona'],generation:base.generation,read:f.read}),/verificar/);});
+
+test('coverage and totals overlap, failure drains both reads without returning a patch',async()=>{
+ let active=0,peak=0;
+ const read=async path=>{
+  peak=Math.max(peak,++active);
+  await new Promise(resolve=>setImmediate(resolve));active--;
+  throw Error(path);
+ };
+ await assert.rejects(P.delta([],{read,generation:base.generation,revision:2}),/coverage/);
+ assert.equal(peak,2);assert.equal(active,0);
+});

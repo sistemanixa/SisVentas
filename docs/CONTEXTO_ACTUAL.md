@@ -1,3 +1,7 @@
+## 2026-12-16 · Servidor · Candidato aislado sobre d4086c32
+
+Entrega reutiliza órdenes completas consultadas por venta con validación final del conjunto. Compras manuales lee productos e inventario en grupos de hasta seis. Cuentas empareja cobertura y totales. Eliminación comparte metadatos solo dentro de cada fase. El prototipo de índice compacto queda fuera. 152 pruebas focales Node aprobadas, cero omitidas. En OT sintética de 1,39 MB, 37 llamadas y 6.956.122 bytes JSON frente a 40 y 8.346.942 en base V3. Sin medición de red real, publicación ni cambios de permisos. Pendiente contrastar imagen desplegada y ejecutar puerta completa antes de publicación.
+
 ## 2026-12-16 · Eliminación administrativa de ventas
 
 Cloud Run cotizador-sale-fast-1216a al 100 %, anterior cotizador-sale-budget-1215a. Solo servidor. Lecturas independientes en paralelo con límite seis, misma revalidación final. 49 pruebas focales aprobadas. HTTP sintético sin OT ni pagos con 80 ms por lectura, 103 GET en 56→35 tandas, 6163→4244 ms en una muestra por versión. OPTIONS 204. Falta medir latencia efectiva con uso ordinario. Sin eliminaciones reales de prueba.
