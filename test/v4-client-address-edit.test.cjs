@@ -215,3 +215,153 @@ test('La reactivación conserva el permiso de edición y no solicita eliminació
  f.host.tienePermiso=id=>id==='clientes.editar';
  await f.toggle();a.equal(f.calls.length,2);a.equal(f.office.activo,true);a.equal(f.records[key].activo,true);
 });
+async function secondaryAction(change=()=>{}){
+ const f=await inactiveOffice(),{box,host,records}=f;
+ const principal={fbKey:'principal',id:'P',nombre:'Principal',activo:true},child=box.clientesData[0],tbody={};
+ box.clientesData.unshift(principal);
+ Object.assign(box,{clientesUnificadosData:{g:records[group]},_clientesGruposCache:[{raiz:principal,miembros:[principal,child]}],
+  _clientesGruposAbiertos:new Set(['principal']),_clientesLimiteVista:80,_clientesCacheVersion:1,reconstruirCacheClientes(){},
+  document:{getElementById:id=>id==='cli-tbody'?tbody:null,querySelector:()=>null},escapeHTML:String,clienteTelefono:()=>'',_svBusquedaListaTerminar(){}});
+ const prompts=[];box.svConfirm=async message=>{prompts.push(message);return f.accept===true;};
+ change(f);
+ const {functionSource}=require('./helpers/app-functions.cjs');
+ for(const name of ['obtenerEstructuraClientePorLegacy','renderTablaClientes','puedeReactivarSedeUnificada','reactivarSedeUnificada']){
+  if(source.includes('function '+name+'('))vm.runInContext(functionSource(name),box);
+ }
+ box.renderTablaClientes('');
+ const match=tbody.innerHTML.match(/data-cid="([^"]+)" data-grupo="([^"]+)" data-sede="([^"]+)" onclick="([^"]+)">Reactivar domicilio/);
+ return Object.assign(f,{match,principal,prompts,click(){
+  const [,cid,grupo,sede,handler]=match;
+  box.button={dataset:{cid,grupo,sede}};box.event={stopPropagation(){}};
+  return vm.runInContext('(function(){'+handler+'}).call(button)',box);
+ }});
+}
+test('Reactiva sólo la sede secundaria exacta tras confirmar y sin mutar la principal ni la OT',async()=>{
+ const f=await secondaryAction(),before=structuredClone(f.records),primary=structuredClone(f.principal);
+ a.ok(f.match);a.deepEqual(f.match.slice(1,4),['c','g','office']);
+ await f.click();a.equal(f.prompts.length,1);a.match(f.prompts[0],/Reactivar/);a.deepEqual(f.records,before);
+ f.accept=true;await Promise.all([f.click(),f.click()]);
+ a.equal(f.prompts.length,2);a.equal(f.calls.length,2);a.equal(f.legacy.length,0);
+ a.equal(f.records[key].activo,true);a.equal(f.office.activo,true);a.equal(f.records[key].activoRevision,2);
+ a.deepEqual(f.principal,primary);a.deepEqual(f.records[ot],before[ot]);
+});
+test('Sede sin permiso, vínculo exacto o estado concordante queda sin botón',async()=>{
+ for(const change of [f=>f.host.tienePermiso=()=>false,f=>f.host.currentRole='tecnico',f=>f.office.legacyFbKey='otra',
+  f=>f.office.activo=true,f=>f.office.direccion='otra',f=>f.box.clientesData.push({id:'c',fbKey:'otra'})]){
+  const f=await secondaryAction(change);a.equal(f.match,null);a.equal(f.calls.length,1);
+ }
+});
+test('Botón anterior no desactiva ni usa la vía individual al perder el vínculo',async()=>{
+ for(const change of [f=>f.box.clientesUnificadosIndice={},f=>f.box.clientesData[1].activo=true,f=>f.host.tienePermiso=()=>false]){
+  const f=await secondaryAction();a.ok(f.match);change(f);f.accept=true;await f.click();
+  a.equal(f.prompts.length,0);a.equal(f.calls.length,1);a.equal(f.legacy.length,0);
+ }
+});
+
+function coldClientWrite(mode){
+ const f=removal(),{box,host,records}=f,trace=[];
+ delete host.SVClientAccountHost;
+ const writer={schema:1,generation:'fixture-accounts',writerMode:'coordinated-v1',scopeBootstrapVersion:1};
+ Object.assign(host,{document:new EventTarget(),location:{hash:'#/clientes'},SV_CLIENT_ACCOUNTS_ROLLOUT:{schema:1,enabled:false},
+  fbGet:async path=>{
+   trace.push(path);
+   if(path==='sv_commercial_pages_config')return {val:()=>({schema:1,ready:true,generation:'fixture-pages',...(mode==='legacy'?{}:{accountWriter:writer})})};
+   if(path!=='sv_client_accounts_config'||mode==='offline')throw Error('Lectura no disponible');
+   if(mode==='revoked')host.PERMISOS_ROLES.admin.indiceRevision++;
+   return {val:()=>({...writer,ready:mode!=='paused',...(mode==='mismatch'?{generation:'otra'}:{})})};
+  }});
+ const html=readActiveApp().index;
+ let previous=-1;
+ for(const file of ['core/client-account-mode.v1','core/client-account-writer-proof.v1','modules/client-account-host.v1']){
+  const position=html.indexOf('./js/'+file+'.js?');a.ok(position>previous);previous=position;
+  vm.runInContext(fs.readFileSync(require.resolve('../js/'+file+'.js'),'utf8'),box);
+ }
+ const account=host.SVClientAccountHost;
+ a.equal(typeof account.prepareWrite,'function');a.equal(account.coordinated(),false);
+ const atomic=host.SVLaborWrites.atomic;
+ host.SVLaborWrites.atomic=options=>atomic({...options,build(values){
+  trace.push('build:'+account.coordinated());return options.build(values);
+ }});
+ box.esAdminOAdministrativo=()=>host.currentRole==='admin';
+ box.svTransaccionConEstadoActual=a.fail;
+ vm.runInContext(require('./helpers/app-functions.cjs').functionSource('toggleActivoCliente'),box);
+ return {...f,trace,reactivate(){
+  box.clientesData=[{...records[key],fbKey:'c'}];
+  return box.toggleActivoCliente('c');
+ }};
+}
+test('Clientes en frío prepara el escritor antes de construir baja y reactivación sin abrir Cuentas',async()=>{
+ const f=coldClientWrite('ready'),expected=['sv_commercial_pages_config','sv_client_accounts_config','build:true'];
+ await f.run();a.deepEqual(f.trace,expected);a.equal(f.calls.length,1);
+ a.equal(f.records[key].activo,false);a.equal(f.records[group].sedes.office.activo,false);
+ await f.reactivate();a.deepEqual(f.trace,[...expected,...expected]);a.equal(f.calls.length,2);
+ a.equal(f.records[key].activo,true);a.equal(f.records[group].sedes.office.activo,true);a.equal(f.legacy.length,0);
+});
+for(const mode of ['paused','offline','mismatch','revoked','legacy'])test('Clientes sin escritura en frío: '+mode,async()=>{
+ const f=coldClientWrite(mode),before=structuredClone(f.records);
+ await f.run();a.deepEqual(f.trace,mode==='legacy'?['sv_commercial_pages_config','build:false']:['sv_commercial_pages_config','sv_client_accounts_config']);
+ a.equal(f.calls.length+f.legacy.length,0);a.deepEqual(f.records,before);
+});
+test('Reactivación directa de sede al abrir Clientes por primera vez',async()=>{
+ const f=coldClientWrite('ready');
+ f.records[key].activo=false;f.records[group].sedes.office.activo=false;
+ await f.reactivate();
+ a.deepEqual(f.trace,['sv_commercial_pages_config','sv_client_accounts_config','build:true']);
+ a.equal(f.calls.length,1);a.equal(f.records[key].activo,true);a.equal(f.records[group].sedes.office.activo,true);
+});
+function unlinkedCold(mode){
+ const f=coldClientWrite(mode);
+ f.records[index]=null;f.box.clientesUnificadosIndice={};
+ Object.assign(f.box,{document:f.host.document,setTimeout,clearTimeout});
+ f.host.fbOnValue=(ref,cb)=>{f.legacy.push(ref);cb();return ()=>{};};
+ for(const name of ['svTransaccionConEstadoActual','svPostventaEsperar'])
+  vm.runInContext(require('./helpers/app-functions.cjs').functionSource(name),f.box);
+ f.host.tienePermiso=id=>id==='clientes.editar';
+ f.host.fetch=async(url,opts)=>{
+  const body=JSON.parse(opts.body);f.calls.push(body);
+  a.equal(body.kind,'atomic');a.deepEqual(Object.keys(body.expectedHashes).sort(),[key,index].sort());
+  for(const p of [key,index])a.equal(body.expectedHashes[p],await f.host.SVLaborWrites.hash(f.records[p]));
+  a.deepEqual(Object.keys(body.value).sort(),[key+'/activo',key+'/activoRevision']);
+  for(const [path,v]of Object.entries(body.value))f.records[key][path.slice(key.length+1)]=v;
+  if(f.lost)throw Error('ACK');
+  return Response.json({ok:true,committed:true});
+ };
+ return f;
+}
+for(const active of [true,false])test('Primer intento en frío sin vínculo, activo previo '+active,async()=>{
+ const f=unlinkedCold('ready');f.records[key].activo=active;
+ let prompts=0;f.box.svConfirm=async()=>{prompts++;return true;};
+ const before=structuredClone(f.records[group]);
+ await Promise.all([f.reactivate(),f.reactivate()]);
+ a.equal(prompts,1);a.equal(f.calls.length,1);a.equal(f.records[key].activo,!active);
+ a.equal(f.records[key].activoRevision,1);a.deepEqual(f.records[group],before);a.equal(f.legacy.length,0);
+});
+for(const mode of ['paused','offline','revoked','mismatch'])test('Sin vínculo, preparación bloqueada: '+mode,async()=>{
+ const f=unlinkedCold(mode),before=structuredClone(f.records);
+ await f.reactivate();a.deepEqual(f.records,before);a.equal(f.calls.length,0);a.equal(f.legacy.length,0);
+ a.equal(f.trace.some(x=>x.startsWith('build:')),false);
+});
+test('Sin vínculo en frío y acuse perdido no se reenvía ni cambia de vía',async()=>{
+ const f=unlinkedCold('ready');f.lost=true;f.records[key].activo=false;
+ await f.reactivate();a.equal(f.calls.length,1);a.equal(f.records[key].activo,true);a.equal(f.legacy.length,0);
+ a.match(f.notes.at(-1),/No se confirmó/);
+});
+test('Un vínculo nuevo durante la preparación impide cambiar sólo la ficha',async()=>{
+ const f=unlinkedCold('ready'),read=f.host.fbGet;
+ f.host.fbGet=async path=>{
+  if(path==='sv_client_accounts_config')f.records[index]={clienteKey:'g',sedeKey:'office'};
+  return read(path);
+ };
+ const before=structuredClone(f.records[key]);await f.reactivate();
+ a.deepEqual(f.records[key],before);a.equal(f.calls.length+f.legacy.length,0);
+ a.deepEqual(f.trace.slice(-1),['build:true']);
+});
+test('Cancelar en frío no inicia la preparación de escritura',async()=>{
+ const f=unlinkedCold('ready');f.box.svConfirm=async()=>false;
+ await f.reactivate();a.deepEqual(f.trace,[]);a.equal(f.calls.length+f.legacy.length,0);
+});
+test('Cambio de proveedor de coordinación durante preparación impide ambas vías',async()=>{
+ const f=unlinkedCold('ready'),read=f.host.fbGet;
+ f.host.fbGet=async path=>{delete f.host.SVClientAccountHost;return read(path);};
+ await f.reactivate();a.equal(f.calls.length+f.legacy.length,0);
+});

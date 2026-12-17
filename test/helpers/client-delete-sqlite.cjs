@@ -86,8 +86,8 @@ async function seed(db){
  for(const [p,row] of Object.entries(initial))insert.run(p,JSON.stringify(row));
  await publish(db);db.exec('COMMIT');
 }
-function snapshot(db){
- const originals=Object.fromEntries(roots.map(r=>[r,{}]));
+function snapshot(db,required=roots){
+ const originals=Object.fromEntries(required.map(r=>[r,{}]));
  for(const {path:p,row} of db.prepare('SELECT * FROM originals ORDER BY path').all()){
   const i=p.lastIndexOf('/');
   originals[p.slice(0,i)][p.slice(i+1)]=JSON.parse(row);

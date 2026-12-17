@@ -1120,6 +1120,24 @@ function svActualizarVerificacionCliente(){
   btn.onclick=()=>eliminarCliente(btn);
   table.before(btn);
 }
+function puedeReactivarSedeUnificada(cid, grupo, sede) {
+  if (![cid,grupo,sede].every(k=>typeof k==='string' && /^[-A-Za-z0-9_]{1,128}$/.test(k) && !['__proto__','prototype','constructor'].includes(k))) return false;
+  if (window._impersonacionOriginal || !esAdminOAdministrativo() || !window.tienePermiso?.('clientes.editar')) return false;
+  var filas = (clientesData||[]).filter(c=>String(c.fbKey||'')===cid || String(c.id)===cid);
+  var cliente = filas[0], enlace = clientesUnificadosIndice?.[cid];
+  var domicilio = clientesUnificadosData?.[grupo]?.sedes?.[sede];
+  return filas.length===1 && cliente.fbKey===cid && cliente.activo===false &&
+    enlace?.clienteKey===grupo && enlace.sedeKey===sede &&
+    domicilio?.legacyFbKey===cid && domicilio.activo===false &&
+    String(domicilio.direccion||'').trim()===String(cliente.dir||cliente.direccion||'').trim();
+}
+
+function reactivarSedeUnificada(boton) {
+  var {cid,grupo,sede}=boton.dataset;
+  if (!puedeReactivarSedeUnificada(cid,grupo,sede)) return notify('El domicilio cambió. Volvé a abrir la ficha.');
+  return toggleActivoCliente(cid);
+}
+
 function renderTablaClientes(filtro) {
   if(typeof svActualizarVerificacionCliente==='function')svActualizarVerificacionCliente();
   var tbody = document.getElementById('cli-tbody');
@@ -1191,18 +1209,25 @@ function renderTablaClientes(filtro) {
       html += miembros.map(function(sede) {
         var skey = String(sede.fbKey || sede.id || '');
         var categoria = _clienteCategoriaSede(sede) || (sede === c ? 'Dirección principal' : 'Sin categoría');
-        var esUnificada = !!obtenerEstructuraClientePorLegacy(sede);
+        var estructuraSede = obtenerEstructuraClientePorLegacy(sede), esUnificada = !!estructuraSede;
         var accionSede = esUnificada ? 'Dar de baja este domicilio' : 'Eliminar este cliente';
         var iconoSede = esUnificada ? 'ti-user-off' : 'ti-trash';
         var estadoSede = sede.activo !== false ? 'Activo' : 'Inactivo';
         var reactivarSede = sede !== c && sede.activo === false && !esUnificada
-          ? '<button type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\''+escapeHTML(skey)+'\')">Reactivar domicilio</button>' : '';
+          ? '<button style="max-width:100%;white-space:normal;height:auto;overflow-wrap:anywhere" type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\''+escapeHTML(skey)+'\')">Reactivar domicilio</button>' : '';
 
+        if (sede !== c && sede.activo === false && esUnificada && sede.fbKey) {
+          var enlaceSede = clientesUnificadosIndice[sede.fbKey];
+          if (enlaceSede && estructuraSede.sedes?.[enlaceSede.sedeKey]?.legacyFbKey===sede.fbKey &&
+              puedeReactivarSedeUnificada(sede.fbKey,enlaceSede.clienteKey,enlaceSede.sedeKey)) {
+            reactivarSede = '<button style="max-width:100%;white-space:normal;height:auto;overflow-wrap:anywhere" type="button" class="btn btn-sm" data-cid="'+escapeHTML(sede.fbKey)+'" data-grupo="'+escapeHTML(enlaceSede.clienteKey)+'" data-sede="'+escapeHTML(enlaceSede.sedeKey)+'" onclick="event.stopPropagation();return reactivarSedeUnificada(this)">Reactivar domicilio</button>';
+          }
+        }
         return '<tr class="cli-sede-row">' +
           '<td></td><td><span class="cli-sede-ramal">↳</span><strong>'+escapeHTML(categoria)+'</strong></td>' +
           '<td class="hide-mobile">'+escapeHTML(sede.dir||sede.direccion||'Sin dirección')+'</td>' +
           '<td class="hide-mobile">'+escapeHTML(clienteTelefono(sede) || '—')+'</td>' +
-          '<td style="text-align:right;font-size:12px">'+estadoSede+reactivarSede+'</td><td style="text-align:right;white-space:nowrap">' +
+          '<td style="text-align:right;font-size:12px">'+estadoSede+(reactivarSede?'<div style="white-space:normal">'+reactivarSede+'</div>':'')+'</td><td style="text-align:right;white-space:nowrap">' +
             '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();editarClienteById(this)" title="Editar este domicilio"><i class="ti ti-pencil"></i></button>' +
             (sede === c ? '' : '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();eliminarCliente(this)" title="'+escapeHTML(accionSede)+'" aria-label="'+escapeHTML(accionSede)+'"><i class="ti '+iconoSede+'"></i></button>') +
           '</td></tr>';
@@ -42740,6 +42765,12 @@ async function toggleActivoCliente(cid) {
     if(!await svConfirm(nuevoEstado?'¿Reactivar este cliente?':'¿Dar de baja este cliente? Se conservarán sus movimientos e historial.',{titulo:nuevoEstado?'Reactivar cliente':'Dar de baja cliente',textoAceptar:nuevoEstado?'Reactivar':'Dar de baja'})||!vigente())return;
     try{
       var result;
+      // En frío todavía no se conoce el modo. Resolverlo antes de elegir una vía.
+      if(!enlace && host?.coordinated?.()!==true && typeof host?.prepareWrite==='function'){
+        var coordinado=await host.prepareWrite();
+        if(!vigente()||host!==window.SVClientAccountHost||escritor!==window.SVLaborWrites||
+           typeof coordinado!=='boolean'||host.coordinated?.()!==coordinado)throw Error('Cambió el modo de guardado');
+      }
       if(enlace||host?.coordinated?.()===true){
         var valida=function(k){return typeof k==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);};
         if(!valida(clave)||!host||!escritor?.atomic||!window.SVGuardedWrites?.equal||

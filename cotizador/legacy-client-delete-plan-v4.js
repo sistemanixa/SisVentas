@@ -29,13 +29,20 @@ function validateJSON(v){
 }
 const common=['id','fbKey','fecha','estado','_svReadRevision','_svReadOperation',...clientRefs,...aliases,...names];
 const allowed={
- clientes:['nombre','empresa','razonSocial','dir','direccion','activo','telefono','email','mail','dni','cuit','localidad','provincia','observaciones'],
- ventas:['total','subtotal','iva','estadoPago','moneda','fechaVenta'],
+ clientes:['nombre','empresa','razonSocial','dir','direccion','activo','activoRevision','telefono','email','mail','dni','cuit','localidad','provincia','observaciones'],
+ ventas:['total','subtotal','iva','estadoPago','moneda','monedaOperativa','fechaVenta'],
  presupuestos:['total','subtotal','iva','moneda','validez'],
  ordenes_trabajo:['hora','tecnico','tecnicoFbKey','tipo','tipoVisita','direccion','dir','obs','prioridad',...Match.TECHNICAL_FIELDS,...Match.BUSINESS_FIELDS],
  pagos:['monto','moneda','metodo','fechaPago',...Match.TECHNICAL_FIELDS,...Match.BUSINESS_FIELDS]
 };
 function controlled(domain,r){
+ // La revisión persistida comienza en 1. La ausencia identifica fichas antiguas.
+ if(domain==='clientes'&&Object.hasOwn(r,'activoRevision')){
+  requireThat(Number.isSafeInteger(r.activoRevision)&&r.activoRevision>0&&typeof r.activo==='boolean','status-revision');
+ }
+ if(domain==='ventas'&&Object.hasOwn(r,'monedaOperativa')){
+  requireThat(r.monedaOperativa==='ARS'&&(!Object.hasOwn(r,'moneda')||r.moneda==='ARS'),'currency');
+ }
  const accept=new Set([...common,...allowed[domain]]);
  for(const [k,v] of Object.entries(r)){
   requireThat(accept.has(k)&&(!v||typeof v!=='object'),'unsupported:'+domain+':'+k);

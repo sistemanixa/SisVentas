@@ -94,4 +94,26 @@ function createRecovery({current,readEntry}={}){
  }
  return Object.freeze({resolve});
 }
-module.exports=Object.freeze({create,createRecovery});
+// Independent read port. No write provider, proposal map or receipt access.
+function createPreview({current,inspect}={}){
+ const View=require('./client-dependencies-preview-v4');
+ function scope(){
+  const live=structuredClone(current());
+  Plan.assertActor(live.actor);
+  if(!validKey(live.databaseId)||!validKey(live.cutId))throw review('scope');
+  return live;
+ }
+ return async function preview(input){
+  try{
+   if(!input||!isDeepStrictEqual(Object.keys(input),['clientKey']))throw review('input');
+   const {clientKey}=input;
+   if(!validKey(clientKey))throw review('client');
+   const before=scope();
+   const snapshot=await inspect(Object.freeze({clientKey,roots:View.roots}));
+   if(snapshot?.databaseId!==before.databaseId||snapshot.cutId!==before.cutId||
+      !isDeepStrictEqual(before,scope()))throw review('scope');
+   return View.preview({clientKey,actor:before.actor,snapshot});
+  }catch{throw review('preview');}
+ };
+}
+module.exports=Object.freeze({create,createRecovery,createPreview});

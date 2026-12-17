@@ -64,3 +64,43 @@ test('client without business records produces exactly one controlled target',()
  input.snapshot.originals['sisventas/clientes'].solo={nombre:'Otro ficticio'};
  a.deepEqual(prepare(input).patch,{'sisventas/clientes/solo':null});
 });
+function withMetadata(){
+ const input=fixture(),r=input.snapshot.originals;
+ Object.assign(r['sisventas/clientes'].c1,{activo:false,activoRevision:1});
+ Object.assign(r['sisventas/ventas'].v1,{moneda:'ARS',monedaOperativa:'ARS',total:100.25});
+ return input;
+}
+test('Metadatos de baja y venta ARS conservan exactamente los destinos y centavos',()=>{
+ const baseline=prepare(fixture()),input=withMetadata(),proposal=prepare(input);
+ a.deepEqual(proposal.counts,baseline.counts);
+ a.deepEqual(revalidate({...input,proposal}),baseline.patch);
+ a.equal(proposal.preconditions.originals['sisventas/ventas'].v1.total,100.25);
+ delete input.snapshot.originals['sisventas/ventas'].v1.moneda;
+ Object.assign(input.snapshot.originals['sisventas/clientes'].c1,{activo:true,activoRevision:2});
+ a.deepEqual(prepare(input).patch,baseline.patch);
+});
+for(const [field,values] of Object.entries({
+ activoRevision:[null,false,0,-1,2.5,'1',Number.MAX_SAFE_INTEGER+1],
+ activo:[null,0,'false'],monedaOperativa:['USD','ars','',null,1],moneda:['USD',false,null],
+ total:[-1,null,'100',Infinity],subtotal:[-1,false],iva:[-1,'21'],monto:[-1,'25']
+}))test('Revisión sin mutación para '+field,()=>{
+ for(const value of values){
+  const input=withMetadata(),r=input.snapshot.originals;
+  const row=field.startsWith('activo')?r['sisventas/clientes'].c1:field==='monto'?r['sisventas/pagos'].pago1:r['sisventas/ventas'].v1;
+  row[field]=value;
+  const before=structuredClone(input);a.throws(()=>prepare(input),rejected);a.deepEqual(input,before);
+ }
+});
+test('La revisión, la moneda y los centavos quedan ligados a la confirmación',()=>{
+ for(const change of [r=>r['sisventas/clientes'].c1.activoRevision+=2,r=>delete r['sisventas/ventas'].v1.monedaOperativa,r=>r['sisventas/ventas'].v1.total+=0.01]){
+  const input=withMetadata(),proposal=prepare(input);change(input.snapshot.originals);
+  a.throws(()=>revalidate({...input,proposal}),{...rejected,reason:'stale'});
+ }
+});
+test('Las restricciones de vinculados y autoridad siguen vigentes con metadatos',()=>{
+ for(const [label,change] of Object.entries(cases)){
+  const input=withMetadata(),r=Object.fromEntries(Object.entries(input.snapshot.originals).map(([p,v])=>[p.split('/').pop(),v]));
+  change(input,r);const before=structuredClone(input);
+  a.throws(()=>prepare(input),rejected,label);a.deepEqual(input,before);
+ }
+});

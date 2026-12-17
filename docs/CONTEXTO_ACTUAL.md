@@ -6871,3 +6871,9 @@ Regresión intermedia reg142 con 2288 aprobadas, 53 omitidas. Tras deltas adicio
 El emulador con reglas completas 17becd45 y operaciones emitidas después de compilar confirma entrega directa de uno y dos SKU sin faltante, 1253 y 901 ms para una muestra de cada una. Instalación, devolución pendiente y retorno admitidos. Rechaza regularización y deshacer, sin dar por habilitado el ensayo alternativo. La preparación mínima y el compromiso conjunto requieren estado activo explícito. f158 280/280 Node.
 
 Venta simple con revisión de impacto y confirmación baja de 182 a 179 GET en memoria. Validación con cien dependencias 316 a 216. Índice opcional sólo de laboratorio 111 GET, 12/12 pruebas, sin mantener índice en operación real. reg155 anterior al último ajuste de estado, 2492 aprobadas y 53 omitidas. No se acreditó compatibilidad del servidor V4 con los paquetes históricos de despliegue. Sin publicar.
+
+### Clientes y circuito F8 local sobre aa810a25
+
+Chrome aislado 390 y 1280 en client159, 14/14. Eliminar con proveedor y sin proveedor, baja de domicilio, reactivación, interruptor y sede secundaria. Se verifica cancelar o bloquear, no eliminación efectiva. La celda Estado ya no recorta el botón. Guardado inicial y baja coordinada controlan revisión y vínculo.
+
+F8 usa cliente ficticio nuevo, presupuesto, venta, cobros, compra, stock, OT, comisión y baja reversible con sede sincronizada. La cascada del caso completo sigue bloqueada. Vista previa de dependencias sólo de lectura en ensayo, excluye remitos compartidos y detecta reasignación durante lectura en puente SQLite. after161 27/27, sin extrapolar a Firebase. Prototipo de índice de venta sin activar por costo de mantenimiento y cobertura pendiente. Sin cambio en producción.

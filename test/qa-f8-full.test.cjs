@@ -11,13 +11,16 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
  }
  const other={id:'C-OTHER',nombre:'Control ajeno'};
  if(restart)data.clientes.other=structuredClone(other);
+ let clientKey;
  const open=async()=>{
  const backend=await createCoordinatedBackend(data);
  const cfg=backend.state.sv_client_accounts_config;
  const proof={schema:1,generation:cfg.generation,writerMode:'coordinated-v1',scopeBootstrapVersion:1};
  Object.assign(cfg,proof);backend.state.sv_commercial_pages_config.accountWriter=proof;
  backend.state.sv_usuarios={u:{uid:'u',nombre:'Integrante sintético 0',rol:'admin',activo:true,empleadoFbKey:'syn_employee_00000'}};
- return Chain.create({}, {...backend,synthetic:{data}});
+ const chain=await Chain.create({clientKey}, {...backend,synthetic:{data}});
+ if(lost)chain.root.crypto.randomUUID=require('node:crypto').randomUUID;
+ return chain;
  };
  let f=await open(),first;
  async function reopen(){
@@ -29,12 +32,29 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
    a.deepEqual(f.state,old.state);
    a.deepEqual(f.actor,old.actor);
    a.equal(f.commits.length,0);
-   a.deepEqual(read('clientes/other'),other);
+   a.deepEqual(f.get('sisventas/clientes/other'),other);
+ }
+ if(lost){
+  const root=f.root;
+  root.FB_PATHS.clientes='sisventas/clientes';
+  Object.assign(root,{clientesData:[],clientesUnificadosIndice:{},clientesUnificadosData:{}});
+  require('./helpers/app-functions.cjs').load(root,['_clienteFirmaAlta','_clienteClaveEstructura','_clienteCategoriaSede','_clienteContextoPersistencia','svEsperarRespuestaGuardado','sincronizarClienteEnEstructura','fbGuardarCliente']);
+  const customer={nombre:'Cliente cadena sintética',id:'SYN-CHAIN-C',activo:true,dir:'FICTICIA 123'};
+  const start=f.commits.length;
+  const created=await root.fbGuardarCliente(customer);
+  a.equal(f.commits.length,start+2,'alta y proyección de domicilio');
+  a.equal(created.pendientes.length,0);
+  clientKey=created.cliente.fbKey;a.ok(clientKey);
+  a.equal(f.get('sisventas/clientes/'+clientKey).dir,customer.dir);
+  a.ok(f.get('sisventas/clientes_unificados_indice/'+clientKey));
+  await reopen();
  }
  const k=f.keys,read=b=>f.get('sisventas/'+b);
  a.deepEqual(read('ventas'),{});
  a.deepEqual(read('presupuestos'),{});a.deepEqual(read('pagos'),{});
+ const originalClient=lost&&f.get('sisventas/clientes/'+clientKey);
  await f.createBudget();
+ if(lost)a.deepEqual(f.get('sisventas/clientes/'+clientKey),originalClient);
  const created=read('presupuestos/'+k.budget);
  a.equal(created.clienteFbKey,k.client);a.equal(created.estado,'aceptado');
  a.deepEqual([created.total,created.items[0].costoTotalCompra],[300,30]);
@@ -228,7 +248,7 @@ async function purchase(f,t,other,interrupt,settle){
  a.equal(pending.size,0);
  if(settle){
   f=await settle();
-  tree=structuredClone(f.state);s=tree.sisventas;
+  tree=k.client!==Chain.keys.client?f.state:structuredClone(f.state);s=tree.sisventas;
  }
  const sold=s.ventas[k.sale];
  const stockNow=()=>s.inventario_operativo[k.product];
@@ -301,6 +321,40 @@ async function purchase(f,t,other,interrupt,settle){
   a.deepEqual(Object.keys(s.presupuestos),[k.budget]);
   a.deepEqual(Object.keys(s.cobros_grupos).sort(),['group-1','group-2']);
   a.equal(tree.sv_client_accounts.v1.totals.all.paidCents,30000);
+ }
+ if(k.client!==Chain.keys.client){
+  // El cierre de F8 es de modelo. Materializar su resultado únicamente en RAM.
+  s.ordenes_trabajo[k.ot]=close.ot;s.ventas[k.sale]=finalSale;
+  a.equal(close.ot.clienteFbKey,k.client);
+  const before=structuredClone(s),root=f.root;
+  root.FB_PATHS.clientes='sisventas/clientes';
+  root.clientesData=[{...s.clientes[k.client],fbKey:k.client}];
+  root.clientesUnificadosIndice=s.clientes_unificados_indice;
+  root.SVGuardedWrites=require('../js/core/guarded-writes');
+  root.fbOnValue=(ref,next)=>{queueMicrotask(()=>next({val:()=>f.get(ref.path)}));return ()=>{};};
+  require('./helpers/app-functions.cjs').load(root,['rolActualNormalizado','esAdmin','esAdministrativo','esAdminOAdministrativo','svCapturarContextoOperacion','svPostventaEsperar','svTransaccionConEstadoActual','toggleActivoCliente']);
+  await require('./helpers/f8-cascade.cjs')(t,f,k,false);
+  const count=f.commits.length,job=structuredClone(tree.sv_commission_generation);
+  const priorReceipts=structuredClone(tree.sv_labor_receipts);
+  const result=await root.toggleActivoCliente(k.client);
+  a.equal(result?.committed,true);a.equal(f.commits.length,count+1);
+  before.clientes[k.client].activo=false;
+  before.clientes[k.client].activoRevision=1;
+  const binding=s.clientes_unificados_indice[k.client],group=s.clientes_unificados[binding.clienteKey];
+  const office=group.sedes[binding.sedeKey];
+  a.equal(office.activo,false);
+  const prior=before.clientes_unificados[binding.clienteKey];
+  prior.sedes[binding.sedeKey].activo=false;
+  a.ok(Number.isSafeInteger(group.actualizadoEn));prior.actualizadoEn=group.actualizadoEn;
+  t.diagnostic('Estado de la sede tras baja de cliente: '+office.activo);
+  a.deepEqual(f.state.sisventas,before);
+  a.deepEqual(tree.sv_commission_generation,job);
+  for(const [id,value] of Object.entries(priorReceipts))a.deepEqual(tree.sv_labor_receipts[id],value);
+  const persisted=structuredClone(f.state);
+  a.equal((await root.toggleActivoCliente(k.client)).committed,false);
+  a.equal(f.commits.length,count+1);a.deepEqual(f.state,persisted);
+  await require('./helpers/f8-cascade.cjs')(t,f,k,true);
+  a.equal(tree.sv_client_accounts.v1.totals.all.balanceCents,0);
  }
  t.diagnostic(JSON.stringify({orderKey,ot:close.ot.id,sale:close.ot.ventaFbKey,cost:finalSale.costoTotal,stock:stockNow().general,status:close.ot.estado}));
 }
