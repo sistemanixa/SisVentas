@@ -3,7 +3,15 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const C=require('../scripts/lib/purchase-closed-shape-fields.cjs'),Material=require('../cotizador/commercial-models/purchase-material-item-shape.v1.js'),Sim=require('../cotizador/commercial-models/purchase-simulator-dto.v1.js');
 function accepts(spec,value){const newData={isString:()=>typeof value==='string',isNumber:()=>typeof value==='number'&&Number.isFinite(value),isBoolean:()=>typeof value==='boolean',exists:()=>value!==null&&value!==undefined,val:()=>value};const ctx=vm.createContext({newData});return vm.runInContext('String.prototype.matches=function(pattern){return pattern.test(String(this));};'+C.scalarType(spec),ctx);}
 test('los esquemas reales generan sólo hojas y arrays de proveedores acotados',()=>{
- const materials=C.collect({type:'object',fields:Material.fields},['items','$line']),sim=C.collect(Sim.shape,['simuladorParaguay']);assert.equal(materials.length,136);assert.equal(sim.length,216);for(const name of ['busOutbound','busReturn','airportOutbound','airportReturn','parking','foodTotal'])assert.equal(sim.filter(f=>f.parts.join('/')==='simuladorParaguay/parameters/'+name).length,1);
+ const materials=C.collect({type:'object',fields:Material.fields},['items','$line']),sim=C.collect(Sim.shape,['simuladorParaguay']);
+ const metadata=['imagenUrl','descripcionPersonalizada','orden','precioActualizadoEn','precioVigencia','porcentajeVentaCompra','monedaOriginal','cotizacionTipo','precioUsdOriginal','cotizacionUsada'];
+ assert.equal(materials.length,136+metadata.length);
+ for(const key of metadata){
+  const matches=materials.filter(m=>m.parts.join('/')==='items/$line/origenVentaItem/'+key);
+  assert.equal(matches.length,1,key);
+  assert.equal(accepts(Material.snapshot[key],{}),false,key);
+ }
+ assert.equal(sim.length,216);for(const name of ['busOutbound','busReturn','airportOutbound','airportReturn','parking','foodTotal'])assert.equal(sim.filter(f=>f.parts.join('/')==='simuladorParaguay/parameters/'+name).length,1);
  for(const field of [...materials,...sim]){assert(!['items','simuladorParaguay'].includes(field.parts.at(-1)));assert(!field.type.includes('(?:'));assert(!field.parts.includes('$any'));assert(Object.isFrozen(field));}
  const expectedOffers={offerKey:{max:160,nullable:false},offerLink:{max:2048,nullable:true},offerCode:{max:160,nullable:true}};
  const offerLeaves=sim.filter(field=>Object.hasOwn(expectedOffers,field.parts.at(-1)));assert.equal(offerLeaves.length,6);

@@ -1344,7 +1344,7 @@
     if (!page) return;if(page.dataset.purchaseV2 === '1'){applyPurchaseActionVisibility();return;}
     page.dataset.purchaseV2 = '1';
     page.innerHTML =
-      '<div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px"><button type="button" class="metric" data-order-metric="month" onclick="ocVerTarjetaCompra(\'month\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Compras del mes</div><div class="m-value" id="oc2-total">$0</div><div class="m-sub">órdenes no canceladas</div></button><button type="button" class="metric" data-order-metric="enCompra" onclick="ocVerTarjetaCompra(\'enCompra\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">En compra</div><div class="m-value" id="oc2-buy" style="color:var(--amber)">0</div><div class="m-sub">unidades pendientes</div></button><button type="button" class="metric" data-order-metric="general" onclick="ocVerTarjetaCompra(\'general\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Stock general operativo</div><div class="m-value" id="oc2-general" style="color:var(--green)">0</div><div class="m-sub">controlado desde ahora</div></button></div>' +
+      '<div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px"><button type="button" class="metric" data-order-metric="month" onclick="ocVerTarjetaCompra(\'month\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Compras del mes</div><div class="m-value" id="oc2-total">$0</div><div class="m-sub">importe de órdenes no canceladas</div></button><button type="button" class="metric" data-order-metric="enCompra" onclick="ocVerTarjetaCompra(\'enCompra\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">En compra</div><div class="m-value" id="oc2-buy" style="color:var(--amber)">0</div><div class="m-sub">unidades pendientes</div></button><button type="button" class="metric" data-order-metric="general" onclick="ocVerTarjetaCompra(\'general\')" style="text-align:left;color:inherit;cursor:pointer;min-width:0;font:inherit"><div class="m-label">Stock general operativo</div><div class="m-value" id="oc2-general" style="color:var(--green)">0</div><div class="m-sub">controlado desde ahora</div></button></div>' +
       '<div class="card"><div class="card-head"><div style="display:flex;gap:7px"><button class="btn btn-sm oc2-tab active" data-tab="orders" onclick="ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Órdenes por proveedor</button><button class="btn btn-sm oc2-tab" data-tab="lists" onclick="ocShowTab(\'lists\')"><i class="ti ti-list-check"></i> Listas de materiales</button></div><div style="display:flex;gap:7px;flex-wrap:wrap"><select id="oc2-filter" class="search-input btn-sm" onchange="renderOrdenesFiltradas()"><option value="">Todos los estados</option><option value="borrador">Borrador</option><option value="enviada">Enviada</option><option value="recepcion_parcial">Recepción parcial</option><option value="recibida">Recibida</option><option value="cancelada">Cancelada</option></select><button class="btn btn-sm" onclick="iniciarRecorridoNovedad(\'compras\')" title="Conocer el circuito de compras"><i class="ti ti-route"></i> Recorrido</button><button class="btn btn-sm btn-primary" data-tour="orden-manual" data-purchase-kind="manual-order" onclick="abrirNuevaOrden()"><i class="ti ti-plus"></i> Orden manual</button></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 16px 12px" id="oc2-product-searchbar"><input class="search-input" id="oc2-product-search" type="search" aria-label="Buscar proveedor, producto o número de orden" placeholder="Buscar proveedor, producto o N° de orden…" oninput="renderOrdenesFiltradas()" style="flex:1;min-width:0;width:100%"></div><div id="oc2-orders"></div><div id="oc2-lists" style="display:none"></div></div>';
     applyPurchaseActionVisibility();
   }
@@ -1919,7 +1919,7 @@
     renderPageShell();
     var month = today().slice(0, 7);
     var orders = state.orders.filter(function (o) { return o.estado !== 'cancelada' && String(o.fecha || '').slice(0, 7) === month; });
-    var total = orders.reduce(function (s, o) { return s + (parseFloat(o.total || o.monto) || 0); }, 0);
+    var total = orders.reduce(function (s, o) { return s + (parseFloat(o.total ?? o.monto) || 0); }, 0);
     var inv = Object.values(state.inventory || {});
     var set = function (id, value) { var el = document.getElementById(id); if (el) el.textContent = value; };
     set('oc2-total', state.started&&!state.loaded.ordenes?(state.errors.ordenes?'—':'…'):money(total));
@@ -1965,6 +1965,17 @@
     return true;
   }
 
+  function receiptAmounts(order) {
+    function amount(value){
+      return (typeof value==='number'||(typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)))&&Number.isFinite(Number(value))&&Number(value)>=0?money(Number(value)):'—';
+    }
+    var html='<strong>Importe de la orden: '+amount(order.total??order.monto)+'</strong>';
+    if(order.totalRealRecibido!=null){
+      var label=order.estado==='cancelada'?'Recepción histórica':'Total recibido a costo real';
+      html+='<div>'+label+': <strong>'+amount(order.totalRealRecibido)+'</strong></div>';
+    }
+    return html;
+  }
   async function openOrder(key) {
     var order = state.orders.find(function (o) { return o.fbKey === key || o.numero === key; });
     if (!order && !/^[A-Za-z0-9_-]{1,128}$/.test(String(key||''))) return;
@@ -2013,7 +2024,7 @@
         var purchaseUrl = safeProviderUrl(item.proveedorUrl);
         return '<tr data-order-index="' + index + '" data-budget-unit="' + budgetUnit + '"><td><div style="display:flex;align-items:center;gap:10px;min-width:0">' + thumbnail + '<div style="min-width:0"><strong>' + esc(item.codigo || '') + '</strong><div style="font-size:12px">' + esc(item.descripcion || '') + '</div>' + (purchaseUrl ? '<a href="' + attr(purchaseUrl) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;font-size:11px;color:var(--blue)"><i class="ti ti-external-link"></i> Abrir link de compra</a>' : '') + '</div></div></td><td class="tr">' + ordered + '</td><td class="tr" style="color:var(--green)">' + received + '</td><td class="tr" style="color:var(--amber)">' + pending + '</td><td>' + providerCell + '</td><td class="tr">' + money(budgetUnit) + '<small style="display:block;color:var(--text3)">por unidad</small></td><td class="tr">' + ((editableReceipt || editableReconciliation) ? '<input class="search-input oc-real-cost" type="number" min="0" step="0.01" value="' + (actualUnit || budgetUnit) + '" oninput="ocActualizarResultadoCompra(this)" style="width:110px;text-align:right">' : (actualUnit ? money(actualUnit) : '—')) + '</td><td class="tr oc-purchase-difference">' + purchaseDifferenceLabel(budgetUnit, actualUnit) + '</td>' + (editableReceipt ? '<td class="tr"><input class="search-input oc-receive-now" type="text" inputmode="' + (/^unidad(?:es)?$/i.test(String(item.unidad || 'Unidad').trim()) ? 'numeric' : 'decimal') + '" value="0" style="width:82px;text-align:right"></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div><strong>Total: ' + money(order.total || order.monto) + '</strong><div style="font-size:11px;color:var(--text3)">Los productos recibidos ingresan al disponible. La entrega a una OT descuenta la cantidad entregada.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap"><div>' + receiptAmounts(order) + '<div style="font-size:11px;color:var(--text3)">Los productos recibidos ingresan al disponible. La entrega a una OT descuenta la cantidad entregada.</div></div><div style="display:flex;gap:7px;flex-wrap:wrap">' +
         (hasReceipts ? '<button class="btn" onclick="ocImprimirOrdenActual()"><i class="ti ti-file-description"></i> Ver comprobante</button>' : '') +
         (editableReconciliation ? '<button class="btn btn-primary" data-purchase-kind="order-reconcile" onclick="ocGuardarConciliacionActual()"><i class="ti ti-device-floppy"></i> Guardar cambios</button>' : '') +
         (editableOrder ? '<button class="btn" data-purchase-kind="edit-order" onclick="ocEditarOrdenActual()"><i class="ti ti-edit"></i> Editar</button>' : '') +

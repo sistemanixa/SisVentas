@@ -7219,3 +7219,7 @@ Al crear una OT, sólo se toma el dato técnico de producto si ambas claves coin
 ### V4: ignorar orden de propiedades al calcular cambios de cuenta
 
 45/45 en alcance de recepción, informe y cuentas con comparación por estructura y 14/14 de visibilidad y retiro al bloquear Caja. Falta regenerar paquete de proyecciones por labor-guard y comparador.
+
+### V4: distinguir importe de la orden y costo real de lo recibido
+
+El detalle distingue importe contratado y costo recibido, incluso recepción parcial y anulada. 34/34 en detalle. Se exigen las 136 hojas anteriores más diez campos expresos de referencias de venta sin objetos arbitrarios. 21 aprobadas y una omitida. Sin activación de reglas.
