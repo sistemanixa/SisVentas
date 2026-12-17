@@ -29,7 +29,7 @@ function atomic(db,fn){
   db.exec('COMMIT');return result;
  }catch(error){if(db.isTransaction)db.exec('ROLLBACK');throw error;}
 }
-async function open({directory,authority,seed,checkpoint=()=>{}}){
+async function open({directory,authority,seed,settlementEvidence,checkpoint=()=>{}}){
  check(typeof authority==='function'&&typeof directory==='string'&&path.isAbsolute(directory),'host');
  const actor=()=>Plan.rights(authority());
  const file=path.join(directory,'v4-synthetic.sqlite');
@@ -82,6 +82,17 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   const cut=head();
   check(cut.databaseId===databaseId&&uuid(cut.cutId),'database');return cut;
  }
+ function authorizeSettlement(expected){
+  const rights=authority(),profile=Plan.rights(rights);
+  check((!expected||same(expected,profile))&&profile.canDeleteSale&&profile.canDeleteOT,'settlement-authority');
+  check(rights.canReverseStock===true&&rights.canReversePurchase===true&&rights.canReversePayment===true,'settlement-authority');
+ }
+ function freshProof(review){
+  authorizeSettlement(review.actor);
+  check(typeof settlementEvidence==='function','settlement-provider');
+  const proof=settlementEvidence(review.target.saleKey);
+  check(proof&&same(proof,review.settlement),'settlement-changed');
+ }
  function authorize(review){
   check(review.databaseId===databaseId&&same(actor(),review.actor),'authority');
  }
@@ -94,11 +105,11 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   const record=checked(vault.prepare('SELECT body FROM backups WHERE id=?').get(review.id));
   check(record.reviewHash===review.hash&&record.id===review.id&&record.databaseId===databaseId&&
    record.cutId===review.cutId&&record.sourceHash===review.sourceHash&&
-   same(record.raw,get('cuts',review.cutId).raw),'backup');
+   same(record.settlement,review.settlement)&&same(record.raw,get('cuts',review.cutId).raw),'backup');
   return record;
  }
  function writeBackup(review,source){
-  const data=proof({databaseId,cutId:source.cutId,id:review.id,reviewHash:review.hash,sourceHash:source.hash,raw:source.raw});
+  const data=proof({databaseId,cutId:source.cutId,id:review.id,reviewHash:review.hash,sourceHash:source.hash,...(review.settlement?{settlement:review.settlement}:{}),raw:source.raw});
   atomic(vault,()=>{
    vault.prepare('INSERT INTO backups VALUES(?,?) ON CONFLICT(id) DO NOTHING').run(review.id,JSON.stringify(data));
    checkpoint('backup-staged');
@@ -128,25 +139,50 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
  }
  async function plan(source,operation){
   authorize(operation);
+  if(operation.settlement){
+   freshProof(operation);
+   const data=await require('./f8-reconciliation-trial-v4').compensation(source,operation,operation.settlement);
+   authorize(operation);freshProof(operation);
+   return data;
+  }
   const data=await Plan.build({raw:source.raw,actor:operation.actor,operation,databaseId,cutId:source.cutId});
   authorize(operation);
   return data;
  }
  async function prepare(target,{reverseSales=[]}={}){
+  return prepareReview(target,reverseSales);
+ }
+ async function prepareF8(saleKey){
+  check(typeof settlementEvidence==='function'&&typeof saleKey==='string','settlement-provider');
+  authorizeSettlement();
+  const evidence=settlementEvidence(saleKey);
+  check(evidence&&typeof evidence==='object','settlement-evidence');
+  return prepareReview({scope:'venta',saleKey},[],exact(evidence));
+ }
+ async function prepareReview(target,reverseSales,settlement){
   const source=current();
   const operation={id:randomUUID(),at:Date.now(),databaseId,cutId:source.cutId,sourceHash:source.hash,
-   actor:actor(),target:exact(target),reverseSales:exact(reverseSales)};
-  const {counts,stock,patch}=await plan(source,operation);
+   actor:actor(),target:exact(target),reverseSales:exact(reverseSales),...(settlement?{settlement}:{})};
+  const {counts,stock,patch,archive}=await plan(source,operation);
   const review={...operation,counts,stock,planHash:digest(patch)};
   return atomic(db,()=>{
    authorize(review);check(current().hash===source.hash,'stale');
+   if(review.settlement)freshProof(review);
    insert('reviews',review.id,review);
-   return {id:review.id,reviewHash:digest(review),target:review.target,reverseSales:review.reverseSales,counts,stock};
+   return {id:review.id,reviewHash:digest(review),target:review.target,reverseSales:review.reverseSales,counts,stock,...(archive?{archive}:{})};
   });
  }
  function status({id,reviewHash}){
   check(reviewOf(id).hash===reviewHash,'confirmation');
   return resolve(id);
+ }
+ function archiveF8(ticket){
+  authorizeSettlement();
+  const result=status(ticket),review=reviewOf(ticket.id);
+  check(review.settlement&&result.status==='committed','settlement-unconfirmed');
+  const {settlement}=verifyBackup(review);
+  check(digest(settlement)===result.receipt.archive.proofHash,'settlement-archive');
+  return settlement;
  }
  function cancel({id,reviewHash}){
   return atomic(db,()=>{
@@ -177,14 +213,22 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
    if(has('receipts',id)||has('cancellations',id))return;
    check(current().hash===source.hash&&same(reviewOf(id),review),'stale');
    check(verifyBackup(review).hash===backup.hash,'backup');
+   if(review.settlement){
+    freshProof(review);
+    db.exec('CREATE TABLE IF NOT EXISTS f8_used(id TEXT PRIMARY KEY,operation TEXT NOT NULL REFERENCES reviews(id))');
+    const use=db.prepare('INSERT INTO f8_used VALUES(?,?)');
+    for(const field of ['recovery','supplier','refund'])use.run(review.settlement[field].id,id);
+   }
    insert('cuts',next.cutId,next);
    checkpoint('staged');
    const saved=get('cuts',next.cutId);
    check(same(saved,proof(next)),'write');
    insert('receipts',id,{id,at:Date.now(),actor:review.actor.uid,reviewHash,target:review.target,
+    ...(data.archive?{archive:data.archive}:{}),
     sourceHash:source.hash,resultHash:saved.hash,backupHash:backup.hash,cutId:next.cutId,
     paths:Object.keys(changes).sort(),counts:review.counts,stock:review.stock,reverseSales:review.reverseSales});
    checkpoint('receipt');
+   if(review.settlement)freshProof(review);
    check(verifyBackup(review).hash===backup.hash,'backup');
    authorize(review);
   });
@@ -193,6 +237,7 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
  }
  async function restore({id,receiptHash}){
   const review=reviewOf(id),result=resolve(id);
+  check(!review.settlement,'settlement-physical');
   check(result.receipt&&result.receipt.hash===receiptHash,'restore-confirmation');
   if(result.status==='restored')return result;
   const backup=verifyBackup(review),views=await Plan.project(backup.raw);
@@ -214,6 +259,6 @@ async function open({directory,authority,seed,checkpoint=()=>{}}){
   const access=actor();check(access.canDeleteClient&&access.canDeleteSale&&access.canDeleteOT,'inspection');
   return current();
  }
- return Object.freeze({databaseId,prepare,confirm,cancel,status,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
+ return Object.freeze({databaseId,prepare,...(settlementEvidence?{prepareF8,archiveF8}:{}),confirm,cancel,status,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
 }
 module.exports=Object.freeze({open,roots:Plan.roots});

@@ -59,5 +59,6 @@ async function finishReceivedSale(b,saleKey='s'){
  for(const domain of ['pagos','cobros_grupos','presupuestos','gastos','comisiones','comisiones_generacion','ctaemp','ordenes'])
   a.deepEqual(b.get('sisventas')[domain],before[domain],domain);
  await require('./f8-operator-cleanup.cjs').checkBlockedRemoval(b,saleKey);
+ return delivered.ordenes_trabajo[k.ot];
 }
 module.exports={finishReceivedSale};

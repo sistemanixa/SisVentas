@@ -7239,3 +7239,7 @@ El paquete aislado sigue inactivo. Mismas 108 dependencias más ot-stock-origin-
 ### V4: completar paquete de OT y retirar funciones privadas sin consumidores
 
 Se incorporan dos dependencias al paquete y se comprueban las 316 fuentes locales. Retiradas funciones de nómina y comisiones sin llamadas, manteniendo fecha, eliminación y extracción de proveedores. 9/9 controles focales Node sobre la composición. Sin construir ni publicar imagen.
+
+### V4: comprobar compensaciones antes de la baja en el ensayo integral
+
+SQLite local con evidencia externa independiente de la petición, respaldo y revisión de referencias compartidas. 74/74 Node, incluye dependencias del contenedor. No habilita un servicio real ni permite inferir devoluciones a partir del saldo.

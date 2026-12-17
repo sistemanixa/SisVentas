@@ -46,6 +46,7 @@ for(const history of [true,false])test('F8 · puente de compra local H='+history
   }
  };
  try{
+  const prior={sale:b.get('sisventas/ventas/s'),stock:b.get('sisventas/inventario_operativo/p0')};
   const listKey='venta_s',path='sisventas/listas_materiales/'+listKey;
   await run('prepare-sale',{saleKey:'s'},'sisventas/ventas/s');
   const planned=f.get(path+'/items/0');
@@ -68,7 +69,10 @@ for(const history of [true,false])test('F8 · puente de compra local H='+history
    await submit;stock(2,1);
    a.equal(f.get(op+'/recepciones').length,1);
    a.equal(f.get('sisventas/ventas/s/costoTotal'),44);
-   await require('./helpers/f8-operator-ot.cjs').finishReceivedSale(b);
+   const received=b.get('sisventas/inventario_operativo/p0');
+   const delivered=await require('./helpers/f8-operator-ot.cjs').finishReceivedSale(b);
+   await require('./helpers/f8-settlement.cjs').verify(t,b,{prior,received,delivered});
+   await reviewAfterInstallation(b);
    a.deepEqual(kinds,['prepare-sale','save-materials','confirm','receipt']);
    a.deepEqual(denied,[]);
   }
@@ -78,3 +82,31 @@ for(const history of [true,false])test('F8 · puente de compra local H='+history
   a.equal(kinds.filter(k=>k==='receipt').length,1);a.deepEqual(f.errors,[]);
  }catch(e){t.diagnostic(JSON.stringify(info()));throw e;}
 });
+
+async function reviewAfterInstallation(b){
+ const {assess}=require('../cotizador/f8-reconciliation-trial-v4');
+ const {roots}=require('../cotizador/local-admin-delete-plan-v4');
+ const raw=Object.fromEntries(roots.map(k=>[k,b.get(k)||{}]));
+ const actor={uid:'u',role:'admin',impersonating:false,permissionRevision:1,canDeleteSale:true,canDeleteOT:true};
+ const input={kind:'v4-fictional',raw,saleKey:'s',databaseId:'demo',cutId:'cut',authority:()=>actor};
+ const original=structuredClone(raw);
+ const result=await assess(input);
+ a.equal(result.status,'blocked');
+ a.equal(result.normal,'SV_SALE_DELETE_ACTIVITY');
+ a.equal(result.reverse,'SV_SALE_DELETE_STOCK_REVIEW');
+ a.deepEqual(result.evidence,{received:2,delivered:2,installed:2,net:0,paid:242});
+ a.deepEqual(raw,original);
+ for(const [reason,change]of [
+  ['shared',rows=>{rows['sisventas/ventas'].extra={id:'V-9999',listaMaterialesId:rows['sisventas/ventas'].s.listaMaterialesId};}],
+  ['receipt-proof',rows=>{rows['sisventas/inventario_operativo'].p0.operaciones={};}],
+  ['custody-proof',rows=>{rows['sisventas/inventario_operativo'].p0.stockTransition.operationId='other';}],
+  ['quantities',rows=>{Object.values(rows['sisventas/ordenes_trabajo'])[0].materiales[0].instalada=1;}]
+ ]){
+  const copy=structuredClone(raw);change(copy);const before=structuredClone(copy);
+  const r=await assess({...input,raw:copy});
+  a.equal(r.status,'blocked');a.equal(r.review,reason);a.equal(r.evidence,null);a.deepEqual(copy,before);
+ }
+ let calls=0;
+ await a.rejects(assess({...input,authority:()=>({...actor,permissionRevision:++calls})}),{reason:'stale'});
+ a.deepEqual(raw,original);
+}
