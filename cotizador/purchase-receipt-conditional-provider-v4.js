@@ -5,6 +5,40 @@ const {isDeepStrictEqual:same}=require('node:util');
 const Consumer=require('./purchase-receipt-internal-consumer-v4');
 const Authority=require('./purchase-receipt-authority-v4');
 const {digest}=require('./sale-financial-dependencies-model');
+const financialRoot=require('./sale-financial-dependencies-model').ROOT;
+const historyState='sv_client_history/v1/state';
+const indexProof=tx=>digest(['sv_client_history_config',historyState].map(p=>[p,tx.read(p)]));
+// Derived destinations are calculated only inside the trusted server snapshot.
+async function coordinate(r,expected,readFresh){
+ const patch=structuredClone(r.patch);
+ const sales=Object.keys(patch).filter(p=>p.startsWith('sisventas/ventas/'));
+ if(!sales.length)return patch;
+ check(sales.length===1&&/^sisventas\/ventas\/[^/]+$/.test(sales[0]));
+ const path=sales[0],before=expected.get(path),after=patch[path];
+ const rev=before?._svReadRevision??0;
+ check(before&&Number.isSafeInteger(rev)&&rev>=0&&rev<Number.MAX_SAFE_INTEGER&&
+  after?._svReadRevision===rev+1&&after._svReadOperation===r.operationId);
+ const history=require('./client-history-projections'),finance=require('./sale-financial-dependencies-projections');
+ const root=financialRoot;
+ const raw=async p=>{
+  if(!expected.has(p))expected.set(p,await readFresh(p));
+  check(expected.get(p)!==undefined);
+  return structuredClone(expected.get(p));
+ };
+ const get=async p=>history.overlay(p,await raw(p),patch);
+ const cfg=await raw('sv_client_history_config'),coverage=await raw(root+'/coverage');
+ const state=await raw(historyState);
+ if(cfg===null&&coverage===null&&state===null){
+  // Only a genuinely uninstalled pair may use the original local contract.
+  check(await raw(root)===null&&await raw('sv_client_history/v1')===null);
+  return patch;
+ }
+ check(cfg?.ready===true&&coverage!==null&&state?.ready===true);
+ await finance.augment({patch,raw,get});
+ check(patch[root+'/coverage']?.revision===coverage.revision+1);
+ await history.augment({patch,raw,get,enabled:true});
+ return patch;
+}
 // Memoization never crosses a transaction boundary.
 function once(view){
  const cache=new Map();
@@ -52,6 +86,7 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
     check(ack.targets.length>0 && ack.targets.length<=256);
     const values=new Map(ack.targets.map(p=>[p,tx.read(p)]));
     check(ack.after===digest([...values]));
+    if(values.has(financialRoot+'/coverage'))check(ack.indexProof===indexProof(tx));
     return {ack,values};
    }
    return {actor,identity,live,view,readFresh,validate,verify};
@@ -72,8 +107,9 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
    const conditionalDriver={
     async commit(r){
      check(r.kind===kind&&r.actorUid===actor.uid&&r.orderKey===orderKey&&r.operationId===operationId&&r.cutId===cutId);
-     const targets=Object.keys(r.patch).sort();
      const expected=new Map(Object.entries(r.preconditions));
+     const patch=await coordinate(r,expected,readFresh),targets=Object.keys(patch).sort();
+     check(targets.length<=256);
      for(const p of targets)if(!expected.has(p))expected.set(p,await readFresh(p));
      view.close();
      if(beforeApply)await beforeApply({targets:[...targets],readPaths:Object.keys(r.preconditions)});
@@ -87,9 +123,10 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
       }
       validate(tx);
       for(const [p,v] of expected)check(v!==undefined&&same(tx.read(p),v));
-      for(const p of targets)tx.write(p,r.patch[p]);
-      const after=digest(targets.map(p=>[p,r.patch[p]]));
+      for(const p of targets)tx.write(p,patch[p]);
+      const after=digest(targets.map(p=>[p,patch[p]]));
       const ack={...identity,bind,committed:true,targets,after,fingerprint:r.fingerprint};
+      if(targets.includes(financialRoot+'/coverage'))ack.indexProof=indexProof(tx);
       tx.insert(ack);
       const at=Date.now();
       live();

@@ -5,7 +5,7 @@ const {open}=require('./helpers/oc-integral-sqlite.cjs'),{local}=require('./help
 const {capture}=require('./helpers/v4-oc-plan-measure.fixture.cjs');
 const {fixture,get,set}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
 const origin='sv_purchase_receipt_origins/v1/receipt01';
-async function setup(t,linked){
+async function setup(t,linked,indexed=false){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'oc-integral-'));
  const {before}=await capture(linked?'linked':'standalone');
  const request=(await fixture()).request;
@@ -14,6 +14,7 @@ async function setup(t,linked){
   request.lines[0].expectedItem=before.sisventas.ordenes.order.items[0];
   request.lines[0].quantity=2;request.lines[0].unitCost=12;
  }
+ if(indexed)await require("./helpers/v4-oc-rtdb-lab.cjs").install(before);
  const db=open(path.join(dir,'business.sqlite'),before),client=local(dir,true);
  t.after(()=>{db.close();client.close();fs.rmSync(dir,{recursive:true,force:true});});
  function step(kind,action,opts={}){
@@ -111,3 +112,50 @@ for(const kind of ['receipt','annul'])test('dos clientes y conexiones compiten p
  if(kind==='annul')a.equal(get(state,origin).reversedBy,'peer02');
  else a.equal(get(state,origin),null);
 });
+const Finance=require('../cotizador/sale-financial-dependencies-model');
+test('V4 vinculada con historial y finanzas activos conserva ambos índices tras corte',async t=>{
+ const {step,db,client}=await setup(t,true,true);
+ for(const kind of ['receipt','annul']){
+  const prev=db.load();
+  step(kind,'submit',{cutAt:'after'});
+  const state=db.load(),sale=state.sisventas.ventas.sale;
+  a.equal(sale._svReadRevision,(prev.sisventas.ventas.sale._svReadRevision??0)+1);
+  a.equal(sale._svReadOperation,kind+'01');
+  const rebuilt={sisventas:structuredClone(state.sisventas)};
+  await require('./helpers/v4-oc-rtdb-lab.cjs').install(rebuilt);
+  for(const key of ['sales','records'])a.deepEqual(get(state,Finance.ROOT+'/'+key),get(rebuilt,Finance.ROOT+'/'+key));
+  a.deepEqual(get(state,Finance.ROOT+'/coverage/sources'),get(rebuilt,Finance.ROOT+'/coverage/sources'));
+  a.deepEqual(state.sv_client_history.v1.sources,rebuilt.sv_client_history.v1.sources);
+  const pending=client.pending();
+  for(const path of ['sv_client_history_config/ready',Finance.ROOT+'/sales/sale/sourceHash']){
+   const old=get(state,path);
+   db.mutate(path,path.endsWith('ready')?false:'changed');
+   a.notEqual(step(kind,'resolve').result?.status,'committed');
+   a.equal(client.pending(),pending);
+   db.mutate(path,old);
+  }
+  a.equal(step(kind,'resolve').result.status,'committed');
+  a.deepEqual(db.load(),state);
+ }
+ a.equal(db.count(),2);
+});
+for(const path of ['sv_client_history_config/generation','sv_client_history/v1/state/revision',
+ Finance.ROOT+'/coverage/revision',Finance.ROOT+'/sales/sale/sourceHash',
+ 'sisventas/ventas/sale/_svReadRevision','sisventas/ventas/sale/_svReadOperation']){
+ test('carrera antes de confirmar, sin efectos parciales '+path,async t=>{
+  const {step,db,before}=await setup(t,true,true);
+  const value=path.toLowerCase().endsWith('revision')?93:'otro';
+  const result=step('receipt','submit',{race:{path,value}});
+  a.notEqual(result.result?.status,'committed');
+  set(before,path,value);a.deepEqual(db.load(),before);a.equal(db.count(),0);
+ });
+}
+for(const p of ['sv_client_history_config',Finance.ROOT+'/coverage']){
+ test('índice incompleto impide la recepción vinculada '+p,async t=>{
+  const {step,db}=await setup(t,true,true);
+  db.mutate(p,null);
+  const before=db.load();
+  a.notEqual(step('receipt','submit').result?.status,'committed');
+  a.equal(db.count(),0);a.deepEqual(db.load(),before);
+ });
+}

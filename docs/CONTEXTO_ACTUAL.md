@@ -7343,3 +7343,7 @@ Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas lo
 ### V4: conectar la edición de domicilio al coordinador exclusivo con consulta de comprobante
 
 104 pruebas locales en ad319. Proveedor aislado opcional, corrección de ficha con dos OT y recuperación desde SQLite sin reenviar. Una sesión sustituida cancela la operación pendiente. Sin proveedor la ruta incompatible sigue bloqueada. Pendiente autorización de un lote conjunto por Firebase.
+
+### V4: coordinar índices de recepción, recuperar bajas integrales y comprobar stock neto de OT
+
+225/225 locales en int320. Recepción y anulación en SQLite con historial y finanzas activos, revisión e identidad. Baja de venta con respaldo independiente y constancias del anfitrión ficticio. OT validada en emulador especializado 9958cfbc con stock 5, cero, ausente y faltante parcial. Sin activación sobre el contrato de todos los módulos ni validación en base original.

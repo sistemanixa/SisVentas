@@ -90,7 +90,7 @@ async function open({directory,authority,seed,settlementEvidence,checkpoint=()=>
  function freshProof(review){
   authorizeSettlement(review.actor);
   check(typeof settlementEvidence==='function','settlement-provider');
-  const proof=settlementEvidence(review.target.saleKey);
+  const proof=settlementEvidence(review.target.saleKey,context(get('cuts',review.cutId)));
   check(proof&&same(proof,review.settlement),'settlement-changed');
  }
  function authorize(review){
@@ -99,6 +99,7 @@ async function open({directory,authority,seed,settlementEvidence,checkpoint=()=>
  function reviewOf(id){
   check(uuid(id),'operation');
   const review=get('reviews',id);
+  if(review.settlement)authorizeSettlement(review.actor);
   check(review.id===id,'identity');authorize(review);return review;
  }
  function verifyBackup(review){
@@ -152,10 +153,31 @@ async function open({directory,authority,seed,settlementEvidence,checkpoint=()=>
  async function prepare(target,{reverseSales=[]}={}){
   return prepareReview(target,reverseSales);
  }
+ function context(source){
+  return Object.freeze({databaseId,cutId:source.cutId,sourceHash:digest(source.raw)});
+ }
+ function recoverF8(saleKey){
+  authorizeSettlement();
+  const profile=actor();
+  // Una propuesta posterior que quedó obsoleta nunca oculta un acuse confirmado.
+  const rows=db.prepare(`SELECT r.id FROM reviews r LEFT JOIN receipts c ON c.id=r.id
+   WHERE json_extract(r.body,'$.settlement.saleKey')=? AND json_extract(r.body,'$.actor.uid')=?
+    AND json_extract(r.body,'$.actor.permissionRevision')=?
+   ORDER BY (c.id IS NOT NULL) DESC,r.rowid DESC`).all(saleKey,profile.uid,profile.permissionRevision);
+  return rows.map(({id})=>{
+   const r=reviewOf(id);
+   check(r.settlement&&r.target.saleKey===saleKey,'settlement-review');
+   return {id,reviewHash:r.hash,status:resolve(id).status};
+  });
+ }
+ function settlementTicket(ticket){
+  const r=reviewOf(ticket.id);
+  check(r.settlement&&r.hash===ticket.reviewHash,'settlement-review');
+ }
  async function prepareF8(saleKey){
   check(typeof settlementEvidence==='function'&&typeof saleKey==='string','settlement-provider');
   authorizeSettlement();
-  const evidence=settlementEvidence(saleKey);
+  const evidence=settlementEvidence(saleKey,context(current()));
   check(evidence&&typeof evidence==='object','settlement-evidence');
   return prepareReview({scope:'venta',saleKey},[],exact(evidence));
  }
@@ -259,6 +281,6 @@ async function open({directory,authority,seed,settlementEvidence,checkpoint=()=>
   const access=actor();check(access.canDeleteClient&&access.canDeleteSale&&access.canDeleteOT,'inspection');
   return current();
  }
- return Object.freeze({databaseId,prepare,...(settlementEvidence?{prepareF8,archiveF8}:{}),confirm,cancel,status,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
+ return Object.freeze({databaseId,prepare,...(settlementEvidence?{prepareF8,archiveF8,recoverF8,settlementTicket}:{}),confirm,cancel,status,resolve,restore,inspect,close:()=>{if(vault.isOpen)vault.close();if(db.isOpen)db.close();}});
 }
 module.exports=Object.freeze({open,roots:Plan.roots});
