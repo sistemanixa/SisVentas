@@ -14,6 +14,12 @@ function create({store,maxRecords=2048}={}){
   await Live.assertAbsent({read,exists:path=>store.exists(path)});
   const observed=new Map(),recordPromises=new Map(),buckets=new Map(),collections=Object.fromEntries(M.domains.map(domain=>[domain,{}]));
   const checkedRead=async path=>{const value=await read(path);observed.set(path,F.digest(value));return value;};
+  // Reuse only record metadata for this evidence pass. The final pass starts empty.
+  const metadataReads=new Map();
+  function metadataAt(path){
+   if(!metadataReads.has(path))metadataReads.set(path,checkedRead(path));
+   return metadataReads.get(path);
+  }
   const coverage=M.validateCoverage(await checkedRead(M.ROOT+'/coverage'));
   const config=M.validateConfig(await checkedRead(M.CONFIG),coverage);
   async function load(path,{allowMissing=false}={}){
@@ -21,7 +27,7 @@ function create({store,maxRecords=2048}={}){
    if(!recordPromises.has(path)){
     if(recordPromises.size>=maxRecords)throw M.fail('La venta tiene demasiados vínculos para eliminarla en una operación.');
     recordPromises.set(path,(async()=>{
-     const [row,metadata]=await Promise.all([checkedRead(path),checkedRead(M.recordPath(path))]);
+     const [row,metadata]=await Promise.all([checkedRead(path),metadataAt(M.recordPath(path))]);
      const image=M.validateRecord(path,row,metadata);if(!image){if(allowMissing&&row===null)return {row:null,image:null};throw M.fail('Un vínculo apunta a un original inexistente.');}
      if(collections[image.domain]&&image.domain!=='ctaemp')collections[image.domain][image.key]=row;
      return {row,image};
@@ -44,7 +50,7 @@ function create({store,maxRecords=2048}={}){
    if(origins.size>maxRecords)throw M.fail('La venta tiene demasiados referencias para eliminarla en una operación.');
    await pool([...origins],async([id,tokens])=>{
     if(!hex(id))throw M.fail('Referencia de vínculo inválida.');
-    const metadata=await checkedRead(M.ROOT+'/records/'+id);M.validateImage(metadata);
+    const metadata=await metadataAt(M.ROOT+'/records/'+id);M.validateImage(metadata);
     if(F.digest(metadata.path)!==id)throw M.fail('Referencia de vínculo ajena.');
     if([...tokens].some(token=>!metadata.tokens?.includes(token)))throw M.fail('El vínculo no corresponde a su referencia inversa.');
     await load(metadata.path);

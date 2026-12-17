@@ -44,13 +44,17 @@ async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,s
   const resolvedRows=ManualRows.resolve(before,body.items);
   const retainedProvider=before?.proveedorKey===body.providerKey,provider=retainedProvider?null:await read('sisventas/proveedores/'+body.providerKey),products={},inventory={};
   if(!retainedProvider)for(const field of ['activo','nombre'])preconditions.push(condition('sisventas/proveedores/'+body.providerKey+'/'+field,provider?.[field]));
-  for(const {input:row,requiresCatalog} of resolvedRows){
-   if(requiresCatalog&&!Object.hasOwn(products,row.productKey)){
-    const product=await read('sisventas/productos/'+row.productKey);products[row.productKey]=product;
-    for(const field of ['activo','nombre','codigo','esManoDeObra','esManoObra','categoria','catId','tipoProducto','descripcion'])preconditions.push(condition('sisventas/productos/'+row.productKey+'/'+field,product?.[field]));
-   }
-  }
-  for(const id of new Set([...body.items.map(row=>row.productKey),...(before?.items||[]).map(row=>row.productoKey||row.codigo)])){if(!key(id))throw fail();inventory[id]=await read('sisventas/inventario_operativo/'+id);}
+  const {pool}=require('./payment-snapshot');
+  const catalogIds=[...new Set(resolvedRows.filter(r=>r.requiresCatalog).map(r=>r.input.productKey))];
+  const ids=[...new Set([...body.items.map(row=>row.productKey),...(before?.items||[]).map(row=>row.productoKey||row.codigo)])];
+  if(![...catalogIds,...ids].every(key))throw fail();
+  const catalog=await pool(catalogIds,id=>read('sisventas/productos/'+id));
+  catalogIds.forEach((id,index)=>{
+    const product=catalog[index];products[id]=product;
+    for(const field of ['activo','nombre','codigo','esManoDeObra','esManoObra','categoria','catId','tipoProducto','descripcion'])preconditions.push(condition('sisventas/productos/'+id+'/'+field,product?.[field]));
+  });
+  const stock=await pool(ids,id=>read('sisventas/inventario_operativo/'+id));
+  ids.forEach((id,index)=>{inventory[id]=stock[index];});
   const result=Manual.plan({operationId:request.operationId,orderKey,order:before,orderNumber:body.number,providerKey:body.providerKey,provider,items:body.items,products,inventory,stamp,date:body.date,actor,stockMode});
   return{purpose:'purchase-order',records:[{path,before,after:result.order},...Object.entries(result.inventory).map(([id,after])=>({path:'sisventas/inventario_operativo/'+id,before:inventory[id],after}))],preconditions};
  }

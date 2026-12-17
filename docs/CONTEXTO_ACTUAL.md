@@ -1,3 +1,7 @@
+## 2026-12-16 · Servidor · Candidato aislado sobre 13174381
+
+Entrega reutiliza órdenes completas consultadas por venta con validación final del conjunto. Compras manuales lee productos e inventario en grupos de hasta seis. Cuentas empareja cobertura y totales. Eliminación comparte metadatos solo dentro de cada fase. El prototipo de índice compacto queda fuera. 152 pruebas focales Node aprobadas, cero omitidas. En OT sintética de 1,39 MB, 37 llamadas y 6.956.122 bytes JSON frente a 40 y 8.346.942 en base V3. Sin medición de red real, publicación ni cambios de permisos. Pendiente contrastar imagen desplegada y ejecutar puerta completa antes de publicación.
+
 ## V4 local · 15 de diciembre de 2026
 
 La [matriz de ocho fases](V4_ARQUITECTURA_OBJETIVO.md) sigue abierta. Sin publicación, cambios de permisos o datos reales. Estética pausada.
