@@ -7419,3 +7419,7 @@ Revisión 20105e8d. Cambiaron exclusivamente emisor, proyecciones y proyector de
 ### V4: separar el montaje local de Cuentas e Indumentaria del contrato histórico
 
 62/62 en recursos del personal, incluido HTML a 390, 768 y 1280 con transporte de prueba. Montaje en memoria con huella explícita de 30 fuentes V4, desactivado por defecto. Sin sustituir el contrato anterior, modificar Dockerfile ni conectar servicios reales. La comprobación de las rutas aisladas y la del HTML son independientes.
+
+### V4: validar lecturas del montaje local y documentar resultados y bloqueos
+
+Base de regresión 3f916389. 18.098 aprobadas, 13 omitidas en la tanda y revisadas aparte según versión, cero fallos y cancelaciones. 177 archivos fuera de esa selección. 14/14 controles de recursos laborales con almacén derivado y transporte ficticio. Consultar docs/v4/cierre-bloqueos-17-diciembre.md antes de cualquier activación. Sin permisos, publicación ni uso de datos reales.

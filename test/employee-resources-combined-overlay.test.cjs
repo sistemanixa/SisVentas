@@ -30,7 +30,7 @@ test('V4 verifies the complete current account and clothing package independentl
  assert.throws(()=>Overlay.store(source('labor-rtdb-store.js')),/incompatible/);
 });
 test('V4 isolated routes keep authorization and remain disabled without the exact flag',async()=>{
- const js=Overlay.assembleV4(source).files['index.js'];
+ const {files}=Overlay.assembleV4(source),js=files['index.js'];
  const start=js.indexOf('const employeeResources='),end=js.indexOf('const employeeAvailability =',start);
  assert.ok(start>0&&end>start);
  const make=new Function('require','laborWriteGateway','laborRuntime','laborScopedEnabled','process','readBody','send',
@@ -50,5 +50,46 @@ test('V4 isolated routes keep authorization and remain disabled without the exac
   }
   assert.equal(await handle({url:'/otras'},{}),false);
   assert.equal(calls,2);
+ }
+ const bundled={exports:{}};
+ new Function('module','exports','require',files['labor-rtdb-store.js'])(bundled,bundled.exports,local);
+ const roots=local('./employee-resources-policy').ROOTS;
+ for(const [name,domain] of [['indumentaria','clothing'],['categorias','categories']]){
+  for(const revoke of [false,true]){
+   const profile={activo:true,rol:'administrativo'};
+   const cfg={indiceVersion:2,indiceRevision:5,indiceModulos:{empleados:true,gastos:true},acciones:{}};
+   let reads=0,writes=0;
+   function point(p){
+    if(p==='sv_chat_roles/office')return {...profile};
+    if(p==='sv_permisos/administrativo')return structuredClone(cfg);
+    if(p==='sv_access_resets/office')return null;
+    assert.equal(p,roots[domain]);
+    reads++;
+    if(revoke)profile.activo=false;
+    return null;
+   }
+   const store=bundled.exports.createLaborRtdbStore({
+    databaseURL:'http://127.0.0.1:1/?ns=demo-resources-local',accessToken:async()=>'fixture',
+    fetchImpl:async(url,options)=>{
+     if(options.method!=='GET')writes++;
+     assert.equal(options.method,'GET');
+     const endpoint=new URL(url);
+     assert.equal(endpoint.origin,'http://127.0.0.1:1');
+     const value=point(decodeURIComponent(endpoint.pathname).slice(1,-5));
+     return new Response(JSON.stringify(value));
+    }
+   });
+   assert.equal(store.employeeResourcesCommitVersion,1);
+   const never=()=>{writes++;throw Error('unexpected write');};
+   const handle=make(local,{authorize:async()=>({uid:'office',claims:{uid:'office'}})},
+    {store,guard:{run:never}},true,{env:{EMPLOYEE_RESOURCES_ENABLED:'true'}},never,
+    (res,status,value)=>Object.assign(res,{status,value}));
+   const res={setHeader(){}};
+   assert.equal(await handle({method:'GET',url:'/recursos-empleados/'+name,headers:{}},res),true);
+   assert.equal(res.status,revoke?403:200,JSON.stringify(res.value));
+   assert.equal(reads,1);assert.equal(writes,0);
+   if(revoke)assert.equal(res.value.state,undefined);
+   else assert.equal(res.value.permissionRevision,5);
+  }
  }
 });
