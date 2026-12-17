@@ -10,32 +10,46 @@ const Transport=require('../js/core/v4/receipt-transport');
 const Graph=require('../cotizador/sale-delete-target-index');
 const Op=require('../cotizador/operational-read-model');
 const {isService}=require('../js/core/ot-firebase-read.v1');
-async function fixture(t,general,shared,uid='actor'){
+async function fixture(t,general,shared,uid='actor',metrics){
  const dir=shared||fs.mkdtempSync(path.join(os.tmpdir(),'ot-durable-'));
  let child,exit,port;
- const posts=[],storage=new Map(),state=()=>H.inspect(dir),readFresh=async p=>get(state().data,p);
+ const posts=[],storage=new Map(),state=()=>H.inspect(dir),readFresh=async p=>{
+  if(!metrics)return get(state().data,p);
+  const response=await post(undefined,{Authorization:auth},undefined,'/'+p+'.json');
+  a.equal(response.status,200);return response.json();
+ };
  async function stop(){
   if(child?.connected)child.disconnect();
   if(exit)await exit;
  }
  t.after(async()=>{await stop();if(!shared)fs.rmSync(dir,{recursive:true,force:true});});
- if(!shared)await H.seed(dir,general);
+ if(!shared)await H.seed(dir,general,false,!!metrics);
  async function start(mode='normal'){
   await stop();
-  child=fork(require.resolve('./helpers/ot-durable-http.cjs'),[mode],{cwd:dir,execArgv:[],timeout:12000});
+  child=fork(require.resolve('./helpers/ot-durable-http.cjs'),[mode,metrics?'measure':'local'],{cwd:dir,execArgv:[],timeout:12000});
   exit=once(child,'exit');
   [port]=await Promise.race([once(child,'message'),exit.then(()=>[null])]);
   a.ok(Number.isInteger(port)&&port>0);
  }
- function post(body,headers,signal){
+ function post(body,headers,signal,resource=H.route){
   return new Promise((resolve,reject)=>{
-   const request=require('node:http').request({host:'127.0.0.1',port,method:'POST',path:H.route,
+   const method=body===undefined?'GET':'POST';
+   let socket;
+   function record(status,bytes){
+    if(metrics)metrics.push({resource,method,status,tx:socket.bytesWritten,rx:socket.bytesRead,body:bytes});
+   }
+   const request=require('node:http').request({host:'127.0.0.1',port,method,path:resource,
     headers,signal,agent:false},res=>{
     const chunks=[];
     res.on('data',x=>chunks.push(x));res.on('error',reject);
-    res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode})));
+    res.on('end',()=>{
+     const data=Buffer.concat(chunks);
+     record(res.statusCode,data.length);
+     resolve(new Response(data,{status:res.statusCode}));
+    });
    });
-   request.on('error',reject);request.end(body);
+   request.on('socket',s=>{socket=s;});
+   request.on('error',e=>{if(socket)record(0,0);reject(e);});request.end(body);
   });
  }
  const auth=uid==='actor'?'Bearer synthetic':'Bearer synthetic-peer';
@@ -198,4 +212,60 @@ for(const general of [null,2,5])test('two SQLite processes and operators / deliv
   await Promise.all([one.stop(),two.stop()]);
   fs.rmSync(dir,{recursive:true,force:true});
  }
+});
+
+for(const mode of ['normal','document','certificate'])test('large OT durable HTTP / '+mode,async t=>{
+ const metrics=[],f=await fixture(t,2,undefined,'actor',metrics);
+ const report=phase=>{
+  const reads=metrics.splice(0);
+  const sum=k=>reads.reduce((n,x)=>n+x[k],0);
+  t.diagnostic(JSON.stringify({mode,phase,tx:sum('tx'),rx:sum('rx'),bytes:sum('tx')+sum('rx'),reads}));
+  return reads;
+ };
+ await f.start(mode==='normal'?'normal':'after');
+ const before=f.ot(),port=f.session('deliver');
+ const prepared=await port.prepare(before,{kind:'delivery'});
+ const prepare=report('prepare');
+ a.equal(prepare.find(x=>x.resource==='/'+H.path+'.json').body,1403315);
+ const result=port.save(before,delivery,{kind:'delivery',prepared});
+ if(mode==='normal')a.equal((await result).confirmed,true);
+ else{
+  await a.rejects(result,uncertain);a.equal((await f.exit())[0],72);
+  a.equal(f.storage.size,1);
+ }
+ const postIndex=metrics.findIndex(x=>x.method==='POST');
+ a.ok(postIndex>=0);
+ const tail=metrics.splice(postIndex);
+ report('checks');
+ metrics.push(tail.shift());
+ const [post]=report('commit');
+ a.equal(post.status,mode==='normal'?200:0);
+ a.ok(post.tx>0&&post.tx<5000);
+ if(mode==='normal'){
+  metrics.push(...tail);
+  a.equal(report('refresh')[0].body>1400000,true);
+ }else{
+  a.deepEqual(tail,[]);
+  await f.start();
+  const after=f.state(),fresh=f.session('unused');
+  const compact=mode==='certificate';
+  const ack=compact?await fresh.resolveReceipt('ot'):await fresh.resolve(before);
+  const evidence=report('resolve');
+  a.deepEqual(evidence.map(x=>x.resource),['/'+H.path+(compact?'/stockTransition':'')+'.json','/'+H.sku+'/stockTransition.json']);
+  if(compact){
+   a.deepEqual(ack,{status:'committed',operationId:'deliver',requiresRefresh:true});
+   a.ok(evidence.reduce((n,x)=>n+x.tx+x.rx,0)<10000);
+   a.equal((await fresh.resolveReceipt('ot')).status,'none');
+  }else{
+   a.equal(ack.confirmed,true);a.equal(ack.ot.stockTransition.operationId,'deliver');
+   a.ok(evidence[0].body>1400000);
+   a.equal((await fresh.resolve(before)).status,'none');
+  }
+  a.deepEqual(metrics,[]);a.deepEqual(f.state(),after);
+ }
+ a.equal(f.posts.length,1);a.equal(f.storage.size,0);
+ a.deepEqual(f.state().ids,['deliver']);
+ a.equal(f.ot().materiales[0].entregada,3);
+ a.equal(f.ot().remitosEntrega.deliver.ajustesStock[0].regularizado,1);
+ a.equal(get(f.state().data,H.sku).general,0);
 });

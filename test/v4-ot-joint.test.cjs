@@ -113,6 +113,78 @@ test('OT ACK aislado no consume un intento sin punteros',async()=>{
  a.equal((await open().resolveReceipt('ot')).status,'unknown');
  a.deepEqual([...store],saved);
 });
+test('ACK de entrega · corruptos se conservan sin lecturas ni envío',async t=>{
+ const {open,store,reads,f}=await pendingDelivery(),[[k,original]]=[...store];
+ const cases={
+  broken:()=>'{',empty:()=>'',nil:()=> 'null',nonobject:()=> 'false',
+  duplicated:()=>original.replace('{','{"operationId":"foreign",'),
+  id:v=>{v.operationId='bad/key';},uid:v=>{v.expected.certificate.authority.uid='other';},
+  extra:v=>{v.extra=true;},cut:v=>{delete v.expected.certificate.cutId;},
+  rev:v=>{v.expected.certificate.afterOTRevision='3';},
+  lines:v=>{v.expected.certificate.lines=null;},
+  group:v=>{v.expected.certificate.groups[0]=null;},
+  product:v=>{v.expected.certificate.groups[0].productKey='other';},
+  pointer:v=>{v.expected.pointers.product=null;},
+  unsafe:v=>{v.expected.pointers.constructor={};},
+  missing:v=>{v.expected.pointers={};},
+  alien:v=>{v.expected.pointers.product.operationId='other';},
+  other:v=>{v.expected.certificate.kind='undoDelivery';}
+ };
+ for(const [name,modify] of Object.entries(cases))await t.test(name,async()=>{
+  const v=JSON.parse(original),bad=modify(v)??JSON.stringify(v);
+  reads.length=0;store.set(k,bad);
+  a.equal((await open().resolveReceipt('ot')).status,'unknown');
+  a.equal(store.get(k),bad);a.equal(reads.length,0);a.equal(f.attempts,1);
+ });
+ store.set(k,original);
+ a.equal((await open().resolveReceipt('ot')).status,'committed');
+ a.equal(store.size,0);
+});
+test('ACK de entrega · un solo actor y una sola lectura local inicial',async()=>{
+ const {open,f,store}=await pendingDelivery();
+ let captures=0,gets=0;
+ const sessionStorage={getItem:k=>{gets++;return store.get(k)??null;},setItem:a.fail,removeItem:k=>store.delete(k)};
+ f.intercept=p=>{if(p===path+'/stockTransition')a.equal(gets,1);};
+ const r=await open({sessionStorage,capture:()=>{captures++;return f.ports.capture();}}).resolveReceipt('ot');
+ a.equal(captures,1);a.equal(r.status,'committed');a.equal(store.size,0);
+});
+test('ACK de entrega · intento reemplazado por JSON roto durante último GET',async()=>{
+ const {open,f,store}=await pendingDelivery(),[k]=store.keys();
+ f.intercept=p=>{if(p.startsWith(sku+'/'))store.set(k,'{');};
+ a.equal((await open().resolveReceipt('ot')).status,'unknown');
+ a.equal(store.get(k),'{');a.equal(f.writes,1);
+});
+test('ACK de entrega · retiro durante lectura local no consume ni consulta',async()=>{
+ const {open,store,reads}=await pendingDelivery();
+ let live=true;
+ const sessionStorage={getItem:k=>{live=false;return store.get(k);},setItem:a.fail,removeItem:a.fail};
+ await a.rejects(open({sessionStorage,current:()=>live}).resolveReceipt('ot'),{code:'SV_STOCK_SESSION'});
+ a.equal(store.size,1);a.equal(reads.length,0);
+});
+for(const mode of ['unavailable','remove','retired'])test('ACK de entrega · storage '+mode,async()=>{
+ const {open,store,reads}=await pendingDelivery(),saved=[...store];
+ let active=true,n=0;
+ const sessionStorage={
+  getItem(k){
+   if(mode==='unavailable')throw Error('storage');
+   if(++n===2&&mode==='retired')active=false;
+   return store.get(k)??null;
+  },
+  setItem:a.fail,removeItem(){if(mode==='remove')throw Error('storage');a.fail('unexpected removal');}
+ };
+ const pending=open({sessionStorage,current:()=>active}).resolveReceipt('ot');
+ if(mode==='retired')await a.rejects(pending,{code:'SV_STOCK_SESSION'});
+ else a.equal((await pending).status,'unknown');
+ a.equal(reads.length,mode==='unavailable'?0:2);
+ a.deepEqual([...store],saved);
+});
+test('ACK de entrega · el adaptador también recupera en memoria sin storage',async()=>{
+ const f=await setup();f.lost=true;
+ await a.rejects(f.run,{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ a.deepEqual(await f.api.resolveReceipt('ot'),{status:'committed',operationId:'op',requiresRefresh:true});
+ a.deepEqual(await f.api.resolveReceipt('ot'),{status:'none'});
+ a.equal(f.attempts,1);
+});
 // Optional protocol experiment only. One authorized full snapshot supplies
 // both the projection and its notes commitment. No HTTP route installed.
 for(const scenario of ['same','changed','removed','wrongHash','wrongOperation','pointer'])test('OT ACK proyección '+scenario,async t=>{

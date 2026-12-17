@@ -162,3 +162,33 @@ for(const first of [true,false])test('montaje conjunto recupera sólo el remito 
  a.equal((await next.lifecycle.resolve(f.ot())).status,'none');
  a.equal(f.calls.length,3);a.equal(f.writes,3);
 });
+test('pantalla de materiales: proveedor vigente, selección por botón y retiro',async t=>{
+ const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ for(let i=0;i<2;i++)await trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:1}]},{kind:'delivery'});
+ const ot=f.ot(),tbody={innerHTML:''},dialogs=[],notes=[],root=f.root,vm=require('node:vm');
+ Object.assign(root,{otData:[ot],otActualId:'ot',SVCommercialMoney:require('../js/core/commercial-money.v1'),
+  SVStockCleanOTPatch:require('../js/core/stock-clean-ot-patch.v1'),
+  svConfirm:async m=>{dialogs.push(m);return true;},notify:m=>notes.push(m)});
+ const context={window:root,document:{getElementById:id=>id==='ot-materiales'?tbody:null,body:{},documentElement:{}},requestAnimationFrame:()=>{}};
+ vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../js/modules/ot-material-custody'),'utf8'),context);
+ const render=()=>{root.otCustodiaRenderMateriales(ot);return tbody.innerHTML;};
+ root.SVOTLifecycle=require('../js/modules/ot-lifecycle').create(root);
+ a.doesNotMatch(render(),/Deshacer entrega/);
+ await root.otCustodiaDeshacerEntrega(0,'op-1');a.equal(dialogs.length,0);
+ root.SVStockCleanOTSession=require('../js/core/stock-clean-ot-session.v1');
+ root.SVOTLifecycle.installDirect({readFresh:a.fail,isService:()=>false,accessVersion:()=>null});
+ a.equal(root.SVOTLifecycle.route('delivery'),'direct');a.equal(root.SVOTLifecycle.canUndoDelivery(),false);
+ a.doesNotMatch(render(),/Deshacer entrega/);
+ await root.otCustodiaDeshacerEntrega(0,'op-2');a.equal(dialogs.length,0);a.equal(f.calls.length,2);
+ root.SVOTLifecycle.uninstallDirect();
+ root.SVOTLifecycle=trial.lifecycle;
+ const buttons=[...render().matchAll(/data-remito="([^"]+)" onclick="([^"]+)"/g)];
+ a.deepEqual(buttons.map(m=>m[1]),['op-1','op-2']);
+ const click=([,remito,onclick])=>vm.runInNewContext( onclick,{dataset:{remito},otCustodiaDeshacerEntrega:root.otCustodiaDeshacerEntrega});
+ await click(buttons[1]);
+ a.equal(dialogs.length,1);a.equal(f.writes,3,notes.join(' '));
+ a.deepEqual(f.calls[2].intent.lines,[{undoDelivery:'op-2'}]);
+ a.deepEqual(Object.keys(ot.remitosEntrega),['op-1']);a.equal(ot.materiales[0].entregada,1);
+ trial.dispose();await click(buttons[0]);a.doesNotMatch(render(),/Deshacer entrega/);
+ a.equal(dialogs.length,1);a.equal(f.calls.length,3);
+});

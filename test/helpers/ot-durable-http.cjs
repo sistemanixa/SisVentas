@@ -16,7 +16,7 @@ const file='ot-synthetic.sqlite';
 async function graph(tree){
  return Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,get(tree,p)])),{generation:'test-durable'});
 }
-async function seed(dir,general,pair=false){
+async function seed(dir,general,pair=false,large=false){
  const t={};
  if(pair){
   set(t,'sv_chat_roles/peer',{rol:'admin',activo:true});
@@ -31,6 +31,16 @@ async function seed(dir,general,pair=false){
  const ot={id:'OT-1',stockFlowRevision:2,tecnico:'Persona ficticia',estado:'en_curso',audit:[{accion:'anterior'}],
   materiales:[{productoKey:'product',vendida:3,entregada:0,instalada:0,costoUnitarioCompra:14,punit:37}],
   firma:'intacta',ventaFbKey:'sale'};
+ if(large){
+  const size=v=>Buffer.byteLength(JSON.stringify(v));
+  ot.notasTecnico=[{foto:'data:image/jpeg;base64,'}];
+  ot.notasTecnico[0].foto+='A'.repeat(1389483-size(ot.notasTecnico));
+  ot.materiales[0].detalle='';
+  ot.materiales[0].detalle='m'.repeat(896-size(ot.materiales));
+  ot.observaciones='';
+  ot.observaciones='n'.repeat(1403315-size(ot));
+  a.equal(size(ot),1403315);
+ }
  set(t,path,ot);set(t,'sisventas/listados_resumen/ordenes_trabajo/ot',List.summary('ordenes_trabajo',ot));
  if(general!==null){
   const stock={general,stockFlowRevision:2,_svReadRevision:5,_svReadOperation:'previous',enCompra:1};
@@ -93,7 +103,19 @@ async function run(){
  });
  const server=require('node:http').createServer(async(req,res)=>{
   try{
-   a.equal(req.socket.remoteAddress,'127.0.0.1');a.equal(req.url,route);a.equal(req.method,'POST');
+   a.equal(req.socket.remoteAddress,'127.0.0.1');
+   // Test-only GET substitute for client reads, never a database proxy.
+   if(process.argv[3]==='measure'&&req.method==='GET'){
+    a.equal(req.headers.authorization,'Bearer synthetic');
+    const allowed=[path,sku,mirror,'sisventas/config/stockFlow','sisventas/productos/product',
+     path+'/stockTransition',sku+'/stockTransition'];
+    const key=allowed.find(k=>req.url==='/'+k+'.json');
+    a.ok(key);
+    const raw=JSON.stringify(await readFresh(key));
+    res.writeHead(200,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(raw)});
+    res.end(raw);return;
+   }
+   a.equal(req.url,route);a.equal(req.method,'POST');
    let raw='';for await(const chunk of req){raw+=chunk;a.ok(raw.length<65536);}
    const result=await handle(req,route,JSON.parse(raw));
    res.writeHead(result.status,{'Content-Type':'application/json','Connection':'close'});

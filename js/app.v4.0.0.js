@@ -42706,15 +42706,24 @@ async function toggleActivoCliente(cid) {
   if(typeof svCapturarContextoOperacion!=='function'||typeof svTransaccionConEstadoActual!=='function'){notify('Actualizá SisVentas para comprobar el cambio de estado.');return;}
   var db=window.fbDB,sesion=svCapturarContextoOperacion(),clave=cli.fbKey,estado=cli.activo!==false,nuevoEstado=!estado;
   function vigente(){return sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&esAdminOAdministrativo()&&window.tienePermiso('clientes.editar');}
-  if(!await svConfirm(nuevoEstado?'¿Reactivar este cliente?':'¿Dar de baja este cliente? Se conservarán sus movimientos e historial.',{titulo:nuevoEstado?'Reactivar cliente':'Dar de baja cliente',textoAceptar:nuevoEstado?'Reactivar':'Dar de baja'})||!vigente())return;
+  var pendientes=toggleActivoCliente.pendientes||(toggleActivoCliente.pendientes=new Map());
+  var previo=pendientes.get(clave);
+  if(previo && previo.vigente())return;
+  var intento={vigente:vigente};
+  pendientes.set(clave,intento);
   try{
-    var result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
-      if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||(actual.activo!==false)!==estado)return;
-      return Object.assign({},actual,{activo:nuevoEstado});
-    },vigente);
-    if(vigente())notify(result&&result.committed?(nuevoEstado?'Cliente activado':'Cliente dado de baja'):'El cliente cambió. Volvé a abrir su ficha.');
-    return result;
-  }catch(error){if(vigente())notify('No se confirmó el cambio de estado. Verificá la ficha antes de repetir.');}
+    if(!await svConfirm(nuevoEstado?'¿Reactivar este cliente?':'¿Dar de baja este cliente? Se conservarán sus movimientos e historial.',{titulo:nuevoEstado?'Reactivar cliente':'Dar de baja cliente',textoAceptar:nuevoEstado?'Reactivar':'Dar de baja'})||!vigente())return;
+    try{
+      var result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
+        if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||(actual.activo!==false)!==estado)return;
+        return Object.assign({},actual,{activo:nuevoEstado});
+      },vigente);
+      if(vigente())notify(result&&result.committed?(nuevoEstado?'Cliente activado':'Cliente dado de baja'):'El cliente cambió. Volvé a abrir su ficha.');
+      return result;
+    }catch(error){if(vigente())notify('No se confirmó el cambio de estado. Verificá la ficha antes de repetir.');}
+  }finally{
+    if(pendientes.get(clave)===intento)pendientes.delete(clave);
+  }
 }
 
 function abrirModalEstadoEmpleado(fbKey, estadoActual) {

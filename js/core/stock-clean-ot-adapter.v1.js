@@ -25,11 +25,14 @@
   const uncertain=()=>fail('SV_STOCK_WRITE_UNCONFIRMED','Revisá el estado de la misma operación antes de repetir.');
   if(pendingStorage&&(!key(databaseId)||['getItem','setItem','removeItem'].some(k=>typeof pendingStorage[k]!=='function')))throw TypeError('Falta identificar la base de datos.');
   const storageKey=id=>'sv.stock.pending.v1:'+databaseId+':'+id;
-  function lookup(id){
+  function lookup(id,receipt=false){
    if(!pendingStorage)return memory.get(id);
    const raw=pendingStorage.getItem(storageKey(id));
    if(raw===null)return;
    const intent=JSON.parse(raw),cert=intent?.expected?.certificate;
+   // Only records serialized by remember are eligible for ACK-only recovery.
+   // Round-tripping also detects duplicate JSON keys before any remote read.
+   if(receipt&&JSON.stringify(intent)!==raw)throw uncertain();
    if(!key(intent?.operationId)||cert?.operationId!==intent.operationId||
       JSON.stringify([cert.authority?.uid,cert.otKey])!==id||
       !intent.expected.pointers||!Object.keys(intent.expected.pointers).every(key))throw uncertain();
@@ -40,10 +43,13 @@
    if(pendingStorage)pendingStorage.setItem(storageKey(id),JSON.stringify(intent));
    else memory.set(id,intent);
   }
-  function forget(id,intent){
-   if(JSON.stringify(lookup(id))!==JSON.stringify(intent))return;
+  function forget(id,intent,actor){
+   const raw=actor&&pendingStorage?pendingStorage.getItem(storageKey(id)):JSON.stringify(lookup(id));
+   if(actor&&!current(actor))throw retired();
+   if(raw!==JSON.stringify(intent))return false;
    if(pendingStorage)pendingStorage.removeItem(storageKey(id));
    else memory.delete(id);
+   return true;
   }
   function port(actor){
    if(!actor||!key(actor.uid)||!current(actor))throw retired();
@@ -142,11 +148,36 @@
     return result;
    }finally{busy.delete(scopeKey);}
   }
-  async function resolve({otKey},readConfirmed){
+  function completeDelivery(intent){
+   const {operationId,expected}=intent;
+   const {certificate:c,pointers}=expected;
+   return Object.keys(intent).length===2&&Object.keys(expected).length===2&&
+    c.kind==='delivery'&&c.schema===1&&key(c.cutId)&&Number.isSafeInteger(c.afterOTRevision)&&
+    Array.isArray(c.lines)&&c.lines.length>0&&c.lines.length===c.lineCount&&
+    Array.isArray(c.groups)&&c.groups.length>0&&c.groups.length===c.groupCount&&
+    typeof pointers==='object'&&!Array.isArray(pointers)&&Object.keys(pointers).length===c.groupCount&&
+    c.groups.every((g,i)=>g?.index===i&&g.operationId===operationId&&key(g.productKey)&&
+     Object.hasOwn(pointers,g.productKey)&&pointers[g.productKey]?.group===i&&
+     pointers[g.productKey].otKey===c.otKey&&pointers[g.productKey].operationId===operationId);
+  }
+  // Receipt-only never marks a cached document or its notes as current.
+  const resolveReceipt=otKey=>recover(otKey,undefined,true);
+  const resolve=({otKey},readConfirmed)=>recover(otKey,readConfirmed,false);
+  async function recover(otKey,readConfirmed,receipt){
    if(!key(otKey))throw review();
-   const actor=capture(),io=port(actor),id=scope(actor,otKey),intent=lookup(id);
+   const actor=capture(),io=port(actor),id=scope(actor,otKey);
    if(busy.has(id))throw uncertain();
+   let intent;
+   try{intent=lookup(id,receipt);}
+   catch(error){
+    if(!current(actor))throw retired();
+    if(!receipt)throw error;
+    return {status:'unknown'};
+   }
+   if(!current(actor))throw retired();
    if(!intent)return {status:'none'};
+   const unknown={status:'unknown',operationId:intent.operationId};
+   if(receipt&&!completeDelivery(intent))return unknown;
    // Leer el documento antes de los punteros para no reutilizar evidencia anterior.
    let ot;
    const result=await io.resolve({...intent,readEvidence:async()=>{
@@ -159,10 +190,22 @@
    }});
    if(result.status!=='committed')return result;
    if(!current(actor))throw retired();
+   if(receipt){
+    try{
+     const removed=forget(id,intent,actor);
+     const remains=pendingStorage?pendingStorage.getItem(storageKey(id))!==null:memory.has(id);
+     if(!current(actor))throw retired();
+     if(!removed||remains)return unknown;
+    }catch(error){
+     if(!current(actor)||error?.code==='SV_STOCK_SESSION')throw retired();
+     return unknown;
+    }
+    return {status:'committed',operationId:intent.operationId,requiresRefresh:true};
+   }
    forget(id,intent);
    return readConfirmed?{...result,ot}:result;
   }
-  return Object.freeze({prepare,save,resolve});
+  return Object.freeze({prepare,save,resolve,resolveReceipt});
  }
  return Object.freeze({create});
 });

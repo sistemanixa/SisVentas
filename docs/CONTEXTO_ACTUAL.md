@@ -6841,3 +6841,9 @@ Múltiples remitos y productos, reintegro neto por grupo, verificación de regul
 Clientes carga el editor de domicilio y permite editar teléfono sin ese módulo si la dirección se conserva. Compras evita montar dos escritores. F8 recrea sesión entre cobros y tras rechazo de recepción. Entrega y reversión por remito con regularización neta probadas por HTTP local y SQLite temporal, con dos procesos y caída. Consulta optativa de acuse de entrega con ficha pendiente de refrescar, 1.404.743 a 867 bytes JSON simulados, dos lecturas. Sin activación remota.
 
 Pruebas locales reg133 antes de incrementales 1468 aprobadas y una comparación histórica omitida. com135 después, 223 focales aprobadas sin omisiones. No sumar. Pendientes pruebas Firebase simple y vinculada, unificar validación de acuse y medir transporte. Sin cambios en V3 o producción.
+
+### V4 local sobre 8124ce63 — comprobante y reglas de ensayo
+
+Un solo lector de pendientes OT en adaptador. Ensayo HTTP local al perder respuesta, recuperación de 1.405.496 a 1.450 bytes con dos lecturas. Preparación aún incluye OT completa. Baja y reactivación de Clientes comparten exclusión por clave y sesión. com137 265 aprobadas sin omisiones.
+
+Reproducción offline con node scripts/v4-oc-local-guards.cjs seguido de la ruta privada FULL3 exacta. Exige hash de entrada y de salida, sin ruta de salida sólo verifica. Cinco guardas evitan construir rutas ausentes de OT y de comprobante exterior. Candidato 17becd45 de 10.428.612 bytes. Proyección emulador sin OT previa simple 940 ms, vinculada 1604 ms, 4 rechazos por perfil y stock. Falta validar reglas completas. No publicar el archivo ni subir capturas.
