@@ -7403,3 +7403,7 @@ Con SV_V4_VERIFIED_FISCAL se usa el puente empaquetado y se cotejan los bytes de
 ### V4: agrupar el cotejo final de Compras y verificar la revisión al recuperar
 
 411/411 Node. El proyector espera como máximo cuatro lecturas simultáneas y drena cada grupo antes de confirmar o abortar. Sin omitir comprobaciones. Recontrol adicional 5/5 con ID y revisión de venta persistidos al recibir y reiniciar. Sin métricas de latencia externa ni cambio del mapa histórico.
+
+### V4: conservar los manejadores de teclado simultáneos en la prueba de navegación
+
+El arnés sobrescribía el manejador anterior al suscribir un segundo evento. 20/35 antes y 36/36 después con la nueva regresión. 281/281 Node en 24 archivos complementarios con insumos exactos, sin cambios de interfaz.

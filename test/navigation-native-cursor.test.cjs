@@ -14,7 +14,12 @@ function fixture(){
  const history={get state(){return entries[pos].state},replaceState(state,_,url){entries[pos]={state,url};location.hash=url.slice(url.indexOf('#'))},
  pushState(state,_,url){entries.splice(++pos);entries.push({state,url});location.hash=url.slice(url.indexOf('#'))},
  go(delta){moves.push(delta);q.push(delta)},back(){this.go(-1)}};
- const doc={readyState:'loading',addEventListener:(name,fn)=>events[name]=fn,
+ // El controlador de Escape y la cancelación de posición escuchan la misma tecla.
+ const keys=new EventTarget();
+ const doc={readyState:'loading',addEventListener(name,fn,options){
+  if(name==='keydown')keys.addEventListener(name,fn,options);
+  else events[name]=fn;
+ },
  getElementById:id=>routes.some(p=>id==='page-'+p)?{}:null,querySelectorAll:()=>[],
  querySelector:s=>s==='.page.active'?{id:'page-'+active,querySelectorAll:()=>children}:null};
  const c={location,history,document:doc,requestAnimationFrame:fn=>fn(),addEventListener:(name,fn)=>events[name]=fn,
@@ -33,10 +38,21 @@ function fixture(){
   a.ok(q.length);pos+=q.shift();a.ok(entries[pos]);location.hash=entries[pos].url.split('?fixture')[1];
   events.popstate({state:history.state});events.hashchange({});
  }
- function key(repeat=false){events.keydown({key:'Escape',repeat,preventDefault(){},stopImmediatePropagation(){}})}
+ function key(repeat=false,value='Escape'){
+  const event=Object.assign(new Event('keydown',{cancelable:true}),{key:value,repeat});
+  keys.dispatchEvent(event);
+  return event.defaultPrevented;
+ }
  c.showPage('productos');c.showPage('ordenes');
  return {c,location,visits,entries,moves,q,step,key,children,back:c.volverAtrasSisVentas,history,veto:v=>veto=v,active:()=>active};
 }
+test('Escape consume el retorno una vez y conserva las demás teclas',()=>{
+ const f=fixture();
+ a.equal(f.key(false,'Tab'),false);a.equal(f.q.length,0);
+ a.equal(f.key(true),false);a.equal(f.q.length,0);
+ a.equal(f.key(),true);a.equal(f.q.length,1);
+ f.step();a.equal(f.active(),'productos');a.equal(f.q.length,0);
+});
 for(const action of ['esc','arrow','native'])test('one native traversal '+action,()=>{
  const f=fixture();if(action==='esc')f.key();else if(action==='arrow')f.back();else f.history.back();
  f.step();a.equal(f.active(),'productos');a.deepEqual(f.c._svHistorialPaginas,['dashboard']);a.equal(f.entries.length,3);
