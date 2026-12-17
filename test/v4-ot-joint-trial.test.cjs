@@ -1,0 +1,164 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),{getEventListeners}=require('node:events');
+const {get,set}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
+const {install}=require('./helpers/v4-ot-joint-trial.cjs');
+const {create}=require('../cotizador/ot-joint-transport-v4');
+const G=require('../cotizador/sale-delete-target-index'),List=require('../cotizador/record-list-model');
+const otPath='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p';
+const databaseURL='https://demo.invalid',cutId='trial',event='sisventas:permissions-changed';
+async function fixture(){
+ const t={},storage=new Map(),app={options:{databaseURL}},calls=[],reads=[];
+ const actor={uid:'actor',getIdTokenResult:async()=>({token:'synthetic',claims:{}}),getIdToken:async()=>'synthetic'};
+ const ot={id:'OT-demo',estado:'en_curso',tecnico:'Personal ficticio',stockFlowRevision:1,ventaFbKey:'sale',
+  materiales:[{productoKey:'p',vendida:2,entregada:0,instalada:0,costoUnitarioCompra:19}]};
+ const permissions={indiceVersion:2,indiceRevision:1,indiceModulos:{ordentrabajo:true},acciones:{ot:{entregarMateriales:true}}};
+ for(const [p,v] of Object.entries({
+  'sv_chat_roles/actor':{rol:'admin',activo:true},'sv_chat_directorio/actor':{nombre:'Actor ficticio'},
+  'sv_permisos/admin':permissions,'sisventas/config/stockFlow':{schema:1,cutId,ready:true},
+  [otPath]:ot,'sisventas/listados_resumen/ordenes_trabajo/ot':List.summary('ordenes_trabajo',ot),
+  'sisventas/ventas/sale':{total:70},'sisventas/productos/p':{unidad:'Unidad'}
+ }))set(t,p,v);
+ const graph=await G.prepare(Object.fromEntries(G.roots.map(p=>[p,get(t,p)])),{generation:'trial-fixture'});
+ for(const [p,v] of Object.entries(graph.patch))set(t,p,v);
+ const f={t,storage,calls,reads,writes:0};
+ const readFresh=async p=>get(t,p);
+ const businessAuth=require('../cotizador/user-access').createBusinessAuth({verifyIdToken:async token=>{
+  if(token!=='synthetic')throw Error('invalid');return {uid:actor.uid};
+ }},{ref:p=>({get:async()=>({val:()=>get(t,p)})})});
+ const handle=create({businessAuth,databaseURL,Adapter:require('../js/core/stock-clean-ot-adapter.v1'),
+  isService:require('../js/core/ot-firebase-read.v1').isService,readFresh,readAsUser:readFresh,
+  atomicCommit:async({patch,preconditions,operationId})=>{
+   for(const [p,v]of Object.entries(preconditions))a.deepEqual(get(t,p),v);
+   for(const [p,v]of Object.entries(patch))set(t,p,v);
+   f.writes++;return {operationId,committed:true};
+  }});
+ let seq=0;
+ const root=f.root={document:new EventTarget(),fbApp:app,fbDB:{app},fbAuth:{app,currentUser:actor},
+  currentUserUid:'actor',currentRole:'admin',currentUser:'Actor ficticio',isAuthenticated:true,
+  fetch:a.fail,fbUpdate:a.fail,fbRef:a.fail,SVOTLifecycle:Object.freeze({}),setTimeout,clearTimeout,
+  crypto:{randomUUID:()=> 'op-'+(++seq)},PERMISOS_ROLES:{admin:structuredClone(permissions)},
+  permisoModulo:m=>root.PERMISOS_ROLES.admin.indiceModulos[m]===true,
+  svPuedeLeerDominio:d=>d==='ordenesTrabajo'&&root.permisoModulo('ordentrabajo'),
+  tienePermiso:k=>k==='ot.entregarMateriales'&&root.PERMISOS_ROLES.admin.acciones.ot.entregarMateriales,
+  svCapturarContextoOperacion:()=>()=>root.fbAuth.currentUser===actor&&root.fbDB.app===app,
+  sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
+ require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
+ const options=f.options={cutId,readFresh:async path=>{reads.push(path);return readFresh(path);},
+  send:async(raw,authorization,signal)=>{
+   signal.throwIfAborted();const body=JSON.parse(raw);calls.push(body);
+   const result=await handle({method:'POST',headers:{authorization}},'/v4/ot/materials',body);
+   if(f.lost)throw Error('ACK');return result;
+  }};
+ f.mount=()=>install(root,options);
+ f.ot=()=>({...get(t,otPath),fbKey:'ot'});
+ f.deliver=trial=>trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:2}]},{kind:'delivery'});
+ return f;
+}
+test('instalación explícita, sólo una lectura de corte, regularización y reversión con transporte real en RAM',async t=>{
+ const f=await fixture(),previous=f.root.SVOTLifecycle;
+ a.deepEqual(f.reads,[]);const trial=await f.mount();t.after(trial.dispose);
+ a.equal(f.root.SVOTLifecycle,previous);a.deepEqual(f.reads,['sisventas/config/stockFlow']);
+ await a.rejects(f.mount(),{code:'SV_OT_TRIAL'});
+ const result=await f.deliver(trial);
+ a.equal(result.confirmed,true);a.equal(get(f.t,sku).general,0);
+ a.equal(result.ot.remitosEntrega['op-1'].ajustesStock[0].regularizado,2);
+ const undo=await trial.lifecycle.save(result.ot,{undoDelivery:'op-1'},{kind:'delivery'});
+ a.equal(undo.ot.materiales[0].entregada,0);a.equal(undo.ot.materiales[0].costoUnitarioCompra,19);
+ a.equal(get(f.t,sku).general,0);a.equal(f.writes,2);a.equal(f.calls.length,2);
+ a.deepEqual(f.calls[1].intent.lines,[{undoDelivery:'op-1'}]);
+ for(const body of f.calls)a.deepEqual(Object.keys(body.intent).sort(),['at','cutId','expectedRevision','hash','kind','lines','operationId','otKey']);
+ trial.dispose();trial.dispose();a.equal(getEventListeners(f.root.document,event).length,0);
+ a.throws(()=>trial.lifecycle.route('delivery'),{code:'SV_OT_DIRECT_RETIRED'});
+});
+test('acuse perdido, remontaje y verificación sin repetir POST',async t=>{
+ const f=await fixture(),trial=await f.mount();f.lost=true;
+ await a.rejects(f.deliver(trial),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ trial.dispose();a.equal(f.storage.size,1);
+ const next=await f.mount();t.after(next.dispose);
+ a.equal((await next.lifecycle.resolve(f.ot())).confirmed,true);
+ a.equal(f.storage.size,0);a.equal(f.calls.length,1);a.equal(f.writes,1);
+});
+test('rechazo remoto sin fallback',async t=>{
+ const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ set(f.t,'sv_permisos/admin/acciones/ot/entregarMateriales',false);
+ await a.rejects(f.deliver(trial),{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(f.calls.length,1);a.equal(f.writes,0);a.equal(f.storage.size,0);
+});
+for(const [name,change] of Object.entries({
+ corte:f=>f.options.cutId='otro',base:f=>f.root.fbApp.options.databaseURL='https://otro.invalid',
+ modulo:f=>f.root.PERMISOS_ROLES.admin.indiceModulos.ordentrabajo=false,
+ visor:f=>f.root._impersonacionOriginal={uid:'actor'},activo:f=>f.root.SVOTDirectConfig={enabled:true},
+ puerto:f=>delete f.options.send
+}))test('instalación bloqueada por '+name,async()=>{
+ const f=await fixture();change(f);await a.rejects(f.mount());
+ a.equal(f.calls.length,0);a.equal(f.writes,0);a.equal(getEventListeners(f.root.document,event).length,0);
+});
+test('retiro durante preparación sin envío ni listeners pendientes',async()=>{
+ const f=await fixture();f.options.readFresh=async path=>{
+  f.root.document.dispatchEvent(new Event(event));return get(f.t,path);
+ };
+ await a.rejects(f.mount());a.equal(f.calls.length,0);
+ a.equal(getEventListeners(f.root.document,event).length,0);
+});
+test('revocación después de preparar retira la ruta y prohíbe el envío',async()=>{
+ const f=await fixture(),trial=await f.mount(),ot=f.ot();
+ const prepared=await trial.lifecycle.prepare(ot,{kind:'delivery'});
+ f.root.document.dispatchEvent(new Event(event));
+ await a.rejects(trial.lifecycle.save(ot,{entregas:[{index:0,qty:2}]},{kind:'delivery',prepared}));
+ a.equal(f.calls.length,0);a.equal(getEventListeners(f.root.document,event).length,0);
+});
+test('retiro después del commit conserva el intento y sólo permite recuperar con la misma sesión',async t=>{
+ const f=await fixture(),controller=new AbortController(),send=f.options.send;
+ const trial=await install(f.root,{...f.options,signal:controller.signal,send:async(...args)=>{
+  const ack=await send(...args);controller.abort();return ack;
+ }});
+ await a.rejects(f.deliver(trial),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ a.equal(trial.current(),false);a.equal(f.writes,1);a.equal(f.storage.size,1);
+ a.equal(getEventListeners(f.root.document,event).length,0);
+ const next=await f.mount();t.after(next.dispose);
+ a.equal((await next.lifecycle.resolve(f.ot())).confirmed,true);
+ a.equal(f.storage.size,0);a.equal(f.calls.length,1);
+});
+for(const [name,change] of [
+ ['identidad',root=>root.currentUserUid='nuevo'],
+ ['base',root=>root.fbDB={app:root.fbApp}],
+ ['revisión',root=>root.PERMISOS_ROLES.admin.indiceRevision++]
+])test('cambio silencioso de '+name+' entre preparación y envío',async t=>{
+ const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ const ot=f.ot(),prepared=await trial.lifecycle.prepare(ot,{kind:'delivery'});
+ change(f.root);
+ await a.rejects(trial.lifecycle.save(ot,{entregas:[{index:0,qty:2}]},{kind:'delivery',prepared}));
+ a.equal(trial.current(),false);a.equal(f.calls.length,0);a.equal(f.writes,0);
+});
+for(const first of [true,false])test('montaje conjunto recupera sólo el remito '+(first?'inicial':'posterior')+' sin reenviar',async t=>{
+ const f=await fixture(),trial=await f.mount();t.after(trial.dispose);
+ const inv={general:1,stockFlowRevision:2,_svReadRevision:5,_svReadOperation:'oc1',enCompra:1};
+ const summary=sku.replace('sisventas/','sisventas/compras_resumen/');
+ set(f.t,sku,inv);set(f.t,summary,require('../cotizador/operational-read-model').summary('inventario_operativo',inv));
+ const deliver=qty=>trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty}]},{kind:'delivery'});
+ await deliver(1);await deliver(1);
+ const id=first?'op-1':'op-2',other=first?'op-2':'op-1';
+ const before=f.ot(),kept=structuredClone(before.remitosEntrega[other]);
+ if(first)kept.stockProof=structuredClone(before.stockTransition);
+ a.equal(before.materiales[0].entregada,2);a.equal(get(f.t,sku).general,0);
+ a.equal(before.remitosEntrega['op-2'].ajustesStock[0].regularizado,1);
+ f.lost=true;
+ const undo=()=>trial.lifecycle.save(before,{undoDelivery:id},{kind:'delivery'});
+ const both=await Promise.allSettled([undo(),undo()]);
+ a.ok(both.every(r=>r.status==='rejected'));
+ a.ok(both.some(r=>r.reason.code==='SV_STOCK_WRITE_UNCONFIRMED'));
+ a.equal(f.storage.size,1);a.equal(f.calls.length,3);a.equal(f.writes,3);
+ trial.dispose();f.lost=false;
+ const next=await f.mount();t.after(next.dispose);
+ const result=await next.lifecycle.resolve(f.ot());
+ a.equal(result.confirmed,true);a.equal(f.storage.size,0);
+ a.equal(result.ot.stockTransition.undoDelivery,id);
+ a.deepEqual(result.ot.remitosEntrega,{[other]:kept});
+ a.equal(result.ot.materiales[0].entregada,1);
+ a.equal(result.ot.materiales[0].costoUnitarioCompra,19);
+ a.equal(result.ot.audit.filter(x=>x.tipo==='entrega_deshecha'&&x.remito.id===id).length,1);
+ for(const p of [sku,summary])a.equal(get(f.t,p).general,first?1:0);
+ a.equal(get(f.t,sku).enCompra,1);
+ a.equal((await next.lifecycle.resolve(f.ot())).status,'none');
+ a.equal(f.calls.length,3);a.equal(f.writes,3);
+});

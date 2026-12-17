@@ -32,7 +32,7 @@ async function setup({lazy=true,noPort=false,deny=false,ready=true,onRead}={}){
  if(lazy){a.equal(api.state(),'module');load('modules/purchase-orders');}
  const ui=root.SisVentasCompras;
  ui.state.activeOrder={...structuredClone(f.tree.sisventas.ordenes[f.orderKey]),fbKey:f.orderKey};
- return {f,entries,root,doc,api,ui,notices,installed,reads};
+ return {f,entries,root,doc,api,ui,notices,installed,reads,load};
 }
 for(const lazy of [true,false])test('instala una sesión con carga diferida '+lazy,async()=>{
  const t=await setup({lazy});a.equal(await t.api.refresh(),true,t.api.state());a.equal(t.installed.length,1);
@@ -279,4 +279,25 @@ test('approved local remount uses only the selected base and account pending nam
  a.equal(t.f.attempts,0);
  a.equal(ui.state.receiptBusy??false,false);
  api.dispose();
+});
+
+test('Reevaluar el script y refrescar concurrentemente comparte sesión y escritor',async()=>{
+ const t=await setup({noPort:true});
+ a.equal(await t.api.refresh(),false);a.equal(t.reads.length,0);
+ let creates=0;
+ t.root.SVReceiptConditionalV4={create:()=>{creates++;return {compareAndUpdate:t.f.options.compareAndUpdate};}};
+ t.load('core/v4/receipt-bootstrap');
+ const second=t.root.SVReceiptBootstrapV4.bind(t.root);
+ a.equal(second,t.api);
+ a.deepEqual(await Promise.all([second.refresh(),t.api.refresh()]),[true,true]);
+ a.equal(creates,1);a.equal(t.installed.length,1);
+ const port=t.installed[0].instance;
+ const before=structuredClone(t.f.tree.sisventas.inventario_operativo.product);
+ const handle=await port.prepare(t.f.request);
+ a.deepEqual(t.f.tree.sisventas.inventario_operativo.product,before);
+ a.equal((await port.commit(handle)).status,'committed');
+ a.equal(t.f.writes,1);a.equal(t.f.tree.sisventas.inventario_operativo.product.general,before.general+1);
+ second.dispose();second.dispose();
+ const fresh=t.root.SVReceiptBootstrapV4.bind(t.root);
+ a.equal(await fresh.refresh(),true);a.equal(t.installed.length,2);fresh.dispose();
 });

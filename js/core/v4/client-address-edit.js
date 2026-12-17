@@ -30,9 +30,13 @@
       !key(binding.clienteKey)||!key(binding.sedeKey)||orderKeys.length>125||!orderKeys.every(key))throw conflict();
    const mayEdit=root.SVV4Session?.bind(root).editGuard('clientes.guardar',{cliente:prior})??
     (()=>root.tienePermiso?.('clientes.editar')===true);
-   const check=()=>{if(!context()||root.SVClientAccountHost?.coordinated?.()!==true||
+   const host=root.SVClientAccountHost;
+   const check=()=>{if(!context()||host!==root.SVClientAccountHost||host?.coordinated?.()!==true||
      !mayEdit())throw conflict();};
-   check();
+   // LaborWrites.atomic prepara el modo del cliente antes de invocar build.
+   // No repetir esa lectura ni escribir si la preparación no acredita coordinación.
+   if(!context()||!mayEdit()||typeof host?.coordinated!=='function'||
+      (host.coordinated()!==true&&(typeof host.start!=='function'||typeof host.prepareWrite!=='function')))throw conflict();
    const client='sisventas/clientes/'+id,index='sisventas/clientes_unificados_indice/'+id;
    const structure='sisventas/clientes_unificados/'+binding.clienteKey;
    const paths=[client,index,structure,...orderKeys.map(ot=>'sisventas/ordenes_trabajo/'+ot)];

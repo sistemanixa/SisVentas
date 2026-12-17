@@ -150,3 +150,43 @@ test('plazo de escucha OT libera su fuente y conserva cliente confirmado con sec
  const f=fixture();f.ctx.otData=[{fbKey:'ot-wait',clienteFbKey:'client-demo',dir:'ANTERIOR 1'}];let callback,stops=0;
  f.ctx.fbOnValue=(ref,next)=>{callback=next;return()=>{stops++;};};const p=f.ctx.guardarNuevoGenerico();await tick();f.writes[0].resolve();await tick();assert.equal(f.writes.length,1);f.fire(20000);await tick();assert.equal(stops,1);assert.equal(f.writes.length,2);f.writes[1].resolve();assert.equal(await p,true);assert.match(f.notices.at(-1),/Cliente guardado.*direcciones de OT/);callback({val:()=>({})});await tick();assert.equal(f.writes.length,2);assert.equal(f.ctx.otData[0].dir,'ANTERIOR 1');
 });
+
+for(const mounted of [false,true])for(const mode of ['alta','telefono','domicilio']){
+ test('Cliente '+mode+' con proveedor de domicilio '+mounted,async()=>{
+  const f=fixture(mode!=='alta');
+  f.ctx.SVV4Session=require('../js/core/v4/session');
+  if(mounted)f.ctx.SVV4ClientAddressEdit=require('../js/core/v4/client-address-edit');
+  if(mode!=='alta')f.modal._svClienteEditBase={token:f.modal._svFormToken,record:structuredClone(f.ctx.clientesData[0])};
+  if(mode==='telefono')f.fields['nc-dir'].value='ANTERIOR 1';
+  f.fields['nc-tel'].value='98765';
+  const first=f.ctx.guardarNuevoGenerico();
+  assert.equal(f.ctx.guardarNuevoGenerico(),first);
+  await f.drain();
+  if(mode==='domicilio'){
+   assert.equal(await first,false);
+   assert.equal(f.writes.length,0);assert.equal(f.state.closed,0);
+   return;
+  }
+  assert.equal(await first,true);
+  assert.equal(f.writes.length,2);
+  assert.equal(f.writes[0].kind,mode==='alta'?'transaction':'update');
+  assert.equal(f.writes[0].data.tel||f.writes[0].data.telefono,'98765');
+  assert.equal(f.writes[1].path,'');
+  assert.equal(f.state.closed,1);
+  assert.equal(f.activity.length,1);
+  assert.equal(f.reads.length,0);
+ });
+}
+
+test('Sin proveedor no degradar a guardado secuencial ante evidencia incompleta o contradictoria',async()=>{
+ for(const scenario of ['identidad','base','cache','cambio','alias']){
+  const f=fixture(),prior=structuredClone(f.ctx.clientesData[0]),next={...prior,tel:'98765'};
+  f.ctx.SVV4Session=require('../js/core/v4/session');
+  if(scenario==='identidad')prior.fbKey='otra';
+  if(scenario==='cache')f.ctx.clientesData.length=0;
+  if(scenario==='cambio')f.ctx.clientesData[0].dir='OTRA';
+  if(scenario==='alias')next.direccion='OTRA';
+  await assert.rejects(f.ctx.fbGuardarCliente(next,{baseEdicion:scenario==='base'?null:prior}),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+  assert.equal(f.writes.length,0);assert.equal(f.reads.length,0);
+ }
+});

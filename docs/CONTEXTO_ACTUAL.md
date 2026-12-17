@@ -6835,3 +6835,9 @@ Entrega conjunta regulariza sólo faltante de stock y deja el detalle en el remi
 ### V4 local · reversión por ID y OT extensa
 
 Múltiples remitos y productos, reintegro neto por grupo, verificación de regularizaciones y preservación de costos. El cierre con custodia completa conserva el remito. El ensayo HTTP usa loopback efímero. Regresión 1437 aprobadas, 1 comparativa omitida. Tras optimizar el transporte, 108/108 focales. La OT sintética de 1403315 bytes exige 14 lecturas de proveedor en lugar de 18, 1418240 bytes en lugar de 2821748. Conteo en ensayo, no tráfico productivo. Requiere comparar todas las precondiciones en un mismo commit. Sin activación de proveedor ni autorización de Firebase para la reversión.
+
+### V4 local sobre 6b51773f — continuidad de operaciones
+
+Clientes carga el editor de domicilio y permite editar teléfono sin ese módulo si la dirección se conserva. Compras evita montar dos escritores. F8 recrea sesión entre cobros y tras rechazo de recepción. Entrega y reversión por remito con regularización neta probadas por HTTP local y SQLite temporal, con dos procesos y caída. Consulta optativa de acuse de entrega con ficha pendiente de refrescar, 1.404.743 a 867 bytes JSON simulados, dos lecturas. Sin activación remota.
+
+Pruebas locales reg133 antes de incrementales 1468 aprobadas y una comparación histórica omitida. com135 después, 223 focales aprobadas sin omisiones. No sumar. Pendientes pruebas Firebase simple y vinculada, unificar validación de acuse y medir transporte. Sin cambios en V3 o producción.

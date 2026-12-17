@@ -1,5 +1,9 @@
 (function(root,factory){
  'use strict';
+ if(typeof module!=='object'&&typeof root.SVReceiptBootstrapV4?.bind==='function'){
+  if(root.document?.addEventListener)root.SVReceiptBootstrapV4.bind(root);
+  return;
+ }
  const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;
  else{

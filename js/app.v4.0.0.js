@@ -6973,7 +6973,20 @@ function fbGuardarCliente(cli, opciones) {
   return Promise.resolve().then(async function(){
     if (!vigente()) throw new Error('La vista o la sesión cambió antes de guardar');
     var addressEdit = window.SVV4ClientAddressEdit;
-    if (datos.fbKey && addressEdit && (addressEdit.address(opciones.baseEdicion || anterior) !== addressEdit.address(datos))) {
+    if (datos.fbKey && (opciones.baseEdicion || window.SVV4Session || addressEdit) && (typeof addressEdit?.address !== 'function' || typeof addressEdit?.create !== 'function')) {
+      // Sin el coordinador sólo se admite una ficha cuyo domicilio siga intacto.
+      var direccionBase = String(opciones.baseEdicion?.dir || opciones.baseEdicion?.direccion || '').trim();
+      var direccionActual = String(anterior?.dir || anterior?.direccion || '').trim();
+      var direccionNueva = String(datos.dir || datos.direccion || '').trim();
+      var aliasDistinto = [opciones.baseEdicion, anterior, datos].some(function(ficha) {
+        return ficha && ['dir','direccion'].some(function(campo) {
+          return ficha[campo] != null && String(ficha[campo]).trim() !== direccionNueva;
+        });
+      });
+      if (!anterior || opciones.baseEdicion?.fbKey !== datos.fbKey || direccionBase !== direccionNueva || direccionActual !== direccionNueva || aliasDistinto) {
+        throw Object.assign(new Error('No se pudo comprobar el domicilio. Recargá la aplicación antes de editar.'), {code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+      }
+    } else if (datos.fbKey && addressEdit && (addressEdit.address(opciones.baseEdicion || anterior) !== addressEdit.address(datos))) {
       if (!opciones.baseEdicion) throw new Error('Volvé a abrir el cliente antes de cambiar su domicilio.');
       var connection = clientesUnificadosIndice[String(datos.fbKey)];
       return addressEdit.create(window).save({

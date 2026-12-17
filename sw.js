@@ -242,6 +242,7 @@ const SHELL = [
   './js/core/v4/operation-registry.js?v=4.0.0',
   './js/core/v4/financial-confirmation.js?v=4.0.0',
   './js/core/v4/sale-observation-edit.js?v=4.0.0',
+  './js/core/v4/client-address-edit.js?v=4.0.0',
   './js/core/v4/commercial-observation-controller.js?v=4.0.0',
   './js/core/guarded-writes.js?v=4.0.0',
   './js/core/session-assets.js?v=4.0.0',

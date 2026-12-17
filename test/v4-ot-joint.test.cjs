@@ -40,6 +40,122 @@ async function setup(kind='delivery',now=()=>400,seed){
  f.run=async()=>api.save(await api.prepare({kind,otKey:'ot',expectedRevision:2}),[{rowKey:'0',productKey:'product',quantity:1}]);
  return f;
 }
+
+function seedLargeAck(ot){
+ const size=v=>Buffer.byteLength(JSON.stringify(v));
+ ot.notasTecnico=[{foto:'data:image/jpeg;base64,'}];
+ ot.notasTecnico[0].foto+='A'.repeat(1389483-size(ot.notasTecnico));
+ ot.materiales[0].detalle='';ot.materiales[0].detalle='m'.repeat(896-size(ot.materiales));
+ ot.observaciones='';ot.observaciones='n'.repeat(1403315-size(ot));
+ a.equal(size(ot),1403315);
+}
+async function pendingDelivery(){
+ const f=await setup('delivery',()=>1800000000000,seedLargeAck);
+ const store=new Map(),sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const ot={...get(f.t,path),fbKey:'ot'},reads=[];
+ const readFresh=async p=>{
+  const value=await f.ports.readFresh(p);
+  reads.push([p,Buffer.byteLength(JSON.stringify(value))]);
+  await f.intercept?.(p);
+  return value;
+ };
+ const open=(overrides={})=>require('../js/core/stock-clean-ot-session.v1').create({
+  ...f.ports,readFresh,sessionStorage,databaseURL:'https://fixture.invalid',readConfirmed:()=>readFresh(path),...overrides});
+ f.lost=true;
+ await a.rejects(open().save(ot,{entregas:[{index:0,qty:1}]},{kind:'delivery'}),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ a.equal(f.writes,1);a.equal(store.size,1);reads.length=0;
+ return {f,ot,open,reads,store};
+}
+for(const mode of ['document','receipt'])test('OT ACK aislado '+mode,async t=>{
+ const {f,ot,open,reads,store}=await pendingDelivery();
+ set(f.t,path+'/notasTecnico/0/foto','N'+ot.notasTecnico[0].foto.slice(1));
+ const session=open();
+ const result=mode==='document'?await session.resolve(ot):await session.resolveReceipt(ot.fbKey);
+ a.equal(result.status,'committed');a.equal(result.operationId,'op');
+ a.equal(store.size,0);a.equal(f.writes,1);a.equal(f.attempts,1);
+ a.equal(get(f.t,sku).general,10);
+ a.equal(reads.length,2);
+ t.diagnostic(JSON.stringify({mode,reads,bytes:reads.reduce((s,[,n])=>s+n,0)}));
+ if(mode==='document'){
+  a.deepEqual(result.ot,{...get(f.t,path),fbKey:'ot'});
+  a.notDeepEqual(result.ot.notasTecnico,ot.notasTecnico);
+ }else{
+  a.deepEqual(result,{status:'committed',operationId:'op',requiresRefresh:true});
+  a.deepEqual(reads.map(([p])=>p),[path+'/stockTransition',sku+'/stockTransition']);
+  a.equal((await session.resolveReceipt('ot')).status,'none');
+  a.equal(reads.length,2);
+ }
+});
+for(const mode of ['pointer','certificate','denied','retired','base','actor'])test('OT ACK aislado conserva pendiente '+mode,async()=>{
+ const {f,open,store}=await pendingDelivery(),saved=[...store];
+ let active=true;
+ const actor=f.ports.capture();
+ const opts={current:x=>active&&x===actor};
+ if(mode==='base')opts.databaseURL='https://other.invalid';
+ if(mode==='actor'){opts.capture=()=>({uid:'other'});opts.current=x=>x.uid==='other';}
+ if(mode==='pointer')set(f.t,sku+'/stockTransition/operationId','new');
+ if(mode==='certificate')set(f.t,path+'/stockTransition/afterOTRevision',77);
+ f.intercept=p=>{
+  if(mode==='denied')throw Error('denied');
+  if(mode==='retired'&&p.startsWith(sku+'/'))active=false;
+ };
+ const attempt=open(opts).resolveReceipt('ot');
+ if(mode==='denied'||mode==='retired')await a.rejects(attempt,mode==='denied'?/denied/:{code:'SV_STOCK_SESSION'});
+ else a.equal((await attempt).status,['base','actor'].includes(mode)?'none':'unknown');
+ a.deepEqual([...store],saved);a.equal(f.attempts,1);a.equal(f.writes,1);
+});
+test('OT ACK aislado no consume un intento sin punteros',async()=>{
+ const {open,store}=await pendingDelivery();
+ const [k,raw]=[...store][0],intent=JSON.parse(raw);
+ intent.expected.pointers={};
+ store.set(k,JSON.stringify(intent));
+ const saved=[...store];
+ a.equal((await open().resolveReceipt('ot')).status,'unknown');
+ a.deepEqual([...store],saved);
+});
+// Optional protocol experiment only. One authorized full snapshot supplies
+// both the projection and its notes commitment. No HTTP route installed.
+for(const scenario of ['same','changed','removed','wrongHash','wrongOperation','pointer'])test('OT ACK proyección '+scenario,async t=>{
+ const {f,ot,open,reads,store}=await pendingDelivery(),saved=[...store];
+ if(scenario==='changed')set(f.t,path+'/notasTecnico/0/foto','B'+ot.notasTecnico[0].foto.slice(1));
+ if(scenario==='removed')set(f.t,path+'/notasTecnico',null);
+ if(scenario==='pointer')set(f.t,sku+'/stockTransition/operationId','later');
+ const digest=v=>require('node:crypto').createHash('sha256').update(JSON.stringify(v)).digest('hex');
+ const notes=structuredClone(ot.notasTecnico);
+ const scope=['demo','actor','cut','ot','op'];
+ const hash=digest([...scope,notes]);
+ let returned=0,upstream=0;
+ const readConfirmed=async(key,op)=>{
+  const fresh=await f.ports.readFresh(path);
+  upstream=Buffer.byteLength(JSON.stringify(fresh));
+  const matched=Object.hasOwn(fresh,'notasTecnico')&&digest([...scope,fresh.notasTecnico])===hash;
+  const reply={scope:[...scope],fresh,reuse:matched?hash:null};
+  if(matched)delete fresh.notasTecnico;
+  if(scenario==='wrongHash')reply.reuse='0'.repeat(64);
+  if(scenario==='wrongOperation')reply.scope[4]='another';
+  returned=Buffer.byteLength(JSON.stringify(reply));
+  if(digest(reply.scope)!==digest(['demo','actor','cut',key,op]))throw Error('scope');
+  if(reply.reuse!==null){
+   if(reply.reuse!==hash||Object.hasOwn(fresh,'notasTecnico'))throw Error('notes');
+   fresh.notasTecnico=notes;
+  }
+  return fresh;
+ };
+ const attempt=open({readConfirmed}).resolve(ot);
+ if(scenario.startsWith('wrong'))await a.rejects(attempt,/scope|notes/);
+ else if(scenario==='pointer')a.equal((await attempt).status,'unknown');
+ else{
+  const result=await attempt;
+  a.equal(result.confirmed,true);
+  a.deepEqual(result.ot,{...get(f.t,path),fbKey:'ot'});
+  a.equal(store.size,0);
+  a.equal(reads.length,1);
+  t.diagnostic(JSON.stringify({scenario,upstream,returned,pointer:reads[0][1],downstream:returned+reads[0][1]}));
+  if(scenario==='same')a.ok(returned<20000);
+ }
+ if(scenario.startsWith('wrong')||scenario==='pointer')a.deepEqual([...store],saved);
+ a.equal(f.writes,1);a.equal(f.attempts,1);
+});
 for(const kind of ['delivery','returnReceived'])test(kind+' original, espejo e índice en un envío',async()=>{
  const f=await setup(kind);await f.run();a.equal(f.writes,1);
  a.equal(get(f.t,sku).general,kind==='delivery'?10:12);

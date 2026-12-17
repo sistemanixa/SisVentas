@@ -32,7 +32,7 @@ function fixture(){
   sincronizarDireccionClienteEnOTs:abort,sincronizarClienteEnEstructura:abort};
  vm.createContext(box);
  vm.runInContext(source.slice(source.indexOf('function fbGuardarCliente('),source.indexOf('function normalizarProductosFirebase(')),box);
- return {records,calls,save:()=>box.fbGuardarCliente({...original,dir:'NUEVA',direccion:'NUEVA'},{baseEdicion:original})};
+ return {box,host,records,calls,save:()=>box.fbGuardarCliente({...original,dir:'NUEVA',direccion:'NUEVA'},{baseEdicion:original})};
 }
 test('controller runs one guarded multipath edit scoped to exact domicile and open OT',async()=>{
  const f=fixture(),result=await f.save();
@@ -55,4 +55,43 @@ test('Un cambio de domicilio conserva teléfono, correo y categoría propios de 
  const patch=f.calls[0].value;
  for(const name of ['telefono','email','categoria'])a.equal(patch[group+'/sedes/office/'+name],undefined);
  a.equal(patch[ot+'/domicilio'],'NUEVA');
+});
+
+test('El formulario nunca pasa a escritura secuencial al faltar el proveedor',async()=>{
+ for(const port of ['SVV4ClientAddressEdit','SVGuardedWrites','SVLaborWrites']){
+  const f=fixture();delete f.host[port];
+  let writes=0;f.box.svEsperarRespuestaGuardado=async value=>value;f.host.fbUpdate=()=>{writes++;};
+  await a.rejects(f.save(),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+  a.equal(writes,0);a.equal(f.calls.length,0);
+ }
+});
+test('Carga explícita del módulo cliente, sesión y permisos actuales',async()=>{
+ const path='js/core/v4/client-address-edit.js?v=4.0.0';
+ for(const doc of [readActiveApp().index,fs.readFileSync(require.resolve('../sw.js'),'utf8')])a.equal(doc.split(path).length,2);
+ for(const allowed of [false,true]){
+  const f=fixture(),root=f.host,app={options:{databaseURL:'https://fixture.invalid'}};
+  Object.assign(root,{document:new EventTarget(),fbApp:app,isAuthenticated:true,svCapturarContextoOperacion:()=>()=>true,
+   SISVENTAS_PERMISOS_ACCION:{'clientes.editar':{modulo:'clientes'}},tienePermiso:k=>allowed&&k==='clientes.editar',
+   SVV4Session:require('../js/core/v4/session'),SVOperationRegistryV4:require('../js/core/v4/operation-registry')});
+  root.fbDB.app=root.fbAuth.app=app;
+  delete root.SVV4ClientAddressEdit;
+  vm.runInNewContext(fs.readFileSync(require.resolve('../js/core/v4/client-address-edit'),'utf8'),{globalThis:root,structuredClone});
+  if(allowed){await f.save();a.equal(f.calls[0].value[key+'/dir'],'NUEVA');}
+  else await a.rejects(f.save(),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+  a.equal(f.calls.length,Number(allowed));
+ }
+});
+
+test('Arranque en frío usa una sola preparación en LaborWrites y exige modo coordinado',async()=>{
+ for(const result of [true,false,'paused']){
+  const f=fixture();let ready=false,checks=0;
+  f.host.SVClientAccountHost={start:a.fail,coordinated:()=>ready,async prepareWrite(){
+   checks++;
+   if(result==='paused')throw Object.assign(Error('pause'),{code:'SV_CLIENT_ACCOUNTS_PAUSED'});
+   ready=result;return result;
+  }};
+  if(result===true)await f.save();
+  else await a.rejects(f.save(),{code:result==='paused'?'SV_CLIENT_ACCOUNTS_PAUSED':'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+  a.equal(checks,1);a.equal(f.calls.length,Number(result===true));
+ }
 });
