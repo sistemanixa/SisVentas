@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "f23a089dd25defc5c73d6db3b3ceba3918cbb225fc31b2b8596fe62705b8ae6b",
-    "tables": "5d22124b972459b7f9499785bf0cf0c99318ad69c77d27844ea81e441344fe39"
+    "inputs": "3a91b5578917fe767495a6e6e9ad3e7badbd16d20c43a5a2331d86fc07aafa27",
+    "tables": "dc8e33698e8d0b1a19bcf48b92bb9c886644583311ca2942dcd460d4a91c7c80"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "a66a0ec37ce08a1f4d864c87db6e04f222b62418c64096a297b9ef41909db788",
+    "js/app.v4.0.0.js": "dc4085cbb94f81872e5dda0ccff2045756aecd93d744c721f38b58f38000f13e",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",

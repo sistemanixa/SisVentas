@@ -33,7 +33,7 @@ for(const id of [40,43])test(id+' simulación',async t=>{
  const start=performance.now();await action();if(id===40&&process.env.QA_OVERLAP)a.equal(m.peak,2);t.diagnostic(JSON.stringify({id,...m,ms:Math.round(performance.now()-start)}));
 });
 test('49 dos lecturas independientes, un solo alta',async t=>{
- const setup=extract('ot-sale-create-command',"test('Guard y proyectores",s=>s.replace('async function fixture','async function inner')+'\nasync function fixture(){const f=await inner();return {...f,run:()=>f.command.execute(actor,body)}}');
+ const setup=extract('ot-sale-create-command',"\ntest(",s=>s.replace('async function fixture','async function inner')+'\nasync function fixture(){const f=await inner();return {...f,run:()=>f.command.execute(actor,body)}}');
  const f=await setup(),store=f.backend.store,read=store.read.bind(store),seen=new Set(),m={calls:0,bytes:0,peak:0,active:0};
  store.read=async path=>{
   const measure=(path.startsWith('sisventas/ordenes_trabajo/ot_')||path==='sv_chat_directorio/u')&&!seen.has(path);

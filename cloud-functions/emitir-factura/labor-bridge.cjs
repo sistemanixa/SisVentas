@@ -31,7 +31,7 @@ function receptorIvaV4(){
   if(index){
    const siteRecord=group?.sedes?.[index.sedeKey];
    if(group?.esquema!==1||!Array.isArray(group.legacyFbKeys)||!group.legacyFbKeys.includes(id)||
-      !group.legacyFbKeys.includes(group.principalLegacyFbKey)||siteRecord?.legacyFbKey!==id||
+      !group.legacyFbKeys.includes(group.principalLegacyFbKey)||siteRecord?.legacyFbKey!==id||siteRecord.activo===false||
       site.clientePrincipalFbKey&&site.clientePrincipalFbKey!==group.principalLegacyFbKey)
     error('Revisá el titular y el domicilio agrupado.');
    primary=group.principalLegacyFbKey;
@@ -43,8 +43,8 @@ function receptorIvaV4(){
  function fiscalSale(sale,site,primary,client){
   if(!client||client.activo===false||client.clientePrincipalFbKey||client.fbKey&&client.fbKey!==primary)error('Revisá la ficha del titular.');
   const result=resolve({...sale,clienteFbKey:primary,clienteKey:primary,fbKeyCliente:primary},client);
-  const siteCode=site.condicionImpositiva||site.condicionIva||site.condicionIVA;
-  if(site!==client&&((siteCode&&code(siteCode)!==result.code)||[site.cuit,site.CUIT].some(v=>v&&digits(v)!==result.cuit)))
+  const siteCodes=[site.condicionImpositiva,site.condicionIva,site.condicionIVA].filter(Boolean);
+  if(site!==client&&(siteCodes.some(v=>code(v)!==result.code)||[site.cuit,site.CUIT,site.cuitDni,site.documentoFiscal,site.dniFiscal].some(v=>v&&digits(v)!==result.cuit)))
    error('Los datos fiscales del domicilio y el titular no coinciden.');
   return result;
  }
@@ -64,7 +64,9 @@ function receptorIvaV4(){
   const fiscal=conditions[0];
   if(conditions.some(c=>c!==fiscal))error('Revisá las condiciones de IVA contradictorias del cliente.');
   if(!fiscal)error('Completá la condición frente al IVA en Clientes antes de facturar.');
-  const cuit=digits(client.cuit||client.CUIT||client.cuitDni||client.documentoFiscal||client.dniFiscal);
+  const documents=[client.cuit,client.CUIT,client.cuitDni,client.documentoFiscal,client.dniFiscal].filter(Boolean).map(digits);
+  const cuit=documents[0]||'';
+  if(documents.some(d=>!d||d!==cuit))error('Revisá los documentos fiscales contradictorios del cliente.');
   const nombre=String(client.razonSocial||client.razon_social||'').trim();
   if(fiscal!=='CF'&&(!/^\d{11}$/.test(cuit)||!nombre))error('Completá el CUIT y el nombre fiscal en Clientes.');
   if(cuit&&!/^(?:[0-9]{7,8}|[0-9]{11})$/.test(cuit))error('Revisá el documento fiscal.');

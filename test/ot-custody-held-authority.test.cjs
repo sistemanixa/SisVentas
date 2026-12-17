@@ -6,3 +6,17 @@ test('held authority uses projected current rows and full verified sibling origi
 test('held authority keeps unchanged sibling custody and excludes other allocations',async()=>{const f=fixture();f.group=f.group.slice(0,1);let held=await Held.compute({...f,otKey:'ot',productKey:'product'});assert.equal(held.get('0'),5);const g=fixture();g.group=g.group.slice(0,1);g.other.materiales[0].destinoVenta='nueva';g.other.materiales[0].ventaDestinoFbKey='foreign';g.index.other=Index.summary('ordenes_trabajo',g.other);held=await Held.compute({...g,otKey:'ot',productKey:'product'});assert.equal(held.get('0'),3);});
 test('held authority refuses omitted index members and stale sibling summaries',async()=>{const f=fixture();delete f.index.other;await assert.rejects(Held.compute({...f,otKey:'ot',productKey:'product'}));const g=fixture();g.other.materiales[0].entregada=1;await assert.rejects(Held.compute({...g,otKey:'ot',productKey:'product'}));});
 test('held authority refuses unknown physical custody instead of treating it as zero',async()=>{const f=fixture();f.other.materiales[0].custodiaActiva=false;f.index.other=Index.summary('ordenes_trabajo',f.other);await assert.rejects(Held.compute({...f,otKey:'ot',productKey:'product'}));await assert.rejects(Held.compute({...fixture(),otKey:'ot',productKey:'product',query:undefined}));});
+for(const mode of ['permutado','faltante','duplicado','ruta'])test('custodia y manifiesto '+mode,async()=>{
+ const f=fixture();
+ Object.assign(f.other,{notas:'texto',fotos:['imagen']});
+ f.index.other=Index.summary('ordenes_trabajo',f.other);
+ const paths=f.index.other._svListAttachments;
+ assert.equal(paths.length,2);
+ paths.reverse();
+ if(mode==='faltante')paths.pop();
+ if(mode==='duplicado')paths[0]=paths[1];
+ if(mode==='ruta')paths[0].push('otra');
+ const result=Held.compute({...f,otKey:'ot',productKey:'product'});
+ if(mode==='permutado')assert.equal((await result).get('0'),2);
+ else await assert.rejects(result,{code:'SV_OT_MATERIAL_REVIEW'});
+});

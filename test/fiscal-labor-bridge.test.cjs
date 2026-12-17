@@ -318,6 +318,9 @@ test('domicilio agrupado toma la identidad principal verificada y preserva el do
 for(const [name,mutate] of Object.entries({
  indice:r=>delete r.clientes_unificados_indice.s,
  sede:r=>r.clientes_unificados.g.sedes.sede_s.legacyFbKey='otra',
+ inactiva:r=>r.clientes_unificados.g.sedes.sede_s.activo=false,
+ documentoSede:r=>r.clientes.s.documentoFiscal='20999999999',
+ documentoTitular:r=>r.clientes.p.CUIT='20999999999',
  titular:r=>delete r.clientes.p,
  conflicto:r=>r.clientes.s.condicionImpositiva='RI'
 }))test('grupo inconsistente '+name+' detiene interfaz y servidor',async()=>{
@@ -350,4 +353,51 @@ test('la reconversión en la misma clave impide despachar el comprobante anterio
  const f=fixture({ventas:{v:{...sale(),conversionId:'nueva'}}});
  const res=await f.send({...request(),venta:{...sale(),conversionId:'anterior'}});
  assert.equal(res.code,409);assert.equal(f.providerCalls,0);assert.equal(f.get('sv_fiscal_emissions'),null);
+});
+test('productor agrupado → lector V4 → NC conserva identidad, condición y renglones',async()=>{
+ const {raw,v}=grouped();
+ const c=load({currentUser:'Ficticio',clientesData:Object.values(raw.clientes)},['_clienteCategoriaSede','construirActualizacionesEstructuraClientes','receptorIvaV4','receptorVentaV4']);
+ const updates=c.construirActualizacionesEstructuraClientes([{clienteKey:'g',nombre:'Grupo ficticio',miembros:c.clientesData,legacyKeys:['p','s'],principalLegacyFbKey:'p'}],1);
+ c.clientesUnificadosData=raw.clientes_unificados=updates['sisventas/clientes_unificados'];
+ c.clientesUnificadosIndice=raw.clientes_unificados_indice=updates['sisventas/clientes_unificados_indice'];
+ const f=fixture(raw);
+ f.setProvider(()=>authorized('12345678901234'));
+ const info=c.receptorVentaV4(v);
+ const issued=await f.send({...request(),venta:{...v,clienteCuit:info.cuit,clienteRazonSocial:info.nombre},tipoComprobante:info.type,condicionIvaReceptor:info.code});
+ assert.equal(issued.code,200);
+ load(c,['_textoConsultaFiscal','_normalizarCaeFactura','_snapshotConsultaFiscal','_resumenSnapshotFiscal','prepararVentaParaNotaCredito']);
+ const data=issued.body.datos_fiscales,before=copy(data),snapshot=c._snapshotConsultaFiscal(data);
+ assert.ok(snapshot);assert.deepEqual(data,before);
+ assert.equal(snapshot.numero,123);assert.equal(snapshot.cae,'12345678901234');
+ assert.equal(snapshot.cliente.condicion_iva_operacion,'M');
+ assert.equal(snapshot.cliente.documento_nro,info.cuit);
+ assert.equal(snapshot.detalle[0].precio_unitario,100);
+ const saved=f.get('sisventas/ventas/v');
+ let nc;
+ const messages=[];
+ saved.factura.datos_fiscales=snapshot;
+ Object.assign(c,{_svResolverVentaRegistro:()=>saved,document:{getElementById:()=>({remove(){}})},
+  notify:m=>messages.push(m),currentUser:'Ficticio',currentUserEmail:'',TFAPP_CONFIG:{provincia:'Buenos Aires'},
+  SISVENTAS_FUNCTIONS:{emitirFactura:'fixture'},SVServiceAuth:{headers:async()=>({})},
+  verFacturaEmitida(){},setTimeout(){},fetch:async(url,opts)=>{
+   assert.equal(url,'fixture');nc=await f.send(JSON.parse(opts.body));
+   return {ok:nc.code===200,json:async()=>nc.body};
+  }});
+ c.window=c;
+ load(c,['obtenerSnapshotFiscalParaNotaCredito','_svCargaOperacion_emitirNotaCredito']);
+ f.setProvider(()=>authorized('98765432101234'));
+ await c._svCargaOperacion_emitirNotaCredito('v');
+ assert.ok(nc,messages.join(' '));
+ assert.equal(nc.code,200,JSON.stringify(nc.body));
+ assert.equal(nc.body.datos_fiscales.cliente.documento_nro,info.cuit);
+ assert.equal(nc.body.datos_fiscales.total,121);
+ assert.equal(f.providerCalls,2);
+ assert.equal(c._snapshotConsultaFiscal({...data,comprobante:{...data.comprobante,cae:'98765432101234'}}),null);
+});
+test('una segunda condición contradictoria de sede bloquea ambos extremos',async()=>{
+ const {raw,v,context}=grouped(),info=context().receptorVentaV4(v);
+ Object.assign(raw.clientes.s,{condicionImpositiva:'M',condicionIVA:'RI'});
+ const f=fixture(raw);
+ const res=await f.send({...request(),venta:{...v,clienteCuit:info.cuit,clienteRazonSocial:info.nombre},tipoComprobante:info.type,condicionIvaReceptor:info.code});
+ assert.equal(res.code,409);assert.equal(f.providerCalls,0);assert.throws(()=>context().receptorVentaV4(v));
 });

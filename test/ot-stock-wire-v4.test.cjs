@@ -205,7 +205,14 @@ for(const scenario of ['full','fields','revoked'])test('arnés de Seguridad · '
  let state,revoked=false;
  const sizes=await exercise({databaseURL:url,compact:scenario!=='full',
   revocation:scenario==='revoked'?async()=>{revoked=true;}:false,
-  accessToken:async()=>'fixture',loadFixture:data=>{state=data;},
+  accessToken:async()=>'fixture',loadFixture:data=>{
+   state=data;
+   // El almacenamiento puede devolver las propiedades en otro orden.
+   const rows=data.sisventas.ordenes_trabajo;
+   const paths=data.sisventas.listados_resumen.ordenes_trabajo.ot._svListAttachments;
+   rows.ot=Object.fromEntries(Object.entries(rows.ot).sort(([a],[b])=>a<b?-1:a>b?1:0));
+   a.notDeepEqual(List.summary('ordenes_trabajo',rows.ot)._svListAttachments,paths);
+  },
   verifyOTDeliveryFence:async()=>({schema:1,verified:true,canonicalOT:true,inventory:true,rulesDigest:'f'.repeat(64)}),
   fetchImpl:async(u,opts)=>{
    const p=decodeURIComponent(u.pathname.slice(1,-5));
