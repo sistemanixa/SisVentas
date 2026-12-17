@@ -6971,3 +6971,7 @@ Dos pares de lecturas, preservando las barreras inicial y final. 23 pruebas loca
 ### V4: conservar orígenes al navegar y rastrear etapas de conversión
 
 270 pruebas dirigidas en combinación con Equipos y Relevamientos. SVTracePhases se activa sólo por decisión explícita y no registra documentos. Separa bloqueo, relectura, numeración y escritura. Sin medición real.
+
+### V4: comprobar vigencia al volver a presupuesto y agrupar historial
+
+96 verificaciones combinadas. Lecturas finales de venta y presupuesto, cobertura de vínculos, acceso a detalle recuperable, Compras con SQLite de prueba y PDF local. No se acredita CAS remoto ni tiempos de usuario. El SDK directo continúa bloqueado.

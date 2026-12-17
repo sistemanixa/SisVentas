@@ -30,16 +30,28 @@ function requestsFor(key,sale){
  return requests;
 }
 // One bounded pool per pass. Never reuse initial data at the commit barrier.
-async function readLinks(query,domains,key,sale,limit,blocked){
+async function readLinks(query,domains,key,sale,limit,blocked,inspect){
  const specs=requestsFor(key,sale);
- const jobs=domains.flatMap(domain=>specs.map(([field,value])=>({domain,field,value})));
+ // Probe each domain by technical key first, including the preparation.
+ const jobs=specs.flatMap(([field,value])=>domains.map(domain=>({domain,field,value})));
+ const seen=new Map();
  const results=new Array(jobs.length);
  let cursor=0,failure;
  async function worker(){
   while(cursor<jobs.length&&!failure){
    const i=cursor++,{domain,field,value}=jobs[i];
    try{
-    const rows=await query('sisventas/'+domain,field,value)||{};
+    const rows=await query('sisventas/'+domain,field,value);
+    if(rows!==null&&(!rows||typeof rows!=='object'))throw fail('No se pudo verificar la actividad de la venta.');
+    if(rows===null){results[i]={};continue;}
+    if(inspect&&domain==='listas_materiales')for(const [id,list] of Object.entries(rows)){
+     if(seen.has(id)){
+      if(!same(seen.get(id),list))throw fail('La preparación cambió.');
+     }else{
+      inspect(id,list);
+      seen.set(id,list);
+     }
+    }
     if(blocked&&domain!=='listas_materiales'&&Object.keys(rows).length)throw fail(blocked);
     results[i]=rows;
    }catch(e){failure??=e||Error('No se pudo verificar la venta.');}
@@ -54,17 +66,47 @@ async function readLinks(query,domains,key,sale,limit,blocked){
 async function related(query,domain,key,sale){
  return (await readLinks(query,[domain],key,sale,6))[domain];
 }
-async function checkLinks(query,key,sale,message){
- return (await readLinks(query,[...roots,'listas_materiales'],key,sale,16,message)).listas_materiales;
+async function checkLinks(query,key,sale,message,inspect){
+ return (await readLinks(query,['listas_materiales',...roots],key,sale,16,message,inspect)).listas_materiales;
 }
 
-async function assertNoPayments(read,sale,key){Payments.validateCoverage(await read(Payments.COVERAGE_PATH));const target={...sale,fbKey:key},buckets=await Promise.all(Payments.queryPaths(target).map(read)),ids=new Set(buckets.flatMap(bucket=>Object.keys(bucket||{})));for(const id of ids){const payment=await read('sisventas/pagos/'+Payments.recordKey(id));if(!payment)throw fail('El índice de cobros necesita revisión.');if(Payments.belongsToSale(payment,target))throw fail('La venta tiene cobros. No se eliminó ningún registro.');}}
+// At most 16 reads in flight. Drain all launched work before returning to Guard.
+async function points(read,paths){
+ const values=[];
+ for(let i=0;i<paths.length;i+=16){
+  const rows=await Promise.allSettled(paths.slice(i,i+16).map(async path=>read(path)));
+  const failed=rows.find(row=>row.status==='rejected');
+  if(failed)throw failed.reason;
+  for(const row of rows){
+   if(row.value===undefined)throw fail('Falta verificar una lectura de la venta.');
+   values.push(row.value);
+  }
+ }
+ return values;
+}
+async function assertNoPayments(read,sale,key){
+ return checkPayments(read,sale,key,await read(Payments.COVERAGE_PATH));
+}
+async function checkPayments(read,sale,key,coverage){
+ Payments.validateCoverage(coverage);
+ const target={...sale,fbKey:key},buckets=await points(read,Payments.queryPaths(target));
+ const ids=new Set();
+ for(const bucket of buckets){
+  if(bucket!==null&&(!bucket||typeof bucket!=='object'))throw fail('El índice de cobros necesita revisión.');
+  for(const id of Object.keys(bucket||{}))ids.add(id);
+ }
+ for(const id of ids){
+  const payment=await read('sisventas/pagos/'+Payments.recordKey(id));
+  if(!payment)throw fail('El índice de cobros necesita revisión.');
+  if(Payments.belongsToSale(payment,target))throw fail('La venta tiene cobros. No se eliminó ningún registro.');
+ }
+}
 
 async function validate({actor,patch,raw,query,beforeCommit,digest}){
  const budgets=Object.entries(patch).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v?.ventaOrigenFbKey&&patch['sisventas/ventas/'+v.ventaOrigenFbKey]===null);
  if(!budgets.length)return;if(budgets.length!==1)throw fail('Mové una venta por vez.');
- const [budgetPath,budget]=budgets[0],key=budget.ventaOrigenFbKey,salePath='sisventas/ventas/'+key,[sale,original]=await Promise.all([raw(salePath),raw(budgetPath)]);
- if(!sale)throw fail('La venta o el presupuesto cambió. Volvé a abrir el detalle.');if(await raw('sv_commission_generation/'+key)||hasFlow(sale))throw fail('La venta ya tiene actividad. Revisá sus cobros, factura u OT antes de volver a presupuesto.');
+ const [budgetPath,budget]=budgets[0],key=budget.ventaOrigenFbKey,salePath='sisventas/ventas/'+key,[sale,original]=await points(raw,[salePath,budgetPath]);
+ if(!sale)throw fail('La venta o el presupuesto cambió. Volvé a abrir el detalle.');if(hasFlow(sale))throw fail('La venta ya tiene actividad. Revisá sus cobros, factura u OT antes de volver a presupuesto.');
  let stamp=budget.ts;
  try{
   if(sale.presupuestoFbKey||sale.pptoOrigen||sale.presupuestoId){
@@ -76,19 +118,34 @@ async function validate({actor,patch,raw,query,beforeCommit,digest}){
    Transition.validateEconomicTransition(sale,budget);
   }
  }catch(error){throw fail(error.message);}
- const profile=await raw('sv_chat_roles/'+actor.uid),cfg=await raw('sv_permisos/'+profile?.rol);if(profile?.activo!==true||cfg?.acciones?.ventas?.moverPresupuesto===false||profile.rol!=='admin'&&cfg?.acciones?.ventas?.moverPresupuesto!==true)throw fail('No tenés permiso para volver la venta a presupuesto.');
+ const profilePath='sv_chat_roles/'+actor.uid,commissionPath='sv_commission_generation/'+key;
+ const [commission,profile]=await points(raw,[commissionPath,profilePath]);
+ if(commission)throw fail('La venta ya tiene actividad. Revisá sus cobros, factura u OT antes de volver a presupuesto.');
+ const cfg=await raw('sv_permisos/'+profile?.rol);if(profile?.activo!==true||cfg?.acciones?.ventas?.moverPresupuesto===false||profile.rol!=='admin'&&cfg?.acciones?.ventas?.moverPresupuesto!==true)throw fail('No tenés permiso para volver la venta a presupuesto.');
  await assertNoPayments(raw,sale,key);
- const permissionHash=digest({profile,cfg}),listRoot='sisventas/listas_materiales',lists=await checkLinks(query,key,sale,'La venta tiene cobros, agenda, OT o compras vinculadas. No se eliminó ningún registro.'),allowed=new Set([salePath,budgetPath]);
-
- for(const [id,list]of Object.entries(lists)){if(!draftOnly(list))throw fail('La preparación ya tiene compras o stock reservado. Revisala antes de volver a presupuesto.');const path=listRoot+'/'+id,next=patch[path];allowed.add(path);if(!next||!same(next,{...list,estado:'cancelada',exteriorCanceladoEn:stamp,ventaConvertidaPresupuesto:budget.id,canceladaPorUid:actor.uid}))throw fail('La preparación debe cancelarse conservando su historial.');}
+ const saleHash=digest(sale),budgetHash=digest(original);
+ const permissionHash=digest({profile,cfg}),allowed=new Set([salePath,budgetPath]);
+ const lists=await checkLinks(query,key,sale,'La venta tiene cobros, agenda, OT o compras vinculadas. No se eliminó ningún registro.',(id,list)=>{
+  if(!list||!draftOnly(list))throw fail('La preparación ya tiene compras o stock reservado. Revisala antes de volver a presupuesto.');
+  const path='sisventas/listas_materiales/'+id,next=patch[path];
+  if(!next||!same(next,{...list,estado:'cancelada',exteriorCanceladoEn:stamp,ventaConvertidaPresupuesto:budget.id,canceladaPorUid:actor.uid}))throw fail('La preparación debe cancelarse conservando su historial.');
+  allowed.add(path);
+ });
  if(Object.keys(patch).some(p=>!allowed.has(p)))throw fail('Volver a presupuesto no elimina cobros, OT ni movimientos de stock.');
  beforeCommit(async({readFresh,queryFresh})=>{
-  if(await readFresh('sv_commission_generation/'+key))throw fail('Se generaron comisiones: no se modificó la venta.');
-  await assertNoPayments(readFresh,sale,key);
-  const [freshProfile,freshCfg]=await Promise.all([readFresh('sv_chat_roles/'+actor.uid),readFresh('sv_permisos/'+profile.rol)]);
+  const [generation,coverage]=await points(readFresh,[commissionPath,Payments.COVERAGE_PATH]);
+  if(generation)throw fail('Se generaron comisiones: no se modificó la venta.');
+  await checkPayments(readFresh,sale,key,coverage);
+  const [freshProfile,freshCfg]=await points(readFresh,[profilePath,'sv_permisos/'+profile.rol]);
   if(digest({profile:freshProfile,cfg:freshCfg})!==permissionHash)throw fail('Los permisos cambiaron.');
-  const current=await checkLinks(queryFresh,key,sale,'Se agregó actividad a la venta; no se guardaron cambios.');
+  const current=await checkLinks(queryFresh,key,sale,'Se agregó actividad a la venta; no se guardaron cambios.',(id,list)=>{
+   if(!Object.hasOwn(lists,id)||!same(lists[id],list))throw fail('La preparación cambió.');
+  });
   if(digest(current)!==digest(lists))throw fail('La preparación cambió.');
+  // Last read barrier, including the absence of a newly created destination.
+  const [latestSale,latestBudget]=await points(readFresh,[salePath,budgetPath]);
+  if(digest(latestSale)!==saleHash||digest(latestBudget)!==budgetHash)
+   throw fail('La venta o el presupuesto cambió durante la revisión. Volvé a comprobar los datos.');
  });
 }
 module.exports={validate,hasFlow,draftOnly,related,assertNoPayments,describe,PURPOSE,capability};

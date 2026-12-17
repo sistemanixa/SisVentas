@@ -39,3 +39,115 @@ test('reopens the linked original, preserves its figures and rejects a duplicate
  f.db[budgetPath]=f.patch[budgetPath];
  await assert.rejects(R.validate(f.args),/vínculo/);
 });
+for(const scenario of ['clean','empty','late-list','missing-list','revoked','paid','local-flow','bad-query','conflicting-alias','late-order']){
+ test('retorno medido '+scenario,async t=>{
+  const f=fixture(),trace=[];
+  let active=0,peak=0,phase=0;
+  const wrap=fn=>async(...args)=>{
+   const row=trace[phase];active++;peak=Math.max(peak,active);
+   try{
+    row.calls.push(fn===f.raw?[args[0]]:args);
+    const value=await fn(...args);
+    row.bytes+=Buffer.byteLength(JSON.stringify(value)??'');
+    return value;
+   }finally{active--;}
+  };
+  if(scenario==='local-flow')f.sale.pagado=1;
+  if(scenario==='missing-list'||scenario==='empty')delete f.patch['sisventas/listas_materiales/l'];
+  const read=wrap(f.raw),query=wrap(async(path,field,value)=>{
+   if(scenario==='empty')return null;
+   if(scenario==='bad-query'&&field==='ventaKey')return undefined;
+   if(scenario==='conflicting-alias'&&field==='ventaFbKey'&&path.endsWith('/listas_materiales'))return {l:{...f.list,numero:'otra'}};
+   if(scenario==='conflicting-alias'&&field==='ventaKey'&&path.endsWith('/listas_materiales'))return {l:f.list};
+   if(phase&&scenario==='late-order'&&path==='sisventas/ordenes'&&field==='ventaFbKey')return {new:{ventaFbKey:'s'}};
+   const rows=await f.query(path,field,value);
+   if(phase&&scenario==='late-list'&&rows.l)rows.l.numero='changed';
+   return rows;
+  });
+  const run=async()=>{
+   trace.push({calls:[],bytes:0});
+   await R.validate({...f.args,raw:read,query});
+   phase=1;trace.push({calls:[],bytes:0});
+   if(scenario==='revoked')f.db['sv_permisos/admin'].acciones.ventas.moverPresupuesto=false;
+   if(scenario==='paid'){
+    const payment={ventaFbKey:'s',monto:10};
+    Object.assign(f.db,P.buildIndex({p:payment},{generation:'fixture-generation',ready:true}).patch);
+    f.db['sisventas/pagos/p']=payment;
+   }
+   await f.checks[0]({readFresh:read,queryFresh:query});
+  };
+  try{
+   if(scenario==='clean'||scenario==='empty'){
+    await run();
+    assert.deepEqual(trace[0].calls.filter(x=>x.length===3).map(x=>JSON.stringify(x)).sort(),trace[1].calls.filter(x=>x.length===3).map(x=>JSON.stringify(x)).sort());
+    for(const row of trace){
+     assert.ok(row.calls.some(x=>x[0]===P.COVERAGE_PATH));
+     assert.equal(new Set(row.calls.map(x=>JSON.stringify(x))).size,row.calls.length);
+    }
+    assert.equal(peak,16);
+   }else await assert.rejects(run());
+   assert.equal(active,0);assert.ok(peak<=16);
+   if(scenario==='late-list'||scenario==='missing-list'||scenario==='late-order')assert.ok(trace.at(-1).calls.filter(x=>x.length===3).length<=16);
+   if(scenario==='local-flow')assert.equal(trace[0].calls.length,2);
+  }finally{
+   t.diagnostic(JSON.stringify({scenario,peak,passes:trace.map(x=>({calls:x.calls.length,queries:x.calls.filter(y=>y.length===3).length,bytes:x.bytes}))}));
+  }
+ });
+}
+
+test('error de lectura drena la tanda y no registra un commit',async()=>{
+ const f=fixture();let pending=0;
+ await assert.rejects(R.validate({...f.args,raw:async p=>{
+  if(p==='sisventas/ventas/s')throw Error('read denied');
+  pending++;try{return await f.raw(p);}finally{pending--;}
+ }}),/read denied/);
+ assert.equal(pending,0);assert.equal(f.checks.length,0);assert.equal(f.queries.length,0);
+});
+test('la segunda pasada detecta una generación de comisiones concurrente',async()=>{
+ const f=fixture();await R.validate(f.args);
+ f.db['sv_commission_generation/s']={active:true};
+ await assert.rejects(f.checks[0]({readFresh:f.raw,queryFresh:f.query}),/comisiones/);
+});
+for(const [label,path,changed] of [
+ ['sale amount','sisventas/ventas/s',sale=>({...sale,total:122})],
+ ['sale removed','sisventas/ventas/s',()=>null],
+ ['new budget collision','sisventas/presupuestos/b',()=>({id:'preservar'})],
+ ['sale audit','sisventas/ventas/s',sale=>({...sale,audit:[{accion:'Cambio posterior'}]})]
+])test('final return review rejects concurrent '+label,async()=>{
+ const f=fixture();
+ await R.validate(f.args);
+ f.db[path]=changed(f.db[path]);
+ const latest=structuredClone(f.db);
+ await assert.rejects(f.checks[0]({readFresh:f.raw,queryFresh:f.query}),/venta o el presupuesto/i);
+ assert.deepEqual(f.db,latest);
+});
+
+for(const target of ['sisventas/ventas/s','sisventas/presupuestos/b'])test('última consulta de vínculos cambia '+target,async()=>{
+ const f=fixture();
+ await R.validate(f.args);
+ const total=f.queries.length,reads=[];
+ let done=0;
+ const queryFresh=async(...args)=>{
+  const rows=await f.query(...args);
+  if(++done===total)f.db[target]={...f.db[target],obs:'cambio al terminar'};
+  return rows;
+ };
+ await assert.rejects(f.checks[0]({queryFresh,readFresh:async p=>{
+  if(p===target)assert.equal(done,total);
+  reads.push(p);return f.raw(p);
+ }}),{code:'SV_SALE_RETURN_BLOCKED'});
+ assert.equal(done,total);
+ assert.deepEqual(reads.slice(-2),['sisventas/ventas/s','sisventas/presupuestos/b']);
+ assert.equal(f.db[target].obs,'cambio al terminar');
+});
+test('si falla la lectura final del destino se drena la otra lectura y no se confirma',async()=>{
+ const f=fixture();await R.validate(f.args);
+ let finished=false;
+ await assert.rejects(f.checks[0]({queryFresh:f.query,readFresh:async p=>{
+  if(p==='sisventas/presupuestos/b')throw Error('denegado');
+  const value=await f.raw(p);
+  if(p==='sisventas/ventas/s')finished=true;
+  return value;
+ }}),/denegado/);
+ assert.equal(finished,true);
+});

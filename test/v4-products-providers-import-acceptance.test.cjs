@@ -18,11 +18,29 @@ test('V4-26 lote y ficha reales escriben hojas propias sin reemplazar precio ni 
  assert.equal(tree.sv_catalogo_proveedores.a.nombre,'A nueva');assert.equal(tree.sv_catalogo_proveedores.a.web,'https://new.invalid');
  const count=patches.length;await assert.rejects(Providers.batch(root,[{fbKey:'a',changes:{nombre:'X'}},{fbKey:'a',remove:true}]));assert.equal(patches.length,count);
 });
-test('V4-53 analizar PDF repetido sólo propone, conserva SHA y rechaza lectura incompleta sin alta',async()=>{
+test('V4-53 analizar imagen repetida sólo propone, conserva SHA y rechaza lectura incompleta sin alta',async()=>{
  const requests=[],forbidden=[],module={exports:{}},c={module,TextDecoder,TextEncoder,Uint8Array,crypto:webcrypto,btoa,Date,window:null,SVServiceAuth:{headers:async x=>x},fetch:async(_url,options)=>{requests.push(JSON.parse(options.body));return {ok:true,json:async()=>({content:[{text:'{"items":[{"id":0,"unit":12.13,"currency":"USD","qty":2}]}'}]})};},fbPush:()=>forbidden.push('push'),fbUpdate:()=>forbidden.push('update')};c.window=c;
  vm.runInNewContext(fs.readFileSync(require.resolve('../js/modules/purchase-pdf-import'),'utf8'),c);
- const api=module.exports,file={name:'fixture.pdf',size:14,arrayBuffer:async()=>new TextEncoder().encode('%PDF-1.4\nTEST').buffer},rows=[{code:'P',description:'Ficticio',provider:'Proveedor ficticio',usd:10}],before=structuredClone(rows);
- const first=await api.analyze(file,rows),second=await api.analyze({...file,name:'renamed.pdf'},rows);
+ const api=module.exports,file={name:'fixture.jpg',size:4,arrayBuffer:async()=>Uint8Array.from([255,216,255,217]).buffer},rows=[{code:'P',description:'Ficticio',provider:'Proveedor ficticio',usd:10}],before=structuredClone(rows);
+ await assert.rejects(api.analyze({...file,size:file.size+1},rows),/PDF o imagen/);assert.equal(requests.length,0);
+ const first=await api.analyze(file,rows),second=await api.analyze({...file,name:'renamed.jpg'},rows);
  assert.equal(first.document.id,second.document.id);assert.equal(first.results[0].unit,12.13);assert.equal(first.results[0].currency,'USD');assert.deepEqual(rows,before);assert.equal(requests.length,2);assert.deepEqual(forbidden,[]);
  assert.throws(()=>api.parseResult('{"items":[',rows));assert.throws(()=>api.parseResult('{"items":[{"id":0},{"id":0}]}',rows));assert.equal(api.parseResult('{"items":[{"id":0,"unit":"12,13","currency":"USD"}]}',rows)[0].unit,null);
+});
+
+test('V4-53 PDF con texto se analiza localmente sin subir el documento',async()=>{
+ const bytes=require('./helpers/purchase-example-pdf.cjs')(['P1 Unit price USD 12,13']);
+ const rows=[{code:'P1',usd:10}],input={name:'documento.pdf',size:bytes.length,arrayBuffer:async()=>new Uint8Array(bytes).buffer};
+ const original=global.fetch;
+ let calls=0;
+ global.fetch=async()=>{calls++;throw Error('unexpected fetch')};
+ try{
+  const {analyze}=require('../js/modules/purchase-pdf-import');
+  const result=await analyze(input,rows);
+  assert.equal(result.results[0].unit,12.13);
+  assert.equal(result.results[0].currency,'USD');
+  assert.equal((await analyze({...input,name:'copia.pdf'},rows)).document.id,result.document.id);
+  assert.deepEqual(rows,[{code:'P1',usd:10}]);
+  assert.equal(calls,0);
+ }finally{global.fetch=original;}
 });

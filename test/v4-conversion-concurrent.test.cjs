@@ -156,6 +156,25 @@ for(const phase of ['lock','counter'])for(const change of ['role','base','auth',
  a.equal(changed,true);a.equal(b.get(target),null);a.equal(b.get(path).ventaFbKey,undefined);
 });
 
+for(const record of [path,target])test('retorno conserva una edición posterior a la lectura inicial de '+record,async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ await v.edit(b.get(path),'original',terms(100));
+ await v.convert(b.get(path));
+ const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const cmd={id:'return-late-edit',kind:'atomic',purpose:'sale-return-to-budget',path:'',
+  value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
+ const expected=structuredClone(b.state),count=b.commits.length;
+ const edit={[record+'/obs']:'Cambio concurrente confirmado'};
+ apply(expected,edit);
+ let changed=false;
+ b.store.query=async(p,k,val)=>{
+  if(!changed){changed=true;apply(b.state,edit);}
+  return Object.fromEntries(Object.entries(b.get(p)||{}).filter(([,row])=>row[k]===val));
+ };
+ await a.rejects(b.gateway.write({uid:'u',claims:{uid:'u'}},cmd),{code:'SV_SALE_RETURN_BLOCKED'});
+ a.ok(changed);a.equal(b.commits.length,count);a.deepEqual(b.state,expected);
+});
 test('conversion and original return verify both history coverages together with independent reads',async()=>{
  const {backend:b,view}=await fixture(true,true,false,true),v=view();
  await v.edit(b.get(path),'original',terms(100));

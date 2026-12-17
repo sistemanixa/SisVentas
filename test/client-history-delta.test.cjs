@@ -71,3 +71,29 @@ test('per-client identity counter follows preserved unresolved rows and retireme
 });
 
 test('missing prepared identity counter blocks a write instead of inventing a linked zero',async()=>{const f=input(),before=await M.prepare(f);f.records.ventas.s.total=120;const after=await M.prepare({...f,revision:2}),root=tree(before.patch),path=M.ROOT+'/accounts/all/'+A.hash('client:c1')+'/ventas';delete at(root,path).unlinkedRecords;const frozen=structuredClone(root);await assert.rejects(project(before,after,[change(before,after,'ventas','s')],root),/contador completo/);assert.deepEqual(root,frozen);});
+test('history reads independent points in bounded groups per scope; failures drain siblings',async()=>{
+ const f=input(),before=await M.prepare(f),root=tree(before.patch);
+ f.records.ventas.s.total=111;
+ const after=await M.prepare({...f,revision:2}),changes=[change(before,after,'ventas','s')];
+ let active=0,max=0,deny=false;
+ const paths=[];
+ const read=async path=>{
+  paths.push(path);max=Math.max(max,++active);
+  try{
+   if(deny&&path.endsWith('/coverage/all/ventas'))throw Error('denied');
+   return structuredClone(at(root,path));
+  }finally{await Promise.resolve();active--;}
+ };
+ const run=()=>delta(changes,{generation:before.generation,revision:2,read});
+ const patch=await run();
+ assert.equal(max,4);
+ assert.equal(active,0);
+ assert.equal(paths.filter(p=>p.includes('/coverage/')).length,2*M.domains.length);
+ assert.equal(at(tree(patch),M.ROOT+'/state').revision,2);
+ paths.length=0;deny=true;
+ await assert.rejects(run(),/denied/);
+ assert.equal(active,0);
+ assert.equal(paths.length,5);
+ deny=false;at(root,M.ROOT+'/coverage/all/ventas').ready=false;
+ await assert.rejects(run(),/fuente completa/);
+});

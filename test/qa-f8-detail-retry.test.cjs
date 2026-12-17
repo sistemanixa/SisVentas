@@ -60,6 +60,13 @@ async function exercise(t,f,conversion,preview){
  let task;const detail=c.verDetalleVenta;
  c.verDetalleVenta=id=>{const p=detail(id);if(p)task=p;return p;};
  c.conversion=conversion;
+ load(c,['svCapturarContextoOperacion']);
+ c.p=conversion.presupuesto;
+ c.pptoActualId=f.keys.budget;
+ const start=source.indexOf('const sesion=svCapturarContextoOperacion()',source.indexOf("const aceptar=accion==="));
+ a.ok(start>0);
+ exec(source.slice(start,source.indexOf('pptoAccion.confirmando=true',start)));
+ a.ok(c.contextoConversion());
  const at=source.indexOf("svNavegarDirecto('detalle'",source.indexOf('var numeroVenta = (conversion.presupuesto'));
  a.ok(at>0);
  exec(source.slice(at,source.indexOf(';',source.indexOf("document.querySelector('[onclick*=detalle]')",at))+1));

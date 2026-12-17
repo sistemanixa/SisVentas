@@ -26,14 +26,26 @@ async function delta(changes,{read,generation,revision}={}){
  const state=await read(ROOT+'/state');
  if(state?.schema!==1||state.ready!==true||state.dependencyManifest!==1||state.generation!==generation||state.revision!==revision-1||!Number.isSafeInteger(state.records)||state.records<0)throw fail('La generación del historial cambió.');
  function validateCoverage(value){if(value?.schema!==1||value.ready!==true||value.generation!==generation||!Number.isSafeInteger(value.revision)||value.revision<1||value.revision>state.revision||!['records','originalRecords','unlinkedRecords'].every(field=>Number.isSafeInteger(value[field])&&value[field]>=0)||value.records<value.originalRecords||value.records<value.unlinkedRecords)throw fail('Falta una fuente completa del historial.');return copy(value);}
- const coverages={};let originalCount=0;
- for(const domain of Model.domains){const value=validateCoverage(await read(ROOT+'/coverage/all/'+domain));coverages[domain]=value;originalCount+=value.records;}
+ // The domain list is fixed. Drain each group and retain source-order errors.
+ async function points(domains,path,consume){
+  for(let i=0;i<domains.length;i+=4){
+   const batch=domains.slice(i,i+4);
+   const results=await Promise.allSettled(batch.map(async domain=>read(path(domain))));
+   for(const [j,result] of results.entries()){
+    if(result.status==='rejected')throw result.reason;
+    await consume(batch[j],result.value);
+   }
+  }
+ }
+ const coverages={},newScopes=new Set();let originalCount=0;
+ await points(Model.domains,d=>ROOT+'/coverage/all/'+d,(domain,row)=>{const value=validateCoverage(row);coverages[domain]=value;originalCount+=value.records;});
  if(originalCount!==state.records)throw fail('La cobertura global del historial no coincide.');
  const seen=new Map(),patch={},buckets=new Map(),affectedDomains=new Set(),scopeCoverage=new Map([['all',coverages]]);
  async function coverageFor(scope){
   if(scopeCoverage.has(scope))return scopeCoverage.get(scope);
   const existing=await read(ROOT+'/scopes/'+scope),values={};if(existing!==null&&existing!==true)throw fail('El ámbito del historial no está verificado.');
-  for(const domain of Model.domains){const value=await read(ROOT+'/coverage/'+scope+'/'+domain);if(existing===true)values[domain]=validateCoverage(value);else{if(value)throw fail('El ámbito nuevo tiene datos sin verificar.');values[domain]={schema:1,generation,revision:state.revision,ready:true,records:0,originalRecords:0,unlinkedRecords:0};}}
+  if(existing===null)newScopes.add(scope);
+  await points(Model.domains,d=>ROOT+'/coverage/'+scope+'/'+d,(domain,value)=>{if(existing===true)values[domain]=validateCoverage(value);else{if(value)throw fail('El ámbito nuevo tiene datos sin verificar.');values[domain]={schema:1,generation,revision:state.revision,ready:true,records:0,originalRecords:0,unlinkedRecords:0};}});
   scopeCoverage.set(scope,values);patch[ROOT+'/scopes/'+scope]=true;return values;
  }
  for(const change of changes){
@@ -103,14 +115,16 @@ async function delta(changes,{read,generation,revision}={}){
  // A new customer in a scope also needs explicit empty tab metadata. Missing
  // metadata remains an error in the reader; it is never interpreted as zero.
  const customers=new Set([...buckets.values()].map(group=>group.name.split('/').slice(0,2).join('/')));
- for(const customer of customers)for(const domain of Model.domains){
-  const name=customer+'/'+domain;if(buckets.has(name)||await read(ROOT+'/accounts/'+name))continue;
+ for(const customer of customers)await points(Model.domains.filter(d=>!buckets.has(customer+'/'+d)),
+  d=>ROOT+'/accounts/'+customer+'/'+d,async(domain,existing)=>{
+  const name=customer+'/'+domain;if(existing)return;
   if(keys(await read(ROOT+'/memberKeys/'+name)).size)throw fail('Falta un historial existente al preparar sus solapas.');
   const sample=[...buckets.values()].find(group=>group.name.startsWith(customer+'/')).meta;
   const [scope,accountId]=customer.split('/');
   patch[ROOT+'/accounts/'+name]={schema:1,generation,revision:(await coverageFor(scope))[domain].revision,scope,accountId,domain,identity:copy(sample.identity),unlinkedRecords:0,totals:Model.empty(),pageEnds:[],addresses:{}};
- }
- for(const [scope,values]of scopeCoverage)for(const [domain,value]of Object.entries(values))if(affectedDomains.has(scope+'/'+domain)||!await read(ROOT+'/coverage/'+scope+'/'+domain)){
+ });
+ // Existing scopes were validated in full above. A new scope required every domain absent.
+ for(const [scope,values]of scopeCoverage)for(const [domain,value]of Object.entries(values))if(affectedDomains.has(scope+'/'+domain)||newScopes.has(scope)){
   if(value.records<0||value.originalRecords<0||value.unlinkedRecords<0||value.records<value.originalRecords||value.records<value.unlinkedRecords)throw fail('La cobertura del historial quedó incompleta.');value.revision=revision;patch[ROOT+'/coverage/'+scope+'/'+domain]=value;
  }
  patch[ROOT+'/state']={...state,revision,records:Object.values(coverages).reduce((sum,value)=>sum+value.records,0)};
