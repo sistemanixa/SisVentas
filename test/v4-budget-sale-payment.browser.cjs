@@ -7,13 +7,16 @@ const {createPaymentCommands}=require('../cotizador/payment-commands');
 const {normalizeRtdb}=require('../cotizador/payment-membership-index');
 const Return=require('../cotizador/sale-return-to-budget');
 const out=process.env.SV_OPERATOR_OUTPUT;
-async function run(width,t){
- const local=await start({count:2,budgetSDK:true,regionalPaymentHistory:false});
+const f8=process.env.SV_F8_LOCAL==='1'?require('./helpers/f8-operator.cjs'):null;
+async function run(width,t,purchaseLabWithoutHistory=false){
+ const local=await start({purchaseLabWithoutHistory,count:2,budgetSDK:true,regionalPaymentHistory:false});
  let browser,page,phase='arranque';
  t.after(async()=>{try{await browser?.close();}finally{local.server.closeAllConnections();await new Promise(done=>local.server.close(done));}});
  const b=local.backend,origin=new URL(local.url).origin,requests=[],errors=[],outside=[],http=[],selection=[];
  a.equal(new URL(local.url).hostname,'127.0.0.1');
  coordinate(b);
+ let clientKey,operator;
+ if(f8){f8.seed(b);a.equal(f8.needsCoordinator(b.get),!purchaseLabWithoutHistory);}
  const commit=b.store.commit;
  b.store.commit=async(...args)=>{
   await commit(...args);
@@ -57,6 +60,7 @@ async function run(width,t){
    const tag=require('./helpers/active-app').readActiveApp().index.match(/<script [^>]*src="[^"]*\/guarded-writes\.js[^"]*"><\/script>/)?.[0];
    if(tag&&!body.includes(tag))body=body.replace('<script src="/fixture-start.js">',tag+'<script src="/fixture-start.js">');
   }else if(url.pathname==='/fixture-start.js'){
+   if(f8)body=body.replace("ref.path+'/copy-fixture'","ref.path+(ref.path==='sisventas/clientes'?'/client-f8':'/copy-fixture')");
    body=body.replace('window.tienePermiso=()=>true;window.permisoModulo=()=>true;window.svPuedeLeerDominio=()=>true;','');
   }else if(url.pathname==='/fixture-bootstrap.js'){
    body=body.replace("__moduleAuditSourceControl.hold(['productos','empleados']);",'');
@@ -86,11 +90,13 @@ async function run(width,t){
   await page.goto(local.url);
   await page.locator('#ventas-tbody tr').nth(1).waitFor();
   a.equal(await page.evaluate(()=>typeof SVGuardedWrites.save),'function');
+  if(f8){phase='alta cliente';clientKey=await f8.client({navigate,button,page,press,b});}
   phase='alta';
   await navigate('Presupuestos','presupuesto');
   await press(button(list,'Nuevo presupuesto'));await form.waitFor();
-  await form.locator('#pp-cli').fill('Cliente ficticio');
-  await press(page.locator('#busq-drop-global').getByText('Cliente ficticio',{exact:true}).first());
+  const name=f8?'F8LOCAL':'Cliente ficticio';
+  await form.locator('#pp-cli').fill(name);
+  await press(page.locator('#busq-drop-global').getByText(name,{exact:true}).first());
   const row=form.locator('#pp-body tr').first();
   await press(row.locator('.prod-selector'));
   await page.locator('#prod-drop-inp').fill('P-0');
@@ -114,6 +120,11 @@ async function run(width,t){
   const converted=structuredClone(b.get(sp));
   a.equal(converted.total,242);a.ok(converted.conversionId);a.equal(converted.presupuestoFbKey,key);
   a.equal(b.commands.filter(isConversion).length,1);a.equal(b.get(bp).estado,'convertido');
+  if(f8){
+   a.equal(approved.clienteFbKey,clientKey);a.equal(converted.clienteFbKey,clientKey);
+   const row=converted.items[0];a.equal(row.imagenUrl,b.get('sisventas/productos/p0/imagenUrl'));
+   t.diagnostic(JSON.stringify({shape:Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v]))}));
+  }
   await shot('converted');
   phase='recarga';
   await page.reload();
@@ -154,6 +165,12 @@ async function run(width,t){
   const text=await sale.innerText();
   a.match(text,/pagado\s*\$\s*242,00/i);a.match(text,/saldo\s*\$\s*0,00/i);
   await shot('paid');
+  if(f8){
+   phase='preparar compra';operator=await f8.connect(b,page,t);
+   await f8.purchase({operator,press,button,page,sale,navigate,shot,sp,saleKey,b,t,phase:s=>{phase=s;}});
+   a.deepEqual(errors,[]);a.deepEqual(outside,[]);a.equal(requests.length,1);
+   return;
+  }
   phase='retorno impedido';
   const before=structuredClone(b.state.sisventas),n=b.commits.length;
   await press(back);await press(confirm);
@@ -167,10 +184,15 @@ async function run(width,t){
   a.deepEqual(errors,[]);a.deepEqual(outside,[]);
  }catch(e){
   await shot('failed');
-  t.diagnostic(JSON.stringify({phase,errors,outside,http:http.slice(-8),reads:selection.slice(-6),payments:requests.length,
+  t.diagnostic(JSON.stringify({phase,info:operator?.info(),errors,outside,http:http.slice(-8),reads:selection.slice(-6),payments:requests.length,
    state:Object.values(b.get('sisventas/presupuestos')||{}).map(r=>r.estado),
    ui:await page.evaluate(()=>({notes:window.__moduleAudit.notes?.slice(-6),body:document.body.innerText.slice(-460),picker:document.getElementById('cob-drop')?.textContent?.slice(0,150)}))}));
   throw e;
  }
 }
-for(const width of [1280,390])test('Operador · presupuesto, venta, cobro paginado y saldo · '+width,{timeout:80000},t=>run(width,t));
+for(const width of [1280,390]){
+ if(f8){
+  test('F8 · historial activo · '+width,{timeout:80000},t=>run(width,t));
+  test('F8 · sin índices de historial o dependencias · '+width,{timeout:80000},t=>run(width,t,true));
+ }else test('Operador · presupuesto, venta, cobro paginado y saldo · '+width,{timeout:80000},t=>run(width,t));
+}

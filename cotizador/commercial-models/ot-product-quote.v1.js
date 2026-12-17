@@ -44,12 +44,17 @@ function margenProductoDefault() {
 function obtenerDolarReferenciaProducto() {
   var cfg = window.TIPO_CAMBIO_CONFIG || {};
   var tipo = cfg.dolarConversion || 'oficial';
-  var valor = parseFloat(cfg[tipo]) || parseFloat(cfg.oficial) || parseFloat(cfg.blue) || parseFloat(cfg.mep) || 0;
+  var valor = Number(cfg[tipo]);
+  if (!['oficial','blue','mep'].includes(tipo) || !Number.isFinite(valor) || valor <= 0) {
+    tipo = ['oficial','blue','mep'].find(function(k){return Number.isFinite(Number(cfg[k])) && Number(cfg[k]) > 0;});
+    valor = tipo ? Number(cfg[tipo]) : 0;
+  }
   if (!valor && window._tipoCambioActual && window._tipoCambioActual.venta) {
     tipo = 'venta';
     valor = parseFloat(window._tipoCambioActual.venta) || 0;
   }
-  return { tipo: tipo, valor: valor };
+  var fuenteFecha = cfg.fechasFuente?.[tipo] || (tipo === 'oficial' ? cfg.fuenteFecha : '') || '';
+  return { tipo: tipo, valor: valor, fuenteFecha: fuenteFecha };
 }
 
 function esProveedorTecnoprices(nombreProveedor) {
@@ -596,4 +601,4 @@ function metrosPorPresentacionProducto(p) {
  if(!Number.isFinite(cost)||cost<0||cost===0&&!explicitZero(['compraARS','precioGremio','compra','precioArsPublicado']))throw fail('Falta confirmar el costo del producto seleccionado.');
  return Object.freeze({unitPriceARS:price.precioARS,unitCostARS:cost,monedaOrigen:price.monedaOrigen,inputHash:crypto.createHash('sha256').update(canonical(snapshot)).digest('hex')});
 }
-module.exports=Object.freeze({quoteProduct,sourceFunctions:Object.freeze(["margenProductoDefault","obtenerDolarReferenciaProducto","esProveedorTecnoprices","normalizarUrlProveedorProducto","alicuotaIvaProveedorProducto","factorIvaProveedorProducto","costoEnvioProveedorProducto","costoRealProveedorProducto","costoUnitarioProveedorProducto","costoUnitarioProveedorPrincipalProducto","precioVentaDesdeCostoUnitarioProducto","_primerNumeroPositivoProducto","_costoRaizProductoSinAuditar","_proveedorPrincipalProductoSinReconciliar","_costoProveedorProductoSinAuditar","_tiposCambioAuditoriaProducto","_relacionCercanaProducto","_migracionConfirmadaActualizador20260721","_migracionGeneralActualizador20260721","detectarProductoArsDuplicadoPorDolar","detectarPrecioLegacyMonedaProducto","precioGremioARSDesdeProducto","precioVentaCanonicoProducto","_precioVentaRazonableRespectoCosto","detectarVentaArsDuplicadaPorDolar","urlFavoritaProducto","proveedorProductoEsFavorito","proveedoresVinculadosProducto","productosProveedoresV3Invocar","esProductoManoDeObra","metrosPorPresentacionProducto"]),sourceDigest:'8324dfd8110cf406637d135a5bbbf1ef6b7073cc0fa96701ea98d49688cdab57'});
+module.exports=Object.freeze({quoteProduct,sourceFunctions:Object.freeze(["margenProductoDefault","obtenerDolarReferenciaProducto","esProveedorTecnoprices","normalizarUrlProveedorProducto","alicuotaIvaProveedorProducto","factorIvaProveedorProducto","costoEnvioProveedorProducto","costoRealProveedorProducto","costoUnitarioProveedorProducto","costoUnitarioProveedorPrincipalProducto","precioVentaDesdeCostoUnitarioProducto","_primerNumeroPositivoProducto","_costoRaizProductoSinAuditar","_proveedorPrincipalProductoSinReconciliar","_costoProveedorProductoSinAuditar","_tiposCambioAuditoriaProducto","_relacionCercanaProducto","_migracionConfirmadaActualizador20260721","_migracionGeneralActualizador20260721","detectarProductoArsDuplicadoPorDolar","detectarPrecioLegacyMonedaProducto","precioGremioARSDesdeProducto","precioVentaCanonicoProducto","_precioVentaRazonableRespectoCosto","detectarVentaArsDuplicadaPorDolar","urlFavoritaProducto","proveedorProductoEsFavorito","proveedoresVinculadosProducto","productosProveedoresV3Invocar","esProductoManoDeObra","metrosPorPresentacionProducto"]),sourceDigest:'019916d3b15c508dff5496e87a11e020c6e4c41a4cfa4dc0a13722be85491193'});

@@ -96,10 +96,19 @@
     if(next===state.dialog)state.dialog.setAttribute('tabindex','-1');next.focus?.({preventScroll:true});
    }
   }
-  async function refresh(state){if(!current(state)||state.busy)return;state.catalogReady=false;state.catalogLoading=true;state.usageLoading=!!state.loadUsages;state.error='';state.usageError='';state.entries={};state.usages={groups:[],complete:false,scope:''};render(state);
-   function paint(){if(!current(state)||state.editor||state.confirm||state.busy)return;if(state.detail){const detail=state.detail,group=detail._groupKey&&state.usages.groups.find(entry=>entry.key===detail._groupKey);detail.items=group?group.items:usagesFor(state,detail._id,detail.nombre);}render(state);}
-   const loadCatalog=store.load(()=>valid(state)).then(entries=>{if(!current(state))return;state.entries=entries;state.catalogReady=true;regroup(state);},failure=>{if(current(state))state.error=failure.message||'No se pudieron cargar los conceptos.';}).finally(()=>{if(current(state)){state.catalogLoading=false;paint();}});
-   const loadHistory=Promise.resolve().then(()=>state.loadUsages?state.loadUsages():state.suppliedUsages||{items:[],complete:false}).then(payload=>{if(current(state))state.usages=groupUsages(payload,state.entries);},failure=>{if(current(state))state.usageError=failure.message||'No se pudo comprobar el historial.';}).finally(()=>{if(current(state)){state.usageLoading=false;paint();}});
+  function pendingRead(state,key,start){
+   if(state[key])return state[key];
+   const task=start().finally(()=>{if(state[key]===task)delete state[key];});
+   state[key]=task;
+   return task;
+  }
+  async function refresh(state){if(!current(state)||state.busy)return;
+   const request=state.refreshRequest={};
+   const fresh=()=>state.refreshRequest===request&&current(state);
+   state.catalogReady=false;state.catalogLoading=true;state.usageLoading=!!state.loadUsages;state.error='';state.usageError='';state.entries={};state.usages={groups:[],complete:false,scope:''};render(state);
+   function paint(){if(!fresh()||state.editor||state.confirm||state.busy)return;if(state.detail){const detail=state.detail,group=detail._groupKey&&state.usages.groups.find(entry=>entry.key===detail._groupKey);detail.items=group?group.items:usagesFor(state,detail._id,detail.nombre);}render(state);}
+   const loadCatalog=pendingRead(state,'catalogRead',()=>store.load(()=>valid(state))).then(entries=>{if(!fresh())return;state.entries=entries;state.catalogReady=true;regroup(state);},failure=>{if(fresh())state.error=failure.message||'No se pudieron cargar los conceptos.';}).finally(()=>{if(fresh()){state.catalogLoading=false;paint();}});
+   const loadHistory=pendingRead(state,'historyRead',()=>Promise.resolve().then(()=>valid(state)&&state.loadUsages?state.loadUsages():state.suppliedUsages||{items:[],complete:false})).then(payload=>{if(fresh())state.usages=groupUsages(payload,state.entries);},failure=>{if(fresh())state.usageError=failure.message||'No se pudo comprobar el historial.';}).finally(()=>{if(fresh()){state.usageLoading=false;paint();}});
    await Promise.allSettled([loadCatalog,loadHistory]);
   }
   async function busy(state,label,work){if(!current(state)||state.busy)return;state.busy=true;state.busyLabel=label;state.error='';render(state);try{await work();}catch(failure){if(valid(state))state.error=failure.message||'No se pudo completar la operación.';}finally{if(current(state)){state.busy=false;render(state);}}}

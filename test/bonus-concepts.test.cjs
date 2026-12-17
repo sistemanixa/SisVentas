@@ -59,3 +59,35 @@ for(const value of [null,entry({eliminado:true,revision:2})])test('Usar revalida
 test('Usar actualiza un concepto concurrente pero exige un segundo clic para aplicar el nuevo snapshot',async()=>{const f=domFixture();await f.open();f.put('concept-fixture-a',entry({nombre:'Concepto actualizado',montoSugerido:150,revision:2}));await f.click('use');assert.equal(f.uses.length,0);assert.match(f.html,/revisalos y volvé a pulsar Usar/);assert.match(f.html,/Concepto actualizado/);await f.click('use');assert.deepEqual(f.uses,[{id:'concept-fixture-a',nombre:'Concepto actualizado',montoSugerido:150}]);assert.equal(f.calls.read.filter(path=>path===B.PATH+'/concept-fixture-a').length,2);assert.equal(f.calls.transaction.length,0);assert.equal(f.dialog.removed,true);assert.equal(f.doc.body.style.overflow,'auto');});
 test('verificación exacta mantiene busy, impide doble clic y cierra sólo después del acuse',async()=>{const f=domFixture(),wait=deferred();await f.open();const read=f.adapter.read;f.adapter.read=path=>path===B.PATH+'/concept-fixture-a'?wait.promise:read(path);await f.click('use');assert.match(f.html,/Verificando concepto/);assert.equal(f.uses.length,0);f.escape();assert.equal(f.dialog.open,true);await f.click('use');wait.resolve(entry());await flush();assert.equal(f.uses.length,1);assert.equal(f.dialog.removed,true);assert.equal(f.doc.body.style.overflow,'auto');});
 test('logout durante verificación exacta no utiliza ni expone el resultado tardío',async()=>{const f=domFixture(),wait=deferred();await f.open();const read=f.adapter.read;f.adapter.read=path=>path===B.PATH+'/concept-fixture-a'?wait.promise:read(path);await f.click('use');f.revoke();wait.resolve(entry());await flush();assert.equal(f.uses.length,0);assert.equal(f.dialog.removed,true);assert.equal(f.doc.body.style.overflow,'auto');assert.equal(f.calls.transaction.length,0);});
+test('actualizaciones superpuestas comparten sólo lecturas pendientes del diálogo',async()=>{
+ const barrier=deferred();let loads=0;
+ const f=domFixture(undefined,{loadUsages:async()=>{loads++;await barrier.promise;return {items:[],complete:true};}});
+ const open=f.open(),again=f.manager.refresh();
+ await Promise.resolve();
+ const first=[f.calls.read.length,loads];
+ barrier.resolve();await Promise.all([open,again]);
+ assert.deepEqual(first,[1,1]);assert.match(f.html,/Trabajo especial/);
+ await f.manager.refresh();assert.deepEqual([f.calls.read.length,loads],[2,2]);
+ assert.equal(f.calls.changes,0);
+});
+test('catálogo resuelto se refresca aunque el historial siga pendiente',async()=>{
+ const barrier=deferred();let loads=0;
+ const f=domFixture(undefined,{loadUsages:async()=>{loads++;await barrier.promise;return {items:[],complete:true};}});
+ const open=f.open();await flush();
+ f.put('concept-fixture-a',entry({nombre:'Nombre vigente'}));
+ const again=f.manager.refresh();await flush();barrier.resolve();await Promise.all([open,again]);
+ assert.deepEqual([f.calls.read.length,loads],[2,1]);assert.match(f.html,/Nombre vigente/);
+});
+test('fallo compartido libera la lectura y reintentar obtiene datos frescos',async()=>{
+ const f=domFixture(),read=f.adapter.read;let calls=0;
+ f.adapter.read=async path=>{if(++calls===1)throw Error('Lectura interrumpida');return read(path);};
+ await Promise.all([f.open(),f.manager.refresh()]);assert.equal(calls,1);assert.match(f.html,/Lectura interrumpida/);
+ await f.manager.refresh();assert.equal(calls,2);assert.match(f.html,/Trabajo especial/);
+});
+test('cerrar y reabrir durante historial pendiente no reutiliza la respuesta anterior',async()=>{
+ const wait=deferred();let calls=0;
+ const f=domFixture(undefined,{loadUsages:async()=>{if(++calls===1)await wait.promise;return {items:[],complete:true};}});
+ const first=f.open();await flush();f.escape();
+ await f.open();const current=f.html;
+ wait.resolve();await first;assert.equal(f.html,current);assert.equal(calls,2);assert.equal(f.calls.read.length,2);
+});

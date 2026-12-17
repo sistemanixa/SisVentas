@@ -5,11 +5,11 @@ const a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:p
 const F=require('../../cotizador/sale-financial-dependencies-model'),G=require('../../cotizador/labor-guard'),Graph=require('../../cotizador/sale-delete-target-index'),Operational=require('../../cotizador/operational-read-model'),Pages=require('../../cotizador/commercial-pages-projections'),Accounts=require('../../cotizador/client-account-projections'),Membership=require('../../cotizador/payment-membership-index'),Wire=require('../../js/core/purchase-approved-wire.v1');
 const root=path.resolve(__dirname,'../..'),clone=v=>structuredClone(v);
 function timestamp(v){if(v&&typeof v==='object'&&v['.sv']==='timestamp')return Date.now();if(Array.isArray(v))return v.map(timestamp);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,timestamp(x)]));return v;}
-async function create({nativeProfile,aligned=false,hundred=false,newSku=false,stockMode,standalone=false,history=false,cleanStock=false,failProjection=false,historical=false,loseBusinessAck=false,loseProjectionAck=false,prepareLinked=false}={}){
+async function create({operatorBackend,nativeProfile,aligned=false,hundred=false,newSku=false,stockMode,standalone=false,history=false,cleanStock=false,failProjection=false,historical=false,loseBusinessAck=false,loseProjectionAck=false,prepareLinked=false}={}){
  const item={codigo:'P',productoKey:'P',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:12},order={numero:'OC-FIXTURE',estado:historical?'borrador':'ordenada',ventaFbKey:'s',ventaId:'V-0001',items:[item],...(historical?{recepcionPendiente:{id:'historical-journal'}}:{})},sale={...(aligned?{cliente:'Cliente ficticio'}:{}),id:'V-0001',total:100,subtotal:100,iva:0,conIva:false,fecha:'2026-11-01',clienteFbKey:'c',responsableUid:'u',ordenesCompraIds:['o'],items:[{cod:'P',codigo:'P',productoKey:'P',qty:1,punit:100,sub:100,costoUnitarioCompra:12,costoTotalCompra:12,costoUnitarioPresupuestado:12,costoTotalPresupuestado:12,costoVersion:1}]};
  let state={sisventas:{ventas:{s:sale},ordenes:{o:order},inventario_operativo:{P:cleanStock?{enCompra:1,general:10,stockFlowRevision:3,_svReadRevision:6,_svReadOperation:'prior'}:{enCompra:1,reservado:0,general:0}},proveedores:{fixture:{nombre:'Proveedor ficticio',activo:true}},clientes:{c:{nombre:'Cliente ficticio'}},pagos:{},gastos:{},ctaemp:{},comisiones_generacion:{},comisiones:{untouched:{monto:7}}},sv_chat_roles:{u:{activo:true,rol:'admin'}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{venta:true,detalle:true,ordenes:true,balancecompra:true,cuentacorriente:true},acciones:{ventas:{eliminar:true,corregirCosto:true},ordenes:{eliminar:true}}}},sv_access_resets:{u:{required:false,version:1}},sv_labor_config:{schema:1,ready:true,writerSchema:2},sv_operational_read_config:{schema:1,ready:true},sv_record_list_config:{schema:1,ready:true},sv_purchase_protocol:{config:{schema:1,ready:true,approvalSchema:2}}};
  if(standalone){delete state.sisventas.ventas.s;delete order.ventaFbKey;delete order.ventaId;}
- const get=p=>clone(F.normalizeRtdb(G.child(state,G.parts(p)))),set=(p,v)=>{state=G.put(state,G.parts(p),clone(v));},apply=patch=>{for(const[p,v]of Object.entries(patch))set(p,v);};
+ const get=p=>clone(F.normalizeRtdb(G.child(state,G.parts(p)))),set=(p,v)=>{if(operatorBackend)require('./labor-ui-flow.cjs').apply(state,{[p]:v});else state=G.put(state,G.parts(p),clone(v));},apply=patch=>{for(const[p,v]of Object.entries(patch))set(p,v);};
  if(nativeProfile!==undefined){
   state.sv_chat_roles.u.rol='administrativo';
   state.sv_permisos.administrativo=structuredClone(nativeProfile);
@@ -32,8 +32,20 @@ async function create({nativeProfile,aligned=false,hundred=false,newSku=false,st
    state.sisventas.productos.P.proveedores=[{proveedorKey:'fixture',nombre:'Proveedor ficticio',precio:12,disponibilidad:'disponible'}];
   }
  }
- for(const domain of Operational.domains)for(const[id,row]of Object.entries(get('sisventas/'+domain)||{}))apply(Operational.plan('sisventas/'+domain+'/'+id,null,row,'fixture_seed'));
- apply({...((await Pages.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},owner:()=> 'u',generation:'receipt-pages',nativeCollections:true})).patch),...((await Accounts.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},customers:{clients:get('sisventas/clientes'),structures:{},index:{}},owner:()=> 'u',generation:'receipt-accounts'})).patch),...Membership.buildIndex({},{generation:'receipt-membership',ready:true}).patch,sv_commercial_pages_config:{schema:1,ready:true,generation:'receipt-pages',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'receipt-accounts'}});
+ if(operatorBackend){
+  a.equal(stockMode,'clean-v1');
+  a.equal(operatorBackend.get('sv_chat_roles/u/rol'),'admin');
+  const {sv_purchase_protocol,sv_operational_read_config,sv_record_list_config}=state;
+  state=operatorBackend.state;
+  Object.assign(state,{sv_purchase_protocol,sv_operational_read_config,sv_record_list_config});
+  state.sv_labor_config.writerSchema=2;
+  for(const domain of Operational.domains){
+   a.equal(get('sisventas/'+domain),null);
+   set('sisventas/compras_resumen/'+domain+'/_svCoverage',{schema:1,ready:true,baselineCount:0,sourceHash:G.digest({})});
+  }
+ }
+ if(!operatorBackend)for(const domain of Operational.domains)for(const[id,row]of Object.entries(get('sisventas/'+domain)||{}))apply(Operational.plan('sisventas/'+domain+'/'+id,null,row,'fixture_seed'));
+ if(!operatorBackend)apply({...((await Pages.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},owner:()=> 'u',generation:'receipt-pages',nativeCollections:true})).patch),...((await Accounts.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},customers:{clients:get('sisventas/clientes'),structures:{},index:{}},owner:()=> 'u',generation:'receipt-accounts'})).patch),...Membership.buildIndex({},{generation:'receipt-membership',ready:true}).patch,sv_commercial_pages_config:{schema:1,ready:true,generation:'receipt-pages',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'receipt-accounts'}});
  apply((await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,get(p)])),{generation:'receipt-graph'})).patch);
  if(history){
   const H=require('../../cotizador/client-history-model');
@@ -62,7 +74,7 @@ async function create({nativeProfile,aligned=false,hundred=false,newSku=false,st
  client.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};client.fbDB.app=client.fbApp;
  const commercial=require('../../js/core/purchase-commercial').create(client);commercial.install(sdk);client.SVPurchaseCommercial=commercial;
  const source=fs.readFileSync(path.join(root,'js/modules/purchase-orders.js'),'utf8').replace(/\r\n/g,'\n');function extract(name){const start=source.search(new RegExp('  (?:async )?function '+name+'\\('));a(start>=0,name);const next=source.slice(start+3).search(/\n  (?:async )?function /);return source.slice(start,next<0?undefined:start+3+next);}
- const snapshots=new Map(),context={window:client,commercialSnapshots:snapshots,state:{orders:[{...get('sisventas/ordenes/o'),fbKey:'o'}]},document:client.document,PATH_ORDERS:'sisventas/ordenes',PATH_LISTS:'sisventas/listas_materiales'};vm.createContext(context);require('./purchase-action-ui-fixture.cjs').install(context,source,nativeProfile);vm.runInContext(['commercialBusy','commercialRun','applyCommercialPending'].map(extract).join('\n'),context);if(!newSku)snapshots.set('sisventas/ordenes/o',await commercial.capture('sisventas/ordenes/o'));
+ const snapshots=new Map(),context={window:client,commercialSnapshots:snapshots,state:{orders:[{...get('sisventas/ordenes/o'),fbKey:'o'}]},document:client.document,PATH_ORDERS:'sisventas/ordenes',PATH_LISTS:'sisventas/listas_materiales'};vm.createContext(context);require('./purchase-action-ui-fixture.cjs').install(context,source,nativeProfile);vm.runInContext(['commercialBusy','commercialRun','applyCommercialPending'].map(extract).join('\n'),context);if(!newSku&&!operatorBackend)snapshots.set('sisventas/ordenes/o',await commercial.capture('sisventas/ordenes/o'));
  function reopen(deliver){
   const next=require('../../js/core/purchase-commercial').create({...client});
   next.install({...sdk,async update(r,patch){

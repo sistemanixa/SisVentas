@@ -58,11 +58,33 @@ function scope(plan,orderKey,uid,annul){
  if(!equalKeys(patch,writes)||!equalKeys(before,reads))throw conflict();
  return reads;
 }
-function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,conditionalTrial}){
+// Laboratory only. Keep the entire verified OLD record and service actor.
+function inventoryFields(patch,verified){
+ const out={};
+ function delta(path,old,value){
+  if(same(old,value))return;
+  if(value&&typeof value==='object'&&!Array.isArray(value)&&(old===null||old&&typeof old==='object'&&!Array.isArray(old))){
+   for(const k of new Set([...Object.keys(old||{}),...Object.keys(value)])){
+    if(!k||/[.#$[\]\/\x00-\x1f\x7f]/.test(k)||['__proto__','prototype','constructor'].includes(k))throw conflict();
+    delta(path+'/'+k,old?.[k]??null,value[k]??null);
+   }
+  }else out[path]=value;
+ }
+ for(const [path,value] of Object.entries(patch)){
+  if(!/^sisventas\/inventario_operativo\/[^/]+$/.test(path)){out[path]=value;continue;}
+  const old=verified.get(path);
+  if(!old||!value||typeof old!=='object'||typeof value!=='object'||Array.isArray(old)||Array.isArray(value))throw conflict();
+  delta(path,old,value);
+ }
+ if(Object.keys(out).length>256||Buffer.byteLength(JSON.stringify(out))>MAX_BYTES)throw conflict();
+ return out;
+}
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,inventoryLeaves=false,verifiedOperator=false,authorizeFrame,conditionalTrial}){
  const url=new URL(databaseURL);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
    url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
    typeof accessToken!=='function'||typeof businessAuth?.verifyIdToken!=='function')throw Error('Sólo ensayo local.');
+ if(authorizeFrame!==undefined&&(typeof authorizeFrame!=='function'||verifiedOperator!==true||inventoryLeaves!==true||conditionalTrial!==undefined))throw conflict();
  const store=createLaborRtdbStore({databaseURL,accessToken,now,requestMs:1500,
   fetchImpl:(url,opts)=>fetchImpl(url,{...opts,redirect:'error'})});
  return async function handle(req,pathname,input){
@@ -70,10 +92,10 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
   const stamp=now();
   if((!annul&&pathname!=='/v4/purchase/receipt/confirm')||req.method!=='POST')return {status:404,body:{}};
   const body=structuredClone(input),intent=body?.intent;
-  let identity;
+  let identity,credential;
   const auth={verifyIdToken:async token=>{
    const claims=await businessAuth.verifyIdToken(token);
-   identity={uid:claims.uid,claims};return claims;
+   credential=token;identity={uid:claims.uid,claims:structuredClone(claims)};return claims;
   }};
   async function atomicCommit(plan){
    const paths=scope(plan,intent.orderKey,identity.uid,annul),operationId=plan.operationId;
@@ -136,8 +158,14 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    const opId='oc4_'+digest([identity.uid,intent.orderKey,operationId]);
    const hash=digest({operationId,patch:projected,preconditions:Object.fromEntries(expected)});
    const receiptPath='sv_labor_receipts/'+opId;
-   const lease={opId,fence:randomUUID(),actorUid:'sv-labor-service',mode:'server',digest:hash,expiresAt:now()+TTL};
+   const user=verifiedOperator===true;
+   const profile=expected.get('sv_chat_roles/'+identity.uid);
+   const revision=expected.get('sv_permisos/'+profile?.rol)?.indiceRevision;
+   if(user&&(!inventoryLeaves||conditionalTrial!==undefined||profile?.activo!==true||
+      identity.claims.uid!==identity.uid||!Number.isSafeInteger(revision)||revision<0))throw conflict();
+   const lease={opId,fence:randomUUID(),actorUid:user?identity.uid:'sv-labor-service',mode:user?'user':'server',digest:hash,expiresAt:now()+TTL};
    const actor={uid:lease.actorUid,mode:lease.mode,operation:'oc-receipt-standalone-v4',opId,...writer};
+   if(user)Object.assign(actor,{claims:identity.claims,role:profile.rol,permissionRevision:revision});
    let acquired=false,submitted=false,done=false;
    const live=()=>{if(now()+RESERVE>=lease.expiresAt)throw conflict();};
    const ack={committed:true,operationId};
@@ -199,9 +227,28 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      atomicCommit:async next=>{
       if(submitted||!same(next,plan))throw conflict();
       const receipt={fence:lease.fence,digest:hash,actorUid:lease.actorUid,result:ack,confirmedAt:now()};
-      const patch={...await recompute(next.patch),[receiptPath]:receipt,sv_labor_guard:null};
+      const full={...await recompute(next.patch),[receiptPath]:receipt,sv_labor_guard:null};
+      const patch=inventoryLeaves===true?inventoryFields(full,verified):full;
       const Shape=require('./purchase-exterior-source-shape-authority');
       actor.purchaseSourceShapeProof=Shape.prepare(Shape.entries(plan.patch),patch,lease);
+      if(authorizeFrame){
+       live();
+       const accessVersion=identity.claims.svAccessVersion??null;
+       const frame={schema:1,purpose:annul?'annul':'receipt',actorUid:identity.uid,role:profile.rol,
+        permissionRevision:revision,accessVersion,operationId,orderKey:intent.orderKey,cutId:body.cutId,
+        lease,preconditions:{...Object.fromEntries(verified),[receiptPath]:null,sv_labor_guard:lease},patch:JSON.parse(JSON.stringify(patch))};
+       const frameHash=digest(frame);
+       const proof=await authorizeFrame(structuredClone({...frame,frameHash}));
+       if(proof?.frameHash!==frameHash||proof.approved!==true)throw conflict();
+       live();
+       const claims=await businessAuth.verifyIdToken(credential);
+       if(!same(claims,identity.claims))throw conflict();
+       await pool(Object.keys(frame.preconditions),async path=>{
+        const value=path===receiptPath||path==='sv_labor_guard'?await store.read(path):await readOld(path);
+        if(value===undefined||!same(value,frame.preconditions[path]))throw conflict();
+       },16);
+       if(digest(frame)!==frameHash)throw conflict();
+      }
       live();submitted=true;
       await store.commit(patch,lease,actor);
       done=true;

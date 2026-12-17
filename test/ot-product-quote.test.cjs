@@ -28,3 +28,13 @@ test('selected exchange rate, fallback and default preference match the app',()=
 test('missing exchange, cost or price never becomes an invented zero quote',()=>{for(const p of [null,{}, {codigo:'P',ventaARS:100},{codigo:'P',compraARS:100}])a.throws(()=>Quote.quoteProduct(p,defaults));a.throws(()=>Quote.quoteProduct(examples[0][1],{tipoCambioConfig:{},preferences:{}}),/cotización de dólar válida/);});
 test('inactive products and all V3 labor variants are refused',()=>{for(const extra of [{activo:false},{eliminado:true},{estado:'inactivo'},{esManoDeObra:true},{esManoDeObra:1},{esManoObra:'true'},{categoria:'MANO DE OBRA'},{nombre:'Mano de obra visita'}])a.throws(()=>Quote.quoteProduct({...examples[0][1],...extra},defaults));});
 test('unsafe or nonfinite context never enters a calculation',()=>{a.throws(()=>Quote.quoteProduct({...examples[0][1],compraARS:Infinity},defaults));a.throws(()=>Quote.quoteProduct(examples[0][1],{...defaults,unrecognized:true}));a.throws(()=>Quote.quoteProduct(JSON.parse('{"constructor":{},"compraARS":100,"ventaARS":150}'),defaults));});
+test('OT aplica la misma referencia que la ficha cuando MEP es inválido o vigente',()=>{
+ const product={codigo:'P-FICTICIO',compraARS:10000,venta:10,moneda:'USD'};
+ for(const [mep,amount] of [['1700bad',16400],[1750,17500]]){
+  const context={tipoCambioConfig:{dolarConversion:'mep',mep,oficial:1640}};
+  const quote=Quote.quoteProduct(product,context);
+  a.equal(quote.unitPriceARS,amount);
+  a.equal(quote.unitPriceARS,expected(product,context).unitPriceARS);
+  a.equal(quote.unitCostARS,10000);
+ }
+});

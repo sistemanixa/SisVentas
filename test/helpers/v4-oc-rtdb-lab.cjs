@@ -10,7 +10,7 @@ const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../../js/core/v4/receipt-joint');
 const F=require('../../cotizador/sale-financial-dependencies-model');
-async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,clientFlow,beforePatch}){
+async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,beforePatch}){
  const url=new URL(databaseURL);
  assert.match(databaseURL,/^http:\/\/127\.0\.0\.1:\d+\/\?ns=demo-[a-z0-9-]+$/);
  assert.ok(!['8080','8766','4173','53490','24189','24204'].includes(url.port));
@@ -21,7 +21,7 @@ async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fet
  const [orderKey]=Object.keys(t.sisventas.ordenes),orderPath='sisventas/ordenes/'+orderKey;
  const order=await read(orderPath);
  let patch,intent,reply,commits=0;
- const handler=createLocalTrial({databaseURL,Adapter,Projection,Joint,accessToken,allowAnnul:true,conditionalTrial,
+ const handler=createLocalTrial({databaseURL,Adapter,Projection,Joint,accessToken,allowAnnul:true,inventoryLeaves,verifiedOperator,authorizeFrame,conditionalTrial,
   businessAuth:{verifyIdToken:async token=>{assert.equal(token,'synthetic');return {uid:'actor',svAccessVersion:8};}},
   fetchImpl:async(u,o)=>{
    assert.equal(u.origin,url.origin);assert.equal(u.searchParams.get('ns'),url.searchParams.get('ns'));
@@ -36,7 +36,11 @@ async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fet
    }
    if(o.method!=='GET'){
     const scope=JSON.parse(u.searchParams.get('auth_variable_override'));
-    assert.equal(scope.uid,'sv-labor-service');
+    assert.equal(scope.uid,verifiedOperator&&o.method==='PATCH'?'actor':'sv-labor-service');
+    if(verifiedOperator){
+     assert.equal(scope.token.actorUid,'actor');
+     if(o.method==='PATCH')assert.equal(scope.token.svAccessVersion,8);
+    }
     assert.equal(scope.token.svLaborService,true);
     assert.match(scope.token.opId,/^oc4_[0-9a-f]{64}$/);
    }
@@ -87,7 +91,7 @@ module.exports={trial,install};
 
 // Security owns the disposable emulator. Use its already loaded rules. Business
 // writes go exclusively through the authenticated SDK context, never em.seed.
-async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,clientFlow,verifyClient,compete}){
+async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,verifyClient,compete}){
  const url=new URL(em.base),trace=[],writes=[];
  assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
  assert.match(em.ns,/^demo-[a-z0-9-]+$/);
@@ -122,7 +126,7 @@ async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,los
     return new Response(null,{status:403});
    }
   };
-  const result=await trial({kind,phase,databaseURL,trace,lost,clientFlow,prepareSeed:async tree=>{
+  const result=await trial({kind,phase,databaseURL,trace,lost,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,prepareSeed:async tree=>{
    await install(tree);
    if(deny)tree.sv_chat_roles.actor.activo=false;
   },accessToken:async()=>'synthetic',fetchImpl,read:p=>em.get(p),
@@ -177,7 +181,11 @@ function local(options={}){
   const p=decodeURIComponent(u.pathname.slice(1,-5));
   if(o.method==='GET')return Response.json(await read(p));
   if(o.method==='PUT')set(t,p,JSON.parse(o.body));
-  if(o.method==='DELETE')set(t,p,null);
+  if(o.method==='DELETE'){
+   const {token}=JSON.parse(u.searchParams.get('auth_variable_override'));
+   if(get(t,p)?.fence!==token.fence)return new Response(null,{status:403});
+   set(t,p,null);
+  }
   if(o.method==='PATCH')for(const [k,v] of Object.entries(JSON.parse(o.body)))set(t,k,wire(v));
   return new Response(null,{status:204});
  };

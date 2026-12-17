@@ -29,7 +29,7 @@ function fixture(source=active,{manager=false,ready=true,broad=false}={}){
  for(const name of ['cargarCtaEmp','iniciarCtaEmp','abrirCuentaEmpleadoDesdeEmpleados','limpiarCtaEmpSinSeleccion','fbCargarGastos','setCtaEmpPeriodo','svDetenerEscuchasModulo'])load(name);
  if(source===active){const start=source.indexOf("document.addEventListener('sisventas:session-ended',svDetenerLecturaCtaEmp)");vm.runInContext(source.slice(start,source.indexOf('window._ctaEmpPeriodoOffset = 0;',start)),c);}
  vm.runInContext(source===baseline?baselineDetails:details,c);
- const entryStart=source.indexOf("if (id === 'ctaemp')"),entryEnd=source.indexOf("if (id === 'rentabilidad')",entryStart);assert.ok(entryStart>0&&entryEnd>entryStart);
+ const entryStart=source.indexOf("if (id === 'ctaemp')"),entryEnd=source.indexOf("if (id === 'rentabilidad'",entryStart);assert.ok(entryStart>0&&entryEnd>entryStart);
  c.showPage=name=>{page.id='page-'+name;if(name==='ctaemp')vm.runInContext('(function(id){'+source.slice(entryStart,entryEnd)+'})("ctaemp");',c);emit('sisventas:page-changed',{page:name});};
  const cta=()=>subs.filter(row=>row.path.startsWith('sisventas/ctaemp/'));
  function deliverCTA(data,index=cta().length-1){cta()[index].next({val:()=>structuredClone(data)});}

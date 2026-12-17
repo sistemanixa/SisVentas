@@ -6,7 +6,7 @@ const source=fs.readFileSync(require.resolve('../cotizador/index.js'),'utf8'),st
 function fixture(flag,{receipt=null,enabled=true,active=true}={}){
  const calls={body:0,events:0,commits:0,privateSave:0,reads:[],business:0,auth:0};
  const auth={verifyIdToken:async(token,checkRevoked)=>{calls.auth++;assert.equal(checkRevoked,true);if(['expired','revoked'].includes(token))throw Error('invalid session');return {uid:token};}};
- const read=async path=>{calls.reads.push(path);if(path.startsWith('sv_chat_roles/'))return {activo:active,rol:'admin'};if(path.startsWith('sv_labor_receipts/'))return receipt;return null;};
+ const read=async path=>{calls.reads.push(path);if(/^sv_chat_roles\/[^/]+\/activo$/.test(path))return active;if(path.startsWith('sv_chat_roles/'))return {activo:active,rol:'admin'};if(path.startsWith('sv_labor_receipts/'))return receipt;return null;};
  const db={ref:path=>({get:async()=>({val:()=>read(path)})})};
  // val is synchronous in the real SDK; this fake must return the resolved value.
  db.ref=path=>({get:async()=>{const value=await read(path);return {val:()=>value};}});

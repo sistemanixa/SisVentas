@@ -1,0 +1,132 @@
+[
+  {
+    "at": 109,
+    "before": [
+      " async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),latestProduct=await store.read(productPath(productKey)),latest=await resolve(productKey,latestProduct,id=>store.read(stockPath(id)));if(digest(latestProduct)!==digest(p)||referenceHash(latest)!==referenceHash(ref))throw fail(409,'El stock o el producto cambió durante la consulta.','SV_OFFICE_STOCK_CONFLICT');await verify(identity,actor);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}",
+      " async function history(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),records=await queryPage(stockPath(ref.inventoryKey)+'/ajustesConteo',{orderBy:'fecha',last:true,limit:50});await verify(identity,actor);return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||'Usuario sin identificar',observacion:v.motivo||'',ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};}"
+    ],
+    "after": [
+      " async function history(identity,{productKey}={}){const actor=await access(identity,true);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,historyAlias),records=await queryPage(stockPath(ref.inventoryKey)+'/ajustesConteo',{orderBy:'fecha',last:true,limit:50});await verify(identity,actor,true);return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||'Usuario sin identificar',observacion:v.motivo||'',ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};}"
+    ]
+  },
+  {
+    "at": 98,
+    "before": [
+      "  await verify(identity,actor);return{rows,cursor:next,ready:true,scanned:entries.length,complete:!hasMore,reviewRequired:rows.some(row=>row.review),continuation:hasMore};"
+    ],
+    "after": [
+      "  await verify(identity,actor,true);return{rows,cursor:next,ready:true,scanned:entries.length,complete:!hasMore,reviewRequired:rows.some(row=>row.review),continuation:hasMore};",
+      " }",
+      " async function detail(identity,{productKey}={}){const actor=await access(identity,true);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),latestProduct=await store.read(productPath(productKey)),latest=await resolve(productKey,latestProduct,id=>store.read(stockPath(id)));if(digest(latestProduct)!==digest(p)||referenceHash(latest)!==referenceHash(ref))throw fail(409,'El stock o el producto cambió durante la consulta.','SV_OFFICE_STOCK_CONFLICT');await verify(identity,actor,true);return{...Read.project(ref.inventory),expectedHash:referenceHash(ref),productKey};}",
+      " // History only needs alias existence. Detail and adjustment still hash full originals.",
+      " async function historyAlias(id){",
+      "  const path=stockPath(id);",
+      "  if(typeof store.exists!=='function')return store.read(path);",
+      "  const exists=await store.exists(path);",
+      "  if(typeof exists!=='boolean')throw fail(503,'No se pudo verificar la referencia de stock.');",
+      "  return exists?true:null;"
+    ]
+  },
+  {
+    "at": 96,
+    "before": [
+      "   await verify(identity,actor);return{rows,cursor:next,ready:projectionReady,inventoryProjectionReady:projectionReady,scanned:entries.length,complete:!hasMore,reviewRequired:!projectionReady||rows.some(row=>row.review),continuation:hasMore};"
+    ],
+    "after": [
+      "   await verify(identity,actor,true);return{rows,cursor:next,ready:projectionReady,inventoryProjectionReady:projectionReady,scanned:entries.length,complete:!hasMore,reviewRequired:!projectionReady||rows.some(row=>row.review),continuation:hasMore};"
+    ]
+  },
+  {
+    "at": 72,
+    "before": [
+      "   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2});for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);}}"
+    ],
+    "after": [
+      "   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await lookup(field,equalTo);for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);if(matches.size>1)return{productKey:null,product:null};}}"
+    ]
+  },
+  {
+    "at": 61,
+    "before": [],
+    "after": [
+      "  // Only within this page and authority snapshot. Preserve string vs numeric equality.",
+      "  const lookups=new Map();",
+      "  function lookup(field,equalTo){",
+      "   if(typeof equalTo==='number'&&!Number.isFinite(equalTo))throw fail(409,'Revisá el código de producto.');",
+      "   const id=JSON.stringify([field,equalTo]);",
+      "   if(!lookups.has(id))lookups.set(id,Promise.resolve().then(()=>queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2})));",
+      "   return lookups.get(id);",
+      "  }"
+    ]
+  },
+  {
+    "at": 42,
+    "before": [
+      "  const actor=await access(identity),cursor=body.cursor;"
+    ],
+    "after": [
+      "  const actor=await access(identity,true),cursor=body.cursor;"
+    ]
+  },
+  {
+    "at": 28,
+    "before": [
+      " async function access(identity){if(!enabled)throw fail(503,'Stock de oficina todavía no está habilitado.','SV_OFFICE_STOCK_DISABLED');if(!identity?.uid||identity.claims?.uid!==identity.uid)throw fail(401,'Sesión requerida.');const ready=await store.read('sv_operational_read_config');if((await store.read('sv_labor_config/officeStockVersion'))!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);return context(profile,await store.read('sv_permisos/'+profile?.rol));}",
+      " async function verify(identity,expected){const current=await access(identity);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}"
+    ],
+    "after": [
+      " async function access(identity,query=false){if(!enabled)throw fail(503,'Stock de oficina todavía no está habilitado.','SV_OFFICE_STOCK_DISABLED');if(!identity?.uid||identity.claims?.uid!==identity.uid)throw fail(401,'Sesión requerida.');",
+      "  const config=()=>store.read('sv_operational_read_config'),version=()=>store.read('sv_labor_config/officeStockVersion');",
+      "  // Drain both independent readiness reads before checking the current role.",
+      "  let ready,revision;",
+      "  if(query){",
+      "   const pair=await Promise.allSettled([Promise.resolve().then(config),Promise.resolve().then(version)]);",
+      "   for(const r of pair)if(r.status==='rejected')throw r.reason;",
+      "   [ready,revision]=pair.map(r=>r.value);",
+      "  }else{ready=await config();revision=await version();}",
+      "  if(revision!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);",
+      "  if(!allowedProfile(profile))return context(profile,null);",
+      "  return context(profile,await store.read('sv_permisos/'+profile?.rol));}",
+      " async function verify(identity,expected,query=false){const current=await access(identity,query);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}"
+    ]
+  },
+  {
+    "at": 23,
+    "before": [
+      " const role=profile?.rol;if(profile?.activo!==true||!['admin','administrativo'].includes(role)||cfg?.indiceVersion!==2||cfg.indiceModulos?.stockoficina!==true||cfg.indiceModulos?.productos!==true||Object.values(cfg.bloqueados||{}).some(v=>['stockoficina','productos'].includes(v))||cfg.acciones?.stock?.ajustar===false)throw fail(403,'No tenés permiso para acceder a Stock de oficina.');"
+    ],
+    "after": [
+      " const role=profile?.rol;if(!allowedProfile(profile)||cfg?.indiceVersion!==2||cfg.indiceModulos?.stockoficina!==true||cfg.indiceModulos?.productos!==true||Object.values(cfg.bloqueados||{}).some(v=>['stockoficina','productos'].includes(v))||cfg.acciones?.stock?.ajustar===false)throw fail(403,'No tenés permiso para acceder a Stock de oficina.');"
+    ]
+  },
+  {
+    "at": 21,
+    "before": [],
+    "after": [
+      "const allowedProfile=profile=>profile?.activo===true&&['admin','administrativo'].includes(profile.rol);"
+    ]
+  },
+  {
+    "at": 5,
+    "before": [
+      "async function resolve(productKey,product,read){const candidates=[...new Set([productKey,product?.id,product?.codigo,product?.cod].filter(Boolean).map(alias))].filter(key),values=await Promise.all(candidates.map(async k=>[k,await read(k)])),found=values.filter(([,v])=>v!==null);if(found.length>1)throw fail(409,'Hay más de un registro de stock para este producto. Revisá las referencias antes de ajustar.','SV_OFFICE_STOCK_AMBIGUOUS');return found.length?{inventoryKey:found[0][0],inventory:found[0][1]}:{inventoryKey:candidates[0],inventory:null};}"
+    ],
+    "after": [
+      "async function resolve(productKey,product,read){",
+      " const legacy=alias(productKey);",
+      " const candidates=[...new Set([productKey,legacy,...[product?.id,product?.codigo,product?.cod].filter(Boolean).map(alias)])].filter(key);",
+      " const values=await Promise.allSettled(candidates.map(async k=>[k,await read(k)]));",
+      " const found=[];",
+      " for(const result of values){",
+      "  if(result.status==='rejected')throw result.reason;",
+      "  const [k,v]=result.value;",
+      "  if(v===undefined)throw fail(503,'No se pudo comprobar el stock. Volvé a intentar.','SV_OFFICE_STOCK_UNVERIFIED');",
+      "  if(v!==null)found.push([k,v]);",
+      " }",
+      " if(found.length>1||legacy!==productKey&&found.some(([k])=>k===legacy))",
+      "  throw fail(409,'Hay más de una referencia posible de stock para este producto. Revisá las referencias antes de ajustar.','SV_OFFICE_STOCK_AMBIGUOUS');",
+      " return found.length?{inventoryKey:found[0][0],inventory:found[0][1]}:{inventoryKey:productKey,inventory:null};",
+      "}"
+    ]
+  }
+]

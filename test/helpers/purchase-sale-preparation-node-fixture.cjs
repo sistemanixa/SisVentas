@@ -30,7 +30,10 @@ module.exports=async function fixture(options={}){
  root.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};root.fbDB.app=root.fbApp;
  root.SVPurchaseCommercial=Commercial.create(root);root.SVPurchaseCommercial.install(sdk);
  vm.runInNewContext(fs.readFileSync(require.resolve('../../js/modules/purchase-orders.js'),'utf8'),{window:root,document,console,setTimeout,clearTimeout,structuredClone,Map,Date,Promise,fetch:root.fetch},{filename:'purchase-orders.actual.js'});
- const state=root.SisVentasCompras.state;root.ocAbrirSimuladorParaguay=()=>opened.push(state.activeList.fbKey);
+ const state=root.SisVentasCompras.state;const nodes=new Map(['oc-material-list-modal','oc-material-list-modal-title','oc-material-list-modal-body','oc-material-summary'].map(id=>[id,{id,style:{},querySelectorAll:()=>[]}]));
+ Object.defineProperty(nodes.get('oc-material-list-modal').style,'display',{set(v){if(v==='flex')opened.push(state.activeList.fbKey);}});
+ document.getElementById=id=>nodes.get(id)||null;
+ root.ocAbrirSimuladorParaguay=()=>opened.push(state.activeList.fbKey);
  return{backend,root,state,reads,attempts,opened,notes,legacy,originalSale,originalInventory,options,until,
   call:(value={fbKey:'sale'},settings)=>root.crearListaMaterialesDesdeVenta(value,settings),releaseSale:()=>releaseSale?.(),
   descriptor:()=>{const raw=storage.get('sv:purchase:commercial:v2:'+encodeURIComponent(new URL(root.fbApp.options.databaseURL).origin)+':fixture_admin');return raw?JSON.parse(raw):null;},

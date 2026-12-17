@@ -139,7 +139,24 @@ function readNativeSource(file){
  assert.equal(crypto.createHash('sha256').update(source).digest('hex'),projectedReview[file].sha256,file);
  return reverseProjection(file,source);
 }
+// Revert only the exact V4 lookup, batching and role changes before testing the original chain.
+function beforeOfficeQueries(source){
+ const lines=source.split('\n');
+ for(const {at,before,after} of require('./helpers/office-stock-3363fc20-to-307a9638.json')){
+  assert.deepEqual(lines.slice(at,at+after.length),after,'Office query block');
+  lines.splice(at,after.length,...before);
+ }
+ return lines.join('\n');
+}
+test('Office query changes must match every line of the V4 extension',()=>{
+ const source=fs.readFileSync(path.join(root,'office-stock.js'),'utf8').replace(/\r\n/g,'\n');
+ for(const {at} of require('./helpers/office-stock-3363fc20-to-307a9638.json')){
+  const lines=source.split('\n');lines[at]+=' ';
+  assert.throws(()=>beforeOfficeQueries(lines.join('\n')),/Office query block/);
+ }
+});
 function readProjectedSource(file){
+ if(file==='office-stock.js')return beforeOfficeQueries(fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n'));
  return fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
 }
 

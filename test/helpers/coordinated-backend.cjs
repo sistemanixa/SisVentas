@@ -6,7 +6,11 @@ async function createCoordinatedBackend(input={},options={}){
  const customers={clients:structuredClone(input.clientes||{c:{id:'C-FIXTURE',nombre:'Persona ficticia'}}),structures:structuredClone(input.clientes_unificados||{}),index:structuredClone(input.clientes_unificados_indice||{})};
  const backend=createBackend({...input,...records,clientes:customers.clients,clientes_unificados:customers.structures,clientes_unificados_indice:customers.index},{...options,coordinated:true});
  const owner=record=>record.responsableUid||'u';
- apply(backend.state,{...(await Pages.prepare({sales:records.ventas,payments:records.pagos,owner,generation:'fixture-commercial',nativeCollections:true})).patch,...(await Accounts.prepare({sales:records.ventas,payments:records.pagos,customers,owner,generation:'fixture-accounts'})).patch,...Membership.buildIndex(records.pagos,{generation:'fixture-membership',ready:true}).patch,...(await History.prepare({records,customers,owner,generation:'fixture-history'})).patch,sv_commercial_pages_config:{schema:1,ready:true,generation:'fixture-commercial',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'fixture-accounts'},sv_client_history_config:{schema:1,ready:true,generation:'fixture-history',writerSchema:1}});
+ const history=options.purchaseLabWithoutHistory===true?{}:{
+  ...(await History.prepare({records,customers,owner,generation:'fixture-history'})).patch,
+  sv_client_history_config:{schema:1,ready:true,generation:'fixture-history',writerSchema:1}
+ };
+ apply(backend.state,{...(await Pages.prepare({sales:records.ventas,payments:records.pagos,owner,generation:'fixture-commercial',nativeCollections:true})).patch,...(await Accounts.prepare({sales:records.ventas,payments:records.pagos,customers,owner,generation:'fixture-accounts'})).patch,...Membership.buildIndex(records.pagos,{generation:'fixture-membership',ready:true}).patch,...history,sv_commercial_pages_config:{schema:1,ready:true,generation:'fixture-commercial',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'fixture-accounts'}});
  return backend;
 }
 module.exports={createCoordinatedBackend};

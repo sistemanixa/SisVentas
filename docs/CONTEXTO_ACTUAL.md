@@ -7199,3 +7199,7 @@ El controlador real genera también referencias en cero para ARS. Se conserva el
 ### V4: conservar visita de materiales y retorno a la fila tras navegar
 
 La actualización propia de decisiones ya no invalida el envío de confirmación. Se revalida sesión, visita y modal. Se regeneró el manifiesto. 200/200 en navegación y vigencia, pendiente recorrido real integrado.
+
+### V4: verificar autoridad de compra, cotización de OT y consultas simultáneas
+
+195/195 en composición local con ensayo de autoridad, cotización y preparación comercial. Bonificaciones comparte consultas en curso. Pruebas de navegador del operador incorporadas sin habilitar escritores. Reglas reales y permisos sin cambios.
