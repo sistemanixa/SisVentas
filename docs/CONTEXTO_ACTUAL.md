@@ -7399,3 +7399,7 @@ Con SV_V4_VERIFIED_FISCAL se usa el puente empaquetado y se cotejan los bytes de
 ### V4: enfrentar recepción y entrega sobre las mismas filas SQLite
 
 34/34 controles combinados. Una sola base desde OC emitida. Recepción, entrega y reversión recuperan sus tres comprobantes sin reenviar. Con dos conexiones gana una revisión y la perdedora no mueve stock. Ante entrega sin acuse comprobable el estado sigue incierto. Laboratorio aislado, sin activación.
+
+### V4: agrupar el cotejo final de Compras y verificar la revisión al recuperar
+
+411/411 Node. El proyector espera como máximo cuatro lecturas simultáneas y drena cada grupo antes de confirmar o abortar. Sin omitir comprobaciones. Recontrol adicional 5/5 con ID y revisión de venta persistidos al recibir y reiniciar. Sin métricas de latencia externa ni cambio del mapa histórico.

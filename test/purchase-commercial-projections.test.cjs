@@ -65,3 +65,45 @@ for(const [kind,key] of [['sale','sales/sale/sourceHash'],['record','records/'+F
   assert.deepEqual(f.state,original);
  });
 }
+for(const fault of ['none','drift','offline']){
+ test('projector rechecks frozen images in bounded groups and drains reads before release: '+fault,async()=>{
+  const f=await indexed(),Projector=require('../cotizador/purchase-commercial-projector');
+  const {createLaborGuard}=require('../cotizador/labor-guard');
+  put(f.state,'sv_labor_config',{schema:1,ready:true,writerSchema:2});
+  const plan=await Model.prepare({operationId:'operation1',read:f.read});
+  const keys=[...plan.snapshots.keys()],reads=new Map();
+  let inflight=0,peak=0,committed=0,aborted=0,pendingReads=0,started=false;
+  const store={
+   async read(path){
+    if(path==='sv_purchase_pending'&&++pendingReads===2)started=true;
+    if(!started||!plan.snapshots.has(path))return f.read(path);
+    reads.set(path,(reads.get(path)||0)+1);
+    peak=Math.max(peak,++inflight);
+    try{
+     const value=await f.read(path);
+     if(path===keys[1]){
+      if(fault==='offline')throw Error('offline');
+      if(fault==='drift')return null;
+     }
+     return value;
+    }finally{inflight--;}
+   },
+   acquire:async lease=>put(f.state,'sv_labor_guard',lease),
+   exists:async p=>await f.read(p)!==null,query:async()=>({}),
+   async abort(){assert.equal(inflight,0);aborted++;delete f.state.sv_labor_guard;},
+   async commit(patch,lease,actor){
+    assert.equal(inflight,0);
+    Projector.commitClaims(actor.purchaseCommercialProjectionProof,actor,lease,patch);
+    committed++;
+   }
+  };
+  const guard=createLaborGuard({store,commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,purchaseCommercialWrites:true});
+  const result=Projector.create({guard,store,enabled:true}).process('operation1');
+  if(fault==='none')await result;else await assert.rejects(result);
+  assert.equal(peak,4);
+  assert.equal(committed,Number(fault==='none'));
+  assert.equal(aborted,Number(fault!=='none'));
+  assert.deepEqual([...reads.keys()],fault==='none'?keys:keys.slice(0,4));
+  assert.ok([...reads.values()].every(count=>count===1));
+ });
+}

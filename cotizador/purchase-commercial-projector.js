@@ -33,7 +33,20 @@ function create({guard,store,enabled=false}){
     absent=await store.exists(path)===false;return !absent;
    }});if(plan.alreadyProcessed)return{alreadyProcessed:true,projected:false};
    const snapshots=structuredClone(plan.snapshots),patch=structuredClone(plan.patch);
-   scope.beforeCommit(async({readFresh})=>{if(absent&&await store.exists(F.ROOT)!==false)throw fail();for(const [path,before]of snapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();});
+   scope.beforeCommit(async({readFresh,assertActive})=>{
+    if(absent&&await store.exists(F.ROOT)!==false)throw fail();
+    // All images are already captured. Drain the current group on failure
+    // before releasing the lease and never start the following group.
+    const entries=[...snapshots];
+    for(let offset=0;offset<entries.length;offset+=4){
+     assertActive();
+     const checked=await Promise.allSettled(entries.slice(offset,offset+4).map(async([path,before])=>{
+      if(F.digest(await readFresh(path))!==F.digest(before))throw fail();
+     }));
+     const rejected=checked.find(value=>value.status==='rejected');
+     if(rejected)throw rejected.reason;
+    }
+   });
    plans.set(plan,{scope,operationId,patch});
    try{scope.projectPurchaseCommercial(plan);if(plans.has(plan))throw fail();}finally{plans.delete(plan);}
    return{projected:true,operationId};

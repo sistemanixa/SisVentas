@@ -217,6 +217,11 @@ async function receive(dir,before,request,lost){
   a.equal(r.db.count(),1);
   const ack=r.db.one('receipt01');
   a.ok(ack.committed&&ack.indexProof);
+  // Linked V4 receipts bind both metadata fields on the full sale.
+  const sale=r.db.load().sisventas.ventas.s;
+  a.equal(sale._svReadRevision,(before.sisventas.ventas.s._svReadRevision??0)+1);
+  a.equal(sale._svReadOperation,'receipt01');
+  a.deepEqual(sale,committed.sisventas.ventas.s);
   a.deepEqual([ack.actorUid,ack.orderKey,ack.cutId],['u',orderKey,cutId]);
   a.deepEqual(r.db.load(),committed);
   const {_f8,...data}=r.db.load();
