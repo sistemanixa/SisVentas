@@ -7087,3 +7087,7 @@ Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserv
 ### V4: conciliar el último centavo entre Cuenta y Cobranzas
 
 77/77 pruebas Node. Doble clic, dos operadores y dos vistas, una sola imputación. Una venta de otro ciclo no queda pendiente como si hubiera fallado la red. Un error de lectura posterior conserva el intento. El ensayo aislado de ARCA vuelve a terminar antes de Soporte y el de reclamo carga el retiro del adjunto. Sin cambios en sus aserciones.
+
+### V4: retirar datos de Oficina y respuestas de Configuración al cambiar permisos
+
+117/117 pruebas locales en la copia completa, incluidas las dos familias con dependencias históricas. Revisada la función de preferencias contra el texto previo descontando sólo el control de vigencia y la devolución del botón. La comparación histórica de V3 se conserva.

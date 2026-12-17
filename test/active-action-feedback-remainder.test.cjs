@@ -8,6 +8,9 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 // sending session and preserve the identity of warranties across retries.
 // V4 prints the selected record using its database key before the displayed number.
 const v4Reviewed={
+ // V4 invalida el resultado y libera el botón al retirarse el contexto.
+ guardarPreferenciasSistema:'ce2af7d55089e616100d9bd12a0d812b8644b316cf454956fbf5786b7f27698c',
+ guardarTipoCambio:'195859bcbd7fa63c14d6eada549de68910f8342f18f5d4c9528cdbb77adf26e1',
  imprimirComprobanteVentaActual:'5ccd566d3eb3b809b3fb963b2346d16b39943520e6c360ed14dbf5daac6a9984',
  chatEnviar:'78c85c98b80aba70b8fdbcc06fc23518737959b31429d7c658d7ac5862a40d82',
  guardarNuevoGenerico:'4f6b73d474c0a8b3308b7798d924c0bef5a99f158bbb6662413004ac13d4e13b',

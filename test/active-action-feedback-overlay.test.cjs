@@ -3,18 +3,30 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {readActiveApp}=require('./helpers/active-app');
 const overlay=require('../scripts/lib/active-action-feedback-overlay.cjs');
 const changes=require('../scripts/lib/active-action-feedback-patch.json');
-const original=readActiveApp().source,already=changes.every(change=>overlay.extract(original,change.name).text===change.after),patched=already?original:overlay.apply(original);
+// V4 controla también el contexto entre la lectura y la escritura.
+const reviewed={
+ guardarDatosEmpresa:'e2720d567136991609a53effca5862f52c47f8c0b2b1c6b582aecb66defd5b1d',
+ guardarAlicuotaIVA:'4d4206619f6aad61a32ca9cbe52c8b0651b1284bba3289723609bb1660641975',
+ guardarImpuestosGenerales:'72cb8b86bee0de64775805058cd0661ead587f057b7fe2b5a4c9dd060f3f70d0',
+ svGuardarImpuestosConfig:'96016693459547d76e656672fd84b020997fdc07d0f1ee4089508b8fdb5da26d',
+};
+const original=readActiveApp().source;
+const digest=text=>require('node:crypto').createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
+const already=changes.every(({name,after})=>{const actual=overlay.extract(original,name).text;return reviewed[name]?digest(actual)===reviewed[name]:actual===after;});
+const patched=already?original:overlay.apply(original);
+test('V4 verifica también el guardado compartido de impuestos',()=>assert.equal(digest(overlay.extract(original,'svGuardarImpuestosConfig').text),reviewed.svGuardarImpuestosConfig));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 for(const name of overlay.names)test(name+' patch is scoped and compiles',()=>{
  const before=overlay.extract(original,name).text,after=overlay.extract(patched,name).text;
- new vm.Script(after);const expected=require('../scripts/lib/active-action-feedback-patch.json').find(c=>c.name===name);assert.equal(after,expected.after);if(before===after)return;
+ new vm.Script(after);const expected=require('../scripts/lib/active-action-feedback-patch.json').find(c=>c.name===name);if(reviewed[name])assert.equal(digest(after),reviewed[name]);else assert.equal(after,expected.after);if(before===after)return;
  if(!['spAgregarNota','guardarDatosEmpresa'].includes(name))assert.equal(after.replace(/return (window\.fb(?:Get|Set|Push|Update)\(|operacion\.then|op\.then)/g,'$1'),before);
 });
 test('unknown source fails closed',()=>assert.throws(()=>overlay.apply(original.replace('function guardarKit() {','function guardarKit() {\n// changed')),/review required/));
 for(const name of ['guardarAlicuotaIVA','guardarImpuestosGenerales'])test(name+' awaits GET and SET and preserves prior fields',async()=>{
  const get=deferred(),set=deferred(),writes=[],notes=[];
- const context={document:{getElementById:()=>({value:'21'})},notify:x=>notes.push(x),fbDB:{},fbRef:(_,p)=>p,fbGet:()=>get.promise,fbSet:(p,v)=>{writes.push({p,v});return set.promise;}};context.window=context;vm.createContext(context);vm.runInContext(overlay.extract(patched,name).text,context);
- const result=context[name]('input','iva');let done=false;result.then(()=>done=true);get.resolve({val:()=>({historical:'keep'})});await new Promise(setImmediate);assert.equal(done,false);assert.equal(writes[0].v.historical,'keep');set.resolve();await result;assert.equal(done,true);assert.equal(notes.length,1);
+ const context={document:{getElementById:()=>({value:'21'})},notify:x=>notes.push(x),fbDB:{},fbRef:(_,p)=>p,fbGet:()=>get.promise,fbSet:(p,v)=>{writes.push({p,v});return set.promise;}};context.window=context;context.currentUserUid='admin';context.tienePermiso=k=>k==='configuracion.editar';
+ require('./helpers/app-functions.cjs').load(context,['svCapturarContextoOperacion','svVigenciaLecturaConfig','svGuardarImpuestosConfig',name]);
+ const result=context[name]('imp-iva-general','ivaGeneral');let done=false;result.then(()=>done=true);get.resolve({val:()=>({historical:'keep'})});await new Promise(setImmediate);assert.equal(done,false);assert.equal(writes[0].v.historical,'keep');set.resolve();await result;assert.equal(done,true);assert.equal(notes.length,1);
 });
 for(const helper of [false,true])test('support note dedupes and preserves draft/history; helper='+helper,async()=>{
  const wait=deferred(),writes=[],calls=[];const inp={value:'Prueba ficticia',parentElement:{querySelector:()=>({})}};

@@ -11584,6 +11584,8 @@ function normalizarPermisosRolesGuardados(data) {
 function aplicarPermisosRolesGuardados(data) {
   window._svDashboardRawBlockedPresence = Object.freeze(Object.fromEntries(Object.entries(data||{}).filter(function(entry){return entry[1]&&typeof entry[1]==='object'&&!Array.isArray(entry[1]);}).map(function(entry){return [entry[0],Object.freeze({revision:entry[1].indiceRevision,present:Object.prototype.hasOwnProperty.call(entry[1],'bloqueados')})];})));
   PERMISOS_ROLES = normalizarPermisosRolesGuardados(data);
+  // Refrescar la navegación sin disparar otro cambio de sesión durante la edición.
+  try { window.sv361ApplyRoleGuard?.(); } catch (_) { console.warn('[Roles] No se pudo actualizar la navegación.'); }
 }
 // Fuente única para decisiones de permisos en botones/acciones.
 // Mantiene compatibilidad con la solapa Configuración → Roles, que hoy gobierna
@@ -12134,7 +12136,12 @@ function showPage(id, el) {
   if (id === 'cobranzas')      { setTimeout(function(){ if(typeof iniciarMonedaCobranza==='function') iniciarMonedaCobranza(); fbCargarPagos(); renderHistorialCobranzas(); }, 50); }
   if (id === 'cuentacorriente'){ setTimeout(function(){ fbCargarPagos(); renderTablaCuentaCorriente(); }, 50); }
   if (id === 'notificaciones')  { setTimeout(function(){ if(typeof renderHistorialComunicados==='function') renderHistorialComunicados(); }, 50); }
-  if (id === 'configuracion')   { setTimeout(function(){
+  if (id === 'configuracion')   {
+    const sigueEnConfiguracion=svVigenciaLecturaConfig();
+    setTimeout(function(){
+    if (!sigueEnConfiguracion() || !_svEsPaginaActiva('configuracion') || !permisoModulo('configuracion')) return;
+    const panelRoles=document.getElementById('cfg-roles');
+    if (panelRoles?.style.display==='block' && !_svRolesListos && !_svRolesCerrarCarga && currentRole==='admin') renderTablaRoles();
     try{ if(typeof cargarConfigGeneral==='function') cargarConfigGeneral(); }catch(e){}
     try{ if(typeof cargarConfigImpuestos==='function') cargarConfigImpuestos(); }catch(e){}
     try{ if(typeof cargarConfigComisiones==='function') cargarConfigComisiones(); }catch(e){}
@@ -26372,7 +26379,43 @@ function svRetirarEditorRoles() {
   if (cont) { cont.textContent=''; cont.setAttribute('aria-busy','false'); }
 }
 ['session-ended','role-changed','session-changed','database-changed','permissions-changed'].forEach(name=>{
-  document.addEventListener('sisventas:'+name,svRetirarEditorRoles);
+  document.addEventListener('sisventas:'+name,function(){
+    svRetirarEditorRoles();
+    const salida=name!=='role-changed' && name!=='permissions-changed';
+    const pagina=document.getElementById('page-configuracion');
+    const denegada=!salida && pagina?.classList?.contains('active') && !permisoModulo('configuracion');
+    if (salida || denegada || name==='permissions-changed') window._svCicloConfiguracion=(window._svCicloConfiguracion||0)+1;
+    window._svAccionesConfig?.forEach(accion=>{if(!accion.vigente())accion.liberar();});
+    if (salida) {
+      // Los datos comunes se usan también fuera de Configuración. Se retiran al salir de la base o sesión.
+      window.TIPO_CAMBIO_CONFIG=null;
+      window._desactivarCierreSesionAdmin=false;
+      for(const id of ['cfg-mostrar-monitor-recursos','cfg-admin-sin-timeout']){const control=document.getElementById(id);if(control)control.checked=false;}
+      const campos=['empresa-nombre','empresa-cuit','empresa-dir','empresa-tel','empresa-email','empresa-web',
+        'dolar-oficial','dolar-blue','dolar-mep','moneda-presupuestos','dolar-conversion','tc-auto',
+        'dias-venc','dias-aviso-venc-ppto','dias-vigencia-precios','stock-min-def','margen-prod-def',
+        'desc-max-ppto','monto-max-ppto','producto-visita-tecnica'];
+      for(const id of campos){const campo=document.getElementById('cfg-'+id);if(campo)campo.value='';}
+      for(const id of ['iva-general','iva-reducido','iva-exento','ingbrutos','percepcion','retencion','condicion']){
+        const campo=document.getElementById('imp-'+id);if(campo)campo.value='';
+      }
+      const fecha=document.getElementById('cfg-tc-actualizado');if(fecha)fecha.textContent='';
+    }
+    if (salida || denegada || (typeof svPuedeLeerDominio==='function' && !svPuedeLeerDominio('config/comisionesEmpleados'))) {
+      if(typeof limpiarConfigComisionesSesion==='function')limpiarConfigComisionesSesion();
+      for(const id of ['cfg-comisiones-tbody','cfg-comisiones-empleados-tbody']){
+        const tabla=document.getElementById(id);if(tabla)tabla.textContent='';
+      }
+      const tope=document.getElementById('cfg-max-comision-pct');if(tope)tope.value='';
+    }
+    if(denegada){
+      pagina.classList.remove('active');
+      if(isAuthenticated && permisoModulo('dashboard'))showPage('dashboard');
+    }
+  });
+});
+document.addEventListener('sisventas:page-changed',function(event){
+  if (_svRolesCerrarCarga && event.detail?.page && event.detail.page!=='configuracion') svRetirarEditorRoles();
 });
 function renderTablaRoles() {
   var cont = document.getElementById('cfg-roles-tabla');
@@ -30825,6 +30868,8 @@ function abrirHistoricoDolarDashboard() {
   }, 160);
 }
 function guardarTipoCambio(btn) {
+  const vigente=svVigenciaLecturaConfig('configuracion.editar');
+  if (!vigente()) { notify('No tenés permiso para actualizar la cotización'); return; }
   var datos = {
     oficial: parseFloat((document.getElementById('cfg-dolar-oficial')||{}).value) || 0,
     blue:    parseFloat((document.getElementById('cfg-dolar-blue')||{}).value)    || 0,
@@ -30839,6 +30884,7 @@ function guardarTipoCambio(btn) {
   if (window.fbDB) {
     return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/tipoCambio'), datos)
       .then(function(){
+        if (!vigente()) return;
         if (window.SisVentasDolarHistorico && typeof window.SisVentasDolarHistorico.guardarPunto === 'function') {
           window.SisVentasDolarHistorico.guardarPunto(datos, 'manual').catch(function(e){ console.warn('[dolarHistorico] manual', e); });
         }
@@ -30847,8 +30893,10 @@ function guardarTipoCambio(btn) {
   } else { notify('Sin conexión'); }
 }
 function actualizarDolarAPI(silencioso, _esReintento) {
-  if (typeof window.tienePermiso !== 'function' || !window.tienePermiso('configuracion.editar')) { if (!silencioso) notify('No tenés permiso para actualizar la cotización'); return Promise.resolve(false); }
+  const vigente=svVigenciaLecturaConfig('configuracion.editar');
+  if (!vigente()) { if (!silencioso) notify('No tenés permiso para actualizar la cotización'); return Promise.resolve(false); }
   var btn = document.getElementById('btn-actualizar-dolar');
+  const liberar=btn&&!silencioso?svBotonPendienteConfig(btn,vigente):null;
   if (btn && !silencioso) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2"></i> Actualizando...'; }
 
   var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -30861,6 +30909,7 @@ function actualizarDolarAPI(silencioso, _esReintento) {
       return r.json();
     })
     .then(function(data) {
+      if (!vigente()) return;
       var oficial = data.find(function(d){ return d.casa === 'oficial'; });
       var blue    = data.find(function(d){ return d.casa === 'blue'; });
       var mep     = data.find(function(d){ return d.casa === 'bolsa'; }); // MEP = "bolsa" en dolarapi
@@ -30886,8 +30935,10 @@ function actualizarDolarAPI(silencioso, _esReintento) {
       actualizarDolarDashboard();
       if (!window.fbDB) { if (!silencioso) notify('Cotización obtenida pero sin conexión a Firebase — no se guardó'); return; }
 
-      window.fbSet(window.fbRef(window.fbDB,'sisventas/config/tipoCambio'), datos)
+      if (!vigente()) return;
+      return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/tipoCambio'), datos)
         .then(function() {
+          if (!vigente()) return;
           if (window.SisVentasDolarHistorico && typeof window.SisVentasDolarHistorico.guardarPunto === 'function') {
             window.SisVentasDolarHistorico.guardarPunto(datos, 'api').catch(function(e){ console.warn('[dolarHistorico] api', e); });
           }
@@ -30896,15 +30947,17 @@ function actualizarDolarAPI(silencioso, _esReintento) {
           if (!silencioso) notify('✓ Cotización actualizada — Oficial $'+datos.oficial+' · Blue $'+datos.blue+' · MEP $'+datos.mep);
         })
         .catch(function(e) {
+          if (!vigente()) return;
           console.error('[dolarAPI] Error guardando en Firebase:', e);
           if (!silencioso) notify('Se obtuvo la cotización pero no se pudo guardar en Firebase: ' + e.message);
         });
     })
     .catch(function(e) {
       if (timeoutId) clearTimeout(timeoutId);
+      if (!vigente()) return;
       console.error('[dolarAPI] Error al consultar dolarapi.com:', e);
       // Un solo reintento automático silencioso antes de mostrar el error al usuario.
-      if (!_esReintento) { setTimeout(function(){ actualizarDolarAPI(silencioso, true); }, 1200); return; }
+      if (!_esReintento) { setTimeout(function(){ if(vigente()) actualizarDolarAPI(silencioso, true); }, 1200); return; }
       if (silencioso) return;
       var msg;
       if (e.name === 'AbortError') msg = 'dolarapi.com tardó demasiado en responder (timeout) — probá de nuevo';
@@ -30914,13 +30967,16 @@ function actualizarDolarAPI(silencioso, _esReintento) {
       notify(msg);
     })
     .finally(function() {
-      if (btn && !silencioso) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-refresh"></i> Actualizar ahora'; }
+      liberar?.();
     });
 }
 
 function chequearActualizacionAutoDolar() {
   if (!window.fbDB) return;
+  const vigente=svVigenciaLecturaConfig();
+  if (!vigente()) return;
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/tipoCambio')).then(function(snap) {
+    if (!vigente()) return;
     var d = snap.val(); if (!d) return;
     window.TIPO_CAMBIO_CONFIG = d;
     actualizarDolarDashboard();
@@ -30950,6 +31006,8 @@ function aplicarVisibilidadMonitorRecursos(visible) {
 window.aplicarVisibilidadMonitorRecursos = aplicarVisibilidadMonitorRecursos;
 
 function guardarPreferenciasSistema(btn) {
+  const vigente=svVigenciaLecturaConfig('configuracion.editar');
+  if (!vigente()) return Promise.resolve(false);
   var diasVencEl = document.getElementById('cfg-dias-venc');
   var diasAvisoVencPptoEl = document.getElementById('cfg-dias-aviso-venc-ppto');
   var diasVigenciaPreciosEl = document.getElementById('cfg-dias-vigencia-precios');
@@ -30977,11 +31035,12 @@ function guardarPreferenciasSistema(btn) {
     productoVisitaTecnicaFbKey: String((productoVisitaEl||{}).value || '')
   };
   if (!window.fbDB) { notify('Sin conexión'); return; }
-  var orig = btn.innerHTML;
+  const liberar=svBotonPendienteConfig(btn,vigente);
   btn.innerHTML = '<i class="ti ti-loader-2" style="animation:spin 1s linear infinite"></i> Guardando';
   btn.disabled = true;
   return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/config/preferencias'), datos)
     .then(function(){
+      if (!vigente()) return;
       window._diasVencimientoConfig = datos.diasVencimiento;
       window._diasAvisoVencimientoPresupuesto = datos.diasAvisoVencimientoPresupuesto;
       window._diasVigenciaPrecios = datos.diasVigenciaPrecios;
@@ -30999,45 +31058,65 @@ function guardarPreferenciasSistema(btn) {
       notify('✓ Preferencias guardadas');
     })
     .catch(function(e){
+      if (!vigente()) return;
       btn.innerHTML = '<i class="ti ti-alert-circle"></i> Reintentar';
       notify('No se pudieron guardar las preferencias: ' + (e.message || 'Error'));
     })
     .finally(function(){
-      setTimeout(function(){ btn.innerHTML=orig; btn.disabled=false; }, 1800);
+      if (vigente()) setTimeout(liberar,1800);else liberar();
     });
 }
+function svGuardarImpuestosConfig(datos,mensaje) {
+  const campos=['ivaGeneral','ivaReducido','ivaExento','ingresosBrutos','percepcionIva','retencionGanancias','condicionFiscal'];
+  if (!Object.keys(datos).every(key=>campos.includes(key))) return Promise.resolve(false);
+  const vigente=svVigenciaLecturaConfig('configuracion.editar');
+  if (!vigente()) return Promise.resolve(false);
+  if (!window.fbDB) { notify('Sin conexión'); return Promise.resolve(false); }
+  const ref=window.fbRef(window.fbDB,'sisventas/config/impuestos');
+  return window.fbGet(ref).then(function(snap){
+    if (!vigente()) return false;
+    return window.fbSet(ref,Object.assign({},snap.val()||{},datos)).then(function(){
+      if (vigente()) notify(mensaje);
+    });
+  }).catch(function(error){ if (vigente()) notify('Error: '+error.message); });
+}
 function guardarAlicuotaIVA(inputId, clave) {
-  if (!window.fbDB) { notify('Sin conexión'); return; }
   var valor = parseFloat((document.getElementById(inputId)||{}).value) || 0;
-  return window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/impuestos')).then(function(snap) {
-    var actual = snap.val() || {};
-    actual[clave] = valor;
-    return window.fbSet(window.fbRef(window.fbDB, 'sisventas/config/impuestos'), actual)
-      .then(function(){ notify('✓ Alícuota guardada: ' + valor + '%'); })
-      .catch(function(e){ notify('Error: '+e.message); });
-  });
+  return svGuardarImpuestosConfig({[clave]:valor},'✓ Alícuota guardada: ' + valor + '%');
 }
 
 function guardarImpuestosGenerales() {
-  if (!window.fbDB) { notify('Sin conexión'); return; }
   var datos = {
     ingresosBrutos:      parseFloat((document.getElementById('imp-ingbrutos')||{}).value) || 0,
     percepcionIva:       parseFloat((document.getElementById('imp-percepcion')||{}).value) || 0,
     retencionGanancias:  parseFloat((document.getElementById('imp-retencion')||{}).value) || 0,
     condicionFiscal:     (document.getElementById('imp-condicion')||{}).value || 'Responsable inscripto'
   };
-  return window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/impuestos')).then(function(snap) {
-    var actual = snap.val() || {};
-    Object.assign(actual, datos);
-    return window.fbSet(window.fbRef(window.fbDB, 'sisventas/config/impuestos'), actual)
-      .then(function(){ notify('✓ Impuestos guardados'); })
-      .catch(function(e){ notify('Error: '+e.message); });
-  });
+  return svGuardarImpuestosConfig(datos,'✓ Impuestos guardados');
 }
 
+function svBotonPendienteConfig(btn,vigente){
+  const acciones=window._svAccionesConfig||(window._svAccionesConfig=new Set());
+  const original=btn.innerHTML;
+  const accion={vigente,liberar(){
+    if(!acciones.delete(accion))return;
+    btn.innerHTML=original;btn.disabled=false;
+  }};
+  acciones.add(accion);
+  return accion.liberar;
+}
+function svVigenciaLecturaConfig(accion) {
+  const actual=svCapturarContextoOperacion(),db=window.fbDB,vista=window._impersonacionOriginal;
+  const ciclo=window._svCicloConfiguracion;
+  return ()=>actual() && db===window.fbDB && vista===window._impersonacionOriginal &&
+    ciclo===window._svCicloConfiguracion && (!accion || (!vista && window.tienePermiso?.(accion)===true));
+}
 function cargarConfigImpuestos() {
   if (!window.fbDB) return;
+  const vigente=svVigenciaLecturaConfig();
+  if (!vigente()) return;
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/impuestos')).then(function(snap) {
+    if (!vigente()) return;
     var d = snap.val(); if (!d) return;
     var _v = function(id, val) { var el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
     _v('imp-iva-general', d.ivaGeneral);
@@ -31052,7 +31131,10 @@ function cargarConfigImpuestos() {
 
 function cargarConfigGeneral() {
   if (!window.fbDB) return;
+  const vigente=svVigenciaLecturaConfig();
+  if (!vigente()) return;
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/empresa')).then(function(snap) {
+    if (!vigente()) return;
     var d = snap.val(); if (!d) return;
     var _v = function(id, val) { var el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
     _v('cfg-empresa-nombre', d.nombre);
@@ -31063,6 +31145,7 @@ function cargarConfigGeneral() {
     _v('cfg-empresa-web', d.web);
   });
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/tipoCambio')).then(function(snap) {
+    if (!vigente()) return;
     var d = snap.val(); if (!d) return;
     window.TIPO_CAMBIO_CONFIG = d;
     actualizarDolarDashboard();
@@ -31082,6 +31165,7 @@ function cargarConfigGeneral() {
     }
   });
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/preferencias')).then(function(snap) {
+    if (!vigente()) return;
     var d = snap.val(); if (!d) return;
     var dv = document.getElementById('cfg-dias-venc');
     var davp = document.getElementById('cfg-dias-aviso-venc-ppto');
@@ -31771,6 +31855,8 @@ function aplicarLogo(url) {
 }
 
 function guardarDatosEmpresa(btn) {
+  const vigente=svVigenciaLecturaConfig('configuracion.editar');
+  if (!vigente()) return Promise.resolve(false);
   var datos = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value||'',
     cuit:   (document.getElementById('cfg-empresa-cuit')||{}).value||'',
@@ -31781,7 +31867,7 @@ function guardarDatosEmpresa(btn) {
   };
   if (window.fbDB) {
     return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/empresa'), datos)
-      .then(function(){ notify('Datos de la empresa guardados'); });
+      .then(function(){ if(vigente()) notify('Datos de la empresa guardados'); });
   } else { notify('Sin conexión'); }
 }
 function abrirPortalProveedor(fbKey) {
@@ -58537,12 +58623,13 @@ function cargarConfigComisiones() {
     return Promise.resolve();
   }
   if (!window.fbDB) return;
-  if (window._cargaConfigComisionesPromesa) return window._cargaConfigComisionesPromesa;
-  var uidConfig = typeof currentUserUid === 'string' ? currentUserUid : '';
-  var vistaConfig = window._impersonacionOriginal;
-  var cargaConfig = {};
+  if (window._cargaConfigComisionesPromesa && window._configComisionesCarga?.vigente()) return window._cargaConfigComisionesPromesa;
+  const actual=svVigenciaLecturaConfig();
+  if (!actual()) return Promise.resolve();
+  const cargaConfig = {vigente};
   window._configComisionesCarga = cargaConfig;
-  function vigente(){return window._configComisionesCarga===cargaConfig && uidConfig===(typeof currentUserUid==='string'?currentUserUid:'') && vistaConfig===window._impersonacionOriginal;}
+  function vigente(){return window._configComisionesCarga===cargaConfig && actual() &&
+    (typeof svPuedeLeerDominio!=='function'||svPuedeLeerDominio('config/comisionesEmpleados'));}
   window._cargaConfigComisionesPromesa = Promise.all([
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/comisiones')).then(function(snap) {
     if(!vigente())return;
