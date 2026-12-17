@@ -1,0 +1,55 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {mkdtempSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+const {seed,actor,scope}=require('./helpers/client-delete-sqlite.cjs');
+const {bridge}=require('./helpers/client-delete-bridge.cjs');
+
+for(const phase of ['después de leer','antes de devolver']){
+ test('Vista vigente con dos conexiones: cambia cliente y responsable '+phase,async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'sv-preview-'));
+  const file=join(dir,'fixture.sqlite');
+  let reader,writer;
+  t.after(()=>{writer?.close();reader?.close();rmSync(dir,{recursive:true,force:true});});
+  reader=new DatabaseSync(file);
+  await seed(reader);
+  writer=new DatabaseSync(file);
+  const input={clientKey:'old'};
+  const current=()=>({actor:{...actor},databaseId:scope.databaseId,cutId:scope.cutId,epoch:1});
+  const port=bridge({db:reader,current});
+  const stamp=()=>reader.prepare('SELECT data_version AS version,total_changes() AS local FROM pragma_data_version').get();
+  const state=()=>['originals','derived','requests','receipts'].map(table=>reader.prepare('SELECT * FROM '+table+' ORDER BY rowid').all());
+  const target='sisventas/ventas/v';
+  const update=writer.prepare('UPDATE originals SET row=json_set(row,?, ?, ?, ?) WHERE path=?');
+  const assign=(client,owner)=>assert.equal(update.run('$.clienteKey',client,'$.responsableUid',owner,target).changes,1);
+  assign('old','agentA');
+  const first=await port.preview(input);
+  assert.deepEqual(first.summary.ventas,{count:1,arsCents:2500});
+  assert.deepEqual(first.summary.pagos,{count:1,arsCents:2500});
+  const prior=stamp(),expected=state();
+  const row=expected[0].find(x=>x.path===target);
+  row.row=JSON.stringify({...JSON.parse(row.row),clienteKey:'other',responsableUid:'agentB'});
+  const pending=port.preview(input).then(value=>({value}),error=>({code:error.code}));
+  if(phase==='después de leer')assign('other','agentB');
+  else await Promise.resolve().then(()=>assign('other','agentB'));
+  const result=await pending;
+  const after=stamp();
+  assert.notEqual(after.version,prior.version);
+  assert.equal(after.local,prior.local);
+  const fresh=await port.preview(input);
+  assert.equal(fresh.readOnly,true);
+  assert.equal(fresh.summary.ventas,undefined);
+  assert.equal(fresh.summary.pagos,undefined);
+  assert.equal(fresh.docs.ordenes_trabajo||0,0);
+  assert.equal(fresh.docs.presupuestos,1);
+  const moved=await port.preview({clientKey:'other'});
+  assert.deepEqual(moved.summary.ventas,first.summary.ventas);
+  assert.deepEqual(moved.summary.pagos,first.summary.pagos);
+  assert.deepEqual(stamp(),after);
+  assert.deepEqual(state(),expected);
+  assert.deepEqual(result,{code:'SV_CLIENT_DELETE_REVIEW'});
+ });
+}
