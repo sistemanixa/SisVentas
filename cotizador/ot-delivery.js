@@ -1,6 +1,49 @@
 'use strict';
 const {digest}=require('./labor-guard'),Policy=require('./ot-lifecycle-policy'),Index=require('./record-list-model'),Model=require('./ot-delivery-model'),{normalizeRtdb}=require('./payment-membership-index');
 const fail=(statusCode,message,code='SV_OT_DELIVERY_NOT_READY')=>Object.assign(Error(message),{statusCode,code});
+
+const sum=(...values)=>require('./commercial-models/commercial-money').quantitySum(values);
+function physicalHash(record){
+ const {_svReadRevision,_svReadOperation,...data}=record||{};
+ return digest(normalizeRtdb(data));
+}
+function seal(plan,before,inventory){
+ const r=plan.receipt;
+ if(r.items.length!==1||Object.keys(before.remitosEntrega||{}).length||before.custodiaIniciada||before.custodiaRendida||Object.values(before.materiales||{}).some(row=>row?.entregada||row?.instalada||row?.devuelta||row?.custodiaActiva))return;
+ const item=r.items[0],p=item.productoKey,v=item.ventaFbKey,m=before.materiales[item.index],old=inventory[p],next=plan.inventory[p];
+ const entry=next.confirmacionesOT?.[r.id]?.['r'+item.index];
+ if(!entry||entry.stockDiscrepancy||m.stockRegistro||m.stockRevision||m.entregada||m.instalada||m.devuelta||m.custodiaActiva)return;
+ const transfer=sum(old?.general||0,-next.general);
+ const proof={transfer,adjustment:entry.regularization,assignment:!!old?.asignaciones?.[v],after:physicalHash(next),row:digest(normalizeRtdb(plan.ot.materiales[item.index])),receipt:digest(normalizeRtdb(r))};
+ entry.undoHash=digest(proof);
+ plan.ot.deshacerEntrega=proof;
+}
+function reverse(ot,inventory,id,actor,at){
+ const reject=()=>{throw fail(409,'La entrega o el stock cambiaron. Revisá el remito.','SV_OT_DELIVERY_CONFLICT');};
+ const proof=ot.deshacerEntrega,r=ot.remitosEntrega?.[id],item=r?.items?.[0],m=ot.materiales?.[item?.index];
+ if(!proof||!m||r.id!==id||r.items.length!==1||Object.keys(ot.remitosEntrega).length!==1||ot.eliminado||ot.custodiaRendida||!['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado)||r.tecnico!==ot.tecnico||m.instalada||m.devuelta||m.entregada!==item.cantidad||m.stockRevision!==1||Model.allocation(ot,m)!==item.ventaFbKey||proof.row!==digest(normalizeRtdb(m))||proof.receipt!==digest(normalizeRtdb(r)))reject();
+ const p=item.productoKey,v=item.ventaFbKey,inv=structuredClone(inventory[p]),entry=inv?.confirmacionesOT?.[id]?.['r'+item.index];
+ if(!entry||entry.undoHash!==digest(proof))reject();
+ delete entry.undoHash;
+ if(!entry||entry.ot!==actor.input.otKey||entry.receipt!==m.stockRegistro||entry.regularization!==proof.adjustment||proof.after!==physicalHash(inv)||inv._svReadOperation!==id||ot._svListOperation!==id)reject();
+ const delta=sum(proof.transfer,proof.adjustment),a=inv.asignaciones[v];
+ if(proof.transfer<0||delta>item.cantidad||a.reservado<delta||inv.reservado<delta)reject();
+ inv.general=sum(inv.general,proof.transfer);
+ inv.reservado=sum(inv.reservado,-delta);
+ a.reservado=sum(a.reservado,-delta);
+ if(!proof.assignment&&!a.reservado&&!a.consumido)delete inv.asignaciones[v];
+ delete inv.rendicionesOT[m.stockRegistro];
+ delete inv.confirmacionesOT[id];
+ if(inv.regularizacionesOT)delete inv.regularizacionesOT[id];
+ for(const k of ['asignaciones','rendicionesOT','confirmacionesOT','regularizacionesOT'])if(inv[k]&&!Object.keys(inv[k]).length)delete inv[k];
+ const next=structuredClone(ot),row=next.materiales[item.index];
+ for(const k of ['entregadoEn','entregadoPor','entregadoA','stockRegistro','stockRevision','stockPendiente'])delete row[k];
+ Object.assign(row,{entregada:0,custodiaActiva:false,custodiaClasificada:false});
+ delete next.remitosEntrega;delete next.deshacerEntrega;delete next.custodiaTecnico;
+ next.custodiaIniciada=false;next.custodiaRendida=false;
+ next.audit=[...Object.values(next.audit||{}),{tipo:'entrega_deshecha',operationId:actor.opId,actorUid:actor.uid,fecha:at,accion:'Entrega anulada · '+r.numero,remito:r,ajusteAnulado:proof.adjustment,reintegro:proof.transfer}];
+ return {ot:next,inventory:{[p]:inv}};
+}
 function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=Date.now}){
  async function protocol(read){
   const [labor,operational,records]=await Promise.all(['sv_labor_config','sv_operational_read_config','sv_record_list_config'].map(read)),proof=await store.verifyOTDeliveryFence?.();
@@ -14,8 +57,9 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
  async function authority(identity,read){if(!identity?.uid||identity.claims?.uid!==identity.uid||identity.viewing)throw fail(403,'Sesión requerida.');const profile=await read('sv_chat_roles/'+identity.uid),cfg=await read('sv_permisos/'+profile?.rol),reset=await read('sv_access_resets/'+identity.uid);const context=Policy.authority(profile,cfg,'delivery');if(identity.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==identity.claims.svAccessVersion)throw fail(403,'Actualizá tu acceso.');return{...context,profile};}
  async function available(identity,{otKey}={}){await protocol(p=>store.read(p));await authority(identity,p=>store.read(p));if(!Model.key(otKey))throw fail(409,'La OT no existe.');const ot=await store.readAsUser('sisventas/ordenes_trabajo/'+otKey,identity);if(!ot)throw fail(409,'La OT no existe.');return{ok:true,ready:true,version:1,atomicStock:true,otKey,otRevision:ot._svListRevision??0,expectedOTHash:digest(ot)};}
  async function executeInternal(identity,body,started){
-  if(!body||Object.keys(body).some(k=>!['id','kind','otKey','expectedOTHash','changes','action'].includes(k))||body.kind!=='delivery'||!Model.key(body.id)||body.id.length<8||!Model.key(body.otKey)||!/^[a-f0-9]{64}$/.test(body.expectedOTHash)||!body.changes||Object.keys(body.changes).some(k=>k!=='entregas')||!Array.isArray(body.changes.entregas)||typeof body.action!=='string'||body.action.length>240)throw fail(400,'Solicitud de entrega inválida.','SV_OT_DELIVERY_INPUT');
+  if(!body||Object.keys(body).some(k=>!['id','kind','otKey','expectedOTHash','changes','action'].includes(k))||body.kind!=='delivery'||!Model.key(body.id)||body.id.length<8||!Model.key(body.otKey)||!/^[a-f0-9]{64}$/.test(body.expectedOTHash)||!body.changes||Object.keys(body.changes).length!==1||!(Array.isArray(body.changes.entregas)||Model.key(body.changes.undoDelivery))||typeof body.action!=='string'||body.action.length>240)throw fail(400,'Solicitud de entrega inválida.','SV_OT_DELIVERY_INPUT');
   const read=p=>store.read(p);await protocol(read);const auth=await authority(identity,read),path='sisventas/ordenes_trabajo/'+body.otKey,initial=await store.readAsUser(path,identity);if(!initial||!Model.key(initial.ventaFbKey))throw fail(409,'La OT requiere una venta canónica.');
+  const undo=body.changes.undoDelivery;if(undo&&(auth.role!=='admin'||undo===body.id))throw fail(403,'Sólo un administrador puede deshacer la entrega.');
   const actor={uid:identity.uid,claims:identity.claims,mode:'user',...auth,opId:body.id,transportDigest:digest(body),operation:'ot-lifecycle',input:body,otClosed:Index.closed?.(initial)||false};actor.otLifecycle=Policy.issue({uid:actor.uid,otKey:body.otKey,saleKey:initial.ventaFbKey,operationId:body.id,kind:'delivery',...auth});
   started();const result=await guard.run(actor,async scope=>{
    const activation=await protocol(p=>scope.get(p)),current=await scope.getAsUser(path);if(digest(current)!==body.expectedOTHash)throw fail(409,'La OT cambió.','SV_OT_DELIVERY_CONFLICT');
@@ -23,8 +67,9 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    async function track(p){if(!pendingReads.has(p))pendingReads.set(p,(async()=>{const v=await scope.get(p);tracked.set(p,v);return v;})());return pendingReads.get(p);}
    async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);}
    async function productKey(row){if(Model.key(row?.productoKey))return row.productoKey;const code=row?.cod||row?.codigo;if(typeof code!=='string'||!code.trim())throw fail(409,'El código del material requiere revisión.');if(resolvedCodes.has(code))return resolvedCodes.get(code);const matches={};for(const field of ['codigo','cod'])for(const [key,value]of Object.entries(await query('sisventas/productos',field,code)||{}))matches[key]=value;const keys=Object.keys(matches);if(keys.length!==1||!Model.key(keys[0]))throw fail(409,'El código de producto falta o es ambiguo.','SV_OT_DELIVERY_PRODUCT');resolvedCodes.set(code,keys[0]);return keys[0];}
-   if(!body.changes.entregas.length||body.changes.entregas.length>100)throw fail(400,'Selección de entrega inválida.','SV_OT_DELIVERY_INPUT');
-   const seen=new Set(),items=body.changes.entregas.map(e=>{if(!e||Object.keys(e).some(k=>!['index','cantidad'].includes(k))||!Number.isInteger(e.index)||e.index<0||seen.has(e.index)||typeof e.cantidad!=='number'||!Number.isFinite(e.cantidad)||e.cantidad<=0)throw fail(400,'Entrega inválida.','SV_OT_DELIVERY_INPUT');seen.add(e.index);return{index:e.index,qty:e.cantidad};}),resolved=structuredClone(current);
+   const rowsRequested=undo?current.remitosEntrega?.[undo]?.items?.map(({index,cantidad})=>({index,cantidad})):body.changes.entregas;
+   if(!rowsRequested?.length||rowsRequested.length>100)throw fail(400,'Selección de entrega inválida.','SV_OT_DELIVERY_INPUT');
+   const seen=new Set(),items=rowsRequested.map(e=>{if(!e||Object.keys(e).some(k=>!['index','cantidad'].includes(k))||!Number.isInteger(e.index)||e.index<0||seen.has(e.index)||typeof e.cantidad!=='number'||!Number.isFinite(e.cantidad)||e.cantidad<=0)throw fail(400,'Entrega inválida.','SV_OT_DELIVERY_INPUT');seen.add(e.index);return{index:e.index,qty:e.cantidad};}),resolved=structuredClone(current);
    for(const item of items){if(!Number.isInteger(item.index)||item.index<0||!resolved.materiales?.[item.index])throw fail(400,'Ítem de entrega inválido.','SV_OT_DELIVERY_INPUT');resolved.materiales[item.index].productoKey=await productKey(resolved.materiales[item.index]);}
    const selected=items.map(item=>{const row=resolved.materiales[item.index],allocation=Model.allocation(resolved,row);if(!allocation)throw fail(409,'El destino de entrega requiere revisión.');return{product:row.productoKey,allocation};}),products=[...new Set(selected.map(s=>s.product))],destinations=[...new Set(selected.map(s=>s.allocation))],codes=new Set(),catalog={};
    for(let i=0;i<products.length;i+=6)await Promise.all(products.slice(i,i+6).map(async id=>{const product=await track('sisventas/productos/'+id);if(!product)throw fail(409,'El producto ya no existe.','SV_OT_DELIVERY_PRODUCT');catalog[id]=product;}));
@@ -50,7 +95,8 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    // Legacy inventory without a revision starts at zero in the atomic guard
    // projection. An explicitly invalid revision is never treated as absent.
    if(!originals[body.otKey])throw fail(503,'La OT no está en la cobertura completa.');const inventory={};for(let i=0;i<products.length;i+=6)await Promise.all(products.slice(i,i+6).map(async p=>{inventory[p]=await track('sisventas/inventario_operativo/'+p);if(inventory[p]!=null&&Object.hasOwn(inventory[p],'_svReadRevision')&&(!Number.isSafeInteger(inventory[p]._svReadRevision)||inventory[p]._svReadRevision<0))throw fail(409,'El stock cambió.','SV_OT_DELIVERY_CONFLICT');}));
-   const plan=Model.plan({ot:resolved,otKey:body.otKey,items,others:originals,inventory,catalog,actor:{uid:actor.uid,role:auth.role,name:(await scope.get('sv_chat_directorio/'+actor.uid))?.nombre||'Administración'},operationId:body.id,at:now(),atomicStock:true,commandContext:{actor,lease:scope.lease}});
+   const plan=undo?reverse(current,inventory,undo,actor,now()):Model.plan({ot:resolved,otKey:body.otKey,items,others:originals,inventory,catalog,actor:{uid:actor.uid,role:auth.role,name:(await scope.get('sv_chat_directorio/'+actor.uid))?.nombre||'Administración'},operationId:body.id,at:now(),atomicStock:true,commandContext:{actor,lease:scope.lease}});
+   if(!undo){delete plan.ot.deshacerEntrega;seal(plan,current,inventory);}
    scope.beforeCommit(async({readFresh,readFreshAsUser})=>{const fresh=await authority(identity,readFresh);if(digest(fresh)!==digest(auth))throw fail(403,'Los permisos cambiaron.');const latest=await protocol(readFresh);if(digest(latest)!==digest(activation)||digest(await readFresh(indexPath))!==digest(index)||digest(await readFreshAsUser(path))!==digest(current))throw fail(409,'La fuente de entrega cambió.','SV_OT_DELIVERY_CONFLICT');const checks=[...Array.from(tracked,([p,v])=>async()=>{if(digest(await readFresh(p))!==digest(v))throw fail(409,'La custodia o el stock cambió.','SV_OT_DELIVERY_CONFLICT');}),...queries.map(q=>async()=>{if(digest(await store.query(q.path,q.field,q.value))!==digest(q.rows))throw fail(409,'Cambió el conjunto de OT o productos.','SV_OT_DELIVERY_CONFLICT');})];for(let i=0;i<checks.length;i+=6)await Promise.all(checks.slice(i,i+6).map(check=>check()));});
    const patch={[path]:plan.ot};for(const product of products)patch['sisventas/inventario_operativo/'+product]=plan.inventory[product];
    await scope.update(patch);return{ok:true,committed:true,operationId:body.id,receiptId:body.id,otKey:body.otKey};

@@ -313,6 +313,7 @@
     var canDeliver = ot.eliminado!==true && isAdministration() && !window._impersonacionOriginal && (!closed || material.adicionalOT === true) && quantity(material) > n(material.entregada) && !materialState(ot).review;
     var deliveryAction = canDeliver ? '<button type="button" class="btn btn-sm" onclick="otCustodiaEntregar(' + index + ')">Entregar</button>' : '';
     if (!controllable(material)) return '';
+    if (!closed && undoTarget(ot,index)) deliveryAction += '<button type="button" class="btn btn-sm" onclick="otCustodiaDeshacerEntrega(' + index + ')">Deshacer entrega</button>';
     if (!mayRend(ot) || (ot.custodiaRendida && !correcting(ot) && !needsRendition(ot))) return deliveryAction;
     if ((!material.custodiaActiva || n(material.entregada) === 0) && historicalRecoveryCandidate(ot, material)) return '<button type="button" class="btn btn-sm" data-material-index="' + index + '" onclick="otCustodiaInstalarItem(' + index + ')">Revisar instalación</button>';
     if (materialState(ot).problems.some(function(m){return m._indice===view._indice;})) return '<button type="button" class="btn btn-sm" disabled>Revisar registro</button>';
@@ -494,6 +495,35 @@
     audit(next, 'Entrega ' + receipt.numero + ' a ' + current.tecnico + ' · ' + deliveryDescription(rows.map(function(r){return {vendida:r.cantidad,unidad:r.unidad};})));
     return next;
   }
+  function undoTarget(ot,index) {
+    if (!ot?.deshacerEntrega || window.currentRole !== 'admin' || !deliveryAllowed(ot) || ot.eliminado || ot.custodiaRendida ||
+        !['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado) || !Number.isSafeInteger(index)) return;
+    var receipts=Object.values(ot.remitosEntrega||{}), r=receipts[0], m=ot.materiales?.[index];
+    if (receipts.length!==1 || r?.items?.length!==1 || r.items[0].index!==index || !m?.custodiaActiva ||
+        m.entregada!==r.items[0].cantidad || m.instalada || m.devuelta || m.stockRevision!==1 || ot._svListOperation!==r.id) return;
+    try { if (window.SVOTLifecycle?.route('delivery')==='service') return r; } catch (_) {}
+  }
+  window.otCustodiaDeshacerEntrega = async function(index) {
+    var ot=currentOT(),r=undoTarget(ot,index);
+    if (!r || deliveryBusy || renditionBusy || additionalBusy) return;
+    var view=confirmedView(ot,'ot.entregarMateriales'),baseline=JSON.stringify([ot._svListRevision,r,ot.deshacerEntrega,ot.materiales[index]]);
+    function valid(){return view.session() && view.visible() && currentOT()===ot && undoTarget(ot,index)===r &&
+      JSON.stringify([ot._svListRevision,r,ot.deshacerEntrega,ot.materiales[index]])===baseline;}
+    var item=r.items[0], proof=ot.deshacerEntrega,finish;
+    deliveryBusy=true;
+    try {
+      if (!await window.svConfirm('¿Deshacer la entrega de '+item.cantidad+' × '+(item.codigo||item.descripcion)+' del remito '+r.numero+'? Volverán a quedar pendientes. Vuelven al stock general '+proof.transfer+' unidades y se anula el ajuste de '+proof.adjustment+'.')) return;
+      if (!valid()) return;
+      finish=window.SisVentas?.carga?.mostrar?.('Deshaciendo entrega…',{persistirAlNavegar:true});
+      var prepared=await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
+      if (!valid() || prepared?.atomicStock!==true) throw Error('Revisá la OT antes de continuar.');
+      var result=await window.SVOTLifecycle.save(ot,{undoDelivery:r.id},{kind:'delivery',action:'Deshacer entrega al técnico',prepared});
+      if (!view.session()) return;
+      reconcileConfirmed(result.ot,view);
+      if (view.visible()) window.notify('Entrega deshecha. El material quedó pendiente.');
+    } catch(error) { if (view.session() && view.visible()) window.notify('Revisá la entrega antes de reintentar. '+error.message); }
+    finally { deliveryBusy=false;if(typeof finish==='function')finish(); }
+  };
   async function deliver(itemIndex) {
     var ot = currentOT();
     if (deliveryBusy || renditionBusy || additionalBusy || !ot || ot.eliminado===true || window._impersonacionOriginal || !isAdministration()) return;

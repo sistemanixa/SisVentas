@@ -1,7 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports={create:api};else root.SVOTLifecycle=api(root);})(typeof window==='object'?window:null,function(){
 'use strict';
 const clone=v=>JSON.parse(JSON.stringify(v));
-const fields={close:['conformidadCliente','nombreConformidad','observacionesCierre'],custody:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'],return:['materiales'],delivery:['entregas']};
+const fields={close:['conformidadCliente','nombreConformidad','observacionesCierre'],custody:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'],return:['materiales'],delivery:['entregas','undoDelivery']};
 return function create(root){
  const busy=new Set(),preparations=new WeakMap(),confirmed=new Map(),intents=new Map();
  let direct, directRetired=false;
@@ -83,6 +83,7 @@ return function create(root){
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
   if(route(kind)==='direct'){
+   if(draft?.undoDelivery)throw Error('La entrega directa requiere revisión.');
    const installed=direct;
    const actor=identity();
    const result=await installed.save(context,draft,{kind,prepared});

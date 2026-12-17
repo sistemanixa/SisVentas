@@ -1,3 +1,7 @@
+## V4 local · 16/12/2026 · Deshacer entrega
+
+Administrador con permiso de entrega, primer remito nuevo de una línea en OT abierta sin movimientos posteriores. Se revierte el traslado y el ajuste automático en la misma operación, conservando el remito en auditoría. Pruebas locales de stock cero, parcial y ausente, doble clic, permisos, cambios concurrentes y repetición. Pendientes circuito directo, remitos antiguos o múltiples, ensayo integrado en emulador y validación de la interfaz completa. Sin publicación.
+
 ## 2026-12-16 · Marcar instalado sobre 89ad650e
 
 Solo servidor OT. En custodia de OT abierta se resuelven los productos modificados y los que compiten por stock. Cierre, OT cerrada y devoluciones conservan clasificación global. Consultas de venta y código se cotejan antes de confirmar. Ensayo una OT con 1, 3 y 37 filas, modificando una, 41/45/113 GET a 39 en los tres casos, más siete lecturas SDK. Medianas de tres muestras con demora sintética de 15 ms, 632/633/936 a 562/570/537 ms en V3. No mide clic ni red real. 266 pruebas focales sin omisiones. V3 aislada desde 89b82563 sin incluir el segundo bloque de Compras o Historial. V4 no publicada.

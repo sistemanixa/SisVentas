@@ -57,3 +57,19 @@ test('guardado general de OT no reenvía una copia vieja del libro de remitos',(
 test('old server without atomic delivery capability never saves or starts browser transactions',async()=>{const f=fixture({atomicStock:false});await f.w.otCustodiaEntregar();assert.equal(f.writes(),0);assert.equal(f.stock(),0);assert.match(f.notes.at(-1),/pendiente de habilitar/);});
 test('known row delivery sends only that item and preserves other pending rows',async()=>{const f=fixture({ot:{materiales:[{cod:'A',desc:'Primero',vendida:2,entregada:0,instalada:0,devuelta:0},{cod:'B',desc:'Segundo',vendida:3,entregada:0,instalada:0,devuelta:0}]}});await f.w.otCustodiaEntregar(1);assert.equal(f.writes(),1);assert.equal(f.remote().materiales[0].entregada,0);assert.equal(f.remote().materiales[1].entregada,3);assert.equal(Object.values(f.remote().remitosEntrega)[0].items.length,1);assert.equal(Object.values(f.remote().remitosEntrega)[0].items[0].index,1);});
 test('delivery row action uses delivery permission independently of rendition permission',()=>{for(const role of ['admin','administrativo','tecnico']){const f=fixture();f.w.currentRole=role;f.w.tienePermiso=p=>p==='ot.entregarMateriales';f.nodes['ot-materiales']={innerHTML:''};f.w.otCustodiaRenderMateriales(f.original);assert.equal(f.nodes['ot-materiales'].innerHTML.includes('>Entregar</button>'),role!=='tecnico');}});
+
+for(const scenario of ['confirm','cancel','revoke','direct'])test('deshacer desde la fila '+scenario,async()=>{
+ const {w,original,nodes}=fixture({ot:{_svListOperation:'remito01',deshacerEntrega:{transfer:0,adjustment:34},remitosEntrega:{remito01:{id:'remito01',numero:'RE-1',items:[{index:0,cantidad:34,codigo:'FIC-A'}]}},materiales:[{cod:'FIC-A',entregada:34,vendida:34,instalada:0,custodiaActiva:true,stockRevision:1}]}});
+ const requests=[],dialogs=[];
+ w.svConfirm=async message=>{dialogs.push(message);if(scenario==='revoke')w.currentRole='tecnico';return scenario!=='cancel';};
+ w.SVOTLifecycle.route=()=>scenario==='direct'?'direct':'service';
+ nodes['ot-materiales']={innerHTML:''};
+ w.otCustodiaRenderMateriales(original);
+ assert.equal(nodes['ot-materiales'].innerHTML.includes('>Deshacer entrega</button>'),scenario!=='direct');
+ w.SVOTLifecycle.save=async(ot,changes)=>{requests.push(clone(changes));return {ot:{...ot,_svListRevision:2,materiales:[{...ot.materiales[0],entregada:0}]}};};
+ await Promise.all([w.otCustodiaDeshacerEntrega(0),w.otCustodiaDeshacerEntrega(0)]);
+ assert.equal(dialogs.length,scenario==='direct'?0:1);
+ if(dialogs.length)assert.match(dialogs[0],/34 × FIC-A/);
+ assert.deepEqual(requests,scenario==='confirm'?[{undoDelivery:'remito01'}]:[]);
+ assert.equal(original.materiales[0].entregada,scenario==='confirm'?0:34);
+});

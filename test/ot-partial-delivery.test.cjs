@@ -93,3 +93,54 @@ test('delivery rejects another OT changed at the final sale query',async()=>{
  await assert.rejects(f.api.execute(f.identity,f.body()),{code:'SV_OT_DELIVERY_CONFLICT'});
  assert.equal(calls,2);assert.equal(f.commits.length,0);
 });
+
+async function deliveredFixture(qty,general,role='admin'){
+ const f=await fixture({role}),db=f.state.sisventas,ot=db.ordenes_trabajo.ot,inv=db.inventario_operativo.p;
+ ot.materiales[0].vendida=qty;
+ inv.general=general;inv.reservado=5;inv.asignaciones.s.reservado=0;
+ apply(f.state,{[Index.index+'/ordenes_trabajo/ot']:Index.summary('ordenes_trabajo',ot)});
+ const cmd=f.body('ot',qty);
+ await f.api.execute(f.identity,cmd);
+ const undo={...f.body('ot',qty,'undo-delivery-0001'),changes:{undoDelivery:cmd.id}};
+ return {f,db,undo};
+}
+for(const [qty,general] of [[34,0],[3,2],[1,5]])test('deshacer entrega '+qty+' con stock '+general,async()=>{
+ const {f,db,undo}=await deliveredFixture(qty,general);
+ const sales=structuredClone([db.ventas,db.pagos,db.comisiones]);
+ assert.equal(db.inventario_operativo.p.general,Math.max(0,general-qty));
+ await f.api.execute(f.identity,undo);
+ const ot=db.ordenes_trabajo.ot,inv=db.inventario_operativo.p;
+ assert.equal(ot.materiales[0].entregada,0);
+ assert.equal(ot.remitosEntrega,undefined);
+ assert.equal(ot.audit.at(-1).ajusteAnulado,Math.max(0,qty-general));
+ assert.equal(inv.general,general);assert.equal(inv.reservado,5);
+ assert.equal(inv.asignaciones.foreign.reservado,5);assert.equal(inv.regularizacionesOT,undefined);
+ assert.deepEqual([db.ventas,db.pagos,db.comisiones],sales);
+ const snapshot=structuredClone(db);
+ await f.api.execute(f.identity,undo);
+ assert.deepEqual(db,snapshot);
+ await f.api.execute(f.identity,f.body('ot',qty,'another-delivery-0002'));
+ assert.equal(db.ordenes_trabajo.ot.remitosEntrega['another-delivery-0002'].numero,'RE-OT-FICTICIA-2');
+});
+for(const kind of ['role','stock','row','tamper'])test('deshacer rechaza '+kind,async()=>{
+ const {f,db,undo}=await deliveredFixture(3,2,kind==='role'?'administrativo':'admin');
+ if(kind==='stock')db.inventario_operativo.p.general++;
+ if(kind==='row')db.ordenes_trabajo.ot.materiales[0].instalada=1;
+ if(kind==='tamper')db.ordenes_trabajo.ot.deshacerEntrega.transfer=0;
+ undo.expectedOTHash=digest(db.ordenes_trabajo.ot);
+ const snapshot=structuredClone(db);
+ await assert.rejects(f.api.execute(f.identity,undo));
+ assert.deepEqual(db,snapshot);
+});
+
+test('deshacer la primera entrega sin inventario no genera existencias',async()=>{
+ const f=await fixture(),db=f.state.sisventas;
+ delete db.inventario_operativo.p;
+ const cmd=f.body();
+ await f.api.execute(f.identity,cmd);
+ await f.api.execute(f.identity,{...f.body('ot',2,'undo-absent-0001'),changes:{undoDelivery:cmd.id}});
+ const inv=db.inventario_operativo.p;
+ assert.equal(inv.general,0);assert.equal(inv.reservado,0);
+ assert.equal(inv.regularizacionesOT,undefined);
+ assert.equal(db.ordenes_trabajo.ot.materiales[0].entregada,0);
+});

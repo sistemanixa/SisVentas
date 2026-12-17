@@ -26,7 +26,7 @@ function plan({ot,otKey,items,others,inventory,catalog={},actor,operationId,at,a
   }
   if(held>reserved||g.qty>sum([reserved,-held]))throw fail('No hay material libre de otras custodias para esta entrega.','SV_OT_DELIVERY_AVAILABILITY');
  }
- const next=structuredClone(ot),inventoryChanges=structuredClone(inventory),receipt={id:operationId,numero:'RE-'+ot.id+'-'+(Object.keys(ot.remitosEntrega||{}).length+1),otId:ot.id,fecha:at,entregadoPorUid:actor.uid,entregadoPor:actor.name,tecnico:ot.tecnico||'',cliente:ot.cliente||'',items:[]};
+ const next=structuredClone(ot),inventoryChanges=structuredClone(inventory),receipt={id:operationId,numero:'RE-'+ot.id+'-'+(Object.keys(ot.remitosEntrega||{}).length+Object.values(ot.audit||{}).filter(e=>e?.tipo==='entrega_deshecha').length+1),otId:ot.id,fecha:at,entregadoPorUid:actor.uid,entregadoPor:actor.name,tecnico:ot.tecnico||'',cliente:ot.cliente||'',items:[]};
  for(const s of selected){const m=next.materiales[s.index],delivered=m.entregada;
   if(atomicStock){
    let held=0;
