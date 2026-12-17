@@ -7147,3 +7147,7 @@ QA 157 pruebas técnicas. Integración 77/77 incluyendo control de inventario, c
 ### V4: confirmar compras vinculadas sin reservar ni descontar existencias
 
 Opción interna clean-v1 para confirmaciones de compra vinculadas. Se cotejan stock y revisiones sin reservar. Sólo la recepción suma a General. 37 pruebas locales aprobadas. El cuerpo solicitado por el usuario no activa el modo. Pendiente proveedor autorizado. Revisión transversal anterior de Facturación y Compras en 43 archivos, 264 aprobadas, ocho omitidas.
+
+### V4: persistir recepción y anulación condicional en almacenamiento local
+
+21/21 comprobaciones de SQLite en la integración local. Verifica cambios concurrentes y recupera la operación tras reiniciar. Proveedor sin activar. En ensayo separado de Seguridad be154339 pasaron 8/8 de presupuesto y venta y 7/7 de Compras en emulador. No acredita el corte de todos los escritores ni uso real.

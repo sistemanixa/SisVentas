@@ -2,7 +2,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {open,base}=require('./oc-integral-sqlite.cjs');
 const {local}=require('./oc-durable-client.cjs');
-const {get}=require('./purchase-order-receipt-persistence.fixture.cjs');
 const F=require('../../cotizador/sale-financial-dependencies-model');
 function browser(){
  // Omit CommonJS globals, keeping native structuredClone in the same JS realm.
@@ -23,7 +22,7 @@ async function run({kind,action,request,cutAt,race,peer=false,uid='actor',databa
  const current=()=>live;
  try{
   const {SVReceiptJointV4:Joint,SVPurchaseOrderReceiptAdapter:Adapter,SVPurchaseOrderSaleProjection:Projection,SVReceiptAnnulSessionV4:Session}=browser();
-  const original=store.load(),pending=JSON.parse(client.pending()||'null');
+  const pending=JSON.parse(client.pending()||'null');
   const port=store.connect({identity,databaseId,cutId,current,
    cut:point=>{if(point===cutAt)process.exit(point==='before'?71:72);},
    beforeApply:async r=>{
@@ -37,7 +36,7 @@ async function run({kind,action,request,cutAt,race,peer=false,uid='actor',databa
     try{
      if(race==='session'){live=false;return;}
      if(race==='derived'){
-      const p=Object.keys(r.patch).find(p=>!Object.hasOwn(r.preconditions,p)&&!p.startsWith('sisventas/'));
+      const p=r.targets.find(p=>!r.readPaths.includes(p)&&!p.startsWith('sisventas/'));
       if(!p)throw Error('No write-only destination');other.mutate(p,{newer:true});
      }else other.mutate(race.path,race.value);
     }finally{other.close();}
@@ -57,7 +56,7 @@ async function run({kind,action,request,cutAt,race,peer=false,uid='actor',databa
    return port.send(kind,intent);
   }
   async function readFresh(p){
-   if(action==='submit')return get(original,p);
+   if(action==='submit')return store.point(p);
    if(!pending)throw Error('Unexpected read');
    proof??=await port.evidence(kind,orderKey,pending.operationId);
    return proof.readFresh(p);
@@ -74,7 +73,7 @@ async function run({kind,action,request,cutAt,race,peer=false,uid='actor',databa
    result=action==='submit'?await adapter.commit(await adapter.prepare(request)):await adapter.resolve(orderKey);
   }else{
    const session=Session.create({...common,storage,sendIntent:send});
-   const order=original.sisventas.ordenes[orderKey];
+   const order=action==='submit'?store.point('sisventas/ordenes/'+orderKey):null;
    result=action==='submit'?await session.submit({orderKey,expectedHash:F.sourceDigest(order),declaration:{
     kind:'incorrect-entry',reason:'Ingreso erróneo de ensayo',receiptIds:order.recepciones.map(e=>e.id),
     quantities:request.lines.map(({index,quantity})=>({index,quantity})),custody:'none-affected',priorEffect:'not-reversed'}}):await session.resolve(orderKey);
