@@ -9,6 +9,10 @@ const snapshot={};
 // Metadatos emitidos por getPpItems. Se cotejan contra la venta completa.
 // El plan no interpreta ni descarga la imagen.
 snapshot.imagenUrl=text(1048576);
+snapshot.monedaOriginal=text(12);
+snapshot.cotizacionTipo=text(96);
+snapshot.precioUsdOriginal=number;
+snapshot.cotizacionUsada=number;
 snapshot.descripcionPersonalizada=text(4096);
 snapshot.orden=Object.freeze({type:'integer',min:1});
 snapshot.precioActualizadoEn=Object.freeze({type:'integer',min:0});

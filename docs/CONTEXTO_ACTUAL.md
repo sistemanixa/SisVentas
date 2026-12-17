@@ -7191,3 +7191,7 @@ Se comparte por clave únicamente durante la planificación. La barrera final us
 ### V4: aceptar metadatos del presupuesto sin alterar el original de venta
 
 El registro de compra conserva imagenUrl acotada a 1048576 caracteres, orden, vigencia, descripción personalizada y porcentaje. El original se coteja íntegro. 90 pruebas aprobadas, una omitida, y 22/22 del historial tras reponer EventTarget en su entorno de prueba. Falta recorrido de navegador integrado.
+
+### V4: conservar moneda y cotización de ventas al preparar compras
+
+El controlador real genera también referencias en cero para ARS. Se conserva el original sin convertir, con comparación de cotización, tipo y moneda. 91 casos técnicos aprobados y uno omitido.

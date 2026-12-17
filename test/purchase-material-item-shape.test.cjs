@@ -91,3 +91,16 @@ test('metadatos del presupuesto convertido exigen igualdad con la venta',()=>{
   review(()=>Shape.validateMaterial(item,{originalSaleItem:missing}));
  }
 });
+test('conversión preserva moneda y cotización originales incluidas referencias sin cotizar',()=>{
+ for(const data of [{monedaOriginal:'ARS',precioUsdOriginal:0,cotizacionUsada:0,cotizacionTipo:''},
+   {monedaOriginal:'USD',precioUsdOriginal:15.125,cotizacionUsada:1350.12,cotizacionTipo:'oficial'}]){
+  const item=material(),sale={...original,...data};
+  item.origenVentaItem=structuredClone(sale);
+  Shape.validateMaterial(item,{originalSaleItem:sale});
+  review(()=>Shape.validateMaterial(item,{originalSaleItem:{...sale,cotizacionUsada:1}}));
+  for(const [field,bad] of Object.entries({monedaOriginal:{},precioUsdOriginal:-1,cotizacionUsada:'1500',cotizacionTipo:false})){
+   const altered={...sale,[field]:bad};
+   review(()=>Shape.validateMaterial({...item,origenVentaItem:altered},{originalSaleItem:altered}));
+  }
+ }
+});
