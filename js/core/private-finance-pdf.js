@@ -102,6 +102,11 @@
     if(gross&&decimal(gross[1])!=null)proof.openings.push({value:decimal(gross[1]),original:line,page:i+1});
     if(net&&decimal(net[1])!=null)proof.netOpenings.push({value:decimal(net[1]),original:line,page:i+1});
     if(/^Tarjeta de cr[eé]dito$/i.test(line))proof.creditType={value:'Crédito',original:line,page:i+1,origin:'PDF'};
+    const installment=line.match(/^(\d{2}[/-][\p{L}\d]+[/-](?:\d{2}|\d{4}))\s+\*?\s*(.+?)\s+(\d{1,2})\/(\d{1,2})\s+\d+\s+([\d.,]+)$/u);
+    if(installment){
+     const date=sectionDate(installment[1]),amount=decimal(installment[5]);
+     if(date&&amount!=null)proof.dates.push({date,page:i+1,amount,line:installment[2],original:line,current:Number(installment[3]),total:Number(installment[4])});
+    }
     const shortDate=plain.match(/^(\d{2})\/([A-Za-z]+)\s+(.+)$/);
     if(shortDate){const d=sectionDate(shortDate[1]+'/'+shortDate[2]+'/2000'),a=shortDate[3].match(/(-?)\$\s*([\d.,]+)\s*$/);if(d&&a&&decimal(a[2])!=null)proof.dates.push({dayMonth:d.slice(5),page:i+1,amount:(a[1]?-1:1)*decimal(a[2]),line:shortDate[3],original:line});}
     const dated=plain.match(/^(\d{2})\s+([A-Za-z]+)\.?\s+(\d{2})\s+(.+)$/);
@@ -150,7 +155,13 @@
    result.movements=result.movements.filter(m=>!match(m));result.movements.push({...candidates[0],date:p.date,currency:p.currency,amount:p.amount,kind:'Interés',concept:p.concept,dateSource:'documento',amountSource:{page:p.page,original:p.original,origin:'PDF · columna de importe'}});
   }
   for(const m of result.movements){
-   const matches=(proof.dates||[]).filter(p=>p.page===m.page&&p.amount===m.amount&&normalized(p.line).includes(normalized(m.concept)));
+   const matches=(proof.dates||[]).filter(p=>{
+    if(p.page!==m.page||p.amount!==m.amount)return false;
+    if(p.current===undefined)return normalized(p.line).includes(normalized(m.concept));
+    const same=row=>row.page===p.page&&row.amount===p.amount&&row.kind==='Cuota'&&row.current===p.current&&row.total===p.total&&
+     row.date?.slice(5)===p.date.slice(5)&&normalized(row.concept)===normalized(p.line);
+    return same(m)&&result.movements.filter(same).length===1;
+   });
    if(matches.length===1&&(matches[0].date||m.date?.slice(5)===matches[0].dayMonth)){m.date=matches[0].date||m.date;m.dateSource='documento';m.dateEvidence={date:m.date,page:matches[0].page,original:matches[0].original};}
   }
   const usdOpenings=proof.usdOpenings||[];if(!result.fields.previousUSD&&usdOpenings.length===1)result.fields.previousUSD={...usdOpenings[0]};

@@ -1,3 +1,7 @@
+## V3.24.15 · Fechas de cuotas impresas en el PDF
+
+El lector usa el año de la línea del PDF con fecha numérica o mes abreviado cuando coinciden página, día y mes, concepto, importe y cuota de forma unívoca. Se conserva el control del cierre. Pruebas locales del lector y ciclo 48/48. El commit por sí solo no acredita despliegue ni importación. Verificar los activos publicados y el año de cada cuota antes de guardar.
+
 ## V3.24.14 · 16/12/2026 · Primer adicional de una OT cerrada
 
 Se separa la vista de servicios derivados de la venta del registro original sin materiales propios. La comprobación previa contra el registro vigente sigue activa. Las órdenes abiertas y la custodia de materiales físicos derivados conservan el comportamiento anterior. No se modifica el servidor, las reglas ni los datos comerciales.
