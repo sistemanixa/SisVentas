@@ -11935,6 +11935,10 @@ function _svInvalidarHistorialPaginas(event) {
   try { sessionStorage.removeItem(_SV_HISTORIAL_PAGINAS_KEY); } catch(e) {}
   window.SVBackNavigation?.invalidate?.();
   window._svOTListReturn=null;
+  window._svOTNoteDrafts?.clear();
+  window._svOTNoteOwner=null;
+  const note=document.getElementById('ot-nota-nueva');
+  if(note?.tagName==='INPUT')note.value='';
   if(event?.type==='sisventas:database-changed')window.SisVentasCompras?.reset?.();
   for(const id of ['oc-order-modal','oc-material-list-modal']){
     const modal=document.getElementById(id);
@@ -11944,14 +11948,24 @@ function _svInvalidarHistorialPaginas(event) {
   }
   const ot=document.getElementById('ot-detalle-view');
   if(ot?.style&&ot.style.display!=='none'){
-    ot.style.display='none';ot.inert=true;
     if(typeof otActualId!=='undefined')otActualId=null;
+    ot.style.display='none';ot.inert=true;
     if(typeof verOT==='function')verOT._svAperturaToken=null;
   }
   for(const id of ['ot-busq','ot-filtro-estado','ot-filtro-tecnico','ot-filtro-periodo','fv-ventas-facturadas-buscar','oc2-product-search','oc2-filter']){
     const control=document.getElementById(id);
     if(control?.tagName==='SELECT')control.selectedIndex=0;
     else if(control?.tagName==='INPUT')control.value='';
+  }
+  const cashForm=document.getElementById('caja-mov-form');
+  if(cashForm?.style)cashForm.style.display='none';
+  for(const id of ['cm-concepto','cm-monto','cm-tipo','cm-medio']){
+    const input=document.getElementById(id);
+    if(input?.tagName==='SELECT')input.selectedIndex=0;
+    if(input?.tagName==='INPUT'){
+      input.value='';
+      if(input.dataset){delete input.dataset.raw;delete input.dataset.tieneComa;}
+    }
   }
   if(typeof svRetirarCajaVisible==='function')svRetirarCajaVisible();
   window._svCerrarDetalleFactura?.();
@@ -51712,7 +51726,9 @@ function _svRestoreOTListReturn() {
   var focusAtReturn=document.activeElement;
   var top=ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0,left=ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0;
   requestAnimationFrame(function(){
-    if(document.activeElement!==focusAtReturn||window._svOTListReturn||!_svOTListReturnCurrent(ticket)||document.hidden||ticket.scroll&&ticket.scroll.isConnected===false)return;
+    // Ocultar el detalle puede trasladar el foco de Volver al body durante el layout.
+    if(document.activeElement!==focusAtReturn&&document.activeElement!==document.body)return;
+    if(window._svOTListReturn||!_svOTListReturnCurrent(ticket)||document.hidden||ticket.scroll&&ticket.scroll.isConnected===false)return;
     if((ticket.scroll?ticket.scroll.scrollTop:window.scrollY||0)!==top||(ticket.scroll?ticket.scroll.scrollLeft:window.scrollX||0)!==left)return;
     var button=Array.from(document.querySelectorAll('[data-ot-return-key]')).find(function(el){return el.dataset.otReturnKey===ticket.id;});
     if(button?.isConnected&&button.getClientRects().length)button.focus({preventScroll:true});
@@ -51790,6 +51806,7 @@ async function verOT(id) {
     window.SVOTChecklist.activate(ot);
   }
   otActualId = ot.fbKey || ot.id || id;
+  svCambiarBorradorNotaOT(ot);
   _hide('ot-list-view');
   _block('ot-detalle-view');
   var avisoEl = document.getElementById('ot-aviso-cambio-externo');
@@ -53560,6 +53577,21 @@ function otContextoOperacionNota(ot) {
       (!pantalla || (!document.hidden && window.location?.hash===route && otActualId===clave));
   };
 }
+function svCambiarBorradorNotaOT(ot) {
+  const input=document.getElementById('ot-nota-nueva');
+  if(!input)return;
+  const drafts=window._svOTNoteDrafts||(window._svOTNoteDrafts=new Map());
+  const previous=window._svOTNoteOwner;
+  if(previous){
+    if(previous.valid(false)&&input.value)drafts.set(previous.key,{...previous,text:input.value});
+    else drafts.delete(previous.key);
+  }
+  const key=ot.fbKey||ot.id, saved=drafts.get(key);
+  const owner={key,id:ot.id,valid:otContextoOperacionNota(ot)};
+  input.value=saved&&saved.id===ot.id&&saved.valid(false)&&owner.valid(false)?saved.text:'';
+  drafts.delete(key);
+  window._svOTNoteOwner=owner;
+}
 function otProgresoOperacionNota(boton,texto) {
   var controles=Array.from(document.querySelectorAll('#ot-notas-lista button[aria-label="Eliminar nota"],#ot-notas-lista button[aria-label="Editar nota"],#ot-nota-guardar')).map(function(el){var before=el.disabled;el.disabled=true;return {el:el,before:before};});
   var progreso;try{progreso=svCrearProgresoBoton(boton,texto);}catch(error){controles.forEach(function(c){c.el.disabled=c.before;});throw error;}
@@ -53689,6 +53721,9 @@ function otAgregarNota(boton) {
       window._otDetalleHuella=otHuellaDetalle(otNotasRegistroActual(ot));
     }
     if(_otNotasReintentos[key]===intento)delete _otNotasReintentos[key];
+    const draft=window._svOTNoteDrafts?.get(key);
+    if(vigente(false)&&draft?.id===ot.id&&draft.text.trim()===texto)window._svOTNoteDrafts.delete(key);
+    if(vigente(false)&&window._svOTNoteOwner?.key===key&&inp?.value.trim()===texto)inp.value='';
     if(vigente(true)){if(inp&&inp.value.trim()===texto)inp.value='';notify('✓ Nota agregada');}return true;
   }).catch(function(e){if(vigente(true))notify('No se pudo confirmar la nota. El texto se conserva para reintentar. '+e.message);return false;})
     .finally(function(){if(_otNotasEnCurso[key]===operacion)delete _otNotasEnCurso[key];cerrar();if(vigente(true))otRenderNotas(ot);});

@@ -6,6 +6,7 @@ const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
 const literal=/const SHELL = \[[\s\S]*?\];/;
 const marker=/const BUILD_CACHE = CACHE \+ '-[0-9a-f]{64}';/;
+const isText=file=>/\.(?:html|m?js|css|webmanifest|svg|map)$/i.test(file)||/(?:^|\/)LICENSE(?:-library)?$/.test(file);
 const extra=[
  './','./index.html','./push-sw.js','./js/core/version.js','./manifest.webmanifest',
  './nixa-icon-192.png','./nixa-icon-512.png','./js/vendor/zxing/zxing-browser-0.1.5.min.js',
@@ -58,7 +59,7 @@ function build(files,source=read){
  const inventory=Array.from(unique).sort().map(file=>{
   const retained=/^js\/(?:app|core\/version)\.v\d+\.\d+\.\d+\.js$/.test(file)&&!paths.has(file);
   if(retained)return {file,kind:'retained'};
-  const data=file==='sw.js'?draft:/\.(?:html|m?js|css|webmanifest|svg|map)$/i.test(file)?source(file):fs.readFileSync(path.join(root,file));
+  const data=file==='sw.js'?draft:isText(file)?source(file):fs.readFileSync(path.join(root,file));
   const url=paths.get(file);
   const kind=file==='sw.js'?'worker-template':!url?'other':required.has(url)?'shell':'session';
   return {file,kind,url,bytes:Buffer.byteLength(data),sha256:sha(data)};

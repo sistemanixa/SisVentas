@@ -7227,3 +7227,7 @@ El detalle distingue importe contratado y costo recibido, incluso recepción par
 ### V4: sincronizar las 38 fuentes de proyecciones y comprobar el cierre de OT
 
 49/49 de paquete, control de inventario, F8 y bajas en composición. Se regeneró el activo y la caché. El controlador conserva la venta y el respaldo si el circuito de OT completada impide la baja, todavía no admite esa cascada.
+
+### V4: unificar origen de materiales y recuperar navegación de Caja y OT
+
+101/101 Node. Avisos táctiles mantienen acciones y liberan área pasiva. Huella de caché normalizada para texto. Transporte parcial OT exclusivo para ensayo, sin cambio de permisos ni activación.

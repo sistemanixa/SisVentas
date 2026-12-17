@@ -45,7 +45,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    const tracked=new Map(),pendingReads=new Map(),queries=[],pendingQueries=new Map();
    const track=async path=>{if(!pendingReads.has(path))pendingReads.set(path,(async()=>{const value=await scope.get(path);tracked.set(path,value);return value;})());return pendingReads.get(path);};
    const query=async(path,field,value)=>{const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);};
-   const first=await Promise.allSettled([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid),scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid),body.kind==='close'?track('sv_ot_checklists/'+body.otKey):Promise.resolve(null)]),firstFailure=first.find(r=>r.status==='rejected');if(firstFailure)throw firstFailure.reason;const [ot,reset,sale,index,directory]=first.map(r=>r.value);if(digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
+   const first=await Promise.allSettled([scope.getAsUser(otPath),scope.get('sv_access_resets/'+identity.uid),scope.get(salePath),scope.get(Index.index+'/ordenes_trabajo'),scope.get('sv_chat_directorio/'+identity.uid),body.kind==='close'?track('sv_ot_checklists/'+body.otKey):Promise.resolve(null)]),firstFailure=first.find(r=>r.status==='rejected');if(firstFailure)throw firstFailure.reason;const [ot,reset,sale,index,directory]=first.map(r=>r.value);if(ot?.ventaFbKey!==initial.ventaFbKey||Model.closed(ot)!==actor.otClosed||digest(ot)!==body.expectedOTHash)throw fail(409,'La OT cambió. Volvé a abrirla.');
    if(identity.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==identity.claims.svAccessVersion)throw fail(403,'Actualizá tu acceso y volvé a ingresar.');
    if(['tecnico','tecnico_vendedor'].includes(context.role)){
     const binding=await track('sv_empleado_uid/'+identity.uid),account=key(binding?.perfilFbKey)?await track('sv_usuarios/'+binding.perfilFbKey):null;
@@ -54,9 +54,16 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     const directory=!hasKey&&employee?.nombre?await query('sisventas/empleados','nombre',employee.nombre):{};
     if(!employee||employee.activo===false||!Assigned.assigned(ot,{...employee,fbKey:account.empleadoFbKey},Object.fromEntries(Object.entries(directory).map(([k,v])=>[k,{...v,fbKey:k}]))))throw fail(403,'La OT no está asignada a tu cuenta.');
    }
+   if(body.kind==='custody'||body.kind==='return'){
+    const origin=require('./ot-stock-origin-v4');
+    origin.verify(ot,sale);
+    origin.legacy(ot);
+   }
    const others=Index.parseIndex('ordenes_trabajo',index),products={};
    if(!others[body.otKey]||others[body.otKey]._svListRevision!==(ot._svListRevision||0))throw fail(409,'El resumen de la OT requiere actualizarse.');
-   const primary=sale?.otId!==body.otKey&&key(sale?.otId)?await track('sisventas/ordenes_trabajo/'+sale.otId):null;
+   // A full primary from this lease is covered by the fresh membership query.
+   const primaryKey=sale?.otId!==body.otKey&&key(sale?.otId)?sale.otId:null;
+   let primary=null;
    // An open custody save resolves changed products and competing rows below.
    // Only closed orders, closure and returns need a complete classification.
    const selective=body.kind==='custody'&&!Model.closed(ot);
@@ -113,17 +120,19 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      const destinationsToCheck=[...new Set(changed.map(c=>c.allocation))];for(const sale of destinationsToCheck)if(!key(sale))throw fail(409,'El destino de instalación requiere revisión.');
      // These full primary rows are checked by the final fresh query.
      // Secondary allocations outside that query still need point reads.
-     const primary=new Map();
+     const bySale=new Map();
      const inventoryPaths=[...new Set(changed.map(c=>'sisventas/inventario_operativo/'+c.productKey))];
      const discovery=destinationsToCheck.map(sale=>async()=>{
       const rows=await query('sisventas/ordenes_trabajo','ventaFbKey',sale);
       for(const [id,row]of Object.entries(rows||{})){
-       if(!Object.hasOwn(others,id)||!others[id]||row?.ventaFbKey!==sale||primary.has(id))throw fail(503,'La cobertura de custodia está incompleta.');
-       primary.set(id,row);
+       if(!Object.hasOwn(others,id)||!others[id]||row?.ventaFbKey!==sale||bySale.has(id))throw fail(503,'La cobertura de custodia está incompleta.');
+       if(id===body.otKey&&digest(row)!==body.expectedOTHash)throw fail(409,'La OT cambió durante la rendición.');
+       bySale.set(id,row);
       }
      });
      await batch([...discovery,...inventoryPaths.map(p=>()=>track(p))],task=>task());
      const codes=new Set(changed.map(c=>c.t.target.cod||c.t.target.codigo)),productKeys=new Set(changed.map(c=>c.productKey)),destinations=new Set(changed.map(c=>c.allocation));
+     if(primaryKey&&bySale.has(primaryKey))primary=bySale.get(primaryKey);
      const related=[];for(const [id,summary]of Object.entries(others)){
       if(id===body.otKey)continue;
       if(!destinations.has(summary.ventaFbKey)&&!(summary.materiales||[]).some(m=>(productKeys.has(m.productoKey)||codes.has(m.cod||m.codigo))&&(destinations.has(require('./ot-delivery-model').allocation(summary,m))||require('./ot-delivery-model').allocation(summary,m)===null)))continue;
@@ -131,7 +140,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      }
      if(related.length>=500)throw fail(503,'Demasiadas custodias para comprobar en una operación.');
      const records=await batch(related,async([id,summary])=>{
-      const original=primary.has(id)?primary.get(id):await track('sisventas/ordenes_trabajo/'+id);
+      const original=bySale.has(id)?bySale.get(id):await track('sisventas/ordenes_trabajo/'+id);
       if(!original||summaryDigest(Index.summary('ordenes_trabajo',original))!==summaryDigest(summary))throw fail(503,'El resumen de una custodia requiere revisión.');
       return[id,original];
      });for(const[id,original]of records)originals.set(id,original);
@@ -143,7 +152,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     for(const c of changed)stagedRows[c.i]=structuredClone(changes.materiales[c.i]);
     for(const c of changed){
      const path='sisventas/inventario_operativo/'+c.productKey;
-     if(!inventoryChanges.has(path)){const original=await track(path);inventoryBefore.set(path,original);inventoryChanges.set(path,structuredClone(original));}
+     if(!inventoryChanges.has(path)){const original=await track(path);require('./ot-stock-origin-v4').legacy(original);inventoryBefore.set(path,original);inventoryChanges.set(path,structuredClone(original));}
      const row=changes.materiales[c.i],source=c.t.row,already=inventoryChanges.get(path)?.rendicionesOT?.[row.stockRegistro];
      // Compatibility with the former client transaction: adopt only a complete
      // receipt already committed for this OT/destination/target. This path does
@@ -191,9 +200,10 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     for(const m of materials){const qty=Number(m.devueltaPendiente||0);if(!qty)continue;if(!Number.isFinite(qty)||qty<0)throw fail(409,'La cantidad devuelta requiere revisión.');
      const product=products[m.productoKey||m.cod||m.codigo],productKey=product?._key;if(!key(productKey))throw fail(409,'No se identificó el producto devuelto.');
      const path='sisventas/inventario_operativo/'+productKey;
-     if(!inventoryChanges.has(path)){const before=await scope.getAsUser(path);if(!before)throw fail(409,'No existe el inventario del producto devuelto.');inventoryBefore.set(path,before);inventoryChanges.set(path,structuredClone(before));}
-     const inv=inventoryChanges.get(path),source=m.destinoVenta==='nueva'?m.ventaDestinoFbKey:ot.ventaFbKey||ot.ventaId||ot.id||body.otKey;
-     const allocation=String(source||'').replace(/[.#$\[\]\/]/g,'_').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120),owned=inv.asignaciones?.[allocation];
+     if(!inventoryChanges.has(path)){const before=await scope.getAsUser(path);require('./ot-stock-origin-v4').legacy(before);if(!before)throw fail(409,'No existe el inventario del producto devuelto.');inventoryBefore.set(path,before);inventoryChanges.set(path,structuredClone(before));}
+     const inv=inventoryChanges.get(path),allocation=require('./ot-delivery-model').allocation(ot,m);
+     if(!allocation)throw fail(409,'La devolución requiere una referencia de venta inequívoca.');
+     const owned=inv.asignaciones?.[allocation];
      if(!owned||!Number.isFinite(Number(inv.general||0))||Number(inv.general||0)<0||Number(owned.reservado||0)<qty||Number(inv.reservado||0)<qty)throw fail(409,'La reserva de la devolución requiere revisión.');
      if(m.stockRegistro){const receipt=inv.rendicionesOT?.[m.stockRegistro];if(!receipt||receipt.ot!==body.otKey||receipt.venta!==allocation||Number(receipt.revision)!==Number(m.stockRevision)||Number(receipt.instalada)!==Number(m.instalada||0)||Number(receipt.enReserva||0)<qty||Number(receipt.recibidas||0)!==Number(m.devuelta||0))throw fail(409,'El registro de devolución cambió. Volvé a abrir la OT.');receipt.enReserva=Money.quantitySum([Number(receipt.enReserva),-qty]);receipt.recibidas=Money.quantitySum([Number(receipt.recibidas||0),qty]);}
      inv.reservado=Money.quantitySum([Number(inv.reservado||0),-qty]);owned.reservado=Money.quantitySum([Number(owned.reservado||0),-qty]);inv.general=Money.quantitySum([Number(inv.general||0),qty]);owned.liberado=Money.quantitySum([Number(owned.liberado||0),qty]);owned.ultimaDevolucionEn=Date.parse(actionAt);owned.ventaId=ot.ventaId||owned.ventaId||'';
@@ -215,6 +225,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    // under this lease; tracked reads are checked again before committing.
    const checklist=body.kind==='close'?await track('sv_ot_checklists/'+body.otKey):null;
    const effectiveOT=checklist===null?ot:require('./ot-checklist-model').effective(ot,checklist);
+   if(primaryKey&&!primary)primary=await track('sisventas/ordenes_trabajo/'+primaryKey);
    const plan=Model.plan({before:effectiveOT,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
    scope.beforeCommit(async({readFresh,readFreshAsUser})=>{
     const [freshProfile,freshPermissions,freshOT,freshSale,freshIndex]=await Promise.all([readFresh('sv_chat_roles/'+identity.uid),readFresh('sv_permisos/'+context.role),readFreshAsUser(otPath),readFresh(salePath),readFresh(Index.index+'/ordenes_trabajo')]);Policy.validate(actor,freshProfile,freshPermissions);

@@ -65,7 +65,17 @@ test('una actualización web espera mientras Gastos personales está abierto y c
 
 test('activación conserva PDFs y cachés ajenas, elimina sólo versiones anteriores',async()=>{
   const listeners={},deleted=[];let pending;
-  const currentCache=fs.readFileSync('sw.js','utf8').match(/const CACHE = '([^']+)'/)[1];
-  const c={URL,Request,Response,Promise,self:{addEventListener:(type,fn)=>listeners[type]=fn,clients:{claim:()=>{}},location:{origin:'https://ventas.sistemanixa.com'}},caches:{keys:async()=>['sisventas-v3.8.7',currentCache,'sisventas-pdf-transitorios','otra-aplicacion'],delete:async key=>deleted.push(key)}};
-  vm.runInNewContext(fs.readFileSync('sw.js','utf8'),c);listeners.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['sisventas-v3.8.7']);
+  const worker=fs.readFileSync('sw.js','utf8');
+  const c={URL,Request,Response,Promise,self:{addEventListener:(type,fn)=>listeners[type]=fn,clients:{claim:()=>{}},location:{origin:'https://ventas.sistemanixa.com'}}};
+  vm.runInNewContext(worker,c);
+  const {base,current}=vm.runInContext('({base:CACHE,current:BUILD_CACHE})',c);
+  assert.ok(current.startsWith(base+'-'));
+  assert.match(current.slice(base.length+1),/^[0-9a-f]{64}$/);
+  const older=base+'-'+(current.endsWith('0')?'1':'0').repeat(64);
+  const kept=[current,'sisventas-pdf-transitorios','otra-aplicacion'];
+  const keys=new Set(['sisventas-v3.8.7',base,older,...kept]);
+  c.caches={keys:async()=>Array.from(keys),delete:async key=>{deleted.push(key);return keys.delete(key);}};
+  listeners.activate({waitUntil:p=>pending=p});await pending;
+  assert.deepEqual(deleted,['sisventas-v3.8.7',base,older]);
+  assert.deepEqual([...keys],kept);
 });

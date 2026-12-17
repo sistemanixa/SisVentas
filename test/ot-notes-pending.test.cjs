@@ -103,3 +103,21 @@ for(const scenario of ['única','compartida','ajena','reemplazada','base retirad
  if(scenario==='compartida')assert.equal(Object.values(f.ot.notasTecnico).length,1);
  if(scenario==='reemplazada')assert.equal(f.ot.notasTecnico.a.texto,'Nueva');
 });
+
+for(const lost of [false,true])test('OT distinta durante guardado mantiene su nota y no reenvía al volver, acuse perdido '+lost,async()=>{
+ const f=fixture(),d=deferred(),other={fbKey:'b',id:'OT-B'};
+ vm.runInContext(functionSource('svCambiarBorradorNotaOT'),f.c);
+ f.c.otData.push(other);
+ function open(row){f.c.otActualId=row.fbKey;f.c.svCambiarBorradorNotaOT(row);}
+ open(f.ot);f.input.value='Mi nota';
+ f.c.otPersistirActualizar=async(k,p)=>{f.writes.push({k,p});await d.promise;};
+ const pending=f.c.otAgregarNota(f.save);
+ await tick();assert.equal(f.writes.length,1);
+ open(other);assert.equal(f.input.value,'');f.input.value='Mi nota';
+ if(lost)d.reject(Error('sin acuse'));else d.resolve();
+ assert.equal(await pending,!lost);
+ assert.equal(f.input.value,'Mi nota');
+ open(f.ot);assert.equal(f.input.value,lost?'Mi nota':'');
+ open(other);assert.equal(f.input.value,'Mi nota');
+ assert.equal(f.writes.length,1);assert.equal(f.pushes,1);
+});

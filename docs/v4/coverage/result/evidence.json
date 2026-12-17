@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "cc287cc9a49315a683613de8eb1694069bbffe0ed83d5ae5b07d4121ee1d1c1c",
-    "tables": "72c0ab7c050160a8870155cca43fd9da9b6148c7aad47a6ef26558e2c806f631"
+    "inputs": "6b3d144c923695e03097f7f4e0a631587e0cea46ec796dde6adbb7d8690d6686",
+    "tables": "01db2e6074b4cdc54fc2193bf2726b54f985e81911854f9497fc36f0255b694a"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "d679a4b457bf0ab2a0a49b88fab21c5d06f5f9eca59c86fd6b04e388dea5f190",
+    "js/app.v4.0.0.js": "a4902c516f9237dec4217fa5a7671d54ba5732119e7aba5cb233b48b6807377a",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -466,7 +466,7 @@
     "js/modules/office-stock.js": "5e1f89c73c6dd4e34042643999adadf2d1b5bc10de758458687b228bbaeb1e6b",
     "js/modules/offline-core.js": "684a37d1b5e2bc37ec426ed778d785e5caa0db2b4bbbfacf946ca899af6f1201",
     "js/modules/ot-acta-correction.js": "d7dc735235a253c4dfb805845ffe1281d40594ea7e299d4fa385e1f48fd1d265",
-    "js/modules/ot-admin.js": "1a29b789dc6af85344d2f19e965e935ccb1c18c69ed00bf6fdedff1210e9add6",
+    "js/modules/ot-admin.js": "16c104b400ecc0e6e68a8df5bffa22a9d20a87519e6d642377152a08c267c68b",
     "js/modules/ot-checklist-direct.js": "1527cfd552f98411a25c5c27bbe356ecda6042bc3f875ef655b369ba91539872",
     "js/modules/ot-data-sync.js": "18cbd21e957cdcfa7ba77867a03fb76f9cc47cbb1ef236aa41e377f3d6d9f358",
     "js/modules/ot-delivery-selection.v1.js": "e79bf57360270ae7f2b0df0f1221ebce2487c7303255194e09056e1b71b12b4d",

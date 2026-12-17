@@ -84,6 +84,10 @@ test('OT reconstruida recupera la fila por clave exacta y respeta foco posterior
  assert.equal(document.activeElement,rows[1]);assert.equal(content.scrollTop,311);
  w._svRememberOTListReturn('1');content.scrollTop=0;w.volverListaOT();document.activeElement=rows[0];run();
  assert.equal(document.activeElement,rows[0]);assert.equal(content.scrollTop,0);
+ document.body={};content.scrollTop=311;
+ w._svRememberOTListReturn('1');content.scrollTop=0;document.activeElement={isConnected:false};
+ w.volverListaOT();document.activeElement=document.body;run();
+ assert.equal(content.scrollTop,311);assert.equal(document.activeElement,rows[1]);
 });
 test('cambio de base retira detalle de orden y OT antes de aceptar otra interacción',()=>{
  const {w,field}=fixture('ordenes');let resets=0,clears=0;
@@ -115,3 +119,42 @@ for(const [name,id]of Object.entries({ordenes:'oc2-product-search',ordentrabajo:
   assert.equal(filter.value,'cámara');
  });
 }
+test('OT sin edición administrativa mantiene campos bloqueados al regresar y tras revocar',()=>{
+ const {w,field}=fixture('ordentrabajo');
+ const address=field('ot-det-dir'),obs=field('ot-det-obs'),day=field('ot-det-fecha');
+ address.style={};obs.style={};
+ vm.runInContext(part('function aplicarVistaTecnicoOT(', 'function imprimirOT('),w);
+ w.tienePermiso=name=>name==='ot.editarDatosAdministrativos';
+ w.aplicarVistaTecnicoOT();assert.equal(address.readOnly,false);
+ w.tienePermiso=()=>false;
+ for(let i=0;i<2;i++){
+  w.aplicarVistaTecnicoOT();assert.equal(day.disabled,true);assert.equal(address.readOnly,true);assert.equal(obs.readOnly,true);
+ }
+});
+test('al cambiar cuenta se retira el formulario de Caja sin enviar ni traspasar el importe crudo',()=>{
+ const {w,field}=fixture('caja');
+ const form=field('caja-mov-form'),amount=field('cm-monto'),concept=field('cm-concepto');
+ form.style={display:'block'};amount.value='37,25';amount.dataset={raw:'37.25',tieneComa:'1'};concept.value='Borrador local';
+ w.fbAuth.currentUser={uid:'otro'};w._svInvalidarHistorialPaginas(new Event('sisventas:session-changed'));
+ assert.equal(form.style.display,'none');assert.equal(amount.value,'');assert.equal(amount.dataset.raw,undefined);
+ assert.equal(amount.dataset.tieneComa,undefined);assert.equal(concept.value,'');
+});
+test('la vista administrativa servida abre por clave y permite lectura sin dar de baja',()=>{
+ const {w,field}=fixture('ordentrabajo'),tbody=field('ot-tbody');
+ const target="ficha'1";
+ Object.assign(w,{otData:[{fbKey:target,id:'OT-1',cliente:'Cliente ficticio'}],tienePermiso:()=>false,_renderOTVistaAdmin(){}});
+ vm.runInContext(fs.readFileSync(require.resolve('../js/modules/ot-admin.js'),'utf8'),w);
+ w._renderOTVistaAdmin('', '2026-12-17');
+ assert.match(tbody.innerHTML,/data-ot-return-key="ficha&#39;1"/);
+ assert.match(tbody.innerHTML,/abrirOTConCarga\(this.dataset.otReturnKey\)/);
+ assert.doesNotMatch(tbody.innerHTML,/eliminarOT\(/);
+});
+test('nota sin enviar vuelve sólo a su OT y se retira al cambiar de cuenta',()=>{
+ const {w,field}=fixture('ordentrabajo'),input=field('ot-nota-nueva');input.value='';
+ w.otData=[{fbKey:'a',id:'OT-A'},{fbKey:'b',id:'OT-B'}];
+ vm.runInContext(part('function otContextoOperacionNota(', 'function otProgresoOperacionNota('),w);
+ const open=index=>{w.ot=w.otData[index];vm.runInContext(part('  otActualId = ot.fbKey || ot.id || id;', "  _hide('ot-list-view');"),w);};
+ open(0);input.value='Sólo en A';open(1);assert.equal(input.value,'');
+ input.value='Sólo en B';open(0);assert.equal(input.value,'Sólo en A');
+ w._svInvalidarHistorialPaginas(new Event('sisventas:session-changed'));assert.equal(input.value,'');open(1);assert.equal(input.value,'');
+});

@@ -83,3 +83,16 @@ test('Instalación, apertura sin red y actualización no cruzan cachés con idé
  assert.equal(await x.request('js/core/version.js?_v=123'),undefined);
  assert.equal(await x.request('index.html?_version_fallback=123'),undefined);
 });
+
+test('licencias de texto toleran CRLF sin excluir cambios reales del inventario',()=>{
+ const names=files.filter(file=>/\/LICENSE(?:-library)?$/.test(file));
+ assert.ok(names.includes('js/vendor/pdfjs/LICENSE'));
+ assert.ok(names.includes('js/vendor/zxing/LICENSE-library'));
+ const edited=build(files,file=>read(file)+(names.includes(file)?'\nCambio de licencia de ensayo':''));
+ assert.notEqual(edited.summary.fingerprint,current.summary.fingerprint);
+ for(const file of names){
+  const row=current.inventory.find(entry=>entry.file===file);
+  assert.equal(row.bytes,Buffer.byteLength(read(file)));
+  assert.notEqual(edited.inventory.find(entry=>entry.file===file).sha256,row.sha256);
+ }
+});

@@ -3,7 +3,9 @@ const {parts}=require('./labor-guard');
 const FinancialProtocol=require('./sale-financial-dependencies-protocol');
 const AccountsProtocol=require('./client-account-writer-protocol');
 const fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code});
-function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,now=Date.now,requestMs=20000,verifyOTDeliveryFence}){
+function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,otStockWireLab=false,now=Date.now,requestMs=20000,verifyOTDeliveryFence}){
+ // Explicit constructor-only experiment. Never infer admission from hostname or claims.
+ const wireTrial=otStockWireLab===true&&databaseURL==='http://127.0.0.1:9064/?ns=demo-ot-lifecycle';
  const base=new URL(databaseURL);if(base.protocol!=='https:'&&!(base.protocol==='http:'&&['127.0.0.1','localhost'].includes(base.hostname)))throw Error('Destino de datos inválido');
  const local=['127.0.0.1','localhost'].includes(base.hostname),namespace=local?base.searchParams.get('ns'):null;
  if(base.search&&(!local||[...base.searchParams.keys()].some(key=>key!=='ns')))throw Error('Configuración de datos inválida');
@@ -46,14 +48,23 @@ function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,now=Date.
    receipt.otDeleteStockProductCount=products.length;if(products.length)receipt.otDeleteStockProducts=products.map((key,slot)=>({key,slot}));
    patch=await require('./ot-delete-stock-wire').normalize({patch,readFresh:read,operationId:lease.opId,otKey:actor.input.otKey});actor.otDeleteStockCommitProof=await stockRuntime.protocol.prepare({actor,lease,patch,readFresh:read,existsFresh:api.exists,runtime:stockRuntime.runtime()});}
   if(actor?.otDeleteOperationalProof){if(!api.otDeleteOperationalReadiness?.configured)throw fail(503,'La eliminación OT no está preparada.');const nativePatch=compoundStock?patch:await require('./sale-delete-target-commit').prepareOTPatch({patch,actor,lease,readFresh:read,existsFresh:api.exists});Object.assign(override.token,await api.otDeleteOperationalReadiness.commitClaims({patch:nativePatch,lease,actor,readFresh:read}),{svLaborWriterSchema:2});}
+  const otPath=wireTrial&&actor?.operation==='ot-lifecycle'&&actor.otLifecycle?
+   'sisventas/ordenes_trabajo/'+actor.otLifecycle.otKey:null;
+  let otBefore;
+  const protocolRead=async path=>{
+   const value=await read(path);
+   if(path===otPath)otBefore=value;
+   return value;
+  };
   const installedCorrection=require('./ot-installed-product-policy');
   if(actor.operation===installedCorrection.OPERATION){Object.assign(override.token,await installedCorrection.commitClaims({patch,lease,actor,read}));}
-  else Object.assign(override.token,await require('./ot-delivery-commit-protocol').claims({patch,lease,actor,read,otDeleteStockProtocol:compoundStock?stockRuntime.protocol:null,query:async(path,field,value)=>{const response=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return response.json();}}));
+  else Object.assign(override.token,await require('./ot-delivery-commit-protocol').claims({patch,lease,actor,read:protocolRead,otDeleteStockProtocol:compoundStock?stockRuntime.protocol:null,query:async(path,field,value)=>{const response=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return response.json();}}));
   if(actor.operation==='purchase-commercial-project'||actor.purchaseCommercialProjectionProof)Object.assign(override.token,require('./purchase-commercial-projector').commitClaims(actor.purchaseCommercialProjectionProof,actor,lease,patch));
   Object.assign(override.token,require('./purchase-exterior-source-shape-authority').claims(actor.purchaseSourceShapeProof,actor,lease,patch));
   if(actor.operation==='purchase-commercial-approve'||actor.purchaseApprovalProof)Object.assign(override.token,require('./purchase-commercial-issuer').commitClaims(actor.purchaseApprovalProof,actor,lease,patch));
   if(compoundStock)Object.assign(override.token,await stockRuntime.protocol.claims(actor.otDeleteStockCommitProof,actor,lease,patch));
   if(compoundStock){require('./ot-delete-stock-transport').assertSDKBudget({patch,override,actorClaims:actor.claims});const sent=await stockRuntime.transport.commit({patch,override,lease,readReceipt:id=>read('sv_labor_receipts/'+id)});if(sent?.confirmed!==true)throw fail(503,'No se confirmó el envío SDK. Consultá el mismo intento.','SV_LABOR_COMMIT_UNCONFIRMED');return;}
+  if(otPath&&otBefore)patch=require('./ot-stock-wire-v4').compact({patch,actor,lease,before:otBefore});
   const token=await accessToken(),destination=target('.json');destination.searchParams.set('auth_variable_override',JSON.stringify(override));destination.searchParams.set('print','silent');
   const response=await fetchImpl(destination,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(patch),signal:AbortSignal.timeout(requestMs)});
   if(response.ok){await response.body?.cancel();return;}
