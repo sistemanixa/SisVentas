@@ -7127,3 +7127,7 @@ Se aportan documento, sala de sesión y base ficticia a los dos ensayos de Catá
 ### V4: actualizar inventario y relacionar los 61 casos con su evidencia
 
 Corte funcional cbd070e8. Se cotejaron 510 fuentes, 49 con cambios respecto de cd04c12e. Cambia la descripción de 4 operaciones y se conservan las cantidades y clasificaciones previas. 30/30 pruebas de inventario, 22/22 de vacaciones y guardado. Continúan pendientes las verificaciones reales y los requisitos de activación de cada circuito.
+
+### V4: registrar cierre de la ronda local del 17 de diciembre
+
+Seis entregas. Selección técnica de 1.786 archivos en 28 lotes con 16.985 pruebas aprobadas y 74 omitidas, sin fallos. Alcance, exclusiones y pendientes de Firebase en docs/v4/integracion-17-diciembre.md. Sin publicación.

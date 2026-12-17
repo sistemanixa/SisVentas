@@ -53,3 +53,9 @@ La vista de Clientes del auditor se conserva aparte. Incluye alta y edición, b�
 4. No usar ventas ni clientes de producción para probar cascadas o recuperaciones. Las pruebas destructivas requieren una copia separada y restaurable.
 
 Nota de integración externa. La ficha fiscal del auditor distingue nombre y apellido editables, razón fiscal, condición impositiva, fecha y origen. Queda pendiente contrastar la condición impositiva por destinatario al emitir. La letra A por sí sola no acredita la condición del comprador. No se emitieron comprobantes ni se consultó el padrón desde esta rama.
+
+## Cierre de la ronda local
+
+Los seis responsables entregaron sus bloques. En 28 lotes sobre 1.786 archivos hubo 16.985 pruebas aprobadas, 74 omitidas, cero fallidas y cero canceladas. Se tomó el código de producto de cbd070e8. Para contabilizar una sola vez cada prueba se sustituyeron los lotes 0 y 1755 por sus ejecuciones sobre aa616e77, con los ajustes de inventario y pruebas. Quedaron fuera 209 archivos para revisión separada. Esta selección local no acredita la puerta oficial de publicación ni tiempos de uso real.
+
+En el emulador con la versión de reglas 17becd45 la conversión y el retorno recibieron HTTP 401 sin cambios parciales. Faltó cobertura de 34 destinos de historial y 11 dependencias financieras. No inferir el estado de producción. Para reestimar la salida hace falta cotejar reglas y versiones compatibles, comprobar el guardado atómico de Compras y eliminación con el proveedor autorizado y completar el circuito integral en una prueba autorizada. No se publicó ni se activó ningún cambio.
