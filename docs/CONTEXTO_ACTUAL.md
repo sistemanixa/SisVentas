@@ -7303,3 +7303,7 @@ La aprobación añade las tres precondiciones de venta sin más lecturas, pendie
 ### V4: verificar el retiro de la ficha OT cuando cambia el rol
 
 Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes del retiro y su ocultación y desvinculación después, sin envío adicional. Única diferencia con el arnés utilizado es la carpeta de capturas.
+
+### V4: comprobar la auditoría conjunta de Clientes y OT en memoria
+
+76/76 pruebas focales. Sin activación, permisos ni admisión nativa. El modelo exclusivo sólo se usa en pruebas y compara la operación, el actor y las revisiones, conserva los terceros y protege el acuse.
