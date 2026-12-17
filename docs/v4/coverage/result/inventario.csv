@@ -1,0 +1,7 @@
+﻿"Paso","Destino","Referencia directa comprobada"
+"Oficina","/stock-oficina/listar","js/modules/office-stock-adapter.js:91"
+"Oficina","/stock-oficina/detalle","js/modules/office-stock-adapter.js:123"
+"Oficina","/stock-oficina/historial","js/modules/office-stock-adapter.js:64"
+"Oficina","/stock-oficina/ajustar","js/modules/office-stock-adapter.js:108"
+"OT","/inventario/contar-desde-ot","js/modules/ot-office-count.js:82"
+"Recuento directo","SDK por SKU","js/modules/inventory-count.js:44"

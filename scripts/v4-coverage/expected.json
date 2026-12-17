@@ -1,0 +1,29 @@
+{
+  "base": "cd04c12ef202c31e2d93bfcd017a52dabaa575ac",
+  "rows": {
+    "45": 45,
+    "183": 183,
+    "complementos": 16,
+    "rutas": 132,
+    "fondo": 16,
+    "inventario": 6
+  },
+  "by": {
+    "A": 19,
+    "E": 31,
+    "D": 56,
+    "B": 57,
+    "F": 3,
+    "C": 13,
+    "H": 2,
+    "P": 1,
+    "L": 1
+  },
+  "routeActions": 138,
+  "merged": 6,
+  "pendingRegistry": 114,
+  "added": [],
+  "removed": [],
+  "inputs": "25e04b0d09b21683545ba74c0a259b0e1f0b3da1675fd7e435d52e82d9146485",
+  "tables": "433f7ffb79bbe7b969aaabe1c1128f2f099c2696e0916f3abd102cf69ec5988f"
+}

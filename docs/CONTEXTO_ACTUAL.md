@@ -7015,3 +7015,7 @@ UUID recuperable por sesión y base. El contacto automático y los eventos compa
 ### V4: comprobar reconversión, anticipos y recuperación del saldo
 
 13 casos del controlador y anticipo, parcial y saldo. 37 verificaciones adicionales de dependencias, impacto y retorno. Dos cambios revisados entre 108 fuentes del paquete aislado: retorno y modelo económico. Sello ajustado a cd04c12e. Uso real pendiente.
+
+### V4: documentar cobertura por módulo y comprobar el inventario
+
+Matriz estática sobre cd04c12e con 183 operaciones, 45 módulos y 16 recorridos adicionales. Verificador local 8/8. El inventario no acredita uso real ni cierre de las operaciones pendientes.
