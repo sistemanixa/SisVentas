@@ -137,3 +137,20 @@ test('otro acceso no descarta un intento de cobro incierto',async()=>{
  const pending=f.c._cobroIntento;assert.ok(pending?.datos);f.c.abrirCobroRapido('VF-42');
  assert.equal(f.c._cobroIntento,pending);assert.equal(f.nodes['cob-venta'].value,'V-42');
 });
+for(const kind of ['cobranzas','cuenta'])test(kind+' conserva la venta capturada mientras lee el comprobante',async()=>{
+ const f=fixture(kind),sale=f.c._svResolverVentaRegistro(),gate=deferred();
+ Object.assign(sale,{presupuestoFbKey:'pp',conversionId:'cycle1'});
+ f.setFileGate(gate.promise);
+ const pending=f.start();await flush();
+ sale.conversionId='cycle2';sale.id='V-2';gate.resolve();await pending;
+ assert.equal(f.calls.length,1);
+ const row=f.calls[0].solicitudes[0];
+ assert.equal(row.ventaId,'V-1');assert.equal(row.conversionId,'cycle1');assert.equal(row.presupuestoFbKey,'pp');
+});
+test('Ficha reconvertida con mismo número y otra conversión no inicia cobro',async()=>{
+ const f=fixture('cobranzas'),sale=f.c._svResolverVentaRegistro();
+ Object.assign(sale,{presupuestoFbKey:'pp',conversionId:'cycle2'});
+ f.c.ventasList=[sale];
+ f.nodes['cob-venta']._svCobroOrigen={key:sale.fbKey,id:sale.id,presupuestoFbKey:'pp',conversionId:'cycle1',vigente:()=>true};
+ await f.start();assert.equal(f.calls.length,0);assert.equal(f.keysReserved,0);assert.match(f.notices[0],/selección cambió/);
+});

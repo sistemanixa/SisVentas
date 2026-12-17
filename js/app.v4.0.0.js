@@ -7966,6 +7966,8 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
 
     solicitudes.forEach(function(s, indice) {
       var venta = ventas[indice];
+      if (venta && (s.conversionId!==venta.conversionId || s.presupuestoFbKey!==venta.presupuestoFbKey ||
+          (venta.presupuestoFbKey && String(s.ventaId)!==String(venta.id||venta.numero||s.ventaFbKey)))) throw Error('La venta cambió. Volvé a abrir la ficha.');
       if (!venta || !ventaValidaParaMetricas(venta)) throw new Error('La venta ' + (s.ventaId || '') + ' ya no está disponible para cobrar');
       var ventaConKey = Object.assign({}, venta, {fbKey:s.ventaFbKey});
       var relacionados = pagosExistentes.filter(function(p){ return _svPagoValido(p) && _svRegistroPerteneceVenta(p, ventaConKey); });
@@ -7981,6 +7983,7 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
       var nuevoPagado = Math.round((pagado + monto) * 100) / 100;
       var pago = Object.assign({}, s.pago || {}, {
         fbKey:pagoKey,
+        ...(venta.presupuestoFbKey?{presupuestoFbKey:venta.presupuestoFbKey}:{}),...(venta.conversionId?{conversionId:venta.conversionId}:{}),
         venta:String(venta.id || s.ventaId || s.ventaFbKey),
         ventaId:String(venta.id || s.ventaId || s.ventaFbKey),
         ventaFbKey:String(s.ventaFbKey),
@@ -24412,7 +24415,7 @@ function irACobranzasConVenta(ventaId, origen) {
     '$' + saldo.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})
   );
   var campo=document.getElementById('cob-venta');
-  campo._svCobroOrigen={key:venta.fbKey,id:campo.value,vigente:vigente};
+  campo._svCobroOrigen={...(venta.presupuestoFbKey?{presupuestoFbKey:venta.presupuestoFbKey}:{}),...(venta.conversionId?{conversionId:venta.conversionId}:{}),key:venta.fbKey,id:campo.value,vigente:vigente};
   var elFecha = document.getElementById('cob-fecha');
   if (elFecha && !elFecha.value) elFecha.value = svFechaLocalISO();
   var elMonto = document.getElementById('cob-monto');
@@ -28960,6 +28963,7 @@ async function confirmarPagoCuentaCorriente() {
   var medio = (document.getElementById('ccp-medio')||{}).value || '';
   var referencia = String((document.getElementById('ccp-referencia')||{}).value || '').trim();
   var resultado = _ccPlanImputacion(monto);
+  resultado={...resultado,plan:resultado.plan.map(item=>({...item,venta:{...item.venta}}))};
   if (!(monto > 0)) { notify('Ingresá un monto válido'); return; }
   if (!fecha) { notify('Seleccioná la fecha del pago'); return; }
   if (!medio) { notify('Seleccioná el medio de pago'); return; }
@@ -28979,7 +28983,7 @@ async function confirmarPagoCuentaCorriente() {
     var comprobanteCuenta = await _ccLeerComprobante(inputComprobante && inputComprobante.files && inputComprobante.files[0]);
     if (!contextoPagoCuenta()) return;
     var firmaIntento = JSON.stringify([window._ccClienteKeyActual, monto, fecha, medio, referencia,
-      resultado.plan.map(function(item){return [item.venta.fbKey,item.monto];}),
+      resultado.plan.map(function(item){return [item.venta.fbKey,item.venta.id,item.venta.presupuestoFbKey,item.venta.conversionId,item.monto];}),
       comprobanteCuenta && [comprobanteCuenta.nombre,comprobanteCuenta.tipo,comprobanteCuenta.data]]);
     var intentoCuenta = _cobroPrepararIntento(firmaIntento, function() {
       var grupo = 'cc_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
@@ -28994,7 +28998,7 @@ async function confirmarPagoCuentaCorriente() {
           usuario:currentUser||'', ts:Date.now()+indice, origen:'cuenta_corriente', grupoPago:grupo,
           pagoCuentaTotal:monto, imputacionOrden:indice+1, imputacionesTotal:resultado.plan.length
         };
-        return {ventaFbKey:venta.fbKey,ventaId:venta.id||venta.fbKey,monto:item.monto,pago:pago};
+        return {...(venta.presupuestoFbKey?{presupuestoFbKey:venta.presupuestoFbKey}:{}),...(venta.conversionId?{conversionId:venta.conversionId}:{}),ventaFbKey:venta.fbKey,ventaId:venta.id||venta.fbKey,monto:item.monto,pago:pago};
       });
       var cabecera = {
         cliente:window._ccNombreActual||'', clienteFbKey:window._ccClienteKeyActual||'', monto:monto, fecha:fecha,
@@ -35686,6 +35690,7 @@ function registrarPago() {
   if(origenCobro){
     var candidatas=(ventasList||[]).filter(v=>v.fbKey===origenCobro.key);
     if(!origenCobro.vigente()||origenCobro.id!==ventaIdInput||candidatas.length!==1||
+        candidatas[0].conversionId!==origenCobro.conversionId||candidatas[0].presupuestoFbKey!==origenCobro.presupuestoFbKey||
         String(candidatas[0].id||candidatas[0].fbKey)!==ventaIdInput){
       notify('La selección cambió. Volvé a abrir la venta antes de cobrar.');return;
     }
@@ -35694,6 +35699,7 @@ function registrarPago() {
   if (!ventaObj || !ventaObj.fbKey) { notify('No se encontró la venta a cobrar. Volvé a seleccionarla.'); return; }
 
   // Usar el ID correcto de la venta (el que está en Firebase, ya migrado)
+  ventaObj={...ventaObj};
   var ventaIdGuardar = ventaObj ? (ventaObj.id || ventaIdInput) : ventaIdInput;
 
   var pago = {
@@ -35748,7 +35754,7 @@ function registrarPago() {
       documentoCobro = documento;
       if (archivoSeleccionado) _cobroBotonGuardar(true, 'Registrando cobro…');
       var firmaIntento = JSON.stringify([
-        ventaObj.fbKey, monto, fecha, medio, obs, pago.moneda, pago.montoOriginal, pago.tipoCambio,
+        ventaObj.fbKey, ventaIdGuardar, ventaObj.presupuestoFbKey, ventaObj.conversionId, monto, fecha, medio, obs, pago.moneda, pago.montoOriginal, pago.tipoCambio,
         documento && [documento.nombre,documento.tipo,documento.data]
       ].concat(estadoMonto.saldoTotal ? [true] : []));
       var intentoCobro = _cobroPrepararIntento(firmaIntento, function() {
@@ -35758,7 +35764,7 @@ function registrarPago() {
         return {
           grupoPago:grupo,
           origen:pago.origen,
-          solicitudes:[{ventaFbKey:ventaObj.fbKey,ventaId:ventaIdGuardar,monto:monto,pago:pago}],
+          solicitudes:[{...(ventaObj.presupuestoFbKey?{presupuestoFbKey:ventaObj.presupuestoFbKey}:{}),...(ventaObj.conversionId?{conversionId:ventaObj.conversionId}:{}),ventaFbKey:ventaObj.fbKey,ventaId:ventaIdGuardar,monto:monto,pago:pago}],
           comprobante:documentoCobro,
           adjuntoKey:grupo,
           montoTotal:monto,

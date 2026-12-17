@@ -156,7 +156,7 @@ async function screen(estado,paired=false){
   const payments=require('../cotizador/payment-commands').createPaymentCommands({authorize:f.gateway.authorize,
     db,store:f.store,guard:f.guard,enabled:true});
   await payments.execute(f.actor,{id:'fixture-payment-one',kind:'registrar',opciones:{grupoPago:'group-one',
-    solicitudes:[{ventaFbKey:k.sale,pagoKey:'payment-one',monto:100,pago:{fecha:when,usuario:who,ts:Date.now()}}],montoTotal:100}});
+    solicitudes:[{ventaFbKey:k.sale,ventaId:f.get(sp).id,presupuestoFbKey:f.get(sp).presupuestoFbKey,conversionId:f.get(sp).conversionId,pagoKey:'payment-one',monto:100,pago:{fecha:when,usuario:who,ts:Date.now()}}],montoTotal:100}});
   a.equal(f.get('sisventas/pagos/payment-one').monto,100);
   a.equal(f.get(sp).totalPagado,100);
  }

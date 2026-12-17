@@ -11,7 +11,7 @@ for(const again of [false,true])test('Anticipo, parcial y saldo con gastos unico
  const sale=await convert(x);
  a.equal(sale.comisionHabilitada,true);
  const budget=structuredClone(f.get(bp));
- const cmd=(n,monto)=>({id:'fixture-payment-'+n,kind:'registrar',opciones:{grupoPago:'group-'+n,solicitudes:[{ventaFbKey:k.sale,ventaId:sale.id,conversionId:sale.conversionId,pagoKey:'payment-'+n,monto,pago:{fecha:x.original.fecha,usuario:x.c.currentUser,ts:Date.now(),ventaId:sale.id,ventaFbKey:k.sale,venta:sale.id,monto}}],montoTotal:monto}});
+ const cmd=(n,monto)=>({id:'fixture-payment-'+n,kind:'registrar',opciones:{grupoPago:'group-'+n,solicitudes:[{ventaFbKey:k.sale,ventaId:sale.id,presupuestoFbKey:sale.presupuestoFbKey,conversionId:sale.conversionId,pagoKey:'payment-'+n,monto,pago:{fecha:x.original.fecha,usuario:x.c.currentUser,ts:Date.now(),ventaId:sale.id,ventaFbKey:k.sale,venta:sale.id,monto}}],montoTotal:monto}});
  async function run(command){
   const db={ref:p=>({get:async()=>({val:()=>f.get(p)})})};
   const service=require('../cotizador/payment-commands').createPaymentCommands({authorize:f.gateway.authorize,db,store:f.store,guard:f.guard,enabled:true});

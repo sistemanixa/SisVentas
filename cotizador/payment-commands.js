@@ -22,11 +22,23 @@ function summary(sale,related){const total=Sales.saleTotal(sale),selected=relate
 function publicFields(record,fields){
  const out={};for(const field of fields){const value=record?.[field];if(value===null||['string','boolean'].includes(typeof value)||typeof value==='number'&&Number.isFinite(value))out[field]=value;}return out;
 }
+function checkCycle(sale,ref,key){
+ const id=String(sale.id||sale.numero||key);
+ if((ref.ventaFbKey&&ref.ventaFbKey!==key)||(ref.ventaKey&&ref.ventaKey!==key)||
+    ref.conversionId!==sale.conversionId||ref.presupuestoFbKey!==sale.presupuestoFbKey||
+    ((sale.conversionId!==undefined||sale.presupuestoFbKey!==undefined)&&String(ref.ventaId)!==id)||
+    (sale.conversionId!==undefined&&(!sale.presupuestoFbKey||typeof sale.conversionId!=='string'||!sale.conversionId)))
+  throw fail(409,'La venta o su conversión cambió. Volvé a abrir la ficha.','SV_PAYMENT_SALE_CHANGED');
+}
 function collectionResult(payment,sale,saleKey,collectionOperation){
  // Collection permission never grants the caller the commercial document.
  const venta=publicFields(sale,['id','idOriginal','numeroOriginal','ventaIdOriginal','numero','ventaId','idVenta','nro','codigo','ventaFbKey','ventaKey','cliente','clienteFbKey','clienteKey','clienteId','idCliente','direccion','dir','direccionInstalacion','totalPagado','pagado','montoPagado','estadoPago','comisionHabilitada']);
+ if(sale.presupuestoFbKey!==undefined)venta.presupuestoFbKey=sale.presupuestoFbKey;
+ if(sale.conversionId!==undefined)venta.conversionId=sale.conversionId;
  venta.fbKey=saleKey;venta.total=Sales.saleTotal(sale);if(collectionOperation)venta.cobroOperacionId=collectionOperation;
  const pago=publicFields(payment,['fbKey','id','venta','ventaId','ventaFbKey','ventaKey','cliente','clienteFbKey','clienteKey','clienteId','fecha','monto','totalVenta','saldoAnterior','saldoRestante','medio','referencia','ref','obs','usuario','ts','origen','grupoPago','pagoGrupoTotal','imputacionOrden','imputacionesTotal','moneda','montoOriginal','montoUSD','tipoCambio','cotizacionTipo','cotizacionReferencia','cotizacionEditada','cotizacionFuenteFecha','saldoTotalSolicitado','ajusteRedondeoARS','comprobanteRef','anulado','estado','anuladoFecha','anuladoPor','anuladoMotivo']);
+ if(payment.conversionId!==undefined)pago.conversionId=payment.conversionId;
+ if(payment.presupuestoFbKey!==undefined)pago.presupuestoFbKey=payment.presupuestoFbKey;
  if(record(payment?.comprobanteAdjunto))pago.comprobanteAdjunto=publicFields(payment.comprobanteAdjunto,['nombre','tipo','ts','refKey']);
  return {pago,venta};
 }
@@ -74,6 +86,7 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
    const rows=await pool(links,async link=>{
     const payment=await store.readAsUser('sisventas/pagos/'+link.pagoKey,actor),sale=await store.read('sisventas/ventas/'+link.ventaKey);
     if(!payment||!sale)throw fail(409,'El cobro está confirmado, pero su venta o registro ya no está disponible');
+    checkCycle(sale,payment,link.ventaKey);
     return {hash:digest(sale),view:collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined)};
    });
    for(const row of rows){saleDigests.push(row.hash);out.push(row.view);}
@@ -112,10 +125,15 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
     for(let i=0;i<o.solicitudes.length;i++){
      const s=o.solicitudes[i],key=s.ventaFbKey,sale=snapshot.sales[key],paymentKey=s.pagoKey||s.pago.fbKey;
      if(!validSale(sale))throw fail(409,'La venta '+(sale.id||s.ventaId||'')+' ya no está disponible para cobrar');
+     checkCycle(sale,s,key);
+     for(const p of snapshot.bySale[key])if(validPayment(p))checkCycle(sale,p,key);
      const total=Sales.saleTotal(sale),prior=paid(sale,snapshot.bySale[key]),available=Math.max(0,Money.sum([total,-prior])),amount=money(s.monto??s.pago?.monto);
      if(!(amount>0)||Money.cents(Money.decimal(amount))>Money.cents(Money.decimal(available))||(s.pago?.saldoTotalSolicitado===true&&amount!==available))throw fail(409,'El saldo de '+(sale.id||s.ventaId||'')+' cambió. Revisá la imputación antes de reintentar.','SV_PAYMENT_BALANCE_CHANGED');
      if(await scope.get('sisventas/pagos/'+paymentKey))throw fail(409,'La clave del cobro ya existe sin una operación confirmada','SV_PAYMENT_KEY_EXISTS');
      const nextPaid=Money.sum([prior,amount]),payment={...(s.pago||{}),fbKey:paymentKey,venta:String(sale.id||s.ventaId||key),ventaId:String(sale.id||s.ventaId||key),ventaFbKey:key,ventaKey:key,monto:amount,totalVenta:total,saldoAnterior:available,saldoRestante:Math.max(0,Money.sum([total,-nextPaid])),origen:String(o.origen||'cobranzas'),grupoPago:o.grupoPago,pagoGrupoTotal:totalRequested,imputacionOrden:i+1,imputacionesTotal:o.solicitudes.length};
+     delete payment.conversionId;delete payment.presupuestoFbKey;
+     if(sale.conversionId!==undefined)payment.conversionId=sale.conversionId;
+     if(sale.presupuestoFbKey!==undefined)payment.presupuestoFbKey=sale.presupuestoFbKey;
      if(meta){payment.comprobanteAdjunto=meta;payment.comprobanteRef=attachmentKey;}
      patch['sisventas/pagos/'+paymentKey]=payment;
      patch['sisventas/ventas/'+key+'/totalPagado']=nextPaid;patch['sisventas/ventas/'+key+'/estadoPago']=Money.cents(Money.decimal(nextPaid))>=Money.cents(Money.decimal(total))?'pago_total':'seniado';
@@ -128,6 +146,7 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
    }
    const snapshot=await load(scope,actor,[body.ventaKey]),sale=snapshot.sales[body.ventaKey],payment=snapshot.payments[body.pagoKey];
    if(!payment||!Index.belongsToSale(payment,sale))throw fail(409,'No se pudo identificar la venta de este cobro');
+   for(const p of snapshot.bySale[body.ventaKey])if(validPayment(p))checkCycle(sale,p,body.ventaKey);
    const next={...payment,anulado:true,estado:'anulado',anuladoFecha:String(body.fecha||new Date(now()).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'})),anuladoPor:person.name,anuladoMotivo:String(body.motivo||'').slice(0,2000)};
    const related=snapshot.bySale[body.ventaKey].map(p=>p.fbKey===body.pagoKey?next:p);
    const totals=summary(sale,related),patch={['sisventas/pagos/'+body.pagoKey]:next,['sisventas/ventas/'+body.ventaKey+'/totalPagado']:totals.pagado,['sisventas/ventas/'+body.ventaKey+'/estadoPago']:totals.estadoPago};

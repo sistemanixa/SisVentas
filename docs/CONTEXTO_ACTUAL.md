@@ -7019,3 +7019,7 @@ UUID recuperable por sesión y base. El contacto automático y los eventos compa
 ### V4: documentar cobertura por módulo y comprobar el inventario
 
 Matriz estática sobre cd04c12e con 183 operaciones, 45 módulos y 16 recorridos adicionales. Verificador local 8/8. El inventario no acredita uso real ni cierre de las operaciones pendientes.
+
+### V4: comprobar el ciclo de venta al registrar cobros
+
+96 pruebas de cobro y retorno y 2 de anticipo, parciales y saldo con clave de presupuesto en el arnés. Pendiente integrar selector paginado antes de habilitar. Clientes en la vista del auditor tiene una optimización independiente, fuente clients.cjs 04AC63CE. Falta verificar alta, nueva sede y concurrencia antes de trasladarla.

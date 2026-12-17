@@ -258,3 +258,28 @@ test('Recibo múltiple: lectura acotada, orden estable y nueva frontera al cambi
  assert.equal(retry.resultados[0].venta.cliente,'Cambio ficticio');
  assert.equal(seen,4);assert.equal(f.commits.length,1);
 });
+for(const field of ['ventaId','conversionId','presupuestoFbKey','missing','prior']){
+ test('No imputa a otro ciclo con la misma clave y saldo '+field,async()=>{
+  const sale={id:'#V-000002',total:100,presupuestoFbKey:'pp',conversionId:'cycle2'};
+  const f=fixture({sales:{v:sale},payments:field==='prior'?{old:{ventaFbKey:'v',ventaId:sale.id,conversionId:'cycle1',monto:5}}:{}});
+  const b=f.register(),s=b.opciones.solicitudes[0];
+  Object.assign(s,{ventaId:sale.id,conversionId:'cycle2',presupuestoFbKey:'pp'});
+  if(field==='missing')delete s.conversionId;
+  else if(field!=='prior')s[field]='previous';
+  const before=copy(f.state.sisventas);
+  await assert.rejects(f.commands.execute(f.actor,b),e=>e.statusCode===409);
+  assert.deepEqual(copy(f.state.sisventas),before);assertIndex(f);
+ });
+}
+test('Cobro vinculado conserva ciclo y su acuse no hidrata una reconversión',async()=>{
+ const sale={id:'#V-000002',total:100,presupuestoFbKey:'pp',conversionId:'cycle2'};
+ const f=fixture({sales:{v:sale}}),b=f.register();
+ Object.assign(b.opciones.solicitudes[0],{ventaId:sale.id,conversionId:'cycle2',presupuestoFbKey:'pp'});
+ await f.commands.execute(f.actor,b);
+ assert.equal(f.get('sisventas/pagos/new_payment').conversionId,'cycle2');
+ assert.equal((await f.commands.execute(f.actor,b)).replayed,true);
+ f.state.sisventas.ventas.v.conversionId='cycle3';
+ const before=copy(f.state.sisventas);
+ await assert.rejects(f.commands.execute(f.actor,b),e=>e.statusCode===503&&e.code==='SV_LABOR_COMMIT_UNCONFIRMED');
+ assert.deepEqual(copy(f.state.sisventas),before);
+});
