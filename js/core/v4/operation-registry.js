@@ -51,7 +51,9 @@
  screen('cobranzas','fbCargarPagos','pagos ventas');
  screen('cuentacorriente','renderTablaCuentaCorriente','clientes ventas pagos',{'guardar-pago':'_ccGuardarPagoAcotado'});
  screen('ordentrabajo','fbCargarOTs','ordenesTrabajo productos',{guardar:'otPersistirGuardar',checklist:'otGuardarChecklistDirecto',firma:'firmaGuardarEnOT','firma-tecnico':'firmaTecnicoGuardarEnOT'});
- screen('clientes','fbCargarClientes','clientes',{guardar:'fbGuardarCliente',eliminar:'eliminarCliente'});
+ screen('clientes','fbCargarClientes','clientes',{guardar:'fbGuardarCliente'});
+ // Dependencias de la decisión completa. No son permisos ni lecturas exigidas al navegador.
+ group('clientes','fbCargarClientes','clientes clientes_unificados clientes_unificados_indice ventas presupuestos ordenes_trabajo ordenesTrabajo pagos cuentas paginas relaciones comprobante',[app],[['eliminar','mixed','eliminarCliente','pending']]);
  screen('productos','fbCargarProductos','productos inventario_operativo',{guardar:'productoPersistirGuardar',eliminar:'eliminarProductoPorId'});
  screen('catalogo','renderCatalogo','productos categorias');
  screen('kits','cargarKits','kits productos',{guardar:'guardarKit',eliminar:'eliminarKit'});

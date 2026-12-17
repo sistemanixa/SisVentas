@@ -1099,7 +1099,29 @@ function programarRenderTablaClientes(filtro, mostrarCarga) {
   });
 }
 
+function svActualizarVerificacionCliente(){
+  var table=document.getElementById('cli-tbody')?.closest('table');
+  if(!table)return;
+  var btn=document.getElementById('cli-verificar-eliminacion');
+  var url=window.fbDB?.app?.options?.databaseURL,uid=window.fbAuth?.currentUser?.uid;
+  var pending=false;
+  try{
+    pending=!!(url&&uid&&uid===currentUserUid&&!window._impersonacionOriginal&&esAdmin()&&
+      window.tienePermiso('clientes.eliminar')&&window.sessionStorage.getItem('sv.client.delete.v4:'+JSON.stringify([url,uid]))!==null);
+  }catch(_){}
+  if(!pending){btn?.remove();return;}
+  if(btn)return;
+  btn=document.createElement('button');
+  btn.id='cli-verificar-eliminacion';
+  btn.type='button';
+  btn.className='btn btn-sm';
+  btn.textContent='Verificar eliminación pendiente';
+  btn.dataset.verificar='true';
+  btn.onclick=()=>eliminarCliente(btn);
+  table.before(btn);
+}
 function renderTablaClientes(filtro) {
+  if(typeof svActualizarVerificacionCliente==='function')svActualizarVerificacionCliente();
   var tbody = document.getElementById('cli-tbody');
   if (!tbody) return;
   if (filtro === undefined || filtro === null) filtro = document.querySelector('#page-clientes input[oninput*=buscarCliente]')?.value || '';
@@ -43140,154 +43162,132 @@ async function eliminarCliente(el) {
     });
     return candidatas.length===1 ? candidatas[0] : null;
   }
-  var cli=fichaUnica();
-  if (!cli) { notify('Revisá la ficha del cliente antes de continuar.'); return; }
-  if (!cli||!cli.fbKey) return;
-  var clave=cli.fbKey;
-  var estructuraCliente = obtenerEstructuraClientePorLegacy(cli);
-  if (estructuraCliente) {
-    if (!window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede dar de baja un domicilio'); return; }
-    var etiquetaDomicilio = (_clienteCategoriaSede(cli) || 'Domicilio') + (cli.dir || cli.direccion ? ' · ' + (cli.dir || cli.direccion) : '');
-    if (!await svConfirm('¿Dar de baja '+etiquetaDomicilio+'?\n\nSe conservarán ventas, presupuestos, OT, cuenta corriente y credenciales. El domicilio dejará de aparecer en nuevas operaciones.', { titulo:'Dar de baja domicilio', textoAceptar:'Dar de baja' })) return;
-    if(!vigente()||cli.fbKey!==clave)return;
-    var indiceEstructura = clientesUnificadosIndice[String(cli.fbKey || '')] || {};
-    var updatesBaja = {};
-    updatesBaja[FB_PATHS.clientes + '/' + cli.fbKey + '/activo'] = false;
-    if (indiceEstructura.clienteKey && indiceEstructura.sedeKey) {
-      updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/sedes/' + indiceEstructura.sedeKey + '/activo'] = false;
-      updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/actualizadoEn'] = Date.now();
+  var soloVerificar=el.dataset.verificar==='true';
+  var cli=soloVerificar?null:fichaUnica(),clave=cli?.fbKey;
+  if(!soloVerificar){
+    if (!cli) { notify('Revisá la ficha del cliente antes de continuar.'); return; }
+    if (!cli||!cli.fbKey) return;
+
+    var estructuraCliente = obtenerEstructuraClientePorLegacy(cli);
+    if (estructuraCliente) {
+      if (!window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede dar de baja un domicilio'); return; }
+      var etiquetaDomicilio = (_clienteCategoriaSede(cli) || 'Domicilio') + (cli.dir || cli.direccion ? ' · ' + (cli.dir || cli.direccion) : '');
+      if (!await svConfirm('¿Dar de baja '+etiquetaDomicilio+'?\n\nSe conservarán ventas, presupuestos, OT, cuenta corriente y credenciales. El domicilio dejará de aparecer en nuevas operaciones.', { titulo:'Dar de baja domicilio', textoAceptar:'Dar de baja' })) return;
+      if(!vigente()||cli.fbKey!==clave)return;
+      var indiceEstructura = clientesUnificadosIndice[String(cli.fbKey || '')] || {};
+      var updatesBaja = {};
+      updatesBaja[FB_PATHS.clientes + '/' + cli.fbKey + '/activo'] = false;
+      if (indiceEstructura.clienteKey && indiceEstructura.sedeKey) {
+        updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/sedes/' + indiceEstructura.sedeKey + '/activo'] = false;
+        updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/actualizadoEn'] = Date.now();
+      }
+      try {
+        await window.fbUpdate(window.fbRef(window.fbDB), updatesBaja);
+        if(vigente())notify('Domicilio dado de baja; su historial permanece intacto');
+      } catch (errorBaja) { if(vigente())notify('No se pudo dar de baja el domicilio: ' + errorBaja.message); }
+      return;
     }
-    try {
-      await window.fbUpdate(window.fbRef(window.fbDB), updatesBaja);
-      if(vigente())notify('Domicilio dado de baja; su historial permanece intacto');
-    } catch (errorBaja) { if(vigente())notify('No se pudo dar de baja el domicilio: ' + errorBaja.message); }
+    var sedesVinculadas = (clientesData || []).filter(function(c){
+      return String(c.clientePrincipalFbKey || '') === String(cli.fbKey || '');
+    });
+    if (sedesVinculadas.length) {
+      notify('No se puede eliminar el cliente principal mientras tenga '+sedesVinculadas.length+' domicilio'+(sedesVinculadas.length===1?'':'s')+' vinculado'+(sedesVinculadas.length===1?'':'s')+'. Editá esos domicilios y desvinculalos primero.');
+      return;
+    }
+
+  }
+  var port=window.SVLegacyClientDeleteV4;
+  if(!port || ['prepare','confirm','resolve'].some(k=>typeof port[k]!=='function')){
+    notify('La eliminación definitiva no está disponible. Podés dar de baja al cliente y conservar su historial.');
     return;
   }
-  var sedesVinculadas = (clientesData || []).filter(function(c){
-    return String(c.clientePrincipalFbKey || '') === String(cli.fbKey || '');
-  });
-  if (sedesVinculadas.length) {
-    notify('No se puede eliminar el cliente principal mientras tenga '+sedesVinculadas.length+' domicilio'+(sedesVinculadas.length===1?'':'s')+' vinculado'+(sedesVinculadas.length===1?'':'s')+'. Editá esos domicilios y desvinculalos primero.');
-    return;
+  var url=db.app?.options?.databaseURL, uid=window.fbAuth?.currentUser?.uid;
+  if(!url||!uid||uid!==currentUserUid){notify('Revisá la sesión antes de eliminar.');return;}
+  var slot='sv.client.delete.v4:'+JSON.stringify([url,uid]);
+  function actual(){return vigente()&&window.SVLegacyClientDeleteV4===port&&db.app?.options?.databaseURL===url&&window.fbAuth?.currentUser?.uid===uid;}
+  function idValido(id){return typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);}
+  function claveValida(key){return typeof key==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(key)&&!['constructor','prototype','__proto__'].includes(key);}
+  var enCurso=eliminarCliente.enCurso||(eliminarCliente.enCurso=new Set());
+  if(enCurso.has(slot)){notify('Ya hay una eliminación en revisión.');return;}
+  enCurso.add(slot);
+  var storage,token;
+  function confirmado(r,t){return r?.status==='committed'&&r.committed===true&&r.operationId===t.operationId&&r.clientKey===t.clientKey;}
+  function finalizar(t){
+    if(!actual())return;
+    try{
+      if(storage.getItem(slot)!==token)return;
+      storage.removeItem(slot);
+    }catch(_){notify('Eliminación confirmada. Falta limpiar la verificación local. No repitas la operación.');return;}
+    notify('Eliminación del cliente confirmada.');
   }
-
-  // para que el usuario sepa exactamente qué se va a borrar.
-  var ventasCli = (ventasList||[]).filter(function(v){
-    return _svRegistroPerteneceCliente(v, cli, true);
-  });
-  var pptosCli = (pptoData||[]).filter(function(p){
-    return _svRegistroPerteneceCliente(p, cli, true);
-  });
-  var otSueltasCli = (otData||[]).filter(function(o){
-    var deAlgunaVenta = ventasCli.some(function(v){ return _svRegistroPerteneceVenta(o, v); });
-    if (deAlgunaVenta) return false; // esa OT ya se borra en cascada con su venta
-    return _svRegistroPerteneceCliente(o, cli, true);
-  });
-  var pagosSueltosCli = (window._pagosListaActual||[]).filter(function(p){
-    var deAlgunaVenta = ventasCli.some(function(v){ return _svRegistroPerteneceVenta(p, v); });
-    if (deAlgunaVenta) return false; // ya se borra en cascada con la venta
-    return _svRegistroPerteneceCliente(p, cli, true);
-  });
-
-  var resumen = [];
-  if (ventasCli.length)      resumen.push(ventasCli.length + ' venta' + (ventasCli.length!==1?'s':'') + ' (con sus OT y pagos)');
-  if (pptosCli.length)       resumen.push(pptosCli.length + ' presupuesto' + (pptosCli.length!==1?'s':''));
-  if (otSueltasCli.length)   resumen.push(otSueltasCli.length + ' OT suelta' + (otSueltasCli.length!==1?'s':''));
-  if (pagosSueltosCli.length) resumen.push(pagosSueltosCli.length + ' pago' + (pagosSueltosCli.length!==1?'s':'') + ' suelto' + (pagosSueltosCli.length!==1?'s':''));
-
-  var msg = '¿Eliminar cliente "' + (cli.nombre||'') + '"?\n\nEsta acción no se puede deshacer.';
-  if (resumen.length) {
-    msg += '\n\nSe eliminarán en orden los siguientes registros. Si un paso falla, los anteriores no se recuperan automáticamente:\n• ' + resumen.join('\n• ');
+  async function verificar(t){
+    if(!actual())return;
+    var r;
+    try{r=await port.resolve({clientKey:t.clientKey,operationId:t.operationId});}catch(_){}
+    if(!actual())return;
+    if(confirmado(r,t))finalizar(t);
+    else notify('Eliminación sin confirmar. Usá Verificar eliminación pendiente en Clientes. No se reenviará.',10000);
   }
-  // Comparar lo revisado antes del primer envío. La caché no garantiza
-  // cobertura remota ni reemplaza una condición atómica en el proveedor.
-  function alcanceActual() {
-    var ficha=fichaUnica();
-    if (!ficha || ficha.fbKey!==clave || obtenerEstructuraClientePorLegacy(ficha)) return null;
-    if ((clientesData||[]).some(c=>String(c.clientePrincipalFbKey||'')===String(clave))) return null;
-    var propia=r=>_svRegistroPerteneceCliente(r,ficha,true);
-    var ventas=(ventasList||[]).filter(propia);
-    var vinculada=r=>propia(r)||ventas.some(v=>_svRegistroPerteneceVenta(r,v));
-    try {
-      return JSON.stringify([ficha,ventas,(pptoData||[]).filter(propia),
-        (otData||[]).filter(vinculada),(window._pagosListaActual||[]).filter(vinculada)]);
-    } catch (_) { return null; }
-  }
-  var revisado=alcanceActual();
-  if (!revisado) { notify('Revisá la ficha y sus movimientos antes de continuar.'); return; }
-  var enCurso = eliminarCliente.enCurso || (eliminarCliente.enCurso = new Set());
-  if (enCurso.has(clave)) { notify('Ya se está eliminando este cliente.'); return; }
-  enCurso.add(clave);
-  try {
-    if (!await svConfirm(msg)||!vigente()) return;
-    if (cli.fbKey!==clave || alcanceActual()!==revisado) {
-      notify('Cambió la ficha o sus movimientos. Revisá los datos y volvé a confirmar.');
+  try{
+    storage=window.sessionStorage;
+    token=storage.getItem(slot);
+    if(token!==null){
+      var previo=JSON.parse(token);
+      if(!claveValida(previo?.clientKey)||!idValido(previo.operationId))throw Error();
+      if(!soloVerificar&&previo.clientKey!==clave){notify('Verificá primero la eliminación anterior en Clientes.');return;}
+      await verificar(previo);
       return;
     }
-    if (!window.fbDB) { notify('Sin conexión'); return; }
-    var ventaFacturada = ventasCli.find(function(v){ return v.factura && v.factura.cae; });
-    if (ventaFacturada) {
-      notify('No se puede eliminar: el cliente tiene la venta ' + ventaFacturada.id + ' con factura electrónica (CAE) emitida. Anulá esa factura con una nota de crédito en ARCA antes de eliminar el cliente.');
-      return;
+    if(soloVerificar){notify('No hay una eliminación pendiente.');return;}
+    if(!claveValida(clave))throw Error();
+    function alcanceActual(){
+      var ficha=fichaUnica();
+      if(!ficha||ficha.fbKey!==clave||obtenerEstructuraClientePorLegacy(ficha)||
+         (clientesData||[]).some(c=>String(c.clientePrincipalFbKey||'')===clave))return null;
+      var propia=r=>_svRegistroPerteneceCliente(r,ficha,true);
+      var ventas=(ventasList||[]).filter(propia);
+      var vinculada=r=>propia(r)||ventas.some(v=>_svRegistroPerteneceVenta(r,v));
+      var grupos=[ventas,(pptoData||[]).filter(propia),(otData||[]).filter(vinculada),(window._pagosListaActual||[]).filter(vinculada)];
+      if(grupos.some(g=>g.some(r=>!claveValida(r.fbKey))))return null;
+      return JSON.stringify([ficha,...grupos]);
     }
-
-    var pasos = [], vistos = new Set();
-    function agregar(tipo, fila, borrar) {
-      var key = fila.fbKey;
-      if (typeof key !== 'string' || !key.trim()) return false;
-      var id = tipo + '/' + key;
-      if (!vistos.has(id)) {
-        vistos.add(id);
-        pasos.push({tipo:tipo, fila:fila, key:key, borrar:borrar});
+    if((ventasList||[]).some(v=>v.factura?.cae&&_svRegistroPerteneceCliente(v,cli,true))){
+      notify('No se puede eliminar el cliente con una factura electrónica emitida (CAE).');return;
+    }
+    var revisado=alcanceActual();
+    if(!revisado)throw Error();
+    var plan=await port.prepare({clientKey:clave});
+    if(!actual())return;
+    var counts=plan?.counts,campos=['clientes','ventas','presupuestos','ordenes_trabajo','pagos'];
+    if(plan?.clientKey!==clave||!idValido(plan.operationId)||counts?.clientes!==1||
+       Object.keys(counts).length!==campos.length||campos.some(k=>!Number.isSafeInteger(counts[k])||counts[k]<0)||
+       alcanceActual()!==revisado)throw Error();
+    var intent={clientKey:clave,operationId:plan.operationId},firma=JSON.stringify(plan);
+    var msg='¿Eliminar definitivamente a '+(cli.nombre||clave)+'?\n\nSe eliminarán juntos el cliente y estos registros:\nVentas: '+counts.ventas+
+      '\nPresupuestos: '+counts.presupuestos+'\nÓrdenes de trabajo: '+counts.ordenes_trabajo+'\nPagos: '+counts.pagos+'\n\nEsta acción no se puede deshacer.';
+    if(!await svConfirm(msg)||!actual())return;
+    if(alcanceActual()!==revisado||JSON.stringify(plan)!==firma||storage.getItem(slot)!==null)throw Error();
+    token=JSON.stringify(intent);
+    storage.setItem(slot,token);
+    if(storage.getItem(slot)!==token)throw Error();
+    if(!actual())return;
+    var ack;
+    try{ack=await port.confirm({clientKey:intent.clientKey,operationId:intent.operationId});}
+    catch(err){
+      if(!actual())return;
+      if(err?.code==='SV_CLIENT_DELETE_REVIEW'){
+        if(storage.getItem(slot)===token)storage.removeItem(slot);
+        notify('La eliminación requiere revisión. Verificá la ficha y sus movimientos.');return;
       }
-      return true;
     }
-    function preparar() {
-      for (var venta of ventasCli) {
-        if (!agregar('venta', venta, ventasPagosPersistirEliminarVenta)) return false;
-        for (var ot of (otData||[])) {
-          if (_svRegistroPerteneceVenta(ot, venta) && !agregar('OT', ot, otPersistirEliminar)) return false;
-        }
-        for (var pago of (window._pagosListaActual||[])) {
-          if (_svRegistroPerteneceVenta(pago, venta) && !agregar('pago', pago, ventasPagosPersistirEliminarPago)) return false;
-        }
-      }
-      for (var p of pptosCli) {
-        if (!agregar('presupuesto', p, function(key){return pptoPersistirEliminar(key,null,null,'cascada-cliente');})) return false;
-      }
-      for (var o of otSueltasCli) if (!agregar('OT', o, otPersistirEliminar)) return false;
-      for (var suelto of pagosSueltosCli) if (!agregar('pago', suelto, ventasPagosPersistirEliminarPago)) return false;
-      return true;
-    }
-    if (!preparar()) {
-      notify('Faltan datos de movimientos vinculados. Recargá la ficha antes de eliminar.');
-      return;
-    }
-    // Cada persistencia mantiene sus controles propios. No iniciar otra si la anterior no se confirmó.
-    var confirmados=0, tipo='cliente';
-    try {
-      for (var paso of pasos) {
-        if (!vigente() || cli.fbKey!==clave) return;
-        tipo=paso.tipo;
-        if (paso.fila.fbKey!==paso.key) throw Error('Cambió el registro');
-        var resultado=await paso.borrar(paso.key);
-        if (!vigente() || cli.fbKey!==clave) return;
-        if (resultado===false || resultado?.committed===false || resultado?.pending===true || resultado?.ok===false) throw Error('Sin confirmar');
-        confirmados++;
-      }
-      if (!vigente() || cli.fbKey!==clave) return;
-      tipo='cliente';
-      var final=await window.fbRemove(window.fbRef(db, FB_PATHS.clientes + '/' + clave));
-      if (!vigente()) return;
-      if (final===false || final?.committed===false || final?.pending===true || final?.ok===false) throw Error('Sin confirmar');
-    } catch(error) {
-      if (vigente()) notify('No se confirmó la eliminación de '+tipo+'. '+(confirmados?'Registros ya eliminados: '+confirmados+'. ':'')+'Recargá la ficha y revisá los movimientos antes de volver a intentar.');
-      return;
-    }
-    notify('✓ Cliente eliminado' + (resumen.length ? ' (' + resumen.join(', ') + ')' : ''));
-    if (typeof registrarActividad === 'function') registrarActividad('Cliente eliminado en cascada', (cli.nombre||'') + ' — ' + resumen.join(', '));
-  } finally {
-    enCurso.delete(clave);
+    if(!actual())return;
+    if(confirmado(ack,intent))finalizar(intent);
+    else await verificar(intent);
+  }catch(_){
+    if(actual())notify('No se pudo verificar la operación. Revisá la ficha, sus movimientos y el almacenamiento de la sesión.');
+  }finally{
+    enCurso.delete(slot);
+    if(actual()&&typeof svActualizarVerificacionCliente==='function')svActualizarVerificacionCliente();
   }
 }
 

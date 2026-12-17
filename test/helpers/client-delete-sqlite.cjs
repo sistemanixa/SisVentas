@@ -94,11 +94,17 @@ function snapshot(db){
 }
 const byID=(db,id)=>db.prepare('SELECT requests.body AS request, receipts.body AS receipt FROM requests LEFT JOIN receipts USING(id) WHERE requests.id=?').get(id);
 
-function provider(db,checkpoint=()=>{}){
+function readEntry(db,{databaseId,cutId,clientKey}){
+ const row=db.prepare("SELECT q.body AS request,r.body AS receipt FROM requests q LEFT JOIN receipts r USING(id) WHERE json_extract(q.body,'$.databaseId')=? AND json_extract(q.body,'$.cutId')=? AND json_extract(q.body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
+ return row?{request:JSON.parse(row.request),receipt:JSON.parse(row.receipt)}:null;
+}
+function provider(db,checkpoint=()=>{},currentActor=()=>actor){
+ function inspect(){return {...snapshot(db),actor:structuredClone(currentActor())};}
  db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
  return {
-  inspect:()=>snapshot(db),
+  inspect,
   reserve(request){
+   assert.equal(currentActor().uid,request.uid);
    db.prepare('INSERT INTO requests VALUES(?,?)').run(request.operationId,JSON.stringify(request));
    return JSON.parse(byID(db,request.operationId).request);
   },
@@ -107,9 +113,9 @@ function provider(db,checkpoint=()=>{}){
    try{
     const entry=byID(db,operationId);
     assert.ok(entry&&!entry.receipt);
-    const request=JSON.parse(entry.request),state=snapshot(db);
+    const request=JSON.parse(entry.request),state=inspect();
     assert.deepEqual(request,reserved);
-    assert.deepEqual(request,{...scope,operationId,clientKey,sourceHash:hash(state)});
+    assert.deepEqual(request,{...scope,uid:state.actor.uid,permissionRevision:state.actor.permissionRevision,operationId,clientKey,sourceHash:hash(state)});
     checkpoint('locked');
     assert.deepEqual(image(db),await derive(db));
     const patch=decide(state);
@@ -123,6 +129,7 @@ function provider(db,checkpoint=()=>{}){
     const ack={operationId,clientKey,status:'committed',committed:true};
     db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify({...ack,count,requestHash:hash(request)}));
     checkpoint('staged');
+    assert.deepEqual(currentActor(),state.actor);
     db.exec('COMMIT');
     checkpoint('ack');
     return ack;
@@ -130,4 +137,4 @@ function provider(db,checkpoint=()=>{}){
   }
  };
 }
-module.exports={provider,seed,snapshot,actor,scope,byID,initial,derive,image,publish};
+module.exports={readEntry,provider,seed,snapshot,actor,scope,byID,initial,derive,image,publish};

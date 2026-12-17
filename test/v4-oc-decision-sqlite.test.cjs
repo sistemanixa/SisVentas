@@ -16,17 +16,22 @@ const json=x=>JSON.parse(JSON.stringify(x));
 function identity({operationId,actorUid,cutId,fingerprint}){
   return {operationId,actorUid,cutId,fingerprint};
 }
-async function trial(t,kind,mode){
+function resolveExact(one,q){
+  const saved=one(q.operationId);
+  return saved&&same(identity(saved),identity(q))?saved:null;
+}
+async function trial(t,kind,mode,cut){
   const {before,after,plan}=await capture(kind);
   const f=await fixture();
   if(kind==='linked'){
     const s=await require('./purchase-order-sale-projection.test.cjs').fixture();
     f.request={orderKey:s.orderKey,expectedRevision:s.order._svReadRevision||0,lines:s.lines};
   }
-  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'oc-decision-'));
+  const dir=cut?process.cwd():fs.mkdtempSync(path.join(require('node:os').tmpdir(),'oc-decision-'));
   const file=path.join(dir,'synthetic.sqlite');
   let db=new DatabaseSync(file);
-  t.after(()=>{try{db.close();}finally{fs.rmSync(dir,{recursive:true,force:true});}});
+  if(cut)db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL');
+  else t.after(()=>{try{db.close();}finally{fs.rmSync(dir,{recursive:true,force:true});}});
   db.exec('CREATE TABLE state(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE ack(id TEXT PRIMARY KEY, body TEXT NOT NULL)');
   db.prepare('INSERT INTO state VALUES(1,?)').run(JSON.stringify(before));
   const snapshot=()=>JSON.parse(db.prepare('SELECT body FROM state WHERE id=1').get().body);
@@ -55,7 +60,9 @@ async function trial(t,kind,mode){
       if(mode==='fault')throw Error('fault before receipt');
       const ack={committed:true,...identity(r)};
       db.prepare('INSERT INTO ack VALUES(?,?)').run(r.operationId,JSON.stringify(ack));
+      if(cut==='before')stopAtCut(cut,db);
       db.exec('COMMIT');
+      if(cut==='after')stopAtCut(cut,db);
       applied++;
       return ack;
     }catch(e){db.exec('ROLLBACK');rolledBack=true;throw e;}
@@ -72,6 +79,13 @@ async function trial(t,kind,mode){
         set(expected,p,{...get(expected,p),concurrent:true});
         save(expected);
       }
+      if(cut){
+        a.equal(calls,1);
+        a.deepEqual(r.preconditions,plan.preconditions);
+        a.deepEqual(r.patch,plan.patch);
+        // Test oracle and correlation key only. Never read these as an ACK.
+        fs.writeFileSync('oracle.json',JSON.stringify({before,after,query:identity(r)}),{flag:'wx'});
+      }
       decide(r);
       db.close();
       db=new DatabaseSync(file);
@@ -79,8 +93,7 @@ async function trial(t,kind,mode){
     },
     resolve(q){
       queries++;
-      const saved=one(q.operationId);
-      return saved&&same(identity(saved),identity(q))?saved:null;
+      return resolveExact(one,q);
     }
   };
   const consumer=Consumer.create({Adapter,Projection,Joint,conditionalDriver,readFresh,now:f.options.now,
@@ -121,7 +134,63 @@ async function trial(t,kind,mode){
   a.equal(applied,1);
   a.deepEqual(snapshot(),json(after));
 }
-for(const kind of ['standalone','linked']){
+function stopAtCut(cut,db){
+  a.equal(db.isTransaction,cut==='before');
+  process.send({cut,pid:process.pid});
+  // No DB close, catch, rollback or normal exit before the parent kills this child.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20000);
+  throw Error('missing termination');
+}
+
+async function restart(t,kind,cut){
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'joint-cut-'));
+  const env={...process.env};
+  delete env.NODE_TEST_CONTEXT;
+  const child=require('node:child_process').fork(__filename,['oc-cut',kind,cut],{
+    cwd:dir,env,execArgv:[],stdio:['ignore','ignore','inherit','ipc']
+  });
+  const exit=require('node:events').once(child,'exit');
+  const timer=setTimeout(()=>child.kill('SIGKILL'),30000);
+  let marker;
+  child.once('message',m=>{marker=m;child.kill('SIGKILL');});
+  try{
+    const [code,signal]=await exit;
+    a.deepEqual(marker,{cut,pid:child.pid});
+    a.notEqual(child.pid,process.pid);
+    a.equal(code,null);
+    a.equal(signal,'SIGKILL');
+    const {before,after,query}=JSON.parse(fs.readFileSync(path.join(dir,'oracle.json'),'utf8'));
+    const file=path.join(dir,'synthetic.sqlite');
+    const journal=fs.existsSync(file+'-journal');
+    a.equal(journal,cut==='before');
+    const db=new DatabaseSync(file);
+    try{
+      db.exec('PRAGMA query_only=ON');
+      a.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+      const tree=JSON.parse(db.prepare('SELECT body FROM state WHERE id=1').get().body);
+      const one=id=>JSON.parse(db.prepare('SELECT body FROM ack WHERE id=?').get(id)?.body??'null');
+      const ok=cut==='after';
+      a.deepEqual(tree,ok?after:before);
+      a.equal(tree.sisventas.inventario_operativo.product.general,ok?11:10);
+      a.equal(db.prepare('SELECT COUNT(*) AS n FROM ack').get().n,Number(ok));
+      for(let i=0;i<2;i++)a.deepEqual(resolveExact(one,query),ok?{committed:true,...query}:null);
+      for(const k of Object.keys(query))a.equal(resolveExact(one,{...query,[k]:'other'}),null);
+      a.equal(db.prepare('SELECT total_changes() AS n').get().n,0);
+      t.diagnostic(JSON.stringify({kind,cut,writer:child.pid,reader:process.pid,signal,journal,
+        stock:tree.sisventas.inventario_operativo.product.general,ack:Number(ok),readerWrites:0}));
+    }finally{db.close();}
+  }finally{
+    clearTimeout(timer);
+    fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});
+  }
+}
+
+if(require.main===module&&process.send&&process.argv[2]==='oc-cut'){
+  trial(null,process.argv[3],'lost',process.argv[4]).catch(e=>{console.error(e);process.exitCode=1;});
+}else for(const kind of ['standalone','linked']){
+  for(const cut of ['before','after']){
+    test('Joint process cut '+kind+' '+cut,t=>restart(t,kind,cut));
+  }
   for(const mode of ['lost','nested','origin','role','expired','fault',...(kind==='linked'?['derived']:[])]){
     test('SQLite Joint '+kind+' '+mode,t=>trial(t,kind,mode));
   }

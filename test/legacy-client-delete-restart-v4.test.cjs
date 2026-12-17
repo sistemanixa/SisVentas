@@ -5,7 +5,7 @@ const {DatabaseSync}=require('node:sqlite');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {create,createRecovery}=require('../cotizador/legacy-client-delete-service-v4');
-const {provider,seed,actor,scope,byID,initial,derive,image}=require('./helpers/client-delete-sqlite.cjs');
+const {readEntry,provider,seed,actor,scope,byID,initial,derive,image}=require('./helpers/client-delete-sqlite.cjs');
 const filename='synthetic.sqlite';
 async function apply(stop){
  const db=new DatabaseSync(filename);
@@ -23,9 +23,8 @@ async function recover(){
  try{
   let live={actor:{...actor},databaseId:scope.databaseId,cutId:scope.cutId},alter=()=>{};
   const service=createRecovery({current:()=>live,readEntry:({databaseId,cutId,clientKey})=>{
-   const row=db.prepare("SELECT id FROM requests WHERE json_extract(body,'$.databaseId')=? AND json_extract(body,'$.cutId')=? AND json_extract(body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
-   if(!row)return null;
-   const raw=byID(db,row.id),entry={request:JSON.parse(raw.request),receipt:JSON.parse(raw.receipt)};
+   const entry=readEntry(db,{databaseId,cutId,clientKey});
+   if(!entry)return null;
    alter(entry);
    return entry;
   }});

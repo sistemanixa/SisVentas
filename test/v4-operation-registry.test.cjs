@@ -66,3 +66,10 @@ test('el mapa conserva las dos vías de recepción sin depender del orden de fue
   for(const file of [op.sources[0],op.sources[2]])assert.ok(links.includes('../'+file+'#L'));
  }
 });
+
+test('la eliminación de Clientes declara vínculos y control de recuperación sin ampliar la consulta',()=>{
+ const op=registry.requireOperation('clientes.eliminar');
+ for(const domain of ['clientes','ventas','presupuestos','pagos','ordenes_trabajo','relaciones','cuentas','paginas','comprobante'])assert.ok(op.dependencies.includes(domain),domain);
+ assert.equal(op.status,'pending');
+ assert.deepEqual(registry.requireOperation('clientes.consultar').dependencies,['clientes']);
+});
