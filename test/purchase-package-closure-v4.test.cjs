@@ -81,3 +81,12 @@ test('Docker local cierra importaciones del arranque y workers, falla si falta u
  }
  a.deepEqual(closure(files,['index.js']),start);
 });
+
+test('cada módulo de servidor copiado, incluso sin montar, tiene sus dependencias locales',()=>{
+ const files=copies(),modules=[...files].filter(name=>/\.[cm]?js$/.test(name));
+ const all=closure(files,modules);
+ for(const n of ['purchase-commercial-issuer.js','purchase-commercial-projector.js','purchase-commercial-projections.js','client-account-documents.js','client-account-projections.js']){
+  a.ok(all.has(n),'Falta '+n);
+ }
+ a.equal(modules.every(n=>all.has(n)),true);
+});

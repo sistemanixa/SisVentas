@@ -7411,3 +7411,7 @@ El arnés sobrescribía el manejador anterior al suscribir un segundo evento. 20
 ### V4: fijar 109 dependencias de baja y aislar contratos históricos
 
 Revisión 20105e8d. Cambiaron exclusivamente emisor, proyecciones y proyector de compras. La lista cerrada de 109 hojas se conserva. Recontrol 773 aprobadas y 8 históricas omitidas. Verificador de referencia separado sobre 57103b46 y b8a19f01, 1/1 y 9/9. No habilita la ruta histórica para el escritor V4.
+
+### V4: comprobar dependencias de todos los módulos copiados por Docker
+
+5/5 Node. Inspección estática de 316 archivos JS y 963 referencias relativas. El paquete combinado histórico de Cuentas e Indumentaria exige 21 fuentes originales, de las cuales nueve cambiaron en V4. La comprobación de dependencias no acredita montaje de rutas ni sustitución del paquete histórico.
