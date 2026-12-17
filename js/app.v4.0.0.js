@@ -7169,7 +7169,7 @@ function fbCargarProductos() {
   });
 }
 
-function fbGuardarProducto(prod, baseEdicion) {
+function fbGuardarProducto(prod, baseEdicion, vigente) {
   function refrescarProductoGuardado() {
     try {
       if (prod.fbKey && prodData) {
@@ -7184,20 +7184,21 @@ function fbGuardarProducto(prod, baseEdicion) {
     } catch(e) {}
   }
   var eraEdicion = !!prod.fbKey;
-  return productoPersistirGuardar(prod, baseEdicion)
+  return productoPersistirGuardar(prod, baseEdicion, vigente)
     .then(async function(guardado) {
+      if (vigente && !vigente()) return false;
       if (guardado) Object.assign(prod, guardado);
       refrescarProductoGuardado();
       try {
         await window.SVPublicCatalog.syncProduct(prod, baseEdicion);
       } catch (errorCatalogo) {
-        notify('Producto guardado, pero no se pudo sincronizar el catálogo público. Volvé a guardar para reintentar: ' + errorCatalogo.message);
+        if (!vigente || vigente()) notify('Producto guardado, pero no se pudo sincronizar el catálogo público. Revisá su publicación desde la ficha.');
         return true;
       }
-      notify(eraEdicion ? 'Producto actualizado ✓' : 'Producto guardado ✓');
+      if (!vigente || vigente()) notify(eraEdicion ? 'Producto actualizado ✓' : 'Producto guardado ✓');
       return true;
     })
-    .catch(function(e){ notify('No se pudo guardar el producto: ' + e.message); return false; });
+    .catch(function(e){ if (!vigente || vigente()) notify('No se pudo guardar el producto: ' + e.message); return false; });
 }
 
 function fechaVentaTimestamp(fecha, respaldoTs) {
@@ -18007,10 +18008,11 @@ function proveedoresPersistirLote(entradas) {
   });
 }
 
-function productoPersistirGuardar(producto, baseEdicion) {
+function productoPersistirGuardar(producto, baseEdicion, vigente) {
   if (producto && producto.categoria === 'COMPRAS PARAGUAY') producto = Object.assign({}, producto, {iva:0});
   if (currentRole === 'distribuidora') return window.SVDistribuidora.saveProduct(producto);
   return Promise.resolve().then(function() {
+    if (vigente && !vigente()) throw new Error('Cambió la sesión del producto');
     if (producto && producto.fbKey && baseEdicion) {
       if (!window.SVGuardedWrites) throw new Error('Recargá la aplicación para guardar con protección de cambios');
       return window.SVGuardedWrites.save(FB_PATHS.productos + '/' + producto.fbKey, baseEdicion, producto)
@@ -21604,10 +21606,15 @@ function reservarCodigoProductoAutomatico() {
     notify('No se pudo reservar el código automático: sin conexión segura');
     return Promise.reject(new Error('Sin conexión segura'));
   }
+  var intento=window._pfGuardando;
+  function vigente(){ return !intento || (intento===window._pfGuardando && intento.actual()); }
   var maximoLocal = maximoNumeroCodigoProductoLocal();
   return window.fbRunTransaction(window.fbRef(window.fbDB, 'sisventas/contadores/codigoProducto'), function(actual) {
+    if (!vigente()) return;
     return Math.max(parseInt(actual, 10) || 0, maximoLocal) + 1;
   }).then(function(resultado) {
+    if (!vigente()) throw new Error('Cambió el formulario del producto');
+    if (resultado?.committed!==true) throw new Error('No se confirmó la reserva');
     var numero = resultado && resultado.snapshot && resultado.snapshot.val ? parseInt(resultado.snapshot.val(), 10) : 0;
     if (!(numero > 0)) throw new Error('Firebase no devolvió una secuencia válida');
     var codigo = 'P-' + numero;
@@ -21618,6 +21625,7 @@ function reservarCodigoProductoAutomatico() {
     campo.value = codigo;
     return codigo;
   }).catch(function(error) {
+    if (!vigente()) throw error;
     campo.value = '';
     notify('No se pudo reservar el código automático: ' + (error.message || 'Error'));
     throw error;
@@ -21647,6 +21655,7 @@ function restaurarBotonGuardarProducto() {
 
 function abrirFormProducto(id) {
   if (_proveedoresEnFicha) { notify('Guardá o cancelá la edición de proveedores antes de abrir la edición completa'); return; }
+  window._pfEdicionActual = {};
   restaurarBotonGuardarProducto();
   _pfMonedaVisualActual = 'ARS';
   var detalle = document.getElementById('prod-detail-view');
@@ -22834,6 +22843,7 @@ async function cerrarFormProducto(guardado) {
   return cerrarVista();
 
   function cerrarVista(){
+    window._pfEdicionActual = null;
     window._prodLiberarNivel?.();
     cancelarCotizacionProductoEditor();
     if (_svReturnManualProductEditor()) return true;
@@ -22915,7 +22925,7 @@ function _pfValorVisualDesdeARS(valorARS) {
   var valor = parseFloat(valorARS) || 0;
   if (_pfMonedaVisualActual !== 'USD') return valor;
   var tc = _pfTipoCambioVisual();
-  return tc > 0 ? Math.round((valor / tc) * 10000) / 10000 : 0;
+  return tc > 0 ? valor / tc : 0;
 }
 
 
@@ -22967,10 +22977,9 @@ function setMonedaProducto(moneda) {
     var el = document.getElementById(id);
     if (!el) return;
     var valor = getMontoRaw(el);
-    var convertido = origen === 'ARS' ? valor / tc : valor * tc;
-    // Cuatro decimales evitan que alternar ARS/USD modifique el importe por
-    // redondeo. La referencia persistida en USD sí se guarda a dos decimales.
-    _setMontoInput(el, Math.round(convertido * 10000) / 10000);
+    // El campo visual ya limita los decimales. Redondear también el cociente
+    // pierde centavos al guardar o al volver a pesos sin haber editado.
+    _setMontoInput(el, origen === 'ARS' ? valor / tc : Math.round(valor * tc * 100) / 100);
   });
   _pfMonedaVisualActual = destino;
   if (sel) sel.value = destino;
@@ -23084,21 +23093,16 @@ function calcMargen() {
   } else {
     document.getElementById('pf-margen').value = '—';
   }
-  if (v > 0 && iva > 0) {
-    document.getElementById('pf-venta-iva').value = '$' + Math.round(v * (1 + iva / 100)).toLocaleString('es-AR');
-  } else {
-    document.getElementById('pf-venta-iva').value = v > 0 ? '$' + Math.round(v).toLocaleString('es-AR') : '—';
-  }
-  var monedaSel = document.getElementById('pf-moneda');
+  var usd = document.getElementById('pf-moneda')?.value === 'USD';
+  var final = v * (iva > 0 ? 1 + iva / 100 : 1);
+  document.getElementById('pf-venta-iva').value = !(v > 0) ? '—' : usd
+    ? 'USD ' + final.toLocaleString('es-AR', {minimumFractionDigits:2, maximumFractionDigits:2})
+    : '$' + Math.round(final).toLocaleString('es-AR');
   var equivEl = document.getElementById('pf-equiv-ars');
-  if (monedaSel && monedaSel.value === 'USD' && equivEl) {
-    var tc = (window.TIPO_CAMBIO_CONFIG||{});
-    var cotiz = tc[tc.dolarConversion || 'oficial'] || tc.oficial || 0;
-    if (v > 0 && cotiz > 0) {
-      equivEl.value = '$' + Math.round(v * cotiz).toLocaleString('es-AR') + ' ARS (cotiz. ' + (tc.dolarConversion||'oficial') + ' $' + cotiz + ')';
-    } else {
-      equivEl.value = cotiz ? '—' : 'Configurá el tipo de cambio primero';
-    }
+  if (usd && equivEl) {
+    var ref = obtenerDolarReferenciaProducto();
+    equivEl.value = !(ref.valor > 0) ? 'Configurá el tipo de cambio primero' : !(v > 0) ? '—'
+      : '$' + Math.round(final * ref.valor).toLocaleString('es-AR') + ' ARS (cotiz. ' + ref.tipo + ' $' + ref.valor + ')';
   }
 }
 
@@ -23627,6 +23631,21 @@ async function guardarProducto() {
     datos.tcFecha    = svFechaLocalISO();
   }
 
+  var editor=window._pfEdicionActual, id=editingProdId, base=_productoEditorBase;
+  var db=window.fbDB, urlBase=db?.app?.options?.databaseURL, usuario=window.fbAuth?.currentUser;
+  var uid=window.currentUserUid, rol=window.currentRole, revision=window.PERMISOS_ROLES?.[rol]?.indiceRevision;
+  var epoch=window._svOperacionesSesionEpoch, vista=window._impersonacionOriginal;
+  function vigente(){
+    return db===window.fbDB && urlBase===db?.app?.options?.databaseURL &&
+      usuario===window.fbAuth?.currentUser && uid===window.currentUserUid && rol===window.currentRole &&
+      revision===window.PERMISOS_ROLES?.[rol]?.indiceRevision && epoch===window._svOperacionesSesionEpoch &&
+      vista===window._impersonacionOriginal;
+  }
+  function mismoEditor(){
+    return vigente() && editor===window._pfEdicionActual && id===editingProdId && base===_productoEditorBase;
+  }
+  if (window._pfGuardando?.actual()) return;
+  var intento=window._pfGuardando={actual:mismoEditor};
   try {
   if (editingProdId) {
     datos.fbKey = editingProdId;
@@ -23635,9 +23654,9 @@ async function guardarProducto() {
     if (btnGuardarProducto) { btnGuardarProducto.disabled = true; btnGuardarProducto.innerHTML = '<i class="ti ti-loader-2" style="animation:spin 1s linear infinite"></i> Asignando código…'; }
     try {
       cod = await reservarCodigoProductoAutomatico();
+      if (!mismoEditor()) return;
       datos.codigo = cod;
     } catch (errorCodigoProducto) {
-      if (btnGuardarProducto) { btnGuardarProducto.disabled = false; btnGuardarProducto.innerHTML = '<i class="ti ti-check"></i> Guardar producto'; }
       return;
     }
   }
@@ -23646,24 +23665,25 @@ async function guardarProducto() {
     var sRef = window.fbStorageRef(window.fbStorage, path);
     try {
       await window.fbUploadBytes(sRef, prodImagenArchivoTemp);
+      if (!mismoEditor()) return;
       var url = await window.fbGetDownloadURL(sRef);
       datos.imagenUrl = url;
     } catch(e) {
-      notify('No se pudo subir la imagen: ' + e.message + ' — se guardó el producto sin imagen');
+      if (mismoEditor()) notify('No se pudo subir la imagen. Revisá la conexión y volvé a guardar.');
+      return;
     }
-    if (await fbGuardarProducto(datos, _productoEditorBase)) cerrarFormProducto(true);
-    return;
-  }
-
-  if (prodImagenUrlActual) {
+  } else if (prodImagenUrlActual) {
     datos.imagenUrl = prodImagenUrlActual;
   } else if (editingProdId && !document.getElementById('pf-imagen-url').value.trim()) {
     datos.imagenUrl = null; // se quitó explícitamente
   }
 
-  if (await fbGuardarProducto(datos, _productoEditorBase)) cerrarFormProducto(true);
+  if (mismoEditor() && await fbGuardarProducto(datos, base, vigente) && mismoEditor()) cerrarFormProducto(true);
   } finally {
-    restaurarBotonGuardarProducto();
+    if (window._pfGuardando===intento) {
+      window._pfGuardando=null;
+      if (editor===window._pfEdicionActual) restaurarBotonGuardarProducto();
+    }
   }
 }
 
@@ -30565,12 +30585,20 @@ function guardarNuevoGenerico() {
     if (!clienteGarantia || !clienteGarantia.dataset.clienteKey) { notify('Seleccioná un cliente válido de la lista'); return; }
     if (!ventaGarantia || !ventaGarantia.value) { notify('Seleccioná una venta del cliente'); return; }
     if (!equipoGarantia || !equipoGarantia.value) { notify('Seleccioná un equipo incluido en la venta'); return; }
-    var venc = new Date(obj.inst||Date.now());
-    venc.setMonth(venc.getMonth() + parseInt(obj.meses||12));
-    var sesionGarantia=svCapturarContextoOperacion();
-    return guardarGarantia({ equipo:obj.eq, equipoCodigo:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.codigo) || '', productoFbKey:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.productoKey) || '', serie:obj.serie, cliente:obj.cli, clienteFbKey:clienteGarantia.dataset.clienteKey, fechaInst:obj.inst, meses:obj.meses, fechaVenc:venc.toISOString().split('T')[0], venta:obj.venta, ventaFbKey:(ventaGarantia.selectedOptions[0] && ventaGarantia.selectedOptions[0].dataset.fbKey) || '' }).then(function(confirmada){
-      if(confirmada&&sesionGarantia()&&document.getElementById('ng2-venta')===ventaGarantia)cerrarModalNuevoGenerico();
-    }).catch(function(error){if(sesionGarantia())notify(error.message||'No se pudo confirmar la garantía.');});
+    if (!ventaGarantia.selectedOptions[0]?.dataset.fbKey || !ventaGarantia._svGarantiaCurrent?.()) { notify('Volvé a seleccionar la venta del cliente.'); return; }
+    var instaladaGarantia = _garantiaFechaLocal(obj.inst);
+    if (!instaladaGarantia || svFechaLocalISO(instaladaGarantia)!==obj.inst || !['3','6','12','24','36'].includes(obj.meses)) { notify('Revisá la fecha de instalación y la duración.'); return; }
+    var venc = _garantiaVencimientoEquipo({fechaInstalacion:obj.inst,garantiaMeses:obj.meses});
+    var sesionGarantia=svCapturarContextoOperacion(), baseGarantia=window.fbDB;
+    var seleccionVenta=ventaGarantia.selectedOptions[0], seleccionEquipo=equipoGarantia.selectedOptions[0];
+    function formularioGarantiaActual(){
+      return sesionGarantia() && baseGarantia===window.fbDB && document.getElementById('ng2-venta')===ventaGarantia &&
+        ventaGarantia._svGarantiaCurrent?.() && seleccionVenta===ventaGarantia.selectedOptions[0] && seleccionEquipo===equipoGarantia.selectedOptions[0] &&
+        cfg.fields.every(f=>document.getElementById(f.id)?.value.trim()===obj[f.id.slice(4)]);
+    }
+    return guardarGarantia({ equipo:obj.eq, equipoCodigo:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.codigo) || '', productoFbKey:(equipoGarantia.selectedOptions[0] && equipoGarantia.selectedOptions[0].dataset.productoKey) || '', serie:obj.serie, cliente:obj.cli, clienteFbKey:clienteGarantia.dataset.clienteKey, fechaInst:obj.inst, meses:obj.meses, fechaVenc:svFechaLocalISO(venc), venta:obj.venta, ventaFbKey:(ventaGarantia.selectedOptions[0] && ventaGarantia.selectedOptions[0].dataset.fbKey) || '' },ventaGarantia,formularioGarantiaActual).then(function(confirmada){
+      if(confirmada&&formularioGarantiaActual())cerrarModalNuevoGenerico();
+    }).catch(function(error){if(formularioGarantiaActual())notify(error.message||'No se pudo confirmar la garantía.');});
 
   } else if (tipo === 'remito') {
     return guardarRemitoDesdeModal({ numero:obj.num, cliente:obj.cli, fecha:obj.fecha||svFechaLocalISO(), venta:obj.venta, descripcion:obj.desc, estado:'pendiente' });
@@ -31826,7 +31854,10 @@ function _garantiaVencimientoEquipo(equipo) {
   var meses = parseInt(equipo && equipo.garantiaMeses, 10);
   if (!instalada || !Number.isFinite(meses) || meses <= 0) return null;
   var vencimiento = new Date(instalada.getTime());
+  var dia = vencimiento.getDate();
+  vencimiento.setDate(1);
   vencimiento.setMonth(vencimiento.getMonth() + meses);
+  vencimiento.setDate(Math.min(dia,new Date(vencimiento.getFullYear(),vencimiento.getMonth()+1,0).getDate()));
   return vencimiento;
 }
 
@@ -36186,46 +36217,48 @@ function buscarProveedor(val) {
     tr.style.display = !v || tr.textContent.toLowerCase().includes(v) ? '' : 'none';
   });
 }
-async function guardarGarantia(datos) {
+async function guardarGarantia(datos, intento, formularioActual) {
   var db=window.fbDB,sesion=svCapturarContextoOperacion();
-  function vigente(){return db&&window.fbDB===db&&sesion()&&!window._impersonacionOriginal&&window.permisoModulo('garantias');}
+  function vigente(){return db&&window.fbDB===db&&sesion()&&(!formularioActual||formularioActual())&&!window._impersonacionOriginal&&window.permisoModulo('garantias');}
   if(!vigente())return false;
   var registro=Object.assign({},datos,{ts:Date.now(),usuario:currentUser});
   var serie=String(registro.serie||'').trim().toUpperCase(),venta=String(registro.ventaFbKey||'').trim();
-  if(!serie||!venta){
-    await window.fbPush(window.fbRef(db,'sisventas/garantias'),registro);
-  }else{
-    var igual=function(g){return String(g.serie||'').trim().toUpperCase()===serie&&String(g.ventaFbKey||'').trim()===venta;};
-    var coincide=function(g){
-      return igual(g)&&['productoFbKey','equipoCodigo','clienteFbKey','fechaInst','meses','fechaVenc'].every(function(k){
-        return String(g[k]??'')===String(registro[k]??'');
-      });
-    };
-    var revisar=function(){throw Error('Esa serie ya tiene una garantía distinta en esta venta. Revisá la garantía registrada.');};
-    function comprobarGarantias(){
-      var lectura=window.SVDataReadiness?.status?.(['garantias']);
-      if(!lectura?.ready||!Array.isArray(lectura.errors)||lectura.errors.length||!Array.isArray(garantiasRegistradasData))throw Error('Esperá a que se carguen las garantías antes de registrar la serie.');
-      var previas=garantiasRegistradasData.filter(igual);
-      if(!previas.length)return false;
-      if(previas.length!==1||!coincide(previas[0]))revisar();
-      notify('La garantía ya estaba registrada.');return true;
-    }
-    if(comprobarGarantias())return true;
-    var key=await window.SVLaborWrites.hash([venta,serie]);
-    if(!vigente())return false;
-    if(!/^[a-f0-9]{64}$/.test(key))throw Error('No se pudo identificar la garantía.');
-    if(comprobarGarantias())return true;
-    var ref=window.fbRef(db,'sisventas/garantias/g4_'+key);
-    var result=await svTransaccionConEstadoActual(ref,function(actual){
-      if(vigente()&&actual===null)return registro;
-    },vigente);
-    if(!vigente())return false;
-    if(!result.committed){
-      var existente=result.snapshot?.val();
-      if(!existente)throw Error('No se pudo confirmar la garantía. Revisá el listado antes de reintentar.');
-      if(!coincide(existente))revisar();
-      notify('La garantía ya estaba registrada.');return true;
-    }
+  if(!venta)throw Error('Seleccioná una venta válida.');
+  if(!serie){
+    if(!intento)throw Error('Volvé a abrir la garantía para identificar la unidad sin serie.');
+    if(!intento._svUnidadGarantia)intento._svUnidadGarantia=window.crypto.randomUUID();
+  }
+  var igual=function(g){return String(g.serie||'').trim().toUpperCase()===serie&&String(g.ventaFbKey||'').trim()===venta;};
+  var coincide=function(g){
+    return igual(g)&&['productoFbKey','equipoCodigo','clienteFbKey','fechaInst','meses','fechaVenc'].every(function(k){
+      return String(g[k]??'')===String(registro[k]??'');
+    });
+  };
+  var revisar=function(){throw Error('Esa unidad ya tiene una garantía distinta en esta venta. Revisá la garantía registrada.');};
+  function comprobarGarantias(){
+    var lectura=window.SVDataReadiness?.status?.(['garantias']);
+    if(!lectura?.ready||!Array.isArray(lectura.errors)||lectura.errors.length||!Array.isArray(garantiasRegistradasData))throw Error('Esperá a que se carguen las garantías antes de registrar la serie.');
+    if(!serie)return false;
+    var previas=garantiasRegistradasData.filter(igual);
+    if(!previas.length)return false;
+    if(previas.length!==1||!coincide(previas[0]))revisar();
+    notify('La garantía ya estaba registrada.');return true;
+  }
+  if(comprobarGarantias())return true;
+  var key=await window.SVLaborWrites.hash(serie?[venta,serie]:[venta,null,intento._svUnidadGarantia]);
+  if(!vigente())return false;
+  if(!/^[a-f0-9]{64}$/.test(key))throw Error('No se pudo identificar la garantía.');
+  if(comprobarGarantias())return true;
+  var ref=window.fbRef(db,'sisventas/garantias/g4_'+key);
+  var result=await svTransaccionConEstadoActual(ref,function(actual){
+    if(vigente()&&actual===null)return registro;
+  },vigente);
+  if(!vigente())return false;
+  if(!result.committed){
+    var existente=result.snapshot?.val();
+    if(!existente)throw Error('No se pudo confirmar la garantía. Revisá el listado antes de reintentar.');
+    if(!coincide(existente))revisar();
+    notify('La garantía ya estaba registrada.');return true;
   }
   if(!vigente())return false;
   notify('Garantía registrada');return true;
@@ -38788,8 +38821,10 @@ function _listaGarantiasUnificada() {
 }
 
 function abrirEquipoDesdeGarantia(fbKey) {
-  if (!fbKey) return;
-  svNavegarDirecto('equipos', function(){ abrirFichaEquipo(fbKey); });
+  const db=window.fbDB, sesion=svCapturarContextoOperacion();
+  const vigente=()=>sesion()&&db===window.fbDB&&window.permisoModulo('garantias')&&window.permisoModulo('equipos');
+  if (!fbKey || !vigente()) return;
+  return svNavegarDirecto('equipos', function(){ if(vigente())abrirFichaEquipo(fbKey); });
 }
 
 function renderGarantiasUnificadas() {
@@ -38807,7 +38842,7 @@ function renderGarantiasUnificadas() {
         : diasRest > 30 ? '<span class="badge b-green">Vigente</span>'
         : diasRest >= 0 ? '<span class="badge b-amber">Vence pronto</span>'
         : '<span class="badge b-red">Vencida</span>';
-      var esEquipo = g.origen === 'equipo_instalado' && g.equipoFbKey;
+      var esEquipo = g.origen === 'equipo_instalado' && g.equipoFbKey && window.permisoModulo('equipos');
       var equipoHtml = esEquipo
         ? '<button class="btn-link" style="padding:0;text-align:left" onclick="abrirEquipoDesdeGarantia(\''+escapeHTML(g.equipoFbKey)+'\')">'+escapeHTML(g.equipo||'—')+'</button><div style="font-size:10px;color:var(--green);margin-top:2px">Equipo instalado</div>'
         : escapeHTML(g.equipo||'—');
@@ -58459,7 +58494,7 @@ async function garantiaCargarVentasCliente(cliente) {
     observer.disconnect();
     events.forEach(function(event) { document.removeEventListener(event, clear); });
   }
-  var events = ['sisventas:session-ended', 'sisventas:role-changed', 'sisventas:session-changed', 'sisventas:permissions-changed'];
+  var events = ['sisventas:session-ended', 'sisventas:role-changed', 'sisventas:session-changed', 'sisventas:permissions-changed', 'sisventas:database-changed'];
   var observer = new MutationObserver(function() { if (!current() || (readContext && !readContext.current())) clear(); });
   observer.observe(modal, {attributes:true, attributeFilter:['class']});
   events.forEach(function(event) { document.addEventListener(event, clear); });

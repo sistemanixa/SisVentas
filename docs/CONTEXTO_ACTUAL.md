@@ -6947,3 +6947,7 @@ Se sustituyeron dos borrados independientes por un update multipath. notice184re
 ### V4: conservar precios ante actualización incompleta y validar filtros
 
 Catálogo y Distribuidora 15 pruebas en integración. Se comprueba el filtro al recibir empleados o vaciarse el directorio y se completa el DOM de ensayo de Clientes. 13 pruebas adicionales de filtros. Validación local.
+
+### V4: proteger guardado de Productos y recuperación de Garantías
+
+149 pruebas sobre los cambios combinados, incluido control de impresión. Favorito con cambio de URL, moneda, alta única, prevención de respuestas tardías y reintento de garantía sin duplicar. Pendiente interfaz real.

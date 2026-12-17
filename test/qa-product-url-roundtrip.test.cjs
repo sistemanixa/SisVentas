@@ -20,7 +20,7 @@ function open(record){
  vm.runInContext(fs.readFileSync(require.resolve('../js/modules/product-url-import.js'),'utf8'),c);
  c.abrirFormProducto('p');
  const view=()=>[c.getMontoRaw(el('pf-compra')),c.getMontoRaw(el('pf-precio-gremio')),c.getMontoRaw(el('pf-venta')),el('pf-venta-iva').value];
- return {view,async save(url){
+ return {view,c,el,saved,async save(url){
   if(url){el('pf-cod-web').value=url;el('pf-cod-web').oninput();c.sugerirProveedorFicha();}
   el('pf-margen-deseado').value='40';c.calcPrecioDesdeGremio();
   const preview=view();await c.guardarProducto();a.equal(saved.length,1);
@@ -48,4 +48,115 @@ for(const [name,local,targets] of [['A-B-A',false,[B,A]],['manual sin URL',true,
   }else if(local==='none')a.equal(data.proveedores.length,0);else a.equal(data.proveedores[0].url,'');
   });
  }
+});
+
+test('Dos gestos de guardar en la misma edición envían una vez', async()=>{
+ const {c,saved}=open(seed());
+ await Promise.all([c.guardarProducto(),c.guardarProducto()]);
+ a.equal(saved.length,1);
+});
+for(const change of ['base','usuario','rol','revisión','editor','cerrar'])test('Carga de imagen pendiente se retira ante cambio de '+change,async()=>{
+ const {c}=open(seed()); let writes=0,closes=0,downloads=0,finish;
+ Object.assign(c,{currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},fbDB:{},fbAuth:{currentUser:{uid:'a'}},
+   prodImagenArchivoTemp:{name:'test.jpg'},fbStorage:{},fbStorageRef:()=>({}),
+   fbUploadBytes:()=>new Promise(resolve=>{finish=resolve;}),
+   fbGetDownloadURL:async()=>{downloads++;return A;},fbGuardarProducto:async()=>{writes++;return true;},
+   cerrarFormProducto:()=>closes++});
+ const pending=c.guardarProducto();
+ a.equal(typeof finish,'function');
+ if(change==='base')c.fbDB={};
+ if(change==='usuario')c.fbAuth.currentUser={uid:'b'};
+ if(change==='rol')c.currentRole='otro';
+ if(change==='revisión')c.PERMISOS_ROLES.admin.indiceRevision++;
+ if(change==='editor')c.abrirFormProducto('p');
+ if(change==='cerrar')c.editingProdId=null;
+ finish();await pending;
+ a.deepEqual([writes,closes,downloads],[0,0,0]);
+});
+
+function alta(){
+ const f=open(seed()),{c,el}=f;
+ require('./helpers/app-functions.cjs').load(c,['reservarCodigoProductoAutomatico','maximoNumeroCodigoProductoLocal']);
+ c.editingProdId=null;c._productoEditorBase=null;el('pf-codigo').value='AUTO';
+ let resolve,retry,closes=0;const notes=[],writes=[];
+ Object.assign(c,{fbDB:{},fbRef:(_,key)=>key,notify:m=>notes.push(m),
+   fbRunTransaction:(key,fn)=>{a.equal(key,'sisventas/contadores/codigoProducto');retry=fn;return new Promise(done=>{resolve=done;});},
+   fbGuardarProducto:async data=>{writes.push(data);return true;},cerrarFormProducto:()=>closes++});
+ return {...f,notes,writes,closes:()=>closes,retry:n=>retry(n),reply:committed=>resolve({committed,snapshot:{val:()=>101}})};
+}
+test('Alta reserva una vez y acepta sólo un código confirmado',async()=>{
+ const f=alta();const first=f.c.guardarProducto();await f.c.guardarProducto();
+ a.equal(f.retry(99),101);f.reply(true);await first;
+ a.deepEqual(f.writes.map(p=>p.codigo),['P-101']);a.equal(f.closes(),1);
+});
+test('La secuencia observada al abortar no identifica un alta',async()=>{
+ const f=alta(),pending=f.c.guardarProducto();f.reply(false);await pending;
+ a.equal(f.writes.length,0);a.equal(f.closes(),0);a.match(f.notes[0],/reservar/);
+});
+test('Otra ficha conserva su código aunque la reserva anterior llegue tarde',async()=>{
+ const f=alta(),pending=f.c.guardarProducto();f.c.abrirFormProducto('p');
+ f.reply(true);await pending;
+ a.equal(f.el('pf-codigo').value,'P-100');a.equal(f.retry(105),undefined);
+ a.deepEqual(f.notes,[]);a.equal(f.writes.length,0);a.equal(f.closes(),0);
+});
+
+for(const currency of ['ARS','USD'])test('Alternar moneda sin editar conserva los centavos ARS al guardar en '+currency,async()=>{
+ const {c,el,saved}=open(seed());
+ require('./helpers/app-functions.cjs').load(c,['setMonedaProducto']);
+ const values=[16450.07,16450.07,22207.53];
+ const ids=['pf-compra','pf-precio-gremio','pf-venta'];
+ ids.forEach((id,i)=>c._setMontoInput(el(id),values[i]));
+ c.setMonedaProducto('USD');
+ if(currency==='ARS')c.setMonedaProducto('ARS');
+ await c.guardarProducto();
+ a.deepEqual([saved[0].compra,saved[0].precioGremio,saved[0].venta],values);
+});
+
+test('Favorito B expresado en USD mantiene precio original y muestra equivalente final con el mismo IVA',async()=>{
+ const {c,el,saved}=open(seed());
+ require('./helpers/app-functions.cjs').load(c,['setMonedaProducto']);
+ c.setMonedaProducto('USD');el('pf-cod-web').value=B;el('pf-cod-web').oninput();
+ el('pf-margen-deseado').value='40';c.calcPrecioDesdeGremio();
+ for(const [iva,usd,ars] of [[21,'20,33','33.440'],[0,'16,80','27.636'],[10.5,'18,56','30.538']]){
+  el('pf-iva').value=String(iva);c.calcMargen();
+  a.equal(el('pf-venta-iva').value,'USD '+usd);
+  a.ok(el('pf-equiv-ars').value.startsWith('$'+ars+' ARS'));
+ }
+ await c.guardarProducto();const p=saved[0];
+ a.deepEqual([p.compra,p.venta,p.iva,p.proveedores[1].precioOriginal,p.tcGuardado],[19740,27636,10.5,12,1645]);
+});
+test('Referencia alternativa de TC se usa tanto para mostrar como para guardar',async()=>{
+ const {c,el,saved}=open(seed());c.TIPO_CAMBIO_CONFIG={mep:1645,dolarConversion:'mep'};
+ require('./helpers/app-functions.cjs').load(c,['setMonedaProducto']);
+ c.setMonedaProducto('USD');c._setMontoInput(el('pf-venta'),20);c.calcMargen();
+ a.match(el('pf-equiv-ars').value,/39.809 ARS/);
+ await c.guardarProducto();a.equal(saved[0].venta,32900);a.equal(saved[0].tcTipoGuardado,'mep');
+});
+
+test('Falla al subir imagen deja el editor recuperable y no informa una escritura inexistente',async()=>{
+ const {c,saved}=open(seed());const notes=[];let closed=0;
+ Object.assign(c,{prodImagenArchivoTemp:{},fbStorage:{},fbStorageRef:()=>({}),
+  fbUploadBytes:async()=>{throw Error('sin conexión');},notify:m=>notes.push(m),cerrarFormProducto:()=>closed++});
+ await c.guardarProducto();
+ a.equal(saved.length,0);a.equal(closed,0);a.match(notes[0],/subir la imagen/);a.doesNotMatch(notes[0],/se guardó/i);
+ c.fbUploadBytes=async()=>{};c.fbGetDownloadURL=async()=>B;
+ await c.guardarProducto();
+ a.equal(saved.length,1);a.equal(saved[0].imagenUrl,B);a.equal(closed,1);
+});
+test('Acuse tras cambiar de base no publica en catálogo ni modifica la ficha de la sesión nueva',async()=>{
+ const {c}=open(seed());let finish, syncs=0,closed=0;const notes=[];
+ require('./helpers/app-functions.cjs').load(c,['fbGuardarProducto']);
+ Object.assign(c,{fbDB:{},productoPersistirGuardar:()=>new Promise(resolve=>{finish=resolve;}),
+   SVPublicCatalog:{syncProduct:async()=>syncs++},notify:m=>notes.push(m),cerrarFormProducto:()=>closed++});
+ const pending=c.guardarProducto();c.fbDB={};c.prodData=[{fbKey:'p',nombre:'Otra base'}];
+ finish({fbKey:'p',nombre:'Antes'});await pending;
+ a.equal(c.prodData[0].nombre,'Otra base');a.equal(syncs,0);a.equal(closed,0);a.deepEqual(notes,[]);
+});
+test('Pérdida de sesión antes del envío protegido no llama al escritor',async()=>{
+ const {c}=open(seed());let writes=0;
+ require('./helpers/app-functions.cjs').load(c,['productoPersistirGuardar','fbGuardarProducto']);
+ Object.assign(c,{fbAuth:{currentUser:{uid:'a'}},currentRole:'admin',FB_PATHS:{productos:'productos'},
+  SVGuardedWrites:{save:async()=>{writes++;}},SVPublicCatalog:{syncProduct:async()=>{writes++;}}});
+ const pending=c.guardarProducto();c.fbAuth.currentUser=null;await pending;
+ a.equal(writes,0);
 });
