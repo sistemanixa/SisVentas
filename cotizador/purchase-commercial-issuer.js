@@ -1,5 +1,17 @@
 'use strict';
 const crypto=require('node:crypto'),Authority=require('./purchase-commercial-authority'),Materializer=require('./purchase-approval-materializer'),F=require('./sale-financial-dependencies-model');
+// Resolve only known scalar children of a full supplier read within this phase.
+async function readSupplierField(snapshots,path,read){
+ const match=/^sisventas\/proveedores\/[-A-Za-z0-9_]{1,160}\/(nombre|activo)$/.exec(path);
+ if(match){
+  const parent=path.slice(0,path.lastIndexOf('/'));
+  if(snapshots.has(parent)){
+   const row=snapshots.get(parent);
+   return row&&typeof row==='object'&&Object.hasOwn(row,match[1])?structuredClone(row[match[1]]??null):null;
+  }
+ }
+ return read(path);
+}
 const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-approve';
 const fail=()=>Object.assign(Error('No se pudo verificar la aprobación de compra.'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY',statusCode:403});
 function rejectionMessage(error){if(error.code==='SV_PURCHASE_LEGACY_PARTIAL_REVIEW'){const line=Number.isSafeInteger(error.line)&&error.line>=0&&error.line<100?' el renglón '+(error.line+1):' el stock y los comprobantes';return 'La operación anterior necesita revisar'+line+'. Abrí esa misma operación; no vuelvas a cargarla.';}return 'La compra cambió o requiere revisar sus materiales y stock. Volvé a abrirla antes de guardar.';}
@@ -31,7 +43,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
-   const snapshots=new Map(),queries=new Map();async function read(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await scope.get(path)));return structuredClone(snapshots.get(path));}
+   const snapshots=new Map(),queries=new Map();async function read(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await readSupplierField(snapshots,path,scope.get)));return structuredClone(snapshots.get(path));}
    async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!queries.has(id))queries.set(id,{path,field,value,rows:structuredClone(await scope.query(path,field,value))});return structuredClone(queries.get(id).rows);}
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
@@ -53,7 +65,14 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
    }
    const privateSnapshots=structuredClone(snapshots);
    const privateQueries=structuredClone(queries);
-   scope.beforeCommit(async({readFresh,queryFresh})=>{for(const [path,before]of privateSnapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
+   scope.beforeCommit(async({readFresh,queryFresh})=>{
+    const suppliers=new Map();
+    for(const [path,before]of privateSnapshots){
+     const value=await readSupplierField(suppliers,path,readFresh);
+     if(F.digest(value)!==F.digest(before))throw fail();
+     if(/^sisventas\/proveedores\/[-A-Za-z0-9_]{1,160}$/.test(path))suppliers.set(path,structuredClone(value));
+    }
+    for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
    const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,resolutionTarget,patch:structuredClone(patch)});
    try{scope.issuePurchaseApproval(ticket);if(plans.has(ticket))throw fail();}finally{plans.delete(ticket);}
    return{approved:true,operationId,...(result.approval.status?{status:result.approval.status}:{})};

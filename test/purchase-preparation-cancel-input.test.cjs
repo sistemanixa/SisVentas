@@ -68,3 +68,23 @@ test('joint simulator stock checks the exact child and historical marker without
     await assert.rejects(Input.plan(f.input),{code:'SV_PURCHASE_PREPARATION_CANCEL'});
   }
 });
+
+test('cancel reads distinct supplier keys once with bounded concurrency',async()=>{
+ const f=await fixture(),read=f.input.read;
+ let active=0,peak=0;
+ const links=f.data['sisventas/productos/product'].proveedores;
+ for(let i=0;i<8;i++){
+  const id='supplier'+i;
+  links.push({...links[0],proveedorKey:id,nombre:id});
+  f.data['sisventas/proveedores/'+id]={...f.data['sisventas/proveedores/provider'],nombre:id};
+ }
+ f.input.read=async path=>{
+  if(!path.startsWith('sisventas/proveedores/'))return read(path);
+  peak=Math.max(peak,++active);
+  await new Promise(done=>setImmediate(done));active--;
+  return read(path);
+ };
+ const result=await Input.plan(f.input);
+ assert.ok(result.records.length);assert.equal(peak,6);
+ assert.equal(f.reads.filter(path=>path.startsWith('sisventas/proveedores/')).length,9);
+});
