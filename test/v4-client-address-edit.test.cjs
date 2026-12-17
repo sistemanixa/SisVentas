@@ -95,3 +95,13 @@ test('Arranque en frío usa una sola preparación en LaborWrites y exige modo co
   a.equal(checks,1);a.equal(f.calls.length,Number(result===true));
  }
 });
+test('El escritor de domicilio no cambia el estado ni devuelve una revisión vieja al formulario',async()=>{
+ const f=fixture(),prior=f.box.clientesData[0];
+ for(const client of [prior,f.records[key]])Object.assign(client,{activo:false,activoRevision:7});
+ const result=await f.box.fbGuardarCliente({...prior,dir:'NUEVA',direccion:'NUEVA',activo:true,activoRevision:2},{baseEdicion:prior});
+ a.equal(f.calls.length,1);
+ for(const field of ['activo','activoRevision']){
+  a.equal(Object.hasOwn(result.cliente,field),false);
+  a.equal(JSON.stringify(f.calls[0]).includes('/'+field+'"'),false);
+ }
+});

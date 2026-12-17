@@ -979,3 +979,138 @@ test('OT 1.4MB · la vista autorizada sin fotos nunca permite escribir',async()=
  await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
  a.equal(f.writes,0);a.deepEqual(f.t,initial);
 });
+
+const MinimalOT=require('../cotizador/ot-delivery-minimal-v4');
+async function miniFixture(change=()=>{}){
+ const f=await setup('delivery',()=>400,ot=>{
+  ot._svListRevision=5;ot._svListOperation='old';
+  ot.adjuntos=[{archivoData:'adjunto-ficticio'}];
+  ot.materiales[0].notas='no copiar';
+  ot.materiales[0].cod='P';
+  ot.materiales[0].desc='Producto';
+  largeOT(ot);change(ot);
+ });
+ const actor={...f.ports.capture(),databaseId:'demo',epoch:1};
+ const reads=[];
+ const options={enabled:true,databaseId:'demo',Adapter,now:f.ports.now,isService:f.ports.isService,
+  readFresh:f.ports.readFresh,authenticatedActor:async()=>actor,
+  authorize:async({original})=>({allowed:original.id==='OT-1',closed:false}),
+  readAsUser:async p=>{a.equal(p,path);const v=get(f.t,p);reads.push(Buffer.byteLength(JSON.stringify(v)));return v;},
+  atomicCommit:f.atomicCommit};
+ const prepare=options=>MinimalOT.create(options).prepare({otKey:'ot',cutId:'cut',expectedRevision:2,expectedListRevision:5});
+ const values=new Map();
+ const sessionStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const session=()=>require('../js/core/stock-clean-ot-session.v1').create({...f.ports,sessionStorage,
+  databaseURL:'https://demo.invalid',readConfirmed:()=>f.ports.readFresh(path)});
+ const drive=async prepared=>{
+  const api=Adapter.create({...f.ports,pendingStorage:sessionStorage,databaseId:'demo_2einvalid',readFresh:async p=>p===path?structuredClone(prepared.projection):f.ports.readFresh(p),
+   joint:Client.create(v=>{f.intent=structuredClone(v);return prepared.confirm(v);})});
+  f.api=api;
+  const handle=await api.prepare({kind:'delivery',otKey:'ot',expectedRevision:2});
+  return api.save(handle,[{rowKey:'0',productKey:'product',quantity:1}]);
+ };
+ return {actor,f,options,reads,prepare,drive,session};
+}
+test('Preparación mínima OFF y sin proveedor condicional',()=>{
+ a.equal(MinimalOT.create(),null);
+ a.equal(MinimalOT.create({enabled:'true'}),null);
+ a.throws(()=>MinimalOT.create({enabled:true}),{code:'VALIDATION_FAILED'});
+});
+test('Preparación mínima 1.4 MB · mismo OLD, parche y estado que Joint',async t=>{
+ const x=await miniFixture(),ref=await miniFixture();
+ let original,compact;
+ ref.f.between=(_,plan)=>{original=structuredClone(plan);};
+ x.f.between=(_,plan)=>{compact=structuredClone(plan);};
+ await ref.f.run();
+ const p=await x.prepare(x.options);
+ const wire=JSON.stringify(p.projection);
+ a.doesNotMatch(wire,/notas|adjuntos|archivos|foto|firma|no copiar|adjunto-ficticio/);
+ a.equal((await x.drive(p)).status,'committed');
+ a.deepEqual(compact,original);a.deepEqual(x.f.t,ref.f.t);
+ a.equal(get(x.f.t,sku).general,10);
+ a.deepEqual(x.reads,[1403315,1403315]);
+ t.diagnostic(JSON.stringify({authorizedReads:x.reads,projectionBytes:Buffer.byteLength(wire),
+  old:Object.keys(compact.preconditions).length,targets:Object.keys(compact.patch).length}));
+ await a.rejects(p.confirm(x.f.intent),{code:'VALIDATION_FAILED'});
+ a.equal(x.f.writes,1);
+});
+for(const [name,change] of Object.entries({
+ photo:({f})=>set(f.t,path+'/notasTecnico/0/foto','B'+get(f.t,path+'/notasTecnico/0/foto').slice(1)),
+ attachment:({f})=>set(f.t,path+'/adjuntos/0/archivoData','otra'),
+ list:({f})=>set(f.t,path+'/_svListRevision',6),
+ physical:({f})=>set(f.t,path+'/stockFlowRevision',3),
+ epoch:({actor})=>actor.epoch++,database:({actor})=>actor.databaseId='other',
+ permission:({f})=>set(f.t,'sv_permisos/admin/acciones/ot/entregarMateriales',false),
+ cut:({f})=>set(f.t,'sisventas/config/stockFlow/cutId','other'),
+ projection:(_,p)=>p.projection.materiales[0].desc='cambio'
+}))test('Preparación mínima rechaza '+name,async()=>{
+ const x=await miniFixture(),p=await x.prepare(x.options);
+ change(x,p);
+ const before=structuredClone(x.f.t);
+ await a.rejects(x.drive(p),{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(x.f.attempts,0);a.deepEqual(x.f.t,before);
+});
+test('Preparación mínima foto distinta al aplicar conserva concurrente',async()=>{
+ const x=await miniFixture(),p=await x.prepare(x.options);
+ let concurrent;
+ x.f.between=t=>{set(t,path+'/notasTecnico/0/foto','posterior');concurrent=structuredClone(t);};
+ await a.rejects(x.drive(p),{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(x.f.attempts,1);a.equal(x.f.writes,0);a.deepEqual(x.f.t,concurrent);
+});
+test('Preparación mínima ACK perdido usa certificado una sola vez',async()=>{
+ const x=await miniFixture(),p=await x.prepare(x.options);
+ x.f.lost=true;
+ await a.rejects(x.drive(p),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ a.equal((await x.session().resolveReceipt('ot')).status,'committed');
+ a.equal((await x.session().resolveReceipt('ot')).status,'none');
+ a.equal(x.f.writes,1);a.equal(get(x.f.t,sku).general,10);
+});
+test('Preparación mínima no admite resumen, revisión faltante ni comprobante previo por archivar',async()=>{
+ for(const mutate of [
+  o=>o._svListSummary=true,o=>delete o._svListRevision,o=>o._svListRevision=6,o=>o.eliminado=true,
+  o=>{o.stockTransition={kind:'delivery',operationId:'old',afterOTRevision:2};o.remitosEntrega={old:{id:'old'}};}
+ ]){
+  const x=await miniFixture(mutate);
+  await a.rejects(x.prepare(x.options),{code:'VALIDATION_FAILED'});
+  a.equal(x.f.attempts,0);
+ }
+});
+test('Preparación mínima no reemplaza una lectura de usuario denegada',async()=>{
+ const x=await miniFixture();
+ await a.rejects(x.prepare({...x.options,readAsUser:async()=>null}),{code:'VALIDATION_FAILED'});
+ await a.rejects(x.prepare({...x.options,authorize:async()=>({allowed:false})}),{code:'VALIDATION_FAILED'});
+ a.equal(x.f.attempts,0);
+});
+test('Preparación mínima conserva colisiones y numeración sin enviar el historial',async()=>{
+ const seed=o=>{
+  o.audit=[{tipo:'entrega_deshecha',operationId:'undo1',remito:{id:'retired',nota:'privada'}}];
+  o.remitosEntrega={previous:{id:'previous',adjuntos:['privada']}};
+ };
+ const x=await miniFixture(seed),ref=await miniFixture(seed);
+ const p=await x.prepare(x.options);
+ a.doesNotMatch(JSON.stringify(p.projection),/privada/);
+ await ref.f.run();await x.drive(p);
+ a.deepEqual(x.f.t,ref.f.t);
+ a.equal(get(x.f.t,path).remitosEntrega.op.numero,'RE-OT-1-3');
+});
+test('Preparación mínima liga también la venta leída por la política',async()=>{
+ const x=await miniFixture(),sale='sisventas/ventas/sale';
+ set(x.f.t,sale,{id:'S',total:20});
+ for(const [k,v] of Object.entries((await graph(x.f.t)).patch))set(x.f.t,k,v);
+ const prepared=await x.prepare({...x.options,authorize:async({original,readFresh})=>{
+  const linked=await readFresh('sisventas/ventas/'+original.ventaFbKey);
+  return {allowed:linked?.id==='S',closed:false};
+ }});
+ set(x.f.t,sale+'/total',21);
+ const current=structuredClone(x.f.t);
+ await a.rejects(x.drive(prepared),{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(x.f.attempts,0);a.deepEqual(x.f.t,current);
+});
+test('Preparación mínima no admite deshacer ni otro corte al confirmar',async()=>{
+ for(const delta of [{kind:'custody'},{otKey:'other'},{lines:[{undoDelivery:'prior'}]},{cutId:'other'}]){
+  const x=await miniFixture(),p=await x.prepare(x.options);
+  await a.rejects(p.confirm({kind:'delivery',otKey:'ot',expectedRevision:2,cutId:'cut',lines:[],...delta}),
+   {code:'VALIDATION_FAILED'});
+  a.equal(x.f.attempts,0);a.equal(x.reads.length,1);
+ }
+});

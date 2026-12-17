@@ -190,3 +190,23 @@ test('Sin proveedor no degradar a guardado secuencial ante evidencia incompleta 
   assert.equal(f.writes.length,0);assert.equal(f.reads.length,0);
  }
 });
+test('Editar una ficha completa no repone el estado anterior en cliente, sede ni caché',async()=>{
+ const f=fixture(),client=f.ctx.clientesData[0];
+ client.activoRevision=4;
+ const saving=f.ctx.guardarNuevoGenerico();await tick();
+ Object.assign(client,{activo:false,activoRevision:5});
+ await f.drain();assert.equal(await saving,true);
+ const [original,group]=f.writes;
+ assert.equal(original.data.tel,'123');
+ for(const field of ['activo','activoRevision'])assert.equal(Object.hasOwn(original.data,field),false);
+ const path='sisventas/clientes_unificados/group-demo/sedes/sede_client-demo';
+ assert.equal(Object.hasOwn(group.data,path),false);
+ assert.equal(Object.hasOwn(group.data,path+'/activo'),false);
+ assert.equal(group.data[path+'/telefono'],'123');
+ assert.equal(f.ctx.clientesData[0].activo,false);assert.equal(f.ctx.clientesData[0].activoRevision,5);
+});
+test('Alta mantiene el estado inicial de cliente y sede',async()=>{
+ const f=fixture(false),p=f.ctx.guardarNuevoGenerico();await f.drain();assert.equal(await p,true);
+ assert.equal(f.writes[0].data.activo,true);
+ assert.equal(f.writes[1].data['sisventas/clientes_unificados/group-demo/sedes/sede_new-client-demo'].activo,true);
+});

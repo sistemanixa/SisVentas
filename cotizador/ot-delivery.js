@@ -18,16 +18,20 @@ function seal(plan,before,inventory){
  entry.undoHash=digest(proof);
  plan.ot.deshacerEntrega=proof;
 }
-function reverse(ot,inventory,id,actor,at){
+function verifyUndoStock(ot,inventory,id,otKey){
  const reject=()=>{throw fail(409,'La entrega o el stock cambiaron. Revisá el remito.','SV_OT_DELIVERY_CONFLICT');};
  const proof=ot.deshacerEntrega,r=ot.remitosEntrega?.[id],item=r?.items?.[0],m=ot.materiales?.[item?.index];
  if(!proof||!m||r.id!==id||r.items.length!==1||Object.keys(ot.remitosEntrega).length!==1||ot.eliminado||ot.custodiaRendida||!['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado)||r.tecnico!==ot.tecnico||m.instalada||m.devuelta||m.entregada!==item.cantidad||m.stockRevision!==1||Model.allocation(ot,m)!==item.ventaFbKey||proof.row!==digest(normalizeRtdb(m))||proof.receipt!==digest(normalizeRtdb(r)))reject();
  const p=item.productoKey,v=item.ventaFbKey,inv=structuredClone(inventory[p]),entry=inv?.confirmacionesOT?.[id]?.['r'+item.index];
  if(!entry||entry.undoHash!==digest(proof))reject();
  delete entry.undoHash;
- if(!entry||entry.ot!==actor.input.otKey||entry.receipt!==m.stockRegistro||entry.regularization!==proof.adjustment||proof.after!==physicalHash(inv)||inv._svReadOperation!==id||ot._svListOperation!==id)reject();
+ if(!entry||entry.ot!==otKey||entry.receipt!==m.stockRegistro||entry.regularization!==proof.adjustment||proof.after!==physicalHash(inv)||inv._svReadOperation!==id||ot._svListOperation!==id)reject();
  const delta=sum(proof.transfer,proof.adjustment),a=inv.asignaciones[v];
  if(proof.transfer<0||delta>item.cantidad||a.reservado<delta||inv.reservado<delta)reject();
+ return {proof,r,item,m,p,v,inv,delta,a};
+}
+function reverse(ot,inventory,id,actor,at){
+ const {proof,r,item,m,p,v,inv,delta,a}=verifyUndoStock(ot,inventory,id,actor.input.otKey);
  inv.general=sum(inv.general,proof.transfer);
  inv.reservado=sum(inv.reservado,-delta);
  a.reservado=sum(a.reservado,-delta);
@@ -106,4 +110,4 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
  async function execute(identity,body){let started=false;try{return await executeInternal(identity,body,()=>{started=true;});}catch(error){if(!started)error.svLaborAttempted=false;throw error;}}
  return{execute,available};
 }
-module.exports={createOTDelivery};
+module.exports={createOTDelivery,verifyUndoStock};

@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),{load}=require('./helpers/app-functions.cjs');
-function setup(){
- const user={uid:'u'},notes=[],prompts=[],row={activo:true,id:'C',extra:{x:1}};
+function setup(row={activo:true,id:'C',extra:{x:1}},uid='u'){
+ const user={uid},notes=[],prompts=[];
  let lose=false,send=0,changes=0,reads=0,stops=0;
  const c={document:new EventTarget(),currentUserUid:user.uid,fbAuth:{currentUser:user},currentRole:'admin',
   PERMISOS_ROLES:{admin:{indiceRevision:1},administrativo:{indiceRevision:1}},
@@ -60,3 +60,22 @@ test('Cancelar libera el intento y permite volver a confirmar',async()=>{
  t.c.svConfirm=async()=>false;await t.run();a.deepEqual(t.counts(),[0,0,0,0]);
  t.c.svConfirm=confirm;await t.run();a.deepEqual(t.counts(),[1,1,1,1]);
 });
+for(const activo of [true,false]){
+ test('Dos instancias desde activo='+activo+' aplican un único cambio',async()=>{
+  const row={activo,id:'C',historial:['previo']},x=setup(row),y=setup(row,'v');
+  await Promise.all([x.run(),y.run()]);
+  a.equal(x.counts()[1]+y.counts()[1],1);a.equal(row.activo,!activo);
+  a.deepEqual(row.historial,['previo']);a.equal([...x.notes,...y.notes].filter(m=>/cambió/.test(m)).length,1);
+ });
+ test('Retry de transacción tras dos cambios desde activo='+activo+' no pisa la última decisión',async()=>{
+  const row={activo,id:'C',historial:['previo']},x=setup(row),y=setup(row,'v');
+  const retry=x.c.fbRunTransaction;
+  x.c.fbRunTransaction=async(path,transform,opts)=>{
+   a.equal(transform(structuredClone(row)).activo,!activo);
+   await y.run();y.reopen();await y.run();
+   return retry(path,transform,opts);
+  };
+  await x.run();a.equal(y.counts()[1],2);a.equal(x.counts()[1],0);a.equal(row.activo,activo);
+  a.deepEqual(row.historial,['previo']);a.match(x.notes.at(-1),/cambió/);
+ });
+}

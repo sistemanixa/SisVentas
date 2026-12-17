@@ -6912,7 +6912,7 @@ function sincronizarDireccionClienteEnOTs(clienteAnterior, clienteNuevo, opcione
   });
 }
 
-function sincronizarClienteEnEstructura(cli, clienteKeyForzado) {
+function sincronizarClienteEnEstructura(cli, clienteKeyForzado, edicion) {
   if (!window.fbDB || !window.fbUpdate || !cli || !cli.fbKey) return Promise.resolve();
   var indice = clientesUnificadosIndice[String(cli.fbKey)] || null;
   var clienteKey = clienteKeyForzado || (indice && indice.clienteKey ? indice.clienteKey : _clienteClaveEstructura([cli.fbKey]));
@@ -6926,11 +6926,16 @@ function sincronizarClienteEnEstructura(cli, clienteKeyForzado) {
   actualizacion['sisventas/clientes_unificados/' + clienteKey + '/legacyFbKeys'] = legacyKeys;
   actualizacion['sisventas/clientes_unificados/' + clienteKey + '/cantidadSedes'] = legacyKeys.length;
   actualizacion['sisventas/clientes_unificados/' + clienteKey + '/actualizadoEn'] = Date.now();
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/sedes/' + sedeKey] = {
+  var rutaSede = 'sisventas/clientes_unificados/' + clienteKey + '/sedes/' + sedeKey;
+  var sede = {
     legacyFbKey: cli.fbKey, legacyId: cli.id || '', nombreOriginal: cli.nombre || '',
     direccion: cli.dir || cli.direccion || '', categoria: _clienteCategoriaSede(cli),
     telefono: cli.telefono || cli.tel || '', email: cli.mail || cli.email || '', activo: cli.activo !== false
   };
+  if (edicion) {
+    delete sede.activo;
+    Object.keys(sede).forEach(function(campo){ actualizacion[rutaSede+'/'+campo] = sede[campo]; });
+  } else actualizacion[rutaSede] = sede;
   actualizacion['sisventas/clientes_unificados_indice/' + cli.fbKey] = { clienteKey:clienteKey, sedeKey:sedeKey, actualizadoEn:Date.now() };
   return window.fbUpdate(window.fbRef(window.fbDB), actualizacion);
 }
@@ -6967,6 +6972,12 @@ function fbGuardarCliente(cli, opciones) {
   var clienteKeyEstructura = cli && cli._clienteEstructuraDestinoKey || '';
   var datos = Object.assign({}, cli);
   delete datos._clienteEstructuraDestinoKey;
+  var edicion = !!datos.fbKey;
+  // La ficha no es dueña del estado, ni al persistir ni al fusionar el acuse.
+  if (edicion) {
+    delete datos.activo;
+    delete datos.activoRevision;
+  }
   var r = window.fbRef(window.fbDB, FB_PATHS.clientes);
   var anterior = (clientesData || []).find(function(actual){ return actual.fbKey === datos.fbKey; });
   anterior = anterior ? Object.assign({}, anterior) : null;
@@ -7032,7 +7043,7 @@ function fbGuardarCliente(cli, opciones) {
     try { if (anterior) resultado.cantidadOT = await sincronizarDireccionClienteEnOTs(anterior, datos, { vigente:vigente }); }
     catch (errorOT) { resultado.cantidadOT = errorOT.otConfirmadas || 0; resultado.pendientes.push('direcciones de OT'); }
     if (!vigente()) { resultado.pendientes.push('estructura de domicilios'); return resultado; }
-    try { await sincronizarClienteEnEstructura(datos, clienteKeyEstructura); }
+    try { await sincronizarClienteEnEstructura(datos, clienteKeyEstructura, edicion); }
     catch (errorEstructura) { resultado.pendientes.push('estructura de domicilios'); }
     return resultado;
   });
@@ -42705,6 +42716,8 @@ async function toggleActivoCliente(cid) {
   if (!cli || !cli.fbKey || !window.fbDB) return;
   if(typeof svCapturarContextoOperacion!=='function'||typeof svTransaccionConEstadoActual!=='function'){notify('Actualizá SisVentas para comprobar el cambio de estado.');return;}
   var db=window.fbDB,sesion=svCapturarContextoOperacion(),clave=cli.fbKey,estado=cli.activo!==false,nuevoEstado=!estado;
+  var revision=cli.activoRevision===undefined?0:cli.activoRevision;
+  if(!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER){notify('Revisá el estado del cliente antes de continuar.');return;}
   function vigente(){return sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&esAdminOAdministrativo()&&window.tienePermiso('clientes.editar');}
   var pendientes=toggleActivoCliente.pendientes||(toggleActivoCliente.pendientes=new Map());
   var previo=pendientes.get(clave);
@@ -42716,7 +42729,8 @@ async function toggleActivoCliente(cid) {
     try{
       var result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
         if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||(actual.activo!==false)!==estado)return;
-        return Object.assign({},actual,{activo:nuevoEstado});
+        if((actual.activoRevision===undefined?0:actual.activoRevision)!==revision)return;
+        return Object.assign({},actual,{activo:nuevoEstado,activoRevision:revision+1});
       },vigente);
       if(vigente())notify(result&&result.committed?(nuevoEstado?'Cliente activado':'Cliente dado de baja'):'El cliente cambió. Volvé a abrir su ficha.');
       return result;

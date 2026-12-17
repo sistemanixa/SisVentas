@@ -24,6 +24,8 @@
   if(typeof writer?.atomic!=='function'||typeof guard?.equal!=='function')throw conflict();
   async function save({baseline,record,orders,connection,context,actorName,category}){
    const prior=structuredClone(baseline),next=structuredClone(record),id=prior?.fbKey;
+   delete next.activo;
+   delete next.activoRevision;
    const orderKeys=[...new Set(orders.filter(ot=>boundOT(ot,prior?.fbKey,prior)).map(ot=>ot.fbKey))];
    const binding={...connection};
    if(!key(id)||next?.fbKey!==id||!address(next)||norm(address(prior))===norm(address(next))||
@@ -55,7 +57,7 @@
     }
     const officePath=structure+'/sedes/'+binding.sedeKey;
     const project=row=>({nombreOriginal:row.nombre||'',direccion:address(row),
-     telefono:row.telefono||row.tel||'',email:row.mail||row.email||'',activo:row.activo!==false});
+     telefono:row.telefono||row.tel||'',email:row.mail||row.email||''});
     const officeChanges=project(next),previous=project(prior);
     if(typeof category==='string'&&office.categoria==null)officeChanges.categoria=category;
     for(const [field,value] of Object.entries(officeChanges)){

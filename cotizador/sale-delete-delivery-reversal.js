@@ -60,7 +60,7 @@ function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
   for(const [key,entry] of Object.entries(entries||{})){
    if(!entry||!receipts.has(entry.receipt))continue;
    const tracked=receipts.get(entry.receipt);
-   if(entry.ot!==otKey||entry.venta!==saleKey||entry.producto!==productKey||
+   if(Object.hasOwn(entry,'undoHash')||entry.ot!==otKey||entry.venta!==saleKey||entry.producto!==productKey||
       entry.fila!==tracked.receipt.fila||entry.kind!=='delivery'||
       (operations&&!operations.get(operation)?.has(Number(entry.fila)))||
       entry.stockDiscrepancy||!Number.isSafeInteger(entry.revision)||entry.revision<1||
@@ -150,12 +150,29 @@ async function prepare({read,saleKey,orders,assertPristine}){
   clean.entregada=0;
   clean.custodiaActiva=false;
  }
+ // A sealed one-line delivery must satisfy the same witness as OT undo.
+ // Only its validated copy may lose undoHash for the regularization comparison.
+ const sealed=Object.hasOwn(order,'deshacerEntrega');
+ let verified;
+ if(sealed){
+  if(operations.size!==1||groups.size!==1)throw fail();
+  const [productKey]=groups.keys(),[id]=operations.keys();
+  const original=await read('sisventas/inventario_operativo/'+productKey);
+  try{
+   const {inv,proof,item,delta}=require('./ot-delivery').verifyUndoStock(order,{[productKey]:original},id,otKey);
+   if(item.productoKey!==productKey||delta!==item.cantidad||
+      !isDeepStrictEqual(Object.keys(proof).sort(),['adjustment','after','assignment','receipt','row','transfer']))throw fail();
+   verified={original,inv,transfer:quantity(proof.transfer),adjustment:quantity(proof.adjustment)};
+  }catch{throw fail();}
+  delete stripped.deshacerEntrega;
+ }
  assertPristine(stripped);
  const inventory={},patch={};
  for(const [productKey,rows] of groups){
   const path='sisventas/inventario_operativo/'+productKey;
-  const original=await read(path);
-  const result=reverseDelivery({inventory:original,productKey,otKey,saleKey,rows,operations});
+  const original=verified?verified.original:await read(path);
+  const result=reverseDelivery({inventory:verified?verified.inv:original,productKey,otKey,saleKey,rows,operations});
+  if(verified&&(verified.transfer!==result.released||verified.adjustment!==result.regularized))throw fail();
   inventory[path]=original;
   patch[path]=result.inventory;
  }

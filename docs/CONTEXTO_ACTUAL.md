@@ -6853,3 +6853,9 @@ Reproducción offline con node scripts/v4-oc-local-guards.cjs seguido de la ruta
 El mismo candidato 17becd45 obtuvo 6/6 en el emulador local. Una muestra simple 842 ms (73 destinos) y una vinculada 1324 ms (90 destinos), ambas con árbol íntegro esperado. Perfil inactivo y stock obsoleto rechazados en cada variante sin cambios. Verificar evidencia existente con node scripts/v4-oc-check-local-report.cjs seguido de informe local y snapshot FULL3 original. Cuatro informes alterados rechazados. Sin despliegue, sin generalizar a otros flujos ni latencia real.
 
 Productos cambia de favorito sin reescribir precios de proveedores. A-B-A guardado y reapertura con precio manual y controles sin URL 7/7, com138 70/70 con montaje de ensayo OT. Pendiente control de caché y navegador.
+
+### Continuidad local V4 sobre 9c597b98
+
+Alta y edición de Clientes preservan estado durante edición concurrente. Baja y reactivación comparan revisión. Falta cubrir baja de sede por escritor alternativo. Referencia de caché de importación de URL alineada en HTML y SW. Eliminación por entrega no realizada admite remito sellado de una línea con evidencia íntegra y reintegro neto de regularización. No generalizar a varios remitos. Preparación mínima OT sólo experimental, no habilitada por mayor tráfico conjunto.
+
+reg140 2042 aprobadas, 0 fallos y 53 omitidas (52 de paquetes y una métrica histórica). Tras ampliar casos de reversión, seal140 24/24. El comprobador de admisión local acepta como tercer argumento informe de reenvío. Validado 7/7 sobre archivo completo con rechazos de reenvíos y venta modificada, más cinco informes adulterados rechazados por el comprobador. Ninguna publicación.
