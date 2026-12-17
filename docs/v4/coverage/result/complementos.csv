@@ -8,7 +8,7 @@
 "presupuesto","Comercial","Borradores compartidos con venta","SDK por UID e ID","No usar una copia de otra sesión","js/modules/commercial-drafts.js:187"
 "caja","Finanzas","Cierre de día","Transacción SDK","Firma de movimientos y marcador único","js/app.v4.0.0.js:33025"
 "ordentrabajo","Operaciones","Conteo desde OT","Servidor /inventario/contar-desde-ot","No confundir con ajuste de Oficina ni recuento directo","js/modules/ot-office-count.js:82"
-"clientes","Clientes","Historial en detalle","Servidor /clientes/historial","Comprobar acceso y disponibilidad tras la consulta","js/modules/client-history-bootstrap.v1.js:17"
+"clientes","Clientes","Historial en detalle","Servidor /clientes/historial","Comprobar acceso y disponibilidad tras la consulta","js/modules/client-history-bootstrap.v1.js:18"
 "agenda","Operaciones","Resolución tras reconectar","REST Firebase","Sólo leer antes de reintentar","js/core/v4/agenda-bootstrap.js:108"
 "productos","Catálogo y stock","Índice interno y público","Evento Firebase","Conservar separación de datos privados","cloud-functions/product-picker-index/index.js:45"
 "catalogo","Catálogo y stock","Índice público","Evento Firebase","Conservar frescura y campos publicables","cloud-functions/product-picker-index/index.js:46"

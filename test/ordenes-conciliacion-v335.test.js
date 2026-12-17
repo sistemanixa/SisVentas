@@ -23,7 +23,10 @@ test('la recepción exige proveedor y costo final y conserva la comparación pre
     window:{notify:message=>notices.push(message),currentRole:'admin',SVPurchaseActionPolicy:require('../js/core/purchase-action-policy.v1.js'),PERMISOS_ROLES:{admin:{indiceVersion:2,indiceModulos:{ordenes:true},acciones:{ordenes:{registrarRecepcion:true}}}}},
     finishReceipt:async (_,movements)=>commands.push(movements.map(m=>[m.qty,m.costoUnitarioReal,m.proveedorKey]))};
   const guards=purchaseOrders.slice(purchaseOrders.indexOf('  function purchaseActionAllowed('),purchaseOrders.indexOf('  function canVerifyPurchasePending('));
-  vm.runInNewContext(guards+purchaseOrders.slice(start,end),context);
+  context.receiptSession=null;
+  Object.assign(context.window,{fbAuth:{currentUser:{uid:'u'}},currentUserUid:'u',fbDB:{}});
+  const scope=purchaseOrders.slice(purchaseOrders.indexOf('  function captureReadContext('),purchaseOrders.indexOf('  function canReadPurchases('));
+  vm.runInNewContext(scope+guards+purchaseOrders.slice(start,end),context);
   context.registerReceipt();
   assert.match(notices.at(-1),/Elegí el proveedor real/);
   fields['.oc-item-provider'].value='received';

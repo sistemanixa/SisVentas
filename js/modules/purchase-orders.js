@@ -659,7 +659,15 @@
     if(list.compraConjuntaId)return openMaterialList(list.compraConjuntaId);
     state.groupMaterialsByProvider = true;
     state.activeList = JSON.parse(JSON.stringify(list));
-    if (window.permisoModulo && window.permisoModulo('balancecompra')) { var prior=document.getElementById('oc-material-list-modal');if(prior)prior.style.display='none';return window.ocAbrirSimuladorParaguay(); }
+    // Una lista nacional nueva puede confirmar por proveedor sin iniciar Exterior.
+    var rows=Array.isArray(list.items)?list.items.filter(row=>row&&row.esManoDeObra!==true):[];
+    var localSale=list.origen==='venta'&&list.estado==='preparacion'&&list.ventaFbKey&&
+      !list.simuladorParaguay&&!list.compraConfirmacion&&!list.ordenesIds?.length&&!list.gatherAdditions?.length&&
+      window.permisoModulo?.('ordenes')&&rows.length>0&&rows.every(function(row){
+        var selected=Array.isArray(row.proveedores)?row.proveedores.filter(p=>p&&p.proveedorKey&&p.proveedorKey===row.proveedorKey):[];
+        return selected.length===1&&selected[0].exterior===false;
+      });
+    if (!localSale && window.permisoModulo && window.permisoModulo('balancecompra')) { var prior=document.getElementById('oc-material-list-modal');if(prior)prior.style.display='none';return window.ocAbrirSimuladorParaguay(); }
     var modal = ensureModal('oc-material-list-modal', '1120px');
     document.getElementById('oc-material-list-modal-title').innerHTML = '<i class="ti ti-list-check" style="margin-right:7px"></i>' + esc(list.numero || 'Lista de materiales') + ' · ' + esc(list.cliente || '');
     renderMaterialListBody();
@@ -736,7 +744,7 @@
       '<p style="font-size:12px;color:var(--text3)">Columnas USD y USDT: equivalentes del costo en pesos. Dólar: '+money(materialRates().usd)+' · USDT: '+(materialRates().usdt?money(materialRates().usdt):'sin cotización disponible')+'. El selector muestra el USD de origen cuando está informado; el costo en pesos conserva el valor registrado.</p>' +
       '<div id="oc-material-summary" style="margin-top:12px"></div>' +
       '<div class="oc-material-footer-actions">' +
-        (!locked ? '<button class="btn" onclick="ocGuardarListaActual()"><i class="ti ti-device-floppy"></i> Guardar decisiones</button><button class="btn btn-primary" onclick="ocGenerarOrdenesDesdeLista()"><i class="ti ti-shopping-cart"></i> Generar órdenes por proveedor</button>' : (generated ? '<button class="btn btn-primary" onclick="document.getElementById(\'oc-material-list-modal\').style.display=\'none\';ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Ver órdenes generadas</button>' : '<span class="badge b-green">Lista cerrada sin compras</span>')) +
+        (!locked ? '<button class="btn" onclick="ocGuardarListaActual()"><i class="ti ti-device-floppy"></i> Guardar decisiones</button>' + (window.permisoModulo?.('balancecompra') && window.permisoModulo?.('ordenes') ? '<button class="btn btn-primary" data-confirm onclick="ocGenerarOrdenesDesdeLista()"><i class="ti ti-shopping-cart"></i> Generar órdenes por proveedor</button>' : '') : (generated ? '<button class="btn btn-primary" onclick="document.getElementById(\'oc-material-list-modal\').style.display=\'none\';ocShowTab(\'orders\')"><i class="ti ti-shopping-cart"></i> Ver órdenes generadas</button>' : '<span class="badge b-green">Lista cerrada sin compras</span>')) +
       '</div>';
     updateMaterialSummary();
     setTimeout(function () {
@@ -1287,7 +1295,21 @@
   }
 
   async function generateOrdersFromList(){
-    var list=state.activeList;if(!list)return;try{if(!list.simuladorParaguay)await saveCurrentList(true);await confirmPlannedPurchase(list,list.simuladorParaguay);}catch(error){window.notify(error.message);}
+    var list=state.activeList,context=captureReadContext(),epoch=state.detailEpoch;
+    if(!list||state.confirmationBusy||state.preparingConfirmation)return;
+    function current(){
+      var modal=document.getElementById('oc-material-list-modal');
+      return state.activeList===list&&state.detailEpoch===epoch&&sameReadContext(context)&&
+        modal&&modal.style.display!=='none'&&window.permisoModulo?.('balancecompra')&&window.permisoModulo?.('ordenes');
+    }
+    if(!current())return;
+    state.preparingConfirmation=true;
+    try{
+      if(!await window.svConfirm('¿Confirmar la compra? Se conservarán los precios y el stock ingresará al recibir.')||!current())return;
+      if(!list.simuladorParaguay)await saveCurrentList(true);
+      if(current())await confirmPlannedPurchase(list,list.simuladorParaguay,{authorized:true});
+    }catch(error){if(current())window.notify(error.message);}
+    finally{state.preparingConfirmation=false;}
   }
 
   function statusBadge(status,annulled) {

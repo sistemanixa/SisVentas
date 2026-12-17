@@ -7171,3 +7171,7 @@ Revisión compuesta local de entrega, rendición, deshacer y circuito comercial 
 ### V4: renovar caché por contenido y reparar precarga de dependencias
 
 Generación local 405 activos iniciales, nueve diferidos y 453 servidos. Se regeneró sw.js tras integrar. 16/16 de caché, pendiente navegador y nueva generación al cambiar los activos.
+
+### V4: habilitar compra nacional y alinear selector de entrega con custodia
+
+Compra nacional con proveedor local inequívoco. Se confirma antes de guardar, sin segundo envío por doble clic. Selector de OT y retiro de historial anterior. Generador de corte del laboratorio sin permisos reales. 13 casos de ruta local y revisión compuesta de 117 resultados aprobados, con recontrol de inventario 8/8 tras incluir el controlador de bajas. Se corrigieron dependencias de pruebas aisladas. Repetir gate amplio en versión final.

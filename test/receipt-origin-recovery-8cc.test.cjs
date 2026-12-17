@@ -83,7 +83,7 @@ async function checkNotice(out,mode){
  assert.ok(from>=0&&to>from);
  const notes=[];let closed=0;
  const verify=vm.runInNewContext(src.slice(from,to)+'\nverifyOrderReceipt',{
-  window:{notify:text=>notes.push(text)},state:{activeOrder:{fbKey:'order'}},
+  receiptSession:null,window:{notify:text=>notes.push(text)},state:{activeOrder:{fbKey:'order'}},
   requirePurchaseAction:()=>true,purchaseActionAllowed:()=>true,sameReadContext:()=>true,
   captureReadContext:()=>({}),currentReceiptSession:()=>({resolve:async()=>out}),
   commercialBusy:(_flag,_selector,run)=>run(),closeOrderDetail:()=>closed++

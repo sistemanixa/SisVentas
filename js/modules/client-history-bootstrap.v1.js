@@ -1,4 +1,5 @@
 (function(root){'use strict';
+ if(root.SVClientHistoryBootstrap?.install)return;
  const domains=['ventas','pagos','presupuestos','ordenes_trabajo','reclamos','tickets','equipos'];let installed=null;
  function policy(){const uid=root.currentUserUid,auth=root.fbAuth?.currentUser,role=root.currentRole,moduleAllowed=name=>root.permisoModulo?.(name)===true,actionAllowed=name=>root.tienePermiso?.(name)===true;return {active:!!uid&&auth?.uid===uid,uid,authUid:auth?.uid,role,viewing:!!root._impersonacionOriginal,passwordResetRequired:false,moduleAllowed,actionAllowed,financialHistoryAccess:{ventas:['venta','detalle','cobranzas'].some(moduleAllowed),pagos:['venta','detalle','cobranzas'].some(moduleAllowed),presupuestos:moduleAllowed('presupuesto')}};}
  function capture(){const value=policy();return {epoch:root._svOperacionesSesionEpoch||0,uid:value.uid,auth:root.fbAuth?.currentUser,role:value.role,db:root.fbDB,permissionRevision:root.PERMISOS_ROLES?.[value.role]?.indiceRevision,route:root._svPaginaDesdeRuta?.()||String(root.location?.hash||'').replace(/^#\//,''),hidden:root.document.hidden,viewing:value.viewing,online:root.navigator?.onLine!==false&&root.SVConnectionMonitor?.canSync?.()!==false,canReadClients:root.SVDomainReads?.allows('clientes',value.role,value.moduleAllowed,value.actionAllowed)===true,allowedDomains:domains.filter(domain=>root.SVClientHistoryAudience?.plan(value,domain))};}
@@ -35,20 +36,21 @@
   }
   async function navigateOriginal(domain,key,origin){
    const actor={...capture()};if(!same(actor,capture())||!actor.allowedDomains.includes(domain))return;
+   const intent=++budgetIntent;
    if(domain==='ventas')return root.abrirVentaDesdeHistorialCliente?.(key);
    if(pointActions?.canNavigate(domain))return pointActions.navigate(domain,key,origin);
-   if(domain!=='presupuestos')return;const intent=++budgetIntent;
+   if(domain!=='presupuestos')return;
    try{
     if(typeof root.SVCommercialOwnership?.request!=='function')throw Error('No se pudo verificar el presupuesto.');
     const response=await root.SVCommercialOwnership.request('presupuestos','registro/'+encodeURIComponent(key));if(intent!==budgetIntent||!same(actor,capture()))return;
     const record=response?.record;if(!record||typeof record!=='object'||Array.isArray(record)||record.fbKey&&record.fbKey!==key)throw Error('No se encontró el presupuesto autorizado.');
     const value={...record,fbKey:key};
     returnContext={...origin,actor,key};return root.svNavegarDirecto?.('presupuesto',()=>{if(!sameIdentity(actor)||returnContext?.key!==key)return;const rows=Array.isArray(root.pptoData)?root.pptoData:[],index=rows.findIndex(row=>row.fbKey===key),next=rows.slice();if(index<0)next.push(value);else next[index]=value;root.pptoData=next;root.verPpto?.(key);},null);
-   }catch(error){if(same(actor,capture()))root.notify?.(error.message||'No se pudo abrir el presupuesto.');}
+   }catch(error){if(intent===budgetIntent&&same(actor,capture()))root.notify?.(error.message||'No se pudo abrir el presupuesto.');}
   }
   installed=root.SVClientHistoryHost.install(root,{reader,resolveClient,getAllowedDomains:()=>capture().allowedDomains,navigateOriginal,canNavigateOriginal:domain=>['ventas','presupuestos'].includes(domain)||pointActions?.canNavigate(domain)===true,timelineReader,ticketReader,canReadCredentials,canRetainCredentials,openCredentials:()=>credentials.open(),onReset:()=>{budgetIntent++;credentials.reset();},onResolved:(result,address)=>{const request=credentialRequests.get(result);if(request&&canReadCredentials())credentials.bind(result,address,request);}} );
-  const pageChanged=event=>{if(returnContext&&!['presupuesto','historialcliente'].includes(event.detail?.page))returnContext=null;};root.document.addEventListener?.('sisventas:page-changed',pageChanged);
-  const dispose=installed.dispose?.bind(installed);installed={...installed,dispose(){budgetIntent++;returnContext=null;pointActions?.dispose();if(root.editarClienteDesdeHistorial===clientEditor)root.editarClienteDesdeHistorial=previousClientEditor;credentials.dispose();timelineReader.reset();ticketReader.reset();root.document.removeEventListener?.('sisventas:page-changed',pageChanged);if(root.volverListaPpto===budgetReturn)root.volverListaPpto=previousBudgetReturn;dispose?.();}};return installed;
+  const pageChanged=event=>{if(event.detail?.page!=='historialcliente')budgetIntent++;if(returnContext&&!['presupuesto','historialcliente'].includes(event.detail?.page))returnContext=null;};root.document.addEventListener?.('sisventas:page-changed',pageChanged);
+  const dispose=installed.dispose?.bind(installed);const owner={...installed,dispose(){if(installed!==owner)return;installed=null;budgetIntent++;returnContext=null;pointActions?.dispose();if(root.editarClienteDesdeHistorial===clientEditor)root.editarClienteDesdeHistorial=previousClientEditor;credentials.dispose();timelineReader.reset();ticketReader.reset();root.document.removeEventListener?.('sisventas:page-changed',pageChanged);if(root.volverListaPpto===budgetReturn)root.volverListaPpto=previousBudgetReturn;dispose?.();}};installed=owner;return installed;
  }
  root.SVClientHistoryBootstrap=Object.freeze({install,capture});
  if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',install,{once:true});else install();

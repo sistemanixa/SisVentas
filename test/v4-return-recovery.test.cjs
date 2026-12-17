@@ -9,7 +9,7 @@ const text=file=>fs.readFileSync(require.resolve(file),'utf8');
 function dismiss(fromHistory){
  const src=text('../js/modules/purchase-orders.js'),events={},modal={style:{display:'flex'},getClientRects:()=>[{}]};
  let focused=0,back=0;
- const ctx={orderDetailHistory:true,orderDetailOrigin:{isConnected:true,focus:o=>{a.equal(o.preventScroll,true);focused++;}},
+ const ctx={state:{activeOrder:{fbKey:"order"}},cancellationDialog:null,orderDetailHistory:true,orderDetailOrigin:{isConnected:true,focus:o=>{a.equal(o.preventScroll,true);focused++;}},
   document:{getElementById:id=>id==='oc-order-modal'?modal:null},
   window:{addEventListener:(n,f)=>events[n]=f,history:{state:{svPurchaseOrderDetail:'order'},back(){back++;}}}};
  const close=src.slice(src.indexOf('  function closeOrderDetail('),src.indexOf('  async function openOrder('));

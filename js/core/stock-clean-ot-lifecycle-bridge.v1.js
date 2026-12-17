@@ -25,7 +25,11 @@
      return [{undoDelivery:draft.undoDelivery}];
     }
     if(!Array.isArray(draft?.entregas))throw review();
-    return draft.entregas.map(({index,qty})=>{
+    return draft.entregas.map(line=>{
+     const {index}=line;
+     // El selector y los adicionales usan cantidad. Los comandos previos usan qty.
+     const qty=Object.hasOwn(line,'cantidad')?line.cantidad:line.qty;
+     if(!Number.isFinite(qty)||qty<=0||Object.hasOwn(line,'qty')&&line.qty!==qty)throw review();
      if(!Number.isSafeInteger(index)||index<0||!rows[index])throw review();
      return {rowKey:String(index),productKey:rows[index].productoKey,quantity:qty};
     });
