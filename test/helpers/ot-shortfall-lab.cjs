@@ -1,7 +1,7 @@
 'use strict';
 // Demo only. The SDK still enforces the pinned OT rules at commit.
 const a=require('node:assert/strict');
-const pin='9958cfbc869769b2b1ad77ec7a47bd618f6af6b4a3b25a0c7cb343bb65502b28';
+const pin='a5af4d9ceb8508af9a6869671c7538df428fc08e5975903c81724ea81d2f8d87';
 function authorize({sha,ns,before,actor,patch,id,initial,qty,undo}){
  a.equal(sha,pin);a.match(ns,/^demo-[a-z0-9-]+$/);
  const user=before.sv_chat_roles[actor.uid],role=before.sv_permisos.admin;

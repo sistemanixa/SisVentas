@@ -7351,3 +7351,7 @@ Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas lo
 ### V4: comprobar dos paquetes fiscales idénticos desde Git sin emitir
 
 QA a1d4e456 verificó 134 archivos idénticos incluidos 124 laborales. 80 casos aprobados por recontroles separados. El verificador exige un checkout limpio y destino nuevo. No se autorizó emisión ni publicación.
+
+### V4: reproducir en laboratorio el contrato conjunto de OT y Compras
+
+Seis pruebas locales sobre las tres entradas exactas. El emulador con a5af4d9c admitió cuatro entregas y sus reversiones, ocho confirmaciones perdidas recuperadas y veinte rechazos sin mutación. Los cuatro casos con historial activo están entre los rechazados. No habilitar SDK en ese perfil. Empaquetado fiscal repetido en 947cb0fc con 134 archivos idénticos y sin emisión.

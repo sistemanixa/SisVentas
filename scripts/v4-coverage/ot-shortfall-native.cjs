@@ -2,7 +2,7 @@
 const a=require('node:assert/strict'),fs=require('fs'),N=require('../../test/helpers/ot-fields-native-rules-fixture.cjs'),ot=require('../../test/helpers/ot-shortfall-fixture.cjs');
 const dep=require('module').createRequire(require('path').resolve(process.env.SV_OT_SDK_DIR,'package.json')),{initializeTestEnvironment}=dep('@firebase/rules-unit-testing'),{ref,update}=dep('firebase/database');
 const file=require('path').resolve(process.env.SV_OT_FIELDS_RULES_BASE),bytes=fs.readFileSync(file),sha=require('crypto').createHash('sha256').update(bytes).digest('hex');
-a.equal(sha,'9958cfbc869769b2b1ad77ec7a47bd618f6af6b4a3b25a0c7cb343bb65502b28');a.equal(bytes.length,10477840);
+a.equal(sha,'a5af4d9ceb8508af9a6869671c7538df428fc08e5975903c81724ea81d2f8d87');a.equal(bytes.length,10445197);
 const out={sha,closed:false,rows:[]},persist=()=>fs.writeFileSync(process.env.SV_OT_REPORT,JSON.stringify(out,null,2));
 const copy=x=>JSON.parse(JSON.stringify(x)),get=(t,p)=>p.split('/').reduce((v,k)=>v?.[k],t);
 function flat(v,p='',o={}){
@@ -43,6 +43,14 @@ async function main(){
  const target=env.authenticatedContext('disabled').database();
  await a.rejects(update(ref(target),patch),e=>/permission[_-]denied/i.test(e.code));
  a.deepEqual(await em.get(),before);
+
+ if(!log.steps.length){
+ const changed=structuredClone(before);changed.sv_client_history_config={ready:true};
+ await em.seed(changed);
+ await a.rejects(update(ref(db),patch),e=>/permission[_-]denied/i.test(e.code));
+ a.deepEqual(await em.get(),changed);log.historyDenied=true;
+ await em.seed(before);a.deepEqual(await em.get(),before);
+ }
  await update(ref(db),patch);
  const after=await em.get();check(before,patch,after);
  await a.rejects(update(ref(db),patch),e=>/permission[_-]denied/i.test(e.code));
