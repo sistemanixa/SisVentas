@@ -1,7 +1,7 @@
 [
   {
     "path": "js/core/purchase-order-models.v1.js",
-    "sha256": "5306a14aae565c898f73cd810de65046a102073691fe4237ba17833cc2194aa2"
+    "sha256": "383a977158bcfb724978bfee54929ef204f94a1ff192dd751906e87af2da923a"
   },
   {
     "path": "js/core/operational-read-model.js",
@@ -17,7 +17,7 @@
   },
   {
     "path": "cotizador/labor-guard.js",
-    "sha256": "6b9a2a87b751c320d274383382038e5268e544d3cd51c4b7e3ac268087743a54"
+    "sha256": "5485fe74122604ce0deb726afa0b22277d97f8c395720dc109c8a701f87b5734"
   },
   {
     "path": "cotizador/payment-membership-matcher.js",
@@ -65,7 +65,7 @@
   },
   {
     "path": "cotizador/commercial-pages-projections.js",
-    "sha256": "71041a69e1b0c76507d9b24d80b5c4e4b8b6446d1143182b2c0917d590f3ec9f"
+    "sha256": "7407945ac78b1cbae758ca64367b8c35266e40d1a061c9e9dc7f89da9f25da9d"
   },
   {
     "path": "cotizador/commercial-pages-model.js",
@@ -101,7 +101,7 @@
   },
   {
     "path": "cotizador/commercial-ownership.js",
-    "sha256": "4fcd939951ebec238124594f3b27d388f8bf73785296e99501a3d8b92b9c73ef"
+    "sha256": "091675888ae442401899784ee3a7e477506f1dcc38e3a8845336e3691ddfa121"
   },
   {
     "path": "cotizador/domain-read-policy.js",
@@ -113,7 +113,7 @@
   },
   {
     "path": "cotizador/client-account-projections.js",
-    "sha256": "616b06a73192c911d6bca9ff4a890ec6badbd69e83b8ef8977a55039730600b5"
+    "sha256": "d88ec1549b9cdfbfa895cc0e7a27ea11780d4b62144a53c1c16533990154a224"
   },
   {
     "path": "cotizador/commercial-models/client-account-mode.v1.js",
@@ -121,7 +121,7 @@
   },
   {
     "path": "cotizador/client-account-projection.js",
-    "sha256": "15c5d705cf54ea8a2dfacd3cf15e3de2cd30d50880ffb988ee5f1f167b796b19"
+    "sha256": "ced9a707840ba00c3af53404a302538cc4379f543186ac61ea01bfd615143e9b"
   },
   {
     "path": "cotizador/commercial-models/client-identity-model.js",

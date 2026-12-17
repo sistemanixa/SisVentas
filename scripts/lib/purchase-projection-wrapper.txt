@@ -1,0 +1,22 @@
+/* Generated canonical business projections. Source pins accompany the delivery.
+ * No IO, eval, authority, Guard runtime or server fallback. */
+(function(root){'use strict';
+const encoder=new TextEncoder();
+const Buffer={byteLength:s=>encoder.encode(String(s)).length,from:(s,encoding)=>{if(encoding&&encoding!=='utf8')throw Error('Unsupported canonical encoding');const b=encoder.encode(String(s));return {toString:fmt=>{if(fmt!=='hex')throw Error('Unsupported canonical encoding');return Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');}};}};
+const K=[],H=[];for(let p=2;K.length<64;p++){let prime=true;for(let n=2;n*n<=p;n++)if(p%n===0){prime=false;break;}if(prime){if(H.length<8)H.push((Math.sqrt(p)%1*4294967296)|0);K.push((Math.cbrt(p)%1*4294967296)|0);}}
+function sha256(text){const input=encoder.encode(text),n=Math.ceil((input.length+9)/64)*64,b=new Uint8Array(n);b.set(input);b[input.length]=128;const dv=new DataView(b.buffer),bits=input.length*8;dv.setUint32(n-8,Math.floor(bits/4294967296));dv.setUint32(n-4,bits>>>0);const h=H.slice(),w=new Int32Array(64),ror=(v,n)=>(v>>>n)|(v<<(32-n));for(let off=0;off<n;off+=64){for(let i=0;i<16;i++)w[i]=dv.getInt32(off+i*4);for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(ror(x,7)^ror(x,18)^(x>>>3))+w[i-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0;}let[a,c,d,e,f,g,j,k]=h;for(let i=0;i<64;i++){const t1=(k+(ror(f,6)^ror(f,11)^ror(f,25))+((f&g)^(~f&j))+K[i]+w[i])|0,t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&c)^(a&d)^(c&d)))|0;k=j;j=g;g=f;f=(e+t1)|0;e=d;d=c;c=a;a=(t1+t2)|0;}[a,c,d,e,f,g,j,k].forEach((v,i)=>h[i]=(h[i]+v)|0);}return h.map(v=>(v>>>0).toString(16).padStart(8,'0')).join('');}
+const crypto={createHash:name=>{if(name!=='sha256')throw Error('Unsupported canonical hash');let text='';return {update(value){if(typeof value!=='string')throw Error('Canonical hash requires text');text+=value;return this;},digest(encoding){if(encoding!=='hex')throw Error('Unsupported canonical hash encoding');return sha256(text);}};}};
+/*SOURCE_BLOCKS*/,cache=new Map();
+function resolve(from,request){if(request==='crypto'||request==='node:crypto')return request;if(!request.startsWith('.'))throw Error('Unsupported canonical dependency '+request);const parts=from.split('/');parts.pop();for(const p of request.split('/'))if(p==='..')parts.pop();else if(p!=='.')parts.push(p);let id=parts.join('/');if(!/\.(js|cjs)$/.test(id))id+='.js';return id;}
+function load(id){if(id==='crypto'||id==='node:crypto')return crypto;if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(definitions,id))throw Error('Missing canonical dependency '+id);const m={exports:{}};cache.set(id,m);try{definitions[id](m,m.exports,r=>{
+ if(id==='cotizador/client-account-projections.js'&&r==='node:util'){
+  // Only for values already normalized by payment-membership-index.
+  const {canonical}=load('cotizador/labor-guard.js');
+  return {isDeepStrictEqual:(left,right)=>canonical(left)===canonical(right)};
+ }
+ return load(resolve(id,r));
+});}catch(e){cache.delete(id);throw e;}return m.exports;}
+const entries={"models":"js/core/purchase-order-models.v1.js","projection":"js/core/operational-read-model.js","graph":"cotizador/sale-delete-target-index.js","financial":"cotizador/sale-financial-dependencies-model.js","paymentIndex":"cotizador/payment-membership-index.js","shape":"cotizador/purchase-exterior-source-shape.js","pages":"cotizador/commercial-pages-projections.js","accounts":"cotizador/client-account-projections.js","relations":"cotizador/sale-delete-target-projections.js"};
+const api=Object.freeze(Object.fromEntries(Object.entries(entries).map(([name,id])=>[name,load(id)])));
+if(typeof module==='object'&&module.exports)module.exports=api;else root.SVPurchaseCanonicalProjections=api;
+})(globalThis);

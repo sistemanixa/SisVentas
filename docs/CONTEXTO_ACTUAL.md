@@ -6951,3 +6951,7 @@ Catálogo y Distribuidora 15 pruebas en integración. Se comprueba el filtro al 
 ### V4: proteger guardado de Productos y recuperación de Garantías
 
 149 pruebas sobre los cambios combinados, incluido control de impresión. Favorito con cambio de URL, moneda, alta única, prevención de respuestas tardías y reintento de garantía sin duplicar. Pendiente interfaz real.
+
+### V4: generar el paquete de Compras desde sus 38 fuentes verificadas
+
+Seis diferencias corregidas. Se cotejan huellas y equivalencia con Node. 8 pruebas de integración del paquete y orden de carga. No acredita admisión en Firebase.

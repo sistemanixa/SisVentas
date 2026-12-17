@@ -298,9 +298,16 @@ function plan({operationId,orderKey,order,sale,inventory,lines,stamp,actor}){
   // A receipt is an all-record operation. Mixed prior markers are not a replay.
   if((order.recepciones||[]).some(r=>r.id===operationId))throw fail();
   const linked=!!order.ventaFbKey;
-  // A terminal sale cannot receive an older outstanding order.
-  if(linked && sale?.compraEstado==='cerrada')throw fail();
-  if(order.ventaId&&!linked||linked&&(!key(order.ventaFbKey)||!sale||!Array.isArray(sale.items)||sale.eliminado||sale.anulada||sale.anulado))throw fail();
+  // Reject conflicting originals before deriving inventory, sale or receipt evidence.
+  if(order.anulada||order.anulacionRecepcion||(order.fbKey!=null&&order.fbKey!==orderKey)||
+     (order.ventaKey!=null&&order.ventaKey!==order.ventaFbKey)||(order.ventaId&&!linked))throw fail();
+  if(linked){
+    if(!key(order.ventaFbKey)||!sale||!Array.isArray(sale.items)||sale.eliminado||sale.anulada||sale.anulado||
+       sale.compraEstado==='cerrada'||sale.estadoPago==='anulada'||(sale.fbKey!=null&&sale.fbKey!==order.ventaFbKey)||
+       (order.ventaId!=null&&sale.id!=null&&order.ventaId!==sale.id))throw fail();
+    const refs=sale.ordenesCompraIds;
+    if(refs!=null&&(!Array.isArray(refs)||!refs.includes(orderKey)||new Set(refs).size!==refs.length||!refs.every(key)))throw fail();
+  }
   const nextOrder=structuredClone(order),nextSale=linked?structuredClone(sale):null,stocks={},used=new Set(),saleRows=new Set();
   const grouped=new Map();
   for(const line of lines){
@@ -689,6 +696,7 @@ function child(value,path){let node=value;for(const p of path){if(!node||typeof 
 function put(value,path,next){if(!path.length)return copy(next);let root=value&&typeof value==='object'?copy(value):{},node=root;const assign=(target,key,value)=>Object.defineProperty(target,key,{value,writable:true,enumerable:true,configurable:true});for(const p of path.slice(0,-1)){if(!Object.hasOwn(node,p)||!node[p]||typeof node[p]!=='object')assign(node,p,{});node=node[p];}if(next==null)delete node[path.at(-1)];else assign(node,path.at(-1),copy(next));return root;}
 
 module.exports={failure,copy,canonical,digest,parts,child,put};
+
 },"cotizador/payment-membership-matcher.js":function(module,exports,require){
 'use strict';
 const crypto=require('node:crypto');
@@ -1642,7 +1650,17 @@ const same=(a,b)=>require('./labor-guard').canonical(a)===require('./labor-guard
 const InstallationDisplay=require('./ot-installation-display-delta');
 function refs(s){if(!s)return[];const r=Matcher.saleReferences(s);return Object.entries(r).flatMap(([kind,values])=>values.map(v=>kind+'/'+M.hash(v)));}
 function recordIds(patch,domain){const found=new Set();for(const p of Object.keys(patch)){if(p==='sisventas'||p==='sisventas/'+domain)throw Error('La proyección comercial requiere registros individuales.');const a=p.split('/');if(a[0]==='sisventas'&&a[1]===domain&&a[2])found.add(a[2]);}return found;}
-async function augment({patch,raw,get}){if(!Object.keys(patch).some(p=>/^sisventas\/(ventas|pagos|presupuestos)(\/|$)/.test(p)||p==='sisventas'))return;const config=await raw('sv_commercial_pages_config');if(config?.ready!==true)return;if(config.schema!==1)throw Error('La configuración del listado comercial requiere revisión.');const coverage=await raw(M.ROOT+'/coverage');if(coverage?.ready!==true||coverage.schema!==1||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision))throw Error('La cobertura comercial no está lista.');
+// Resolve only the points the serial model is about to consume. Keep its
+// arithmetic and iteration order, and never use this reader for final checks.
+async function groupPoints(paths,raw){
+ const {pool}=require('./payment-snapshot');
+ const values=await pool(paths,async path=>{
+  try{return await raw(path);}catch(error){throw error||Error('Falta una lectura del listado comercial.');}
+ },6);
+ const points=new Map(paths.map((path,i)=>[path,values[i]]));
+ return path=>points.has(path)?points.get(path):raw(path);
+}
+async function augment({patch,raw,get,targetDelete=false}){if(!Object.keys(patch).some(p=>/^sisventas\/(ventas|pagos|presupuestos)(\/|$)/.test(p)||p==='sisventas'))return;const config=await raw('sv_commercial_pages_config');if(config?.ready!==true)return;if(config.schema!==1)throw Error('La configuración del listado comercial requiere revisión.');const coverage=await raw(M.ROOT+'/coverage');if(coverage?.ready!==true||coverage.schema!==1||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision))throw Error('La cobertura comercial no está lista.');
  if(config.nativeCollectionsReady===true&&(config.nativeCollectionsSchema!==1||coverage.nativeCollectionsSchema!==1))throw Error('La cobertura nativa de Cobranzas no está completa.');
  const saleKeys=recordIds(patch,'ventas'),paymentKeys=recordIds(patch,'pagos'),saleSources=new Map(),rowCache=new Map(),refDelta=new Map();
  const budgetKeys=recordIds(patch,'presupuestos');
@@ -1684,11 +1702,23 @@ async function augment({patch,raw,get}){if(!Object.keys(patch).some(p=>/^sisvent
   const ref=s.clienteFbKey||s.clienteKey;if(ref&&M.key(String(ref))){const index=await get('sisventas/clientes_unificados_indice/'+ref);if(index?.clienteKey)return String(index.clienteKey);}
   return M.clientIdentity(s);
  }
- const changes=[],allPayments=new Map();for(const id of saleKeys){const before=await raw('sisventas/ventas/'+id),source=await readSale(id),old=await raw(M.ROOT+'/records/sales/'+id);if(before&&!old)throw Error('Falta una venta en el listado preparado.');const candidateKeys=new Set(paymentKeys);for(const s of [before,source])if(s)for(const path of Index.queryPaths({...s,fbKey:id})){const bucket=await raw(path);for(const[k,v]of Object.entries(bucket||{}))if(v===true)candidateKeys.add(k);}
+ const changes=[],allPayments=new Map();for(const id of saleKeys){const before=await raw('sisventas/ventas/'+id),source=await readSale(id),old=await raw(M.ROOT+'/records/sales/'+id);if(before&&!old)throw Error('Falta una venta en el listado preparado.');const candidateKeys=new Set(paymentKeys);
+ const singleDelete=targetDelete&&saleKeys.size===1&&!paymentKeys.size&&before&&!source;
+ const bucketRead=singleDelete?await groupPoints(Index.queryPaths({...before,fbKey:id}),raw):raw;
+ for(const s of [before,source])if(s)for(const path of Index.queryPaths({...s,fbKey:id})){const bucket=await bucketRead(path);for(const[k,v]of Object.entries(bucket||{}))if(v===true)candidateKeys.add(k);}
  const related=[];for(const k of candidateKeys){let p;if(allPayments.has(k))p=allPayments.get(k);else{p=await get('sisventas/pagos/'+k);allPayments.set(k,p);}if(p&&[before,source].some(s=>s&&Matcher.belongsToSale(p,{...s,fbKey:id})))paymentKeys.add(k);if(p&&source&&Matcher.belongsToSale(p,{...source,fbKey:id}))related.push({...p,fbKey:k});}
  const row=source?M.saleRow(id,source,related,{ownerUid:await owner(source,id,old),clientKey:await clientKey(source,before,old)}):null;rowCache.set(id,row);changes.push({kind:'sales',key:id,before:old,after:row});}
  for(const id of paymentKeys){const source=allPayments.has(id)?allPayments.get(id):await get('sisventas/pagos/'+id),before=await raw('sisventas/pagos/'+id),old=await raw(M.ROOT+'/records/payments/'+id);if(before&&!old)throw Error('Falta un cobro en el listado preparado.');const idSale=await relatedSale(source),sale=idSale?(rowCache.get(idSale)||await raw(M.ROOT+'/records/sales/'+idSale)):null;changes.push({kind:'payments',key:id,before:old,after:source?M.paymentRow(id,source,sale,{nativeCollections:config.nativeCollectionsReady===true&&config.nativeCollectionsSchema===1,related:idSale?Array.from(allPayments,([fbKey,payment])=>payment?{...payment,fbKey}:null).filter(payment=>payment&&Matcher.belongsToSale(payment,{...saleSources.get(idSale),fbKey:idSale})):[]}):null});}
- const revision=coverage.revision+1;if(!Number.isSafeInteger(revision))throw Error('Secuencia comercial agotada.');Object.assign(patch,await M.delta(changes,{read:raw,generation:coverage.generation,revision,nativeCollections:config.nativeCollectionsReady===true&&config.nativeCollectionsSchema===1}));for(const[p,v]of refDelta)patch[M.ROOT+'/saleRefs/'+p]=v;patch[M.ROOT+'/coverage']={...coverage,scopes:{...coverage.scopes,...Object.fromEntries(changes.flatMap(c=>c.after?M.scopes(c.after.ownerUid):[]).map(k=>[k,true]))},revision,sales:coverage.sales+changes.filter(c=>c.kind==='sales').reduce((n,c)=>n+Number(!!c.after)-Number(!!c.before),0),payments:coverage.payments+changes.filter(c=>c.kind==='payments').reduce((n,c)=>n+Number(!!c.after)-Number(!!c.before),0)};
+ const revision=coverage.revision+1;if(!Number.isSafeInteger(revision))throw Error('Secuencia comercial agotada.');
+ let read=raw;
+ if(targetDelete&&changes.length===1&&changes[0].kind==='sales'&&changes[0].before&&!changes[0].after){
+  const row=changes[0].before;
+  const paths=M.scopes(row.ownerUid).flatMap(scope=>[
+   M.ROOT+'/totals/'+scope,M.ROOT+'/clients/'+scope+'/'+M.hash(row.clientKey)
+  ]);
+  read=await groupPoints(paths,raw);
+ }
+ Object.assign(patch,await M.delta(changes,{read,generation:coverage.generation,revision,nativeCollections:config.nativeCollectionsReady===true&&config.nativeCollectionsSchema===1}));for(const[p,v]of refDelta)patch[M.ROOT+'/saleRefs/'+p]=v;patch[M.ROOT+'/coverage']={...coverage,scopes:{...coverage.scopes,...Object.fromEntries(changes.flatMap(c=>c.after?M.scopes(c.after.ownerUid):[]).map(k=>[k,true]))},revision,sales:coverage.sales+changes.filter(c=>c.kind==='sales').reduce((n,c)=>n+Number(!!c.after)-Number(!!c.before),0),payments:coverage.payments+changes.filter(c=>c.kind==='payments').reduce((n,c)=>n+Number(!!c.after)-Number(!!c.before),0)};
 }
 async function prepare(input){input={...input,sales:structuredClone(input.sales||{}),payments:structuredClone(input.payments||{})};const built=await M.build(input);for(const[id,s]of Object.entries(input.sales||{})){for(const r of refs({...s,fbKey:id}))built.patch[M.ROOT+'/saleRefs/'+r+'/'+id]=true;if(s.presupuestoFbKey)built.patch[M.ROOT+'/budgetSales/'+M.hash(String(s.presupuestoFbKey))+'/'+id]=true;}
  // Offline receipt from the SAME canonical build, not from an arbitrary pair of snapshots.
@@ -2729,7 +2759,10 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   const records=actor&&actor.role!=='admin'?Object.fromEntries(Object.entries(loaded||{}).filter(([,r])=>!Object.hasOwn(r,'responsableUid')||r.responsableUid===actor.uid)):loaded||{};
   // Only complete list reads opt into a wider bounded pool. Point lookups and
   // write validation retain their existing six-reader limit and fresh reads.
-  const budgets=domain==='ventas'?await linkedBudgets(records,useCollectionReader?listReadConcurrency:6):null;
+  const budgets=domain==='ventas'?await linkedBudgets(
+   // list también publica autor original y conversión. visibleRecords sólo resuelve propiedad.
+   useCollectionReader?records:actor.role==='admin'?{}:Object.values(records).filter(r=>!Object.hasOwn(r,'responsableUid')),
+   useCollectionReader?listReadConcurrency:6):null;
   if(c.scoped)for(const r of Object.values(records)){
    const source=domain==='ventas'?budgets?.[linkedBudgetKey(r?.presupuestoFbKey)]:null,candidate=Object.hasOwn(r,'responsableUid')?r:source||r;
    // Sólo la resolución histórica por nombre necesita el directorio completo
@@ -2795,10 +2828,10 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   }finally{if(listener)ref.off('value',listener);}
  }
  async function visibleRecords(actor,domain){const {c,records,budgets}=await recordsContext(domain,undefined,false,actor);return Object.fromEntries(Object.entries(records).filter(([,r])=>actor.role==='admin'||recordOwner(r,domain,c,budgets)===actor.uid));}
- async function authorizedRecord(actor,domain,record,c){
+ async function authorizedRecord(actor,domain,record,c,readSource=read){
   if(!record||typeof record!=='object'||Array.isArray(record))throw fail(404,'Registro no disponible');
   const budgets=Object.create(null),source=linkedBudgetKey(record.presupuestoFbKey);
-  if(actor.role!=='admin'&&domain==='ventas'&&!Object.hasOwn(record,'responsableUid')&&source)budgets[source]=await read('sisventas/presupuestos/'+source);
+  if(actor.role!=='admin'&&domain==='ventas'&&!Object.hasOwn(record,'responsableUid')&&source)budgets[source]=await readSource('sisventas/presupuestos/'+source);
   if(actor.role!=='admin')await legacyPeople(c,Object.hasOwn(record,'responsableUid')?record:budgets[source]||record);
   if(actor.role!=='admin'&&recordOwner(record,domain,c,budgets)!==actor.uid)throw fail(404,'Registro no disponible');
   return record;
@@ -2832,16 +2865,23 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   assertReadContext(actor,domain,c);
   return authorizedRecord(actor,domain,record,c);
  }
- async function selectedRecords(actor,domain,ids,c,asUser=false){
+ async function selectedRecords(actor,domain,ids,c,asUser=false,pointRead=read){
   if(!['ventas','presupuestos'].includes(domain)||!Array.isArray(ids))throw fail(404,'Registros no disponibles');
   const selected=[...new Set(ids.filter(recordKey))],result=Object.create(null);
   if(!selected.length)return result;
   // Un contexto fresco para este conjunto exacto, nunca para otra operación.
   assertReadContext(actor,domain,c);let cursor=0,error;
+  // Una sola promesa por origen en este lote de lectura. Nunca entre solicitudes
+  // ni para originales que se usan como evidencia de cobros.
+  const sources=new Map();
+  function readSource(path){
+   if(!sources.has(path))sources.set(path,read(path));
+   return sources.get(path);
+  }
   await Promise.all(Array.from({length:Math.min(6,selected.length)},async()=>{
    while(!error&&cursor<selected.length){
     const id=selected[cursor++];
-    try{const path='sisventas/'+domain+'/'+id,original=asUser?await readAsUser(path,actor):await read(path);result[id]=await authorizedRecord(actor,domain,original,c);if(asUser)authorizedOriginals.set(result[id],{actor,domain,id,binding:actorBinding(actor),hash:require('./labor-guard').digest(result[id])});}
+    try{const path='sisventas/'+domain+'/'+id,original=asUser?await readAsUser(path,actor):await pointRead(path);result[id]=await authorizedRecord(actor,domain,original,c,asUser?read:readSource);if(asUser)authorizedOriginals.set(result[id],{actor,domain,id,binding:actorBinding(actor),hash:require('./labor-guard').digest(result[id])});}
     catch(e){if(e.statusCode!==404)error=e;}
    }
   }));
@@ -2851,6 +2891,18 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
  async function visibleRecordsByIds(actor,domain,ids){
   if(!['ventas','presupuestos'].includes(domain)||!Array.isArray(ids))throw fail(404,'Registros no disponibles');
   if(!ids.some(recordKey))return Object.create(null);
+  // Sólo la ficha individual de una petición autenticada por esta instancia.
+  // Solapar las dos lecturas como assertRecord. Validar el contexto fresco
+  // antes de procesar el original. No reutilizar autorización ni datos.
+  if(domain==='ventas'&&ids.length===1&&actor.domain===domain&&requestContexts.has(actor)&&requestBindings.get(actor)===actorBinding(actor)){
+   const id=ids[0];
+   const [fresh,point]=await Promise.allSettled([context(scopedReads?actor.uid:undefined),read('sisventas/ventas/'+id)]);
+   if(fresh.status==='rejected')throw fresh.reason;
+   return selectedRecords(actor,domain,[id],fresh.value,false,async()=>{
+    if(point.status==='rejected')throw point.reason;
+    return point.value;
+   });
+  }
   return selectedRecords(actor,domain,ids,await context(scopedReads?actor.uid:undefined));
  }
  // Only an actor just issued by this exact authorizer can consume its private
@@ -2982,13 +3034,36 @@ async function rebuildLedgers({patch,raw}){
  // Only ledger destinations are appended below; sources and memberships are
  // fixed during this pass, so index their intersections once, in patch order.
  const project=compiledOverlay(patch);
- for(const[path,account]of Object.entries(patch).filter(([path])=>new RegExp('^'+P.ROOT+'/records/[^/]+/[a-f0-9]{64}$').test(path))){const[,scope,id]=path.slice(P.ROOT.length+1).split('/'),ledgerPath=P.ROOT+'/ledgers/'+scope+'/'+id;if(!account){patch[ledgerPath]=null;continue;}const inputs={account,sales:[],payments:[]};for(const kind of ['sales','payments']){const memberPath=P.ROOT+'/members/'+scope+'/'+id+'/'+kind,members=project(memberPath,await raw(memberPath))||{};for(const member of Object.values(members)){const sourcePath=P.ROOT+'/sources/'+kind+'/'+member.key,source=project(sourcePath,await raw(sourcePath));if(!source||source.accountId!==id||!M.scopes(source.ownerUid).includes(scope))throw fail('El extracto tiene un miembro fuera de su ámbito.');inputs[kind].push(source);}}const ledger=Ledger.build(inputs),{movements,...meta}=ledger;meta.days={};for(const row of movements){const day=row.date||'0000-00-00';if(!meta.days[day])meta.days[day]={openingCents:row.openingCents,closingCents:row.balanceCents,count:0};meta.days[day].closingCents=row.balanceCents;meta.days[day].count++;}patch[ledgerPath]={meta,rows:Object.fromEntries(movements.map(row=>[row.sort,row]))};}
+ for(const[path,account]of Object.entries(patch).filter(([path])=>new RegExp('^'+P.ROOT+'/records/[^/]+/[a-f0-9]{64}$').test(path))){const[,scope,id]=path.slice(P.ROOT.length+1).split('/'),ledgerPath=P.ROOT+'/ledgers/'+scope+'/'+id;if(!account){patch[ledgerPath]=null;continue;}const inputs={account,sales:[],payments:[]};for(const kind of ['sales','payments']){const memberPath=P.ROOT+'/members/'+scope+'/'+id+'/'+kind,members=project(memberPath,await raw(memberPath))||{};
+   // Preserve membership order and drain all started reads before leaving the guard.
+   const rows=Object.values(members);
+   for(let offset=0;offset<rows.length;offset+=4){
+    const batch=await Promise.allSettled(rows.slice(offset,offset+4).map(async member=>{
+     const sourcePath=P.ROOT+'/sources/'+kind+'/'+member.key;
+     const source=project(sourcePath,await raw(sourcePath));
+     if(!source||source.accountId!==id||!M.scopes(source.ownerUid).includes(scope))throw fail('El extracto tiene un miembro fuera de su ámbito.');
+     return source;
+    }));
+    for(const result of batch){
+     if(result.status==='rejected')throw result.reason;
+     inputs[kind].push(result.value);
+    }
+   }
+  }const ledger=Ledger.build(inputs),{movements,...meta}=ledger;meta.days={};for(const row of movements){const day=row.date||'0000-00-00';if(!meta.days[day])meta.days[day]={openingCents:row.openingCents,closingCents:row.balanceCents,count:0};meta.days[day].closingCents=row.balanceCents;meta.days[day].count++;}patch[ledgerPath]={meta,rows:Object.fromEntries(movements.map(row=>[row.sort,row]))};}
 }
 // Called inside the same financial fence, after commercial summary generation.
 // Disabled candidates do not read customer roots or alter an original record.
-async function augment({patch,raw,get}){
+// A receipt may update cost without changing the account. RTDB omits nulls
+// and empty collections. Compare the entire contribution after resolving identity.
+function unchangedSale(change){
+ if(change.kind!=='sales'||!change.before||!change.after)return false;
+ const {normalizeRtdb}=require('./payment-membership-index');
+ return require('node:util').isDeepStrictEqual(normalizeRtdb(change.before),normalizeRtdb(change.after));
+}
+async function augment({patch,raw,get,receipt=false}){
  const relevant=Object.keys(patch).some(p=>p.startsWith(M.ROOT+'/records/')||/^sisventas\/(ventas|pagos|clientes|clientes_unificados|clientes_unificados_indice)(\/|$)/.test(p));if(!relevant)return;
- const config=await raw('sv_client_accounts_config'),beforeCoverage=await raw(P.ROOT+'/coverage/all');let mode;try{mode=Mode.classify(config,{installed:beforeCoverage!=null});}catch(_){throw fail('La configuración de cuentas requiere revisión.');}if(mode.state==='legacy')return;if(mode.state==='paused')throw fail('El guardado de cuentas está temporalmente en actualización.');if(beforeCoverage?.ready!==true||beforeCoverage.schema!==1||beforeCoverage.generation!==config.generation)throw fail('Falta la cobertura completa de cuentas.');const commercialConfig=await raw('sv_commercial_pages_config'),commercialBefore=await raw(M.ROOT+'/coverage');if(commercialConfig?.ready!==true||commercialConfig.schema!==1||commercialConfig.nativeCollectionsReady!==true||commercialConfig.nativeCollectionsSchema!==1||commercialBefore?.ready!==true||commercialBefore.schema!==1||commercialBefore.generation!==commercialConfig.generation||commercialBefore.nativeCollectionsSchema!==1||commercialBefore.sales!==beforeCoverage.salesRecords||commercialBefore.payments!==beforeCoverage.paymentRecords)throw fail('Falta una cobertura comercial coherente con las cuentas.');
+ const {pool}=require('./payment-snapshot');
+ const [config,beforeCoverage]=await pool(['sv_client_accounts_config',P.ROOT+'/coverage/all'],raw);let mode;try{mode=Mode.classify(config,{installed:beforeCoverage!=null});}catch(_){throw fail('La configuración de cuentas requiere revisión.');}if(mode.state==='legacy')return;if(mode.state==='paused')throw fail('El guardado de cuentas está temporalmente en actualización.');if(beforeCoverage?.ready!==true||beforeCoverage.schema!==1||beforeCoverage.generation!==config.generation)throw fail('Falta la cobertura completa de cuentas.');const [commercialConfig,commercialBefore]=await pool(['sv_commercial_pages_config',M.ROOT+'/coverage'],raw);if(commercialConfig?.ready!==true||commercialConfig.schema!==1||commercialConfig.nativeCollectionsReady!==true||commercialConfig.nativeCollectionsSchema!==1||commercialBefore?.ready!==true||commercialBefore.schema!==1||commercialBefore.generation!==commercialConfig.generation||commercialBefore.nativeCollectionsSchema!==1||commercialBefore.sales!==beforeCoverage.salesRecords||commercialBefore.payments!==beforeCoverage.paymentRecords)throw fail('Falta una cobertura comercial coherente con las cuentas.');
  const staged={...patch},changedDirectory=await Directory.update({patch:staged,raw,get}),affected={sales:new Set(),payments:new Set()},seenDependencies=new Set();
  for(const path of Object.keys(staged)){const parts=path.slice(M.ROOT.length+1).split('/');if(path.startsWith(M.ROOT+'/records/')&&['sales','payments'].includes(parts[1])&&M.key(parts[2]))affected[parts[1]].add(parts[2]);}
  const queue=[...changedDirectory,...[...affected.sales].map(id=>P.ROOT+'/sources/sales/'+id)];for(const path of queue){if(seenDependencies.has(path))continue;seenDependencies.add(path);const dependents=await raw(P.ROOT+'/dependents/'+P.hash(path))||{};for(const kind of ['sales','payments'])for(const[id,present]of Object.entries(dependents[kind]||{})){if(present!==true||!M.key(id))throw fail('La dependencia de una cuenta requiere revisión.');affected[kind].add(id);if(kind==='sales')queue.push(P.ROOT+'/sources/sales/'+id);}}
@@ -2996,7 +3071,7 @@ async function augment({patch,raw,get}){
  for(const id of affected.sales){const before=await raw(P.ROOT+'/sources/sales/'+id),originalBefore=await raw('sisventas/ventas/'+id);if(originalBefore&&!before)throw fail('Falta una venta en la cobertura de cuentas.');const source=await get('sisventas/ventas/'+id),commercial=overlay(M.ROOT+'/records/sales/'+id,await raw(M.ROOT+'/records/sales/'+id),staged);let after=null;if(source){if(!commercial||commercial.key!==id)throw fail('Falta la venta en su listado completo.');const resolution=await Directory.resolve(source,{read,previous:before?.identity,preserveUnresolved:before?.identityStamp===Directory.stamp(source)});after=P.saleSummaryContribution(id,synchronize('sales',id,commercial,resolution.identity),resolution.identity,commercial.ownerUid||'',source);const Own=require('./commercial-ownership'),budgetKey=!Object.hasOwn(source,'responsableUid')?Own.linkedBudgetKey(source.presupuestoFbKey):null,budget=budgetKey?await get('sisventas/presupuestos/'+budgetKey):null;after.ownerEvidence=require('./client-account-owner-evidence').fromSaleAndBudgets(source,budgetKey&&budget?{[budgetKey]:budget}:{});Object.assign(after,{identityStamp:Directory.stamp(source),dependencies:resolution.dependencies});Object.assign(after.public,{addressKey:resolution.address.key,addressStatus:resolution.address.status});}afterSales.set(id,after);changes.push({kind:'sales',key:id,before,after});}
  for(const id of affected.payments){const before=await raw(P.ROOT+'/sources/payments/'+id),originalBefore=await raw('sisventas/pagos/'+id);if(originalBefore&&!before)throw fail('Falta un cobro en la cobertura de cuentas.');const source=await get('sisventas/pagos/'+id),commercial=overlay(M.ROOT+'/records/payments/'+id,await raw(M.ROOT+'/records/payments/'+id),staged);let after=null;if(source){if(!commercial||commercial.key!==id||commercial.nativeSchema!==1)throw fail('Falta el cobro nativo en su listado completo.');const parent=commercial.saleKey?(afterSales.has(commercial.saleKey)?afterSales.get(commercial.saleKey):await raw(P.ROOT+'/sources/sales/'+commercial.saleKey)):null;if(commercial.saleKey&&!parent)throw fail('Falta la venta del cobro en las cuentas.');const resolution=parent?{identity:parent.identity,address:{key:parent.public.addressKey,status:parent.public.addressStatus},dependencies:[...(parent.dependencies||[]),P.ROOT+'/sources/sales/'+commercial.saleKey]}:await Directory.resolve(source,{read,previous:before?.identity,preserveUnresolved:before?.identityStamp===Directory.stamp(source)});after=P.paymentSummaryContribution(id,synchronize('payments',id,commercial,resolution.identity),resolution.identity,parent?.ownerUid||'');Object.assign(after,{identityStamp:Directory.stamp(source),dependencies:[...new Set(resolution.dependencies)].sort()});Object.assign(after.public,{addressKey:resolution.address.key,addressStatus:resolution.address.status});}changes.push({kind:'payments',key:id,before,after});}
  if(commercialChanges.length){const coverage=overlay(M.ROOT+'/coverage',commercialBefore,staged);if(coverage.generation!==commercialBefore.generation||![commercialBefore.revision,commercialBefore.revision+1].includes(coverage.revision))throw fail('La revisión comercial cambió.');const revision=coverage.revision===commercialBefore.revision?coverage.revision+1:coverage.revision;Object.assign(staged,await M.delta(commercialChanges,{read,generation:coverage.generation,revision,nativeCollections:true}));staged[M.ROOT+'/coverage']={...coverage,revision};}
- const actual=changes.filter(change=>!same(change.before,change.after));if(actual.length){const delta=await P.delta(actual,{read:raw,generation:config.generation,revision:beforeCoverage.revision+1});Object.assign(staged,delta);await rebuildLedgers({patch:staged,raw});}
+ const actual=changes.filter(change=>!same(change.before,change.after)&&!(receipt&&unchangedSale(change)));if(actual.length){const delta=await P.delta(actual,{read:raw,generation:config.generation,revision:beforeCoverage.revision+1});Object.assign(staged,delta);await rebuildLedgers({patch:staged,raw});}
  Object.assign(patch,staged);
 }
 async function prepare(input){const built=await P.build(input);await rebuildLedgers({patch:built.patch,raw:async()=>null});return built;}
@@ -3054,7 +3129,11 @@ function totalsContribution(meta){const eligible=!!meta&&meta.activeSales>0;retu
 async function delta(changes,{read,readFirst,generation,revision,building=false,emptyOwners=[]}={}){
  if(!key(generation)||!Number.isSafeInteger(revision)||revision<1||typeof read!=='function')throw fail('Falta la cobertura de las cuentas.');
  const seen=new Set();for(const change of changes){const identity=change.kind+'/'+change.key;if(seen.has(identity))throw fail('Un miembro aparece dos veces en la operación.');seen.add(identity);}const patch={},affected=new Map(),scopeStates=new Map(),activityPatches=new Map();
- async function scopeState(scope){if(scopeStates.has(scope))return scopeStates.get(scope);let coverage=await read(ROOT+'/coverage/'+scope);const totals=await read(ROOT+'/totals/'+scope);let fresh=false;if(!building&&scope.startsWith('u_')&&!coverage&&!totals&&scopeStates.get('all')?.coverage.ownerManifest===1&&await read(ROOT+'/owners/'+scope.slice(2))===null){coverage={schema:SCHEMA,generation,revision:revision-1,ready:true,salesRecords:0,paymentRecords:0};fresh=true;}if(!building&&(!coverage||coverage.ready!==true||coverage.schema!==SCHEMA||coverage.generation!==generation||!totals&&!fresh||totals&&(totals.generation!==generation||totals.revision!==coverage.revision)))throw fail('El ámbito de la cuenta todavía no está preparado.');if(!building&&scope==='all'&&revision!==coverage.revision+1)throw fail('La revisión de la cuenta cambió.');const value={coverage:coverage||{schema:SCHEMA,generation,revision,salesRecords:0,paymentRecords:0},totals:totals?copy(totals):{schema:SCHEMA,generation,revision,...emptyTotals(),debtDates:{}}};for(const field of Object.keys(emptyTotals()))if(!Number.isSafeInteger(value.totals[field]))throw fail('Los totales del ámbito están incompletos.');if(value.totals.debtDates==null&&value.totals.balanceCents===0)value.totals.debtDates={};if(!value.totals.debtDates||typeof value.totals.debtDates!=='object'||Array.isArray(value.totals.debtDates))throw fail('Las fechas de deuda del ámbito están incompletas.');scopeStates.set(scope,value);return value;}
+ async function scopeState(scope){if(scopeStates.has(scope))return scopeStates.get(scope);
+  const results=await Promise.allSettled([read(ROOT+'/coverage/'+scope),read(ROOT+'/totals/'+scope)]);
+  for(const result of results)if(result.status==='rejected')throw result.reason;
+  let coverage=results[0].value;const totals=results[1].value;
+  let fresh=false;if(!building&&scope.startsWith('u_')&&!coverage&&!totals&&scopeStates.get('all')?.coverage.ownerManifest===1&&await read(ROOT+'/owners/'+scope.slice(2))===null){coverage={schema:SCHEMA,generation,revision:revision-1,ready:true,salesRecords:0,paymentRecords:0};fresh=true;}if(!building&&(!coverage||coverage.ready!==true||coverage.schema!==SCHEMA||coverage.generation!==generation||!totals&&!fresh||totals&&(totals.generation!==generation||totals.revision!==coverage.revision)))throw fail('El ámbito de la cuenta todavía no está preparado.');if(!building&&scope==='all'&&revision!==coverage.revision+1)throw fail('La revisión de la cuenta cambió.');const value={coverage:coverage||{schema:SCHEMA,generation,revision,salesRecords:0,paymentRecords:0},totals:totals?copy(totals):{schema:SCHEMA,generation,revision,...emptyTotals(),debtDates:{}}};for(const field of Object.keys(emptyTotals()))if(!Number.isSafeInteger(value.totals[field]))throw fail('Los totales del ámbito están incompletos.');if(value.totals.debtDates==null&&value.totals.balanceCents===0)value.totals.debtDates={};if(!value.totals.debtDates||typeof value.totals.debtDates!=='object'||Array.isArray(value.totals.debtDates))throw fail('Las fechas de deuda del ámbito están incompletas.');scopeStates.set(scope,value);return value;}
  async function account(scope,id,identity){const name=scope+'/'+id;if(affected.has(name))return affected.get(name);const path=ROOT+'/records/'+name,before=await read(path);if(before)checkMeta(before,generation);if(!before&&!activityPatches.has(id))activityPatches.set(id,new Map());const item={scope,id,path,before:copy(before),after:before?copy(before):metaFor(identity,id,generation,revision)};affected.set(name,item);await scopeState(scope);return item;}
  const globalScope=await scopeState('all'),evidenceEnabled=building||globalScope.coverage.ownerEvidenceVersion===1;
  if(evidenceEnabled&&!building){const header=await read(ROOT+'/ownerEvidence');if(header?.schema!==1||header.ready!==true||header.generation!==generation||header.revision!==globalScope.coverage.revision||header.salesRecords!==globalScope.coverage.salesRecords)throw fail('Falta la evidencia completa de responsables.');}
@@ -3346,7 +3425,14 @@ module.exports={createPaymentSnapshot,pool};
 
 }},cache=new Map();
 function resolve(from,request){if(request==='crypto'||request==='node:crypto')return request;if(!request.startsWith('.'))throw Error('Unsupported canonical dependency '+request);const parts=from.split('/');parts.pop();for(const p of request.split('/'))if(p==='..')parts.pop();else if(p!=='.')parts.push(p);let id=parts.join('/');if(!/\.(js|cjs)$/.test(id))id+='.js';return id;}
-function load(id){if(id==='crypto'||id==='node:crypto')return crypto;if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(definitions,id))throw Error('Missing canonical dependency '+id);const m={exports:{}};cache.set(id,m);try{definitions[id](m,m.exports,r=>load(resolve(id,r)));}catch(e){cache.delete(id);throw e;}return m.exports;}
+function load(id){if(id==='crypto'||id==='node:crypto')return crypto;if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(definitions,id))throw Error('Missing canonical dependency '+id);const m={exports:{}};cache.set(id,m);try{definitions[id](m,m.exports,r=>{
+ if(id==='cotizador/client-account-projections.js'&&r==='node:util'){
+  // Only for values already normalized by payment-membership-index.
+  const {canonical}=load('cotizador/labor-guard.js');
+  return {isDeepStrictEqual:(left,right)=>canonical(left)===canonical(right)};
+ }
+ return load(resolve(id,r));
+});}catch(e){cache.delete(id);throw e;}return m.exports;}
 const entries={"models":"js/core/purchase-order-models.v1.js","projection":"js/core/operational-read-model.js","graph":"cotizador/sale-delete-target-index.js","financial":"cotizador/sale-financial-dependencies-model.js","paymentIndex":"cotizador/payment-membership-index.js","shape":"cotizador/purchase-exterior-source-shape.js","pages":"cotizador/commercial-pages-projections.js","accounts":"cotizador/client-account-projections.js","relations":"cotizador/sale-delete-target-projections.js"};
 const api=Object.freeze(Object.fromEntries(Object.entries(entries).map(([name,id])=>[name,load(id)])));
 if(typeof module==='object'&&module.exports)module.exports=api;else root.SVPurchaseCanonicalProjections=api;
