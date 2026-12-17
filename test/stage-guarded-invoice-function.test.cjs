@@ -115,3 +115,13 @@ test('los módulos reales actuales de función y labor forman un paquete autóno
  assert.equal(typeof require(path.join(f.destination,'labor-bridge.cjs')).createFiscalLaborBridge,'function');assert.equal(typeof require(path.join(f.destination,'vendor/labor/labor-guard.js')).createLaborGuard,'function');
  for(const file of result.manifest.files.filter(file=>/\.(js|cjs)$/.test(file.path)))new (require('node:vm').Script)(fs.readFileSync(path.join(f.destination,file.path),'utf8'),{filename:file.path});
 });
+
+test('la raíz de Git admite su grafía física, nunca un subdirectorio',t=>{
+ const f=fixture(t),options=f.options();
+ assert.throws(()=>stage({...options,source:path.join(options.source,'cotizador')}),/raíz del checkout/);
+ const source=path.join(path.dirname(options.source),'SOURCE');
+ if(process.platform==='win32'&&fs.existsSync(source)){
+  assert.equal(fs.realpathSync.native(source),fs.realpathSync.native(options.source));
+  assert.equal(stage({...options,source}).manifestSha256,stage(options).manifestSha256);
+ }else assert.equal(stage(options).manifest.sourceCommit,options.expectedCommit);
+});

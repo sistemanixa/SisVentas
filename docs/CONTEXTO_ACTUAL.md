@@ -7271,3 +7271,7 @@ Ficha, vínculo, grupo y OT aplicables bajo la misma decisión. Sin coordinació
 ### V4: unificar la selección por cliente y sede en venta, presupuesto, equipos y OT
 
 Se conserva la clave técnica del cliente elegido y se descartan asignaciones ambiguas. 153/153 Node, incluyendo el circuito de Clientes. Pendiente recontrol en navegador del conjunto exacto.
+
+### V4: verificar el paquete fiscal en Windows y los destinos de guardado de Clientes
+
+72 pruebas más el caso de enlaces de Windows repetido en carpeta temporal con permiso de creación de enlaces. El primer montaje heredó la ubicación Git de coordinación, se corrigió para usar repositorios efímeros. 32/32 de Clientes, sin admisión remota. No hay cambios de permisos ni de despliegue.
