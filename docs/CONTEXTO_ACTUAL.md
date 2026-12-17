@@ -7071,3 +7071,7 @@ Integración 102/102 Node sin omisiones. Seguridad probó la baja de Agenda con 
 ### V4: verificar la conciliación de gastos de personal en ambos sentidos
 
 Cuenta crea adelantos y Gastos crea gastos de empresa vinculados. Repetición focal de ambos recorridos 4/4, pagos parciales, reversión y recarga. Sin cambios en las operaciones reales.
+
+### V4: distinguir eliminación de domicilio y grupo en el plan interno
+
+Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserva ficha e índice sin dirección. Manifiestos sintéticos de credenciales actuales e históricas, vínculos compartidos o negocio asociado requieren revisión. Sólo admite un corte completo con respaldo verificado por el anfitrión. 103/103 técnicas incluidas 12 interrupciones y controles SQLite. Pendiente proveedor real, proyecciones, compatibilidad de lectores con ficha sin domicilio y respaldo restaurable de documentos y credenciales. No habilitar.
