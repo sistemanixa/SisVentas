@@ -67,7 +67,7 @@ function create(r,{enabled=()=>r.SV_DASHBOARD_READS_LOCAL===true,noticesEnabled=
  function queueRefresh(){if(queued||!source||!demanded.size)return;const scheduled=source;queued=true;Promise.resolve().then(()=>{queued=false;if(source!==scheduled||disposed||!basic()||!claimed())return;const c=capture(),route=String(r.document?.querySelector?.('.page.active')?.id||'');marker=JSON.stringify([route,c.foreground,c.connected,c.connectionEpoch]);if(!c.connected||!c.foreground)return;for(const kind of [...demanded])if(claimed(kind)&&route===(kind==='dashboard'?'page-dashboard':'page-notificaciones'))load(kind,true).catch(()=>{});});}
  function event(name){
   if(disposed||!claimed())return;
-  if(name==='sisventas:session-ended'){retire(true);return;}
+  if(name==='sisventas:session-ended'||name==='sisventas:database-changed'){retire(true);return;}
   if(!source)return;
   if(!basic()){retire(true);return;}
   const c=capture();if(pin&&!ctx.valid.call(ctx,pin)){const demand=[...demanded],sameUser=pin.uid===c.uid&&pin.user===c.user;retire(!sameUser);if(sameUser)for(const k of demand)demanded.add(k);if(demanded.size)try{prepare(demanded.has('dashboard')?'dashboard':'notices');}catch(_){return;}queueRefresh();return;}
@@ -75,7 +75,7 @@ function create(r,{enabled=()=>r.SV_DASHBOARD_READS_LOCAL===true,noticesEnabled=
   const route=String(r.document?.querySelector?.('.page.active')?.id||''),next=JSON.stringify([route,c.foreground,c.connected,c.connectionEpoch]);
   if(!['sisventas:budget-write','sisventas:permissions-changed'].includes(name)&&next===marker)return;marker=next;queueRefresh();
  }
- if(events){for(const name of ['sisventas:session-ready','sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed','sisventas:page-changed','visibilitychange','sisventas:budget-write']){const fn=()=>event(name);r.document?.addEventListener?.(name,fn);listeners.push([r.document,name,fn]);}for(const name of ['online','offline','sisventas:connection-lost','sisventas:connection-restored']){const fn=()=>event(name);r.addEventListener?.(name,fn);listeners.push([r,name,fn]);}}
+ if(events){for(const name of ['sisventas:session-ready','sisventas:session-ended','sisventas:session-changed','sisventas:database-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed','sisventas:page-changed','visibilitychange','sisventas:budget-write']){const fn=()=>event(name);r.document?.addEventListener?.(name,fn);listeners.push([r.document,name,fn]);}for(const name of ['online','offline','sisventas:connection-lost','sisventas:connection-restored']){const fn=()=>event(name);r.addEventListener?.(name,fn);listeners.push([r,name,fn]);}}
  return Object.freeze({claimed,ensure:(kind='dashboard')=>load(kind,false),refresh:(kind='dashboard')=>load(kind,true),invalidate(){retire(true);},dispose(){if(disposed)return;retire(true);disposed=true;for(const [target,name,fn]of listeners)target?.removeEventListener?.(name,fn);if(ownsContext)ctx?.dispose?.();ctx=null;}});
 }
 return Object.freeze({create});

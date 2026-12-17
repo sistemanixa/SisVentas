@@ -7039,3 +7039,7 @@ Se revisaron los tres modelos que cambiaron entre 108 dependencias y se fija el 
 ### V4: vincular edición y anulación al ciclo abierto y ensayar reconstrucción de índices
 
 101 pruebas combinadas. Fichas antiguas bloqueadas al editar, duplicar o anular. El ensayo de reconstrucción de generaciones es sólo local y requiere exclusión y revisión común para activarse. No se realizó ninguna migración.
+
+### V4: retirar datos de Dashboard e Informes al cambiar de contexto
+
+Cierre, cambio de cuenta, base, permisos o Ver como descartan respuestas de la sesión anterior. 45 pruebas de integración incluyendo edición de consumidor final. Pendiente validación real.

@@ -49,12 +49,12 @@ function create(r,{enabled=()=>r.SV_DASHBOARD_READS_LOCAL===true,context,fetchIm
  }
  function queue(){if(queued||!demanded||!visible()||!gate())return;queued=true;Promise.resolve().then(()=>{queued=false;if(!demanded||!visible()||!gate())return;try{const c=capture();marker=JSON.stringify([true,c.connected,c.connectionEpoch]);if(!c.connected||c.foreground===false)return;}catch(_){return;}load(true).catch(()=>{});});}
  function event(name){
-  if(disposed)return;if(name==='sisventas:session-ended'){retire(true);return;}
+  if(disposed)return;if(name==='sisventas:session-ended'||name==='sisventas:database-changed'){retire(true);return;}
   const hadPin=!!pin;sync();if(!demanded||!gate())return;if(hadPin&&!pin){queue();return;}
   if(name==='sisventas:data-state-changed'||!ctx)return;
   const c=capture(),next=JSON.stringify([visible(),c.connected,c.connectionEpoch]);if(!['sisventas:budget-write','sisventas:permissions-changed','sisventas:commercial-write'].includes(name)&&next===marker)return;marker=next;queue();
  }
- if(events){for(const name of ['sisventas:session-ended','sisventas:session-ready','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed','sisventas:page-changed','visibilitychange','sisventas:budget-write','sisventas:commercial-write']){const fn=()=>event(name);r.document?.addEventListener?.(name,fn);listeners.push([r.document,name,fn]);}for(const name of ['online','offline','sisventas:connection-lost','sisventas:connection-restored']){const fn=()=>event(name);r.addEventListener?.(name,fn);listeners.push([r,name,fn]);}}
+ if(events){for(const name of ['sisventas:session-ended','sisventas:session-ready','sisventas:session-changed','sisventas:database-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed','sisventas:page-changed','visibilitychange','sisventas:budget-write','sisventas:commercial-write']){const fn=()=>event(name);r.document?.addEventListener?.(name,fn);listeners.push([r.document,name,fn]);}for(const name of ['online','offline','sisventas:connection-lost','sisventas:connection-restored']){const fn=()=>event(name);r.addEventListener?.(name,fn);listeners.push([r,name,fn]);}}
  return Object.freeze({peek(){sync();return view();},ensure:()=>load(),refresh:()=>load(true),dispose(){if(disposed)return;disposed=true;retire(true);for(const [target,name,fn]of listeners)target?.removeEventListener?.(name,fn);if(owned)ctx?.dispose?.();ctx=null;}});
 }
 return Object.freeze({create});

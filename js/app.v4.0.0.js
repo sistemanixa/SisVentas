@@ -54420,6 +54420,13 @@ function svAplicarFiltroAvisoCuentaPersonal(propio) {
 }
 
 document.addEventListener('sisventas:session-ended',svLimpiarAvisosCuentaPersonal);
+['session-changed','database-changed','permissions-changed'].forEach(function(name){
+  document.addEventListener('sisventas:'+name,function(){
+    svLimpiarAvisosCuentaPersonal();
+    svLimpiarHorasPersonalesDashboard();
+    if(typeof dashRetirarAgendaInterna==='function')dashRetirarAgendaInterna();
+  });
+});
 document.addEventListener('sisventas:role-changed',function(){
   var reader=window._svCuentaDashboardReader,key=String(svEmpleadoPropio()?.fbKey||''),changed=reader&&!reader.matches(key);
   if(changed)svRetirarCuentaDashboardPendiente();

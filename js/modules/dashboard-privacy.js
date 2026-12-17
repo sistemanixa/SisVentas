@@ -33,8 +33,49 @@
  }
  function setAll(hidden){if(!admin())return;refresh();const desired=hidden===true;if(ids.every(id=>(preferences[id]===true)===desired))return;ids.forEach(id=>{preferences[id]=desired;});persist();refresh();}
  document.addEventListener('click',event=>{const button=event.target.closest?.('.dashboard-eye');if(!button)return;event.preventDefault();event.stopImmediatePropagation();if(!admin())return;refresh();if(button.dataset.privacyAll==='true'){setAll(!ids.every(id=>preferences[id]===true));return;}const id=button.dataset.metricId;if(!ids.includes(id))return;preferences[id]=preferences[id]!==true;persist();refresh();},true);
- document.addEventListener('sisventas:session-ready',()=>{ended=false;refresh();});['sisventas:role-changed','sisventas:page-changed'].forEach(name=>document.addEventListener(name,refresh));
- document.addEventListener('sisventas:session-ended',()=>{ended=true;identity='';preferences={};refresh();});
+ // Los ojos sólo ocultan. Al retirar la identidad también hay que descartar
+ // importes, filas y descripciones que podrían restaurarse al volver a mostrar.
+ const outputs=('kpi-pptos kpi-pptos-sub kpi-pptos-conv dash-mc-hsex-estado dash-month-total dash-month-var '+
+  'dash-ot-abiertas dash-ot-hoy dash-ot-vencidas dash-ot-sin-tecnico dash-ot-cerradas-mes '+
+  'dash-adm-pptos dash-adm-pptos-sub dash-adm-ventas dash-adm-ventas-sub dash-adm-conv '+
+  'dash-rent-ratio dash-rent-ratio-sub dash-rent-result-value dash-rent-result-label dash-rent-sales-count dash-rent-expenses-count '+
+  'dash-rent-bar-ing-lbl dash-rent-bar-gas-lbl dash-aumento-hora-detalle dash-vacaciones-detalle dash-vacaciones-titulo dash-aumento-hora-titulo').split(' ');
+ const lists='dash-ultimas-ventas dash-ventas-mobile-lista dash-rent-auditoria dash-historial-mes-body dash-actividad-lista dash-mis-ots dash-ot-pendientes dash-adm-ultventas dash-agenda-lista dash-month-svg dash-month-labels dash-rent-egresos-desglose'.split(' ');
+ function withdraw(){
+  const page=document.getElementById('page-dashboard');if(!page)return;
+  observer?.disconnect();
+  for(const el of page.querySelectorAll('*')){
+   if(el.classList.contains('dashboard-eye'))continue;
+   const masked=savedAttributes.get(el);
+   if(masked)for(const key of Object.keys(masked))if(!/\d/.test(masked[key]))el.setAttribute(key,masked[key]);
+   savedAttributes.delete(el);savedText.delete(el);
+   for(const name of privateAttributes)if(/\d/.test(el.getAttribute(name)||''))el.removeAttribute(name);
+   if(['title','desc'].includes(el.tagName.toLowerCase())&&el.closest('svg'))el.textContent='';
+   if(/^bar-[0-6]$/.test(el.id)){
+    el.style.height='4px';el.style.background='';el.onclick=null;delete el.dataset.fechaIso;
+   }
+   if(lists.includes(el.id)){el.textContent='';if(el.id==='dash-month-svg')el.onclick=null;}
+   else if(outputs.includes(el.id)||((el.classList.contains('m-value')||el.classList.contains('m-sub'))&&!el.children.length))el.textContent='—';
+  }
+  for(const id of ['dash-aumento-hora-aviso','dash-vacaciones-aviso','dash-rent-auditoria']){
+   const notice=document.getElementById(id);if(notice)notice.style.display='none';
+  }
+  for(const id of ['dash-rent-bar-ing','dash-rent-bar-gas']){
+   const bar=document.getElementById(id);if(bar)bar.style.height='0%';
+  }
+  document.getElementById('dash-rent-ratio-ring')?.style.removeProperty('--sv-ratio-angle');
+ }
+ let owner;
+ function context(){return [root.currentUserUid,root.currentRole,root.fbAuth?.currentUser,root.fbDB,root.fbDB?.app?.options?.databaseURL,root._impersonacionOriginal,root._impersonacionOriginal?.usuarioFbKey,root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision];}
+ function changed(event){
+  const now=context();
+  if(event?.type!=='sisventas:role-changed'||!owner||now.some((v,i)=>owner[i]!==v))withdraw();
+  owner=now;refresh();
+ }
+ owner=context();
+ for(const event of ['database-changed','permissions-changed','session-changed','role-changed'])document.addEventListener('sisventas:'+event,changed);
+ document.addEventListener('sisventas:session-ready',()=>{const now=context();if(owner&&owner[0]&&now.some((v,i)=>owner[i]!==v))withdraw();ended=false;owner=now;refresh();});document.addEventListener('sisventas:page-changed',refresh);
+ document.addEventListener('sisventas:session-ended',()=>{withdraw();owner=null;ended=true;identity='';preferences={};refresh();});
  root.SVDashboardPrivacy={refresh,setAll};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh);else refresh();
 })(window);
