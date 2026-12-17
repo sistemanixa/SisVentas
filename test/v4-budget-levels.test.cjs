@@ -26,7 +26,7 @@ function fixture(){
   }
  }
  const entries=[{}],history={get state(){return entries[this.at]},at:0,replaceState(s){entries[this.at]=s},pushState(s){entries[++this.at]=s},back(){this.go(-1)},go(n){moves.push(n)}};
- const c={document:doc,history,location:{hash:'#/dashboard',pathname:'/',search:''},currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:1}},_svOperacionesSesionEpoch:1,
+ const c={document:doc,history,location:{hash:'#/dashboard',pathname:'/',search:''},currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{app:{options:{databaseURL:"https://one.example.invalid"}}},PERMISOS_ROLES:{admin:{indiceRevision:1}},_svOperacionesSesionEpoch:1,
  _svHistorialPaginas:[],permisoModulo:k=>k==='presupuesto',isAuthenticated:true,_svAplicandoRuta:false,_svNavegandoAtras:false,
  _hide:hide,_block:show,requestAnimationFrame:fn=>fn(),getComputedStyle:n=>n.style,CustomEvent:class{constructor(type){this.type=type}},
  svDrafts:{leave:k=>calls.push('leave'),begin:k=>calls.push('begin')},svConfirm:async()=>false,
@@ -103,4 +103,19 @@ test('un cambio posterior invalida el descarte y el cursor no consume la vista',
  f.c.volverAtrasSisVentas();f.title.value='Otro cambio';resolve(true);await tick();
  a.equal(f.title.value,'Otro cambio');a.ok(!f.form.hidden);a.deepEqual(f.records,f.baseline);
  f.c.svConfirm=async()=>true;f.c.volverAtrasSisVentas();await tick();a.equal(f.doc.activeElement,f.edit());
+});
+
+test('El cambio de URL en la misma instancia impide cerrar sobre otra base',async()=>{
+ const f=fixture();let done;
+ f.title.value='pendiente';f.c.svConfirm=()=>new Promise(resolve=>done=resolve);
+ const request=f.c.volverListaPpto();f.c.fbDB.app.options.databaseURL='https://two.example.invalid';
+ done(true);await request;
+ a.ok(f.form.hidden&&f.detail.hidden);a.equal(f.c._pptoEditorBase,null);
+ a.equal(f.row(),null);a.deepEqual(f.records,f.baseline);
+});
+test('El número automático de solo lectura no ensucia el presupuesto',async()=>{
+ const f=fixture();let calls=0;
+ const preview=f.doc.createElement('input');preview.id='pp-numero';preview.readOnly=true;preview.value='125';f.form.appendChild(preview);
+ f.c.svConfirm=async()=>{calls++;return false;};await f.c.volverListaPpto();
+ a.equal(calls,0);a.equal(f.doc.activeElement,f.edit());a.deepEqual(f.records,f.baseline);
 });

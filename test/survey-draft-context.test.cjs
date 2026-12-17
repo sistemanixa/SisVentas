@@ -133,3 +133,13 @@ test('una selección pendiente no cambia el relevamiento después de cambiar de 
  f.hooks.chooseSurveyProduct({dataset:{pickProduct:'alarma.central',productKind:'central'},closest:()=>null});f.actorB();
  assert.equal(captured.captureContext().allowed,false);assert.throws(()=>captured.onAdd({selection:{productKey:'late'},name:'Tardío'}),/cambió/);assert.equal(draft.items['alarma.central'],undefined);
 });
+for(const event of ['permissions-changed','database-changed','session-changed'])test('Revocar '+event+' retira contenido y borrador en memoria',async()=>{
+ const f=fixture();f.hooks.seed(sample());f.page.innerHTML='Cliente anterior';
+ await f.emit('sisventas:'+event);assert.equal(f.page.innerHTML,'');assert.equal(f.hooks.getDraft(),null);assert.equal(f.sets.length,0);
+});
+test('Reemplazar la base con mismo usuario no copia el relevamiento a otra base',async()=>{
+ const f=fixture();f.hooks.seed(sample());f.window.fbDB={};await f.hooks.save();assert.equal(f.sets.length,0);
+});
+test('Relevamiento no escribe con Ver como activo desde la apertura',async()=>{
+ const f=fixture();f.window._impersonacionOriginal={usuarioFbKey:'otro'};f.hooks.seed(sample());await f.hooks.save();assert.equal(f.sets.length,0);
+});

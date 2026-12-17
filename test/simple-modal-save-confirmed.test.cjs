@@ -60,3 +60,31 @@ test('al finalizar conserva controles previamente deshabilitados con el helper d
 test('primitivas devuelven promesa sin mutar el objeto recibido',async()=>{
  for(const [fn,path]of [['guardarServicio','servicios'],['guardarEvento','agenda'],['guardarTicket','tickets']]){const f=fixture(),datos={descripcion:'Ficticio'},task=f.c[fn](datos);assert.equal(typeof task.then,'function');await settle();assert.match(f.transactions[0].ref.path,new RegExp('/'+path+'/'));f.finish(0);await task;assert.deepEqual(datos,{descripcion:'Ficticio'});assert.equal(f.notices.length,0);}
 });
+test('Servicio no reutiliza una referencia pendiente bajo otra base o usuario',async()=>{
+ for(const change of [c=>c.fbDB={},c=>{c.currentUserUid='otro';c.fbAuth.currentUser={uid:'otro'};}]){
+  const f=fixture(),send=()=>f.c.guardarRegistroSimpleDesdeModal('servicio',{descripcion:'Prueba'});
+  const task=send();await settle();f.finish(0,{lost:true});await task;change(f.c);
+  const p=send();await settle();assert.equal(f.transactions.length,1);assert.equal(await p,false);
+ }
+});
+test('Servicio no confirma ni escribe después de cambiar de base dentro de la transacción',async()=>{
+ const f=fixture(),task=f.c.guardarRegistroSimpleDesdeModal('servicio',{descripcion:'Prueba'});await settle();f.c.fbDB={};f.finish(0);
+ assert.equal(await task,false);assert.equal(f.records.size,0);assert.equal(f.modal.open,true);
+});
+test('Servicios genera un número estable por clave sólo cuando falta y preserva el número manual',async()=>{
+ const f=fixture();
+ for(const [i,num] of ['','','SV-MANUAL'].entries()){
+  const p=f.c.guardarServicio({numero:num,descripcion:'Orden ficticia'});await settle();f.finish(i);await p;
+ }
+ assert.deepEqual([...f.records.values()].map(r=>r.numero),['SV-ficticio-1','SV-ficticio-2','SV-MANUAL']);
+});
+test('Retiro explícito de equipos y servicios cierra escuchas y descarta datos de la vista anterior',()=>{
+ const f=fixture(),c=f.c,els={},stops=[];
+ c._svModuleListeners={equipos:()=>stops.push('equipos'),servicios:()=>stops.push('servicios')};
+ c.equiposData=[{fbKey:'eq'}];c.eqFotosTemp=['privada'];c.equipoActual='eq';
+ c.document.getElementById=id=>els[id]??={textContent:'anterior',style:{},querySelectorAll:()=>[]};
+ c.document.querySelector=()=>els.table??={textContent:'anterior'};
+ load(c,['svRetirarVistasTecnicas']);c.svRetirarVistasTecnicas();
+ assert.equal(c.equipoActual,null);assert.equal(c.eqFotosTemp.length,0);assert.equal(c.equiposData.length,0);
+ assert.deepEqual(stops.sort(),['equipos','servicios']);assert.equal(els.table.textContent,'');assert.equal(els['eq-historial-lista'].textContent,'');
+});

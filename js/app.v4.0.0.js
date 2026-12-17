@@ -8554,6 +8554,12 @@ function _svCrearRetornoVenta() {
       watchDetail(entry);
       return;
     }
+    // Una apertura por clave (por ejemplo desde Cobros) no tiene fila de origen.
+    if (!entry && sale.fbKey && _svEsPaginaActiva('detalle') && !window._ventaDesdeHistorialOrigen &&
+        !window.SVPostventaDemand?.claimsPointView('detalle')) {
+      entry = {key:sale.fbKey,direct:true,generation,valid:svCapturarContextoOperacion(),
+        uid:window.currentUserUid,db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
+    }
     if (!current(entry) || entry.key !== sale.fbKey || window._ventaDesdeHistorialOrigen ||
         window.SVPostventaDemand?.claimsPointView('detalle')) return invalidate();
     entry.id = window._ventaDetActualId;
@@ -8561,10 +8567,10 @@ function _svCrearRetornoVenta() {
   }
   function signature() {
     return JSON.stringify([window._ventaConIva,window._ventaImpConDetalle,window._ventaMonedaActual,
-      Array.from(document.querySelectorAll("#det-body tr"),row=>[row.dataset.productoKey,row.querySelector(".desc-txt-clean,.desc-txt")?.textContent]),
+      Array.from(document.querySelectorAll("#det-body tr"),row=>[row.dataset.productoFbKey,row.dataset.productoKey,row.dataset.descripcionPersonalizada,row.querySelector(".desc-txt-clean,.desc-txt")?.textContent]),
       Array.from(document.querySelectorAll('#page-venta input,#page-venta select,#page-venta textarea'))
       .filter(n=>!n.disabled && !n.readOnly && !['button','submit','reset'].includes(n.type))
-      .map(n=>[n.id,n.type,n.value,n.checked])]);
+      .map(n=>[n.id,n.type,n.value,n.checked,n.dataset?.raw])]);
   }
   function editing(key, button) {
     if (!button || !current(entry) || entry.key !== key || entry.level !== 'detail') return invalidate();
@@ -8577,13 +8583,13 @@ function _svCrearRetornoVenta() {
     e.release?.();
     e.level = 'editor';
     e.release = window.SVBackNavigation?.guard?.(async ({to})=>{
-      if (!current(e) || e !== entry) return false;
-      if (window._ventaEditandoFbKey !== e.key) return true;
+      if (!current(e) || e !== entry || window._ventaGuardadoEnCurso) return false;
+      if (window._ventaEditandoFbKey !== e.key) return !window._ventaEditandoFbKey;
       const checked = signature();
       if (checked !== e.original && !await svConfirm('Hay cambios sin guardar. ¿Salir sin confirmar la venta?',{
         titulo:'Cambios sin guardar',textoAceptar:'Salir sin confirmar',textoCancelar:'Seguir editando'
       })) return false;
-      if (!current(e) || e !== entry || checked !== signature() || window._ventaEditandoFbKey !== e.key) return false;
+      if (!current(e) || e !== entry || window._ventaGuardadoEnCurso || checked !== signature() || window._ventaEditandoFbKey !== e.key) return false;
       e.returning = to === 'detalle' && e.id === window._ventaDetActualId;
       return true;
     });
@@ -8614,9 +8620,22 @@ function _svCrearRetornoVenta() {
   }
   for (const name of ['session-ended','session-changed','database-changed','role-changed','permissions-changed']) {
     document.addEventListener('sisventas:'+name,()=>{
-      const stale = entry && !current(entry);
+      if (entry && name!=='session-ended' && current(entry)) return;
+      const retiring = entry;
       invalidate();
-      if (stale) {
+      if (retiring) {
+        if (retiring.level==='editor' && window._ventaEditandoFbKey===retiring.key) {
+          window._ventaEditandoFbKey=window._ventaEditandoOriginal=null;
+          document.getElementById('det-body')?.replaceChildren();
+          for (const field of document.querySelectorAll('#page-venta input,#page-venta select,#page-venta textarea')) {
+            if (['button','submit','reset'].includes(field.type)) continue;
+            if (field.type==='checkbox'||field.type==='radio') field.checked=false;
+            else field.value='';
+            if (field.dataset?.raw!=null) delete field.dataset.raw;
+          }
+          for (const id of ['cli-domicilio-seleccion','cli-drop','stock-resumen-body','t-sub','t-desc','t-iva','t-tot','margen-ganancia-pct','margen-ganancia-costo'])
+            document.getElementById(id)?.replaceChildren?.();
+        }
         document.getElementById('ventas-tbody')?.replaceChildren();
         const detail = document.getElementById('venta-detalle-view');
         if (detail) detail.style.display = 'none';
@@ -8627,7 +8646,7 @@ function _svCrearRetornoVenta() {
     const e = entry;
     e?.release?.();
     entry = null;
-    if (!current(e) || e.level !== 'detail' || e.id !== window._ventaDetActualId) return;
+    if (!current(e) || e.direct || e.level !== 'detail' || e.id !== window._ventaDetActualId) return;
     const previousFocus=document.activeElement||null;
     window._filtrosVentas = {...e.filters};
     return rendered=>Promise.resolve(rendered).then(()=>restore(e,()=>{
@@ -29029,12 +29048,40 @@ function _suscribirModuloUnaVez(clave, ruta, callback, onError) {
   return closed?false:stop;
 }
 
+function svRetirarVistasTecnicas() {
+  for(const key of ['equipos','servicios']){
+    window._svModuleListeners?.[key]?.();
+  }
+  const form=window._svPostventaFormularios?.equipos;
+  if(form){form.operacion?.retirar();delete window._svPostventaFormularios.equipos;}
+  equipoActual=null;equiposData=[];eqFotosTemp=[];
+  for(const id of ['eq-cards','eq-historial-lista','eq-historial-count','eq-fotos-grid','eq-ficha-titulo','eq-total','eq-garantia','eq-hoy','eq-soporte','sv-encurso','sv-fin']){
+    const el=document.getElementById(id);if(el)el.textContent='';
+  }
+  const ficha=document.getElementById('eq-ficha-view'),lista=document.getElementById('eq-lista-view');
+  if(ficha){
+    ficha.style.display='none';
+    ficha.querySelectorAll('input,textarea,select').forEach(el=>{el.value='';});
+  }
+  if(lista)lista.style.display='';
+  const tabla=document.querySelector('#page-servicios tbody');
+  if(tabla)tabla.textContent='';
+  if(window._modalTipo==='servicio'){
+    const modal=document.getElementById('modal-nuevo');
+    if(modal){cerrarModalNuevoGenerico();delete modal._registroSimpleReintento;modal._svFormToken=null;
+      modal.querySelectorAll('input,textarea,select').forEach(el=>{el.value='';});}
+  }
+}
+for(const event of ['session-ended','session-changed','database-changed','permissions-changed','role-changed']){
+  document.addEventListener('sisventas:'+event,svRetirarVistasTecnicas);
+}
+
 function fbCargarServicios() {
   if (!svPuedeLeerDominio('servicios')) return;
   if (!window.fbDB) return;
   _suscribirModuloUnaVez('servicios', 'sisventas/servicios', function(snap){
     var data=snap.val();
-    var lista=data?Object.entries(data).map(function(e){return Object.assign({fbKey:e[0]},e[1]);}).sort(function(a,b){return (b.ts||0)-(a.ts||0);}):[];
+    var lista=data?Object.entries(data).map(function(e){return Object.assign({},e[1],{fbKey:e[0]});}).sort(function(a,b){return (b.ts||0)-(a.ts||0);}):[];
     var tbody=document.querySelector('#page-servicios tbody');
     if(!tbody) return;
     var enCurso = 0, finalizados = 0;
@@ -30604,7 +30651,7 @@ function guardarNuevoGenerico() {
     return guardarRemitoDesdeModal({ numero:obj.num, cliente:obj.cli, fecha:obj.fecha||svFechaLocalISO(), venta:obj.venta, descripcion:obj.desc, estado:'pendiente' });
 
   } else if (tipo === 'servicio') {
-    var numSv = obj.num || ('SV-' + String((window._servData||[]).length + 1).padStart(4,'0'));
+    var numSv = obj.num;
     return guardarRegistroSimpleDesdeModal(tipo, { numero:numSv, cliente:obj.cli, descripcion:obj.desc, tecnico:obj.tec||'Sin asignar', fecha:obj.fecha||svFechaLocalISO(), garantia:obj.garantia||'—', estado:obj.estado||'En curso' }, JSON.stringify(obj));
 
   } else if (tipo === 'evento') {
@@ -31834,7 +31881,7 @@ function fbCargarEquipos() {
   _suscribirModuloUnaVez('equipos', 'sisventas/equipos', function(snap) {
     var data = snap.val();
     equiposData = data ? Object.entries(data).map(function(e){
-      return Object.assign({ fbKey: e[0] }, e[1]);
+      return Object.assign({},e[1],{fbKey:e[0]});
     }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); }) : [];
     renderEquiposCards();
     actualizarMetricasEquipos();
@@ -31954,7 +32001,7 @@ function svPostventaFormulario(clave, renovar, id, base) {
   var formularios=window._svPostventaFormularios=window._svPostventaFormularios||{};
   if(renovar||!formularios[clave]){
     formularios[clave]?.operacion?.retirar();
-    formularios[clave]={id:id||null,base:base?JSON.parse(JSON.stringify(base)):null,fotos:new Map(),operacion:null,sesion:svCapturarContextoOperacion()};
+    formularios[clave]={db:window.fbDB,id:id||null,base:base?JSON.parse(JSON.stringify(base)):null,fotos:new Map(),operacion:null,sesion:svCapturarContextoOperacion()};
   }
   return formularios[clave];
 }
@@ -31965,7 +32012,7 @@ function svPostventaOperacion(clave, formularioId, selector, id, base) {
   var contexto=svCapturarContextoOperacion(),auth=window.fbAuth?.currentUser,vista=window._impersonacionOriginal,pagina=document.querySelector('.page.active'),ruta=window.location?.hash,retirada=false,liberada=false,retiros=new Set();
   var controles=Array.from(formulario?.querySelectorAll('input,select,textarea,'+selector)||[]),previos=controles.map(function(c){return c.disabled;});
   var activo=document.activeElement,boton=activo?.matches?.(selector)&&formulario?.contains?.(activo)?activo:formulario?.querySelector(selector),progreso=svCrearProgresoBoton(boton,'Guardando…');
-  function contextoVigente(){return contexto()&&auth===window.fbAuth?.currentUser&&auth?.uid===currentUserUid&&!vista&&vista===window._impersonacionOriginal&&typeof window.permisoModulo==='function'&&window.permisoModulo(clave)===true;}
+  function contextoVigente(){return estado.db===window.fbDB&&contexto()&&auth===window.fbAuth?.currentUser&&auth?.uid===currentUserUid&&!vista&&vista===window._impersonacionOriginal&&typeof window.permisoModulo==='function'&&window.permisoModulo(clave)===true;}
   function vigente(){return !retirada&&contextoVigente()&&window._svPostventaFormularios?.[clave]===estado&&estado.operacion===operacion&&formulario===document.getElementById(formularioId)&&formulario?.isConnected!==false&&formulario?.style.display!=='none'&&pagina===document.querySelector('.page.active')&&ruta===window.location?.hash;}
   function liberar(){
     if(liberada)return;liberada=true;
@@ -32151,7 +32198,7 @@ async function persistirEquipoConSerie(estado,datos,operacion) {
 function guardarEquipo() {
   var estado=svPostventaFormulario('equipos',false,equipoActual,(equiposData||[]).find(function(eq){return eq.fbKey===equipoActual;}));
   if(estado.operacion?.vigente())return estado.operacion.promesa;
-  if(!estado.sesion()){notify('La sesión cambió. Volvé a abrir la ficha del equipo antes de guardar.');return Promise.resolve(false);}
+  if(estado.db!==window.fbDB||!estado.sesion()){notify('La sesión cambió. Volvé a abrir la ficha del equipo antes de guardar.');return Promise.resolve(false);}
   if(window._impersonacionOriginal){notify('Volvé a tu usuario para guardar el equipo.');return Promise.resolve(false);}
   if (!window.fbDB||window.navigator?.onLine===false) { notify('Sin conexión. El equipo no se guardó.'); return Promise.resolve(false); }
   var g = function(id){ var el=document.getElementById(id); return el?el.value.trim():''; };
@@ -32193,27 +32240,6 @@ function guardarEquipo() {
 }
 
 // Fotos del equipo
-function agregarFotosEquipo(input) {
-  var files = Array.from(input.files||[]);
-  files.forEach(function(file){
-    eqFotosTemp.push(file);
-    var reader = new FileReader();
-    reader.onload = function(e) {
-      var grid = document.getElementById('eq-fotos-grid');
-      if (!grid) return;
-      // Quitar placeholder
-      grid.querySelectorAll('.foto-placeholder').forEach(function(el){ el.remove(); });
-      var img = document.createElement('img');
-      img.src = e.target.result;
-      img.className = 'rel-foto-thumb';
-      img.title = 'Foto pendiente de guardar';
-      img.style.opacity = '.6';
-      grid.appendChild(img);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 function renderFotosEquipo(fotosObj) {
   var grid = document.getElementById('eq-fotos-grid');
   if (!grid) return;
@@ -32235,9 +32261,11 @@ function subirFotosEquipo(opciones) {
       let file=files[cursor++];
       try{
         if(!opciones.vigente())throw new Error('La sesión cambió');
-        if(!window.fbStorage)throw new Error('No está disponible el almacenamiento de fotos');
+        const preparada=file?.metodo==='adjunto_base64'&&typeof file.data==='string'&&file.data.startsWith('data:image/');
+        if(!preparada&&!window.fbStorage)throw new Error('No está disponible el almacenamiento de fotos');
         let foto=opciones.estado.fotos.get(file);
         if(!foto){var ref=window.fbPush(window.fbRef(window.fbDB,'sisventas/equipos/'+opciones.id+'/fotos'));if(!ref?.key)throw new Error('No se pudo preparar la foto');foto={ref:ref,path:'sisventas/equipos/'+opciones.id+'/fotos/'+ref.key+'_'+String(file.name||'foto').replace(/[^\w.\-]/g,'_')};opciones.estado.fotos.set(file,foto);}
+        if(preparada)foto.url=file.data;
         if(!foto.url){
           if(!foto.subida)foto.subida=Promise.resolve(window.fbUploadBytes(window.fbStorageRef(window.fbStorage,foto.path),file)).catch(function(error){foto.subida=null;throw error;});
           var subida=await svPostventaEsperar(foto.subida);if(!opciones.vigente())throw new Error('La sesión cambió');
@@ -32246,6 +32274,7 @@ function subirFotosEquipo(opciones) {
         }
         if(!opciones.vigente())throw new Error('La sesión cambió');
         foto.datos=foto.datos||{url:foto.url,fecha:new Date().toLocaleDateString('es-AR'),tecnico:opciones.usuario};
+        if(preparada){foto.datos.adjunto=file;foto.datos.metodo='adjunto_base64';}
         var resultado=await svPostventaEsperar(window.fbRunTransaction(foto.ref,function(actual){if(!opciones.vigente())return;if(actual===null)return foto.datos;if(actual.url===foto.datos.url&&actual.fecha===foto.datos.fecha&&actual.tecnico===foto.datos.tecnico)return actual;},{applyLocally:false}));
         var metadata=resultado?.snapshot?.val();
         if(!resultado?.committed||!metadata||metadata.url!==foto.datos.url||metadata.fecha!==foto.datos.fecha||metadata.tecnico!==foto.datos.tecnico)throw new Error('No se recibió la confirmación completa de la foto');
@@ -32256,7 +32285,10 @@ function subirFotosEquipo(opciones) {
 }
 function abrirRelevamiento() {
   if (!equipoActual) { notify('Guardá el equipo primero'); return; }
+  if (!permisoModulo('equipos') || window._impersonacionOriginal) return;
   var eq = equiposData.find(function(e){ return e.fbKey === equipoActual; });
+  if(!eq){notify('Volvé a abrir el equipo.');return;}
+  document.getElementById('modal-relevamiento')._svIntervencion={db:window.fbDB,id:equipoActual,base:structuredClone(eq),actual:svCapturarContextoOperacion()};
   relFotosTemp = [];
   relTipoSel   = '';
   relEstadoSel = eq ? (eq.estado||'operativo') : 'operativo';
@@ -32274,7 +32306,22 @@ function abrirRelevamiento() {
   document.getElementById('modal-relevamiento').style.display = 'block';
 }
 
-function cerrarRelevamiento() { document.getElementById('modal-relevamiento').style.display = 'none'; }
+function cerrarRelevamiento() {
+  var modal=document.getElementById('modal-relevamiento');
+  if(!modal)return;
+  modal._svIntervencion=null;
+  modal.style.display='none';
+  relFotosTemp=[];
+  for(const id of ['rel-equipo-nombre','rel-equipo-cliente','rel-equipo-serie','rel-fotos-grid','rel-checklist']){
+    const node=document.getElementById(id);if(node)node.textContent='';
+  }
+  for(const id of ['rel-trabajo','rel-prox-visita']){const node=document.getElementById(id);if(node)node.value='';}
+}
+for(const name of ['session-ended','role-changed','database-changed','permissions-changed','session-changed','page-changed']){
+  document.addEventListener('sisventas:'+name,function(){
+    if(document.getElementById('modal-relevamiento')?._svIntervencion)cerrarRelevamiento();
+  });
+}
 
 function selTipoRel(btn) {
   document.querySelectorAll('.btn-tipo-rel').forEach(function(b){ b.classList.remove('activo'); });
@@ -32299,62 +32346,6 @@ function selEstadoRel(btn) {
   });
   btn.style.background = 'var(--text)'; btn.style.color = 'var(--bg2)'; btn.style.border = '1px solid var(--text)';
   relEstadoSel = btn.dataset.est;
-}
-
-function agregarFotosRel(input) {
-  var files = Array.from(input.files||[]);
-  files.forEach(function(file){
-    relFotosTemp.push(file);
-    var reader = new FileReader();
-    reader.onload = function(e) {
-      var grid = document.getElementById('rel-fotos-grid');
-      var img = document.createElement('img');
-      img.src = e.target.result; img.className = 'rel-foto-thumb'; img.style.opacity='.7';
-      grid.appendChild(img);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function guardarRelevamiento() {
-  if (!equipoActual || !window.fbDB) { notify('Sin conexión'); return; }
-  if (!relTipoSel) { notify('Seleccioná el tipo de intervención'); return; }
-  var trabajo = document.getElementById('rel-trabajo').value.trim();
-  if (!trabajo) { notify('Describí el trabajo realizado'); return; }
-  // Recopilar checklist
-  var checks = {};
-  document.querySelectorAll('#rel-checklist .check-item').forEach(function(el, i){
-    checks[i] = { texto: el.querySelector('span').textContent, ok: el.querySelector('input').checked };
-  });
-  var intervencion = {
-    tipo:       relTipoSel,
-    fecha:      new Date().toISOString(),
-    tecnico:    currentUser || '',
-    trabajo:    trabajo,
-    estado:     relEstadoSel,
-    proxVisita: document.getElementById('rel-prox-visita').value || '',
-    checks:     checks,
-    fotos:      {}
-  };
-  var path = 'sisventas/equipos/'+equipoActual+'/intervenciones';
-  window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/equipos/'+equipoActual), { estado: relEstadoSel });
-  window.fbPush(window.fbRef(window.fbDB, path), intervencion).then(function(refNuevo){
-    var keyRel = refNuevo.key;
-    // Subir fotos si hay
-    if (relFotosTemp.length && window.fbStorage) {
-      relFotosTemp.forEach(function(file){
-        var fRef = window.fbStorageRef(window.fbStorage, 'sisventas/equipos/'+equipoActual+'/relevamientos/'+keyRel+'/'+Date.now()+'_'+file.name);
-        window.fbUploadBytes(fRef, file).then(function(snap){ return window.fbGetDownloadURL(snap.ref); })
-        .then(function(url){
-          window.fbPush(window.fbRef(window.fbDB, path+'/'+keyRel+'/fotos'), { url:url, ts:Date.now() });
-        });
-      });
-    }
-    notify('Relevamiento guardado ✓');
-    cerrarRelevamiento();
-    // Recargar ficha
-    setTimeout(function(){ abrirFichaEquipo(equipoActual); }, 800);
-  }).catch(function(e){ notify('Error: '+e.message); });
 }
 
 function renderHistorialEquipo(intervObj) {
@@ -38627,17 +38618,26 @@ function guardarRegistroSimple(tipo, datos, intento, vigente) {
   var rutas = {ticket:'tickets',evento:'agenda',servicio:'servicios'};
   if (!rutas[tipo]) return Promise.reject(new Error('Formulario no disponible'));
   if (!window.fbDB || navigator.onLine === false) return Promise.reject(new Error('Sin conexión. Conservamos el formulario.'));
+  var dbRegistro=window.fbDB;
   if (!vigente) {
     var contexto = svCapturarContextoOperacion(), vista = window._impersonacionOriginal, auth = window.fbAuth?.currentUser;
-    vigente = function(){return contexto() && auth?.uid === currentUserUid && !vista && vista === window._impersonacionOriginal && permisoModulo(tipo === 'ticket' ? 'soporte' : tipo === 'evento' ? 'agenda' : 'servicios') && (tipo !== 'evento' || tienePermiso('agenda.crear'));};
+    vigente = function(){return dbRegistro===window.fbDB && contexto() && auth?.uid === currentUserUid && !vista && vista === window._impersonacionOriginal && permisoModulo(tipo === 'ticket' ? 'soporte' : tipo === 'evento' ? 'agenda' : 'servicios') && (tipo !== 'evento' || tienePermiso('agenda.crear'));};
   }
   return Promise.resolve().then(function(){
     if (!vigente()) throw new Error('La sesión o el permiso cambió. Volvé a abrir el formulario.');
     if (!window.fbRunTransaction) throw new Error('Recargá la aplicación para guardar con protección de cambios.');
     intento = intento || {};
+    if (tipo==='servicio') {
+      if (!intento.sesion) { intento.sesion=svCapturarContextoOperacion(); intento.db=dbRegistro; }
+      if (intento.db!==window.fbDB || !intento.sesion()) throw Error('La sesión cambió. Revisá el servicio pendiente desde la cuenta original.');
+    }
     if (!intento.ref) {
       intento.ref = window.fbPush(window.fbRef(window.fbDB, 'sisventas/' + rutas[tipo]));
       intento.datos = JSON.parse(JSON.stringify(Object.assign({}, datos || {}, {ts:Date.now(), usuario:currentUser || ''})));
+    }
+    if(tipo==='servicio'&&!intento.datos.numero){
+      if(!intento.ref?.key)throw Error('No se pudo preparar la orden de servicio.');
+      intento.datos.numero='SV-'+intento.ref.key;
     }
     // La misma clave permite confirmar un acuse perdido sin duplicar el alta
     // ni sobrescribir una edición posterior hecha desde otra computadora.
@@ -38645,9 +38645,9 @@ function guardarRegistroSimple(tipo, datos, intento, vigente) {
     return svEsperarRespuestaGuardado(window.fbRunTransaction(intento.ref, function(actual){
       if (!vigente()) return;
       if (actual === null) return intento.datos;
-      if (firma(actual) === firma(intento.datos)) return actual;
+      if (tipo!=='servicio' && firma(actual) === firma(intento.datos)) return actual;
     }, {applyLocally:false})).then(function(resultado){
-      if (!resultado.committed) throw new Error('El registro cambió. Revisá los datos antes de reintentar.');
+      if (!resultado.committed && !(tipo==='servicio' && vigente() && firma(resultado.snapshot?.val())===firma(intento.datos))) throw new Error('El registro cambió. Revisá los datos antes de reintentar.');
       return {fbKey:intento.ref.key, datos:resultado.snapshot.val()};
     });
   });
@@ -38671,11 +38671,11 @@ function svEsperarRespuestaGuardado(promesa) {
 function guardarRegistroSimpleDesdeModal(tipo, datos, firmaFormulario) {
   var modal = document.getElementById('modal-nuevo');
   if (!modal || window._modalTipo !== tipo || !modal.classList.contains('open')) return Promise.resolve(false);
-  var token = modal._svFormToken, anterior = modal._registroSimpleSaving;
+  var token = modal._svFormToken, anterior = modal._registroSimpleSaving, dbRegistro=window.fbDB;
   if (anterior && anterior.token === token) return anterior.promise;
   var contexto = svCapturarContextoOperacion(), vista = window._impersonacionOriginal, auth = window.fbAuth?.currentUser;
   var pagina = document.querySelector('.page.active'), ruta = window.location && window.location.hash;
-  function vigente(){return contexto() && auth?.uid === currentUserUid && !vista && vista === window._impersonacionOriginal && modal === document.getElementById('modal-nuevo') && token === modal._svFormToken && window._modalTipo === tipo && modal.classList.contains('open') && pagina === document.querySelector('.page.active') && ruta === (window.location && window.location.hash) && permisoModulo(tipo === 'ticket' ? 'soporte' : tipo === 'evento' ? 'agenda' : 'servicios') && (tipo !== 'evento' || tienePermiso('agenda.crear'));}
+  function vigente(){return dbRegistro===window.fbDB && contexto() && auth?.uid === currentUserUid && !vista && vista === window._impersonacionOriginal && modal === document.getElementById('modal-nuevo') && token === modal._svFormToken && window._modalTipo === tipo && modal.classList.contains('open') && pagina === document.querySelector('.page.active') && ruta === (window.location && window.location.hash) && permisoModulo(tipo === 'ticket' ? 'soporte' : tipo === 'evento' ? 'agenda' : 'servicios') && (tipo !== 'evento' || tienePermiso('agenda.crear'));}
   if (!vigente()) {notify('La sesión o el permiso cambió. Volvé a abrir el formulario.');return Promise.resolve(false);}
   var firma = firmaFormulario === undefined ? JSON.stringify(datos) : String(firmaFormulario), reintento = modal._registroSimpleReintento;
   if (reintento && reintento.token === token && reintento.tipo === tipo && reintento.firma !== firma && reintento.ref) {
@@ -47613,9 +47613,9 @@ window.SVBudgetLevels = (function(){
   function by(id){return document.getElementById(id);}
   function scope(){
     var active=svCapturarContextoOperacion(), db=window.fbDB, app=window.fbApp;
-    var url=app?.options?.databaseURL, view=window._impersonacionOriginal;
+    var url=app?.options?.databaseURL, dbUrl=db?.app?.options?.databaseURL, view=window._impersonacionOriginal;
     return function(){
-      return active() && db===window.fbDB && app===window.fbApp && url===app?.options?.databaseURL &&
+      return active() && db===window.fbDB && dbUrl===db?.app?.options?.databaseURL && app===window.fbApp && url===app?.options?.databaseURL &&
         view===window._impersonacionOriginal && window.fbAuth?.currentUser?.uid===window.currentUserUid &&
         permisoModulo('presupuesto');
     };
@@ -47644,7 +47644,7 @@ window.SVBudgetLevels = (function(){
   function signature(){
     var form=by('ppto-form-view');
     var controls=Array.from(form.querySelectorAll('input,select,textarea')).filter(function(el){
-      return !['file','button','submit','password'].includes(el.type);
+      return el.id!=='pp-numero' && !['file','button','submit','password'].includes(el.type);
     }).map(function(el){return [el.id,el.value,el.checked,el.dataset.raw];});
     var items=Array.from(form.querySelectorAll('tr')).map(function(tr){
       return [tr.dataset.productoFbKey,tr.dataset.itemComercial,tr.dataset.descripcionPersonalizada];
@@ -48914,12 +48914,13 @@ function pptoAccionPermitidaParaRol(p, accion) {
   return (accionesRol[p.estado] || []).indexOf(accion) >= 0;
 }
 
-async function _resultadoConversionPresupuestoExistente(presupuesto, ventaFbKeyDeterminista) {
+async function _resultadoConversionPresupuestoExistente(presupuesto, ventaFbKeyDeterminista, medir) {
   presupuesto = presupuesto || {};
   var ventaFbKey = presupuesto.ventaGeneradaFbKey || presupuesto.ventaFbKey || '';
   if (!ventaFbKey && presupuesto.estado === 'convertido') ventaFbKey = ventaFbKeyDeterminista;
   if (!ventaFbKey) return null;
-  var ventaSnap = await window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKey));
+  var leerVenta = ()=>window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKey));
+  var ventaSnap = await (medir ? medir('venta-existente',leerVenta) : leerVenta());
   var venta = ventaSnap && ventaSnap.val ? ventaSnap.val() : null;
   if (!venta) throw new Error('El presupuesto figura convertido, pero no se encontró su venta vinculada');
   return { presupuesto:presupuesto, venta:venta, ventaFbKey:ventaFbKey, reutilizada:true };
@@ -49135,10 +49136,7 @@ async function _convertirPresupuestoEnVentaAtomico(p, ventaBase, datosAudit, onP
     var ownership = window.SVCommercialOwnership;
     var ventaContext = ownership.captureWriteContext('ventas');
     var presupuestoContext = ownership.captureWriteContext('presupuestos');
-    var inicioFase=Date.now(),faseActual='Preparación';
     function fase(mensaje){
-      if(window.SVTracePhases===true)console.info('[V4 conversión]',faseActual,Date.now()-inicioFase);
-      faseActual=mensaje;inicioFase=Date.now();
       cerrarCarga.actualizar?.(mensaje);
       if(typeof onProgress==='function')onProgress(mensaje);
     }
@@ -49171,7 +49169,29 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   validar();
   var claveOrigen=p.fbKey;
   var revisado=JSON.parse(JSON.stringify(p));
-  var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true});
+  // Fases del cliente, no latencias HTTP. Nunca registrar rutas, respuestas o excepciones.
+  function medir(fase, operacion) {
+    if (window.SVTracePhases !== true) return operacion();
+    var inicio=Date.now();
+    function registrar(estado) {
+      try {
+        if (window.SVTracePhases===true) console.info('[V4 conversión]',fase,estado,Math.max(0,Date.now()-inicio));
+      } catch (_) { /* El diagnóstico opcional no altera la operación. */ }
+    }
+    try {
+      return Promise.resolve(operacion()).then(function(valor){
+        registrar('respuesta');
+        return valor;
+      },function(error){
+        registrar('error');
+        throw error;
+      });
+    } catch(error) {
+      registrar('error');
+      throw error;
+    }
+  }
+  var vinculado=await medir('preparacion',()=>window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true}));
   validar();
   ventaBase=window.SVBudgetConversionCosts.prepare(ventaBase);
   ventaBase=window.SVSaleWriter.prepare(ventaBase,null);
@@ -49187,12 +49207,12 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   var presupuestoInicial;
   if (typeof vinculado.conversionOriginal === 'function') presupuestoInicial = vinculado.conversionOriginal();
   else {
-    var snapInicial = await window.fbGet(presupuestoRef);
+    var snapInicial = await medir('lectura-inicial',()=>window.fbGet(presupuestoRef));
     validar();
     presupuestoInicial = snapInicial && snapInicial.val ? snapInicial.val() : null;
   }
   if (!presupuestoInicial) throw new Error('El presupuesto ya no existe en la base de datos');
-  var existente = await _resultadoConversionPresupuestoExistente(presupuestoInicial, ventaFbKeyDeterminista);
+  var existente = await _resultadoConversionPresupuestoExistente(presupuestoInicial, ventaFbKeyDeterminista, medir);
   validar();
   if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
@@ -49204,19 +49224,19 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     throw Object.assign(new Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
   }
   progreso('Asegurando que no se duplique…');
-  var resultadoLock = await window.fbRunTransaction(lockRef, function(lockActual) {
+  var resultadoLock = await medir('bloqueo',()=>window.fbRunTransaction(lockRef, function(lockActual) {
     validar();
     var inicio = parseInt(lockActual && lockActual.iniciadaEn, 10) || 0;
     var esOtroLockVigente = lockActual && lockActual.token && lockActual.token !== token && (Date.now() - inicio) < 120000;
     if (esOtroLockVigente) return;
     return { token:token, iniciadaEn:Date.now(), usuario:currentUser || currentUserEmail || '' };
-  });
+  }));
   var lockGuardado = resultadoLock && resultadoLock.snapshot && resultadoLock.snapshot.val ? resultadoLock.snapshot.val() : null;
   if (!resultadoLock || resultadoLock.committed === false || !lockGuardado || lockGuardado.token !== token) {
-    var snapConcurrente = await window.fbGet(presupuestoRef);
+    var snapConcurrente = await medir('lectura-concurrente',()=>window.fbGet(presupuestoRef));
     validar();
     var presupuestoConcurrente = snapConcurrente && snapConcurrente.val ? snapConcurrente.val() : null;
-    var conversionConcurrente = await _resultadoConversionPresupuestoExistente(presupuestoConcurrente, ventaFbKeyDeterminista);
+    var conversionConcurrente = await _resultadoConversionPresupuestoExistente(presupuestoConcurrente, ventaFbKeyDeterminista, medir);
     validar();
     if (conversionConcurrente) return conversionConcurrente;
     throw new Error('Este presupuesto se está convirtiendo en otra sesión. Esperá unos segundos y volvé a abrirlo');
@@ -49225,11 +49245,11 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
 
   try {
     progreso('Leyendo datos definitivos…');
-    var snapActual = await window.fbGet(presupuestoRef);
+    var snapActual = await medir('relectura',()=>window.fbGet(presupuestoRef));
     validar();
     var presupuestoActual = snapActual && snapActual.val ? snapActual.val() : null;
     if (!presupuestoActual) throw new Error('El presupuesto ya no existe en la base de datos');
-    existente = await _resultadoConversionPresupuestoExistente(presupuestoActual, ventaFbKeyDeterminista);
+    existente = await _resultadoConversionPresupuestoExistente(presupuestoActual, ventaFbKeyDeterminista, medir);
     validar();
     if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
@@ -49237,11 +49257,11 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     if (!coincide(presupuestoActual,presupuestoBloqueado)) throw Object.assign(new Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
     var numeroReservado = 0;
     progreso('Reservando número de venta…');
-    var resultadoContador = await window.fbRunTransaction(window.fbRef(window.fbDB, 'sisventas/contadores/venta'), function(actual) {
+    var resultadoContador = await medir('contador',()=>window.fbRunTransaction(window.fbRef(window.fbDB, 'sisventas/contadores/venta'), function(actual) {
       validar();
       numeroReservado = Math.max(parseInt(actual, 10) || 0, _maxNumeroVentaLocal()) + 1;
       return numeroReservado;
-    });
+    }));
     if (!resultadoContador || resultadoContador.committed === false) throw new Error('No se pudo reservar el número de la venta');
     numeroReservado = parseInt(resultadoContador.snapshot && resultadoContador.snapshot.val ? resultadoContador.snapshot.val() : numeroReservado, 10) || numeroReservado;
     var numeroVenta = '#V-' + String(numeroReservado).padStart(6, '0');
@@ -49274,13 +49294,13 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     updates['presupuestos/' + fbKey + '/audit'] = audit;
     updates['presupuestos/' + fbKey + '/conversionEnCurso'] = null;
     progreso('Creando y vinculando la venta…');
-    venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true},validar);
+    venta = await medir('escritura',()=>window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true},validar));
     validar();
     progreso('Verificando vínculo…');
-    var verificacionConversion = await Promise.all([
+    var verificacionConversion = await medir('verificacion',()=>Promise.all([
       window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKeyDeterminista)),
       window.fbGet(presupuestoRef)
-    ]);
+    ]));
     validar();
     var ventaVerificada = verificacionConversion[0] && verificacionConversion[0].val ? verificacionConversion[0].val() : null;
     var presupuestoVerificado = verificacionConversion[1] && verificacionConversion[1].val ? verificacionConversion[1].val() : null;
@@ -49290,24 +49310,14 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
       throw new Error('La conversión no quedó vinculada correctamente. No continúes: ejecutá la auditoría de mantenimiento');
     }
     lockTomado = false;
-    var presupuestoConvertido = Object.assign({}, presupuestoActual, {
-      estado:'convertido', requiereAprobacion:false,
-      vistoEn:presupuestoActual.vistoEn || datosAudit.fecha,
-      vistoPor:presupuestoActual.vistoPor || datosAudit.usuario,
-      aceptadoEn:presupuestoActual.aceptadoEn || datosAudit.fecha,
-      aceptadoPor:presupuestoActual.aceptadoPor || datosAudit.usuario,
-      ventaId:numeroVenta, ventaGeneradaId:numeroVenta,
-      ventaFbKey:ventaFbKeyDeterminista, ventaGeneradaFbKey:ventaFbKeyDeterminista,
-      audit:audit
-    });
     progreso('Venta creada. Abriendo detalle…');
     return { presupuesto:presupuestoVerificado, venta:Object.assign({},ventaVerificada,{fbKey:ventaFbKeyDeterminista}), ventaFbKey:ventaFbKeyDeterminista, reutilizada:false };
   } finally {
     if (lockTomado && vigente()) {
-      await window.fbRunTransaction(lockRef, function(lockActual) {
+      await medir('liberacion',()=>window.fbRunTransaction(lockRef, function(lockActual) {
         if (vigente() && coincide(lockActual,lockGuardado)) return null;
         return undefined;
-      }).catch(function(){});
+      })).catch(function(){});
     }
   }
 }

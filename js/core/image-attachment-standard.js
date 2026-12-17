@@ -267,8 +267,8 @@
   };
 
   var tareasAdjuntos = new Map();
-  function contextoAdjunto() { return { uid:window.currentUserUid, usuario:window.fbAuth?.currentUser, rol:window.currentRole, epoch:window._svOperacionesSesionEpoch||0, equipo:window.equipoActual }; }
-  function contextoAdjuntoVigente(c) { return c.uid===window.currentUserUid&&c.usuario===window.fbAuth?.currentUser&&c.rol===window.currentRole&&c.epoch===(window._svOperacionesSesionEpoch||0)&&c.equipo===window.equipoActual; }
+  function contextoAdjunto() { return { db:window.fbDB, revision:window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision, uid:window.currentUserUid, usuario:window.fbAuth?.currentUser, rol:window.currentRole, epoch:window._svOperacionesSesionEpoch||0, equipo:window.equipoActual }; }
+  function contextoAdjuntoVigente(c) { return c.db===window.fbDB&&c.revision===window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision&&c.uid===window.currentUserUid&&c.usuario===window.fbAuth?.currentUser&&c.rol===window.currentRole&&c.epoch===(window._svOperacionesSesionEpoch||0)&&c.equipo===window.equipoActual; }
   function ejecutarAdjunto(clave, texto, tarea) {
     var anterior=tareasAdjuntos.get(clave);if(anterior)return anterior;
     var ejecutar=window.SisVentas?.carga?.ejecutarAccion;
@@ -300,23 +300,6 @@
     return pendiente;
   };
 
-  window.subirFotosEquipo = function() {
-    if (!window.equipoActual || !window.eqFotosTemp || !window.eqFotosTemp.length || !window.fbDB) return;
-    var adjuntos = window.eqFotosTemp.slice();
-    var ruta = 'sisventas/equipos/' + window.equipoActual + '/fotos';
-    var contexto=contextoAdjunto();
-    return ejecutarAdjunto('subirFotosEquipo/'+window.equipoActual, 'Guardando…', function() { return Promise.all(adjuntos.map(function(adjunto) {
-      return window.fbPush(window.fbRef(window.fbDB, ruta), {
-        url:adjunto.data, adjunto:adjunto, metodo:'adjunto_base64', fecha:new Date().toLocaleDateString('es-AR'), tecnico:window.currentUser || ''
-      });
-    })).then(function() {
-      if(!contextoAdjuntoVigente(contexto))return;
-      window.eqFotosTemp = [];
-      window.notify('Equipo y fotos guardados');
-      if (typeof window.volverListaEquipos === 'function') window.volverListaEquipos();
-    }).catch(function(error) { if(contextoAdjuntoVigente(contexto))window.notify('El equipo se guardó, pero una foto falló: ' + error.message); }); });
-  };
-
   window.agregarFotosRel = function(input) {
     var files = Array.from((input && input.files) || []);
     if (!files.length) return Promise.resolve();
@@ -338,35 +321,68 @@
     return pendiente;
   };
 
+  function firmaIntervencion(value) {
+    function ordenado(v){
+      if(v==null||typeof v!=='object')return v;
+      return Object.keys(v).sort().filter(k=>v[k]!=null).map(k=>[k,ordenado(v[k])]);
+    }
+    return JSON.stringify(ordenado(value));
+  }
   window.guardarRelevamiento = function() {
-    if (!window.equipoActual || !window.fbDB) { window.notify('Sin conexión'); return; }
+    const modal=document.getElementById('modal-relevamiento'),form=modal?._svIntervencion;
+    if(!form)return;
+    const contexto=contextoAdjunto();
+    const vigente=()=>contextoAdjuntoVigente(contexto)&&form.db===window.fbDB&&form.id===window.equipoActual&&
+      modal===document.getElementById('modal-relevamiento')&&modal._svIntervencion===form&&form.actual()&&
+      !window._impersonacionOriginal&&window.permisoModulo?.('equipos')===true;
+    if(!vigente()){window.notify('Volvé a abrir la ficha con acceso a Equipos.');return;}
     if (!window.relTipoSel) { window.notify('Seleccioná el tipo de intervención'); return; }
-    var trabajoInput = document.getElementById('rel-trabajo');
-    var trabajo = trabajoInput ? trabajoInput.value.trim() : '';
-    if (!trabajo) { window.notify('Describí el trabajo realizado'); return; }
-    var checks = {};
-    document.querySelectorAll('#rel-checklist .check-item').forEach(function(el, i) {
-      checks[i] = { texto:el.querySelector('span').textContent, ok:el.querySelector('input').checked };
+    function datos(){
+      const checks={};
+      document.querySelectorAll('#rel-checklist .check-item').forEach((el,i)=>{
+        checks[i]={texto:el.querySelector('span').textContent,ok:el.querySelector('input').checked};
+      });
+      return {tipo:window.relTipoSel,trabajo:document.getElementById('rel-trabajo').value.trim(),estado:window.relEstadoSel,
+        proxVisita:document.getElementById('rel-prox-visita').value,checks,archivos:window.relFotosTemp||[]};
+    }
+    const input=datos(),firma=firmaIntervencion(input);
+    if(!input.trabajo){window.notify('Describí el trabajo realizado');return;}
+    const path='sisventas/equipos/'+form.id;
+    return ejecutarAdjunto('guardarRelevamiento/'+form.id,'Guardando…',async function(){
+      try{
+        if(!vigente())return;
+        if(form.firma&&form.firma!==firma)throw Error('Hay una intervención pendiente. Verificá el historial antes de cambiar los datos.');
+        if(!form.key){
+          const key=window.fbPush(window.fbRef(form.db,path+'/intervenciones')).key;
+          if(!key)throw Error('No se pudo preparar la intervención.');
+          const {archivos,...row}=input;
+          const fotos={};
+          archivos.forEach((adjunto,i)=>{fotos['foto_'+i]={url:adjunto.data,adjunto,metodo:'adjunto_base64',ts:Date.now()};});
+          if(archivos.length)row.fotos=fotos;
+          if(!Object.keys(row.checks).length)delete row.checks;
+          form.row={...row,fecha:new Date().toISOString(),tecnico:window.currentUser||''};
+          form.key=key;form.firma=firma;
+        }
+        const result=await window.svTransaccionConEstadoActual(window.fbRef(form.db,path),actual=>{
+          if(!vigente()||!actual||actual.intervenciones?.[form.key]!=null||firmaIntervencion(datos())!==firma)return;
+          if(firmaIntervencion({...actual,fbKey:form.id})!==firmaIntervencion(form.base))return;
+          return {...actual,estado:form.row.estado,intervenciones:{...actual.intervenciones,[form.key]:form.row}};
+        },vigente);
+        if(!vigente())return;
+        const updated=result.snapshot?.val();
+        if(firmaIntervencion(updated?.intervenciones?.[form.key])!==firmaIntervencion(form.row))
+          throw Error('El equipo cambió. Revisá el historial antes de reintentar.');
+        if(firmaIntervencion(datos())!==firma){window.notify('Intervención guardada. Hay cambios posteriores sin guardar.');return;}
+        window.relFotosTemp=[];
+        window.notify('Relevamiento guardado');
+        window.cerrarRelevamiento?.();
+        window.renderHistorialEquipo?.(updated.intervenciones);
+        const estado=document.getElementById('eq-f-estado');
+        if(estado&&estado.value===form.base.estado)estado.value=updated.estado;
+        const ficha=window._svPostventaFormularios?.equipos;
+        if(ficha?.id===form.id&&ficha.base?.estado===form.base.estado&&updated.estado===form.row.estado)ficha.base.estado=updated.estado;
+        return true;
+      }catch(error){if(vigente())window.notify('Error: '+error.message);return false;}
     });
-    var fotos = {};
-    (window.relFotosTemp || []).forEach(function(adjunto, i) {
-      fotos['foto_' + Date.now() + '_' + i] = { url:adjunto.data, adjunto:adjunto, metodo:'adjunto_base64', ts:Date.now() };
-    });
-    var intervencion = {
-      tipo:window.relTipoSel, fecha:new Date().toISOString(), tecnico:window.currentUser || '', trabajo:trabajo,
-      estado:window.relEstadoSel, proxVisita:(document.getElementById('rel-prox-visita') || {}).value || '', checks:checks, fotos:fotos
-    };
-    var path = 'sisventas/equipos/' + window.equipoActual + '/intervenciones';
-    var contexto=contextoAdjunto();
-    return ejecutarAdjunto('guardarRelevamiento/'+window.equipoActual, 'Guardando…', function() { return Promise.all([
-      window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/equipos/' + window.equipoActual), { estado:window.relEstadoSel }),
-      window.fbPush(window.fbRef(window.fbDB, path), intervencion)
-    ]).then(function() {
-      if(!contextoAdjuntoVigente(contexto))return;
-      window.relFotosTemp = [];
-      window.notify('Relevamiento guardado');
-      if (typeof window.cerrarRelevamiento === 'function') window.cerrarRelevamiento();
-      setTimeout(function() { if (contextoAdjuntoVigente(contexto)&&typeof window.abrirFichaEquipo === 'function') window.abrirFichaEquipo(window.equipoActual); }, 300);
-    }).catch(function(error) { if(contextoAdjuntoVigente(contexto))window.notify('Error: ' + error.message); }); });
   };
 })();

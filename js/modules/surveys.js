@@ -55,11 +55,11 @@
     const revision=window.PERMISOS_ROLES?.[role]?.indiceRevision,view=window._impersonacionOriginal,profile=view?.usuarioFbKey,page=root(),hash=window.location?.hash,moduleAccess=window.permisoModulo;
     const db=window.fbDB,ref=window.fbRef,set=window.fbSet,update=window.fbUpdate,summaries=window.SISVENTAS_SURVEY_SUMMARIES_READY===true,summaryApi=window.SVSurveySummaries;
     function sameActor(){try{return (typeof isAuthenticated==='undefined'?window.isAuthenticated:isAuthenticated)===true&&!!uid&&!!user&&!!authUid&&authUid===uid&&uid===window.currentUserUid&&user===window.fbAuth?.currentUser&&authUid===user.uid&&role===window.currentRole&&
-      key===owner()&&sessionEpoch===(window._svOperacionesSesionEpoch||0)&&dataEpoch===(window._svDataEpoch||0)&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&view===window._impersonacionOriginal&&profile===view?.usuarioFbKey&&
+      db===window.fbDB&&key===owner()&&sessionEpoch===(window._svOperacionesSesionEpoch||0)&&dataEpoch===(window._svDataEpoch||0)&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&view===window._impersonacionOriginal&&profile===view?.usuarioFbKey&&
       moduleAccess===window.permisoModulo&&typeof moduleAccess==='function'&&moduleAccess('relevamientos')===true&&summaries===(window.SISVENTAS_SURVEY_SUMMARIES_READY===true)&&(!summaries||summaryApi===window.SVSurveySummaries);}catch(_){return false;}}
     function canPaint(){return sameActor()&&epoch===formEpoch&&page===root()&&page?.isConnected!==false&&page?.classList.contains('active')&&hash===window.location?.hash;}
     function valid(){return canPaint()&&listForeground();}
-    function canWrite(){return valid()&&!!db&&db===window.fbDB&&ref===window.fbRef&&typeof ref==='function'&&(summaries?update===window.fbUpdate&&typeof update==='function'&&!!summaryApi:set===window.fbSet&&typeof set==='function');}
+    function canWrite(){return !view&&valid()&&!!db&&db===window.fbDB&&ref===window.fbRef&&typeof ref==='function'&&(summaries?update===window.fbUpdate&&typeof update==='function'&&!!summaryApi:set===window.fbSet&&typeof set==='function');}
     return {key,uid,user,page,sameActor,canPaint,valid,canWrite,db,ref,set,update,summaries,summaryApi};
   }
   function ownsDraft(context){return loadedOwner===context.key&&loadedContext?.sameActor()===true;}
@@ -122,13 +122,41 @@
   }
   function retireList(state){if(listState===state&&!state.closed)stopList(true);}
   async function open(){stopList(true);retireDraft();const context=draftContext();if(!context.valid()){if(context.page)context.page.innerHTML='';return;}try{if(!draft||loadedOwner!==context.key||!loadedContext?.sameActor()){const saved=await local(undefined,context.key,context.sameActor);if(!context.valid())return;draft=surveyFromStorage(saved||fresh());loadedOwner=context.key;loadedContext=context;step=0;}if(!context.valid())return;render();refreshSaveLabel();}catch(e){if(context.valid())root().innerHTML='<div class="card">No se pudo abrir el borrador: '+esc(e.message)+'</div>';}}
+  // Firebase no conserva hijos nulos ni objetos vacíos. Cotejar la huella
+  // completa, sin confundir el orden de las claves con una edición.
+  function mismoDato(a,b){
+    const keys=v=>Object.keys(v).filter(k=>v[k]!=null&&(typeof v[k]!=='object'||keys(v[k]).length));
+    if(a===b)return true;
+    if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+    const left=keys(a),right=keys(b);
+    return left.length===right.length&&left.every(k=>Object.hasOwn(b,k)&&mismoDato(a[k],b[k]));
+  }
+  async function guardarConResumen(context,data,original){
+    const api=context.summaryApi,patch=api.savePatch(data);
+    const [detail,index]=[api.DETAIL+'/'+data.id,api.INDEX+'/records/'+data.id];
+    const reads=await Promise.all([detail,index].map(path=>window.fbGet(context.ref(context.db,path))));
+    if(!context.canWrite()||draft!==original)throw Error('Cambió la sesión de relevamientos');
+    const [stored,summary]=reads.map(s=>s.val());
+    if(stored!==null||summary!==null){
+      const linked=stored?.id===data.id&&typeof stored.savedAt==='string'&&stored.savedAt&&mismoDato(summary,api.summary(stored,data.id));
+      if(linked&&mismoDato(stored,{...data,savedAt:stored.savedAt}))return stored;
+      if(!linked||pendingCleanup?.original!==original||!pendingCleanup.context.sameActor()||!mismoDato(stored,pendingCleanup.data))
+        throw Error('El relevamiento o su resumen cambió. Revisá el listado antes de guardar');
+    }
+    await context.update(context.ref(context.db),patch);
+    return data;
+  }
+
   async function save(){
     if(busy||!draft)return;const context=draftContext(),original=draft;if(!context.canWrite()||!ownsDraft(context))return;
     const error=validation(original);if(error){window.notify(error);return;}const confirmed=!!cleanupForDraft();if(!confirmed&&!navigator.onLine){window.notify('Sin conexión. El borrador queda en este dispositivo.');return;}
     const operation={context,original,snapshot:JSON.parse(JSON.stringify(original)),confirmed};pendingSave=operation;busy=true;renderBusy(true);
     try{await saveQueue;if(!context.canWrite()||draft!==original)return;
-      if(!operation.confirmed){const data=surveyForStorage(operation.snapshot);data.savedAt=new Date().toISOString();if(context.summaries)await context.update(context.ref(context.db),context.summaryApi.savePatch(data));else await context.set(context.ref(context.db,'sisventas/relevamientos/'+data.id),data);operation.confirmed=true;
-        if(context.sameActor()&&draft===original)pendingCleanup={context,original,fingerprint:JSON.stringify(operation.snapshot)};}
+      if(!operation.confirmed){const data=surveyForStorage(operation.snapshot);data.savedAt=new Date().toISOString();let stored=data;
+        if(context.summaries)stored=await guardarConResumen(context,data,original);
+        else await context.set(context.ref(context.db,'sisventas/relevamientos/'+data.id),data);
+        operation.confirmed=true;
+        if(context.sameActor()&&draft===original)pendingCleanup={context,original,data:stored,fingerprint:JSON.stringify(operation.snapshot)};}
       if(!context.canWrite()||draft!==original)return;await local(null,context.key,()=>context.sameActor()&&draft===original);if(!context.valid()||draft!==original)return;
       pendingCleanup=null;draft=null;window.notify('Relevamiento guardado');await list();
     }catch(e){if(context.valid()&&draft===original)window.notify(operation.confirmed?'El relevamiento ya está guardado. No se pudo limpiar el borrador local; pulsá «Completar guardado local» para reintentar.':'No se pudo guardar: '+e.message+'. El borrador se conserva.');}
@@ -180,8 +208,8 @@
     const state=listState;if(!state?.context.summaries)return;
     if(node.open)openSummaryDetail(node,state,false);else{state.details.get(node.dataset.surveyKey)?.stop();const body=node.querySelector('[data-survey-body]');if(body)body.innerHTML='';}
   },true);
-  document.addEventListener('sisventas:session-ended',()=>{stopList();retireDraft();draft=null;pendingCleanup=null;loadedContext=null;loadedOwner='';if(root())root().innerHTML='';});
-  document.addEventListener('sisventas:role-changed',()=>{stopList(true);retireDraft();});
+  function retireSession(){stopList();retireDraft();draft=null;pendingCleanup=null;loadedContext=null;loadedOwner='';if(root())root().innerHTML='';}
+  for(const name of ['session-ended','database-changed','permissions-changed','session-changed','role-changed'])document.addEventListener('sisventas:'+name,retireSession);
   document.addEventListener('sisventas:page-changed',e=>{if(e.detail.page==='relevamientos')open();else{stopList(true);retireDraft();}});
   function checkList(){const state=listState;if(!state)return;if(!listForeground()&&state.fingerprint&&state.context.sameActor()){if(state.paused)return;state.paused=true;state.closed=true;listEpoch++;state.off?.();state.off=null;state.details.forEach(detail=>detail.stop(false));finishList(state);return;}if(listForeground()&&state.paused&&state.context.sameActor()){void list();return;}if(!state.context.sameActor())stopList(true);else if(!state.context.valid())retireList(state);}
   document.addEventListener('visibilitychange',checkList);

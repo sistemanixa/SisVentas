@@ -19,11 +19,12 @@ const script = [
   part('function _restaurarControlesFiltrosVentas()', '// Ver detalle de una venta')
 ].join('\n');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function scenario() {
+function scenario(direct=false) {
   const events={}, stack=[], history=[], prompts=[], frames=[];
   let page='dashboard', index=-1, writes=0, focus=null, rows=[];
   const scroller={scrollTop:628,scrollLeft:21};
   function element(key){return {parentElement:scroller,dataset:{svSaleRow:key},focus(){focus=this;}};}
+  const item={dataset:{productoFbKey:'p1'},querySelector:()=>null};
   const edit=element(),row=element('k'),note={id:'venta-obs',value:'base'};
   const nodes={'venta-detalle-view':{style:{}},'ventas-list-view':{style:{}},
     'ventas-tbody':{replaceChildren(){rows=[];}},'ventas-search':{value:'V-1'},'ventas-estado':{value:'pendiente_pago'}};
@@ -41,7 +42,7 @@ function scenario() {
     document:{readyState:'loading',getElementById:id=>nodes[id],
       addEventListener(name,fn){events[name]=fn;},
       querySelector:s=>s==='.page.active'?{id:'page-'+page}:s.includes('data-sv-sale-edit')?edit:null,
-      querySelectorAll:s=>s.includes('data-sv-sale-row')?rows:s.includes('#page-venta')?[note]:[]},
+      querySelectorAll:s=>s==='#det-body tr'?[item]:s.includes('data-sv-sale-row')?rows:s.includes('#page-venta')?[note]:[]},
     location:{hash:''},history:{get state(){return history[index];},
       pushState(v,_,url){history[++index]=v;ctx.location.hash=url;},
       replaceState(v,_,url){history[index]=v;ctx.location.hash=url;},
@@ -59,12 +60,12 @@ function scenario() {
   ctx.SVBackNavigation.route(page,'#/'+page);
   ctx.svNavegarDirecto('detalle',()=>{});
   scroller.scrollTop=628;rows=[row];
-  ctx.verVenta('V-1',{currentTarget:row});
+  ctx.verVenta('V-1',direct?undefined:{currentTarget:row});
   scroller.scrollTop=199;scroller.scrollLeft=7;
   ctx.abrirEditorVenta('k',edit);
   ctx._filtrosVentas={};nodes['ventas-search'].value='';nodes['ventas-estado'].value='';
   async function settle(){await tick();while(frames.length)frames.shift()();}
-  return {ctx,nodes,note,edit,prompts,scroller,events,settle,
+  return {ctx,nodes,note,item,edit,prompts,scroller,events,settle,
     get page(){return page;},get rows(){return rows;},get focus(){return focus;},
     async leave(browser){if(browser)ctx.history.back();else ctx.volverAtrasSisVentas();await settle();},
     check(){assert.equal(writes,0);assert.equal(sale.total,888);}};
@@ -123,4 +124,49 @@ test('al volver a la lista, una búsqueda iniciada antes del repintado conserva 
  await f.settle();
  assert.equal(f.scroller.scrollTop,9);
  assert.notEqual(f.focus,f.rows[1]);assert.equal(input.value,'otro');f.check();
+});
+
+test('Venta abierta sin fila: cancelar protege la edición y aceptar vuelve al detalle',async()=>{
+ const f=scenario(true);f.note.value='modificado';await f.leave(false);
+ assert.equal(f.prompts.length,1);f.prompts.shift()(false);await f.settle();
+ assert.equal(f.page,'venta');await f.leave(true);f.prompts.shift()(true);await f.settle();
+ assert.equal(f.focus,f.edit);assert.equal(f.page,'detalle');f.check();
+});
+test('Dos productos con texto e importe iguales se distinguen por la clave de la línea',async()=>{
+ const f=scenario();f.item.dataset.productoFbKey='p2';await f.leave(false);
+ assert.equal(f.prompts.length,1);f.prompts.shift()(false);await f.settle();assert.equal(f.page,'venta');f.check();
+});
+test('Cambio de actor retira el documento editable y no lo guarda',async()=>{
+ const f=scenario();f.ctx._ventaEditandoOriginal={fbKey:'k'};f.ctx.currentUserUid='otro';
+ f.events['sisventas:session-changed']();await f.settle();
+ assert.equal(f.ctx._ventaEditandoFbKey,null);assert.equal(f.ctx._ventaEditandoOriginal,null);f.check();
+});
+
+test('Un guardado iniciado mientras se confirma impide descartar el editor',async()=>{
+ const f=scenario();f.note.value='en edición';await f.leave(false);
+ f.ctx._ventaGuardadoEnCurso=true;f.prompts.shift()(true);await f.settle();
+ assert.equal(f.page,'venta');await f.leave(false);assert.equal(f.prompts.length,0);
+ assert.equal(f.note.value,'en edición');f.check();
+});
+test('La salida limpia directa devuelve foco al detalle y no inventa una fila',async()=>{
+ const f=scenario(true);await f.leave(false);assert.equal(f.focus,f.edit);
+ f.ctx.volverListaVentas();await f.settle();assert.equal(f.focus,f.edit);
+ assert.equal(f.prompts.length,0);f.check();
+});
+test('Retiro al cerrar sesión aunque el SDK todavía conserve el objeto usuario',async()=>{
+ const f=scenario();f.ctx._ventaEditandoOriginal={fbKey:'k'};
+ f.note.value='contenido';f.events['sisventas:session-ended']();
+ assert.equal(f.note.value,'');assert.equal(f.ctx._ventaEditandoOriginal,null);
+ assert.equal(f.rows.length,0);assert.equal(f.focus,null);f.check();
+});
+test('Cambiar sólo el valor monetario interno con presentación igual pide confirmación',async()=>{
+ const f=scenario();f.note.dataset={raw:'31.04'};await f.leave(false);
+ assert.equal(f.prompts.length,1);f.prompts.shift()(false);await f.settle();
+ assert.equal(f.page,'venta');f.check();
+});
+
+test('Otra venta en edición no hereda la autorización de salida anterior',async()=>{
+ const f=scenario();f.ctx._ventaEditandoFbKey='otro';f.note.value='nueva edición';
+ await f.leave(false);assert.equal(f.page,'venta');assert.equal(f.prompts.length,0);
+ assert.equal(f.ctx._ventaEditandoFbKey,'otro');f.check();
 });

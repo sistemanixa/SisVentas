@@ -9,7 +9,7 @@ function fixture(options={}){
  const doc={hidden:false,visibilityState:'visible',getElementById:id=>id==='page-relevamientos'?page:null,addEventListener:(name,fn)=>(events[name]||=[]).push(fn)};
  const database={transaction(){const tx={objectStore(){return {delete(){const request={};queueMicrotask(()=>tx.oncomplete?.());return request;}}}};return tx;}};
  const indexedDB={open(){const req={result:database};queueMicrotask(()=>req.onsuccess?.());return req;}};
- const window={SISVENTAS_SURVEY_SUMMARIES_READY:true,SVSurveySummaries:Model,isAuthenticated:true,currentUserUid:'fixture',currentUser:'Persona ficticia',currentUserEmail:'fixture@example.test',currentRole:'tecnico',fbAuth:{currentUser:{uid:'fixture'}},PERMISOS_ROLES:{tecnico:{indiceRevision:1}},_svOperacionesSesionEpoch:1,_svDataEpoch:1,_impersonacionOriginal:null,location:{hash:'#/relevamientos'},permisoModulo:()=>true,fbDB:{},fbRef:(_,p)=>p,fbSet:()=>assert.fail('No guardado sólo de detalle'),fbUpdate:(path,patch)=>{updates.push({path,patch});return options.update?options.update(path,patch):Promise.resolve();},fbOnValue(path,receive,error){const entry={path,receive,error,stops:0};watches.push(entry);if(options.throwDetail&&path.startsWith(Model.DETAIL+'/'))throw Error('Fallo ficticio al suscribir');return ()=>entry.stops++;},SVDataReadiness:{beginSource:name=>{assert.equal(name,'relevamientos');return {ready:()=>loading.ready++,error:()=>loading.error++,cancel:()=>loading.cancel++};}},notify:message=>notices.push(message),addEventListener(){},scrollTo(){}};
+ const window={SISVENTAS_SURVEY_SUMMARIES_READY:true,SVSurveySummaries:Model,isAuthenticated:true,currentUserUid:'fixture',currentUser:'Persona ficticia',currentUserEmail:'fixture@example.test',currentRole:'tecnico',fbAuth:{currentUser:{uid:'fixture'}},PERMISOS_ROLES:{tecnico:{indiceRevision:1}},_svOperacionesSesionEpoch:1,_svDataEpoch:1,_impersonacionOriginal:null,location:{hash:'#/relevamientos'},permisoModulo:()=>true,fbDB:{},fbRef:(_,p)=>p,fbGet:async()=>({val:()=>null}),fbSet:()=>assert.fail('No guardado sólo de detalle'),fbUpdate:(path,patch)=>{updates.push({path,patch});return options.update?options.update(path,patch):Promise.resolve();},fbOnValue(path,receive,error){const entry={path,receive,error,stops:0};watches.push(entry);if(options.throwDetail&&path.startsWith(Model.DETAIL+'/'))throw Error('Fallo ficticio al suscribir');return ()=>entry.stops++;},SVDataReadiness:{beginSource:name=>{assert.equal(name,'relevamientos');return {ready:()=>loading.ready++,error:()=>loading.error++,cancel:()=>loading.cancel++};}},notify:message=>notices.push(message),addEventListener(){},scrollTo(){}};
  const context={window,document:doc,console,Date,Promise,crypto:crypto.webcrypto,indexedDB,navigator:{onLine:true},setTimeout,clearTimeout};
  vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,'window.__surveySummaryTest={list,stopList,openSummaryDetail,getState:()=>listState,getDraft:()=>draft,setDraft(value){draft=value;loadedOwner=owner();loadedContext=draftContext();},save};})();'),context);
  const api=window.__surveySummaryTest,index=Planner.plan({'REL-ficticio':sample()}).index;
@@ -42,4 +42,20 @@ test('guardar envía un único update atómico de detalle y resumen y limpia só
 });
 test('fallo del update conserva borrador y no confirma un resumen separado',async()=>{
  const f=fixture({update:()=>Promise.reject(Error('Fallo ficticio'))}),row=sample();f.api.setDraft(row);await f.api.save();assert.equal(f.updates.length,1);assert.equal(f.api.getDraft(),row);assert.equal(f.watches.length,0);assert.ok(f.notices.some(message=>message.includes('El borrador se conserva')));
+});
+test('Acuse perdido, sesión recreada y mismo borrador no reenvían la escritura ni reinician savedAt',async()=>{
+ let tree={};const row=sample(),f=fixture({update:async(_,patch)=>{tree=structuredClone(patch);throw Error('corte');}});
+ const get=async key=>({val:()=>tree[key]??null});
+ f.window.fbGet=get;f.api.setDraft(row);await f.api.save();assert.equal(f.updates.length,1);assert.ok(f.api.getDraft());
+ const before=structuredClone(tree),again=fixture();again.window.fbGet=get;again.api.setDraft(structuredClone(row));await again.api.save();
+ assert.equal(again.updates.length,0);assert.equal(again.api.getDraft(),null);assert.deepEqual(tree,before);
+});
+for(const kind of ['detalle','resumen','error','revocado'])test('Relevamiento evita sustitución ante '+kind,async()=>{
+ const f=fixture(),row=sample();f.api.setDraft(row);
+ f.window.fbGet=async path=>{
+  if(kind==='error')throw Error('Lectura denegada');
+  if(kind==='revocado')f.window.fbDB={};
+  return {val:()=>path.startsWith((kind==='detalle'?Model.DETAIL:Model.INDEX)+'/')?{id:row.id,cliente:'Otro'}:null};
+ };
+ await f.api.save();assert.equal(f.updates.length,0);assert.equal(f.api.getDraft(),row);
 });

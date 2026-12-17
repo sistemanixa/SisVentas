@@ -10,7 +10,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 const v4Reviewed={
  imprimirComprobanteVentaActual:'5ccd566d3eb3b809b3fb963b2346d16b39943520e6c360ed14dbf5daac6a9984',
  chatEnviar:'78c85c98b80aba70b8fdbcc06fc23518737959b31429d7c658d7ac5862a40d82',
- guardarNuevoGenerico:'1f09539516fb96e9d6d603e06a52dedbcfd48e6026415c6fc831a9960c757de6',
+ guardarNuevoGenerico:'4f6b73d474c0a8b3308b7798d924c0bef5a99f158bbb6662413004ac13d4e13b',
  guardarGarantia:'ac6fbf2b94ace3758c1d99b5c9cf8be14cf236bc229ad571af4d8de684ea4dcb'
 };
 for(const change of changes.filter(change=>!['registrarMovCaja','toggleChecklistFase'].includes(change.name)))test(change.name+' active action retains the reviewed acknowledged operation',()=>{

@@ -126,3 +126,21 @@ test('La edición CAS denegada o con registro borrado falla cerrada y siempre re
   f.c.fbOnValue=(ref,next,error)=>{const read={ref,next,error,stopped:false};f.reads.push(read);return()=>{read.stopped=true;};};const task=f.c.guardarEquipo();await settle();if(failure==='read')f.reads[0].error(Error('PERMISSION_DENIED'));else{f.reads[0].next({val:()=>({descripcion:'Anterior'})});await settle();f.finish(0,failure==='transaction'?{reject:'PERMISSION_DENIED'}:{});}assert.equal(await task,false);assert.equal(f.reads[0].stopped,true);assert.equal(f.stats().closedEquipment,0);assert.equal(f.nodes['eq-ficha-view'].button.disabled,false);if(failure==='deleted')assert.equal(f.records.size,0);
  }
 });
+for(const photos of [0,1])test('Orden real de carga, Equipo confirma con '+photos+' adjuntos preparados',async()=>{
+ const f=fixture(),{c}=f;
+ vm.runInContext(require('node:fs').readFileSync('js/core/image-attachment-standard.js','utf8'),c);
+ const image={data:'data:image/png;base64,AA==',nombre:'foto.png',metodo:'adjunto_base64'};
+ c.eqFotosTemp=photos?[image]:[];
+ const task=c.guardarEquipo();await settle();f.finish(0);await settle();
+ if(photos){
+  assert.equal(f.transactions.length,2);assert.equal(c.eqFotosTemp.length,1);assert.equal(f.stats().closedEquipment,0);
+  assert.match(f.transactions[1].ref.path,/^sisventas\/equipos\/ficticio-1\/fotos\/ficticio-2$/);f.finish(1);
+ }
+ assert.equal(await task,true);assert.equal(f.stats().closedEquipment,1);assert.equal(f.records.size,1+photos);
+ if(photos){const photo=f.records.get(f.transactions[1].ref.path);assert.deepEqual(Object.keys(photo).sort(),['adjunto','fecha','metodo','tecnico','url']);
+  assert.equal(photo.metodo,'adjunto_base64');assert.deepEqual(photo.adjunto,image);assert.equal(photo.url,image.data);assert.equal(c.eqFotosTemp.length,0);}
+});
+test('Equipo abierto en otra base no dispara una transacción',async()=>{
+ const f=fixture();f.c.abrirNuevoEquipo();f.nodes['eq-f-desc'].value='Prueba';f.c.fbDB={};const task=f.c.guardarEquipo();await settle();
+ assert.equal(f.transactions.length,0);assert.equal(await task,false);
+});

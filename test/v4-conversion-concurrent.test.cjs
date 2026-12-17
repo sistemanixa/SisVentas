@@ -221,3 +221,53 @@ for(const uid of ['u','v'])test('conversión aceptada mantiene trazas, cobertura
  a.equal((await view(false,uid==='u'?'v':'u').convert(b.get(path))).reutilizada,true);
  a.deepEqual(b.state,before);a.equal(commits,1);
 });
+
+for (const mode of ['off','on','lost','broken']) test('Traza de conversión sin datos · '+mode,async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view(mode==='lost'),lines=[];
+ await v.edit(b.get(path),'original',terms(100));
+ if(mode!=='off')v.c.SVTracePhases=true;
+ v.c.console={info(...args){lines.push(args);if(mode==='broken')throw Error('diagnóstico no disponible');}};
+ const convert=v.convert(b.get(path));
+ if(mode==='lost')await a.rejects(convert,/Lost ACK/);else await convert;
+ a.equal(b.get(target).total,100);a.equal(b.get(counter),10);
+ if(mode==='off'){a.deepEqual(lines,[]);return;}
+ const phases=['preparacion','bloqueo','relectura','contador','escritura',mode==='lost'?'liberacion':'verificacion'];
+ a.deepEqual(lines.map(line=>line[1]),phases);
+ for(const [i,line] of lines.entries()){
+   a.equal(line.length,4);a.equal(line[0],'[V4 conversión]');
+   a.equal(line[2],mode==='lost'&&i===4?'error':'respuesta');
+   a.ok(Number.isFinite(line[3])&&line[3]>=0);
+ }
+});
+
+test('Cuentas coordinadas: compare del bloqueo, contador SDK, atomic y lectura conjunta',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ await v.edit(b.get(path),'original',terms(100));
+ const before=b.commands.length,timeline=[];
+ const transaction=v.c.fbRunTransaction,send=v.c.fetch,read=v.c.fbGet;
+ v.c.fbRunTransaction=(ref,...args)=>{
+   if(ref.path===counter)timeline.push('contador');
+   return transaction(ref,...args);
+ };
+ v.c.fetch=(url,opts)=>{
+   if(url.endsWith('/laboral/escritura')){
+     const body=JSON.parse(opts.body);
+     timeline.push(Port.isConversion(body)?'atomic':body.kind);
+   }
+   return send(url,opts);
+ };
+ v.c.fbGet=(ref,...args)=>{
+   if(timeline.includes('atomic') && (ref.path===path || ref.path===target))
+     timeline.push(ref.path===path?'presupuesto':'venta');
+   return read(ref,...args);
+ };
+ await v.convert(b.get(path));
+ a.deepEqual(b.commands.slice(before).map(x=>x.kind),['compare','atomic']);
+ a.equal(b.commands[before].path,path+'/conversionEnCurso');
+ a.deepEqual(timeline.slice(0,3),['compare','contador','atomic']);
+ a.deepEqual([...new Set(timeline.slice(3))].sort(),['presupuesto','venta']);
+ const retry=view(),lines=[];retry.c.SVTracePhases=true;retry.c.console={info:(...args)=>lines.push(args)};
+ const reused=await retry.convert(b.get(path));
+ a.equal(reused.reutilizada,true);a.equal(b.commands.length,before+2);a.equal(b.get(counter),10);
+ a.deepEqual(lines.map(x=>x[1]),['preparacion','venta-existente']);
+});
