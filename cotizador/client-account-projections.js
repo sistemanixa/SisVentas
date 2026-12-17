@@ -13,7 +13,22 @@ async function rebuildLedgers({patch,raw}){
  // Only ledger destinations are appended below; sources and memberships are
  // fixed during this pass, so index their intersections once, in patch order.
  const project=compiledOverlay(patch);
- for(const[path,account]of Object.entries(patch).filter(([path])=>new RegExp('^'+P.ROOT+'/records/[^/]+/[a-f0-9]{64}$').test(path))){const[,scope,id]=path.slice(P.ROOT.length+1).split('/'),ledgerPath=P.ROOT+'/ledgers/'+scope+'/'+id;if(!account){patch[ledgerPath]=null;continue;}const inputs={account,sales:[],payments:[]};for(const kind of ['sales','payments']){const memberPath=P.ROOT+'/members/'+scope+'/'+id+'/'+kind,members=project(memberPath,await raw(memberPath))||{};for(const member of Object.values(members)){const sourcePath=P.ROOT+'/sources/'+kind+'/'+member.key,source=project(sourcePath,await raw(sourcePath));if(!source||source.accountId!==id||!M.scopes(source.ownerUid).includes(scope))throw fail('El extracto tiene un miembro fuera de su ámbito.');inputs[kind].push(source);}}const ledger=Ledger.build(inputs),{movements,...meta}=ledger;meta.days={};for(const row of movements){const day=row.date||'0000-00-00';if(!meta.days[day])meta.days[day]={openingCents:row.openingCents,closingCents:row.balanceCents,count:0};meta.days[day].closingCents=row.balanceCents;meta.days[day].count++;}patch[ledgerPath]={meta,rows:Object.fromEntries(movements.map(row=>[row.sort,row]))};}
+ for(const[path,account]of Object.entries(patch).filter(([path])=>new RegExp('^'+P.ROOT+'/records/[^/]+/[a-f0-9]{64}$').test(path))){const[,scope,id]=path.slice(P.ROOT.length+1).split('/'),ledgerPath=P.ROOT+'/ledgers/'+scope+'/'+id;if(!account){patch[ledgerPath]=null;continue;}const inputs={account,sales:[],payments:[]};for(const kind of ['sales','payments']){const memberPath=P.ROOT+'/members/'+scope+'/'+id+'/'+kind,members=project(memberPath,await raw(memberPath))||{};
+   // Preserve membership order and drain all started reads before leaving the guard.
+   const rows=Object.values(members);
+   for(let offset=0;offset<rows.length;offset+=4){
+    const batch=await Promise.allSettled(rows.slice(offset,offset+4).map(async member=>{
+     const sourcePath=P.ROOT+'/sources/'+kind+'/'+member.key;
+     const source=project(sourcePath,await raw(sourcePath));
+     if(!source||source.accountId!==id||!M.scopes(source.ownerUid).includes(scope))throw fail('El extracto tiene un miembro fuera de su ámbito.');
+     return source;
+    }));
+    for(const result of batch){
+     if(result.status==='rejected')throw result.reason;
+     inputs[kind].push(result.value);
+    }
+   }
+  }const ledger=Ledger.build(inputs),{movements,...meta}=ledger;meta.days={};for(const row of movements){const day=row.date||'0000-00-00';if(!meta.days[day])meta.days[day]={openingCents:row.openingCents,closingCents:row.balanceCents,count:0};meta.days[day].closingCents=row.balanceCents;meta.days[day].count++;}patch[ledgerPath]={meta,rows:Object.fromEntries(movements.map(row=>[row.sort,row]))};}
 }
 // Called inside the same financial fence, after commercial summary generation.
 // Disabled candidates do not read customer roots or alter an original record.

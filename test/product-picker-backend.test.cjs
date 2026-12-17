@@ -29,3 +29,25 @@ test('REST reader bounds query/body, propagates user Rules denial, and never fal
 test('HTTP rejects unknown routes/method/query and uses authenticated actor only',async()=>{let called=0;const h=HTTP.create({authorize:async()=>({uid:'real'}),source:{search:async a=>{assert.equal(a.uid,'real');called++;return{ok:true,items:[],nextCursor:null};},verify:async()=>{throw Error('unused');}}});await assert.rejects(h.handle({method:'GET',url:HTTP.SEARCH},{}),{statusCode:405});await assert.rejects(h.handle({method:'POST',url:HTTP.SEARCH+'?x=1'},{}),{statusCode:400});await h.handle({method:'POST',url:HTTP.SEARCH},{});assert.equal(called,1);});
 
 test('Firebase numeric key pagination preserves SDK order across inclusive cursors',async()=>{const f=fixture();for(const k of ['A','3','02','-3','2'])f.add(k,product());let cursor=null,out=[];do{const page=await f.search('vision',{limit:2,cursor});out.push(...page.items.map(r=>r.productKey));cursor=page.nextCursor;}while(cursor);assert.deepEqual(out,['-3','2','02','3','A']);});
+test('lectura progresiva: límite, reintento fresco y revocación',async()=>{
+ const f=fixture();
+ for(let i=0;i<50;i++)f.add('p'+i,product());
+ let active=0,peak=0;
+ f.setHook(async path=>{
+  if(!path.includes('/rows/'))return;
+  peak=Math.max(peak,++active);
+  await new Promise(resolve=>setImmediate(resolve));active--;
+ });
+ const first=await f.search('vision',{limit:12});
+ assert.equal(first.items.length,12);
+ assert.equal(f.stats[0].indexRowsRead,12);
+ assert.equal(peak,6);
+ const second=await f.search('vision',{limit:12,cursor:first.nextCursor});
+ assert.equal(new Set([...first.items,...second.items].map(i=>i.productKey)).size,24);
+ f.setHook(path=>{if(path.includes('/rows/'))throw Error('offline')});
+ await assert.rejects(f.search('vision'),/offline/);
+ f.setHook(null);
+ assert.equal((await f.search('vision')).items.length,25);
+ f.setHook(path=>{if(path.includes('/rows/'))f.permissions.indiceRevision=8});
+ await assert.rejects(f.search('vision'));
+});

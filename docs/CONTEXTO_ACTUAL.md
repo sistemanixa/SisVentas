@@ -1,3 +1,7 @@
+## V4 · Optimización del servidor · 16/12/2026
+
+Seis bloques integrados en rama aislada. Visibilidad de 50 ventas 58→8 lecturas y búsqueda de 12 productos 59→21. Paralelismo limitado en saldos, recibos múltiples, autorización de borrado y validación de compras. Mediciones sintéticas, sin despliegue. 145 pruebas focalizadas aprobadas. En la selección ampliada cuatro fallos de dependencias locales resueltos al reponer scripts y Playwright, 21/21 en los cuatro archivos al repetir. No sumar corridas superpuestas. Pendiente prueba bajo carga y validación de versión V3 vigente antes de portar.
+
 ## V4 local · 16/12/2026 · Deshacer entrega
 
 Administrador con permiso de entrega, primer remito nuevo de una línea en OT abierta sin movimientos posteriores. Se revierte el traslado y el ajuste automático en la misma operación, conservando el remito en auditoría. Pruebas locales de stock cero, parcial y ausente, doble clic, permisos, cambios concurrentes y repetición. Pendientes circuito directo, remitos antiguos o múltiples, ensayo integrado en emulador y validación de la interfaz completa. Sin publicación.
