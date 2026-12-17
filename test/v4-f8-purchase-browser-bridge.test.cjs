@@ -68,6 +68,7 @@ for(const history of [true,false])test('F8 · puente de compra local H='+history
    await submit;stock(2,1);
    a.equal(f.get(op+'/recepciones').length,1);
    a.equal(f.get('sisventas/ventas/s/costoTotal'),44);
+   await require('./helpers/f8-operator-ot.cjs').finishReceivedSale(b);
    a.deepEqual(kinds,['prepare-sale','save-materials','confirm','receipt']);
    a.deepEqual(denied,[]);
   }

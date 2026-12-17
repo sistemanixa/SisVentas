@@ -7211,3 +7211,7 @@ La actualización propia de decisiones ya no invalida el envío de confirmación
 ### V4: documentar segunda ronda y comprobar reapertura de Caja
 
 Ver docs/v4/segunda-ronda-17-diciembre.md. Ocho pruebas de Caja aprobadas tras incluir el retiro y captura de sesión en las pruebas. Sólo local, sin activación.
+
+### V4: enlazar materiales de la venta convertida con la OT nueva
+
+Al crear una OT, sólo se toma el dato técnico de producto si ambas claves coinciden y ninguna otra referencia lo contradice. Sin inferencia por código ni número. 89/89 locales con venta pagada 242, costo 44, dos unidades entregadas sin ajuste, un remito, instalación, cierre y relectura. Pendiente transporte compartido.

@@ -14,6 +14,23 @@ async function fixture({ots={},sale={},customer={},realAuthority=false}={}){
  return {backend,command,reserved:()=>reserved,verified:()=>verified};
 }
 function ot(id,extra={}){return {id,origen:'venta',ventaId:'V-FICTION',ventaFbKey:'v',ventaKey:'v',clienteFbKey:'c',materiales:[],...extra};}
+test('La OT nueva completa la identidad sólo con las dos referencias exactas de la venta',()=>{
+ const {productoKey,...row}=material;
+ for(const extra of [{},{pid:'p'},{productoFbKey:'p'},{pid:'',productoFbKey:'p'},{pid:'p',productoFbKey:''},{pid:'',productoFbKey:''},{id:'p',sku:'p',cod:'p',productoId:'p'},{esManoDeObra:true},{pid:'p',productoFbKey:'p',productKey:'p'}]){
+  const sale={items:[{...row,...extra}]},before=structuredClone(sale);
+  const result=Command.build({sale,saleKey:'v',customer:{nombre:'Cliente'},customerKey:'c',number:'OT-001',at:Date.now(),user:'Operador'});
+  assert.equal(result.materiales[0].productoKey,extra.pid==='p'&&extra.productoFbKey==='p'?'p':undefined);
+  assert.deepEqual(sale,before);
+ }
+});
+test('Referencias contradictorias o inválidas paran el alta antes de reservar número o escribir',async()=>{
+ for(const extra of [{productoKey:'q'},{productoId:'q'},{productKey:'q'},{fbKeyProducto:'q'},{pid:'q'},{productoFbKey:'p '},{pid:1,productoFbKey:1},{pid:'../p',productoFbKey:'../p'}]){
+  const row={cod:'CAM',desc:'Cámara',qty:1,pid:'p',productoFbKey:'p',...extra};
+  const f=await fixture({sale:{items:[material,row]}}),before=f.backend.get('sisventas');
+  await assert.rejects(f.command.execute(actor,body),{statusCode:409,code:'SV_OT_SALE_CREATE_REVIEW'});
+  assert.equal(f.reserved(),0);assert.equal(f.backend.commits.length,0);assert.deepEqual(f.backend.get('sisventas'),before);
+ }
+});
 test('Guard y proyectores genuinos crean OT y vínculo de venta en un solo PATCH; recibo compacto',async()=>{
  const f=await fixture(),before=f.backend.get('sisventas/ventas/v'),result=await f.command.execute(actor,body),record=f.backend.get('sisventas/ordenes_trabajo/'+result.key);
  assert.equal(result.created,true);assert.equal(record.id,'OT-001');assert.equal(result.record.fbKey,result.key);assert.equal(record.ventaFbKey,'v');assert.equal(f.backend.get('sisventas/ventas/v/otId'),result.key);assert.equal(f.backend.commits.length,1);assert.ok(f.backend.commits[0]['sisventas/ordenes_trabajo/'+result.key]);assert.ok(f.backend.commits[0]['sisventas/ventas/v']);

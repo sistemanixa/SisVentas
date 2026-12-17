@@ -24,21 +24,31 @@ async function validateWrites({actor,patch,raw,get}){
   if(!Object.hasOwn(patch,salePath)||sale?.otId!==otKey||sale?.otNumero!==after.id||sale?.otGenerada!==true||technical(after).some(k=>k!==proof.saleKey)||!technical(after).length)throw fail(409,'La OT y su venta deben confirmarse juntas.','SV_OT_SALE_CREATE_REQUIRED');
  });
 }
-function build({sale,saleKey,customer,customerKey,number,at,user,visits=0}){
- const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
- const name=text(customer.nombre||customer.razonSocial),dir=address(sale)||address(customer);
- if(!name)throw fail(409,'La ficha del cliente necesita un nombre antes de crear la OT.');
+function newMaterials(sale){
  if(!Array.isArray(sale.items)||sale.items.length>1000)throw fail(409,'Los materiales de la venta requieren revisión.');
- const materials=sale.items.map(item=>{
+ return sale.items.map(item=>{
   if(!plain(item))throw fail(409,'Hay un material de venta inválido.');
   const vendida=Rows.quantity(item),desc=text(item.desc||item.nombre||item.descripcion||item.producto);
   if(!desc||!Number.isFinite(vendida)||vendida<=0)throw fail(409,'Revisá la descripción y cantidad de los materiales de la venta.');
   const row=structuredClone(item);
+  // Only the two matching sale references can supply a missing delivery key.
+  const refs=['productoKey','productoId','pid','fbKeyProducto','productoFbKey','productKey']
+   .map(field=>item[field]).filter(value=>value!=null&&value!=='');
+  if(refs.length>1&&refs.some(value=>!key(value)||value!==refs[0]))throw fail(409,'Revisá las referencias de producto de la venta antes de crear la OT.');
+  if((row.productoKey==null||row.productoKey==='')&&key(item.pid)&&item.pid===item.productoFbKey)row.productoKey=item.pid;
   // This is a new visit. Commercial/product snapshots survive; physical events
   // from a reused sale item cannot become a delivery or installation here.
   for(const k of Object.keys(row))if(/^(?:instalada|cantidadInstalada|entregada|entregadaEn|entregado|devuelta|devuelto|custodia|enTecnico|danada|faltante|stockRegistro|stockRevision|stockPendiente|stockBaseInstalada|historialCustodia|rendiciones)/.test(k))delete row[k];
   return {...row,cod:text(item.cod||item.codigo||item.sku),desc,vendida,instalada:0,custodiaActiva:false,entregada:0,devueltaPendiente:0,devuelta:0,enTecnico:0,danada:0,faltante:0,custodiaClasificada:false};
  });
+}
+function build(input){
+ return buildRecord(input,newMaterials(input.sale));
+}
+function buildRecord({sale,saleKey,customer,customerKey,number,at,user,visits=0},materials){
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
+ const name=text(customer.nombre||customer.razonSocial),dir=address(sale)||address(customer);
+ if(!name)throw fail(409,'La ficha del cliente necesita un nombre antes de crear la OT.');
  return {id:number,ventaId:sale.id||sale.numero||'',ventaFbKey:saleKey,ventaKey:saleKey,cliente:name,clienteId:text(customer.id||customer.clienteId||sale.clienteId),clienteFbKey:customerKey,clienteKey:customerKey,origen:'venta',estado:'pendiente',tecnico:'',fecha:day,hora:'09:00',duracion:'4 horas',dir,direccion:dir,descripcion:'OT generada desde venta '+text(sale.id||sale.numero),progreso:0,tipoVisita:visits?'Mantenimiento':'Instalación nueva',esRepetida:visits>0,visitaNro:visits+1,checks:{preparacion:Array(5).fill(false),instalacion:Array(3).fill(false),verificacion:Array(6).fill(false)},materiales:materials,audit:[{fecha:new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short'}).format(at),usuario:user,accion:'OT creada y asociada desde la venta'}],ts:at};
 }
 function create({store,guard,verifyActor,reserveNumber,enabled=false,now=Date.now}={}){
@@ -84,12 +94,13 @@ function create({store,guard,verifyActor,reserveNumber,enabled=false,now=Date.no
    else{
     const refs=[sale.clienteFbKey,sale.clienteKey].map(text).filter(Boolean);if(!refs.length||refs.some(v=>v!==refs[0])||!key(refs[0]))throw fail(409,'La venta necesita una ficha de cliente inequívoca.');
     const customer=await userRead('sisventas/clientes/'+refs[0]);if(!plain(customer))throw fail(409,'La ficha de cliente de la venta no existe.');
+    const materials=newMaterials(sale);
     const number=await reserveNumber(max);if(!Number.isSafeInteger(number)||number<=max)throw fail(409,'No se pudo reservar un número único de OT.');
     otKey='ot_'+digest([actor.uid,body.saleKey,body.id]).slice(0,40);
     const [existing,directory]=await pool(['sisventas/ordenes_trabajo/'+otKey,'sv_chat_directorio/'+actor.uid],read);
     if(existing!==null)throw fail(409,'La identidad de la nueva OT ya está ocupada.');
     const dir=address(sale)||address(customer),visits=Object.values(summaries).filter(row=>(row.clienteFbKey===refs[0]||row.clienteKey===refs[0])&&address(row)===dir&&dir).length;
-    record=build({sale,saleKey:body.saleKey,customer,customerKey:refs[0],visits,number:'OT-'+String(number).padStart(3,'0'),at:stamp,user:text(directory?.nombre)||'Usuario'});created=true;
+    record=buildRecord({sale,saleKey:body.saleKey,customer,customerKey:refs[0],visits,number:'OT-'+String(number).padStart(3,'0'),at:stamp,user:text(directory?.nombre)||'Usuario'},materials);created=true;
     creations.set(otSaleCreation,{uid:actor.uid,id:body.id,saleKey:body.saleKey,key:otKey,recordHash:digest(record)});
    }
    const patch={};if(created)patch['sisventas/ordenes_trabajo/'+otKey]=record;
