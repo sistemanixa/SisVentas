@@ -41,15 +41,24 @@ async function run(){
     if(!Object.keys(body).some(p=>p.startsWith('sv_ot_fields_audit/o/')))missingAudit.push(path);
    }
   });
+  if(mode==='domicilio'){
+   a.equal(result.blocked,true);a.deepEqual(result.targets,[]);
+   const audit=rules.sv_ot_fields_audit.$a.$b;
+   a.match(audit['.write'],/svLaborService!==true/);
+   a.ok(audit['.write'].includes("!root.child('sv_labor_guard').exists()"));
+   a.ok(audit['.write'].includes("sv_labor_guard/expiresAt').val()<=now"));
+   a.ok(audit['.validate'].includes("child('at').val()===now"));
+   a.ok(roots[0].includes("sv_labor_guard/expiresAt').val()>now"));
+   const entries=Object.keys(result.plan).map(p=>coverage(p.replace(/^sv_ot_fields_audit[/]o[/].+$/,'sv_ot_fields_audit/o/fixture')));
+   a.equal(entries.length,17);a.ok(entries.every(e=>e.write.length));
+   const summary={mode,planned:entries.length,targets:0,blocked:'service-and-lease-incompatible'};
+   report.results.push({...summary,entries});console.log(JSON.stringify(summary));continue;
+  }
   const entries=result.targets.map(p=>coverage(p.replace(/^sv_labor_receipts\/.+$/,'sv_labor_receipts/fixture')));
   const missing=entries.filter(e=>!e.write.length).map(e=>e.path);
   const summary={mode,expected:result.expected.length,source:result.source.length,targets:entries.length,covered:entries.length-missing.length,missing,missingAudit};
   console.log(JSON.stringify(summary));
-  if(mode!=='domicilio'){a.deepEqual(missing,[]);a.deepEqual(missingAudit,[]);}
-  else{
-   a.deepEqual(missing.map(k=>k.split('/').at(-1)).sort(),['tsUltimaEdicion','usuarioUltimaEdicion']);
-   a.equal(missingAudit.length,2);
-  }
+  a.deepEqual(missing,[]);a.deepEqual(missingAudit,[]);
   report.results.push({...summary,entries});
  }
  if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify(report,null,2),{flag:'wx'});

@@ -7283,3 +7283,7 @@ Se conserva la clave técnica del cliente elegido y se descartan asignaciones am
 ### V4: impedir altas rápidas duplicadas y conservar apellidos con apóstrofo
 
 150/150 pruebas Node. El alta rápida usa el mismo comando de Clientes, se retira al cambiar la sesión y la selección de OT no guarda dos veces. El control en navegador previo a este ajuste es el de c786e7b4.
+
+### V4: auditar la actualización coordinada del domicilio de OT
+
+207/207 Node. Se exige la autorización del campo y se preservan los domicilios personalizados. Verificación estructural del contrato, sin dar por admitida la escritura nativa.

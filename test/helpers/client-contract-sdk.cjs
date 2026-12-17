@@ -19,6 +19,13 @@ module.exports=async function checkClient({em,env,dep,rulesHash}){
  const {ref,set,update}=dep('firebase/database');
  const report=[];
  for(const mode of scenarios)for(const revoked of [false,true]){
+  if(mode==='domicilio'){
+   if(!revoked){
+    const local=await exercise(mode,()=>a.fail('No corresponde enviar el plan de OT'));
+    report.push({mode,stage:'local',blocked:local.blocked,native:false});
+   }
+   continue;
+  }
   const row={mode,revoked,lock:false,committed:false};
   report.push(row);
   const denied=Error('Rechazo local');
@@ -54,7 +61,7 @@ module.exports=async function checkClient({em,env,dep,rulesHash}){
     row.receipt=true;
    });
   }catch(error){if(error!==denied)throw error;}
-  row.expected=mode!=='domicilio'&&!revoked;
+  row.expected=!revoked;
   row.ok=row.lock&&row.committed===row.expected&&(row.committed?row.receipt:row.intact);
  }
  return report;

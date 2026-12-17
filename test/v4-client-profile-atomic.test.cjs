@@ -50,6 +50,7 @@ function fixture(){
 for(const mode of ['alta','sede','editar','domicilio'])test('Clientes · '+mode+' y recuperación sin segundo envío',async()=>{
  const {app,state,store,add,edit}=fixture(),original=structuredClone(store);
  const go=()=>mode==='alta'?add():mode==='sede'?add({_clienteEstructuraDestinoKey:'g'}):mode==='editar'?edit():edit({dir:'Dos',direccion:'Dos'});
+ if(mode==='domicilio')app.otData[0].direccionPersonalizada=store[ot].direccionPersonalizada=original[ot].direccionPersonalizada=true;
  state.lost=true;
  await a.rejects(go());
  const saved=structuredClone(store);
@@ -57,7 +58,7 @@ for(const mode of ['alta','sede','editar','domicilio'])test('Clientes · '+mode+
  a.deepEqual(saved,store);a.equal(state.requests.length,1);
  const id=result.cliente.fbKey,binding=store[index+id],tree=store[group+binding.clienteKey],office=tree.sedes[binding.sedeKey];
  a.equal(office.legacyFbKey,id);
- a.equal(Object.keys(state.requests[0].expectedHashes).length,mode==='domicilio'?4:3);
+ a.equal(Object.keys(state.requests[0].expectedHashes).length,3);
  if(mode==='alta'||mode==='sede'){
   a.equal(state.keys,1);a.equal(id,'n1');a.equal(office.activo,true);
   a.equal(tree.cantidadSedes,mode==='sede'?2:1);
@@ -67,7 +68,8 @@ for(const mode of ['alta','sede','editar','domicilio'])test('Clientes · '+mode+
   a.equal(office.telefono,'222');a.equal(office.activo,false);
   a.equal(store[client+'c'].activo,false);a.equal(store[client+'c'].activoRevision,5);
   a.equal(Object.hasOwn(result.cliente,'activo'),false);
-  a.equal(store[ot].dir,mode==='domicilio'?'Dos':'Uno');
+  a.equal(store[ot].dir,'Uno');
+  if(mode==='domicilio')a.equal(store[client+'c'].dir,'Dos');
   a.deepEqual(store[ot].materiales,original[ot].materiales);
  }
 });
@@ -111,9 +113,18 @@ for(const mode of ['alta','sede','edicion','domicilio'])test('Clientes · gatewa
   a.equal(url,'https://fixture.invalid/laboral/escritura');
   return Response.json(await backend.gateway.write(actor,JSON.parse(opts.body)));
  };
- const result=mode==='alta'?await add():mode==='sede'?await add({_clienteEstructuraDestinoKey:'g'}):await edit(mode==='domicilio'?{dir:'Dos',direccion:'Dos'}:{});
+ if(mode==='domicilio'){
+  const before=structuredClone(backend.state);
+  app.SVOTFieldsModel=require('../js/core/ot-fields-model');
+  app.SVOTFields=require('../js/modules/ot-fields-direct').create(app,app.SVOTFieldsModel);
+  app.permisoModulo=()=>true;app.tienePermiso=()=>true;
+  await a.rejects(edit({dir:'Dos',direccion:'Dos'}),{code:'SV_V4_CLIENT_OT_AUDIT_REQUIRED'});
+  a.equal(backend.commits.length+backend.direct.length,0);a.deepEqual(backend.state,before);
+  return;
+ }
+ const result=mode==='alta'?await add():mode==='sede'?await add({_clienteEstructuraDestinoKey:'g'}):await edit();
  const id=result.cliente.fbKey,link=backend.get(index+id);
- if(mode==='domicilio')a.equal(backend.get(ot).dir,'Dos');
+
  a.equal(backend.commits.length,1);a.equal(backend.direct.length,0);
  a.equal(backend.get(client+id).nombre,result.cliente.nombre);
  a.equal(backend.get(group+link.clienteKey).sedes[link.sedeKey].legacyFbKey,id);

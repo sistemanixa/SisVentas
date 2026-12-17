@@ -20,9 +20,12 @@ function fixture(){
   async fetch(url,options){
    a.equal(url,'https://fixture.invalid/laboral/escritura');
    const body=JSON.parse(options.body);calls.push(body);
-   for(const p of [key,index,group,ot])a.equal(body.expectedHashes[p],await host.SVLaborWrites.hash(records[p]));
+   for(const p of [key,index,group])a.equal(body.expectedHashes[p],await host.SVLaborWrites.hash(records[p]));
    return Response.json({ok:true,committed:true});
   }};
+ host.permisoModulo=()=>true;
+ host.SVOTFieldsModel=require('../js/core/ot-fields-model');
+ host.SVOTFields=require('../js/modules/ot-fields-direct').create(host,host.SVOTFieldsModel);
  host.SVLaborWrites=Labor.create(host);
  host.SVLaborWrites.install({endpoint:'https://fixture.invalid/laboral/escritura',headers:async()=>({}),
  sdk:{ref:(_,p)=>p,get:async p=>({val:()=>structuredClone(records[p])}),set:abort,update:abort,remove:abort,push:abort,runTransaction:abort}});
@@ -34,11 +37,12 @@ function fixture(){
  vm.runInContext(source.slice(source.indexOf('function fbGuardarCliente('),source.indexOf('function normalizarProductosFirebase(')),box);
  return {box,host,records,calls,save:()=>box.fbGuardarCliente({...original,dir:'NUEVA',direccion:'NUEVA'},{baseEdicion:original})};
 }
-test('controller runs one guarded multipath edit scoped to exact domicile and open OT',async()=>{
- const f=fixture(),result=await f.save();
- a.equal(result.cantidadOT,1);a.equal(result.cliente.dir,'NUEVA');a.equal(f.calls.length,1);
+test('OT vinculada bloquea el lote y OT personalizada conserva su dirección',async()=>{
+ const f=fixture();await a.rejects(f.save(),{code:'SV_V4_CLIENT_OT_AUDIT_REQUIRED'});a.equal(f.calls.length,0);
+ f.box.otData[0].direccionPersonalizada=true;const result=await f.save();
+ a.equal(result.cantidadOT,0);a.equal(result.cliente.dir,'NUEVA');a.equal(f.calls.length,1);
  const patch=f.calls[0].value;
- a.equal(patch[key+'/dir'],'NUEVA');a.equal(patch[group+'/sedes/office/direccion'],'NUEVA');a.equal(patch[ot+'/dir'],'NUEVA');
+ a.equal(patch[key+'/dir'],'NUEVA');a.equal(patch[group+'/sedes/office/direccion'],'NUEVA');a.equal(patch[ot+'/dir'],undefined);
  a.ok(!Object.keys(patch).some(p=>p.includes('/materiales')||p.includes('/archive/')));
 });
 test('concurrent client edit, changed OT address or remapped domicile blocks all writes',async()=>{
@@ -51,10 +55,12 @@ test('Un cambio de domicilio conserva teléfono, correo y categoría propios de 
  const f=fixture();
  Object.assign(f.records[group].sedes.office,{telefono:'123',email:'sede@example.invalid',categoria:'Otro'});
  f.records[ot].domicilio='ANTERIOR';
+ await a.rejects(f.save(),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});a.equal(f.calls.length,0);
+ f.box.otData=[];
  await f.save();
  const patch=f.calls[0].value;
  for(const name of ['telefono','email','categoria'])a.equal(patch[group+'/sedes/office/'+name],undefined);
- a.equal(patch[ot+'/domicilio'],'NUEVA');
+ a.equal(patch[ot+'/domicilio'],undefined);
 });
 
 test('El formulario nunca pasa a escritura secuencial al faltar el proveedor',async()=>{
@@ -76,6 +82,7 @@ test('Carga explícita del módulo cliente, sesión y permisos actuales',async()
   root.fbDB.app=root.fbAuth.app=app;
   delete root.SVV4ClientAddressEdit;
   vm.runInNewContext(fs.readFileSync(require.resolve('../js/core/v4/client-address-edit'),'utf8'),{globalThis:root,structuredClone});
+  f.box.otData=[];
   if(allowed){await f.save();a.equal(f.calls[0].value[key+'/dir'],'NUEVA');}
   else await a.rejects(f.save(),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
   a.equal(f.calls.length,Number(allowed));
@@ -90,6 +97,7 @@ test('Arranque en frío usa una sola preparación en LaborWrites y exige modo co
    if(result==='paused')throw Object.assign(Error('pause'),{code:'SV_CLIENT_ACCOUNTS_PAUSED'});
    ready=result;return result;
   }};
+  f.box.otData=[];
   if(result===true)await f.save();
   else await a.rejects(f.save(),{code:result==='paused'?'SV_CLIENT_ACCOUNTS_PAUSED':'SV_V4_CLIENT_ADDRESS_CONFLICT'});
   a.equal(checks,1);a.equal(f.calls.length,Number(result===true));
@@ -98,6 +106,7 @@ test('Arranque en frío usa una sola preparación en LaborWrites y exige modo co
 test('El escritor de domicilio no cambia el estado ni devuelve una revisión vieja al formulario',async()=>{
  const f=fixture(),prior=f.box.clientesData[0];
  for(const client of [prior,f.records[key]])Object.assign(client,{activo:false,activoRevision:7});
+ f.box.otData=[];
  const result=await f.box.fbGuardarCliente({...prior,dir:'NUEVA',direccion:'NUEVA',activo:true,activoRevision:2},{baseEdicion:prior});
  a.equal(f.calls.length,1);
  for(const field of ['activo','activoRevision']){

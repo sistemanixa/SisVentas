@@ -16,8 +16,25 @@
   const offices=otFields.map(field=>ot[field]).filter(Boolean);
   const refs=clientFields.map(field=>ot[field]).filter(Boolean);
   const clientIdentities=new Set([id,prior.id].filter(Boolean).map(String));
-  return ot.eliminado!==true&&!terminal.test(norm(ot.estado))&&safeAddress(ot,address(prior))&&
+  return ot.eliminado!==true&&ot.direccionPersonalizada!==true&&!terminal.test(norm(ot.estado))&&safeAddress(ot,address(prior))&&
    (offices.length?offices.every(value=>value===id):refs.includes(id)&&refs.every(value=>clientIdentities.has(String(value))));
+ }
+ // Plan puro del contrato de campos. No escribe ni encola una segunda operación.
+ function planAddress(root,otKey,ot,prior,next){
+  const model=root.SVOTFieldsModel,uid=root.currentUserUid;
+  if(!model||!key(otKey)||!model.key(otKey)||!key(uid)||root.fbAuth?.currentUser?.uid!==uid||
+     root._impersonacionOriginal||!key(prior?.fbKey)||prior.fbKey!==next?.fbKey||
+     !ot||ot.fbKey&&ot.fbKey!==otKey||!boundOT(ot,prior.fbKey,prior)||ot.cerrada||ot.finalizada||
+     !address(next)||!safeAddress(next,address(next))||norm(address(next))===norm(address(prior))||
+     ot.domicilio||ot.direccionInstalacion||ot._svListSummary||ot._svPagedSummary||
+     root.permisoModulo?.('ordentrabajo')!==true||root.SVOTFields?.allowed?.(ot,'direccion')!==true||
+     typeof root.crypto?.randomUUID!=='function')throw conflict();
+  const operation=root.crypto.randomUUID(),dir=address(next);
+  const plan=model.plan(ot,'direccion',{dir,direccion:dir,direccionPersonalizada:false},
+   {id:operation,uid,at:Date.now()});
+  const patch=model.wire(otKey,plan);
+  patch['sv_ot_fields_audit/'+otKey+'/'+operation].at={'.sv':'timestamp'};
+  return patch;
  }
  const attempts=new WeakMap();
  const clean=row=>{const value={...row};delete value.fbKey;return value;};
@@ -34,7 +51,7 @@
  function create(root){
   const writer=root.SVLaborWrites,guard=root.SVGuardedWrites,host=root.SVClientAccountHost;
   if(typeof writer?.atomic!=='function'||typeof guard?.equal!=='function'||typeof host?.coordinated!=='function')throw conflict();
-  async function save({baseline,record,orders,connection,context,actorName,category,groupKey,destination,structure,attempt=baseline,canBuild}){
+  async function save({baseline,record,orders,connection,context,category,groupKey,destination,structure,attempt=baseline,canBuild}){
    const next=structuredClone(record),prior=structuredClone(baseline),id=next.fbKey,editing=!!prior;
    const moving=editing&&norm(address(prior))!==norm(address(next));
    const linked=!!connection,group=groupKey||connection?.clienteKey;
@@ -115,10 +132,13 @@
     for(const path of paths.slice(3)){
      const ot=values[path];
      if(!ot||!boundOT(ot,id,prior))throw conflict();
-     for(const alias of ['domicilio','direccionInstalacion'])if(ot[alias])patch[path+'/'+alias]=address(next);
-     Object.assign(patch,{[path+'/dir']:address(next),[path+'/direccion']:address(next),
-      [path+'/tsUltimaEdicion']:at,[path+'/usuarioUltimaEdicion']:actorName||'Sistema'});
+     Object.assign(patch,planAddress(root,path.split('/').pop(),ot,prior,next));
     }
+    // El contrato vigente sólo admite crear el evento OT como usuario sin
+    // bloqueo. El lote de Clientes exige servicio con bloqueo activo. Nunca
+    // enviar una mitad, escribir por SDK aparte ni devolver un acuse ficticio.
+    if(paths.length>3)throw Object.assign(Error('El domicilio tiene OT abiertas. No se puede confirmar el cambio junto con su auditoría. No se guardaron cambios.'),
+     {code:'SV_V4_CLIENT_OT_AUDIT_REQUIRED',statusCode:422,svLaborAttempted:false});
     if(!Object.keys(patch).length){matched=true;return undefined;}
     const after=structuredClone(values);
     for(const [path,value]of Object.entries(patch)){
@@ -150,5 +170,5 @@
   }
   return Object.freeze({save});
  }
- return Object.freeze({create,boundOT,address});
+ return Object.freeze({create,boundOT,address,planAddress});
 });

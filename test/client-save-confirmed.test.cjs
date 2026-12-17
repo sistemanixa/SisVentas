@@ -44,11 +44,17 @@ function fixture(editing=true,historical=false){
   records.set(groupPath,{esquema:1,principalLegacyFbKey:id,legacyFbKeys:[id],cantidadSedes:1,
    sedes:{[binding.sedeKey]:{legacyFbKey:id,legacyId:client.id,nombreOriginal:client.nombre,direccion:client.dir,activo:true}}});
  }
+ const model=require('../js/core/ot-fields-model');
+ ctx.crypto=require('node:crypto').webcrypto;
+ state.plans=[];
+ ctx.SVOTFieldsModel={...model,wire(k,p){const patch=model.wire(k,p);state.plans.push(patch);return patch;}};
+ ctx.SVOTFields=require('../js/modules/ot-fields-direct').create(ctx,model);
  ctx.SVV4ClientAddressEdit=require('../js/core/v4/client-address-edit');
  ctx.SVGuardedWrites=require('../js/core/guarded-writes');
  ctx.SVClientAccountHost={coordinated:()=>true};
  // El doble separa el commit atómico del acuse para comprobar su pérdida.
  ctx.SVLaborWrites={async atomic({paths,build}){
+  state.paths=paths;
   const before=Object.fromEntries(paths.map(p=>[p,structuredClone(records.get(p)??null)]));
   const patch=build(before);
   if(!patch)return {committed:false};
@@ -128,9 +134,9 @@ test('rechazo de una OT impide toda la operación y conserva memoria y registros
  const f=fixture(),path='sisventas/ordenes_trabajo/ot-demo',ot={clienteFbKey:'client-demo',dir:'ANTERIOR 1'};
  f.ctx.otData=[{fbKey:'ot-demo',...ot}];f.records.set(path,ot);
  const before=structuredClone(f.records),p=f.ctx.guardarNuevoGenerico();await tick();
- assert.equal(f.writes.length,1);assert.equal(f.writes[0].data[path+'/dir'],'NUEVA 123');
- assert.equal(f.writes[0].data[f.officePath+'/direccion'],'NUEVA 123');
- f.writes[0].reject();assert.equal(await p,false);assert.deepEqual(f.records,before);
+ assert.equal(f.writes.length,0);assert.equal(f.state.plans[0][path+'/dir'],'NUEVA 123');
+ assert.equal(await p,false);assert.deepEqual(f.records,before);
+ assert.match(f.notices.at(-1),/No se pudo confirmar.*(auditoría|Revisá la ficha)/);
  assert.match(f.notices.at(-1),/No se pudo confirmar/);assert.equal(f.activity.length,0);
  assert.equal(f.ctx.otData[0].dir,'ANTERIOR 1');assert.equal(f.state.closed,0);
 });
@@ -199,25 +205,25 @@ function realWriter(f,read){
   return Response.json({ok:true,committed:true});
  };
 }
-test('40 OT se confirman juntas con seis lecturas simultáneas como máximo y sin optimismo',async()=>{
+test('40 OT se comprueban juntas con seis lecturas simultáneas como máximo y sin optimismo',async()=>{
  const f=orders(40);let flights=0,peak=0;
  realWriter(f,async()=>{flights++;peak=Math.max(peak,flights);await tick();flights--;});
  const p=f.ctx.guardarNuevoGenerico();
  await tick();assert.equal(f.state.closed,0);assert.equal(f.activity.length,0);
- assert.equal(await p,true);assert.equal(peak,6);assert.equal(flights,0);
- assert.equal(f.writes.length,1);assert.equal(f.reads.length,43);
- const cmd=f.writes[0];assert.equal(cmd.kind,'atomic');
+ assert.equal(await p,false);assert.equal(peak,6);assert.equal(flights,0);
+ assert.equal(f.writes.length,0);assert.equal(f.reads.length,43);
+ assert.equal(f.state.plans.length,40);
  for(let i=0;i<40;i++){
-  assert.ok(cmd.expectedHashes[otPath(i)]);
-  assert.equal(cmd.value[otPath(i)+'/dir'],'NUEVA 123');
+  assert.ok(f.reads.includes(otPath(i)));
+  assert.equal(f.state.plans[i][otPath(i)+'/dir'],'NUEVA 123');
  }
- assert.match(f.notices.at(-1),/40 OT/);
+ assert.match(f.notices.at(-1),/No se pudo confirmar.*(auditoría|Revisá la ficha)/);assert.equal(f.activity.length,0);
 });
 test('rechazo de veinte OT mantiene las veinte y el cliente sin cambios ni envíos parciales',async()=>{
  const f=orders(20),before=structuredClone(f.records);
  const p=f.ctx.guardarNuevoGenerico();await tick();
- assert.equal(f.writes[0].paths.length,23);assert.equal(f.state.pending,1);
- f.writes[0].reject();assert.equal(await p,false);assert.equal(f.writes.length,1);
+ assert.equal(f.state.paths.length,23);assert.equal(f.state.plans.length,20);
+ assert.equal(await p,false);assert.equal(f.writes.length,0);
  assert.deepEqual(f.records,before);assert.equal(f.state.pending,0);
  assert.ok(f.ctx.otData.every(row=>row.dir==='ANTERIOR 1'));
 });
@@ -240,16 +246,16 @@ test('direcciones particulares, sede distinta, cerradas y nombres/IDs ambiguos s
   {clienteFbKey:null,cliente:'NOMBRE DUPLICADO'},{clienteFbKey:null,clienteId:'DUP'},{eliminado:true}];
  changes.forEach((patch,i)=>{Object.assign(f.ctx.otData[i],patch);Object.assign(f.records.get(otPath(i)),patch);});
  const before=structuredClone(f.records),p=f.ctx.guardarNuevoGenerico();await f.drain();
- assert.equal(await p,true);assert.deepEqual(f.writes[0].paths.slice(3),[otPath(0)]);
- assert.equal(f.records.get(otPath(0)).dir,'NUEVA 123');
+ assert.equal(await p,false);assert.deepEqual(f.state.paths.slice(3),[otPath(0)]);
+ assert.equal(f.state.plans[0][otPath(0)+'/dir'],'NUEVA 123');assert.deepEqual(f.records,before);
  for(let i=1;i<7;i++)assert.deepEqual(f.records.get(otPath(i)),before.get(otPath(i)));
 });
-test('revalida domicilio antes de enviar y no pisa la memoria de otra sesión al confirmar',async()=>{
+test('revalida domicilio antes de enviar y conserva las direcciones particulares',async()=>{
  const f=orders(8);
  f.ctx.otData[6].dir='PRIVADA NUEVA';f.records.get(otPath(6)).dir='PRIVADA NUEVA';
  const p=f.ctx.guardarNuevoGenerico();await tick();
- assert.ok(!f.writes[0].paths.includes(otPath(6)));assert.ok(f.writes[0].paths.includes(otPath(7)));
- f.ctx._svOperacionesSesionEpoch++;f.writes[0].resolve();assert.equal(await p,false);
+ assert.ok(!f.state.paths.includes(otPath(6)));assert.ok(f.state.paths.includes(otPath(7)));
+ assert.equal(f.writes.length,0);assert.equal(await p,false);
  assert.equal(f.ctx.otData[6].dir,'PRIVADA NUEVA');assert.ok(f.ctx.otData.every(row=>row.dir!=='NUEVA 123'));
  assert.equal(f.state.closed,0);assert.equal(f.activity.length,0);
 });
@@ -261,23 +267,22 @@ test('revalida sede y dirección remotas, preserva notas, fotos y pagos concurre
  }
  const f=orders(1),extras={notas:['nueva remota'],fotos:{concurrente:'otra fixture'},pagos:{ficticio:123.45}};
  Object.assign(f.records.get(otPath(0)),extras);
- const p=f.ctx.guardarNuevoGenerico();await f.drain();assert.equal(await p,true);
- const saved=f.records.get(otPath(0));assert.equal(saved.dir,'NUEVA 123');
+ const p=f.ctx.guardarNuevoGenerico();await f.drain();assert.equal(await p,false);
+ const saved=f.records.get(otPath(0));assert.equal(saved.dir,'ANTERIOR 1');
  for(const [key,value]of Object.entries(extras))assert.deepEqual(saved[key],value);
 });
 test('OT con caché fría usa lectura puntual y exige el original exacto al confirmar',async()=>{
  const f=orders(1);const row=f.records.get(otPath(0));row.fotos={guardar:'fixture'};row.notas=['remota'];
  realWriter(f,async()=>{});
- assert.equal(await f.ctx.guardarNuevoGenerico(),true);
- assert.deepEqual(f.reads.sort(),[f.clientPath,f.groupPath,f.indexPath,otPath(0)].sort());
- assert.equal(f.writes[0].expectedHashes[otPath(0)],await f.ctx.SVLaborWrites.hash(row));
- assert.ok(!Object.keys(f.writes[0].value).some(k=>/fotos|notas/.test(k)));
-});
-test('borrar una OT entre lectura y CAS no la recrea ni modifica memoria',async()=>{
- const f=orders(1);realWriter(f,async()=>{});
- const send=f.ctx.fetch;f.ctx.fetch=(...args)=>{f.records.delete(otPath(0));return send(...args);};
  assert.equal(await f.ctx.guardarNuevoGenerico(),false);
- assert.equal(f.records.has(otPath(0)),false);assert.equal(f.writes.length,1);
+ assert.deepEqual(f.reads.sort(),[f.clientPath,f.groupPath,f.indexPath,otPath(0)].sort());
+ assert.equal(f.writes.length,0);
+ assert.ok(!Object.keys(f.state.plans[0]).some(k=>/fotos|notas/.test(k)));
+});
+test('borrar una OT entre selección y lectura no la recrea ni modifica memoria',async()=>{
+ const f=orders(1);realWriter(f,async p=>{if(p===otPath(0))f.records.delete(p);});
+ assert.equal(await f.ctx.guardarNuevoGenerico(),false);
+ assert.equal(f.records.has(otPath(0)),false);assert.equal(f.writes.length,0);
  assert.equal(f.ctx.otData[0].dir,'ANTERIOR 1');assert.equal(f.records.get(f.clientPath).dir,'ANTERIOR 1');
 });
 test('plazo durante lectura OT libera formulario y descarta la respuesta tardía sin enviar',async()=>{
