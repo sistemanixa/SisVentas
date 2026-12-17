@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "008163b56494fe1c3ef8f6e5b21441128ca171c52e638ef9db8c2fb4533210e5",
-    "tables": "879be9d7cb561ffe0f4d5f6ddedf02a9d4cbf001c496b155413ee3faaccc7134"
+    "inputs": "7c17960e26399a5f5a304988c3f1c8bd622c86c922f4ae49a4f6470b6e82b814",
+    "tables": "18900fffa3f3c053b4c9c17955e79d94d1d7033b5a0b6065e7180f56a356e7e8"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -36,7 +36,7 @@
     "cloud-functions/product-picker-index/index.js": "3a2c1484517945550e496af264acae6bd2236bd8bf2282fad4c28be609dc20a2",
     "cloud-functions/solicitudes-correo/index.js": "e9866da3abc5a61e15461d8c7ee8ba256d45e0e9009a1143557289224f062408",
     "cotizador/index.js": "1665d95dab3363af5eb37b299085953aa49bd1519b1d4cbef4b0b5d0fc5f6901",
-    "cotizador/oc-standalone-lease-v4.js": "103b9676ce795fac09ee6e749a5ba901b0b3f63e9a6ae0a8e44dcf868a56e38e",
+    "cotizador/oc-standalone-lease-v4.js": "e0239619b975202750268ca0287d381be847aeebc4dcbf996c704d26a9c1d57e",
     "cotizador/ot-installed-product-command.js": "046b3ac097e17aaf6075dffa519bee474e09adad47c8b6b6a9602e519f06674f",
     "cotizador/ot-joint-transport-v4.js": "f052a1617fe8f9dcbb5ac6ccfb683da1dec5722eda5c5fcd9946de6db2297971",
     "cotizador/purchase-delete-server.js": "cc44bf7f8a148062a033a701786785c8ecd3bf2c1c3958fa52ef2971c934ccfe",

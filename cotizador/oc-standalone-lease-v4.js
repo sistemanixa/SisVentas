@@ -32,9 +32,19 @@ function scope(plan,orderKey,uid,annul){
  const reads=[...writes,profile,'sv_permisos/'+role,'sv_access_resets/'+uid,'sisventas/config/stockFlow',Graph.CONFIG];
  if(reads.length>64||Buffer.byteLength(JSON.stringify(plan))>MAX_BYTES)throw conflict();
  const link=before[order].ventaFbKey;
- if(link&&!annul){
+ if(link&&(!annul||patch[order].anulacionRecepcion?.kind==='incorrect-entry')){
+  const Identity=require('./purchase-receipt-identity-v4');
   const sale='sisventas/ventas/'+link;
   const targets=Object.keys(patch),inputs=Object.keys(before);
+  const related=new Set();
+  if(annul){
+   for(const id of before[sale].ordenesCompraIds){
+    if(!key(id))throw conflict();
+    related.add('sisventas/ordenes/'+id);
+   }
+   for(const id of Object.keys(before[sale].recepcionesAplicadas))related.add(Identity.path(id));
+   for(const ref of related)if(!Object.hasOwn(before,ref))throw conflict();
+  }
   const derived=p=>['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/','sv_purchase_exterior_source_shapes/'].some(prefix=>p.startsWith(prefix)&&p.length>prefix.length);
   const dependency=p=>['sv_commercial_pages_config','sv_client_accounts_config'].includes(p)||
    ['sv_client_accounts/v1/','sv_labor_indexes/paymentRefs_v1/','sisventas/pagos/'].some(prefix=>p.startsWith(prefix));
@@ -42,7 +52,7 @@ function scope(plan,orderKey,uid,annul){
      ![...writes,sale,Graph.recordPath(sale)].every(p=>Object.hasOwn(patch,p))||
      ![...reads,sale,Graph.recordPath(sale)].every(p=>Object.hasOwn(before,p))||
      targets.some(p=>!writes.includes(p)&&p!==sale&&!derived(p))||
-     inputs.some(p=>!reads.includes(p)&&p!==sale&&!derived(p)&&!dependency(p)))throw conflict();
+     inputs.some(p=>!reads.includes(p)&&p!==sale&&!derived(p)&&!dependency(p)&&!related.has(p)))throw conflict();
   return inputs;
  }
  if(!equalKeys(patch,writes)||!equalKeys(before,reads))throw conflict();
@@ -71,8 +81,60 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    const products=Object.keys(plan.patch).filter(path=>path.startsWith('sisventas/inventario_operativo/')).map(path=>path.split('/')[2]).sort();
    if(annul&&(!terminal||!Array.isArray(terminal.products)||!same([...terminal.products].sort(),products)||terminal.actor!==identity.uid||terminal.operationId!==operationId||terminal.cutId!==body.cutId||terminal.stamp!==stamp))throw conflict();
    if((!annul&&identity.uid!==plan.actor.uid)||operationId!==intent.operationId)throw conflict();
+   // Capture every otherwise write-only destination before acquiring exclusion.
+   // These OLD values remain separate from the public intent and Joint digest.
+   const expected=new Map(Object.entries(plan.preconditions));
+   const {pool}=require('./payment-snapshot');
+   const pending=new Map();
+   async function capture(path){
+    if(!expected.has(path)){
+     if(!pending.has(path)){
+      if(expected.size+pending.size>=320)throw conflict();
+      pending.set(path,store.read(path));
+     }
+     const value=await pending.get(path);
+     if(value===undefined)throw conflict();
+     expected.set(path,value);pending.delete(path);
+    }
+    return structuredClone(expected.get(path));
+   }
+   await pool(Object.keys(plan.patch),capture,16);
+   const financial=require('./sale-financial-dependencies-model');
+   const history=require('./client-history-model').ROOT;
+   const readOld=p=>p===financial.ROOT||p===history?store.exists(p).then(v=>v?true:null):store.read(p);
+   async function project(patch,read,exists){
+    const after=new Map(Object.entries(patch));
+    const get=p=>after.has(p)?structuredClone(after.get(p)):read(p);
+    await require('./purchase-commercial-projections').checkHistory({after,patch,capture:read,raw:read,get});
+    const result=structuredClone(patch);
+    const sale=[...after.keys()].find(p=>p.startsWith('sisventas/ventas/'));
+    if(sale){
+     if(await read('sv_client_history_config')===null && await exists(history)!==false)throw conflict();
+     const coverage=await read(financial.ROOT+'/coverage');
+     if(coverage!==null){
+      const key=sale.split('/')[2],source=financial.image(sale,await read(sale));
+      const record=await read(financial.ROOT+'/records/'+financial.digest(sale));
+      const summary=await read(financial.ROOT+'/sales/'+key);
+      if(!same(source,record)||!same(summary,{generation:coverage.generation,sourceHash:source.sourceHash})||
+         financial.validateCoverage(coverage).unresolved!==0)throw conflict();
+     }
+     await require('./sale-financial-dependencies-projections').augment({patch:result,raw:read,get,exists});
+    }
+    return result;
+   }
+   // The global financial index is distinct from the embedded graph.
+   const projected=await project(plan.patch,capture,async p=>{
+    if(p!==financial.ROOT&&p!==history)throw conflict();
+    const present=await store.exists(p);
+    if(present===false)expected.set(p,null);
+    return present;
+   });
+   const extra=Object.keys(projected).filter(p=>!Object.hasOwn(plan.patch,p));
+   if(extra.some(p=>!p.startsWith(financial.ROOT+'/'))||Object.keys(projected).length>256)throw conflict();
+   await pool(extra,capture,16);
+   if(expected.size>320||Buffer.byteLength(JSON.stringify(projected))>MAX_BYTES)throw conflict();
    const opId='oc4_'+digest([identity.uid,intent.orderKey,operationId]);
-   const hash=digest({operationId,patch:plan.patch,preconditions:plan.preconditions});
+   const hash=digest({operationId,patch:projected,preconditions:Object.fromEntries(expected)});
    const receiptPath='sv_labor_receipts/'+opId;
    const lease={opId,fence:randomUUID(),actorUid:'sv-labor-service',mode:'server',digest:hash,expiresAt:now()+TTL};
    const actor={uid:lease.actorUid,mode:lease.mode,operation:'oc-receipt-standalone-v4',opId,...writer};
@@ -81,18 +143,28 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
    const ack={committed:true,operationId};
    try{
     await store.acquire(lease,writer);acquired=true;live();
-    if(annul&&(await store.read(receiptPath))!==null)throw unknown();
-    const rows=await Promise.allSettled(paths.map(p=>store.read(p)));
+    if((await store.read(receiptPath))!==null)throw unknown();
+    const snapshot=new Map(),verified=new Map();
+    const planned=new Set(paths);
+    await pool([...expected.keys()],async p=>{
+     const value=await readOld(p);
+     if(value===undefined||!same(value,expected.get(p)))throw conflict();
+     verified.set(p,value);
+     if(planned.has(p))snapshot.set(p,value);
+    },16);
     live();
-    const snapshot=new Map();
-    for(const [i,p] of paths.entries()){
-     const r=rows[i];
-     if(r.status!=='fulfilled'||!same(r.value,plan.preconditions[p]))throw conflict();
-     snapshot.set(p,r.value);
-    }
     const readFresh=async p=>{
      if(!snapshot.has(p))throw conflict();
      return structuredClone(snapshot.get(p));
+    };
+    const checked=async p=>{
+     if(!verified.has(p))throw conflict();
+     return structuredClone(verified.get(p));
+    };
+    const recompute=async patch=>{
+     const result=await project(patch,checked,async p=>(await checked(p))!==null);
+     if(!same(result,projected))throw conflict();
+     return result;
     };
     if(conditionalTrial!==undefined){
      const Consumer=require('./purchase-receipt-internal-consumer-v4');
@@ -107,7 +179,10 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
       if(submitted||request.kind!==(annul?'annul':'receipt')||request.orderKey!==intent.orderKey||
          request.actorUid!==identity.uid||request.cutId!==body.cutId||request.operationId!==operationId)throw conflict();
       const recomputed={operationId,patch:request.patch,preconditions:request.preconditions,actor:{uid:identity.uid}};
-      const frame=Frame.prepare({plan:annul?{...plan,actor:{uid:identity.uid}}:plan,recomputed,snapshot,lease,now:now()});
+      if(!same(recomputed,annul?{...plan,actor:{uid:identity.uid}}:plan))throw conflict();
+      const extended={...plan,actor:{uid:identity.uid},patch:projected,preconditions:Object.fromEntries(expected)};
+      const final={...recomputed,patch:await recompute(recomputed.patch),preconditions:Object.fromEntries(verified)};
+      const frame=Frame.prepare({plan:extended,recomputed:final,snapshot:verified,lease,now:now()});
       expectedReceipt=frame.writes[receiptPath];
       Object.assign(expectedReceipt.result,{actorUid:identity.uid,cutId:body.cutId,fingerprint:request.fingerprint});
       live();submitted=true;
@@ -124,7 +199,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      atomicCommit:async next=>{
       if(submitted||!same(next,plan))throw conflict();
       const receipt={fence:lease.fence,digest:hash,actorUid:lease.actorUid,result:ack,confirmedAt:now()};
-      const patch={...next.patch,[receiptPath]:receipt,sv_labor_guard:null};
+      const patch={...await recompute(next.patch),[receiptPath]:receipt,sv_labor_guard:null};
       const Shape=require('./purchase-exterior-source-shape-authority');
       actor.purchaseSourceShapeProof=Shape.prepare(Shape.entries(plan.patch),patch,lease);
       live();submitted=true;

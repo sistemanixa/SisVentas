@@ -82,7 +82,7 @@ test('exact scope, full reread under lease, replay',async()=>{
  assert.equal((await f.send()).status,200);
  const i=f.events.findIndex(([m])=>m==='PUT');
  assert.deepEqual(f.events[i],['PUT','sv_labor_guard']);
- assert.deepEqual(f.events.slice(i+1,-1).map(([m,p])=>m==='GET'&&p).sort(),Object.keys(f.plan.preconditions).sort());
+ assert.deepEqual(f.events.slice(i+1,-1).map(([m,p])=>m==='GET'&&p).sort(),[...Object.keys(f.plan.preconditions),Object.keys(f.commits[0]).find(p=>p.startsWith('sv_labor_receipts/'))].sort());
  assert.deepEqual(f.events.at(-1),['PATCH','']);
  const patch=f.commits[0];
  assert.equal(Object.keys(patch).length,9);
@@ -114,7 +114,14 @@ test('linked sale, all derived outputs and full payment recheck',async()=>{
  assert.equal(Object.keys(f.commits[0]).length,56);
  assertOrigin(f);
  for(const [p,v] of Object.entries(f.plan.patch))assert.deepEqual(f.commits[0][p],v);
- assert.equal(f.events.slice(f.events.findIndex(([m])=>m==='PUT')+1,-1).length,41);
+ const held=f.events.slice(f.events.findIndex(([m])=>m==='PUT')+1,-1);
+ assert.equal(Object.keys(f.plan.preconditions).length,41);
+ const required=new Set([...Object.keys(f.plan.preconditions),...Object.keys(f.commits[0]),
+  'sv_client_history_config','sv_client_history/v1/state','sv_client_history/v1',
+  'sv_sale_financial_dependencies/v1/coverage','sv_sale_financial_dependencies/v1']);
+ required.delete('sv_labor_guard');
+ assert.equal(required.size,82);
+ assert.deepEqual(held.map(([m,p])=>m==='GET'&&p).sort(),[...required].sort());
  const drift=await setup('linked-change');
  assert.equal((await drift.send()).status,409);
  assert.ok(drift.events.some(([m])=>m==='PUT'));

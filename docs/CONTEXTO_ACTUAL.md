@@ -7175,3 +7175,7 @@ Generación local 405 activos iniciales, nueve diferidos y 453 servidos. Se rege
 ### V4: habilitar compra nacional y alinear selector de entrega con custodia
 
 Compra nacional con proveedor local inequívoco. Se confirma antes de guardar, sin segundo envío por doble clic. Selector de OT y retiro de historial anterior. Generador de corte del laboratorio sin permisos reales. 13 casos de ruta local y revisión compuesta de 117 resultados aprobados, con recontrol de inventario 8/8 tras incluir el controlador de bajas. Se corrigieron dependencias de pruebas aisladas. Repetir gate amplio en versión final.
+
+### V4: aislar transporte de bajas y verificar proyecciones de compras vinculadas
+
+Panel y comunicación con emulador de bajas sólo en laboratorio. El transporte del navegador se mantiene en test/helpers. 100/100 en revisión conjunta y 34/34 tras aislamiento y cotejo del inventario. Requiere validar autorización por usuario y guardado nativo. La recepción vinculada con índices debe seguir protegida por un transporte coordinado.
