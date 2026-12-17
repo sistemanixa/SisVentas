@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "3a91b5578917fe767495a6e6e9ad3e7badbd16d20c43a5a2331d86fc07aafa27",
-    "tables": "dc8e33698e8d0b1a19bcf48b92bb9c886644583311ca2942dcd460d4a91c7c80"
+    "inputs": "06979af5cef92f79e757167df5126e5326051b293a1d5d6647e651f3a813214c",
+    "tables": "08ca9596e4eeb930285b5e770f057571bdd73cffddf58de388e21e2f6987985d"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
-    "js/app.v4.0.0.js": "dc4085cbb94f81872e5dda0ccff2045756aecd93d744c721f38b58f38000f13e",
+    "js/app.v4.0.0.js": "b9c9315983428cfdb558f6b5c88a65ce29b069c97a44376aa0642546c3ed282c",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -535,7 +535,7 @@
     "js/modules/security-storage.js": "52ba0b2157d2df392f7c362f7588fa10de2adf606f2684dbe528b59d740564e0",
     "js/modules/serial-camera-scanner.js": "16327a68898e77314ae74d4d2adc5675f83606dbc81146c57c5d2682d24b4db2",
     "js/modules/sidebar-search.js": "9caac0f157a2d368b3d0961a70def3658aa098b41c5f8de7f2b52b7e0ccaa620",
-    "js/modules/surveys.js": "4d081c8112f6463d8467677400ba2a1e07c890cc2bb64a3fd0dd1b390a5adac1",
+    "js/modules/surveys.js": "25b5d932ddcefd81cb0509915edd6eac0890729dc11853e30749f179e9c8d8ef",
     "js/modules/treasury.js": "1c3b96a146c645e00b4cf546e5e807b276f893ba4d9e8b28e4fd501efa78b8bf",
     "js/modules/usage-metrics.js": "ca33c5e89099d9bf562155f63b52b0cb17101d3c26c6edd3cfeb0cdbc9d9377d",
     "js/modules/v3-launch.js": "121248bd0cba6fc097d2914f893e7d0108279e74ec1b544126e152da980e4a1c",

@@ -22,3 +22,15 @@ Punto de partida local 60acf31b. El alcance de los resultados es técnico y con 
 - En compras, comparar existencia, pendiente, costo, comisión y saldo. Deshacer debe revertir únicamente el efecto neto de la entrega.
 - Si se pierde una respuesta, consultar el mismo ID. Un acuse desconocido no autoriza el reenvío.
 - La sesión de usuario, las pruebas reales y la publicación requieren su alcance autorizado por separado.
+
+## Composición hasta e09a1431
+
+31 revisiones locales desde 60acf31b. Sin habilitaciones ni cambios en el servidor de la vista. Los resultados que siguen identifican el entorno de cada prueba. Los grupos se superponen y no deben sumarse.
+
+- **Compras**. 9a56b354 separa lo previsto y lo recibido. En la prueba de operador a 390 px se ve la orden de $40 y la recepción de $44 con 2 unidades en General. Un segundo perfil reproduce el rechazo de recepción vinculada y conserva 2 pendientes. La decisión negativa del navegador se inyectó en la prueba. La comprobación independiente del emulador usa el conjunto 90e475e7.
+- **OT**. d4ccb032 vincula por las dos claves coincidentes de producto. 5e4a0d4f y e09a1431 incorporan el control de origen y el cotejo de adjuntos sin depender del orden de las propiedades. El recorrido de comandos en memoria consume dos unidades con un remito, conserva el pago de $242, registra la instalación y cierra sin otro descuento. No equivale a una entrega admitida en el árbol compartido.
+- **Baja administrativa**. 14a6a6b5 sólo en SQLite de ensayo. El cierre de una OT y el saldo cero no acreditan recuperación física, devolución al proveedor ni reintegro al cliente. Se requieren evidencias explícitas independientes. Sin ellas el rechazo conserva el árbol al reabrir. No hay autorización para aplicar bajas reales.
+- **Navegación y borradores**. eea61f9f corrige el retorno cuando la fila todavía estaba oculta. El ensayo móvil usa la opción visible de abrir órdenes y verifica la baja del borrador por transacción local. 70ac1b58 añade búsqueda sin distinguir acentos ni orden del nombre y un indicador de guardado.
+- **Paquete y limpieza**. 7fcdd27c incluye las dos fuentes nuevas de OT en el contenedor. La limpieza alcanza exclusivamente auxiliares privados sin consumidores. La huella de archivos de texto es independiente de los saltos de línea.
+- **Fiscal**. e09a1431 comprueba documentos y sede, y vincula las notas de crédito al detalle original. Quedan homologación e interoperabilidad real.
+- **Reglas de laboratorio**. El generador de materiales produjo 5d8894cb con 10.480.397 bytes. Siete pruebas de contrato en esta copia. El tamaño por sí solo no demuestra admisión. La comparación de índices y permisos debe realizarse con la configuración completa.

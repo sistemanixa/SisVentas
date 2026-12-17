@@ -7255,3 +7255,7 @@ SQLite local con evidencia externa independiente de la petición, respaldo y rev
 ### V4: cotejar el resumen de OT y la identidad fiscal y aislar las pruebas de alta
 
 151/151 Node focales. El resumen de OT compara adjuntos independientemente del orden de claves. Comprobaciones fiscales de identidad y detalle en NC, sin emitir. El contrato de materiales es sólo un generador de laboratorio, no se alteraron permisos.
+
+### V4: conservar identidad histórica y comprobar los campos de Clientes y Relevamientos
+
+195/195 Node. Los formularios nuevos requieren apellido y nombre o razón social, teléfono y dirección. Se conservan nombres compuestos y campos de clientes históricos al editar otros datos. Relevamientos exporta los cálculos antes de instalar manejadores. La huella de baja se verificó con 109 dependencias.

@@ -1154,7 +1154,7 @@ function renderTablaClientes(filtro) {
     var palabras = _prodNormalizarBusqueda(f).split(' ');
     lista = lista.filter(function(grupo) {
       return grupo.miembros.some(function(c) {
-        var nombre = _prodNormalizarBusqueda([c.nombre,c.apellido].join(' '));
+        var nombre = _prodNormalizarBusqueda([c.nombre,c.apellidos||c.apellido].join(' '));
         return palabras.every(function(p){ return nombre.includes(p); }) ||
                String(c.id||'').includes(f) ||
                (c.empresa||'').toLowerCase().includes(f) ||
@@ -30690,6 +30690,10 @@ function abrirModalNuevo(tipo, datosExistentes, fbKeyExistente) {
   });
   body.appendChild(grid);
   if (tipo === 'cliente') {
+    modalEl._svClienteEditBase = null;
+    grid.addEventListener('input', function(event) {
+      event.target.removeAttribute('aria-invalid');
+    });
     var campoCuit = document.getElementById('nc-cuit');
     var grupoCuit = campoCuit && campoCuit.closest('.fg');
     if (grupoCuit) {
@@ -30874,10 +30878,46 @@ function guardarNuevoGenerico() {
     }
     if (!cliExistente && _clienteEstructuraDestinoKey) nuevo._clienteEstructuraDestinoKey = _clienteEstructuraDestinoKey;
 
-    if (!nuevo.nombre.trim() && !nuevo.razonSocial) {
-      notify('Ingresá al menos nombre o razón social del cliente');
-      return;
+    var modalCliente = document.getElementById('modal-nuevo');
+    var base = modalCliente?._svClienteEditBase;
+    var inicial = cliExistente && base && base.token === modalCliente._svFormToken && base.campos;
+    function sinCambio(campo) {
+      return inicial && obj[campo] === String(inicial['nc-'+campo] || '').trim();
     }
+    function falta(campo, mensaje) {
+      var el = document.getElementById('nc-'+campo);
+      el?.setAttribute('aria-invalid','true');
+      el?.focus();
+      notify(mensaje);
+    }
+    var mismaPersona = sinCambio('nm') && sinCambio('ap');
+    var personaFiscal = /^(20|23|24|27)\d{9}$/.test(nuevo.cuit.replace(/\D/g,''));
+    var identidadPrevia = mismaPersona && sinCambio('razon-social') && sinCambio('cuit') && obj.nm;
+    if ((!nuevo.razonSocial || personaFiscal) && !identidadPrevia && !(!cliExistente && _clienteEstructuraDestinoKey && obj.nm)) {
+      if (!obj.nm) return falta('nm','Ingresá el nombre del cliente');
+      if (!obj.ap) return falta('ap','Ingresá el apellido del cliente');
+    }
+    if (!sinCambio('tel') && (!/^[+\d\s().-]+$/.test(telefonoCliente) || telefonoCliente.replace(/\D/g,'').length < 7))
+      return falta('tel','Ingresá un teléfono con al menos 7 dígitos');
+    if (!direccionCliente && !sinCambio('dir')) return falta('dir','Ingresá la dirección del cliente');
+    var actualizarNombreFiscal = mismaPersona && !sinCambio('razon-social') && !obj.ap && nuevo.razonSocial &&
+      (!obj.nm || obj.nm.toUpperCase() === String(inicial['nc-razon-social']).trim().toUpperCase());
+    if (actualizarNombreFiscal) nuevo.nombre = nuevo.razonSocial;
+    if (!nuevo.nombre) nuevo.nombre = nuevo.razonSocial;
+    if (!nuevo.nombre) return falta('nm','Ingresá el nombre o la razón social del cliente');
+    // Mantener la representación original, incluso alias ausentes o divergentes.
+    function conservar(claves) {
+      claves.forEach(function(k) {
+        if (Object.prototype.hasOwnProperty.call(base.record,k)) nuevo[k] = base.record[k];
+        else delete nuevo[k];
+      });
+    }
+    if (mismaPersona && !actualizarNombreFiscal) conservar(['nombre','apellidos','apellido']);
+    else if (cliExistente && 'apellido' in cliExistente) nuevo.apellido = nuevo.apellidos;
+    if (sinCambio('razon-social')) conservar(['razonSocial','razon_social']);
+    else if (cliExistente && 'razon_social' in cliExistente) nuevo.razon_social = nuevo.razonSocial;
+    if (sinCambio('tel')) conservar(['telefono','tel']);
+    if (sinCambio('dir')) conservar(['dir','direccion']);
 
     return guardarClienteDesdeModal(nuevo);
 
@@ -59157,24 +59197,27 @@ function editarCliente(id) {
   abrirModalNuevo('cliente');
   window._editingClienteId = cli.fbKey || cli.id;
   document.getElementById('modal-nuevo')._svClienteEditBase = {token:document.getElementById('modal-nuevo')._svFormToken,record:JSON.parse(JSON.stringify(cli))};
-  if (cli) {
-    setTimeout(function() {
-      var partes = (cli.nombre || '').trim().split(' ');
-      var nm = partes[0] || '';
-      var ap = partes.length > 1 ? partes.slice(1).join(' ') : '';
-      var campos = {
-        'nc-nm': nm, 'nc-ap': ap, 'nc-dni': cli.dni||'', 'nc-cuit': cli.cuit||'',
-        'nc-razon-social': cli.razonSocial||cli.razon_social||'',
-        'nc-tel': cli.telefono||cli.tel||'', 'nc-em': cli.mail||cli.email||'',
-        'nc-empresa': cli.empresa||'', 'nc-principal': cli.clientePrincipalFbKey||'',
-        'nc-sede': cli.sedeCategoria||cli.categoriaSede||'', 'nc-dir': cli.dir||cli.direccion||''
-      };
-      Object.entries(campos).forEach(function(kv) {
-        var el = document.getElementById(kv[0]); if (el) el.value = kv[1];
-      });
-      _set('modal-nuevo-title', 'Editar cliente — ' + cli.nombre);
-    }, 50);
+  var completo = String(cli.nombre || '').trim();
+  var ap = String(cli.apellidos || cli.apellido || '').trim();
+  var nm = completo;
+  // Sólo separar un sufijo declarado. Los nombres compuestos no demuestran un apellido.
+  var partes = completo.split(/\s+/);
+  var cantidad = ap.split(/\s+/).length;
+  if (ap && partes.length > cantidad && partes.slice(-cantidad).join(' ').toUpperCase() === ap.replace(/\s+/g,' ').toUpperCase()) {
+    nm = partes.slice(0,-cantidad).join(' ');
   }
+  var campos = {
+    'nc-nm': nm, 'nc-ap': ap, 'nc-dni': cli.dni||'', 'nc-cuit': cli.cuit||'',
+    'nc-razon-social': cli.razonSocial||cli.razon_social||'',
+    'nc-tel': cli.telefono||cli.tel||'', 'nc-em': cli.mail||cli.email||'',
+    'nc-empresa': cli.empresa||'', 'nc-principal': cli.clientePrincipalFbKey||'',
+    'nc-sede': cli.sedeCategoria||cli.categoriaSede||'', 'nc-dir': cli.dir||cli.direccion||''
+  };
+  Object.entries(campos).forEach(function(kv) {
+    var el = document.getElementById(kv[0]); if (el) el.value = kv[1];
+  });
+  document.getElementById('modal-nuevo')._svClienteEditBase.campos = campos;
+  _set('modal-nuevo-title', 'Editar cliente — ' + (completo || campos['nc-razon-social']));
 }
 
 function toggleFab() {

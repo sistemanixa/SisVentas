@@ -98,7 +98,7 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   phase='alta';
   await navigate('Presupuestos','presupuesto');
   await press(button(list,'Nuevo presupuesto'));await form.waitFor();
-  const name=f8?'F8LOCAL':'Cliente ficticio';
+  const name=f8?'F8LOCAL PRUEBA':'Cliente ficticio';
   await form.locator('#pp-cli').fill(name);
   await press(page.locator('#busq-drop-global').getByText(name,{exact:true}).first());
   const row=form.locator('#pp-body tr').first();

@@ -87,12 +87,14 @@ async function client({navigate,button,page,press,b}){
  await press(button(page.locator('#page-clientes'),'Nuevo cliente'));
  const m=page.locator('#modal-nuevo');
  await m.locator('#nc-nm').fill('F8LOCAL');
+ await m.locator('#nc-ap').fill('PRUEBA');
+ await m.locator('#nc-tel').fill('1123456789');
  await m.locator('#nc-dir').fill('AVENIDA FICTICIA 17');
  await press(m.locator('[onclick="guardarNuevoGenerico()"]'));
  await m.waitFor({state:'hidden'});
  const keys=Object.keys(b.get('sisventas/clientes')).filter(k=>k!=='c');
  a.equal(keys.length,1);const key=keys[0];
- const row=b.get('sisventas/clientes/'+key);a.equal(row.nombre,'F8LOCAL');a.equal(row.dir,'AVENIDA FICTICIA 17');
+ const row=b.get('sisventas/clientes/'+key);a.equal(row.nombre,'F8LOCAL PRUEBA');a.equal(row.apellidos,'PRUEBA');a.equal(row.telefono,'1123456789');a.equal(row.dir,'AVENIDA FICTICIA 17');
  const ref=b.get('sisventas/clientes_unificados_indice/'+key);
  a.ok(ref?.clienteKey&&ref.sedeKey);
  const address=b.get('sisventas/clientes_unificados/'+ref.clienteKey+'/sedes/'+ref.sedeKey);

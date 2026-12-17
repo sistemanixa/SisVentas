@@ -14,7 +14,7 @@ test('product snapshot repaint reads the current input rather than an obsolete p
 test('Clientes busca ambos órdenes y acentos dentro de la misma ficha sin pedir datos',()=>{
  const x=fixture();
  x.c._clientesGruposCache=[['José Luis','Núñez'],['José Luis','García'],['Ana','Núñez']].map(([nombre,apellido],i)=>{
-  const cliente={nombre,apellido,fbKey:String(i),empresa:'Prueba '+i};
+  const cliente={nombre,...(i?{apellido}:{apellidos:apellido}),fbKey:String(i),empresa:'Prueba '+i};
   return {raiz:cliente,miembros:[cliente]};
  });
  Object.assign(x.c,{_clienteCategoriaSede:()=>'',clienteTelefono:()=>'',_clientesGruposAbiertos:new Set(),_clientesCacheVersion:1});

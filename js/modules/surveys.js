@@ -1,8 +1,6 @@
 /* Relevamientos de campo: borrador por usuario, configuración técnica y adjuntos por ítem. */
 (function(){
   'use strict';
-  if(window.__svSurveyHandlersV4)return;
-  window.__svSurveyHandlersV4=true;
   const schemas={
     alarma:{name:'Alarma',icon:'shield-check',hint:'Central, zonas y dispositivos',fields:[['tecnologia','Tecnología','choice',['Cableada','Inalámbrica','Mixta']],['central','Central propuesta','product','central'],['comunicador','Comunicador','product','comunicador'],['zonas','Zonas necesarias','number'],['magneticos','Magnéticos','number'],['pir','Sensores infrarrojos interiores','number'],['exterior','Sensores exteriores','number'],['sirenas','Sirenas','number'],['teclados','Teclados','number']]},
     camaras:{name:'Cámaras',icon:'device-cctv',hint:'Cobertura y tipo de instalación',fields:[['conexion','Conexión','choice',['Cableada','Wi-Fi','Mixta']],['armado','Armado','choice',['Kit','Equipos separados']],['tecnologia','Sistema','choice',['IP','TVI / analógico','A definir']],['domo','Cámaras domo','number'],['bullet','Cámaras bullet','number'],['ptz','Cámaras PTZ','number'],['grabador','Grabador propuesto','product','grabador'],['almacenamiento','Días de grabación requeridos','number'],['recorrido','Recorrido del cable y alimentación','text']]},
@@ -48,6 +46,8 @@
   }
   function validation(d){d=surveyFromStorage(d);if(!d.cliente.trim())return 'Completá el cliente o contacto.';if(!d.direccion.trim())return 'Completá la dirección del relevamiento.';if(!d.services.length)return 'Elegí al menos un servicio.';for(const s of d.services)for(const f of schemas[s].fields){const v=(d.items[s+'.'+f[0]]||{}).value;if(f[2]==='number'&&v!==undefined&&v!==''&&(!Number.isInteger(Number(v))||Number(v)<0||Number(v)>9999))return 'Revisá la cantidad de '+f[1]+'.';}return '';}
   if(typeof module!=='undefined'&&module.exports){module.exports={schemas,products,validation,surveyItems,surveyFromStorage,surveyForStorage};return;}
+  if(window.__svSurveyHandlersV4)return;
+  window.__svSurveyHandlersV4=true;
   const root=()=>document.getElementById('page-relevamientos');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let draft=null,step=0,busy=false,dbPromise,saveQueue=Promise.resolve(),loadedOwner='',statusTimer,formEpoch=0,pendingSave=null,pendingPhoto=null,pendingCleanup=null,loadedContext=null,productPicker=null;

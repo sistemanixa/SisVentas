@@ -10,13 +10,13 @@ function node(value=''){
   setAttribute:(name,v)=>{attrs[name]=v;},removeAttribute:name=>{delete attrs[name];},getAttribute:name=>attrs[name],
   appendChild(child){this.children.push(child);child.isConnected=true;},remove(){this.isConnected=false;}};
 }
-function fixture(editing=true){
- const writes=[],reads=[],remote=new Map(),timers=new Map(),subscribedPaths=new Set(),notices=[],activity=[],fields={'nc-nm':node('CLIENTE FICTICIO'),'nc-dir':node('NUEVA 123'),'nc-tel':node('123'),'nc-em':node('demo@example.invalid')};
+function fixture(editing=true,historical=false){
+ const writes=[],reads=[],remote=new Map(),timers=new Map(),subscribedPaths=new Set(),notices=[],activity=[],fields={'nc-nm':node(editing?'CLIENTE':'CLIENTE FICTICIO'),'nc-ap':node(editing?'FICTICIO':'PRUEBA'),'nc-razon-social':node(),'nc-cuit':node(),'nc-dir':node('NUEVA 123'),'nc-tel':node('1234567'),'nc-em':node('demo@example.invalid')};
  const body=node(),save=node(),cancel=node(),modal=node(),page=node(),bodyDocument=node();page.id='page-clientes';modal.classList.add('open');modal._svFormToken={};
  const controls=[save,cancel,...Object.values(fields)];
  modal.querySelectorAll=()=>controls;modal.querySelector=()=>save;
  const state={closed:0,pending:0,peak:0,allocated:0,pointListeners:0,pointStops:0,permission:true,module:true};
- const user={uid:'uid-demo'},client={fbKey:'client-demo',id:'CLI-DEMO',nombre:'CLIENTE FICTICIO',dir:'ANTERIOR 1',activo:true};
+ const user={uid:'uid-demo'},client={fbKey:'client-demo',id:'CLI-DEMO',nombre:'CLIENTE FICTICIO',...(historical?{}:{apellidos:'FICTICIO'}),dir:'ANTERIOR 1',activo:true};
  const ctx={console,Promise,Date,Set,Map,Array,Object,String,Number,Math,JSON,
   currentUserUid:'uid-demo',currentRole:'admin',currentUser:'Usuario ficticio',fbAuth:{currentUser:user},fbDB:{},navigator:{onLine:true},location:{hash:'#/clientes'},PERMISOS_ROLES:{admin:{indiceRevision:3}},
   _svOperacionesSesionEpoch:1,_svSolicitudFichaRevision:1,_modalTipo:'cliente',_editingClienteId:editing?'client-demo':null,_clienteEstructuraDestinoKey:'',clienteActualId:'',
@@ -153,12 +153,17 @@ test('plazo de escucha OT libera su fuente y conserva cliente confirmado con sec
 
 for(const mounted of [false,true])for(const mode of ['alta','telefono','domicilio']){
  test('Cliente '+mode+' con proveedor de domicilio '+mounted,async()=>{
-  const f=fixture(mode!=='alta');
+  const f=fixture(mode!=='alta',true);
   f.ctx.SVV4Session=require('../js/core/v4/session');
   if(mounted)f.ctx.SVV4ClientAddressEdit=require('../js/core/v4/client-address-edit');
-  if(mode!=='alta')f.modal._svClienteEditBase={token:f.modal._svFormToken,record:structuredClone(f.ctx.clientesData[0])};
+  if(mode!=='alta'){
+   const record=structuredClone(f.ctx.clientesData[0]);
+   f.fields['nc-nm'].value=record.nombre;
+   f.fields['nc-ap'].value='';
+   f.modal._svClienteEditBase={token:f.modal._svFormToken,record,campos:{'nc-nm':record.nombre,'nc-ap':'','nc-dir':record.dir}};
+  }
   if(mode==='telefono')f.fields['nc-dir'].value='ANTERIOR 1';
-  f.fields['nc-tel'].value='98765';
+  f.fields['nc-tel'].value='9876543';
   const first=f.ctx.guardarNuevoGenerico();
   assert.equal(f.ctx.guardarNuevoGenerico(),first);
   await f.drain();
@@ -170,7 +175,11 @@ for(const mounted of [false,true])for(const mode of ['alta','telefono','domicili
   assert.equal(await first,true);
   assert.equal(f.writes.length,2);
   assert.equal(f.writes[0].kind,mode==='alta'?'transaction':'update');
-  assert.equal(f.writes[0].data.tel||f.writes[0].data.telefono,'98765');
+  assert.equal(f.writes[0].data.tel||f.writes[0].data.telefono,'9876543');
+  if(mode==='telefono'){
+   assert.equal(f.writes[0].data.nombre,'CLIENTE FICTICIO');
+   assert.equal(Object.hasOwn(f.writes[0].data,'apellidos'),false);
+  }
   assert.equal(f.writes[1].path,'');
   assert.equal(f.state.closed,1);
   assert.equal(f.activity.length,1);
@@ -197,12 +206,12 @@ test('Editar una ficha completa no repone el estado anterior en cliente, sede ni
  Object.assign(client,{activo:false,activoRevision:5});
  await f.drain();assert.equal(await saving,true);
  const [original,group]=f.writes;
- assert.equal(original.data.tel,'123');
+ assert.equal(original.data.tel,'1234567');
  for(const field of ['activo','activoRevision'])assert.equal(Object.hasOwn(original.data,field),false);
  const path='sisventas/clientes_unificados/group-demo/sedes/sede_client-demo';
  assert.equal(Object.hasOwn(group.data,path),false);
  assert.equal(Object.hasOwn(group.data,path+'/activo'),false);
- assert.equal(group.data[path+'/telefono'],'123');
+ assert.equal(group.data[path+'/telefono'],'1234567');
  assert.equal(f.ctx.clientesData[0].activo,false);assert.equal(f.ctx.clientesData[0].activoRevision,5);
 });
 test('Alta mantiene el estado inicial de cliente y sede',async()=>{
