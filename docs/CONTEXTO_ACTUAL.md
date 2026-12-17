@@ -7275,3 +7275,7 @@ Se conserva la clave técnica del cliente elegido y se descartan asignaciones am
 ### V4: verificar el paquete fiscal en Windows y los destinos de guardado de Clientes
 
 72 pruebas más el caso de enlaces de Windows repetido en carpeta temporal con permiso de creación de enlaces. El primer montaje heredó la ubicación Git de coordinación, se corrigió para usar repositorios efímeros. 32/32 de Clientes, sin admisión remota. No hay cambios de permisos ni de despliegue.
+
+### V4: distinguir el rechazo y el guardado pendiente de Clientes
+
+169/169 Node. Retira la ficha al cambiar la base de sesión, no reutiliza acuses en una edición posterior y distingue rechazo, conflicto y falta de confirmación.

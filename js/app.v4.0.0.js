@@ -30647,13 +30647,13 @@ function cerrarModalNuevoGenerico(){
 function guardarClienteDesdeModal(nuevo) {
   var modal = document.getElementById('modal-nuevo');
   if (!modal || window._modalTipo !== 'cliente') return Promise.resolve(false);
-  var token = modal._svFormToken, anterior = modal._clienteSaving;
+  var db = window.fbDB, token = modal._svFormToken, anterior = modal._clienteSaving;
   if (anterior && anterior.token === token) return anterior.promise;
   var contexto = _clienteContextoPersistencia(!!nuevo.fbKey);
   var pagina = document.querySelector('.page.active'), ruta = window.location && window.location.hash;
   var revision = window._svSolicitudFichaRevision || 0;
   var vigente = function(){
-    return contexto() && modal === document.getElementById('modal-nuevo') && token === modal._svFormToken && window._modalTipo === 'cliente' &&
+    return db === window.fbDB && contexto() && modal === document.getElementById('modal-nuevo') && token === modal._svFormToken && window._modalTipo === 'cliente' &&
       revision === (window._svSolicitudFichaRevision || 0) && modal.classList.contains('open') && pagina === document.querySelector('.page.active') && ruta === (window.location && window.location.hash);
   };
   if (!vigente()) { notify('La sesión o el permiso cambió. Volvé a abrir el cliente.'); return Promise.resolve(false); }
@@ -30681,6 +30681,7 @@ function guardarClienteDesdeModal(nuevo) {
   };
   modal._clienteSaving = operacion;
   operacion.promise = Promise.resolve().then(function(){
+    if (!vigente()) throw new Error("Ficha retirada");
     return fbGuardarCliente(nuevo, { vigente:vigente, intento:intento, baseEdicion:modal._svClienteEditBase?.token===token?modal._svClienteEditBase.record:null });
   }).then(function(resultado){
     operacion.confirmado = true;
@@ -30714,7 +30715,21 @@ function guardarClienteDesdeModal(nuevo) {
     return true;
   }).catch(function(error){
     if (vigente()) {
-      var mensaje = operacion.confirmado ? 'El cliente se guardó. Actualizá la vista para ver los cambios.' : 'No se pudo confirmar el guardado del cliente: ' + error.message;
+      var codigo = error?.code || error?.message;
+      var estado = error?.statusCode || error?.httpStatus;
+      var mensaje;
+      if (operacion.confirmado) mensaje = 'El cliente se guardó. Actualizá la vista para ver los cambios.';
+      else if (estado === 401) mensaje = 'La sesión ya no es válida. Volvé a ingresar y revisá la ficha.';
+      else if (estado === 403 || ['PERMISSION_DENIED','database/permission-denied','permission-denied','READ_DENIED'].includes(codigo)) {
+        mensaje = 'No se pudo confirmar el guardado. Permiso denegado para el cliente o su domicilio (' +
+          (codigo === 'READ_DENIED' ? 'READ_DENIED' : 'PERMISSION_DENIED') + '). Revisá el acceso antes de continuar.';
+      } else if (codigo === 'SV_CAS_CONFLICT') {
+        mensaje = 'La ficha, su domicilio o una OT vinculada cambió. Volvé a abrir el cliente para comparar los datos.';
+      } else if (codigo === 'SV_V4_CLIENT_ADDRESS_CONFLICT' || estado === 400 || estado === 422 || error?.svLaborAttempted === false) {
+        mensaje = 'No se pudo confirmar el guardado. Revisá la ficha, el domicilio y la conexión antes de continuar.';
+      } else {
+        mensaje = 'No recibimos la confirmación del guardado del cliente y su domicilio. Conservá esta ficha y verificá con los mismos datos antes de crear otro registro.';
+      }
       notify(mensaje);
     }
     return operacion.confirmado;
