@@ -20,3 +20,21 @@ test('política canónica permite admin y acota patch a lista/espejo/Graph, dine
 for(const [name,fn]of [['module',t=>{delete t.sv_permisos.admin.indiceModulos.detalle;}],['veto',t=>{t.sv_permisos.admin.acciones.ventas.corregirCosto=false;}],['reset',t=>{t.sv_access_resets.actor.required=true;}],['role',t=>{t.sv_chat_roles.actor.rol='vendedor';}],['claims',(_,i)=>{i.claims.uid='other';}]])test('rechaza '+name+' con política real',async()=>{const f=await fixture(fn);await a.rejects(f.prepare);});
 for(const p of ['sv_chat_roles/actor','sv_permisos/admin','sv_access_resets/actor'])test('cambio autoridad al aplicar '+p+' rechaza sin mutar',async()=>{const f=await fixture(),plan=await f.prepare(),points=f.points(plan);points.set(p,{changed:true});a.throws(()=>plan.decide(points,new Map([['list',null]])));});
 test('retiro sesión y lista extra fuera alcance se rechazan',async()=>{let f=await fixture(),p=await f.prepare();f.retire();a.throws(()=>p.decide(f.points(p),new Map([['list',null]])));f=await fixture((_,i,b)=>{b.expectedHashes.other='a'.repeat(64);});await a.rejects(f.prepare);});
+
+for(const [name,change] of [
+ ['uid',i=>{i.uid=i.claims.uid='other';}],
+ ['claim',i=>{i.claims.uid='other';}],
+ ['access',i=>{i.claims.svAccessVersion=9;}]
+])test('cancelación no usa identidad mutada entre planificación y commit: '+name,async()=>{
+ let actor;const f=await fixture((_,i)=>{actor=i;});
+ const p=await f.prepare(),before=structuredClone(f.tree);
+ change(actor);
+ a.throws(()=>p.decide(f.points(p),new Map([['list',null]])),e=>e.code==='SV_EXTERIOR_CANCEL_AUTHORITY');
+ a.deepEqual(f.tree,before);
+});
+test('congela huella aceptada antes de consultar la identidad',async()=>{
+ const f=await fixture();f.input.expectedHashes.list='a'.repeat(64);
+ const task=f.prepare();
+ f.input.expectedHashes.list=Images.sourceDigest(f.tree.sisventas.listas_materiales.list);
+ await a.rejects(task);
+});

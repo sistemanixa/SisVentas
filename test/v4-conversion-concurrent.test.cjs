@@ -1,0 +1,112 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {Readable}=require('node:stream');
+const {functionSource}=require('./helpers/app-functions.cjs');
+const Port=require('./helpers/commercial-budget-port.cjs');
+const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
+const {apply}=require('./helpers/labor-ui-flow.cjs');
+const path='sisventas/presupuestos/demo',counter='sisventas/contadores/venta';
+const base={id:'PP-1',estado:'aprobado',fecha:'2026-12-01',cliente:'Cliente ficticio',clienteFbKey:'c',responsableUid:'u',creadorOriginalUid:'u',creadorOriginalNombre:'Autor original',audit:[{accion:'Alta'}]};
+async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommercialActor=false){
+ const backend=await createCoordinatedBackend({ventas:{},presupuestos:empty?{}:{demo:base},contadores:{venta:9}},{secondCommercialActor});
+ if(coordinated)Port.coordinate(backend);
+ const writes=[],handle=Port.create({backend,enabled,writes});
+ async function realFetch(url,options){
+  a.equal(url,'/fixture-budget-sdk-transaction');
+  const req=Readable.from([Buffer.from(options.body)]);req.method=options.method;req.headers={authorization:options.headers.Authorization};
+  let status=200,reply;
+  const response={setHeader(){},set statusCode(value){status=value;},end(body){reply=JSON.parse(body);}};
+  a.equal(await handle(url.slice(1),req,response),true);
+  return {ok:status===200,json:async()=>reply};
+ }
+ function view(lose=false,uid='u'){
+  const {context:c}=backend.page(),read=c.fbGet;
+  if(uid==='v'){c.fbAuth.currentUser={uid};c.currentUserUid=uid;c.currentUser='Segundo ficticio';c.SVServiceAuth.headers=async h=>({...h,Authorization:'Bearer fixture-second'});}
+  const ref=(_,path)=>({path,toString:()=>'https://fixture.invalid/'+path});
+  Object.assign(c,{fbRef:ref,fbGet:r=>read(ref(null,r.path)),structuredClone,realFetch,
+   fixtureLive:[],__moduleAudit:{writes:[]},snapshot:value=>({val:()=>structuredClone(value)}),
+   FB_PATHS:{ventas:'sisventas/ventas',presupuestos:'sisventas/presupuestos'},
+   pptoData:[{...base,fbKey:'demo'}],document:{addEventListener(){}},currentUserEmail:''});
+  c.document.getElementById=()=>null;c.addEventListener=()=>{};c.SVClientAccountHost=require('../js/modules/client-account-host.v1').install(c);
+  const budget=vm.runInContext(Port.script(),c);
+  const deny=()=>{throw Error('Unexpected direct SDK write');};
+  const sdk={ref,get:c.fbGet,update:deny,set:deny,remove:deny,push:deny,
+   async runTransaction(r,transform){
+    if(r.path!==counter)return budget(r,transform);
+    const actual=backend.get(counter),next=transform(actual);
+    a.ok(Number.isSafeInteger(next)&&next>actual);
+    apply(backend.state,{[counter]:next});return {committed:true,snapshot:c.snapshot(next)};
+   }};
+  c.SVLaborWrites=require('../js/core/labor-writes').create(c);
+  c.SVLaborWrites.install({sdk});
+  for(const file of ['core/guarded-writes','core/commercial-ownership','modules/commercial-document-controls']){
+   vm.runInContext(fs.readFileSync('js/'+file+'.js','utf8'),c);
+  }
+  c.SVSaleCosts=require('../js/core/sale-costs.v1').create(c);
+  c.SVBudgetConversionCosts=require('../js/core/budget-conversion-costs.v1')(c);
+  c.SVSaleWriter=require('../js/core/sale-writer.v1').create(c);
+  for(const name of ['pptoPersistirGuardar','_maxNumeroVentaLocal','_resultadoConversionPresupuestoExistente','_svCargaOperacion__convertirPresupuestoEnVentaAtomico','_convertirPresupuestoEnVentaAtomico'])vm.runInContext(functionSource(name),c);
+  c.SVCommercialOwnership.contextChanged();c.pptoData=[{...base,fbKey:'demo'}];
+  const send=c.fetch;
+  c.fetch=async(...args)=>{const result=await send(...args);if(lose&&result.ok&&args[0].endsWith('/laboral/escritura')&&Port.isConversion(JSON.parse(args[1].body))){lose=false;throw Error('Lost ACK');}return result;};
+  const sale=require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:[{cod:'P',qty:1,punit:100,costoUnitarioCompra:25}]});
+  return {budget,edit:(old,obs,changes={})=>c.pptoPersistirGuardar({...old,...changes,obs,fbKey:'demo'},old),approve:()=>c.fbSet(c.fbRef(c.fbDB,path),structuredClone(base)),convert:(document=base)=>c._convertirPresupuestoEnVentaAtomico({...document,fbKey:'demo'},{...sale,...(document.items?require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:document.items}):{}),fecha:base.fecha,cliente:base.cliente,clienteFbKey:'c',responsableUid:'u'},{fecha:base.fecha,usuario:'u',accion:'Aceptado'})};
+ }
+ return {backend,view,writes};
+}
+const target='sisventas/ventas/ppto_demo';
+const terms=(punit,qty=1)=>({total:punit*qty,subtotal:punit*qty,items:[{cod:'P',qty,punit,costoUnitarioCompra:25}]});
+for(const phase of ['before','during'])for(const [change,expected] of [
+ ['price',terms(200)],['quantity',terms(100,3)],['audit-only',terms(100)]
+])test('changed '+change+' '+phase+' conversion: conflict, fresh conversion, single sale',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),first=view(),second=view(false,'v');
+ await first.edit(b.get(path),'original',terms(100));
+ const original=b.get(path);
+ let edited;
+ async function update(){
+  b.setHook(null);
+  const old=b.get(path);
+  if(phase==='during')a.ok(old.conversionEnCurso?.token);
+  edited=await second.edit(old,'reviewed',{...expected,audit:[...old.audit,{accion:'Edición',uid:'v'}]});
+ }
+ if(phase==='before')await update();
+ else b.setHook(cmd=>Port.isConversion(cmd)?update():undefined);
+ await a.rejects(first.convert(original),{code:'SV_CONFLICT'});
+ const record=b.get(path);
+ a.equal(edited.fbKey,'demo');
+ a.equal(Object.hasOwn(record,'fbKey'),false);
+ a.equal(Object.hasOwn(record,'conversionEnCurso'),false);
+ const {fbKey,conversionEnCurso,...raw}=edited;
+ a.deepEqual(record,raw);
+ a.equal(record.total,expected.total);
+ a.deepEqual(record.items,expected.items);
+ a.deepEqual(record.audit,[...original.audit,{accion:'Edición',uid:'v'}]);
+ a.equal(b.get(target),null);
+ if(phase==='before')a.equal(b.get(counter),9);
+ const retry=await view().convert(record),sale=b.get(target);
+ a.equal(retry.reutilizada,false);
+ a.equal(sale.presupuestoFbKey,fbKey);
+ a.equal(b.get(path).ventaFbKey,'ppto_demo');
+ a.equal(sale.total,expected.total);
+ const [row]=Object.values(sale.items);
+ a.deepEqual([row.qty,row.punit,row.costoUnitarioCompra],[expected.items[0].qty,expected.items[0].punit,25]);
+ a.deepEqual(b.get(path).audit.slice(0,record.audit.length),record.audit);
+ a.equal(b.get(path).audit.length,record.audit.length+2);
+ const after=structuredClone(b.state);
+ a.equal((await view().convert(record)).reutilizada,true);
+ a.deepEqual(b.state,after);
+ a.equal(b.commits.filter(p=>Object.hasOwn(p,target)).length,1);
+});
+test('lost ACK, subsequent partial payment and audit survive replay from another view',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),first=view(true);
+ await first.edit(b.get(path),'original',terms(100));
+ await a.rejects(first.convert(b.get(path)),/Lost ACK/);
+ const sale=b.get(target);
+ a.equal(sale.total,100);
+ const payment={ventaFbKey:'ppto_demo',ventaId:sale.id,cliente:sale.cliente,medio:'Transferencia',ts:1796083200000,monto:25,fecha:base.fecha,usuarioUid:'v'};
+ apply(b.state,{'sisventas/pagos/p1':payment,[target+'/totalPagado']:25,[target+'/estadoPago']:'seniado',[target+'/audit']:[...(sale.audit||[]),{accion:'Pago parcial',uid:'v'}]});
+ const before=structuredClone(b.state),count=b.commits.length,commands=b.commands.length;
+ const retry=await view(false,'v').convert(b.get(path));
+ a.equal(retry.reutilizada,true);a.equal(retry.venta.id,sale.id);
+ a.deepEqual(b.get('sisventas/pagos/p1'),payment);a.equal(retry.venta.totalPagado,25);a.deepEqual(retry.venta.audit,b.get(target).audit);a.deepEqual(b.state,before);a.equal(b.commits.length,count);a.equal(b.commands.length,commands);
+});

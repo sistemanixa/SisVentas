@@ -54,7 +54,8 @@
   function session(){const uid=root.currentUserUid,role=root.currentRole,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch;const check=()=>{if(!uid||!role||root._impersonacionOriginal||auth&&(!user||user.uid!==uid)||uid!==root.currentUserUid||role!==root.currentRole||auth!==root.fbAuth||user!==root.fbAuth?.currentUser||db!==root.fbDB||revision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||epoch!==root._svOperacionesSesionEpoch)throw Error('La sesión cambió o se modificó el contexto. Volvé a abrir la venta.');};check();return check;}
   // Todos los documentos comerciales terminan aquí. Los vínculos se confirman
   // en la misma escritura existente; no se separan venta, OT y presupuesto.
-  async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={},onPlan){
+  async function commit({record,baseline,key,related={},relatedBaselines={},conversionBaseline,basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={},onPlan){
+   const budget=clone(conversionBaseline);
    const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:purpose==='ot-additional-products',productPoints});check();
    const localContext=confirmLocal?root.SVCommercialOwnership?.captureWriteContext?.('ventas'):null;
    if(transaction){
@@ -81,11 +82,19 @@
     if(!/^sisventas\/(?:reclamos|ordenes_trabajo)\/[^/.#$\[\]\x00-\x1f\x7f]+$/.test(p)||!relatedBaselines[p]||typeof relatedBaselines[p]!=='object'||Array.isArray(relatedBaselines[p]))throw Error('La referencia vinculada no es válida.');
     if(!paths.includes(p))paths.push(p);
    }
+   const budgetPath='sisventas/presupuestos/'+data.presupuestoFbKey;
+   if(conversionBaseline!==undefined){
+    if(!budget?.conversionEnCurso?.token||!/^sisventas\/presupuestos\/[^/.#$\[\]\x00-\x1f\x7f]+$/.test(budgetPath)||
+       absolute[budgetPath+'/ventaFbKey']!==key||absolute[budgetPath+'/estado']!=='convertido'||absolute[budgetPath+'/conversionEnCurso']!==null)
+     throw Error('Falta verificar el presupuesto de origen.');
+    if(!paths.includes(budgetPath))paths.push(budgetPath);
+   }
    const equal=root.SVGuardedWrites?.equal||((a,b)=>JSON.stringify(a)===JSON.stringify(b));
    const clean=value=>{const out=clone(value);if(out)delete out.fbKey;return out;};
    let reused=false;
    check();const result=await root.SVLaborWrites.atomic({paths,readOriginal,purpose,build:values=>{
     check();const current=values[salePath];
+    if(budget&&!equal(values[budgetPath],budget))throw Object.assign(Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
     for(const p of Object.keys(relatedBaselines))if(!equal(clean(values[p]),clean(relatedBaselines[p])))throw Error('El reclamo o la OT cambió. Volvé a abrir la resolución para revisarlos.');
     if(baseline){if(!equal(clean(current),clean(baseline)))throw Error('La venta cambió. Volvé a abrirla antes de guardar.');}
     else if(current){if(equal(clean(current),data)){reused=true;return undefined;}throw Error('La venta ya existe; no se sobrescribió.');}

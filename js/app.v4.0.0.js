@@ -48956,10 +48956,13 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
       typeof window.fbGet !== 'function' || typeof window.fbUpdate !== 'function') {
     throw new Error('No hay conexión segura para convertir el presupuesto');
   }
-  var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',p.fbKey);Object.assign(p,vinculado.record);
+  var coincide = window.SVGuardedWrites?.equal || function(a,b){return JSON.stringify(a)===JSON.stringify(b);};
+  var claveOrigen=p.fbKey;
+  var revisado=JSON.parse(JSON.stringify(p));
+  var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',claveOrigen);
   ventaBase=window.SVBudgetConversionCosts.prepare(ventaBase);
   ventaBase=window.SVSaleWriter.prepare(ventaBase,null);
-  var fbKey = String(p.fbKey);
+  var fbKey = String(claveOrigen);
   var ventaFbKeyDeterminista = 'ppto_' + fbKey.replace(/[^A-Za-z0-9_-]/g, '_');
   var presupuestoRef = window.fbRef(window.fbDB, FB_PATHS.presupuestos + '/' + fbKey);
   var lockRef = window.fbRef(window.fbDB, FB_PATHS.presupuestos + '/' + fbKey + '/conversionEnCurso');
@@ -48974,6 +48977,13 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   var existente = await _resultadoConversionPresupuestoExistente(presupuestoInicial, ventaFbKeyDeterminista);
   if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
+  // El formulario pudo quedar abierto mientras otro operador editaba el presupuesto.
+  var limpiar = window.SVCommercialOwnership.clean;
+  var documentoRevisado = revisado.responsableUid || revisado.items || revisado.detalle || revisado.productos;
+  if ((vinculado.record?.responsableUid && !coincide(limpiar(vinculado.record),limpiar(presupuestoInicial))) ||
+      (documentoRevisado && !coincide(limpiar(revisado),limpiar(presupuestoInicial)))) {
+    throw Object.assign(new Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
+  }
   progreso('Asegurando que no se duplique…');
   var resultadoLock = await window.fbRunTransaction(lockRef, function(lockActual) {
     var inicio = parseInt(lockActual && lockActual.iniciadaEn, 10) || 0;
@@ -48999,6 +49009,8 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     existente = await _resultadoConversionPresupuestoExistente(presupuestoActual, ventaFbKeyDeterminista);
     if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
+    var presupuestoBloqueado = Object.assign({}, presupuestoInicial, {conversionEnCurso:lockGuardado});
+    if (!coincide(presupuestoActual,presupuestoBloqueado)) throw Object.assign(new Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
     var numeroReservado = 0;
     progreso('Reservando número de venta…');
     var resultadoContador = await window.fbRunTransaction(window.fbRef(window.fbDB, 'sisventas/contadores/venta'), function(actual) {
@@ -49037,7 +49049,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     updates['presupuestos/' + fbKey + '/audit'] = audit;
     updates['presupuestos/' + fbKey + '/conversionEnCurso'] = null;
     progreso('Creando y vinculando la venta…');
-    venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,basePath:'sisventas',confirmLocal:true});
+    venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true});
     var verificacionConversion = await Promise.all([
       window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKeyDeterminista)),
       window.fbGet(presupuestoRef)
@@ -49065,8 +49077,8 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   } finally {
     if (lockTomado) {
       await window.fbRunTransaction(lockRef, function(lockActual) {
-        if (lockActual && lockActual.token === token) return null;
-        return lockActual;
+        if (lockActual == null || coincide(lockActual,lockGuardado)) return null;
+        return undefined;
       }).catch(function(){});
     }
   }

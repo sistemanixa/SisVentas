@@ -6899,3 +6899,7 @@ Emulador guards4 entrega 5 menos 1, 1 menos 1 y 1 menos 2 admitidas. Cero inicia
 ### V4-35 Agenda, verificación al volver
 
 Dos fallos reproducidos en ag170red. Una lectura tardía ya no borra la referencia si se retiró el controlador o cambió la huella con la misma clave. ag170 164/164 Node de corrección incluida la recuperación de evento, sin medir rendimiento ni operar datos reales. Pendiente de validación de uso en interfaz con Firebase original.
+
+### V4-57 y conversión concurrente
+
+Exterior retiene el documento solicitado antes de consultar identidad y comprueba UID, claim y versión hasta la decisión. Cuatro fallos en cancel171red y 36/36 en cancel171. Conversión incorpora 34DD989F y ensayo de dos actores. Seis fallos en conv172red por precio, cantidad y auditoría antes y durante conversión. conv172 59/59, convJS172 2/2, f8172 58/58 Node. La referencia al presupuesto se verifica dentro del escritor. Son pruebas de corrección local sin medición de rendimiento ni datos reales.
