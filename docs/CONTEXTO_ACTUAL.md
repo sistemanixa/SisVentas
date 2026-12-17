@@ -7423,3 +7423,7 @@ Revisión 20105e8d. Cambiaron exclusivamente emisor, proyecciones y proyector de
 ### V4: validar lecturas del montaje local y documentar resultados y bloqueos
 
 Base de regresión 3f916389. 18.098 aprobadas, 13 omitidas en la tanda y revisadas aparte según versión, cero fallos y cancelaciones. 177 archivos fuera de esa selección. 14/14 controles de recursos laborales con almacén derivado y transporte ficticio. Consultar docs/v4/cierre-bloqueos-17-diciembre.md antes de cualquier activación. Sin permisos, publicación ni uso de datos reales.
+
+### V4: cerrar la trazabilidad de la revisión local
+
+Sobre 39e63237 pasaron 21/21 controles de los archivos actualizados después de la regresión. Se verificó la sintaxis de los 55 JS modificados y el manifiesto sin conexión. El registro incluye 69 operaciones mapped y 114 pending. No equivale a cobertura de pruebas ni a disponibilidad remota.

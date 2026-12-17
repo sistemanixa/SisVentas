@@ -62,8 +62,10 @@ La prueba de identidad del paquete combinado de 2026 exige 21 fuentes de Cuentas
 - `e85306b8` añade el montaje V4 en memoria con 30 entradas fijadas por huella. La función `assembleV4` devuelve los archivos de ese bloque y declara la activación deshabilitada. Se verifican las dos rutas, el rechazo por autorización y el modo deshabilitado. No se sustituyó el servidor activo.
 - 62/62 controles de recursos del personal, incluida la interfaz con transporte de prueba a 390, 768 y 1280. En un recontrol de 14 pruebas, el montaje del servidor usó su almacén real con transporte de ensayo. Ambas rutas respondieron a la lectura autorizada y rechazaron el cambio de permisos durante la lectura sin devolver estado ni escribir. La prueba de interfaz y la de montaje del servidor se realizaron por separado. Falta validar su combinación en el entorno que vaya a publicarse.
 
+En la revisión `39e63237` pasaron 21/21 controles de montaje, dependencias de servidor y compatibilidad de Cuentas e Indumentaria con las entradas correspondientes. Después del corte amplio los cambios quedaron acotados a pruebas, herramienta local de montaje y documentación.
+
 ## Decisión de salida
 
-V4 continúa local. El inventario de 45 módulos y 183 operaciones conserva sus 16 complementos. La comprobación de archivos sin conexión dio 452 activos servidos y ningún cambio pendiente de manifiesto. Son comprobaciones de integridad, no acreditan todas las operaciones en Firebase.
+V4 continúa local. El inventario de 45 módulos y 183 operaciones conserva sus 16 complementos. En el registro de operaciones, 69 figuran como mapeadas y 114 como pendientes de clasificación o verificación. El estado de registro no equivale a una tasa de pruebas fallidas. La comprobación de archivos sin conexión dio 452 activos servidos y ningún cambio pendiente de manifiesto. Son comprobaciones de integridad, no acreditan todas las operaciones en Firebase.
 
 Antes de habilitar el circuito completo hacen falta una prueba positiva con el mismo contrato de permisos para domicilio y OT, un proveedor remoto para movimientos y bajas con los índices activos, y comprobar el paquete de servicio y sus consumidores juntos. El ensayo real con Firebase y la homologación fiscal siguen pendientes. No se tocó PP-0203, la instancia 8080, V3 ni producción.
