@@ -55381,6 +55381,14 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
     if(['SV_LABOR_COMMIT_UNCONFIRMED','SV_LABOR_PENDING_OPERATION'].includes(error.code)){
       notify('Retorno sin confirmar. Verificá el guardado pendiente antes de repetir la operación.');return;
     }
+    if(error.code==='SV_LABOR_REJECTED' && etapaRetorno==='guardar_conversion' && !retornoConfirmado &&
+       dbRetorno?.app?.options?.databaseURL===urlRetorno && own===window.SVCommercialOwnership &&
+       own.isWriteContext(saleContext) && own.isWriteContext(context) && !document.hidden &&
+       window._ventaDetalleActual?.fbKey===v.fbKey && _svEsPaginaActiva('detalle') &&
+       window._svVentaPaymentHistoryReader && typeof reintentarHistorialPagosVenta==='function'){
+      window._svVentaPaymentHistoryReader.reset();
+      reintentarHistorialPagosVenta();
+    }
     if(retornoConfirmado){notify('El presupuesto '+number+' quedó guardado. Actualizá el listado para verlo; no repitas la conversión.');if(own.isWriteContext(context))showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));}else notify('No se pudo volver a presupuesto: '+error.message);}
 }
 

@@ -21,9 +21,19 @@ function fixture(mode){
    if(mode==='url')c.fbDB.app.options.databaseURL='https://other.invalid';
    build({'sisventas/ventas/key':sale});stats.plans++;
    if(mode==='retire')c.fbDB={};
+   if(['rejected','away','switched','hidden','expired'].includes(mode)){
+    if(mode==='switched')c._ventaDetalleActual={...sale,fbKey:'other'};
+    if(mode==='hidden')c.document.hidden=true;
+    if(mode==='expired')c.fbAuth.currentUser={uid:'other'};
+    throw Object.assign(Error('Rechazado'),{code:'SV_LABOR_REJECTED'});
+   }
    if(mode==='lost')throw Object.assign(Error('lost'),{code:'SV_LABOR_COMMIT_UNCONFIRMED'});
    return {committed:mode!=='refused'};
   }}};
+ c._ventaDetalleActual=sale;
+ c._svVentaPaymentHistoryReader={reset(){stats.reset=true;}};
+ c._svEsPaginaActiva=()=>mode!=='away';
+ c.reintentarHistorialPagosVenta=()=>{stats.refresh=(stats.refresh||0)+1;};
  c.window=c;load(c,['moverVentaAPresupuesto','_svCargaOperacion_moverVentaAPresupuesto']);
  return {stats,run:()=>c.moverVentaAPresupuesto('V1')};
 }
@@ -34,4 +44,11 @@ for(const mode of ['ok','permission','db','url','retire','lost','refused'])test(
  a.equal(s.plans,['permission','db','url'].includes(mode)?0:1);
  a.equal(s.published,mode==='ok'?2:0);a.equal(s.navigation,mode==='ok'?1:0);
  if(mode==='lost')a.match(s.notes.join(' '),/verific|consult/i);
+});
+
+for(const mode of ['rejected','away','switched','hidden','expired','lost'])test('refresh payments only on confirmed rejection in the active sale · '+mode,async()=>{
+ const {stats:s,run}=fixture(mode);await run();
+ a.equal(s.atomic,1);a.equal(s.published,0);a.equal(s.navigation,0);
+ a.equal(s.refresh||0,mode==='rejected'?1:0);
+ a.equal(!!s.reset,mode==='rejected');
 });

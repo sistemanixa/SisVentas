@@ -6991,3 +6991,7 @@ Se revisaron las seis fuentes cambiadas del paquete de 108 dependencias de elimi
 ### V4: proteger ajustes de Oficina y retirar suscripciones al cambiar la sesión
 
 24 pruebas locales de Oficina y 35 de Chat y Notificaciones. Confirmación protegida, recuperación, referencias y agrupación de avisos. No se acredita persistencia de un recuento completo tras cierre ni acceso real.
+
+### V4: refrescar pagos tras rechazo confirmado del retorno
+
+La ficha activa consulta nuevamente el historial ante rechazo definitivo del guardado. Sin reintentar la operación y sin refrescar otra ficha o sesión. 46 pruebas acotadas, queda la comprobación visual con pago concurrente.
