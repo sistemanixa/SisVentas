@@ -84,7 +84,16 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      // Query each destination as a second coverage check: an omitted member
      // must never be interpreted as an empty reservation.
      const destinationsToCheck=[...new Set(changed.map(c=>c.allocation))];for(const sale of destinationsToCheck)if(!key(sale))throw fail(409,'El destino de instalación requiere revisión.');
-     await batch(destinationsToCheck,async sale=>{for(const id of Object.keys(await query('sisventas/ordenes_trabajo','ventaFbKey',sale)||{}))if(!others[id])throw fail(503,'La cobertura de custodia está incompleta.');});
+     // These full primary rows are checked by the final fresh query.
+     // Secondary allocations outside that query still need point reads.
+     const primary=new Map();
+     await batch(destinationsToCheck,async sale=>{
+      const rows=await query('sisventas/ordenes_trabajo','ventaFbKey',sale);
+      for(const [id,row]of Object.entries(rows||{})){
+       if(!Object.hasOwn(others,id)||!others[id]||row?.ventaFbKey!==sale||primary.has(id))throw fail(503,'La cobertura de custodia está incompleta.');
+       primary.set(id,row);
+      }
+     });
      const codes=new Set(changed.map(c=>c.t.target.cod||c.t.target.codigo)),productKeys=new Set(changed.map(c=>c.productKey)),destinations=new Set(changed.map(c=>c.allocation));
      const related=[];for(const [id,summary]of Object.entries(others)){
       if(id===body.otKey)continue;
@@ -93,7 +102,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      }
      if(related.length>=500)throw fail(503,'Demasiadas custodias para comprobar en una operación.');
      const records=await batch(related,async([id,summary])=>{
-      const original=await track('sisventas/ordenes_trabajo/'+id);
+      const original=primary.has(id)?primary.get(id):await track('sisventas/ordenes_trabajo/'+id);
       if(!original||summaryDigest(Index.summary('ordenes_trabajo',original))!==summaryDigest(summary))throw fail(503,'El resumen de una custodia requiere revisión.');
       return[id,original];
      });for(const[id,original]of records)originals.set(id,original);
