@@ -8,7 +8,7 @@ const Lists=require('../cotizador/record-list-model'),Op=require('../cotizador/o
 const Graph=require('../cotizador/sale-delete-target-index');
 const {get,set}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
 const path='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
-async function lab(general){
+async function lab(general,configure){
  const actor={uid:'actor',role:'admin',name:'QA',permissionRevision:1,accessVersion:null};
  const db={sisventas:{ventas:{v:{id:"V-1",total:60,costoTotal:30}},pagos:{pay:{ventaFbKey:'v',monto:12}}}};
  set(db,'sv_chat_roles/actor',{rol:'admin',activo:true});
@@ -21,6 +21,7 @@ async function lab(general){
   const stock={general,enCompra:2,_svReadRevision:1,_svReadOperation:'purchase',stockFlowRevision:1};
   set(db,sku,stock);set(db,mirror,Op.summary('inventario_operativo',stock));
  }
+ configure?.(db);
  const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,get(db,p)])),{generation:'trial-undo-1294'});
  for(const [p,v] of Object.entries(graph.patch))set(db,p,v);
  const storage=new Map(),writes=[],now=()=>500,isService=(_,p)=>p.service,readFresh=async p=>get(db,p);
@@ -71,4 +72,90 @@ for(const race of [true,false])test(race?'cambio concurrente en decisión RAM':'
  if(race)f.interleave=change;else change();
  await a.rejects(f.save('undo',{undoDelivery:'send'}));
  a.ok(expected);a.deepEqual(f.db,expected);a.deepEqual(f.writes,['send']);
+});
+
+const other=sku.slice(0,-1)+'q',otherMirror=mirror.slice(0,-1)+'q';
+const list='sisventas/listados_resumen/ordenes_trabajo/ot';
+function decimalLab(q){
+ return lab(0.3,db=>{
+  const ot=get(db,path);
+  ot.materiales=[['p',0.3,12.45],['q',0.75,7.25]].map(([productoKey,vendida,costoUnitarioCompra])=>{
+   set(db,'sisventas/productos/'+productoKey,{service:false,unidad:'Metro'});
+   return {productoKey,vendida,unidad:'Metro',entregada:0,instalada:0,costoUnitarioCompra,punit:20};
+  });
+  set(db,path,ot);set(db,list,Lists.summary('ordenes_trabajo',ot));
+  if(q!==null){
+   const stock={...get(db,sku),general:q,stockFlowRevision:7,_svReadRevision:8,costoReferenciaStock:{unit:7.25,order:'oc'}};
+   set(db,other,stock);set(db,otherMirror,Op.summary('inventario_operativo',stock));
+  }
+ });
+}
+const both={entregas:[{index:1,qty:0.75},{index:0,qty:0.3}]};
+for(const [q,missing] of [[0.6,0.15],[0,0.75],[null,0.75],[0.75,0]])test('decimal dos SKU, saldo q '+q,async t=>{
+ const f=await decimalLab(q),prior=structuredClone(f.db);
+ const {confirmed,ot}=await f.save('dos',both);
+ a.equal(confirmed,true);a.deepEqual(f.writes,['dos']);
+ a.deepEqual(get(f.db,list),Lists.summary('ordenes_trabajo',get(f.db,path)));
+ a.equal(ot.stockFlowRevision,2);
+ const receipt=ot.remitosEntrega.dos;
+ a.deepEqual(Object.keys(ot.remitosEntrega),['dos']);
+ a.equal(receipt.items.length,2);
+ a.deepEqual(Object.fromEntries(receipt.items.map(i=>[i.productoKey,i.cantidad])),{p:0.3,q:0.75});
+ a.deepEqual(receipt.ajustesStock??[],missing?[{productoKey:'q',disponible:q??0,entregado:0.75,regularizado:missing,saldo:0,sinRegistro:q===null}]:[]);
+ for(const [id,p,m,revision,qty,adj] of [['p',sku,mirror,2,0.3,0],['q',other,otherMirror,q===null?1:8,0.75,missing]]){
+  const stock=get(f.db,p),group=ot.stockTransition.groups.find(g=>g.productKey===id);
+  a.deepEqual([stock.general,stock.stockFlowRevision,stock._svReadOperation],[0,revision,'dos']);
+  a.equal(stock.stockTransition.group,group.index);a.equal(stock.stockTransition.operationId,'dos');
+  a.equal(group.total/group.denominator,qty);a.equal((group.stock.regularized??0)/group.denominator,adj);
+  a.equal(group.stock.beforeGeneral+(group.stock.regularized??0),group.total+group.stock.afterGeneral);
+  a.deepEqual(get(f.db,m),Op.summary('inventario_operativo',stock));
+  a.deepEqual(stock.costoReferenciaStock,get(prior,p)?.costoReferenciaStock);
+  a.equal(stock.enCompra,get(prior,p)?.enCompra);
+ }
+ for(const [i,row] of ot.materiales.entries()){
+  const old=get(prior,path).materiales[i];
+  a.deepEqual([row.entregada,row.punit,row.costoUnitarioCompra],[old.vendida,old.punit,old.costoUnitarioCompra]);
+ }
+ for(const key of ['ventas','pagos','productos'])a.deepEqual(f.db.sisventas[key],prior.sisventas[key]);
+ const after=structuredClone(f.db);
+ await a.rejects(f.save('again',both));a.deepEqual(f.db,after);
+ await a.rejects(f.save('wrong',{undoDelivery:'otro'}));a.deepEqual(f.db,after);
+ const result=await f.save('undo',{undoDelivery:'dos'});
+ a.equal(result.confirmed,true);
+ for(const [p,m] of [[sku,mirror],[other,otherMirror]]){
+  const row=get(f.db,p);
+  a.equal(row.general,get(prior,p)?.general??0);
+  a.deepEqual(row.costoReferenciaStock,get(prior,p)?.costoReferenciaStock);
+  a.deepEqual(get(f.db,m),Op.summary('inventario_operativo',row));
+ }
+ for(const k of ['ventas','pagos','productos'])a.deepEqual(f.db.sisventas[k],prior.sisventas[k]);
+ const done=structuredClone(f.db);
+ await a.rejects(f.save('againUndo',{undoDelivery:'dos'}));
+ a.deepEqual(f.db,done);a.deepEqual(f.writes,['dos','undo']);
+ t.diagnostic(JSON.stringify({q,missing,stock:[get(f.db,sku).general,get(f.db,other).general],writes:f.writes.length}));
+});
+for(const race of [false,true])test('decimal sin pérdida parcial por '+(race?'carrera':'espejo incompleto'),async()=>{
+ const f=await decimalLab(0.6);
+ let expected;
+ if(race)f.interleave=()=>{
+  const next={...get(f.db,other),general:0.5,stockFlowRevision:8,_svReadRevision:9,_svReadOperation:'otro'};
+  set(f.db,other,next);set(f.db,otherMirror,Op.summary('inventario_operativo',next));expected=structuredClone(f.db);
+ };
+ else {set(f.db,otherMirror,null);expected=structuredClone(f.db);}
+ await a.rejects(f.save('dos',both));
+ a.ok(expected);a.deepEqual(f.db,expected);a.deepEqual(f.writes,[]);
+});
+test('decimal deshacer una línea reintegra 0.60 y anula 0.15',async()=>{
+ const f=await decimalLab(0.6),before=structuredClone(f.db);
+ const sent=await f.save('one',{entregas:[{index:1,qty:0.75}]});
+ a.equal(get(f.db,other).general,0);
+ const back=await f.save('undo',{undoDelivery:'one'}),audit=back.ot.audit.at(-1);
+ a.equal(back.confirmed,true);
+ a.deepEqual([audit.reintegro,audit.ajusteAnulado],[0.6,0.15]);
+ a.deepEqual(audit.remito,sent.ot.remitosEntrega.one);
+ a.deepEqual(get(f.db,sku),get(before,sku));a.deepEqual(get(f.db,mirror),get(before,mirror));
+ a.equal(get(f.db,other).general,0.6);
+ a.deepEqual(get(f.db,otherMirror),Op.summary('inventario_operativo',get(f.db,other)));
+ a.deepEqual(get(f.db,other).costoReferenciaStock,get(before,other).costoReferenciaStock);
+ a.deepEqual(f.writes,['one','undo']);
 });

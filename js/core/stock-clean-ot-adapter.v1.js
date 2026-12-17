@@ -81,7 +81,7 @@
         input.length!==1||Object.keys(input[0]).length!==1)throw review();
      const target=Patch.undoTarget(original,input[0].undoDelivery,otKey);
      if(!target)throw review();
-     selected=[target];
+     selected=target.selected;
     }
     const absentStocks=new Set();
     const regularizeDelivery=kind==='delivery'&&selected===input&&!!(joint||conditionalUpdate);
@@ -114,7 +114,7 @@
     if(selected.some(line=>!key(line.rowKey)||!original.materiales?.[line.rowKey]||
      isService(original.materiales[line.rowKey],catalog[line.productKey])!==false))throw review();
     const op=operationId(),at=now();
-    const patch=Patch.build({model:Model,regularizeDelivery,absentStocks,operationId:op,otKey,original,inventory,kind,lines:input,cutId,authority:actor,actorName:actor.name,at,catalog});
+    const patch=Patch.build({jointEvidence:!!(joint||conditionalUpdate),model:Model,regularizeDelivery,absentStocks,operationId:op,otKey,original,inventory,kind,lines:input,cutId,authority:actor,actorName:actor.name,at,catalog});
     const pointers={};
     for(const [sku,stock] of Object.entries(inventory)){
      for(const field of ['general','stockFlowRevision'])patch[mirrorPath+sku+'/'+field]=patch[stockPath+sku+'/'+field];

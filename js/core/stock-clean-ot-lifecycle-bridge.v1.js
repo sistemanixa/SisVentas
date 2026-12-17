@@ -21,7 +21,7 @@
    const rows=baseline.materiales;
    if(kind==='delivery'){
     if(draft&&Object.hasOwn(draft,'undoDelivery')){
-     if(!key(draft.undoDelivery)||Object.keys(draft).length!==1||baseline._svListOperation!==draft.undoDelivery)throw review();
+     if(!key(draft.undoDelivery)||Object.keys(draft).length!==1||baseline.remitosEntrega?.[draft.undoDelivery]?.id!==draft.undoDelivery)throw review();
      return [{undoDelivery:draft.undoDelivery}];
     }
     if(!Array.isArray(draft?.entregas))throw review();

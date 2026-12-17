@@ -27,7 +27,7 @@ async function setup(kind='delivery',now=()=>400,seed){
  const readFresh=async p=>get(t,p),isService=(_,p)=>p.service;
  const confirm=Service.create({Adapter,readFresh,isService,now,authenticatedActor:async()=>actor,
   authorize:async({original})=>({allowed:original.id==='OT-1',closed:false}),atomicCommit:f.atomicCommit=async plan=>{
-   f.attempts++;f.between(t);
+   f.attempts++;f.between(t,plan);
    for(const [p,v]of Object.entries(plan.preconditions))if(!require('node:util').isDeepStrictEqual(get(t,p),v))
     throw Object.assign(Error('conflict'),{code:'SV_OT_JOINT_CONFLICT'});
    for(const [p,v] of Object.entries(plan.patch))set(t,p,v);
@@ -106,20 +106,29 @@ test('espejo anterior incoherente no se repara de forma implícita',async()=>{
 test('sin transporte condicional no se fabrica un servicio',()=>{
  a.throws(()=>Service.create({Adapter,authenticatedActor:a.fail,authorize:a.fail,readFresh:a.fail,isService:a.fail}));
 });
-async function wire(){
- const f=await setup('delivery',Date.now),values=new Map(),app={options:{databaseURL:'https://demo.invalid'}};
- const readFresh=f.ports.readFresh;
+async function wire(seed,observe=()=>{},httpTest){
+ const point=(stage,p)=>{
+  const value=get(f.t,p);
+  observe(stage,p,value);
+  return value;
+ };
+ const f=await setup('delivery',Date.now,seed),values=new Map(),app={options:{databaseURL:'https://demo.invalid'}};
+ const readFresh=async p=>point('provider',p);
  set(f.t,'sv_chat_directorio/actor',{nombre:'Admin'});
  set(f.t,'sisventas/ventas/sale',{total:42});
  for(const [p,v]of Object.entries((await graph(f.t)).patch))set(f.t,p,v);
  const user={uid:'actor',getIdToken:async()=>'synthetic',getIdTokenResult:async()=>({token:'synthetic',claims:{}})};
  const businessAuth=require('../cotizador/user-access').createBusinessAuth({verifyIdToken:async token=>{
   a.equal(token,'synthetic');return {uid:'actor'};
- }},{ref:p=>({get:async()=>({val:()=>get(f.t,p)})})});
+ }},{ref:p=>({get:async()=>({val:()=>point('auth',p)})})});
  const reader=require('../js/core/ot-firebase-read.v1');
  const options={Adapter,businessAuth,databaseURL:app.options.databaseURL,isService:reader.isService,readFresh,
-  readAsUser:async path=>f.denied?null:readFresh(path),atomicCommit:f.atomicCommit};
+  readAsUser:async p=>f.denied?null:point('user',p),atomicCommit:plan=>{
+   f.plan=plan;
+   return f.atomicCommit(plan);
+  }};
  const handle=require('../cotizador/ot-joint-transport-v4').create(options);
+ if(httpTest)f.http=await localMaterials(httpTest,handle);
  f.calls=0;
  const root={document:new EventTarget(),isAuthenticated:true,currentUserUid:'actor',currentUser:'Admin',currentRole:'admin',
   PERMISOS_ROLES:{admin:{indiceRevision:1}},fbApp:app,fbDB:{app},fbAuth:{app,currentUser:user},
@@ -130,8 +139,16 @@ async function wire(){
   SVOTFirebaseRead:reader,SVStockCleanOTSession:require('../js/core/stock-clean-ot-session.v1'),
   fetch:async (url,request)=>{
    const u=new URL(url);
-   if(request.method==='GET')return Response.json(get(f.t,u.pathname.slice(1,-5)));
+   if(request.method==='GET')return Response.json(point(f.calls?'recovery':'client',u.pathname.slice(1,-5)));
    f.calls++;a.equal(u.origin,'https://service.invalid');a.equal(request.redirect,'error');
+   if(f.http){
+    a.equal(u.href,'https://service.invalid/v4/ot/materials');
+    a.equal(request.method,'POST');
+    a.equal(request.headers.Authorization,'Bearer synthetic');
+    f.payload=request.body;
+    const result=await f.http.send(f.payload,request.headers.Authorization,request.signal);
+    return Response.json(result.body,{status:result.status});
+   }
    const body=JSON.parse(request.body);f.change(body);
    const response=await handle({method:request.method,headers:{authorization:request.headers.Authorization}},u.pathname,body);
    if(f.wrong)response.body.operationId='other';
@@ -270,9 +287,7 @@ test('el cambio concurrente del saldo impide publicar la reversión completa',as
  await a.rejects(save(),{code:'SV_STOCK_WRITE_REJECTED'});
  a.equal(f.writes,1);a.deepEqual(f.t,expected);
 });
-test('botón real, doble clic y pérdida del acuse con verificación desde la OT',async()=>{
- const {f,ot,storage}=await undoFixture(Date.now);
- f.lost=true;
+function mountUndo(f,ot,storage){
  const dialogs=[],notes=[],tbody={innerHTML:''},root={
   otData:[ot],otActualId:'ot',currentRole:'admin',currentUserUid:'actor',currentUser:'Admin',
   PERMISOS_ROLES:{admin:{indiceRevision:1}},fbAuth:{currentUser:{uid:'actor'}},fbDB:{},
@@ -287,6 +302,12 @@ test('botón real, doble clic y pérdida del acuse con verificación desde la OT
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/modules/ot-material-custody'),'utf8'),
   {window:root,document:{getElementById:id=>id==='ot-materiales'?tbody:null,body:{},documentElement:{}},requestAnimationFrame:()=>{}});
  root.otCustodiaRenderMateriales(ot);
+ return {root,dialogs,notes,tbody};
+}
+test('botón real, doble clic y pérdida del acuse con verificación desde la OT',async()=>{
+ const {f,ot,storage}=await undoFixture(Date.now);
+ f.lost=true;
+ const {root,dialogs,notes,tbody}=mountUndo(f,ot,storage);
  a.match(tbody.innerHTML,/Deshacer entrega/);
  await Promise.all([root.otCustodiaDeshacerEntrega(0),root.otCustodiaDeshacerEntrega(0)]);
  a.equal(dialogs.length,1);a.equal(f.writes,2,notes.join(' '));a.equal(storage.size,0);
@@ -294,7 +315,7 @@ test('botón real, doble clic y pérdida del acuse con verificación desde la OT
  a.equal(get(f.t,sku).general,11);a.doesNotMatch(tbody.innerHTML,/Deshacer entrega/);
  a.match(notes.at(-1),/Entrega deshecha/);
 });
-// Historical receipts predating the explicit adjustment breakdown.
+// Synthetic persisted history. Legacy receipts predate the adjustment breakdown.
 for(const before of [0,2])test('remito previo de tres con regularización y saldo anterior '+before,async()=>{
  const {f,session}=await undoFixture();
  const original=get(f.t,path),proof=original.stockTransition;
@@ -339,6 +360,135 @@ test('sin rol de administrador la devolución del remito no sale del adaptador',
  f.ports.capture().role='administrativo';
  await a.rejects(save(),{code:'SV_STOCK_OT_REVIEW'});a.equal(f.attempts,1);
 });
+
+async function several(now=()=>400){
+ const f=await setup('delivery',now,original=>{
+  original.estado='en_curso';original.tecnico='Técnica ficticia';original.audit=[];
+  original.materiales=['product','product','second'].map((productoKey,i)=>({
+   productoKey,cod:'FIC-'+i,vendida:5,entregada:0,instalada:0,costoUnitarioCompra:14+i,punit:37+i
+  }));
+ });
+ const sku2='sisventas/inventario_operativo/second',inv={...get(f.t,sku),general:8};
+ set(f.t,sku2,inv);set(f.t,sku2.replace('sisventas/','sisventas/compras_resumen/'),Op.summary('inventario_operativo',inv));
+ set(f.t,'sisventas/productos/second',{service:false,unidad:'m'});
+ set(f.t,'sisventas/productos/product',{service:false,unidad:'m'});
+ const storage=new Map(),read=()=>({...get(f.t,path),fbKey:'ot'});
+ const session=id=>require('../js/core/stock-clean-ot-session.v1').create({...f.ports,
+  sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  databaseURL:'https://fixture.invalid',readConfirmed:async()=>get(f.t,path),operationId:()=>id});
+ const save=(id,draft,original=read())=>session(id).save(original,draft,{kind:'delivery'});
+ const undo=(id,source=read())=>save('undo-'+id,{undoDelivery:id},source);
+ await save('first',{entregas:[{index:0,qty:1.25},{index:1,qty:0.75},{index:2,qty:1}]});
+ await save('next',{entregas:[{index:0,qty:0.5},{index:2,qty:0.5}]});
+ return {f,read,sku2,storage,session,save,undo};
+}
+for(const id of ['first','next'])test('remitos superpuestos por ID, tres filas y dos SKU, primero '+id,async()=>{
+ const {f,read,sku2,undo,save}=await several(),other=id==='first'?'next':'first';
+ const money=()=>read().materiales.map(x=>[x.punit,x.costoUnitarioCompra]),prices=money();
+ const balance=()=>[sku,sku2].map(p=>get(f.t,p).general);
+ a.deepEqual(balance(),[8.5,6.5]);
+ const old=read();await undo(id);
+ a.deepEqual(balance(),id==='first'?[10.5,7.5]:[9,7]);
+ a.deepEqual(read().materiales.map(x=>x.entregada),id==='first'?[0.5,0,0.5]:[1.25,0.75,1]);
+ a.equal(read().custodiaIniciada,true);a.equal(read().materiales[0].custodiaActiva,true);
+ a.deepEqual(Object.keys(read().remitosEntrega),[other]);
+ a.deepEqual(money(),prices);a.equal(f.writes,3);
+ await a.rejects(undo(id,old));await a.rejects(undo(id));a.equal(f.writes,3);
+ await undo(other);
+ a.deepEqual(balance(),[11,8]);a.equal(read().custodiaIniciada,false);
+ a.deepEqual(read().materiales.map(x=>x.entregada),[0,0,0]);a.deepEqual(money(),prices);
+ a.deepEqual(read().audit.map(x=>x.remito.id),[id,other]);a.equal(f.writes,4);
+ for(const p of [sku,sku2])a.deepEqual(get(f.t,p.replace('sisventas/','sisventas/compras_resumen/')),Op.summary('inventario_operativo',get(f.t,p)));
+ a.equal(get(f.t,G.ROOT+'/coverage').sourceAccumulator,(await graph(f.t)).coverage.sourceAccumulator);
+ await save('third',{entregas:[{index:1,qty:1}]});a.equal(read().remitosEntrega.third.numero,'RE-OT-1-3');
+});
+test('dos pulsaciones y pérdida de acuse: comprobante y todos los punteros en la sesión recreada',async()=>{
+ const {f,undo,session,storage,read,sku2}=await several();f.lost=true;
+ const both=await Promise.allSettled([undo('first'),undo('first')]);
+ a.ok(both.every(x=>x.status==='rejected'));a.equal(f.writes,3);a.equal(storage.size,1);
+ const pointer=get(f.t,sku2+'/stockTransition');set(f.t,sku2+'/stockTransition',null);
+ a.equal((await session('other').resolve(read())).status,'unknown');a.equal(storage.size,1);
+ set(f.t,sku2+'/stockTransition',pointer);
+ const result=await session('other').resolve(read());
+ a.equal(result.confirmed,true);a.equal(result.ot.stockTransition.undoDelivery,'first');
+ a.equal(storage.size,0);a.equal(f.writes,3);a.equal(get(f.t,sku2).general,7.5);
+});
+for(const [label,field,value] of [
+ ['falta el comprobante','remitosEntrega/first/stockProof',null],
+ ['instalación en segunda fila','materiales/1/instalada',0.25],
+ ['pendiente en tercer renglón','materiales/2/devueltaPendiente',0.5],
+ ['índice repetido','remitosEntrega/first/items/1/index',0],
+ ['cantidad discordante','remitosEntrega/first/items/2/cantidad',2],
+ ['otro corte','remitosEntrega/first/stockProof/cutId','otro'],
+ ['otra venta','remitosEntrega/first/items/1/ventaFbKey','otra']
+])test('bloqueo íntegro: '+label,async()=>{
+ const {f,undo}=await several();set(f.t,path+'/'+field,value);
+ const prior=structuredClone(f.t);
+ await a.rejects(undo('first'),{code:'SV_STOCK_OT_REVIEW'});
+ a.deepEqual(f.t,prior);a.equal(f.attempts,2);
+});
+test('VM exige ID si dos remitos empiezan en la misma fila y confirma sólo el elegido',async()=>{
+ const {f,storage,read}=await several(Date.now),ot=read();
+ const {root,dialogs,notes,tbody}=mountUndo(f,ot,storage);
+ a.equal((tbody.innerHTML.match(/data-remito=/g)||[]).length,2);
+ a.match(tbody.innerHTML,/data-remito="first"/);a.match(tbody.innerHTML,/data-remito="next"/);
+ await root.otCustodiaDeshacerEntrega(0);
+ await root.otCustodiaDeshacerEntrega(0,'inexistente');
+ a.equal(dialogs.length,0);
+ await Promise.all([root.otCustodiaDeshacerEntrega(0,'first'),root.otCustodiaDeshacerEntrega(0,'next')]);
+ a.equal(dialogs.length,1);a.equal(f.writes,3,notes.join(' '));
+ a.match(dialogs[0],/RE-OT-1-1/);a.match(dialogs[0],/fila 3/);
+ a.match(dialogs[0],/product: reintegro 2/);a.match(dialogs[0],/second: reintegro 1/);
+ a.deepEqual(Object.keys(ot.remitosEntrega),['next']);a.doesNotMatch(tbody.innerHTML,/data-remito="first"/);
+});
+// Historia sintética con saldos exactos ya regularizados. No habilita entregas nuevas con faltantes.
+test('dos SKU regularizados, dos filas del mismo SKU y reintegro neto una vez por grupo',async()=>{
+ const {f,read,sku2,undo}=await several(),original=get(f.t,path);
+ const first=original.remitosEntrega.first.stockProof,second=original.stockTransition;
+ for(const [i,p] of [sku,sku2].entries()){
+  const g=first.groups[i],h=second.groups[i];
+  const before=i===0?1.25:0;
+  Object.assign(g.stock,{beforeGeneral:before*g.denominator,afterGeneral:0});
+  Object.assign(h.stock,{beforeGeneral:0,afterGeneral:0});
+  const inv={...get(f.t,p),general:0};
+  set(f.t,p,inv);set(f.t,p.replace('sisventas/','sisventas/compras_resumen/'),Op.summary('inventario_operativo',inv));
+ }
+ set(f.t,path,original);set(f.t,'sisventas/listados_resumen/ordenes_trabajo/ot',List.summary('ordenes_trabajo',original));
+ for(const [p,v] of Object.entries((await graph(f.t)).patch))set(f.t,p,v);
+ await undo('first');
+ a.deepEqual(read().audit.at(-1).movimientos.map(m=>[m.transfer,m.adjustment]),[[1.25,0.75],[0,1]]);
+ a.deepEqual([get(f.t,sku).general,get(f.t,sku2).general],[1.25,0]);
+ await undo('next');
+ a.deepEqual([get(f.t,sku).general,get(f.t,sku2).general],[1.25,0]);
+ a.deepEqual(read().audit.at(-1).movimientos.map(m=>[m.transfer,m.adjustment]),[[0,0.5],[0,0.5]]);
+ a.equal(f.writes,4);
+});
+test('una instalación ajena al remito queda intacta, la afectada impide revertir',async()=>{
+ const {read,session,f,undo}=await several();
+ const original=read(),draft=structuredClone(original);
+ draft.materiales[1].instalada=0.75;
+ await session('custody').save(original,draft,{kind:'custody'});
+ const before=structuredClone(f.t);
+ await a.rejects(undo('first'),{code:'SV_STOCK_OT_REVIEW'});a.deepEqual(f.t,before);
+ await undo('next');
+ a.deepEqual(read().materiales[1],get(before,path).materiales[1]);a.equal(read().custodiaIniciada,true);
+ a.equal(get(f.t,sku).general,9);
+});
+test('una carrera en el segundo SKU no publica el primero ni retira el remito',async()=>{
+ const {f,sku2,undo}=await several();let competing;
+ f.between=t=>{set(t,sku2+'/general',21);competing=structuredClone(t);};
+ await a.rejects(undo('first'),{code:'SV_STOCK_WRITE_REJECTED'});
+ a.deepEqual(f.t,competing);a.equal(f.writes,2);
+});
+test('tercer remito tras una reversión parcial conserva la referencia de fila',async()=>{
+ const {f,save,undo,read}=await several();
+ await undo('first');
+ await save('third',{entregas:[{index:0,qty:0.25}]});
+ await undo('next');a.equal(read().materiales[0].entregada,0.25);
+ await undo('third');a.equal(get(f.t,sku).general,11);
+ a.equal(read().materiales[0].entregada,0);a.equal(f.writes,6);
+});
+
 for(const [balance,qty,left,adjust] of [[5,1,4,0],[0,1,0,1],[null,1,0,1],[2,3,0,1],[1,3,0,2]])test('Joint entrega '+qty+' desde '+balance+' y regulariza '+adjust,async()=>{
  const f=await setup('delivery',()=>400,x=>{x.estado='en_curso';});
  const mirror=sku.replace('sisventas/','sisventas/compras_resumen/');
@@ -430,4 +580,214 @@ test('deshacer no usa update SDK sin confirmación conjunta',async()=>{
  const handle=await api.prepare({otKey:'ot',kind:'delivery',expectedRevision:get(f.t,path).stockFlowRevision});
  await a.rejects(api.save(handle,[{undoDelivery:'op'}]),{code:'SV_STOCK_OT_REVIEW'});
  a.equal(calls,0);a.equal(pending.size,0);a.deepEqual(f.t,prior);
+});
+
+const absentMirror='sisventas/compras_resumen/inventario_operativo/product';
+async function absentWire(){
+ const f=await wire();
+ set(f.t,sku,null);set(f.t,absentMirror,null);
+ return f;
+}
+for(const lost of [false,true])test('alta conjunta sin inventario / ACK perdido '+lost,async()=>{
+ const f=await absentWire(),sale=get(f.t,'sisventas/ventas/sale');
+ let frame;
+ f.between=(_,plan)=>{frame=plan;};
+ f.lost=lost;
+ if(lost){
+  await a.rejects(f.send,{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+  a.equal((await f.resolve()).status,'committed');
+ }else a.equal((await f.send()).confirmed,true);
+ a.equal(f.calls,1);a.equal(f.attempts,1);a.equal(f.writes,1);
+ for(const k of [sku,absentMirror])a.equal(frame.preconditions[k],null);
+ for(const k of ['sv_permisos/admin','sv_chat_roles/actor','sisventas/ventas/sale','sisventas/config/stockFlow',path,'sisventas/productos/product'])a.ok(frame.preconditions[k],k);
+ const s=get(f.t,sku),ot=get(f.t,path);
+ a.equal(s.general,0);a.equal(s.stockFlowRevision,1);a.equal(s._svReadRevision,1);
+ a.equal(s._svReadOperation,'op');
+ a.deepEqual(get(f.t,absentMirror),Op.summary('inventario_operativo',s));
+ a.deepEqual(ot.remitosEntrega.op.ajustesStock,[{productoKey:'product',disponible:0,regularizado:1,entregado:1,saldo:0,sinRegistro:true}]);
+ a.equal(ot.materiales[0].entregada,1);a.equal(ot.materiales[0].custodiaActiva,true);
+ a.deepEqual(get(f.t,'sisventas/ventas/sale'),sale);
+ a.equal(get(f.t,G.ROOT+'/coverage').sourceAccumulator,(await graph(f.t)).coverage.sourceAccumulator);
+});
+for(const [name,change] of Object.entries({
+ action:f=>set(f.t,'sv_permisos/admin/acciones/ot/entregarMateriales',false),
+ module:f=>set(f.t,'sv_permisos/admin/indiceModulos/ordentrabajo',false),
+ visible:f=>{f.denied=true;}
+}))test('alta conjunta denegada / '+name,async()=>{
+ const f=await absentWire();change(f);const before=structuredClone(f.t);
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(f.calls,1);a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,before);
+});
+for(const k of [sku,absentMirror,'ambos','sv_permisos/admin'])test('alta conjunta carrera / '+k,async()=>{
+ const f=await absentWire();let expected;
+ f.between=t=>{
+  const stock={general:9,stockFlowRevision:1,_svReadRevision:1,_svReadOperation:'other'};
+  if(k===sku||k==='ambos')set(t,sku,stock);
+  if(k===absentMirror||k==='ambos')set(t,absentMirror,Op.summary('inventario_operativo',stock));
+  if(k==='sv_permisos/admin')set(t,k+'/acciones/ot/entregarMateriales',false);
+  expected=structuredClone(t);
+ };
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(f.calls,1);a.equal(f.attempts,1);a.equal(f.writes,0);a.deepEqual(f.t,expected);
+});
+
+// Explicit test-only mount. Neither the host nor the port can come from the
+// request, Firebase options, environment or a redirect. All DB reads stay in RAM.
+async function localMaterials(t,handle){
+ const http=require('node:http'),host='127.0.0.1',route='/v4/ot/materials',statuses=[];
+ const server=http.createServer(async(req,res)=>{
+  function end(status,body){
+   statuses.push(status);
+   res.writeHead(status,{'Content-Type':'application/json','Connection':'close'});
+   res.end(JSON.stringify(body));
+  }
+  try{
+   if(req.socket.remoteAddress!==host||req.url!==route||req.method!=='POST')return end(404,{});
+   let raw='';
+   req.setEncoding('utf8');
+   for await(const chunk of req){
+    raw+=chunk;
+    if(raw.length>65536)return end(413,{});
+   }
+   const body=JSON.parse(raw);
+   if(body.databaseURL!=='https://demo.invalid')return end(400,{});
+   const result=await handle(req,req.url,body);
+   end(result.status,result.body);
+  }catch{end(500,{});}
+ });
+ await new Promise((resolve,reject)=>{
+  server.once('error',reject);
+  server.listen({host,port:0,exclusive:true},resolve);
+ });
+ t.after(async()=>{
+  await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+  a.equal(server.listening,false);
+ });
+ const {address,port}=server.address();
+ a.equal(address,host);
+ function send(raw,authorization,signal){
+  return new Promise((resolve,reject)=>{
+   const headers={'Content-Type':'application/json'};
+   if(authorization)headers.Authorization=authorization;
+   const req=http.request({host,port,path:route,method:'POST',agent:false,signal,headers},res=>{
+    const chunks=[];
+    res.on('data',chunk=>chunks.push(chunk));
+    res.on('error',reject);
+    res.on('end',()=>{
+     try{resolve({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString())});}
+     catch(e){reject(e);}
+    });
+   });
+   req.on('error',reject);
+   req.setTimeout(4000,()=>req.destroy(Error('loopback timeout')));
+   req.end(raw);
+  });
+ }
+ return {send,statuses};
+}
+const emptySummary='sisventas/compras_resumen/inventario_operativo/product';
+async function emptyHTTP(t){
+ const f=await wire(undefined,undefined,t);
+ set(f.t,sku,null);set(f.t,emptySummary,null);
+ return f;
+}
+test('HTTP local OT / alta ausente y POST duplicado exacto',async t=>{
+ const f=await emptyHTTP(t),sale=get(f.t,'sisventas/ventas/sale');
+ a.equal((await f.send()).confirmed,true);
+ a.deepEqual(f.http.statuses,[200]);
+ const after=structuredClone(f.t),s=get(f.t,sku),ot=get(f.t,path);
+ a.equal(s.general,0);a.equal(s.stockFlowRevision,1);a.equal(s._svReadRevision,1);
+ a.equal(s._svReadOperation,'op');
+ a.deepEqual(get(f.t,emptySummary),Op.summary('inventario_operativo',s));
+ a.deepEqual(Object.keys(ot.remitosEntrega),['op']);
+ a.deepEqual(ot.remitosEntrega.op.ajustesStock,[{productoKey:'product',disponible:0,regularizado:1,entregado:1,saldo:0,sinRegistro:true}]);
+ a.equal(ot.materiales[0].entregada,1);a.equal(ot.materiales[0].custodiaActiva,true);
+ a.equal(ot.stockFlowRevision,3);a.equal(ot.firma,'intacta');
+ a.deepEqual(get(f.t,'sisventas/ventas/sale'),sale);
+ a.equal(get(f.t,G.ROOT+'/coverage').sourceAccumulator,(await graph(f.t)).coverage.sourceAccumulator);
+ const duplicate=await f.http.send(f.payload,'Bearer synthetic');
+ a.deepEqual(duplicate,{status:409,body:{action:'ot-materials',operationId:'op',status:'rejected'}});
+ a.deepEqual(f.http.statuses,[200,409]);a.equal(f.attempts,1);a.equal(f.writes,1);
+ a.deepEqual(f.t,after);
+});
+test('HTTP local OT / sin permiso, sin token y token rechazado',async t=>{
+ const f=await emptyHTTP(t);
+ set(f.t,'sv_permisos/admin/acciones/ot/entregarMateriales',false);
+ const before=structuredClone(f.t);
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ for(const auth of [undefined,'Bearer invalid']){
+  const r=await f.http.send(f.payload,auth);
+  a.equal(r.status,401);a.equal(r.body.status,'rejected');
+ }
+ a.deepEqual(f.http.statuses,[409,401,401]);a.equal(f.attempts,0);a.equal(f.writes,0);
+ a.deepEqual(f.t,before);
+});
+test('HTTP local OT / alta competidora antes del commit',async t=>{
+ const f=await emptyHTTP(t);let expected;
+ f.between=tree=>{
+  const stock={general:8,stockFlowRevision:1,_svReadRevision:1,_svReadOperation:'other'};
+  set(tree,sku,stock);set(tree,emptySummary,Op.summary('inventario_operativo',stock));
+  expected=structuredClone(tree);
+ };
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.deepEqual(f.http.statuses,[409]);a.equal(f.attempts,1);a.equal(f.writes,0);
+ a.deepEqual(f.t,expected);
+});
+
+
+function largeOT(ot){
+ const bytes=v=>Buffer.byteLength(JSON.stringify(v));
+ ot.notasTecnico=[{foto:'data:image/jpeg;base64,'}];
+ ot.notasTecnico[0].foto+='A'.repeat(1389483-bytes(ot.notasTecnico));
+ ot.materiales[0].detalle='';ot.materiales[0].detalle='m'.repeat(896-bytes(ot.materiales));
+ ot.observaciones='';ot.observaciones='n'.repeat(1403315-bytes(ot));
+ a.equal(bytes(ot),1403315);
+}
+test('OT 1.4MB · lecturas por fase y ACK perdido',async t=>{
+ t.mock.method(Date,'now',()=>1800000000000);
+ const phases={},calls=[];
+ const f=await wire(largeOT,(phase,p,v)=>{
+  const stats=phases[phase]??={count:0,bytes:0,full:0};
+  stats.count++;stats.bytes+=Buffer.byteLength(JSON.stringify(v));stats.full+=Number(p===path);
+  calls.push([phase,p]);
+ });
+ const before=structuredClone(f.t);
+ f.lost=true;
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ a.equal(f.writes,1);
+ a.equal((await f.resolve()).status,'committed');
+ a.equal(f.calls,1);a.equal(f.writes,1);
+ a.equal(get(f.t,sku).general,10);
+ a.deepEqual(get(f.t,path).notasTecnico,get(before,path).notasTecnico);
+ const {preconditions,patch}=f.plan;
+ for(const [p,v]of Object.entries(preconditions))a.deepEqual(v,get(before,p));
+ for(const p of [path,sku,'sv_chat_roles/actor','sv_permisos/admin','sv_chat_directorio/actor','sv_access_resets/actor'])
+  a.ok(Object.hasOwn(preconditions,p));
+ const size=v=>Buffer.byteLength(JSON.stringify(v));
+ const digest=require('../cotizador/sale-financial-dependencies-model').digest;
+ t.diagnostic(JSON.stringify({phases,oldHash:digest(preconditions),patchHash:digest(patch),old:Object.keys(preconditions).length,oldBytes:size(preconditions),
+  writes:Object.keys(patch).length,patchBytes:size(patch),calls}));
+ a.equal(phases.user.full,1);
+ a.equal(phases.provider.full,0);
+ for(const p of ['sv_chat_roles/actor','sv_permisos/admin','sv_chat_directorio/actor'])
+  a.equal(calls.filter(([stage,k])=>stage==='provider'&&k===p).length,1);
+});
+for(const p of ['notasTecnico/0/foto','role','permission','directory'])test('OT 1.4MB · OLD tardío '+p,async()=>{
+ const f=await wire(largeOT);
+ let changed;
+ f.between=tree=>{
+  if(p==='role')tree.sv_chat_roles.actor.activo=false;
+  else if(p==='permission')tree.sv_permisos.admin.acciones.ot.entregarMateriales=false;
+  else if(p==='directory')tree.sv_chat_directorio.actor.nombre='Cambio';
+  else set(tree,path+'/'+p,'foto posterior');
+  changed=structuredClone(tree);
+ };
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(f.attempts,1);a.equal(f.writes,0);a.deepEqual(f.t,changed);
+});
+test('OT 1.4MB · la vista autorizada sin fotos nunca permite escribir',async()=>{
+ const f=await wire(largeOT,(stage,p,v)=>{if(stage==='user'&&p===path)delete v.notasTecnico;});
+ const initial=structuredClone(f.t);
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+ a.equal(f.writes,0);a.deepEqual(f.t,initial);
 });

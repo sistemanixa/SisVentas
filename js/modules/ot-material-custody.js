@@ -319,7 +319,13 @@
     var canDeliver = ot.eliminado!==true && isAdministration() && !window._impersonacionOriginal && (!closed || material.adicionalOT === true) && quantity(material) > n(material.entregada) && !materialState(ot).review;
     var deliveryAction = canDeliver ? '<button type="button" class="btn btn-sm" onclick="otCustodiaEntregar(' + index + ')">Entregar</button>' : '';
     if (!controllable(material)) return '';
-    if (!closed && undoTarget(ot,index)) deliveryAction += '<button type="button" class="btn btn-sm" onclick="otCustodiaDeshacerEntrega(' + index + ')">Deshacer entrega</button>';
+    if (!closed) {
+      var documents=Object.values(ot.remitosEntrega||{});
+      for(var doc of documents){
+        if(doc?.items?.[0]?.index!==index||!undoTarget(ot,index,doc.id))continue;
+        deliveryAction += '<button type="button" class="btn btn-sm" data-remito="'+esc(doc.id)+'" onclick="otCustodiaDeshacerEntrega(' + index + ',this.dataset.remito)">Deshacer entrega'+(documents.length>1?' · '+esc(doc.numero):'')+'</button>';
+      }
+    }
     if (!mayRend(ot) || (ot.custodiaRendida && !correcting(ot) && !needsRendition(ot))) return deliveryAction;
     if ((!material.custodiaActiva || n(material.entregada) === 0) && historicalRecoveryCandidate(ot, material)) return '<button type="button" class="btn btn-sm" data-material-index="' + index + '" onclick="otCustodiaInstalarItem(' + index + ')">Revisar instalación</button>';
     if (materialState(ot).problems.some(function(m){return m._indice===view._indice;})) return '<button type="button" class="btn btn-sm" disabled>Revisar registro</button>';
@@ -501,34 +507,42 @@
     audit(next, 'Entrega ' + receipt.numero + ' a ' + current.tecnico + ' · ' + deliveryDescription(rows.map(function(r){return {vendida:r.cantidad,unidad:r.unidad};})));
     return next;
   }
-  function undoTarget(ot,index) {
+  function undoTarget(ot,index,id) {
     if (!ot || window.currentRole !== 'admin' || !deliveryAllowed(ot) || ot.eliminado || ot.custodiaRendida ||
         !['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado) || !Number.isSafeInteger(index)) return;
     try {
       if(window.SVOTLifecycle?.route('delivery')==='direct'){
         if(!window.SVOTLifecycle.canUndoDelivery?.())return;
-        var proof=window.SVStockCleanOTPatch?.undoTarget(ot,ot._svListOperation,ot.fbKey);
-        return proof?.rowKey===String(index)?proof:undefined;
+        if(id==null&&Object.keys(ot.remitosEntrega||{}).length!==1)return;
+        var proof=window.SVStockCleanOTPatch?.undoTarget(ot,id??Object.keys(ot.remitosEntrega)[0],ot.fbKey);
+        return proof?.selected[0].rowKey===String(index)?proof:undefined;
       }
       if(window.SVOTLifecycle?.route('delivery')!=='service'||!ot.deshacerEntrega)return;
     }catch(_){return;}
     var receipts=Object.values(ot.remitosEntrega||{}), r=receipts[0], m=ot.materiales?.[index];
-    if (receipts.length!==1 || r?.items?.length!==1 || r.items[0].index!==index || !m?.custodiaActiva ||
+    if ((id!=null&&id!==r?.id)||receipts.length!==1 || r?.items?.length!==1 || r.items[0].index!==index || !m?.custodiaActiva ||
         m.entregada!==r.items[0].cantidad || m.instalada || m.devuelta || m.devueltaPendiente || m.cantidadInstalada ||
         m.enTecnico || m.faltante || m.danada || m.stockRevision!==1 || ot._svListOperation!==r.id) return;
     return {receipt:r,transfer:ot.deshacerEntrega.transfer,adjustment:ot.deshacerEntrega.adjustment};
   }
-  window.otCustodiaDeshacerEntrega = async function(index) {
-    var ot=currentOT(),proof=undoTarget(ot,index),r=proof?.receipt;
+  window.otCustodiaDeshacerEntrega = async function(index,id) {
+    var ot=currentOT(),proof=undoTarget(ot,index,id),r=proof?.receipt;
     if (!r || deliveryBusy || renditionBusy || additionalBusy) return;
     var view=confirmedView(ot,'ot.entregarMateriales');
-    function signature(target){return JSON.stringify([ot._svListRevision,target,ot.stockTransition,ot.deshacerEntrega,ot.materiales[index]]);}
+    function signature(target){
+      if(!target)return null;
+      return JSON.stringify([ot._svListRevision,target.receipt,target.moves,ot.stockTransition,ot.deshacerEntrega,
+        target.receipt.items.map(it=>ot.materiales[it.index])]);
+    }
     var baseline=signature(proof);
-    function valid(){return view.session() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index))===baseline;}
-    var item=r.items[0],finish;
+    function valid(){return view.session() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index,r.id))===baseline;}
+    var finish;
     deliveryBusy=true;
     try {
-      if (!await window.svConfirm('¿Deshacer la entrega de '+item.cantidad+' × '+(item.codigo||item.descripcion)+' del remito '+r.numero+'? Volverán a quedar pendientes. Vuelven al stock general '+proof.transfer+' unidades y se anula el ajuste de '+proof.adjustment+'.')) return;
+      var detalle=r.items.map(it=>it.cantidad+' × '+(it.codigo||it.descripcion||it.productoKey)+' (fila '+(it.index+1)+')').join('\n');
+      var saldos=proof.moves?proof.moves.map(m=>m.productKey+': reintegro '+m.transfer+', ajuste anulado '+m.adjustment).join('\n'):
+        'Vuelven al stock general '+proof.transfer+' unidades y se anula el ajuste de '+proof.adjustment+'.';
+      if (!await window.svConfirm('¿Deshacer la entrega del remito '+r.numero+'?\n'+detalle+'\n'+saldos))return;
       if (!valid()) return;
       finish=window.SisVentas?.carga?.mostrar?.('Deshaciendo entrega…',{persistirAlNavegar:true});
       var prepared=await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});

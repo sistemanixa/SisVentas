@@ -1,4 +1,5 @@
 'use strict';
+const {isDeepStrictEqual:same}=require('node:util');
 const Joint=require('./ot-joint-commit-v4');
 const Model=require('./ot-lifecycle-model');
 const Assigned=require('./ot-personal-scope');
@@ -31,12 +32,29 @@ function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh
    const [cfg,directory]=await Promise.all([readFresh(cfgPath),readFresh(dirPath)]);
    if(!Number.isSafeInteger(cfg?.indiceRevision)||typeof directory?.nombre!=='string'||!directory.nombre.trim())deny();
    const actor={uid,role:profile.rol,permissionRevision:cfg.indiceRevision,name:directory.nombre,accessVersion:claims.svAccessVersion??null};
-   const confirm=Joint.create({Adapter,isService,now,authenticatedActor:async()=>actor,readFresh,
+   // Only this delivery request. The user-visible OT itself becomes the full
+   // OLD value. A partial/stale view must conflict at the conditional store.
+   const delivery=intent.kind==='delivery'&&!intent.lines.some(l=>l&&Object.hasOwn(l,'undoDelivery'));
+   const otPath='sisventas/ordenes_trabajo/'+intent.otKey;
+   const scope=new Map([[profilePath,profile],[cfgPath,cfg],[dirPath,directory]]);
+   const readJoint=delivery?async path=>{
+    if(scope.has(path))return scope.get(path);
+    if(path===otPath){
+     const visible=await readAsUser(path,{uid,claims});
+     if(!visible)deny();
+     scope.set(path,visible);
+     return visible;
+    }
+    return readFresh(path);
+   }:readFresh;
+   const confirm=Joint.create({Adapter,isService,now,authenticatedActor:async()=>actor,readFresh:readJoint,
     authorize:async({original,otKey,readFresh:raw})=>{
-     const visible=await readAsUser('sisventas/ordenes_trabajo/'+otKey,{uid,claims});
-     if(!original||F.sourceDigest(visible)!==F.sourceDigest(original)||!key(original.ventaFbKey)||
-        !await raw('sisventas/ventas/'+original.ventaFbKey))deny();
-     for(const [path,value] of [[profilePath,profile],[cfgPath,cfg],[dirPath,directory]])
+     if(!original||otKey!==intent.otKey||!key(original.ventaFbKey))deny();
+     if(!delivery&&F.sourceDigest(await readAsUser(otPath,{uid,claims}))!==F.sourceDigest(original))deny();
+     if(!await raw('sisventas/ventas/'+original.ventaFbKey))deny();
+     // Joint already bound profile and permissions. Bind directory as well.
+     if(delivery)await raw(dirPath);
+     else for(const [path,value] of scope)
       if(F.sourceDigest(await raw(path))!==F.sourceDigest(value))deny();
      if(['tecnico','tecnico_vendedor'].includes(actor.role)){
       const link=await raw('sv_empleado_uid/'+uid);
@@ -51,6 +69,10 @@ function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh
     },
     atomicCommit:async plan=>{
      if(dispatched||plan.operationId!==operationId||plan.preconditions['sisventas/config/stockFlow']?.cutId!==intent.cutId)deny();
+     if(delivery){
+      if(!scope.has(otPath))deny();
+      for(const [p,v] of scope)if(!same(plan.preconditions[p],v))deny();
+     }
      dispatched=true;
      try{return await atomicCommit(plan);}catch(e){conflict=e?.code==='SV_OT_JOINT_CONFLICT';throw e;}
     }});

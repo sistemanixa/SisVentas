@@ -6831,3 +6831,7 @@ Se retiró la cascada secuencial de la ficha. El puerto exige preparar, confirma
 ### Entrega y recuperación V4 sobre 1294b723
 
 Entrega conjunta regulariza sólo faltante de stock y deja el detalle en el remito. Ausencia comprobada exige ambos registros nulos, protegidos por las precondiciones. Deshacer por ID reintegra el neto. Selección de 167 archivos Node, 1401 aprobadas, una comparación histórica omitida. Chrome aislado 390 y 1280 con funciones de ficha, HTML mínimo y SQLite verificó consulta tras perder respuesta sin segundo borrado. Prueba sintética desde presupuesto hasta cierre de OT, no montaje real. En emulador de Compras la proyección de 73 destinos se rechaza sin cambios. Cobertura con 60 autorizaciones y sin evaluación de las 13 hojas de inventario original. Pendiente aislar la causa.
+
+### V4 local · reversión por ID y OT extensa
+
+Múltiples remitos y productos, reintegro neto por grupo, verificación de regularizaciones y preservación de costos. El cierre con custodia completa conserva el remito. El ensayo HTTP usa loopback efímero. Regresión 1437 aprobadas, 1 comparativa omitida. Tras optimizar el transporte, 108/108 focales. La OT sintética de 1403315 bytes exige 14 lecturas de proveedor en lugar de 18, 1418240 bytes en lugar de 2821748. Conteo en ensayo, no tráfico productivo. Requiere comparar todas las precondiciones en un mismo commit. Sin activación de proveedor ni autorización de Firebase para la reversión.

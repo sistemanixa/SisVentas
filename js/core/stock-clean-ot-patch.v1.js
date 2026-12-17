@@ -29,77 +29,178 @@
   if(row.devuelta)return row.instalada?'rendido':'devuelto';
   return 'instalado';
  }
- // Only a single unclassified remito with its original transition can be reversed.
- // All amounts come from the persisted transition, never from the request.
+ // Each remito owns its evidence once the current OT transition is superseded.
+ // Never infer a missing balance from the receipt quantity or today's stock.
+ const check=ok=>{if(!ok)throw Object.assign(Error('Revisá el remito y el stock antes de deshacer la entrega.'),{code:'SV_STOCK_OT_REVIEW'});};
+ const exact=n=>Number.isSafeInteger(n)&&n>=0&&n<2**52;
+ const revision=n=>Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(n+1);
+ function units(value,d){
+  const q=Money.decimal(value),num=q.n*BigInt(d);
+  check(typeof value==='number'&&num%q.d===0n&&exact(Number(num/q.d)));
+  return Number(num/q.d);
+ }
+ function amount(n,d){
+  check(exact(n)&&units(n/d,d)===n);
+  return n/d;
+ }
+ function receiptProof(ot,id,otKey){
+  const r=ot.remitosEntrega[id],last=ot.stockTransition;
+  const c=last.operationId===id?last:r?.stockProof;
+  check(key(id)&&r?.id===id&&r.otId===ot.id&&r.numero&&r.entregadoPor&&r.tecnico===(ot.tecnico||'')&&
+   c?.schema===1&&c.operationId===id&&c.kind==='delivery'&&c.otKey===otKey&&c.cutId===last.cutId&&
+   revision(c.beforeOTRevision)&&c.beforeOTRevision+1===c.afterOTRevision&&c.afterOTRevision<=last.afterOTRevision&&
+   (c===last?!r.stockProof:c.afterOTRevision<last.afterOTRevision)&&
+   key(c.authority?.uid)&&r.entregadoPorUid===c.authority.uid&&r.fecha===c.at&&Number.isSafeInteger(c.at)&&c.at>0&&
+   Array.isArray(r.items)&&r.items.length>0&&r.items.length<=100&&c.lineCount===r.items.length&&
+   c.lines?.length===c.lineCount&&c.groups?.length===c.groupCount&&c.groupCount>0&&
+   Object.keys(c.rowSlots).length===c.lineCount&&Object.keys(c.productSlots).length===c.groupCount);
+  const selected=[],moves=[];let adjustments=0;
+  for(const g of c.groups){
+   const sku=g.productKey,d=g.denominator,s=g.stock;
+   check(key(sku)&&g.operationId===id&&g.index===moves.length&&c.productSlots[sku]===g.index&&
+    g.first===selected.length&&Number.isSafeInteger(g.last)&&g.last>=g.first&&g.last<c.lineCount&&
+    Number.isSafeInteger(d)&&/^10{0,15}$/.test(String(d))&&revision(s.beforeRevision)&&s.afterRevision===s.beforeRevision+1);
+   let total=0;
+   for(let i=g.first;i<=g.last;i++){
+    const line=c.lines[i],item=r.items[i],k=line.rowKey,row=ot.materiales[k];
+    check(Number.isSafeInteger(item.index)&&item.index>=0&&String(item.index)===k&&line.operationId===id&&
+     item.codigo===(row.cod||row.codigo||'')&&item.descripcion===(row.desc||row.descripcion||'')&&
+     item.adicional===(row.adicionalOT===true)&&line.index===i&&line.group===g.index&&c.rowSlots[k]===i&&item.productoKey===sku&&row.productoKey===sku&&
+     (row.destinoVenta==='nueva'?row.ventaDestinoFbKey:ot.ventaFbKey)===item.ventaFbKey&&
+     line.qty>0&&amount(line.qty,d)===item.cantidad&&line.prefix===total+line.qty&&
+     exact(line.before.entregada)&&line.after.entregada===line.before.entregada+line.qty&&
+     line.before.vendida===line.after.vendida&&line.after.entregada<=line.after.vendida&&amount(line.after.vendida,d)===row.vendida);
+    total+=line.qty;
+    selected.push({rowKey:k,productKey:sku,quantity:item.cantidad,line,prior:amount(line.before.entregada,d)});
+   }
+   check(exact(total)&&total===g.total&&exact(s.beforeGeneral)&&s.afterGeneral===Math.max(0,s.beforeGeneral-total));
+   const net=s.beforeGeneral-s.afterGeneral;
+   if(Object.hasOwn(s,'regularized')){
+    const adj=r.ajustesStock?.[adjustments++];
+    check(adj&&s.regularized>0&&s.regularized===total-net&&adj.productoKey===sku&&adj.entregado===amount(total,d)&&
+     adj.regularizado===amount(s.regularized,d)&&adj.disponible===amount(s.beforeGeneral,d)&&adj.saldo===amount(s.afterGeneral,d)&&
+     typeof adj.sinRegistro==='boolean'&&(!adj.sinRegistro||(!s.beforeGeneral&&!s.beforeRevision)));
+   }
+   moves.push({productKey:sku,group:g.index,operationId:id,revision:s.afterRevision,priorGeneral:amount(s.beforeGeneral,d),
+    general:amount(s.afterGeneral,d),transfer:amount(net,d),adjustment:amount(total-net,d)});
+  }
+  check(adjustments===0?r.ajustesStock===undefined:Array.isArray(r.ajustesStock)&&r.ajustesStock.length===adjustments);
+  return {receipt:r,selected,moves,revision:c.afterOTRevision};
+ }
+ function proofFor(ot,id,otKey){
+  const c=ot?.stockTransition;
+  check(key(id)&&key(otKey)&&!ot.eliminado&&!ot.custodiaRendida&&ot.custodiaIniciada===true&&
+   ['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado)&&
+   c?.schema===1&&c.otKey===otKey&&key(c.cutId)&&key(c.operationId)&&ot._svListOperation===c.operationId&&
+   revision(ot.stockFlowRevision)&&c.afterOTRevision===ot.stockFlowRevision&&
+   Object.hasOwn(ot.remitosEntrega,id)&&(!ot.audit||Array.isArray(ot.audit)));
+  const target=receiptProof(ot,id,otKey),byRow=new Map(),latest=new Map(),versions=new Map(),retired=[];
+  const include=m=>{
+   if(!versions.has(m.productKey))versions.set(m.productKey,new Map());
+   const series=versions.get(m.productKey),prev=latest.get(m.productKey);
+   check(!series.has(m.revision));
+   series.set(m.revision,m);
+   if(!prev||prev.revision<m.revision)latest.set(m.productKey,m);
+  };
+  const wanted=new Set(target.selected.map(x=>x.productKey));
+  for(const [other,r] of Object.entries(ot.remitosEntrega)){
+   check(r?.id===other&&Array.isArray(r.items)&&r.items.length>0);
+   if(other!==id&&!r.items.some(i=>wanted.has(i.productoKey)||target.selected.some(x=>x.rowKey===String(i.index))))continue;
+   const proof=other===id?target:receiptProof(ot,other,otKey);
+   for(const m of proof.moves)if(wanted.has(m.productKey))include(m);
+   for(const item of proof.selected){
+    if(!byRow.has(item.rowKey))byRow.set(item.rowKey,[]);
+    byRow.get(item.rowKey).push({r,quantity:item.quantity,revision:proof.revision,prior:item.prior});
+   }
+  }
+  for(const a of ot.audit||[]){
+   if(a?.tipo!=='entrega_deshecha')continue;
+   check(a.remito?.id!==id&&!Object.hasOwn(ot.remitosEntrega,a.remito?.id));
+   if(a.movimientos){
+    check(revision(a.deliveryRevision)&&revision(a.undoRevision)&&a.deliveryRevision<a.undoRevision&&a.undoRevision<=ot.stockFlowRevision);
+    retired.push(a);
+   }
+   for(const m of a.movimientos||[])if(wanted.has(m.productKey)){
+    check(m.operationId===a.operationId&&revision(m.revision));
+    include(m);
+   }
+  }
+  for(const series of versions.values()){
+   for(const [rev,m] of series){
+    if(series.has(rev-1))check(series.get(rev-1).general===m.priorGeneral);
+   }
+  }
+  for(const x of target.selected){
+   const row=ot.materiales[x.rowKey],entries=byRow.get(x.rowKey).sort((a,b)=>b.revision-a.revision);
+   const last=entries[0].r;
+   check(row.custodiaActiva===true&&!row.custodiaClasificada&&!row.stockRegistro&&!row.stockPendiente&&
+    !row._recuperado&&!row.esManoDeObra&&row.entregadoEn===last.fecha&&row.entregadoPor===last.entregadoPor&&
+    row.entregadoA===last.tecnico&&row.entregada===Money.quantitySum(entries.map(v=>v.quantity))&&
+    row.entregada<=row.vendida&&(row.cantidadInstalada??0)===0&&
+    new Set(entries.map(e=>e.revision)).size===entries.length);
+   for(const k of buckets)check((row[k]??0)===0&&x.line.before[k]===0&&x.line.after[k]===0);
+   // Reconstruct only the quantity present on this row at each active delivery.
+   for(const entry of entries){
+    const prior=entries.filter(e=>e.revision<entry.revision).map(e=>e.quantity);
+    for(const a of retired){
+     if(a.deliveryRevision>=entry.revision||a.undoRevision<=entry.revision)continue;
+     for(const item of a.remito.items)if(String(item.index)===x.rowKey){
+      check(item.productoKey===x.productKey&&typeof item.cantidad==='number'&&item.cantidad>0);
+      prior.push(item.cantidad);
+     }
+    }
+    check(Money.quantitySum([0,...prior])===entry.prior);
+   }
+   x.remaining=entries.find(e=>e.r.id!==id)?.r;
+  }
+  target.latest=latest;
+  return target;
+ }
  function undoTarget(ot,id,otKey){
-  const c=ot?.stockTransition,r=ot?.remitosEntrega?.[id],item=r?.items?.[0];
-  const g=c?.groups?.[0],line=c?.lines?.[0],s=g?.stock,d=g?.denominator;
-  if(!key(id)||!key(otKey)||!ot?.materiales||ot.eliminado||ot.custodiaRendida||ot.custodiaIniciada!==true||
-     !['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado)||
-     c?.schema!==1||c.kind!=='delivery'||c.operationId!==id||c.otKey!==otKey||ot._svListOperation!==id||
-     !Number.isSafeInteger(c.afterOTRevision)||c.afterOTRevision!==ot.stockFlowRevision||
-     !Number.isSafeInteger(c.beforeOTRevision)||c.beforeOTRevision<0||c.beforeOTRevision+1!==c.afterOTRevision||c.lineCount!==1||c.groupCount!==1||
-     c.lines?.length!==1||c.groups?.length!==1||!s||!line||line.index!==0||line.group!==0||
-     g.index!==0||g.first!==0||g.last!==0||line.operationId!==id||g.operationId!==id||
-     !item||r.id!==id||r.otId!==ot.id||r.tecnico!==(ot.tecnico||'')||r.items.length!==1||
-     !key(c.authority?.uid)||!Number.isSafeInteger(c.at)||c.at<=0||!r.numero||!r.entregadoPor||
-     r.entregadoPorUid!==c.authority?.uid||r.fecha!==c.at||Object.keys(ot.remitosEntrega).length!==1||
-     !Number.isSafeInteger(item.index)||item.index<0||String(item.index)!==line.rowKey||
-     !key(g.productKey)||item.productoKey!==g.productKey||c.productSlots?.[g.productKey]!==0||
-     c.rowSlots?.[line.rowKey]!==0||!Number.isSafeInteger(d)||!/^10{0,15}$/.test(String(d)))return;
-  const row=ot.materiales?.[line.rowKey],qty=line.qty;
-  if(!row||row.productoKey!==g.productKey||row.custodiaActiva!==true||row.custodiaClasificada||
-     (row.destinoVenta==='nueva'?row.ventaDestinoFbKey:ot.ventaFbKey)!==item.ventaFbKey||
-     row.stockRegistro||row.stockPendiente||row._recuperado||row.esManoDeObra||
-     row.entregadoEn!==r.fecha||row.entregadoPor!==r.entregadoPor||row.entregadoA!==r.tecnico||
-     ![qty,s.beforeGeneral,s.afterGeneral,line.before?.vendida].every(n=>Number.isSafeInteger(n)&&n>=0&&n<2**52)||
-     !qty||qty!==line.prefix||qty!==g.total||qty!==line.after?.entregada||line.before.entregada!==0||
-     line.after.vendida!==line.before.vendida||qty>line.before.vendida||line.before.vendida/d!==row.vendida||
-     qty/d!==item.cantidad||row.entregada!==item.cantidad||s.afterGeneral!==Math.max(0,s.beforeGeneral-qty)||
-     !Number.isSafeInteger(s.beforeRevision)||s.beforeRevision<0||s.afterRevision!==s.beforeRevision+1)return;
-  for(const k of ['instalada','devuelta','devueltaPendiente','enTecnico','danada','faltante']){
-   if((row[k]??0)!==0||line.before[k]!==0||line.after[k]!==0)return;
-  }
-  if((row.cantidadInstalada??0)!==0||Object.values(ot.materiales).some(m=>m!==row&&
-     (!m||m.custodiaActiva||m.entregada||m.instalada||m.devuelta||m.devueltaPendiente||m.enTecnico||m.danada||m.faltante)))return;
-  const net=s.beforeGeneral-s.afterGeneral;
-  if(Object.hasOwn(s,'regularized')||Object.hasOwn(r,'ajustesStock')){
-   const adj=r.ajustesStock?.[0];
-   if(!Array.isArray(r.ajustesStock)||r.ajustesStock.length!==1||!adj||!s.regularized||
-      s.regularized!==qty-net||adj.productoKey!==g.productKey||adj.entregado!==item.cantidad||
-      adj.regularizado!==s.regularized/d||adj.disponible!==s.beforeGeneral/d||adj.saldo!==s.afterGeneral/d||
-      typeof adj.sinRegistro!=='boolean'||(adj.sinRegistro&&(s.beforeGeneral!==0||s.beforeRevision!==0)))return;
-  }
-  for(const n of [s.beforeGeneral,s.afterGeneral,qty,net,qty-net,line.before.vendida]){
-   const exact=Money.decimal(n/d);
-   if(exact.n*BigInt(d)!==BigInt(n)*exact.d)return;
-  }
-  if(Money.quantitySum([s.afterGeneral/d,net/d])!==s.beforeGeneral/d||
-     Money.quantitySum([net/d,(qty-net)/d])!==item.cantidad)return;
-  return {receipt:r,rowKey:line.rowKey,productKey:g.productKey,transfer:net/d,adjustment:(qty-net)/d};
+  try{return proofFor(ot,id,otKey);}catch(_){return undefined;}
  }
  function reverse(original,otKey,id,operationId,inventory,cutId,authority,at){
   const proof=undoTarget(original,id,otKey),c=original.stockTransition;
-  const reject=()=>{throw Object.assign(Error('Revisá el remito y el stock antes de deshacer la entrega.'),{code:'SV_STOCK_OT_REVIEW'});};
-  if(!proof||authority.role!=='admin'||id===operationId||cutId!==c.cutId||!Number.isSafeInteger(at)||at<c.at||
-     !Number.isSafeInteger(c.afterOTRevision+1))reject();
-  const {receipt,rowKey,productKey,transfer,adjustment}=proof;
-  const group=c.groups[0],s=group.stock,line=c.lines[0],stock=inventory[productKey],ptr=stock?.stockTransition;
-  if(!stock||ptr?.otKey!==otKey||ptr.operationId!==id||ptr.group!==0||stock._svReadOperation!==id||
-     stock.general!==s.afterGeneral/group.denominator||stock.stockFlowRevision!==s.afterRevision||
-     !Number.isSafeInteger(s.afterRevision+1))reject();
-  const revision=s.afterRevision+1,otRevision=c.afterOTRevision+1;
+  check(proof&&authority.role==='admin'&&!Object.hasOwn(original.remitosEntrega,operationId)&&cutId===c.cutId&&
+   Number.isSafeInteger(at)&&at>=proof.receipt.fecha);
+  const {receipt,selected,moves,latest}=proof;
+  const otRevision=original.stockFlowRevision+1,rows={},stocks={},groups=[],lines=[],rowSlots={},productSlots={},movimientos=[];
+  for(const move of moves){
+   const {productKey,transfer,adjustment}=move,stock=inventory[productKey],ptr=stock?.stockTransition,prev=latest.get(productKey);
+   check(ptr?.otKey===otKey&&ptr.operationId===prev.operationId&&ptr.group===prev.group&&stock._svReadOperation===prev.operationId&&
+    stock.general===prev.general&&stock.stockFlowRevision===prev.revision&&revision(prev.revision));
+   const group=groups.length,first=lines.length,items=selected.filter(x=>x.productKey===productKey);
+   const general=Money.quantitySum([stock.general,transfer]),next=stock.stockFlowRevision+1;
+   const values=[stock.general,general,transfer,adjustment,...items.flatMap(x=>{
+    const row=original.materiales[x.rowKey];
+    return [x.quantity,row.vendida,row.entregada];
+   })];
+   const d=Math.max(...values.map(v=>Number(Money.decimal(v).d)));
+   check(Number.isSafeInteger(d)&&/^10{0,15}$/.test(String(d)));
+   let total=0;
+   for(const x of items){
+    const {rowKey}=x,row=original.materiales[rowKey],qty=units(x.quantity,d),index=lines.length;
+    const before={vendida:units(row.vendida,d),entregada:units(row.entregada,d),...Object.fromEntries(buckets.map(k=>[k,0]))};
+    const after={...before,entregada:before.entregada-qty};
+    rows[rowKey]={entregada:amount(after.entregada,d)};
+    rowSlots[rowKey]=index;
+    total+=qty;
+    lines.push({operationId,index,group,rowKey,qty,prefix:total,before,after});
+   }
+   check(exact(total)&&units(transfer,d)+units(adjustment,d)===total&&units(stock.general,d)+units(transfer,d)===units(general,d));
+   productSlots[productKey]=group;
+   stocks[productKey]={general,revision:next};
+   groups.push({operationId,index:group,productKey,first,last:lines.length-1,denominator:d,total,
+    stock:{beforeGeneral:units(stock.general,d),afterGeneral:units(general,d),beforeRevision:stock.stockFlowRevision,afterRevision:next}});
+   movimientos.push({productKey,operationId,group,revision:next,priorGeneral:stock.general,general,transfer,adjustment});
+  }
   const certificate={schema:1,kind:'undoDelivery',operationId,otKey,undoDelivery:id,at,
-   beforeOTRevision:c.afterOTRevision,afterOTRevision:otRevision,lineCount:1,groupCount:1,
-   productSlots:{[productKey]:0},rowSlots:{[rowKey]:0},
-   lines:[{...line,operationId,before:line.after,after:line.before}],
-   groups:[{...group,operationId,stock:{beforeGeneral:s.afterGeneral,afterGeneral:s.beforeGeneral,
-    beforeRevision:s.afterRevision,afterRevision:revision}}],transfer,adjustment};
-  return {certificate,otRevision,rows:{[rowKey]:{entregada:0}},
-   stocks:{[productKey]:{revision,general:s.beforeGeneral/group.denominator}},receipt};
+   beforeOTRevision:original.stockFlowRevision,afterOTRevision:otRevision,lineCount:lines.length,groupCount:groups.length,
+   productSlots,rowSlots,lines,groups,...(moves.length===1?{transfer:moves[0].transfer,adjustment:moves[0].adjustment}:{})};
+  return {certificate,otRevision,rows,stocks,receipt,selected,movimientos,deliveryRevision:proof.revision};
  }
  // The caller adds the established projections before issuing one SDK update.
- function build({model,regularizeDelivery=false,absentStocks=new Set(),operationId,otKey,original,inventory,kind,lines,cutId,authority,actorName,at,catalog={}}){
+ function build({jointEvidence=false,regularizeDelivery=false,absentStocks=new Set(),model,operationId,otKey,original,inventory,kind,lines,cutId,authority,actorName,at,catalog={}}){
   if(!key(otKey)||!key(operationId)||!Object.hasOwn(fields,kind)||!original?.materiales)throw Error('La operación de stock no es válida.');
   if(original.eliminado===true&&kind==='delivery')throw Error('No se pueden entregar materiales en una OT archivada.');
   if(!key(cutId)||!key(authority?.uid)||!key(authority.role)||!Number.isSafeInteger(authority.permissionRevision)||
@@ -131,19 +232,27 @@
    patch[base+'/stockTransition']={otKey,group:result.certificate.productSlots[sku],operationId};
   }
   if(undo){
-   const row=path+'/materiales/'+result.certificate.lines[0].rowKey;
    const audit=Object.values(original.audit||{});
    if(original.audit!=null&&(!Array.isArray(original.audit)||audit.length!==original.audit.length))throw Error('Revisá la auditoría de la OT.');
-   if(audit.some(a=>a?.operationId===operationId||a?.remito?.id===undo))throw Error('Revisá el historial de la entrega.');
+   if(audit.some(a=>a?.operationId===operationId||a?.remito?.id===undo||a?.remito?.id===operationId))throw Error('Revisá el historial de la entrega.');
+   const remito={...result.receipt};
+   delete remito.stockProof;
    patch[path+'/audit']=[...audit,{tipo:'entrega_deshecha',operationId,actorUid:uid,fecha:at,
-    accion:'Entrega anulada · '+result.receipt.numero,remito:result.receipt,
-    ajusteAnulado:result.certificate.adjustment,reintegro:result.certificate.transfer}];
+    accion:'Entrega anulada · '+remito.numero,remito,movimientos:result.movimientos,
+    deliveryRevision:result.deliveryRevision,undoRevision:result.otRevision,
+    ...(result.movimientos.length===1?{ajusteAnulado:result.certificate.adjustment,reintegro:result.certificate.transfer}:{})}];
    patch[path+'/remitosEntrega/'+undo]=null;
-   patch[path+'/custodiaIniciada']=false;
+   const active=Object.entries(original.materiales).some(([k,m])=>(result.rows[k]||m)?.entregada>0);
+   check(active===Object.keys(original.remitosEntrega).some(k=>k!==undo));
+   patch[path+'/custodiaIniciada']=active;
    patch[path+'/custodiaRendida']=false;
-   patch[path+'/custodiaTecnico']=null;
-   Object.assign(patch,{[row+'/custodiaActiva']:false,[row+'/custodiaClasificada']:false,
-    [row+'/entregadoEn']:null,[row+'/entregadoPor']:null,[row+'/entregadoA']:null});
+   if(!active)patch[path+'/custodiaTecnico']=null;
+   for(const {rowKey,remaining} of result.selected){
+    const row=path+'/materiales/'+rowKey;
+    Object.assign(patch,{[row+'/custodiaActiva']:!!remaining,[row+'/custodiaClasificada']:false,
+     [row+'/entregadoEn']:remaining?.fecha??null,[row+'/entregadoPor']:remaining?.entregadoPor??null,
+     [row+'/entregadoA']:remaining?.tecnico??null});
+   }
   }else if(kind==='delivery'){
    if(typeof original.id!=='string'||!original.id||typeof actorName!=='string'||!actorName.trim()||
     Object.hasOwn(original.remitosEntrega??{},operationId)||Object.values(original.audit||{}).some(a=>a?.tipo==='entrega_deshecha'&&(a.operationId===operationId||a.remito?.id===operationId)))throw Error('Faltan los datos del remito de entrega.');
@@ -201,6 +310,13 @@
     patch[path+'/custodiaRendidaPor']=actorName;
     patch[path+'/custodiaRendidaEn']=at;
    }
+  }
+  // Preserve the superseded proof only on its own active receipt.
+  const prior=original.stockTransition;
+  if(patch[path+'/custodiaRendida']!==true&&jointEvidence&&prior?.kind==='delivery'&&prior.operationId!==undo&&key(prior.operationId)&&
+     prior.operationId===original._svListOperation&&prior.afterOTRevision===original.stockFlowRevision&&
+     original.remitosEntrega?.[prior.operationId]?.id===prior.operationId&&!original.remitosEntrega[prior.operationId].stockProof){
+   patch[path+'/remitosEntrega/'+prior.operationId+'/stockProof']=structuredClone(prior);
   }
   // Physical fields are included by the OT list model. Leave documents and unrelated fields alone.
   const revision=original._svListRevision??0;
