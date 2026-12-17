@@ -133,7 +133,7 @@
     const intent={operationId:op,expected:{certificate:patch[otPath+otKey+'/stockTransition'],pointers}};
     // Persist before dispatch so reloading during a write cannot lose the intent.
     remember(scopeKey,intent);
-    if(intent.expected.certificate.kind==='undoDelivery'&&JSON.stringify(lookup(scopeKey))!==JSON.stringify(intent))throw uncertain();
+    if(JSON.stringify(lookup(scopeKey))!==JSON.stringify(intent))throw uncertain();
     let result;
     try{
      const writer=joint===undefined?io:Commit.create({readFresh,current:()=>current(actor),update:async()=>{

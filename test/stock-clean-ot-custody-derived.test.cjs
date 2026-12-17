@@ -59,3 +59,22 @@ test('rechaza exceso, autor, sesión o fecha inválidos',()=>{
  a.throws(()=>run({instalada:3}));
  for(const opts of [{actorName:' '},{at:null},{authority:null}])a.throws(()=>run({instalada:2},[row],opts));
 });
+for(const [installed,pending,quantity,expected] of [
+ [0,1,1,'devuelto'],[2,1,1,'rendido'],[0,2,1,'devolucion_pendiente']
+])test('recepción física clasificada conserva detalle y resumen '+expected,()=>{
+ const original=run({instalada:installed,devueltaPendiente:pending},
+  [{...row,vendida:5,entregada:installed+pending,devuelta:0,devueltaPendiente:0}]);
+ const prior=structuredClone(original);
+ const patch=build({model,original,authority:{uid:'u',role:'admin',permissionRevision:4,accessVersion:null},
+  kind:'returnReceived',operationId:'physical',otKey:'ot',cutId:'cut',inventory:{p:{general:0,stockFlowRevision:1}},
+  lines:[{rowKey:'0',productKey:'p',quantity}]});
+ for(const prefix of [base,mirror]){
+  const p=prefix+'materiales/0/';
+  a.equal(patch[p+'devueltaPendiente'],pending-quantity);
+  a.equal(patch[p+'devuelta'],quantity);
+  a.equal(patch[p+'estadoCustodia']??original.materiales[0].estadoCustodia,expected);
+  if(pending>quantity)a.equal(Object.hasOwn(patch,p+'estadoCustodia'),false);
+ }
+ a.equal(patch['sisventas/inventario_operativo/p/general'],quantity);
+ a.deepEqual(original,prior);
+});

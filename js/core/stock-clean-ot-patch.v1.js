@@ -218,6 +218,10 @@
   patch[path+'/stockTransition']={...result.certificate,cutId,authority:{uid,role,permissionRevision,accessVersion},...(kind==='delivery'?{at}:{})};
   for(const [rowKey,row] of Object.entries(result.rows)){
    if(!key(rowKey))throw Error('No se pudo identificar el material.');
+   if(kind==='returnReceived'&&original.materiales[rowKey]?.custodiaClasificada===true){
+    const next=status(row,classified(row));
+    if(next!==original.materiales[rowKey].estadoCustodia)patch[path+'/materiales/'+rowKey+'/estadoCustodia']=next;
+   }
    for(const field of fields[kind]){
     if(Object.hasOwn(row,field)&&row[field]!==original.materiales[rowKey]?.[field]){
      patch[path+'/materiales/'+rowKey+'/'+field]=row[field];

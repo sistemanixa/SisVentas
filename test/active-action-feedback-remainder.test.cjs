@@ -6,7 +6,9 @@ const overlay=require('../scripts/lib/active-action-feedback-remainder-overlay.c
 const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.21.14.js'),'utf8').replace(/\r\n/g,'\n'),patched=overlay.apply(source),active=readActiveApp().source;
 // The v3 overlay remains byte-checked below. These v4 actions now guard the
 // sending session and preserve the identity of warranties across retries.
+// V4 prints the selected record using its database key before the displayed number.
 const v4Reviewed={
+ imprimirComprobanteVentaActual:'5ccd566d3eb3b809b3fb963b2346d16b39943520e6c360ed14dbf5daac6a9984',
  chatEnviar:'78c85c98b80aba70b8fdbcc06fc23518737959b31429d7c658d7ac5862a40d82',
  guardarNuevoGenerico:'a7740520f5fbd19e5736eac01a68bc8e4290306fd816a6bcc6b3c2a20b60029c',
  guardarGarantia:'e6c70c1253c8dfc73338b37ff61b7f6cadb1a8a958b75218f136d6921d188113'

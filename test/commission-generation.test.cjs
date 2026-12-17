@@ -121,7 +121,17 @@ test('construir el generador no consulta datos ni deja un observador o temporiza
  assert.equal(typeof service.systemGenerate,'function');
 });
 test('copias del modelo económico del servidor coinciden con el cliente y se empaquetan',()=>{
- for(const name of ['sales-read-model','budget-read-model','identity-index'])assert.equal(fs.readFileSync('cotizador/commercial-models/'+name+'.js','utf8'),fs.readFileSync('js/v3/'+name+'.js','utf8'));assert.match(fs.readFileSync('cotizador/Dockerfile','utf8'),/COPY commercial-models/);
+ const source=path=>fs.readFileSync(path,'utf8');
+ assert.equal(source('cotizador/commercial-models/commercial-money.js'),source('js/core/commercial-money.v1.js'));
+ for(const name of ['sales-read-model','budget-read-model','identity-index']){
+  const client=source('js/v3/'+name+'.js'),server=source('cotizador/commercial-models/'+name+'.js');
+  if(name==='identity-index'){assert.equal(server,client);continue;}
+  const from="require('../core/commercial-money.v1.js')",to="require('./commercial-money.js')";
+  assert.equal(client.split(from).length,2);
+  assert.equal(server.split(to).length,2);
+  assert.equal(server,client.replace(from,to));
+ }
+ assert.match(fs.readFileSync('cotizador/Dockerfile','utf8'),/COPY commercial-models/);
 });
 
 test('acción explícita descarta una venta sin comisión habilitada sin alterar históricos',async()=>{
@@ -228,4 +238,26 @@ test('Fase acotada de gastos y controles de comisión',async t=>{
  assert.equal(count,8);assert.ok(peak>1&&peak<=6);
  s.db.root.sisventas.gastos.late={ventaFbKey:'sale',tipo:'comision',empleadoFbKey:'e'};
  assert.notEqual((await s.svc.inspect(actor,'sale')).status,'lista');
+});
+test('final payment fence reads coverage twice and validates every original once',async()=>{
+ const s=setup(),index=require('../cotizador/payment-membership-index');
+ assert.equal((await s.svc.systemGenerate('sale')).status,'generada');
+ const calls=[];
+ for(const check of s.proofChecks)await check({readFresh:async p=>{calls.push(p);return (await s.db.ref(p).get()).val();}});
+ assert.equal(calls[0],index.COVERAGE_PATH);assert.equal(calls.at(-1),index.COVERAGE_PATH);
+ assert.equal(calls.filter(p=>p===index.COVERAGE_PATH).length,2);
+ assert.equal(new Set(calls.slice(1,-1)).size,calls.length-2);
+ for(const id of Object.keys(s.db.root.sisventas.pagos))assert.ok(calls.includes('sisventas/pagos/'+id));
+});
+test('final coverage change after reading originals stops confirmation',async()=>{
+ const s=setup(),index=require('../cotizador/payment-membership-index');
+ await s.svc.systemGenerate('sale');
+ let observed=false;
+ const check=s.proofChecks.at(-1);
+ await assert.rejects(check({readFresh:async p=>{
+  if(p.startsWith('sisventas/pagos/'))observed=true;
+  if(observed&&p===index.COVERAGE_PATH)return index.buildIndex({},{generation:'changed-generation',ready:true}).coverage;
+  return (await s.db.ref(p).get()).val();
+ }}),/cobertura/i);
+ assert.equal(observed,true);
 });

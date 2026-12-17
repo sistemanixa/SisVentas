@@ -6939,3 +6939,7 @@ Se sustituyeron dos borrados independientes por un update multipath. notice184re
 ### V4: proteger conversión, retorno, personal y pagos vinculados
 
 228 pruebas locales sin omisiones. Se integraron en la misma prueba los casos de sesión y de cobertura financiera. Las lecturas independientes de proyecciones se coordinan en paralelo. Pendiente medir en uso real y verificar interfaz con Firebase.
+
+### V4: exigir respaldo de entrega y evitar lectura duplicada en comisiones
+
+86 pruebas locales de custodia, capacidades e impresión y 42 de comisiones. Se conserva comprobación fresca de cobertura. Se verificó la selección por clave en impresión y la variante de retorno por Accept. Ensayo separado de Seguridad con 8 recorridos de emulador, pendiente transporte integral y uso real.

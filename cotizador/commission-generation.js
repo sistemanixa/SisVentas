@@ -43,7 +43,20 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
  }
  function verifyPayments(evidence){
   if(typeof beforeCommit!=='function')throw fail(503,'Falta la verificación final del historial de cobros.');
-  beforeCommit(async({readFresh})=>{if(typeof readFresh!=='function')throw fail(503,'Falta la lectura fresca del historial de cobros.');const expected=evidence.observed.get(PaymentIndex.COVERAGE_PATH),before=PaymentIndex.validateCoverage(await readFresh(PaymentIndex.COVERAGE_PATH));if(M.hash(before)!==expected)throw fail(409,'La cobertura de cobros cambió antes de confirmar.');await pool([...evidence.observed],async([path,hash])=>{if(M.hash(await readFresh(path))!==hash)throw fail(409,'Un cobro o su pertenencia cambió antes de confirmar.');},6);if(M.hash(PaymentIndex.validateCoverage(await readFresh(PaymentIndex.COVERAGE_PATH)))!==expected)throw fail(409,'La cobertura de cobros cambió antes de confirmar.');});
+  beforeCommit(async({readFresh})=>{
+   if(typeof readFresh!=='function')throw fail(503,'Falta la lectura fresca del historial de cobros.');
+   const coveragePath=PaymentIndex.COVERAGE_PATH,expected=evidence.observed.get(coveragePath);
+   async function checkCoverage(){
+    const current=PaymentIndex.validateCoverage(await readFresh(coveragePath));
+    if(M.hash(current)!==expected)throw fail(409,'La cobertura de cobros cambió antes de confirmar.');
+   }
+   await checkCoverage();
+   const originals=[...evidence.observed].filter(([path])=>path!==coveragePath);
+   await pool(originals,async([path,hash])=>{
+    if(M.hash(await readFresh(path))!==hash)throw fail(409,'Un cobro o su pertenencia cambió antes de confirmar.');
+   },6);
+   await checkCoverage();
+  });
  }
  async function load(id,ownJob){
   if(!validKey(id))throw fail(400,'Venta inválida');

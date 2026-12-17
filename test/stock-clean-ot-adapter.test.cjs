@@ -89,3 +89,13 @@ test('Revisión física de original y resumen explícita, sin reservas heredadas
  assert.equal(f.writes[0][sku+'/stockFlowRevision'],1);
  assert.equal(f.writes[0][mirror+'/stockFlowRevision'],1);
 });
+for(const mode of ['ignored','changed'])test('entrega sin respaldo recuperable no se despacha '+mode,async()=>{
+ let saved=null;
+ const pendingStorage={getItem:()=>saved,setItem:(_,raw)=>{
+  if(mode==='changed')saved=JSON.stringify({...JSON.parse(raw),extra:true});
+ },removeItem:()=>{saved=null;}};
+ const {api,writes}=fixture({pendingStorage});
+ const handle=await api.prepare(prepare);
+ await assert.rejects(api.save(handle,lines),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ assert.equal(writes.length,0);
+});
