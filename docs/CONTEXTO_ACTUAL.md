@@ -7179,3 +7179,7 @@ Compra nacional con proveedor local inequívoco. Se confirma antes de guardar, s
 ### V4: aislar transporte de bajas y verificar proyecciones de compras vinculadas
 
 Panel y comunicación con emulador de bajas sólo en laboratorio. El transporte del navegador se mantiene en test/helpers. 100/100 en revisión conjunta y 34/34 tras aislamiento y cotejo del inventario. Requiere validar autorización por usuario y guardado nativo. La recepción vinculada con índices debe seguir protegida por un transporte coordinado.
+
+### V4: comprobar recuperación de Compras con índices y vigencia de Agenda y Oficina
+
+50/50 pruebas técnicas en memoria de Compras. Se exige evidencia de origen para confirmar y no reenviar. 81/81 de Agenda y Oficina. Sin cambios en reglas ni uso real.

@@ -320,3 +320,41 @@ test('V4-36 una actualización ajena al horario conserva el reintento autorizado
  const saved=await api.reschedule(selected,slot);
  a.equal(saved.obs,'Conservar');a.equal(attempts,2);a.equal(s.writes.length,1);
 });
+
+for(const match of [true,false])test('V4-35 recarga antes del acuse, evidencia '+(match?'exacta':'divergente'),async()=>{
+ const f=browser();
+ let release,committed;
+ const gate=new Promise(done=>{release=done;}),written=new Promise(done=>{committed=done;});
+ const transaction=f.root.fbRunTransaction;
+ f.root.fbRunTransaction=async(...args)=>{
+  const result=await transaction(...args);
+  committed(result);
+  await gate;
+  return result;
+ };
+ a.equal(await f.api.start(),true);
+ const first=f.root.agGuardarEvento();
+ a.equal((await written).committed,true);
+ a.equal(f.store.size,1);
+ const original=[...f.store],row=f.s.writes[0].data;
+ f.api.dispose();
+ const g=browser(f.store,{row:match?row:{...row,notas:'otro'}});
+ try{
+  await g.api.start();
+  a.deepEqual(g.reads,['/sisventas/agenda/event.json']);
+  a.deepEqual([...f.store],match?[]:original);
+  if(!match)a.equal(await g.root.agGuardarEvento(),false);
+ }finally{release();await first;}
+ a.equal(f.s.writes.length,1);
+ a.equal(g.s.writes.length,0);
+ a.deepEqual([...f.store],match?[]:original);
+ g.api.dispose();
+ if(!match){
+  const h=browser(f.store,{row});
+  await h.api.start();
+  a.equal(h.store.size,0);
+  a.equal(h.s.writes.length,0);
+  a.deepEqual(h.reads,['/sisventas/agenda/event.json']);
+  h.api.dispose();
+ }
+});

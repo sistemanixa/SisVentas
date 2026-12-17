@@ -23,3 +23,24 @@ test('La pantalla exige los mismos permisos de Oficina y Productos que el servic
   await assert.rejects(service(entry).api.list(actor,{}),e=>e.statusCode===403);
  }
 });
+
+test('V4-44 el mismo servicio exige la revisión vigente tras retirar Oficina y volver a concederla',async()=>{
+ const app={currentRole:'admin',PERMISOS_ROLES:original(),SVOfficeStockAdapter:{}};
+ app.window=app;
+ require('./helpers/app-functions.cjs').load(app,['permisoModulo']);
+ const current={},f=service(current);
+ const path='sisventas/compras_resumen/inventario_operativo';
+ for(const checked of [true,false,true]){
+  const previous=app.PERMISOS_ROLES;
+  const next=await normalizeWithEditor(root,previous,checks(checked));
+  assert.equal(next.admin.indiceRevision,previous.admin.indiceRevision+1);
+  for(const key of Object.keys(current))delete current[key];
+  Object.assign(current,structuredClone(next.admin));
+  app.PERMISOS_ROLES=next;
+  assert.equal(app.permisoModulo('stockoficina'),checked);
+  const offset=f.reads.length;
+  if(checked)assert.deepEqual((await f.api.list(actor,{})).rows,[]);
+  else await assert.rejects(f.api.list(actor,{}),e=>e.statusCode===403);
+  assert.equal(f.reads.slice(offset).includes(path),checked);
+ }
+});

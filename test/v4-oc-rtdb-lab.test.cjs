@@ -92,9 +92,9 @@ for(const mode of ['positive','actor-denied','commit-denied','competition']){
     for(const [p,v] of Object.entries(body))set(t,p,wire(v));
    }};
   const initializeTestEnvironment=async()=>({authenticatedContext:(uid,token)=>({database:()=>({uid,token})}),cleanup:async()=>{closed=true;}});
-  const result=await require('./helpers/v4-oc-rtdb-lab.cjs').probe({em,api,initializeTestEnvironment,kind:'linked',phase:'annul',
+  const result=await require('./helpers/v4-oc-client-flow.cjs').probeClient({em,api,initializeTestEnvironment,kind:'linked',phase:'annul',
    lost:true,deny:mode==='actor-denied',compete:mode==='competition'?async()=>{if(t.sv_labor_guard)reject();t.sisventas.ventas.sale.total++;}:null});
-  a.equal(closed,true);
+  a.equal(closed,true);a.equal(result.posts,1);a.equal(result.recovered,result.checked);a.equal(result.pending,result.checked?0:1);
   a.equal(result.checked,mode==='positive'||mode==='competition');
   if(mode==='commit-denied')a.ok(result.writes.some(w=>w.method==='PATCH'&&w.status==='PERMISSION_DENIED'));
  });

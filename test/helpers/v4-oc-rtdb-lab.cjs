@@ -10,7 +10,7 @@ const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../../js/core/v4/receipt-joint');
 const F=require('../../cotizador/sale-financial-dependencies-model');
-async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,beforePatch}){
+async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,clientFlow,beforePatch}){
  const url=new URL(databaseURL);
  assert.match(databaseURL,/^http:\/\/127\.0\.0\.1:\d+\/\?ns=demo-[a-z0-9-]+$/);
  assert.ok(!['8080','8766','4173','53490','24189','24204'].includes(url.port));
@@ -51,7 +51,9 @@ async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fet
   reply=await handler({method:'POST',headers:{authorization:'Bearer synthetic'}},'/v4/purchase/receipt/'+(phase==='annul'?'annul':'confirm'),{databaseURL,cutId:'fixture-cut',intent});
   return {committed:reply.status===200,operationId:intent.operationId};
  };
- if(phase==='annul'){
+ if(clientFlow){
+  await clientFlow({handler,databaseURL,order,orderKey,kind,phase,read,observe:(body,r)=>{intent=structuredClone(body);reply=r;}});
+ }else if(phase==='annul'){
   await send({operationId:'annul01',orderKey,expectedHash:F.sourceDigest(order),declaration:{
    kind:'incorrect-entry',reason:'Ingreso incorrecto ficticio',receiptIds:order.recepciones.map(e=>e.id),
    quantities:order.items.map((it,index)=>({index,quantity:it.cantidadRecibida})).filter(q=>q.quantity>0),
@@ -85,7 +87,7 @@ module.exports={trial,install};
 
 // Security owns the disposable emulator. Use its already loaded rules. Business
 // writes go exclusively through the authenticated SDK context, never em.seed.
-async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,compete}){
+async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,clientFlow,verifyClient,compete}){
  const url=new URL(em.base),trace=[],writes=[];
  assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
  assert.match(em.ns,/^demo-[a-z0-9-]+$/);
@@ -120,7 +122,7 @@ async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,los
     return new Response(null,{status:403});
    }
   };
-  const result=await trial({kind,phase,databaseURL,trace,lost,prepareSeed:async tree=>{
+  const result=await trial({kind,phase,databaseURL,trace,lost,clientFlow,prepareSeed:async tree=>{
    await install(tree);
    if(deny)tree.sv_chat_roles.actor.activo=false;
   },accessToken:async()=>'synthetic',fetchImpl,read:p=>em.get(p),
@@ -149,6 +151,10 @@ async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,los
    const expected=structuredClone(before);
    for(const [path,value] of Object.entries(result.patch))set(expected,path,value);
    assert.deepEqual(wire(after),wire(expected));
+   if(verifyClient){
+    await verifyClient();
+    assert.equal(result.attempts(),1);assert.deepEqual(await em.get(),after);
+   }
    const again=await result.replay();
    assert.equal(result.attempts(),1);assert.deepEqual(await em.get(),after);
    assert.equal(phase==='annul'?again.body.status==='replay':again.status!==200,true);
