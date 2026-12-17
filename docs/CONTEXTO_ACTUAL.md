@@ -1,3 +1,7 @@
+## 2026-12-16 · Instalación por renglón sobre 33935392
+
+Reutilizar filas primarias de otras OT de la misma venta, con consulta completa final y lectura puntual de destinos secundarios. Ensayo sintético de tres filas, una instalada y dos intactas, 47 a 45 GET con otra OT, rechazo por cambio concurrente. 186 pruebas focales aprobadas. Separado de Entregar. Candidato local sin desplegar.
+
 ## 2026-12-16 · Segundo bloque de lecturas sobre 5b8b4e07
 
 V3 publicada en cotizador-lecturas-1216b al 100 %, imagen aea6baac, cuatro módulos de 89b82563 y OPTIONS 204, sin operaciones reales de ensayo. V4 sin desplegar. Este segundo bloque sigue aislado. Compras reutiliza nombre y activo solo de la ficha de proveedor de la misma fase y vuelve a leerla antes de confirmar. Cancelación agrupa consultas independientes e Historial deduplica referencias de pago. Pruebas focales 145 aprobadas sin omisiones. Sin prueba en Firebase.
