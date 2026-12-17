@@ -37,7 +37,7 @@
   }
   var renditionBusy = false;
   async function persistRendition(draft, before, action) {
-    if (renditionBusy || deliveryBusy) return;
+    if (renditionBusy || deliveryBusy || receptionBusy || additionalBusy) throw Error("Ya hay una operación de materiales en curso.");
     var original = currentOT();
     if (!original || !mayRend(original)) throw Error('No tenés permiso para corregir esta OT.');
     var confirmed=confirmedView(draft,'ot.rendirMateriales');
@@ -50,7 +50,7 @@
         if (!window.SVOTLifecycle) throw Error('Recargá la aplicación para guardar la rendición de forma segura.');
         capability = await window.SVOTLifecycle.prepare(original,{kind:'custody'});
       }
-      if (!valid()) throw Error('La sesión, los permisos o los materiales cambiaron. Volvé a abrir la OT.');
+      if (!valid()) throw Object.assign(Error('La sesión, los permisos o los materiales cambiaron. Volvé a abrir la OT.'),{code:'SV_OT_RENDITION_CHANGED'});
       // La rendición actualiza la misma OT; instalar no descuenta inventario.
       // El puerto directo debe validar la operación completa antes de confirmar.
       if (installationChanged && capability?.atomicStock !== true) throw Error('La instalación segura está pendiente de habilitar. No se movió stock.');
@@ -197,11 +197,10 @@
       message:historical?'Hay materiales anteriores pendientes de confirmar. Revisalos en Materiales antes de continuar.':'Los datos de entrega no coinciden. Revisá los materiales y el remito antes de continuar.'};
   }
 
-  function captureRendition(ot) {
-    var uid=window.currentUserUid,role=window.currentRole,user=window.fbAuth?.currentUser,db=window.fbDB,epoch=window._svOperacionesSesionEpoch;
-    var revision=window.PERMISOS_ROLES?.[role]?.indiceRevision;
-    var stamp=function(o){return JSON.stringify([o.estado,o._svListRevision,o.materiales,o.items,o.custodiaIniciada,o.custodiaRendida]);},before=stamp(ot);
-    return function(){return currentOT()===ot&&uid===window.currentUserUid&&role===window.currentRole&&user===window.fbAuth?.currentUser&&db===window.fbDB&&epoch===window._svOperacionesSesionEpoch&&revision===window.PERMISOS_ROLES?.[role]?.indiceRevision&&stamp(ot)===before&&mayRend(ot);};
+  function captureRendition(ot,view) {
+    view=view||confirmedView(ot,'ot.rendirMateriales');
+    var stamp=function(o){return JSON.stringify([o.estado,o._svListRevision,o.stockFlowRevision,o.materiales,o.items,o.custodiaIniciada,o.custodiaRendida]);},before=stamp(ot);
+    return function(){return view.visible()&&currentOT()===ot&&stamp(ot)===before&&mayRend(ot);};
   }
 
   function deliveryDescription(materials) {
@@ -270,13 +269,32 @@
     });
   }
 
+  async function saveWithEvidence(original,draft,options,view) {
+    var lifecycle=window.SVOTLifecycle;
+    try { return await lifecycle.save(original,draft,options); }
+    catch (error) {
+      // Sólo conciliar el intento que acabamos de despachar, nunca uno anterior.
+      if(error?.code!=='SV_STOCK_WRITE_UNCONFIRMED'||!error.operationId||
+         lifecycle!==window.SVOTLifecycle||!view.visible()||typeof lifecycle.resolve!=='function')throw error;
+      var result;
+      try {result=await lifecycle.resolve(original);} catch (_) {throw error;}
+      var cert=result?.ot?.stockTransition;
+      if(lifecycle!==window.SVOTLifecycle||!view.session()||!result?.confirmed||
+         result.status!=='committed'||result.operationId!==error.operationId||result.ot?.fbKey!==view.key||
+         cert?.operationId!==error.operationId||cert.otKey!==view.key||cert.kind!==options.kind)throw error;
+      return result;
+    }
+  }
   function save(ot, action, options) {
     if (!ot) return Promise.reject(new Error('OT no encontrada'));
     var view=confirmedView(ot,options?.kind==='return'?'ot.entregarMateriales':'ot.rendirMateriales');
     if (action) audit(ot, action);
     window._otGuardandoLocalHasta = Date.now() + 3000;
+    var original=currentOT();
+    if(!original||original.fbKey!==ot.fbKey||!view.visible())return Promise.reject(Error('La OT cambió. Volvé a abrirla.'));
+    var opts={kind:options?.kind || 'custody',action:action || '',...(options?.prepared?{prepared:options.prepared}:{})};
     var promise = window.SVOTLifecycle
-      ? window.SVOTLifecycle.save(currentOT() || ot, ot, {kind:options && options.kind || 'custody',action:action || '',...(options?.prepared?{prepared:options.prepared}:{})}).then(function(result){Object.assign(ot,result.ot);return result;})
+      ? (opts.kind==='custody'?saveWithEvidence(original,ot,opts,view):window.SVOTLifecycle.save(original,ot,opts)).then(function(result){Object.assign(ot,result.ot);return result;})
       : Promise.reject(new Error('Recargá la aplicación para guardar la rendición de forma segura.'));
     var materialCard = document.getElementById('ot-materiales-card');
     var scrollContainer = materialCard;
@@ -557,7 +575,7 @@
       if(id&&ot&&!Object.hasOwn(ot.remitosEntrega||{},id))window.notify('El remito ya no está vigente. Revisá las entregas de la OT.');
       return;
     }
-    if (deliveryBusy || renditionBusy || additionalBusy) return;
+    if (deliveryBusy || renditionBusy || receptionBusy || additionalBusy) return;
     var view=confirmedView(ot,'ot.entregarMateriales');
     function signature(target){
       if(!target)return null;
@@ -627,7 +645,7 @@
   };
   async function deliver(itemIndex) {
     var ot = currentOT();
-    if (deliveryBusy || renditionBusy || additionalBusy || !ot || ot.eliminado===true || window._impersonacionOriginal || !isAdministration()) return;
+    if (deliveryBusy || renditionBusy || receptionBusy || additionalBusy || !ot || ot.eliminado===true || window._impersonacionOriginal || !isAdministration()) return;
     if (itemIndex !== undefined && (!Number.isSafeInteger(itemIndex) || itemIndex < 0)) return;
     var state=materialState(ot);
     if (state.review) { notifyReview(state); return; }
@@ -641,7 +659,7 @@
     var confirmed=confirmedView(ot,'ot.entregarMateriales');
     var baseline = JSON.parse(JSON.stringify(ot)), user = window.fbAuth?.currentUser, uid = window.currentUserUid, role = window.currentRole, db = window.fbDB;
     var epoch = window._svOperacionesSesionEpoch || 0, revision = window.PERMISOS_ROLES?.[role]?.indiceRevision, context = window.svCapturarContextoOperacion?.();
-    var valid = function(){return !!user && user.uid === uid && user === window.fbAuth?.currentUser && uid === window.currentUserUid && role === window.currentRole && db === window.fbDB && epoch === (window._svOperacionesSesionEpoch || 0) && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && (!context || context()) && currentOT() === ot && deliveryAllowed(ot) && deliveryFingerprint(ot) === deliveryFingerprint(baseline);};
+    var valid = function(){return confirmed.visible()&&!!user && user.uid === uid && user === window.fbAuth?.currentUser && uid === window.currentUserUid && role === window.currentRole && db === window.fbDB && epoch === (window._svOperacionesSesionEpoch || 0) && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && (!context || context()) && currentOT() === ot && deliveryAllowed(ot) && deliveryFingerprint(ot) === deliveryFingerprint(baseline);};
     deliveryBusy = true;
     var finish;
     try {
@@ -656,7 +674,7 @@
       var capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
       if (!valid()) throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');
       if (capability?.atomicStock !== true) throw Error('La entrega segura está pendiente de habilitar. No se movió stock.');
-      var result = await window.SVOTLifecycle.save(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability});
+      var result = await saveWithEvidence(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability},confirmed);
       if (!confirmed.session()) return;
       reconcileConfirmed(result.ot,confirmed);
       window._otGuardandoLocalHasta = Date.now() + 3000;
@@ -728,12 +746,12 @@
     if (needsDelivery && !recovering) { window.notify('Confirmá primero la entrega de este material al técnico.'); return; }
     if (material.stockPendiente) { window.notify('Completá primero el stock pendiente.'); return; }
     if (!needsDelivery && material.instalada >= installationTarget(material) && !selected._recuperado) return;
-    var stamp = JSON.stringify(original.materiales || []), id = original.fbKey || original.id;
+    var view=confirmedView(original,'ot.rendirMateriales'),valid=captureRendition(original,view);
     var prompt = '¿Confirmás instalado ' + (material.desc || material.cod) + '? Sólo se actualizará este ítem.';
     if (recovering) prompt += ' Se verificará el registro histórico y su consumo de stock.';
     if (selected._recuperado) prompt += ' Se conservará el renglón anterior, sin crear productos ni ventas.';
     if (!await window.svConfirm(prompt)) return;
-    if (!currentOT() || (currentOT().fbKey || currentOT().id) !== id || JSON.stringify(currentOT().materiales || []) !== stamp) {window.notify('La OT cambió. Volvé a abrirla.');return;}
+    if (!valid()) {if(view.visible())window.notify('La OT cambió. Volvé a abrirla.');return;}
     var draft = JSON.parse(JSON.stringify(original));
     draft.materiales = persistedRows(rows);
     var before = draft.materiales.map(function(m){return Object.assign({},m);});
@@ -744,8 +762,8 @@
     draft.materiales[index] = material;draft.custodiaIniciada = true;
     draft.custodiaRendida = draft.materiales.filter(controllable).every(function(m){return m.custodiaActiva === true && n(m.entregada) >= quantity(m) && classified(m) >= n(m.entregada);});
     draft.custodiaRendidaPor = window.currentUser || original.tecnico || 'Técnico';draft.custodiaRendidaEn = Date.now();
-    try {await persistRendition(draft,before,'Instalación individual: ' + (isAdditional(material) ? 'adicional ' : 'original ') + (material.cod || material.desc));window.notify('Instalación del ítem registrada');}
-    catch(error) {window.notify('No se pudo registrar la instalación: ' + error.message);}
+    try {await persistRendition(draft,before,'Instalación individual: ' + (isAdditional(material) ? 'adicional ' : 'original ') + (material.cod || material.desc));if(view.visible())window.notify('Instalación del ítem registrada');}
+    catch(error) {if(view.visible())window.notify('No se pudo registrar la instalación: ' + error.message);}
   }
   window.otCustodiaInstalarItem = installOne;
 
@@ -764,7 +782,7 @@
     var ot = currentOT();
     var available = renditionActionState(ot);
     if (!available) return;
-    var state=available,valid=captureRendition(ot);
+    var view=confirmedView(ot,'ot.rendirMateriales'),state=available,valid=captureRendition(ot,view);
     if(state.review&&!state.recoverable){notifyReview(state);return;}
     if (!await window.svConfirm('¿Confirmás que todo el material entregado quedó instalado?')) return;
     if(!valid()){window.notify('La sesión, los permisos o los materiales cambiaron. Volvé a abrir la OT.');return;}
@@ -789,8 +807,8 @@
     ot.custodiaRendida = ot.materiales.filter(controllable).every(function(m){return m.custodiaActiva === true && n(m.entregada) >= quantity(m) && classified(m) >= n(m.entregada);});
     ot.custodiaRendidaEn = Date.now();
     ot.custodiaRendidaPor = window.currentUser || ot.tecnico || 'Técnico';
-    return persistRendition(ot, before, 'Rendición de materiales: todo instalado').then(function () { window.notify('✓ Materiales rendidos como instalados'); })
-      .catch(function (error) { window.notify('No se pudo guardar la rendición: ' + error.message); });
+    return persistRendition(ot, before, 'Rendición de materiales: todo instalado').then(function () { if(view.visible())window.notify('✓ Materiales rendidos como instalados'); })
+      .catch(function (error) { if(view.visible()||error.code==='SV_OT_RENDITION_CHANGED')window.notify('No se pudo guardar la rendición: ' + error.message); });
   }
 
   function exceptionRow(material, index) {
@@ -808,6 +826,7 @@
     '</div>';
   }
 
+  var exceptionContexts=new WeakMap();
   function openExceptions() {
     if (typeof window.tienePermiso !== 'function' || !window.tienePermiso('ot.rendirMateriales')) { window.notify('No tenés permiso para rendir materiales.'); return; }
     var ot = currentOT();
@@ -817,6 +836,7 @@
     var previous = document.getElementById('ot-custodia-modal');
     if (previous) previous.remove();
     var overlay = document.createElement('div');
+    exceptionContexts.set(overlay,captureRendition(ot));
     overlay.id = 'ot-custodia-modal';
     overlay.className = 'modal-overlay';
     overlay.style.display = 'flex';
@@ -845,8 +865,10 @@
   function saveExceptions() {
     var ot = currentOT();
     var modal = document.getElementById('ot-custodia-modal');
-    if (!ot || !modal || !mayRend(ot) || renditionBusy || deliveryBusy) return;
+    if (!modal || renditionBusy || deliveryBusy || receptionBusy || additionalBusy) return;
+    if(!ot||!exceptionContexts.get(modal)?.()){modal.remove();return;}
     if(materialState(ot).review){notifyReview(materialState(ot));return;}
+    var view=confirmedView(ot,'ot.rendirMateriales');
     ot = JSON.parse(JSON.stringify(ot));
     var before = (ot.materiales || []).map(function (material) { return Object.assign({}, material); });
     var invalid = '';
@@ -878,14 +900,19 @@
     ot.custodiaRendidaPor = window.currentUser || ot.tecnico || 'Técnico';
     return persistRendition(ot, before, 'Rendición de materiales registrada con excepciones').then(function () {
       modal.remove();
-      window.notify('✓ Rendición guardada. Las devoluciones esperan recepción administrativa.');
-    }).catch(function (error) { window.notify('No se pudo guardar la rendición: ' + error.message); });
+      if(view.visible())window.notify('✓ Rendición guardada. Las devoluciones esperan recepción administrativa.');
+    }).catch(function (error) { if(view.visible()||error.code==='SV_OT_RENDITION_CHANGED')window.notify('No se pudo guardar la rendición: ' + error.message); });
   }
 
   var receptionBusy = false;
   async function confirmReception() {
     var ot = currentOT();
-    if (!ot || !isAdministration() || receptionBusy) return;
+    if (!ot || !isAdministration() || receptionBusy || deliveryBusy || renditionBusy || additionalBusy) return;
+    var source=ot,view=confirmedView(ot,'ot.entregarMateriales'),baseline=deliveryFingerprint(ot);
+    var revision=ot._svListRevision,stockRevision=ot.stockFlowRevision;
+    function valid(){return view.visible()&&currentOT()===source&&source._svListRevision===revision&&
+      source.stockFlowRevision===stockRevision&&baseline===deliveryFingerprint(source);}
+    if(!valid())return;
     ot = JSON.parse(JSON.stringify(ot));
     var receptions = [];
     (ot.materiales || []).forEach(function (material) {
@@ -897,9 +924,11 @@
     receptionBusy = true;
     try {
     if (!await window.svConfirm('¿Confirmás que depósito recibió ' + total + ' unidad(es)?')) return;
+    if(!valid())return;
     if (!window.SVOTLifecycle) throw Error('No está listo el registro de la devolución. Recargá la aplicación.');
     // El mismo commit confirma la devolución física y el saldo, también en OT sin venta.
     await Promise.resolve().then(function () {
+      if(!valid())return;
       ot.materiales = (ot.materiales || []).map(function (raw) {
         var material = normalizeMaterial(raw);
         if (!material.devueltaPendiente) return material;
@@ -912,8 +941,8 @@
       });
       // El puerto directo valida la rendición y conserva el estado de la OT.
       return save(ot, 'Depósito confirmó la recepción de ' + total + ' unidad(es) devueltas', {kind:'return'});
-    }).then(function () { window.notify('✓ Devolución recibida y material reincorporado'); });
-    } catch (error) { window.notify(error.confirmed ? error.message : 'No se pudo confirmar la devolución: ' + error.message); }
+    }).then(function (saved) { if(saved&&view.visible())window.notify('✓ Devolución recibida y material reincorporado'); });
+    } catch (error) { if(view.visible())window.notify(error.confirmed ? error.message : 'No se pudo confirmar la devolución: ' + error.message); }
     finally { receptionBusy = false; }
   }
 

@@ -7159,3 +7159,7 @@ Proveedor SQLite con entrada expresamente ficticia. Domicilio, grupo y venta con
 ### V4: conservar IVA de proveedor y envío al editar el producto
 
 Cotización por URL, base de envío, IVA cero y reapertura. 209 pruebas focales de Frontend y 66 de control integrado sin sumar. A→B→A en ensayo conserva precios originales y reproduce finales 27.866→33.440→27.866. Inventario actualizado sólo huellas y líneas. Validación real pendiente.
+
+### V4: fijar OT de la rendición y comprobar el circuito comercial completo local
+
+Revisión compuesta local de entrega, rendición, deshacer y circuito comercial por comandos, 93/93 sin omisiones. F8 en memoria recrea saldo, pagos, comisión, remito y cierre. En navegador aislado 390 y 1280 sólo se verificó presupuesto, venta, pago, recarga y retorno rechazado. Ningún resultado equivale a uso en Firebase original.

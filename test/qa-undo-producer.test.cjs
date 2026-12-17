@@ -8,7 +8,7 @@ const Lists=require('../cotizador/record-list-model'),Op=require('../cotizador/o
 const Graph=require('../cotizador/sale-delete-target-index');
 const {get,set}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
 const path='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p',mirror='sisventas/compras_resumen/inventario_operativo/p';
-async function lab(general,configure){
+async function lab(general,configure,now=Date.now){
  const actor={uid:'actor',role:'admin',name:'QA',permissionRevision:1,accessVersion:null};
  const db={sisventas:{ventas:{v:{id:"V-1",total:60,costoTotal:30}},pagos:{pay:{ventaFbKey:'v',monto:12}}}};
  set(db,'sv_chat_roles/actor',{rol:'admin',activo:true});
@@ -24,7 +24,7 @@ async function lab(general,configure){
  configure?.(db);
  const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,get(db,p)])),{generation:'trial-undo-1294'});
  for(const [p,v] of Object.entries(graph.patch))set(db,p,v);
- const storage=new Map(),writes=[],now=()=>500,isService=(_,p)=>p.service,readFresh=async p=>get(db,p);
+ const storage=new Map(),writes=[],isService=(_,p)=>p.service,readFresh=async p=>get(db,p);
  const f={db,writes,storage,interleave(){}};
  const joint=Joint.create(Service.create({Adapter,now,isService,readFresh,authenticatedActor:async()=>actor,
   authorize:async({original})=>({allowed:original.id==='OT-1',closed:false}),
@@ -35,9 +35,10 @@ async function lab(general,configure){
    for(const [p,v] of Object.entries(patch))set(db,p,v);
    writes.push(operationId);return {committed:true,operationId};
   }}));
- f.save=(id,draft)=>Session.create({databaseURL:'https://qa.invalid',sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-  now,joint,capture:()=>actor,current:x=>x===actor,readFresh,readConfirmed:()=>readFresh(path),operationId:()=>id,isService,update:a.fail
- }).save({...get(db,path),fbKey:'ot'},draft,{kind:'delivery'});
+ f.session=id=>Session.create({databaseURL:'https://qa.invalid',sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  now,joint:async input=>{const result=await joint(input);if(f.loseAck){f.loseAck=false;f.onLoss?.();throw Error("Acuse perdido");}return result;},capture:()=>actor,current:x=>x===actor,readFresh,readConfirmed:()=>readFresh(path),operationId:()=>typeof id==='function'?id():id,isService,update:a.fail
+ });
+ f.save=(id,draft)=>f.session(id).save({...get(db,path),fbKey:'ot'},draft,{kind:'delivery'});
  return f;
 }
 for(const [initial,qty] of [[5,1],[null,1],[0,1],[2,3]])test('ida y vuelta real '+initial+' entrega '+qty,async t=>{
@@ -158,4 +159,83 @@ test('decimal deshacer una línea reintegra 0.60 y anula 0.15',async()=>{
  a.deepEqual(get(f.db,otherMirror),Op.summary('inventario_operativo',get(f.db,other)));
  a.deepEqual(get(f.db,other).costoReferenciaStock,get(before,other).costoReferenciaStock);
  a.deepEqual(f.writes,['one','undo']);
+});
+
+async function screen(initial,qty){
+ const f=await lab(initial),notes=[],ot={...structuredClone(get(f.db,path)),fbKey:'ot'};
+ const ids=['send','next','third'],session=f.session(()=>ids.shift());
+ const win={otActualId:'ot',otData:[ot],currentRole:'admin',currentUserUid:'actor',currentUser:'QA',fbDB:{},fbAuth:{currentUser:{uid:'actor'}},
+  PERMISOS_ROLES:{admin:{indiceRevision:1}},location:{hash:'#ordentrabajo'},scrollTo(){},notify:x=>notes.push(x),svConfirm:async()=>true,
+  tienePermiso:k=>['ot.entregarMateriales','ot.rendirMateriales'].includes(k),SVCommercialMoney:require('../js/core/commercial-money.v1'),
+  SVStockCleanOTPatch:require('../js/core/stock-clean-ot-patch.v1'),SVOTDeliverySelection:{choose:async()=>[{index:0,qty}]},
+  SVOTLifecycle:{...session,route:()=> 'direct',canUndoDelivery:()=>true,
+    prepare:async(...args)=>{const handle=await session.prepare(...args);f.prepared?.();return handle;}}};
+ const document={body:{},documentElement:{},getElementById:()=>null};
+ require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/modules/ot-material-custody'),'utf8'),{window:win,document,requestAnimationFrame:fn=>fn()});
+ return {f,win,notes,ot};
+}
+for(const [initial,qty] of [[5,1],[0,1],[null,1],[2,3]])test('UI entrega doble clic y reversión neta '+initial,async()=>{
+ const {f,win,notes,ot}=await screen(initial,qty);
+ await Promise.all([win.otCustodiaEntregar(0),win.otCustodiaEntregar(0)]);
+ a.deepEqual(f.writes,['send'],notes.join(' '));
+ a.equal(ot.materiales[0].entregada,qty);
+ a.equal(get(f.db,sku).general,Math.max(0,(initial??0)-qty));
+ await win.otCustodiaDeshacerEntrega(0,'send','ot');
+ a.deepEqual(f.writes,['send','next'],notes.join(' '));a.equal(ot.materiales[0].entregada,0);
+ for(const p of [sku,mirror])a.equal(get(f.db,p).general,initial??0);
+ a.equal(ot.audit.at(-1).reintegro,Math.min(initial??0,qty));a.equal(ot.audit.at(-1).ajusteAnulado,qty-Math.min(initial??0,qty));
+});
+test('UI instalación después de regularizar no descuenta de nuevo',async()=>{
+ const {f,win,notes,ot}=await screen(2,3);await win.otCustodiaEntregar(0);
+ const stocks=structuredClone([get(f.db,sku),get(f.db,mirror)]);
+ await win.otCustodiaTodoInstalado();
+ a.deepEqual(f.writes,['send','next'],notes.join(' '));a.equal(ot.materiales[0].instalada,3);
+ a.deepEqual([get(f.db,sku),get(f.db,mirror)],stocks);
+ await win.otCustodiaDeshacerEntrega(0,'send','ot');a.equal(f.writes.length,2);
+});
+test('UI navegar fuera durante preparación cancela la entrega',async()=>{
+ const {f,win}=await screen(0,1);f.prepared=()=>win.location.hash='#clientes';
+ await win.otCustodiaEntregar(0);a.deepEqual(f.writes,[]);
+});
+test('UI recuperación de entrega sin segundo envío al perder el acuse',async()=>{
+ const {f,win,notes,ot}=await screen(2,3);f.loseAck=true;
+ await win.otCustodiaEntregar(0);
+ a.deepEqual(f.writes,['send'],notes.join(' '));a.equal(ot.materiales[0].entregada,3,notes.join(' '));
+ a.equal(f.storage.size,0);a.equal(get(f.db,sku).general,0);
+});
+test('UI salir durante confirmación individual no instala en la vista nueva',async()=>{
+ const {f,win}=await screen(2,3);await win.otCustodiaEntregar(0);
+ win.svConfirm=async()=>{win.location.hash='#clientes';return true;};
+ await win.otCustodiaInstalarItem(0);a.deepEqual(f.writes,['send']);
+});
+test('UI al volver con acuse perdido al deshacer sólo reintegra dos',async()=>{
+ const {f,win,ot,notes}=await screen(2,3);await win.otCustodiaEntregar(0);f.loseAck=true;
+ await win.otCustodiaDeshacerEntrega(0,'send','ot');
+ a.deepEqual(f.writes,['send','next']);a.equal(ot.materiales[0].entregada,0,notes.join(' '));
+ a.equal(get(f.db,sku).general,2);a.equal(f.storage.size,0);
+});
+test('UI acuse perdido al instalar conserva saldo y reconcilia sólo la rendición',async()=>{
+ const {f,win,ot,notes}=await screen(2,3);await win.otCustodiaEntregar(0);f.loseAck=true;
+ await win.otCustodiaTodoInstalado();
+ a.deepEqual(f.writes,['send','next']);a.equal(ot.materiales[0].instalada,3,notes.join(' '));
+ a.equal(get(f.db,sku).general,0);a.equal(f.storage.size,0);
+});
+test('UI sin evidencia concluyente mantiene pendiente, cero reenvíos, ningún éxito',async()=>{
+ const {f,win,ot,notes}=await screen(2,3);f.loseAck=true;
+ f.onLoss=()=>set(f.db,sku+'/stockTransition',null);
+ await win.otCustodiaEntregar(0);await win.otCustodiaEntregar(0);
+ a.deepEqual(f.writes,['send']);a.equal(ot.materiales[0].entregada,0);a.equal(f.storage.size,1);
+ a.equal(get(f.db,sku).general,0);a.equal(notes.some(x=>x.includes('✓')),false);
+});
+test('UI cambio de sesión tras el envío conserva intento sin volcar respuesta al nuevo operador',async()=>{
+ const {f,win,ot,notes}=await screen(2,3);f.loseAck=true;
+ f.onLoss=()=>{win.currentUserUid='siguiente';win.fbAuth.currentUser={uid:'siguiente'};};
+ await win.otCustodiaEntregar(0);
+ a.deepEqual(f.writes,['send']);a.equal(ot.materiales[0].entregada,0);a.equal(f.storage.size,1);a.deepEqual(notes,[]);
+});
+test('UI rendición confirmada tarde no notifica en otra pantalla',async()=>{
+ const {f,win,notes}=await screen(2,3);await win.otCustodiaEntregar(0);notes.length=0;
+ f.interleave=()=>{win.location.hash='#clientes';};
+ await win.otCustodiaTodoInstalado();
+ a.deepEqual(f.writes,['send','next']);a.deepEqual(notes,[]);
 });

@@ -111,3 +111,9 @@ test('host explícito de OT recibe desde la UI y recupera al reinstalar sin usar
  assert.equal(f.pending.size,0);
  assert.equal(f.writes.length,1);
 });
+test('recepción no se traslada a otra OT si cambia la selección durante confirmación',async()=>{
+ const f=fixture(),w=f.mount(f.initial),other=f.another('p');
+ const before=structuredClone(f.state);
+ w.svConfirm=async()=>{w.otData.push(other);w.otActualId=other.fbKey;return true;};
+ await w.otCustodiaConfirmarRecepcion();assert.equal(f.writes.length,0);assert.deepEqual(f.state,before);
+});

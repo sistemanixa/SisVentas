@@ -5,7 +5,7 @@ const a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:p
 const F=require('../../cotizador/sale-financial-dependencies-model'),G=require('../../cotizador/labor-guard'),Graph=require('../../cotizador/sale-delete-target-index'),Operational=require('../../cotizador/operational-read-model'),Pages=require('../../cotizador/commercial-pages-projections'),Accounts=require('../../cotizador/client-account-projections'),Membership=require('../../cotizador/payment-membership-index'),Wire=require('../../js/core/purchase-approved-wire.v1');
 const root=path.resolve(__dirname,'../..'),clone=v=>structuredClone(v);
 function timestamp(v){if(v&&typeof v==='object'&&v['.sv']==='timestamp')return Date.now();if(Array.isArray(v))return v.map(timestamp);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,timestamp(x)]));return v;}
-async function create({nativeProfile,aligned=false,hundred=false,newSku=false,stockMode,standalone=false,history=false,cleanStock=false,failProjection=false,historical=false,loseBusinessAck=false,loseProjectionAck=false}={}){
+async function create({nativeProfile,aligned=false,hundred=false,newSku=false,stockMode,standalone=false,history=false,cleanStock=false,failProjection=false,historical=false,loseBusinessAck=false,loseProjectionAck=false,prepareLinked=false}={}){
  const item={codigo:'P',productoKey:'P',cantidadOrdenada:1,cantidadRecibida:0,costoUnitario:12},order={numero:'OC-FIXTURE',estado:historical?'borrador':'ordenada',ventaFbKey:'s',ventaId:'V-0001',items:[item],...(historical?{recepcionPendiente:{id:'historical-journal'}}:{})},sale={...(aligned?{cliente:'Cliente ficticio'}:{}),id:'V-0001',total:100,subtotal:100,iva:0,conIva:false,fecha:'2026-11-01',clienteFbKey:'c',responsableUid:'u',ordenesCompraIds:['o'],items:[{cod:'P',codigo:'P',productoKey:'P',qty:1,punit:100,sub:100,costoUnitarioCompra:12,costoTotalCompra:12,costoUnitarioPresupuestado:12,costoTotalPresupuestado:12,costoVersion:1}]};
  let state={sisventas:{ventas:{s:sale},ordenes:{o:order},inventario_operativo:{P:cleanStock?{enCompra:1,general:10,stockFlowRevision:3,_svReadRevision:6,_svReadOperation:'prior'}:{enCompra:1,reservado:0,general:0}},proveedores:{fixture:{nombre:'Proveedor ficticio',activo:true}},clientes:{c:{nombre:'Cliente ficticio'}},pagos:{},gastos:{},ctaemp:{},comisiones_generacion:{},comisiones:{untouched:{monto:7}}},sv_chat_roles:{u:{activo:true,rol:'admin'}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{venta:true,detalle:true,ordenes:true,balancecompra:true,cuentacorriente:true},acciones:{ventas:{eliminar:true,corregirCosto:true},ordenes:{eliminar:true}}}},sv_access_resets:{u:{required:false,version:1}},sv_labor_config:{schema:1,ready:true,writerSchema:2},sv_operational_read_config:{schema:1,ready:true},sv_record_list_config:{schema:1,ready:true},sv_purchase_protocol:{config:{schema:1,ready:true,approvalSchema:2}}};
  if(standalone){delete state.sisventas.ventas.s;delete order.ventaFbKey;delete order.ventaId;}
@@ -23,9 +23,14 @@ async function create({nativeProfile,aligned=false,hundred=false,newSku=false,st
  }
  if(newSku){
   state.sisventas.ordenes={};
-  Object.assign(state.sisventas.ventas.s.items[0],{productoKey:'OTHER',codigo:'OTHER',cod:'OTHER'});
+  if(!prepareLinked)Object.assign(state.sisventas.ventas.s.items[0],{productoKey:'OTHER',codigo:'OTHER',cod:'OTHER'});
   state.sisventas.inventario_operativo={};
   state.sisventas.productos={P:{codigo:'P',nombre:'SKU ficticio nuevo',activo:true}};
+  if(prepareLinked){
+   delete sale.ordenesCompraIds;
+   sale.items[0].desc='SKU ficticio nuevo';
+   state.sisventas.productos.P.proveedores=[{proveedorKey:'fixture',nombre:'Proveedor ficticio',precio:12,disponibilidad:'disponible'}];
+  }
  }
  for(const domain of Operational.domains)for(const[id,row]of Object.entries(get('sisventas/'+domain)||{}))apply(Operational.plan('sisventas/'+domain+'/'+id,null,row,'fixture_seed'));
  apply({...((await Pages.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},owner:()=> 'u',generation:'receipt-pages',nativeCollections:true})).patch),...((await Accounts.prepare({sales:standalone?{}:get('sisventas/ventas'),payments:{},customers:{clients:get('sisventas/clientes'),structures:{},index:{}},owner:()=> 'u',generation:'receipt-accounts'})).patch),...Membership.buildIndex({},{generation:'receipt-membership',ready:true}).patch,sv_commercial_pages_config:{schema:1,ready:true,generation:'receipt-pages',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'receipt-accounts'}});

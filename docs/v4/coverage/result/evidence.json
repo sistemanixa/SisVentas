@@ -25,7 +25,7 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "cee9acd0120f0081d8b254afbd56bb4e18541ef040aee3416fbea6600e85a1a4",
+    "inputs": "266005457b44890b98799772d80d412530ef8ead054fae8a516ac25ba0e2233f",
     "tables": "d97bd5308743c834aab4f10742e327b7dbea540e777b6d702f91943ffadcaf7b"
   },
   "pins": {
@@ -473,7 +473,7 @@
     "js/modules/ot-fields-direct.js": "6013d6ab326f41c56c9d15986b94ea89de4f7a762bb95d3dcf2cf27972961dfc",
     "js/modules/ot-fields-form.js": "eafd3d5a3d3fef7de5ebb5c423cdd32ed5e344c4433d39304ff2fe2486039ff1",
     "js/modules/ot-lifecycle.js": "ca50b3f66abd0cad3f65717bddeef411a5c1ce3e5dcd6f6d28c4dde56e6cba99",
-    "js/modules/ot-material-custody.js": "b01e668d66c48c59ea1284389c62cedc2e39c521141848c161a1ed3a5cc7c37f",
+    "js/modules/ot-material-custody.js": "6a0ac94817b5151782134d3693dd98e5e2c0a629bea6069489c74abee48afaab",
     "js/modules/ot-office-count.js": "18911bc63e4bd0de890eb275af9a53c27d6fb1a94931235bb956742818416417",
     "js/modules/ot-original-product-correction.v1.js": "e7cb7b871cbd6dd72943693fd35300a95c2528df652fff43e56d0b1630c78641",
     "js/modules/ot-sale-create.js": "6dfa758705b8a698b75dedcb14e93a3d886f9cc81e4a4780069f01d715e73965",

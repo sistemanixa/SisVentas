@@ -3,7 +3,7 @@ const test=require('node:test'),a=require('node:assert/strict');
 const Chain=require('./helpers/historical-reference-chain.cjs');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const Payment=require('../cotizador/payment-commands');
-for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,true],[true,false,true],[true,false,true,true]])test(lost?'F8 acuse final perdido, comisión y sesión recreada, recuperación OC/OT y arqueo':late?'F8 pago final tras recepción con comisión histórica única':interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
+for(const [restart,interrupt,late,lost,complete] of [[false,false],[true,false],[true,true],[true,false,true],[true,false,true,true],[true,false,true,true,true]])test(complete?'F8 integrado con compra limpia y alta y cierre OT por comandos':lost?'F8 acuse final perdido, comisión y sesión recreada, recuperación OC/OT y arqueo':late?'F8 pago final tras recepción con comisión histórica única':interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
  const data={clientes:{},ventas:{},pagos:{},presupuestos:{},productos:{},ordenes:{},ordenes_trabajo:{}};
  if(late){
   data.empleados={syn_employee_00000:{nombre:'Integrante sintético 0',activo:true,estado:'Activo'}};
@@ -83,7 +83,7 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
    a.equal((await commission(f)).status,'pendiente_cobro');
    a.deepEqual(read('gastos'),{});
    a.equal(f.get('sv_commission_generation/'+k.sale),null);
-   return purchase(f,t,other,false,async()=>{
+   await purchase(f,t,other,false,async()=>{
     hour=17;
     const items=sale().items;
     a.equal(items[0].costoTotalCompra,36);
@@ -139,7 +139,23 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
     a.deepEqual(Object.keys(read('pagos')).sort(),['pago-1','pago-2']);
     t.diagnostic('Comisión única (300 - 30) × 25% = 67,50. Costo recibido 36.');
     return f;
-   });
+   },complete);
+   if(complete){
+    await reopen();
+    const ot=read('ordenes_trabajo/'+sale().otId),stock=read('inventario_operativo/'+k.product);
+    a.deepEqual([sale().estadoInst,sale().totalPagado,sale().costoTotal],['instalado',300,36]);
+    a.equal(ot.estado,'completada');a.equal(ot.materiales[0].instalada,3);
+    a.equal(Object.keys(ot.remitosEntrega).length,1);
+    a.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision],[0,0,2]);
+    a.equal(read('compras_resumen/inventario_operativo/'+k.product).general,0);
+    a.deepEqual(Object.keys(read('pagos')).sort(),['pago-1','pago-2']);
+    a.deepEqual(Object.values(read('comisiones_generacion')).map(row=>row.monto),[67.5]);
+    a.equal(f.get('sv_client_accounts/v1/totals/all/balanceCents'),0);
+    a.equal(read('clientes/'+k.client).activo,false);a.deepEqual(budget(),origin);
+    a.equal(f.commits.length,0);
+    t.diagnostic('Reapertura sin escrituras. Cliente inactivo, saldo cero, dos cobros, una comisión, una OT cerrada y un remito.');
+   }
+   return;
   }
   if(restart&&n===1)first=structuredClone(command);
   await service().execute(f.actor,command);
@@ -187,37 +203,70 @@ async function commission(f){
   }).systemGenerate(f.keys.sale));
 }
 
-async function purchase(f,t,other,interrupt,settle){
+async function purchase(f,t,other,interrupt,settle,complete=false){
  const {apply}=require('./helpers/labor-ui-flow.cjs');
  const Op=require('../js/core/operational-read-model'),Graph=require('../cotizador/sale-delete-target-index');
  const Shape=require('../cotizador/purchase-exterior-source-shape');
- const k=f.keys,at=Date.UTC(2026,10,4,16),path='sisventas/ventas/'+k.sale;
+ const k={...f.keys},at=Date.UTC(2026,10,4,16),path='sisventas/ventas/'+k.sale;
  const paid=f.get(path),item=paid.items[0];
  let tree=settle?f.state:structuredClone(f.state),s=tree.sisventas;
+ let orderKey,order;
+ const {get}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
+ s.config.stockFlow={schema:1,ready:true,cutId:'trial'};
+ if(complete){
+  const F=require('../cotizador/sale-financial-dependencies-model');
+  const policy=require('../js/core/purchase-action-policy.v1');
+  const profile=f.get('sv_chat_roles/'+f.actor.uid);
+  a.equal(profile.activo,true);
+  for(const kind of ['prepare-sale','confirm'])
+   a.equal(policy.allowed({role:profile.rol,permissions:f.get('sv_permisos'),kind}),true,kind);
+  const beforePayment=structuredClone(s.pagos),budget=structuredClone(s.presupuestos);
+  s.proveedores={prov:{nombre:'Proveedor ficticio',activo:true,pais:'Argentina'}};
+  Object.assign(s.productos[k.product],{activo:true,proveedores:[{proveedorKey:'prov',nombre:'Proveedor ficticio',precio:10,disponibilidad:'disponible'}]});
+  const fx=await require('./helpers/f8-clean-confirm.cjs').fixture(tree,f.actor.uid,at);
+  await fx.run('prepare-sale','f8-prepare-sale',{saleKey:k.sale,expectedHash:F.sourceDigest(paid)});
+  const listKey=get(tree,path+'/listaMaterialesId');
+  const list=get(tree,'sisventas/listas_materiales/'+listKey);
+  a.equal(list.items[0].cantidadComprar,3);
+  const confirm={listKey,expectedHash:F.sourceDigest(list)};
+  await fx.run('confirm','f8-confirm-sale',confirm);
+  await a.rejects(fx.run('confirm','f8-confirm-retry',confirm),{statusCode:409});
+  a.deepEqual(fx.writes,['f8-prepare-sale','f8-confirm-sale']);
+  orderKey=get(tree,path+'/ordenesCompraIds/0');order=get(tree,'sisventas/ordenes/'+orderKey);
+  a.equal(order.total,30);a.equal(order.generacionPendiente,false);
+  a.deepEqual(get(tree,'sisventas/pagos'),beforePayment);a.deepEqual(get(tree,'sisventas/presupuestos'),budget);
+  a.equal(get(tree,'sv_client_accounts/v1/totals/all/balanceCents'),20000);
+  s=tree.sisventas;
+  const stock=s.inventario_operativo[k.product];
+  a.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision],[0,3,0]);
+  a.equal(Object.hasOwn(stock,'reservado'),false);
+  t.diagnostic('Preparación y confirmación con proyecciones, saldo 200, en compra 3, General 0.');
+ }else{
  const [planned]=require('../cotizador/purchase-local-order-generation-plan').plan({
   fbKey:'f8-list',ventaFbKey:k.sale,ventaId:paid.id,cliente:paid.cliente,items:[{
    linea:0,productoKey:item.productoKey,codigo:item.cod,descripcion:item.desc,cantidadNecesaria:item.qty,
    cantidadComprar:item.qty,incluir:true,costoUnitario:item.costoUnitarioCompra,origenVentaItem:item,
    proveedorKey:'prov',proveedor:'Proveedor ficticio'}]},{stamp:at,date:paid.fecha,actor:'u'});
- const {fbKey:orderKey,...order}=planned;
+ ({fbKey:orderKey,...order}=planned);
  // Local confirmation boundary, without invoking a purchase writer.
  order.generacionPendiente=false;
  Object.assign(s.ventas[k.sale],{ordenesCompraIds:[orderKey],compraEstado:'ordenada'});
- s.config.stockFlow={schema:1,ready:true,cutId:'trial'};
  const stock={general:0,enCompra:3,stockFlowRevision:1};
  for(const [domain,key,raw] of [['ordenes',orderKey,order],['inventario_operativo',k.product,stock]]){
   const value={...raw,_svReadRevision:1,_svReadOperation:'issue'};
   apply(tree,{['sisventas/'+domain+'/'+key]:value,['sisventas/compras_resumen/'+domain+'/'+key]:Op.summary(domain,value)});
  }
- const {get}=require('./helpers/purchase-order-receipt-persistence.fixture.cjs');
  const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,get(tree,p)])),{generation:'f8-graph'});
  apply(tree,{...graph.patch,[Shape.recordPath(path)]:Shape.image(path,s.ventas[k.sale])});
+ }
  const actor={uid:'u',name:'Integrante sintético 0',role:'admin',permissionRevision:1,accessVersion:null};
  const ports={capture:()=>actor,current:x=>x===actor,readFresh:async p=>get(tree,p),now:()=>at+1000};
  const recover=!!settle&&k.client!==Chain.keys.client;
  let commits=0;
  const openReceipt=(id,session,extra={})=>require('../js/core/purchase-order-receipt-adapter.v1').create({...ports,
-  capture:()=>session,current:x=>x===session,...extra,operationId:()=>id,canReceive:x=>x===session,projectSale:require('../js/core/purchase-order-sale-projection.v1').create(),
+  capture:()=>session,current:x=>x===session,...extra,operationId:()=>id,
+  canReceive:x=>x===session&&(!complete||require('../js/core/purchase-action-policy.v1').allowed({role:x.role,permissions:f.get('sv_permisos'),kind:'receipt'})),
+  projectSale:require('../js/core/purchase-order-sale-projection.v1').create(),
   compareAndUpdate:async({patch,preconditions,operationId})=>{
    for(const [p,v] of Object.entries(preconditions))a.deepEqual(get(tree,p),v,p);
    if(operationId==='f8rejected'){
@@ -276,6 +325,10 @@ async function purchase(f,t,other,interrupt,settle){
  a.equal(s.ordenes[orderKey].recepciones[0].id,handle.operationId);
  a.equal(s.ordenes[orderKey].ventaFbKey,k.sale);
  const Lifecycle=require('../cotizador/ot-lifecycle-model');
+ if(complete){
+  k.ot=await require('./helpers/f8-ot-commands.cjs').create(f,k);
+  a.equal(get(tree,'sisventas/ordenes_trabajo/'+k.ot+'/materiales/0/costoTotalCompra'),36);
+ }else{
  const options={sale:sold,saleKey:k.sale,customer:s.clientes[k.client],customerKey:k.client,number:'OT-000001',at:at+2000,user:actor.name};
  const ot=require('../cotizador/ot-sale-create-command').build(options);
  a.equal(ot.ventaId,paid.id);a.equal(ot.ventaFbKey,k.sale);
@@ -283,6 +336,8 @@ async function purchase(f,t,other,interrupt,settle){
  for(const list of Object.values(ot.checks))list.fill(true);
  const otPath='sisventas/ordenes_trabajo/'+k.ot;
  apply(tree,{[otPath]:ot,['sisventas/listados_resumen/ordenes_trabajo/'+k.ot]:require('../cotizador/record-list-model').summary('ordenes_trabajo',ot)});
+ }
+ const otPath='sisventas/ordenes_trabajo/'+k.ot;
  const operations=[];
  const sessionStorage=require('./helpers/cash-storage.cjs').create();
  const otPorts={...ports,
@@ -339,11 +394,22 @@ async function purchase(f,t,other,interrupt,settle){
  a.equal(remito.items[0].ventaFbKey,k.sale);
  a.deepEqual([remito.items[0].cantidad,returned.materiales[0].instalada],[3,3]);
  a.deepEqual(s.compras_resumen.inventario_operativo[k.product].general,0);
- const close=Lifecycle.plan({kind:'close',before:returned,changes:{conformidadCliente:'conforme'},
+ let close,finalSale;
+ if(complete){
+  const originals=structuredClone(s);
+  const result=await require('./helpers/f8-ot-commands.cjs').finish(f,k);
+  close={ot:result.ot};finalSale=result.sale;
+  for(const domain of ['pagos','cobros_grupos','presupuestos','gastos','comisiones_generacion','ctaemp','inventario_operativo','ordenes'])
+   a.deepEqual(s[domain],originals[domain],domain);
+  a.equal(finalSale.otId,k.ot);
+  t.diagnostic('Alta de OT y cierre por comando, ambas con replay. Checklist real. Una entrega, un remito, cero segundo descuento.');
+ }else{
+ close=Lifecycle.plan({kind:'close',before:returned,changes:{conformidadCliente:'conforme'},
   sale:sold,others:{[k.ot]:returned},products:s.productos,actor:{...actor,otKey:k.ot},at:new Date(at+5000).toISOString()});
  a.equal(close.ot.estado,'completada');a.equal(close.saleStatus.estadoInst,'instalado');
  a.equal(close.saleStatus.saleKey,k.sale);
- const finalSale={...sold,...close.saleChanges};
+ finalSale={...sold,...close.saleChanges};
+ }
  a.deepEqual([finalSale.id,finalSale.total,finalSale.totalPagado,finalSale.costoTotal],[paid.id,300,300,36]);
  for(const domain of ['pagos','cobros_grupos','presupuestos'])a.deepEqual(s[domain],f.get('sisventas/'+domain));
  a.deepEqual(tree.sv_labor_receipts,f.state.sv_labor_receipts);
@@ -363,8 +429,8 @@ async function purchase(f,t,other,interrupt,settle){
   a.equal(tree.sv_client_accounts.v1.totals.all.paidCents,30000);
  }
  if(k.client!==Chain.keys.client){
-  // El cierre de F8 es de modelo. Materializar su resultado únicamente en RAM.
-  s.ordenes_trabajo[k.ot]=close.ot;s.ventas[k.sale]=finalSale;
+  // Sólo en los recorridos previos se materializa el cierre del modelo en RAM.
+  if(!complete){s.ordenes_trabajo[k.ot]=close.ot;s.ventas[k.sale]=finalSale;}
   a.equal(close.ot.clienteFbKey,k.client);
   await require('./helpers/qa-f8-cash.cjs').close(t,f,k);
   const before=structuredClone(s),root=f.root;
@@ -374,7 +440,7 @@ async function purchase(f,t,other,interrupt,settle){
   root.SVGuardedWrites=require('../js/core/guarded-writes');
   root.fbOnValue=(ref,next)=>{queueMicrotask(()=>next({val:()=>f.get(ref.path)}));return ()=>{};};
   require('./helpers/app-functions.cjs').load(root,['rolActualNormalizado','esAdmin','esAdministrativo','esAdminOAdministrativo','svCapturarContextoOperacion','svPostventaEsperar','svTransaccionConEstadoActual','toggleActivoCliente']);
-  await require('./helpers/f8-cascade.cjs')(t,f,k,false);
+  await require('./helpers/f8-cascade.cjs')(t,f,k,false,{normalized:complete});
   const count=f.commits.length,job=structuredClone(tree.sv_commission_generation);
   const priorReceipts=structuredClone(tree.sv_labor_receipts);
   const result=await root.toggleActivoCliente(k.client);
@@ -394,7 +460,7 @@ async function purchase(f,t,other,interrupt,settle){
   const persisted=structuredClone(f.state);
   a.equal((await root.toggleActivoCliente(k.client)).committed,false);
   a.equal(f.commits.length,count+1);a.deepEqual(f.state,persisted);
-  await require('./helpers/f8-cascade.cjs')(t,f,k,true);
+  await require('./helpers/f8-cascade.cjs')(t,f,k,true,{normalized:complete});
   a.equal(tree.sv_client_accounts.v1.totals.all.balanceCents,0);
  }
  t.diagnostic(JSON.stringify({orderKey,ot:close.ot.id,sale:close.ot.ventaFbKey,cost:finalSale.costoTotal,stock:stockNow().general,status:close.ot.estado}));

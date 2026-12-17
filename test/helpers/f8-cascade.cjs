@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {roots}=require('../../cotizador/legacy-client-delete-plan-v4');
 const {create}=require('../../cotizador/legacy-client-delete-service-v4');
 
-module.exports=async function verifyCascade(t,f,k,after){
+module.exports=async function verifyCascade(t,f,k,after,{normalized=false}={}){
  const image=structuredClone(f.state),count=f.commits.length;
  // Sólo el árbol sintético está completo. Una raíz inexistente allí es vacía.
  const originals=Object.fromEntries(roots.map(path=>[path,f.get(path)??{}]));
@@ -45,12 +45,16 @@ module.exports=async function verifyCascade(t,f,k,after){
    assert.deepEqual(f.state,image);
   });
  }
- if(after)return reject('F8 baja reversible conserva la protección contra cascada',snapshot,/^unsupported:ventas:pagos$/);
+ // Al normalizar los objetos vacíos como RTDB el primer campo rechazado pasa a ser totalPagado.
+ const expected=normalized?'unsupported:ventas:totalPagado':'unsupported:ventas:pagos';
+ const reason=new RegExp('^'+expected+'$');
+ assert.equal(originals['sisventas/ventas'][k.sale].totalPagado,300);
+ if(after)return reject('F8 baja reversible conserva la protección contra cascada',snapshot,reason);
  const incomplete=structuredClone(snapshot);
  delete incomplete.originals['sisventas/pagos'];
  await reject('F8 sin evidencia de pagos',incomplete,/^coverage$/);
  await reject('F8 corte sin cobertura completa',{...snapshot,exhaustive:false},/^coverage$/);
- await reject('F8 comisión generada y venta completa',snapshot,/^unsupported:ventas:pagos$/);
+ await reject('F8 comisión generada y venta completa',snapshot,reason);
  await t.test('F8 proveedor recuperable, sin reserva, respaldo ni escritura al faltar garantías',async()=>{
   const {DatabaseSync}=require('node:sqlite');
   const {seed,scope,recoverableProvider}=require('./client-delete-sqlite.cjs');
@@ -69,7 +73,7 @@ module.exports=async function verifyCascade(t,f,k,after){
    const provider=recoverableProvider({db,current});
    const service=createRecoverable({provider,current});
    const before=db.prepare('SELECT total_changes() AS writes').get().writes;
-   await assert.rejects(service.prepare({clientKey:k.client}),{code:'SV_CLIENT_DELETE_REVIEW',reason:'unsupported:ventas:pagos'});
+   await assert.rejects(service.prepare({clientKey:k.client}),{code:'SV_CLIENT_DELETE_REVIEW',reason:expected});
    assert.equal(db.prepare('SELECT total_changes() AS writes').get().writes,before);
    for(const table of ['requests','receipts','delete_backups','restore_receipts'])assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,0);
    assert.deepEqual(f.state,image);
