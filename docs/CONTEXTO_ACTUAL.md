@@ -7375,3 +7375,7 @@ La corrida d8d0db24 dio 17.533 aprobadas, 75 omisiones y dos diferencias de refe
 ### V4: mantener la huella financiera desde la preparación de compra
 
 El repro con índice previo fallaba en preparar, guardar materiales y confirmar. Las tres huellas coinciden ahora. Se cotejan las dos imágenes y se mantiene la revisión canónica bajo barrera, sin cambiar alias ni importes. 385/385 Node en controles locales, incluido diferencial con el delta financiero general. Sin autorización ni montaje remoto del proyector.
+
+### V4: verificar fecha de servidor y recuperación de domicilio en laboratorio
+
+91/91 Node de domicilio. Contrato experimental V2 con 34 destinos. Exige comprobante independiente, eventos y tiempos de servidor concordantes. Sigue pendiente autorización de escritura conjunta con historial y OT sin movimiento de stock. Sin cambios en permisos ni activación.

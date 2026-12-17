@@ -81,14 +81,18 @@ function open({kind,store,session,checkpoint=()=>{}}){
   check(same(current(),review.actor),'authority');
   return review;
  }
- function resolve(ticket){return proof(ticket,store.image);}
- function proof(ticket,image){
+ function resolve(ticket,anchor){return proof(ticket,store.image,anchor);}
+ function proof(ticket,image,anchor){
   const r=verified(ticket),receipt=image.sv_labor_receipts?.[r.id];
   if(!receipt)return {status:digest(store.image)===r.source?'prepared':'stale'};
   const record=image.sv_client_address_trial?.[r.id];
   check(receipt.actorUid===r.actor.uid&&receipt.digest===ticket.hash&&receipt.result?.id===r.id&&
-   record?.uid===r.actor.uid&&record.id===r.id&&same(record.scope,r.scope)&&record.source===r.source&&
-   receipt.result.recordHash===digest(record),'receipt');
+   record?.uid===r.actor.uid&&record.id===r.id&&same(record.scope,r.scope)&&record.source===r.source,'receipt');
+  if(Object.hasOwn(record,'proofVersion')){
+   require('./client-address-server-time.cjs').recover({review:r,record,receipt,image,anchor});
+   return {status:'committed',id:r.id,record:copy(record)};
+  }
+  check(receipt.result.recordHash===digest(record),'receipt');
   for(const key of r.scope.orders){
    const event=image.sv_ot_fields_audit?.[key]?.[r.id];
    check(event&&event.uid===r.actor.uid&&event.id===r.id&&digest(event)===record.events[key],'event');
