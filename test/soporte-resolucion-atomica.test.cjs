@@ -87,3 +87,33 @@ test('el número de OT coincide aun si la venta lo guardó como texto',async()=>
  await f.run();
  assert.equal(f.b.commits.length,1);
 });
+
+test('resolución de visita: doble gesto comparte la lectura y no presenta conflicto propio',async()=>{
+ const f=await fixture(),read=f.r.SVPostventaDemand.perform;let attempts=0;
+ f.r.SVPostventaDemand.perform=fn=>{attempts++;return read(fn);};
+ await Promise.all([f.run(),f.run()]);
+ assert.equal(attempts,1);assert.equal(f.b.commits.length,1);assert.equal(f.modal.removed,true);
+});
+for(const mode of ['salir','permiso','cerrar'])test('visita no confirma al cambiar '+mode+' mientras prepara la escritura',async()=>{
+ const f=await fixture(),atomic=f.r.SVLaborWrites.atomic;
+ f.modal.isConnected=true;
+ f.r.SVLaborWrites={...f.r.SVLaborWrites,atomic:args=>{
+  if(mode==='salir')f.r.SP_MODAL_KEY='distinto';
+  if(mode==='permiso')f.r.tienePermiso=()=>false;
+  if(mode==='cerrar')f.modal.isConnected=false;
+  return atomic(args);
+ }};
+ await f.run();
+ assert.equal(f.b.commits.length,0);assert.equal(f.b.get('sisventas/reclamos/r').estado,'ot_activa');
+});
+test('visita con acuse perdido exige verificar y otro gesto no vuelve a escribir',async()=>{
+ const f=await fixture(),writer=f.r.SVSaleWriter;let sends=0;
+ f.r.SVSaleWriter={...writer,async commit(...args){
+  sends++;await writer.commit(...args);
+  throw Object.assign(Error('acuse perdido'),{code:'SV_LABOR_COMMIT_UNCONFIRMED'});
+ }};
+ await f.run();await f.run();
+ assert.equal(sends,1);assert.equal(f.b.commits.length,1);
+ assert.match(f.messages.join(' '),/verific|consult/i);
+ assert.equal(f.modal.removed,false);
+});

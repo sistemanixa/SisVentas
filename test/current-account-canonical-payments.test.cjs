@@ -9,3 +9,19 @@ for(const order of [['ventas','pagos'],['pagos','ventas']])test('account waits f
 test('three hundred ordinary historical sales retain exactly the previous account results and input values',()=>{const fs=require('node:fs'),vm=require('node:vm'),sales=[],payments=[];for(let i=0;i<300;i++){const sale={fbKey:'s'+i,id:'V-'+i,total:100.01,cliente:'Persona ficticia',items:[{qty:1,punit:100.01,costoUnitarioCompra:20}]};if(i%3===0)payments.push({fbKey:'p'+i,ventaFbKey:sale.fbKey,monto:30.01,fecha:'2026-10-01'});else if(i%3===1)sale.totalPagado=40.02;else sale.pagos=[{monto:20.04}];sales.push(sale);}const original=JSON.stringify({sales,payments}),current=fixture(payments),previous=fixture(payments),source=fs.readFileSync('js/app.v3.18.8.js','utf8'),start=source.indexOf('function _svConstruirCuentaCorriente('),end=source.indexOf('\nfunction _svResumenCuentaCorriente(',start);vm.runInContext(source.slice(start,end),previous);const before=JSON.parse(JSON.stringify(previous._svConstruirCuentaCorriente(sales,payments))),after=JSON.parse(JSON.stringify(current._svConstruirCuentaCorriente(sales,payments)));assert.deepEqual(after,before);assert.equal(JSON.stringify({sales,payments}),original);});
 for(const amount of [99.99,99.5])test('a remaining balance of '+(100-amount).toFixed(2)+' is not a fully paid sale',()=>{const payments=[{ventaFbKey:'s',monto:amount}],sale={fbKey:'s',id:'V-1',total:100},c=fixture(payments);assert.equal(c.estadoPagoEfectivoVenta(sale),'seniado');assert.equal(c.ventaTienePagoTotal(sale),false);assert.equal(c.ventaTienePagoTotal(sale,c._svPagosIndiceVenta(c._svCrearIndicePagosVentas(payments),sale)),false);});
 test('cent-based payment status agrees for indexed and ordinary calls without binary-decimal artifacts',()=>{const payments=[{ventaFbKey:'s',monto:0.1},{ventaFbKey:'s',monto:0.2}],sale={fbKey:'s',id:'V-1',total:0.3},c=fixture(payments);assert.equal(c.estadoPagoEfectivoVenta(sale),'pago_total');assert.equal(c.ventaTienePagoTotal(sale),true);assert.equal(c.ventaTienePagoTotal(sale,c._svPagosIndiceVenta(c._svCrearIndicePagosVentas(payments),sale)),true);});
+test('explicit payment map overrides stale list, uses settled ARS and retains original currency',()=>{
+ const c=fixture([{ventaFbKey:'s',monto:99}]),sale={fbKey:'s',total:100};
+ const payments={p:{ventaFbKey:'s',moneda:'USD',montoUSD:2,tipoCambio:20,monto:40},cancelled:{ventaFbKey:'s',anulado:true,monto:15}};
+ const before=structuredClone(payments);
+ assert.equal(c._svConstruirCuentaCorriente([sale],payments).client.cobrado,40);
+ assert.equal(c._svConstruirCuentaCorriente([sale],{}).client.cobrado,0);
+ assert.deepEqual(payments,before);
+});
+test('settled cents across two sales leave no residual account debt',()=>{
+ const c=fixture([{ventaFbKey:'a',monto:0.1},{ventaFbKey:'b',monto:0.19}]);
+ load(c,['_svResumenCuentaCorriente']);
+ const summary=c._svResumenCuentaCorriente([{fbKey:'a',total:0.1},{fbKey:'b',total:0.2}]);
+ assert.equal(summary.pendiente,0.01);
+ c._historialPagosCompleto.push({ventaFbKey:'b',monto:0.01});
+ assert.equal(c._svResumenCuentaCorriente([{fbKey:'a',total:0.1},{fbKey:'b',total:0.2}]).clientesConSaldo,0);
+});

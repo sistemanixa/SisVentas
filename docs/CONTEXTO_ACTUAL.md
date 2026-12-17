@@ -6919,3 +6919,7 @@ Pendientes críticos: veto fiscal por ventaKey o CAE (QA conserva dos fallos), p
 El verificador aislado de eliminación V4 se fijó al productor 1fbe6d02. Sobre 108 archivos cotejados contra ec66135a sólo difieren sale-delete-command, sale-delete-delivery-reversal, sale-return-to-budget y el modelo sale-budget-transition. seal176 3/3. Los contratos históricos externos no se modifican. No equivale a autorización de publicación.
 
 Pendientes de integración local guardados por el equipo: front-5a32-visitas/visita.patch, restore-ec66/client-recoverable.patch y p05a/cash-advance.patch, period-links.patch. Seguridad conserva informe ec-ot/review. Los seis turnos finalizaron al cierre solicitado.
+
+### V4: proteger períodos fiscales, saldos y acciones de documentos
+
+Se bloquean comprobantes de venta vinculados por ventaKey o CAE. Cuenta corriente acepta mapas explícitos y suma centavos. Soporte evita resolver dos veces. PDF y WhatsApp exigen la clave del documento sin sustituir la ficha seleccionada. cf179 130/130 Node con datos ficticios. Falta comprobación de interfaz real y apertura externa, sin envíos. La prueba de selección de texto necesita Playwright fuera de esta tanda.

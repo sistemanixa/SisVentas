@@ -228,3 +228,12 @@ test('Agenda descarta una lectura de una sesión ya retirada aunque el UID se co
  await g.api.start();
  a.deepEqual([...store],before);a.equal(g.s.writes.length,0);
 });
+
+test('Agenda: salir y volver con acuse perdido y permiso revocado mantiene el pendiente sin reenviar',async()=>{
+ const {store,row}=await lost(),g=browser(store,{row,hook:r=>r.document.dispatchEvent(new Event('sisventas:permissions-changed'))});
+ await g.api.start();
+ a.equal(store.size,1);a.equal(g.s.writes.length,0);g.api.dispose();
+ const h=browser(store,{row});await h.api.start();
+ a.equal(h.api.pending(),null);a.equal(store.size,0);a.equal(h.s.writes.length,0);
+ a.deepEqual(h.reads,['/sisventas/agenda/event.json']);h.api.dispose();
+});

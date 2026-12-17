@@ -8083,6 +8083,7 @@ function _svConstruirCuentaCorriente(ventas, pagos) {
   });
   var listaPagos = Array.isArray(pagos)
     ? pagos
+    : pagos && typeof pagos === 'object' ? Object.values(pagos).filter(Boolean)
     : (Array.isArray(window._pagosListaActual) ? window._pagosListaActual : (window._historialPagosCompleto || []));
   var indicePagosCanonicos = _svCrearIndicePagosVentas(listaPagos);
   function montoPagado(venta) {
@@ -8140,10 +8141,10 @@ function _svResumenCuentaCorriente(ventas) {
   var mapa = _svConstruirCuentaCorriente(ventas || [], window._pagosListaActual || window._historialPagosCompleto || []);
   var saldos = Object.keys(mapa).map(function(key) {
     var fila = mapa[key] || {};
-    return Math.max(0, (parseFloat(fila.total) || 0) - (parseFloat(fila.cobrado) || 0));
+    return Math.max(0, Math.round((parseFloat(fila.total) || 0)*100) - Math.round((parseFloat(fila.cobrado) || 0)*100));
   });
   return {
-    pendiente: saldos.reduce(function(suma, saldo){ return suma + saldo; }, 0),
+    pendiente: saldos.reduce(function(suma, saldo){ return suma + saldo; }, 0) / 100,
     clientesConSaldo: saldos.filter(function(saldo){ return saldo > 0; }).length,
     mapa: mapa
   };
@@ -29200,11 +29201,13 @@ function imprimirSeccion(pageId, titulo) {
 }
 // tiene teléfono cargado, abre además su chat de WhatsApp para adjuntarlo manualmente.
 function pdfYWhatsappVenta(ventaId) {
-  var v = _svResolverVentaRegistro(ventaId) || window._ventaDetalleActual;
-  if (!v) { notify('Venta no encontrada'); return; }
-
+  var v = ventaId && _svResolverVentaRegistro(ventaId);
+  if (!v || !v.fbKey || v.fbKey !== ventaId || ventaEstaAnulada(v) ||
+      (!ventasPuedeVerTodas() && !ventaPerteneceUsuarioActual(v))) {
+    notify('Verificá la venta antes de compartir.');
+    return;
+  }
   if (!svValidarSalidaComercial(v,'venta')) return;
-  window._ventaDetalleActual=v;
   var cli = _svResolverClienteRegistro(v, true);
   var tel = cli && (cli.telefono || cli.tel || cli.celular || '');
   tel = tel ? tel.replace(/\D/g,'') : '';
@@ -29220,11 +29223,11 @@ function pdfYWhatsappVenta(ventaId) {
     var wa = 'https://wa.me/54' + tel + '?text=' + msg;
     window.open(wa, '_blank');
     notify('Se abrió WhatsApp del cliente — generá el PDF desde el diálogo de impresión y adjuntalo ahí');
-    setTimeout(function(){ imprimirComprobanteVentaActual(); }, 800);
+
   } else {
     notify('El cliente no tiene teléfono registrado — se abre el comprobante para guardarlo como PDF');
-    setTimeout(function(){ imprimirComprobanteVentaActual(); }, 300);
   }
+  return imprimirComprobanteVentaActual(v);
 }
 
 var _comprobanteConImagen = {venta:false, ppto:false};
@@ -29494,17 +29497,17 @@ function importeComprobanteVenta(valor) {
   });
 }
 
-function imprimirComprobanteVentaActual() {
-  var venta = window._ventaDetalleActual;
+function imprimirComprobanteVentaActual(registro) {
+  var venta = registro || window._ventaDetalleActual;
   if (!venta) { notify('Sin venta activa'); return; }
   if (venta.factura && (venta.factura.cae || venta.factura.tipo)) {
-    return verComprobanteFacturaVenta(venta.id || venta.fbKey);
+    return verComprobanteFacturaVenta(venta.fbKey || venta.id);
   }
-  return imprimirVentaActual();
+  return imprimirVentaActual(false, null, venta);
 }
 
-function imprimirVentaActual(soloVista, ventanaExistente) {
-  var v = window._ventaDetalleActual;
+function imprimirVentaActual(soloVista, ventanaExistente, registro) {
+  var v = registro || window._ventaDetalleActual;
   if (!v) { notify('Sin venta activa'); return; }
   if (!svValidarSalidaComercial(v,'venta')) return;
   var conDetalle = _ventaImpConDetalle;
@@ -36454,6 +36457,7 @@ function cfActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion
 
 var factBorradosPendientes = new Map();
 function factEliminarPeriodo(kind, periodo) {
+  if (kind !== 'cf' && kind !== 'fv') return Promise.resolve(false);
   var compra = kind === 'cf';
   var permiso = compra ? 'creditofiscal.eliminarPeriodo' : 'facturas.eliminarPeriodo';
   var dominio = compra ? 'comprobantesCompra' : 'comprobantesVenta';
@@ -36479,11 +36483,18 @@ function factEliminarPeriodo(kind, periodo) {
   var enMes = c => factFechaISO(c?.fecha).slice(0,7)===periodo;
   var documentos = (compra ? CF_DATA : FV_DATA).filter(enMes);
   if (!documentos.length) return Promise.resolve(false);
-  var protegidos = documentos.filter(c => c.ventaFbKey || c.ventaId || c.ventaConciliadaFbKey ||
-    c.ventaConciliadaId || c.vinculoAnteriorFbKey || c.archivoAdjunto || c.archivoUrl ||
-    c.comprobante || c.fuente==='carga_manual_externa');
-  if (protegidos.length) {
-    notify('Hay comprobantes vinculados o con archivos adjuntos. Revisalos antes de eliminar el período.');
+  function protegido(c) {
+    if (c.ventaFbKey || c.ventaKey || c.ventaId || c.ventaConciliadaFbKey ||
+        c.ventaConciliadaId || c.vinculoAnteriorFbKey || c.ventaEliminadaId ||
+        c.ventaEliminadaFbKey || c.archivoAdjunto || c.archivoUrl ||
+        c.comprobante || c.fuente==='carga_manual_externa') return true;
+    // La lista de ventas puede estar paginada. Un CAE emitido no depende
+    // de que la venta correspondiente esté en la página visible.
+    return !compra && (!!String(c.cae ?? '').trim() ||
+      !!(c.ptoVta && c.nroDoc && fvVentaDelComprobante(c)));
+  }
+  if (documentos.some(protegido)) {
+    notify('Hay comprobantes vinculados, con CAE de venta o con archivos adjuntos. Revisalos antes de eliminar el período.');
     return Promise.resolve(false);
   }
   var originales = new Map(documentos.map(c => [c.fbKey,structuredClone(c)]));
@@ -36499,7 +36510,7 @@ function factEliminarPeriodo(kind, periodo) {
       if (!vigente() || !actual || typeof actual!=='object' || Array.isArray(actual)) return;
       var claves = Object.keys(actual).filter(k=>enMes(actual[k]));
       if (claves.length!==originales.size || !claves.every(k=>originales.has(k) &&
-          !Object.hasOwn(actual[k],'fbKey') && window.SVGuardedWrites.equal(originales.get(k),{...actual[k],fbKey:k}))) return;
+          !Object.hasOwn(actual[k],'fbKey') && !protegido(actual[k]) && window.SVGuardedWrites.equal(originales.get(k),{...actual[k],fbKey:k}))) return;
       var siguiente = {...actual};
       for (var k of claves) delete siguiente[k];
       return Object.keys(siguiente).length ? siguiente : null;
@@ -44076,13 +44087,21 @@ async function spAbrirResolucionVisita() {
 
 async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, modal) {
   var vistaKey=SP_MODAL_KEY;
-  return window.SVPostventaDemand.perform(async function(lectura) {
+  var db=window.fbDB;
+  function vigente(){return SP_MODAL_KEY===reclamoKey && vistaKey===reclamoKey && modal?.isConnected!==false && db===window.fbDB && window.tienePermiso('soporte.resolver');}
+  if(!modal || modal._svResolviendo || !vigente())return;
+  var pendiente='Resolución sin confirmar. Consultá el guardado pendiente y volvé a abrir el reclamo. No repitas la operación.';
+  if(modal._svVerificarResolucion){notify(pendiente);return;}
+  modal._svResolviendo=true;
+  try {
+  return await window.SVPostventaDemand.perform(async function(lectura) {
 
 
   if (!window.tienePermiso('soporte.resolver')) { notify('No tenés permiso para resolver reclamos'); return; }
   var opcion = modal && modal.querySelector('input[name="sp-cobro-visita"]:checked');
   var bonificada = !!opcion && opcion.value === 'bonificada';
   var venta = await lectura.financialByKey(ventaKey);
+  if(!vigente()||!lectura.current())return;
   if (!venta || !venta.fbKey) { notify('No se encontró la venta vinculada'); return; }
   var boton = modal.querySelector('#sp-confirmar-resolucion-visita');
   var progreso = svCrearProgresoBoton(boton, 'Guardando resolución…');
@@ -44165,24 +44184,36 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
     var updates = {};
     // Venta y resolución se confirman juntas mediante el escritor común.
     Object.keys(reclamoUpdate).forEach(function(k){updates['sisventas/reclamos/' + reclamoKey + '/' + k]=reclamoUpdate[k];});
-    lectura.assertCurrent();if(!window.tienePermiso('soporte.resolver'))throw Error('El permiso cambió');
+    function comprobar(){
+      lectura.assertCurrent();
+      if(!vigente() || modal.querySelector('input[name="sp-cobro-visita"]:checked')?.value!==opcion?.value)
+        throw Error('La resolución cambió. Volvé a revisarla.');
+    }
+    comprobar();
     var relatedBaselines={};relatedBaselines['sisventas/reclamos/'+reclamoKey]=reclamo;relatedBaselines[FB_PATHS.ordenesTrabajo+'/'+ot.fbKey]=ot;
-    await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaKey,related:updates,relatedBaselines:relatedBaselines,partial:true});
+    await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaKey,related:updates,relatedBaselines:relatedBaselines,partial:true},comprobar);
     lectura.assertCurrent();
-    if (!window.tienePermiso('soporte.resolver')) return;
+    if (!vigente()) return;
     Object.assign(_svResolverVentaRegistro(ventaKey) || {}, ventaUpdate);
     SP_DATA[reclamoKey] = Object.assign({},reclamo,reclamoUpdate,{fbKey:reclamoKey});
     modal.remove();
     spRenderLista(); spActualizarMetricas();
     if (SP_MODAL_KEY === reclamoKey) spAbrirModal(reclamoKey);
     notify('✓ Reclamo resuelto · materiales incluidos y mano de obra ' + (bonificada?'bonificada':'con cargo'));
-  } catch (error) { if(!lectura.current())throw error;
+  } catch (error) {
+    if(!vigente()||!lectura.current())return;
+    if(error?.code==='SV_LABOR_COMMIT_UNCONFIRMED'||error?.code==='SV_LABOR_PENDING_OPERATION'||window.SVLaborWriteRecovery?.state?.()){
+      modal._svVerificarResolucion=true;
+      notify(pendiente);
+      return;
+    }
     notify('No se pudo resolver el reclamo: ' + error.message);
   } finally {
     progreso.finalizar();
   }
 
-  },function(){return SP_MODAL_KEY===vistaKey;});
+  },vigente);
+  } finally { modal._svResolviendo=false; }
 }
 
 function _pagableAplicarPagoLegacy(gasto, registro) {
@@ -47762,6 +47793,8 @@ function renderPptoAccionesTabla(p) {
   // La fila completa ya abre el detalle y la edición se realiza dentro de esa
   // vista. No repetir ambas acciones en la columna lateral.
   var html = '<button type="button" class="btn btn-sm ppto-row-action" title="Visualizar presupuesto" aria-label="Visualizar presupuesto" data-budget-view="'+ref+'"><i class="ti ti-eye" aria-hidden="true"></i><span class="sv-mobile-action-label">Visualizar presupuesto</span></button>';
+  if (p.fbKey && !p.ventaId && !p.ventaFbKey && !p.ventaGeneradaId && !p.ventaGeneradaFbKey &&
+      pptoAccionPermitidaParaRol(p,'enviar_cliente')) html += boton('PDF / WhatsApp','ti-brand-whatsapp','enviar_cliente');
   html += boton('Imprimir', 'ti-printer', 'imprimir');
   html += boton('Duplicar', 'ti-copy', 'duplicar');
   if (puedeAnular && p.estado !== 'convertido' && p.estado !== 'anulado') html += boton('Anular', 'ti-ban', 'anular', 'is-warning');
@@ -47775,6 +47808,13 @@ function ejecutarAccionPptoTabla(accion, ref) {
   if (_pptoEliminacionEnCurso(p.fbKey)) return;
   var clave = p.fbKey || p.id;
   if (accion === 'ver') return verPpto(clave);
+  if (accion === 'enviar_cliente') {
+    if (!p.fbKey || p.fbKey !== ref || p.ventaId || p.ventaFbKey || p.ventaGeneradaId || p.ventaGeneradaFbKey ||
+        !pptoAccionPermitidaParaRol(p,accion)) return notify('Actualizá el presupuesto antes de compartir.');
+    verPpto(clave);
+    if (pptoActualId === clave && buscarPptoPorRef(clave) === p) return pptoEnviarCliente();
+    return notify('Verificá el presupuesto antes de compartir.');
+  }
   if (accion === 'imprimir') return imprimirPresupuestoDesdeListado(p);
   if (accion === 'duplicar') return duplicarPresupuesto(clave);
   if (accion === 'editar') return abrirEditorPpto(clave);
@@ -56285,7 +56325,7 @@ function renderDetalleVenta(v) {
     botonImagenComprobante('venta') +
     '<button class="btn btn-sm" onclick="imprimirComprobanteVentaActual()"><i class="ti ti-printer"></i> Imprimir comprobante</button>' +
     '<button class="btn btn-sm" style="color:var(--amber);border-color:var(--amber)" onclick="abrirListaMaterialesDesdeVenta(window._ventaDetalleActual)"><i class="ti ti-shopping-cart"></i> Preparar compra</button>' +
-    '<button class="btn btn-sm" style="color:var(--green2,var(--green));border-color:var(--green2,var(--green))" onclick="pdfYWhatsappVenta(\'' + escapeHTML(v.id||v.fbKey||'') + '\')"><i class="ti ti-brand-whatsapp"></i> PDF / WhatsApp</button>' +
+    '<button class="btn btn-sm" style="color:var(--green2,var(--green));border-color:var(--green2,var(--green))" onclick="pdfYWhatsappVenta(\'' + jsStringAttr(v.fbKey||'') + '\')"><i class="ti ti-brand-whatsapp"></i> PDF / WhatsApp</button>' +
   '</div>';
   var accionesRiesgoVentaDetalleHtml =
     (puedeAnularVentaDetalle ? '<button class="btn btn-sm" style="color:var(--amber);border-color:var(--amber)" onclick="anularVenta(\'' + escapeHTML(v.fbKey||'') + '\')"><i class="ti ti-ban"></i> Anular venta</button>' : '') +
@@ -57228,6 +57268,7 @@ function renderVentasAccionesTabla(v) {
     return '<button type="button" class="btn btn-sm ppto-row-action '+(clase||'')+'" title="'+titulo+'" aria-label="'+titulo+'" onclick="event.stopPropagation();'+accion+'"><i class="ti '+icono+'"></i><span class="sv-mobile-action-label">'+titulo+'</span></button>';
   }
   var html = boton('Imprimir', 'ti-printer', "imprimirVentaDesdeListado('"+ref+"')");
+  if (v.fbKey && !ventaEstaAnulada(v)) html += boton('PDF / WhatsApp','ti-brand-whatsapp',"pdfYWhatsappVenta('"+ref+"')");
   html += boton('Duplicar', 'ti-copy', "duplicarVenta('"+ref+"')");
   if (puedeAnular) html += boton('Anular', 'ti-ban', "anularVenta('"+ref+"')", 'is-warning');
   if (puedeEliminar) html += boton('Eliminar', 'ti-trash', "eliminarVenta('"+ref+"')", 'is-danger');
