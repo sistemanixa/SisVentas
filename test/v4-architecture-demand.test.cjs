@@ -98,9 +98,9 @@ for(const switched of [false,true])test('progreso de proceso puntual con cambio 
  const stop=app.match(/if \(typeof cancelarProgreso === 'function'\) cancelarProgreso\(\);/)[0];
  a(start>0&&end>start);
  let listens=0,closes=0,pct=0;
- const db={},w={fbDB:db,fbRef:(database,p)=>{a.equal(database,db);a.equal(p,'sisventas/procesos/cotizador/ficticio');return p;},
+ const db={},w={fbDB:db,tienePermiso:action=>action==='actualizador.consultar',fbRef:(database,p)=>{a.equal(database,db);a.equal(p,'sisventas/procesos/cotizador/ficticio');return p;},
  fbOnValue(p,next){listens++;queueMicrotask(()=>{if(switched)w.fbDB={};next({val:()=>({total:4,procesados:1})});});return ()=>closes++;}};
- const task=vm.runInNewContext('(async()=>{try{'+app.slice(start,end)+'}finally{'+stop+'}})()',
+ const task=vm.runInNewContext('(async()=>{try{'+app.slice(app.indexOf('function autorizado()'),app.indexOf('  if (!autorizado())'))+app.slice(start,end)+'}finally{'+stop+'}})()',
  {window:w,jobId:'ficticio',dbInicio:db,modal:{},setTimeout:()=>1,clearTimeout(){},activo:true,errorProgreso:false,
  vigente:()=>true,estado:{},productoActualEl:null,procesadosServidor:0,procesadosEl:null,enCursoEl:null,tiempoEl:null,
  actualizarProgresoVisual:v=>pct=v});

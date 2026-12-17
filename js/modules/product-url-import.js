@@ -52,7 +52,7 @@
     if (!(cambio > 0) || !Number.isFinite(precio)) throw new Error('Configurá una cotización válida del dólar en SisVentas.');
     var texto = function(v) { return typeof v === 'string' ? v.replace(/<[^>]*>/g, ' ').trim() : ''; };
     return {ok:true, url:url, identidad:{ok:true}, moneda:'ARS', precioArs:precio, precioPublicadoArs:precio, precioOriginal:d.preco_dolar, monedaOriginal:'USD', sinIva:false,
-      conversion:{arsPorUsd:cambio, factor:cambio, dolarTipo:dolar.tipo, calculadaEn:Date.now()}, fuente:'compras_paraguay_api_navegador', tiendaOrigen:d.loja.nome, urlOferta:ofertaUrl,
+      conversion:{arsPorUsd:cambio, factor:cambio, dolarTipo:dolar.tipo, fuenteFecha:dolar.fuenteFecha||'', calculadaEn:Date.now()}, fuente:'compras_paraguay_api_navegador', tiendaOrigen:d.loja.nome, urlOferta:ofertaUrl,
       disponibilidadProveedor:d.disponivel ? 'disponible' : 'sin_stock', disponibilidadProveedorTexto:d.disponivel ? 'Disponible' : 'Sin stock',
       ficha:{nombre:texto(modelo && modelo.nome || d.nome), marca:texto(modelo && modelo.marca || d.marca), imagenUrl:modelo && (modelo.imagens_url?.[0]?.large || modelo.imagem_principal_url) || d.imagem_url && d.imagem_url.large || '', detalle:[texto(modelo && modelo.descricao || d.descricao)].concat((Array.isArray(d.caracteristicas) ? d.caracteristicas : []).filter(function(c){return c && typeof c.nome === 'string' && typeof c.valor === 'string';}).map(function(c){return texto(c.nome)+': '+texto(c.valor);})).filter(Boolean).join('\n')}
     };

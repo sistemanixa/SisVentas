@@ -3,6 +3,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('js/modules/notifications.js','utf8');
+for(const field of ['rol','usuario','base','revocacion','salida'])test('No abrir ni marcar una tarjeta anterior tras cambiar '+field,()=>{
+ const f=setup({tipo:'ot',id:'OT-DEMO'}),c=f.context;
+ let cleared=0,queries=0;
+ c.fbAuth={currentUser:{uid:'u'}};c.currentUserUid='u';c.fbDB={};c.fbRef=(_,p)=>p;c.fbSet=async()=>{};c.PERMISOS_ROLES={admin:{indiceRevision:1}};
+ c.obtenerNotificacionesSisVentas=()=>{queries++;return [{id:'demo',accion:{tipo:'ot',id:'OT-DEMO'}}]};
+ const list={contains:()=>true,replaceChildren(){cleared++}};
+ c.document.getElementById=id=>id==='notif-lista'?list:null;c.renderNotificaciones();
+ if(field==='usuario')c.currentUserUid='other';
+ if(field==='rol')c.obtenerContextoSesionSisVentas=()=>({usuario:'Demo',rol:'otro'});
+ if(field==='base')c.fbDB={};
+ if(field==='revocacion')c.PERMISOS_ROLES.admin.indiceRevision++;
+ if(field==='salida')f.listeners['sisventas:session-ended'][0]();
+ const target={getAttribute:name=>name==='data-sv-notif-id'?'demo':'abrir'};
+ f.listeners.click[0]({target:{closest:()=>target},stopPropagation(){}});
+ assert.equal(queries,1);assert.deepEqual(f.calls,[]);assert.deepEqual(f.storage,{});assert.ok(cleared);
+});
 function setup(action){
  const calls=[],notices=[],storage={},listeners={};
  const context={console,Date,Promise,

@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),create=re
 function store(){let value={actualizacionAuto:'hora',actualizadoApiEn:100,oficial:1,blue:2,mep:3,dolarConversion:'blue',monedaPresupuestos:'ambos',extra:'keep'},chain=Promise.resolve(),writes=0,transactions=0;
  return {get:()=>structuredClone(value),set:v=>{value=structuredClone(v)},writes:()=>writes,transactions:()=>transactions,tx:(_ref,fn)=>{const task=chain.then(()=>{transactions++;const next=fn(structuredClone(value));if(next!==undefined){value=structuredClone(next);writes++;}return {committed:next!==undefined,snapshot:{val:()=>structuredClone(value)}};});chain=task.catch(()=>{});return task;}};
 }
-const data=()=>[{casa:'oficial',venta:1500.5,fechaActualizacion:'fixture'},{casa:'blue',venta:1550},{casa:'bolsa',venta:1530}];
+const data=()=>['oficial','blue','bolsa'].map((casa,i)=>({casa,venta:[1500.5,1550,1530][i],moneda:'USD',fechaActualizacion:new Date(10000000+i).toISOString()}));
 function fixture(db=store()){
  let now=20000000,nextId=0,calls=0,history=0,transport=async()=>({ok:true,json:async()=>data()}),timers=new Map(),listeners={},notes=[];
  const fields={};class Clock extends Date{static now(){return now;}}
@@ -22,3 +22,39 @@ test('manual override does not copy unsaved preferences from form fields',async(
 
 test('a missing configuration backs off instead of creating a millisecond retry loop',async()=>{const f=fixture();f.db.set(null);assert.equal(await f.api.refresh(),false);assert.equal(f.calls(),0);assert.equal(f.db.writes(),0);assert.equal([...f.timers.values()][0].at,f.now()+10800000);});
 test('the due three-hour timer performs one refresh and schedules the next',async()=>{const f=fixture();f.db.set({...f.db.get(),actualizadoApiEn:f.now()});f.root.TIPO_CAMBIO_CONFIG=f.db.get();f.api.install();const next=[...f.timers.values()][0];f.advance(10800000);f.timers.clear();next.fn();await new Promise(setImmediate);await new Promise(setImmediate);assert.equal(f.calls(),1);assert.equal(f.db.writes(),2);assert.equal(f.timers.size,1);assert.equal([...f.timers.values()][0].at,f.now()+10800000);});
+
+for(const issue of ['caída','moneda','sin moneda','anterior','ausente','inválida','futura','cero'])test('V4-45 conserva el último lote y su origen ante '+issue,async()=>{
+ const f=fixture();
+ assert.equal(await f.api.refresh(true),true);
+ const before=f.db.get();
+ assert.equal(before.fechasFuente.blue,data()[1].fechaActualizacion);
+ assert.equal(before.fuenteFecha,data()[0].fechaActualizacion);
+ f.transport(async()=>{
+  if(issue==='caída')throw Error('Proveedor no disponible');
+  const rows=data();rows[0].venta=1999;
+  const row=rows[1];
+  if(issue==='moneda')row.moneda='EUR';
+  if(issue==='sin moneda')delete row.moneda;
+  if(issue==='anterior')row.fechaActualizacion=data()[0].fechaActualizacion;
+  if(issue==='ausente')delete row.fechaActualizacion;
+  if(issue==='inválida')row.fechaActualizacion='ayer';
+  if(issue==='futura')row.fechaActualizacion=new Date(f.now()+1).toISOString();
+  if(issue==='cero')row.venta=0.01;
+  return {ok:true,json:async()=>rows};
+ });
+ assert.equal(await f.api.refresh(true),false);
+ assert.deepEqual(f.db.get(),before);
+ assert.deepEqual(f.root.TIPO_CAMBIO_CONFIG,before);
+ assert.equal(f.history(),1);
+});
+
+test('V4-45 la configuración manual fallida no sustituye el valor confirmado en memoria',async()=>{
+ const vm=require('node:vm'),{functionSource}=require('./helpers/app-functions.cjs');
+ const previous={oficial:1234,fuenteFecha:'2026-11-18T16:00:00Z'};
+ const ctx=vm.createContext({svVigenciaLecturaConfig:()=>()=>true,document:{getElementById:()=>null},window:{TIPO_CAMBIO_CONFIG:previous,
+  fbDB:{},fbRef:()=>null,fbSet:async()=>{throw Error('sin conexión');}},
+  actualizarDolarDashboard(){assert.fail('no hay confirmación');}});
+ vm.runInContext(functionSource('guardarTipoCambio'),ctx);
+ await assert.rejects(ctx.guardarTipoCambio(),/sin conexión/);
+ assert.equal(ctx.window.TIPO_CAMBIO_CONFIG,previous);
+});

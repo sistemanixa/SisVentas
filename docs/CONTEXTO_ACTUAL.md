@@ -7095,3 +7095,7 @@ Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserv
 ### V4: reproducir la selección efectiva de OT en adicionales
 
 El arnés reproduce verOT y fija la clave técnica antes del número visible. 13/13 en entrega incremental y reapertura de remitos con los mismos controles de cantidad y rendición previa.
+
+### V4: unificar cotización y retirar acciones de chat y procesos al cambiar sesión
+
+294/294 en los bloques combinados y 26/26 en cierre de soporte. Guardado de moneda conserva vigencia y fecha. Progreso y limpieza del actualizador de precios comprobados por tarea. Avisos de destinatario incierto sin contenido ni apertura de entidad. Puede requerirse reactivar las preferencias por usuario y base. Pendiente entrega remota y comprobación real de baja push. El padrón ARCA de Clientes queda a cargo del auditor fuera del paquete. No se copiaron archivos ni datos del padrón.

@@ -21,6 +21,7 @@ function preparar(opciones={}){
     delete remoto.proveedores[1].proveedorKey;
   }
   if(opciones.urlEnServidor) remoto.proveedores[1].url=opciones.urlEnServidor;
+  if(opciones.transporte)remoto.proveedores[1].costoEnvioUSD=7.55;
   const boton={innerHTML:'Actualizar',disabled:false,dataset:{providerIndex:'1'},setAttribute(){},removeAttribute(){}};
   const estado={style:{}};
   const ctx=vm.createContext({
@@ -44,7 +45,7 @@ function preparar(opciones={}){
     proveedoresData:opciones.maestros||[paraguay], productosBiosegurActualizables:()=>[],
     proveedoresVinculadosProducto:p=>p.proveedores,productoEstaActivo:()=>true,esProductoManoDeObra:()=>false,
     proveedorVisibleEnProducto:()=>permisoExterior,proveedorProductoEsFavorito:()=>false,
-    obtenerDolarReferenciaProducto:()=>({valor:1645,tipo:'oficial'}),
+    obtenerDolarReferenciaProducto:()=>({valor:1645,tipo:'oficial',fuenteFecha:'2026-11-30T15:00:00Z'}),
     evaluarIdentidadCotizacionProveedor:(pv,enlace,result)=>({requiereConfirmacion:!result?.identidad?.ok}),
     _costoProveedorProductoSinAuditar:()=>194110,precioGremioARSDesdeProducto:()=>200000,
     precioVentaCanonicoProducto:()=>({precioARS:300000}),factorIvaProveedorProducto:()=>1,
@@ -57,6 +58,7 @@ function preparar(opciones={}){
       solicitudes.push({input,options});
       assert.equal(input,'https://api.comprasparaguai.com.br/ssd__1234/');
       assert.equal(options.credentials,'omit');
+      if(opciones.caida)throw Error('Proveedor no disponible');
       if(opciones.revocar)permisoExterior=false;
       return new Response(JSON.stringify({url:'/ssd__1234/',nome:'SSD',loja:{nome:'Tienda'},ocultar_preco:false,
         preco_dolar:120,disponivel:true}),{headers:{'Content-Type':'application/json'}});
@@ -81,6 +83,7 @@ test('el botón de ficha cotiza y guarda la fila de Paraguay con USD, tienda y e
   assert.equal(fila.precio,197400);
   assert.equal(fila.moneda,'ARS');
   assert.equal(fila.precioOriginal,120);
+  assert.equal(fila.conversion.fuenteFecha,'2026-11-30T15:00:00Z');
   assert.equal(fila.monedaOriginal,'USD');
   assert.equal(fila.costoEnvioUSD,5);
   assert.equal(fila.costoRealArs,205625);
@@ -118,4 +121,14 @@ test('una fila oculta, un proveedor inactivo o ambiguo y un permiso revocado no 
   await c.ejecutar();
   assert.equal(c.solicitudes.length,1);
   assert.equal(c.guardados.length,0);
+});
+
+for(const reason of ['caida','transporte'])test('V4-27 conserva moneda, precio y fecha si cambia el transporte o falla la fuente: '+reason,async()=>{
+ const f=preparar({[reason]:true});
+ const before=structuredClone(f.producto);
+ await f.ejecutar();
+ assert.equal(f.solicitudes.length,1);
+ assert.equal(f.guardados.length,0);
+ assert.deepEqual(f.producto,before);
+ assert.equal(f.boton.disabled,false);
 });

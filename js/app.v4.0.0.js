@@ -3224,14 +3224,21 @@ async function chatAdminLimpiar() {
   if (!window.tienePermiso('chat.limpiar')) return;
   var canal = _chatCanal;
   if (!canal || canal === 'directos') { notify('Abrí una conversación específica para poder limpiarla'); return; }
-  var actual=svCapturarContextoOperacion(),db=window.fbDB;
-  function vigente(){return actual()&&window.fbDB===db&&!window._impersonacionOriginal&&canal===_chatCanal&&chatPuedeAccederCanal(canal)&&window.tienePermiso('chat.limpiar');}
-  if(!vigente())return;
-  if (!await svConfirm('¿Eliminar solamente los mensajes de la conversación abierta "' + canal + '"? Esta acción no se puede deshacer.')) return;
-  if (!window.fbDB || !window.fbRemove) return;
-  if(!vigente())return;
-  return window.SVChatReadModel.clear(canal)
-    .then(function() { if(vigente())notify('✓ Canal "' + canal + '" limpiado'); });
+  var actual=svCapturarContextoOperacion(),db=window.fbDB,carga=window._chatCargaId;
+  var origen=window.SVChatReadModel?.capture?.(canal);
+  function vigente(){return actual()&&(!origen||origen())&&window.fbDB===db&&!window._impersonacionOriginal&&carga===window._chatCargaId&&canal===_chatCanal&&chatPuedeAccederCanal(canal)&&window.tienePermiso('chat.limpiar');}
+  if(!vigente()||window._chatLimpiezaActual?.())return;
+  window._chatLimpiezaActual=vigente;
+  try{
+    if(!await svConfirm('¿Eliminar solamente los mensajes de la conversación abierta "' + canal + '"? Esta acción no se puede deshacer.'))return;
+    if(!db||!vigente())return;
+    await window.SVChatReadModel.clear(canal);
+    if(vigente())notify('✓ Canal "' + canal + '" limpiado');
+  }catch(_){
+    if(vigente())notify('No se pudo confirmar la limpieza. Revisá la conversación.');
+  }finally{
+    if(window._chatLimpiezaActual===vigente)window._chatLimpiezaActual=null;
+  }
 }
 
 function chatAbrir() {
@@ -3317,6 +3324,13 @@ function chatRetirarContenido(){
   if(_chatTypingListener){_chatTypingListener();_chatTypingListener=null;}
   clearTimeout(_chatTypingTimer);
   _chatListaVisible=[];
+  _chatHistory=null;
+  chatCerrarMenuMensaje();
+  window._chatCamaraCerrar?.();
+  var adjunto=document.getElementById('chat-adjunto-estado');
+  if(adjunto){adjunto.hidden=true;adjunto.textContent='';adjunto._confirmacionEnvio=null;}
+  var archivo=document.getElementById('chat-foto-input');if(archivo)archivo.value='';
+  document.getElementById('chat-online-banner')?.remove();
   window.SVChatSearch?.reset();
   document.getElementById('chat-messages')?.replaceChildren();
   document.getElementById('chat-history-controls')?.remove();
@@ -3374,6 +3388,7 @@ function chatCargarCanal(canal) {
   var historyControls=document.createElement('div');historyControls.id='chat-history-controls';
   historyControls.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-size:11px;color:var(--text3);flex-wrap:wrap';
   msgs?.parentNode.insertBefore(historyControls,msgs);var readPending=new Set();
+  var lectura=window.SVChatReadModel?.capture?.(canal);
   var history=window.SVChatHistory.watch(canal,function(snap,page) {
     if (cargaId !== _chatCargaId) return;
     historyControls.innerHTML='<span>'+page.count+' mensajes cargados · Búsqueda sobre esta vista</span>'+(page.hasOlder?'<button class="btn btn-sm" onclick="chatVerAnteriores()" '+(page.busy?'disabled aria-busy="true"':'')+'>'+(page.busy?'Cargando…':'Ver anteriores')+'</button>':'');
@@ -3405,7 +3420,7 @@ function chatCargarCanal(canal) {
     if (usuarioEstaLeyendo) {
       var unread=lista.filter(function(m){return m.autor!==chatNombreSesion()&&m.fbKey&&!_chatFueLeido(m,chatNombreSesion())&&!readPending.has(m.fbKey);}).map(function(m){return m.fbKey;});
       unread.forEach(function(key){readPending.add(key);});
-      if(unread.length)window.SVChatReadModel.markRead(canal,unread).catch(function(){if(cargaId===_chatCargaId)notify('No se pudo confirmar la lectura de los mensajes.');}).finally(function(){unread.forEach(function(key){readPending.delete(key);});});
+      if(unread.length)window.SVChatReadModel.markRead(canal,unread).catch(function(){if(cargaId===_chatCargaId&&(!lectura||lectura()))notify('No se pudo confirmar la lectura de los mensajes.');}).finally(function(){unread.forEach(function(key){readPending.delete(key);});});
     }
     lista.forEach(function(m) {
       if (m.autor === currentUser && m.fbKey) {
@@ -3588,6 +3603,8 @@ function chatAbrirMenuMensaje(btn,soloReacciones) {
   if (abierto) return;
   var mensaje = (_chatListaVisible || []).find(function(m){return m.fbKey === btn.dataset.key;});
   if (!mensaje || mensaje.eliminado) return;
+  var origen=window.SVChatReadModel?.capture?.(window._chatCanal),carga=window._chatCargaId;
+  function activo(){return (!origen||origen())&&carga===window._chatCargaId&&_chatListaVisible.includes(mensaje)&&document.getElementById('chat-menu-mensaje')===menu;}
   var permitido = chatMensajeModificable(mensaje,currentUser);
   var menu = document.createElement('div');
   menu.id = 'chat-menu-mensaje'; menu.className = 'chat-menu-mensaje'; menu.setAttribute('role','menu');
@@ -3595,12 +3612,12 @@ function chatAbrirMenuMensaje(btn,soloReacciones) {
   var reacciones = document.createElement('div'); reacciones.className='chat-reacciones-selector';
   ['👍','❤️','😂','😮','😢','🙏'].forEach(function(emoji){
     var reaccion=document.createElement('button');reaccion.type='button';reaccion.textContent=emoji;reaccion.setAttribute('aria-label','Reaccionar con '+emoji);
-    reaccion.onclick=function(){chatCerrarMenuMensaje();chatReaccionarMensaje(btn.dataset.key,emoji);};reacciones.appendChild(reaccion);
+    reaccion.onclick=function(){if(!activo())return;chatCerrarMenuMensaje();chatReaccionarMensaje(btn.dataset.key,emoji);};reacciones.appendChild(reaccion);
   });
   if(soloReacciones)menu.appendChild(reacciones);
   if(!soloReacciones){
     var responder=document.createElement('button');responder.type='button';responder.setAttribute('role','menuitem');responder.textContent='Responder';
-    responder.onclick=function(){var wrap=btn.closest('.chat-msg-wrap');var reply=wrap && wrap.querySelector('.chat-reply-btn');chatCerrarMenuMensaje();if(reply)chatSetReply(reply);};
+    responder.onclick=function(){if(!activo())return;var wrap=btn.closest('.chat-msg-wrap');var reply=wrap && wrap.querySelector('.chat-reply-btn');chatCerrarMenuMensaje();if(reply)chatSetReply(reply);};
     menu.appendChild(responder);
   }
   (soloReacciones ? [] : ['editar','eliminar']).forEach(function(accion){
@@ -3609,7 +3626,7 @@ function chatAbrirMenuMensaje(btn,soloReacciones) {
     var puedeAccion = accion === 'editar' ? chatMensajeEditable(mensaje,currentUser) : permitido;
     item.disabled = !puedeAccion || (accion === 'editar' && !mensaje.texto);
     if (item.disabled) item.title = !puedeAccion ? (accion === 'editar' ? 'Solo podés editar tus propios mensajes.' : 'Solo podés eliminar tus mensajes antes de que sean leídos.') : 'Este mensaje no tiene texto para editar.';
-    item.onclick = function(){chatCerrarMenuMensaje();chatModificarMensaje(btn.dataset.key,accion);};
+    item.onclick = function(){if(!activo())return;chatCerrarMenuMensaje();chatModificarMensaje(btn.dataset.key,accion);};
     menu.appendChild(item);
   });
   document.body.appendChild(menu); btn.setAttribute('aria-expanded','true');
@@ -3628,7 +3645,8 @@ function chatAbrirMenuMensaje(btn,soloReacciones) {
 async function chatReaccionarMensaje(key,emoji) {
   var uid=window.fbAuth && window.fbAuth.currentUser && window.fbAuth.currentUser.uid;
   if (!uid || !chatPuedeAccederCanal(_chatCanal) || !['👍','❤️','😂','😮','😢','🙏'].includes(emoji)) return;
-  var canal=_chatCanal;
+  var canal=_chatCanal,origen=window.SVChatReadModel?.capture?.(canal),carga=window._chatCargaId;
+  function vigente(){return (!origen||origen())&&canal===_chatCanal&&carga===window._chatCargaId&&chatPuedeAccederCanal(canal);}
   try {
     if(window.SVChatSecurity){
       var visible=(_chatListaVisible||[]).find(function(m){return m.fbKey===key;});
@@ -3636,13 +3654,13 @@ async function chatReaccionarMensaje(key,emoji) {
       await window.SVChatSecurity.modify(canal,key,'reaccion',{emoji:emoji,remove:visible.reacciones?.[uid]?.emoji===emoji});return;
     }
     await window.fbRunTransaction(window.fbRef(window.fbDB,'sv_chat/'+canal+'/'+key),function(actual){
-      if(!actual || actual.eliminado)return;
+      if(!vigente()||!actual || actual.eliminado)return;
       var reacciones=Object.assign({},actual.reacciones || {});
       if(reacciones[uid] && reacciones[uid].emoji===emoji)delete reacciones[uid];
       else reacciones[uid]={emoji:emoji,nombre:currentUser || ''};
       return Object.assign({},actual,{reacciones:reacciones});
     },{applyLocally:false});
-  }catch(e){notify('No se pudo guardar la reacción. Reintentá.');}
+  }catch(e){if(vigente())notify('No se pudo guardar la reacción. Reintentá.');}
 }
 function chatReaccionesHtml(m) {
   var grupos={};var uid=window.fbAuth && window.fbAuth.currentUser && window.fbAuth.currentUser.uid;
@@ -3664,6 +3682,10 @@ async function chatModificarMensaje(key, accion) {
   var canal = _chatCanal, usuario = currentUser;
   var mensaje = (_chatListaVisible || []).find(function(m){return m.fbKey === key;});
   if (!(accion === 'editar' ? chatMensajeEditable(mensaje,usuario) : chatMensajeModificable(mensaje,usuario))) return notify('No podés modificar este mensaje.');
+  var origen=window.SVChatReadModel?.capture?.(canal),carga=window._chatCargaId,anterior=mensaje.texto;
+  function vigente(){return (!origen||origen())&&canal===_chatCanal&&carga===window._chatCargaId&&chatPuedeAccederCanal(canal)&&
+    _chatListaVisible.includes(mensaje)&&mensaje.texto===anterior&&usuario===currentUser&&
+    (accion==='editar'?chatMensajeEditable(mensaje,usuario):chatMensajeModificable(mensaje,usuario));}
   var texto;
   if (accion === 'editar') {
     if (!mensaje.texto) return;
@@ -3671,17 +3693,18 @@ async function chatModificarMensaje(key, accion) {
     if (texto == null || !texto.trim()) return;
     texto = texto.trim();
   } else if (accion !== 'eliminar' || !await svConfirm('¿Eliminar este mensaje para todos?')) return;
+  if(!vigente())return;
   try {
     if(window.SVChatSecurity){
       await window.SVChatSecurity.modify(canal,key,accion,{texto:texto,expectedText:mensaje.texto||''});return;
     }
     var resultado = await window.fbRunTransaction(window.fbRef(window.fbDB,'sv_chat/'+canal+'/'+key),function(actual){
-      if (!(accion === 'editar' ? chatMensajeEditable(actual,usuario) : chatMensajeModificable(actual,usuario))) return;
+      if (!vigente()||actual?.texto!==anterior||!(accion === 'editar' ? chatMensajeEditable(actual,usuario) : chatMensajeModificable(actual,usuario))) return;
       if (accion === 'editar') return Object.assign({},actual,{texto:texto,editadoEn:Date.now()});
       return {autor:actual.autor,rol:actual.rol || '',ts:actual.ts || 0,canal:canal,eliminado:true,texto:'Mensaje eliminado'};
     },{applyLocally:false});
-    if (!resultado.committed) notify('No se modificó: el mensaje ya fue leído o cambió.');
-  } catch(e){notify('No se pudo modificar el mensaje: '+e.message);}
+    if (vigente()&&!resultado.committed) notify('No se modificó: el mensaje ya fue leído o cambió.');
+  } catch(e){if(vigente())notify('No se pudo modificar el mensaje. Revisá la conversación.');}
 }
 
 function chatFechaMensaje(ts, ahora) {
@@ -3777,6 +3800,7 @@ function chatEnviar() {
     inp.value = ''; chatInputCambio(inp); return chatAdminLimpiar();
   }
   if (_chatCanal === 'directos') { notify('Elegí primero a quién enviar el mensaje'); return; }
+  var origenEnvio=window.SVChatReadModel.capture?.(_chatCanal),cargaEnvio=window._chatCargaId;
   var canalEnvio = _chatCanal, sesionEnvio=svCapturarContextoOperacion(), baseEnvio=window.fbDB;
   inp.value=''; inp.style.height='';
   chatInputCambio(inp);
@@ -3788,7 +3812,7 @@ function chatEnviar() {
     chatCancelReply();
   }
   return window.SVChatReadModel.send(canalEnvio, msg).catch(function() {
-    if(!sesionEnvio()||window.fbDB!==baseEnvio||window._impersonacionOriginal||!chatPuedeAccederCanal(canalEnvio))return;
+    if((origenEnvio&&!origenEnvio())||cargaEnvio!==window._chatCargaId||!sesionEnvio()||window.fbDB!==baseEnvio||window._impersonacionOriginal||!chatPuedeAccederCanal(canalEnvio))return;
     if (_chatCanal === canalEnvio && document.getElementById('chat-input')===inp && !inp.value) inp.value = texto;
     notify('No se pudo enviar el mensaje. Revisá la conexión y reintentá.');
   });
@@ -4027,10 +4051,10 @@ async function chatAudioGrabar() {
     audio.recorder.onerror = function() { if (_chatAudio === audio) { chatAudioCancelar(); notify('No se pudo grabar el audio.'); } };
     audio.recorder.onstop = function() {
       chatAudioCerrarGrafico(audio);
-      document.getElementById('chat-audio-gesto').textContent = '';
       stream.getTracks().forEach(function(track) { track.stop(); });
       clearInterval(audio.timer);
       if (_chatAudio !== audio) return;
+      document.getElementById('chat-audio-gesto').textContent = '';
       if (!audio.size) { chatAudioCancelar(); notify('La grabación está vacía.'); return; }
       var type = mime.split(';')[0];
       var extension = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
@@ -4220,8 +4244,8 @@ function chatEnviarArchivo(input) {
   if (estado) { estado.hidden = false; estado.textContent = 'Subiendo ' + file.name + '…'; }
   var usuarioAdjunto = window.fbAuth && window.fbAuth.currentUser;
   if (!usuarioAdjunto) { if (estado) estado.textContent = 'Iniciá sesión nuevamente para adjuntar archivos'; return; }
-  var capturada=svCapturarContextoOperacion(),db=window.fbDB,almacen=window.fbStorage;
-  function vigente(){return capturada()&&db===window.fbDB&&almacen===window.fbStorage&&!window._impersonacionOriginal&&chatPuedeAccederCanal(canalDestino);}
+  var capturada=svCapturarContextoOperacion(),db=window.fbDB,almacen=window.fbStorage,origenAdjunto=window.SVChatReadModel?.capture?.(canalDestino);
+  function vigente(){return (!origenAdjunto||origenAdjunto())&&capturada()&&db===window.fbDB&&almacen===window.fbStorage&&!window._impersonacionOriginal&&chatPuedeAccederCanal(canalDestino);}
   function comprobar(){if(!vigente())throw Error('Sesión finalizada');}
   if(!vigente())return;
   var nombre = 'chat/' + usuarioAdjunto.uid + '/' + Date.now() + '_' + file.name.replace(/[^a-zA-Z0-9.]/g,'_');
@@ -16535,12 +16559,17 @@ function margenProductoDefault() {
 function obtenerDolarReferenciaProducto() {
   var cfg = window.TIPO_CAMBIO_CONFIG || {};
   var tipo = cfg.dolarConversion || 'oficial';
-  var valor = parseFloat(cfg[tipo]) || parseFloat(cfg.oficial) || parseFloat(cfg.blue) || parseFloat(cfg.mep) || 0;
+  var valor = Number(cfg[tipo]);
+  if (!['oficial','blue','mep'].includes(tipo) || !Number.isFinite(valor) || valor <= 0) {
+    tipo = ['oficial','blue','mep'].find(function(k){return Number.isFinite(Number(cfg[k])) && Number(cfg[k]) > 0;});
+    valor = tipo ? Number(cfg[tipo]) : 0;
+  }
   if (!valor && window._tipoCambioActual && window._tipoCambioActual.venta) {
     tipo = 'venta';
     valor = parseFloat(window._tipoCambioActual.venta) || 0;
   }
-  return { tipo: tipo, valor: valor };
+  var fuenteFecha = cfg.fechasFuente?.[tipo] || (tipo === 'oficial' ? cfg.fuenteFecha : '') || '';
+  return { tipo: tipo, valor: valor, fuenteFecha: fuenteFecha };
 }
 
 function esProveedorTecnoprices(nombreProveedor) {
@@ -16717,7 +16746,9 @@ function completarReferenciaProveedorProducto(pv, urlFallback, origen) {
   var precioOriginalPrevio = parseFloat(pv.precioOriginal) || 0;
   var monedaDeclarada = String(pv.moneda || pv.monedaPublicada || pv.monedaPrecio || '').toUpperCase();
   var origenTexto = String(origen || pv.actualizadoOrigen || '').toLowerCase();
-  var esLegacyUsd = precio > 0 && tc.valor > 0 && (
+  var monedaOriginal = String(pv.monedaOriginal || '').toUpperCase();
+  var conversionConfirmada = !!pv.conversion && ['USD','PYG'].includes(monedaOriginal) && precioOriginalPrevio > 0;
+  var esLegacyUsd = !conversionConfirmada && precio > 0 && tc.valor > 0 && (
     monedaDeclarada === 'USD' ||
     ((origenTexto.indexOf('legacy') >= 0 || origenTexto === '') && precio < 100)
   );
@@ -16737,12 +16768,10 @@ function completarReferenciaProveedorProducto(pv, urlFallback, origen) {
   pv.sinIva = !!pv.sinIva;
   pv.costoRealArs = Math.round(costoReal * 100) / 100;
   pv.url = url;
-  var monedaOriginal = String(pv.monedaOriginal || '').toUpperCase();
-  if (pv.conversion && monedaOriginal === 'USD' && precioOriginalPrevio > 0) {
-    pv.precioOriginal = Math.round(precioOriginalPrevio * 100) / 100;
-  } else if (monedaOriginal === 'USD' && precioOriginalPrevio > 0 && tc.valor > 0 && Math.abs(precioOriginalPrevio * tc.valor - pv.precio) <= Math.max(5, pv.precio * 0.02)) {
-    pv.precioOriginal = Math.round(precioOriginalPrevio * 100) / 100;
-  } else {
+  // Editar el flete no vuelve a cotizar el precio publicado ni su moneda de origen.
+  var usdCompatible = monedaOriginal === 'USD' && precioOriginalPrevio > 0 && tc.valor > 0 &&
+    Math.abs(precioOriginalPrevio * tc.valor - pv.precio) <= Math.max(5, pv.precio * 0.02);
+  if (!conversionConfirmada && !usdCompatible) {
     delete pv.precioOriginal;
     delete pv.monedaOriginal;
     delete pv.conversion;
@@ -16750,7 +16779,8 @@ function completarReferenciaProveedorProducto(pv, urlFallback, origen) {
   if (tc.valor > 0 && pv.precio > 0) {
     pv.dolarUsado = tc.valor;
     pv.dolarTipo = tc.tipo;
-    pv.precioUsdReferencia = precioUsdLegacy || Math.round((pv.precio / tc.valor) * 100) / 100;
+    pv.precioUsdReferencia = monedaOriginal === 'USD' && (conversionConfirmada || usdCompatible)
+      ? precioOriginalPrevio : precioUsdLegacy || Math.round((pv.precio / tc.valor) * 100) / 100;
     pv.costoRealUsdReferencia = Math.round((pv.costoRealArs / tc.valor) * 100) / 100;
   }
   pv.actualizado = pv.actualizado || svFechaLocalISO();
@@ -20478,7 +20508,7 @@ function actualizadorFirmaGuardado(valor) {
   return JSON.stringify(normalizar(valor));
 }
 function actualizadorVersionProveedorPrecio(proveedor) {
-  return JSON.stringify(['precio','precioArsPublicado','costoRealArs','sinIva','ivaAlicuota','costoEnvio','envio','moneda','actualizadoEn','actualizado'].map(function(campo) {
+  return JSON.stringify(['precio','precioArsPublicado','costoRealArs','sinIva','ivaAlicuota','costoEnvio','envio','costoEnvioUSD','costoEnvioArs','moneda','monedaOriginal','precioOriginal','actualizadoEn','actualizado'].map(function(campo) {
     return [campo, Object.prototype.hasOwnProperty.call(proveedor || {}, campo), proveedor && proveedor[campo]];
   }));
 }
@@ -21363,7 +21393,7 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
       espera = setTimeout(fallo, 15000);
       cancelarProgreso = window.fbOnValue(progresoRef, function(snap) {
         if (!activo || errorProgreso) return;
-        if (!vigente() || dbInicio !== window.fbDB || modal._cerradoPorLogout) { fallo(); return; }
+        if (!autorizado()) { fallo(); return; }
         clearTimeout(espera);
         resolve();
         var pr = snap.val() || {};
@@ -21656,7 +21686,7 @@ async function _svCargaOperacion_ejecutarActualizadorMasivoBiosegur() {
     actualizarControlesProcesoActualizador(modal, false);
     window._sisventasProcesoCriticoActivo = !!document.getElementById('modal-actualizador-precios');
     if (typeof cancelarProgreso === 'function') cancelarProgreso();
-    if (iniciado && !clavesEnviadas.length) setTimeout(function(){ if (vigente() && dbInicio === window.fbDB && window.fbRemove) window.fbRemove(progresoRef).catch(function(){}); }, 60000);
+    if (iniciado && !clavesEnviadas.length) setTimeout(function(){ if (autorizado() && window.fbRemove) window.fbRemove(progresoRef).catch(function(){}); }, 60000);
   }
 }
 
@@ -30879,12 +30909,12 @@ function guardarTipoCambio(btn) {
     actualizacionAuto:  (document.getElementById('cfg-tc-auto')||{}).value || 'manual',
     actualizadoManualEn: Date.now()
   };
-  window.TIPO_CAMBIO_CONFIG = datos; // caché en memoria para uso inmediato en ventas/presupuestos
-  actualizarDolarDashboard();
   if (window.fbDB) {
     return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/tipoCambio'), datos)
       .then(function(){
         if (!vigente()) return;
+        window.TIPO_CAMBIO_CONFIG = datos;
+        actualizarDolarDashboard();
         if (window.SisVentasDolarHistorico && typeof window.SisVentasDolarHistorico.guardarPunto === 'function') {
           window.SisVentasDolarHistorico.guardarPunto(datos, 'manual').catch(function(e){ console.warn('[dolarHistorico] manual', e); });
         }
@@ -30895,80 +30925,11 @@ function guardarTipoCambio(btn) {
 function actualizarDolarAPI(silencioso, _esReintento) {
   const vigente=svVigenciaLecturaConfig('configuracion.editar');
   if (!vigente()) { if (!silencioso) notify('No tenés permiso para actualizar la cotización'); return Promise.resolve(false); }
-  var btn = document.getElementById('btn-actualizar-dolar');
-  const liberar=btn&&!silencioso?svBotonPendienteConfig(btn,vigente):null;
-  if (btn && !silencioso) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2"></i> Actualizando...'; }
-
-  var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  var timeoutId = controller ? setTimeout(function(){ controller.abort(); }, 8000) : null;
-
-  return fetch('https://dolarapi.com/v1/dolares', controller ? {signal: controller.signal} : {})
-    .then(function(r) {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (!r.ok) throw new Error('http_' + r.status);
-      return r.json();
-    })
-    .then(function(data) {
-      if (!vigente()) return;
-      var oficial = data.find(function(d){ return d.casa === 'oficial'; });
-      var blue    = data.find(function(d){ return d.casa === 'blue'; });
-      var mep     = data.find(function(d){ return d.casa === 'bolsa'; }); // MEP = "bolsa" en dolarapi
-
-      var oEl = document.getElementById('cfg-dolar-oficial');
-      var bEl = document.getElementById('cfg-dolar-blue');
-      var mEl = document.getElementById('cfg-dolar-mep');
-      if (oficial && oEl) oEl.value = Math.round(oficial.venta);
-      if (blue    && bEl) bEl.value = Math.round(blue.venta);
-      if (mep     && mEl) mEl.value = Math.round(mep.venta);
-
-      var datos = {
-        oficial: oficial ? Math.round(oficial.venta) : 0,
-        blue:    blue    ? Math.round(blue.venta)    : 0,
-        mep:     mep     ? Math.round(mep.venta)     : 0,
-        monedaPresupuestos: (document.getElementById('cfg-moneda-presupuestos')||{}).value || 'ARS',
-        dolarConversion:    (document.getElementById('cfg-dolar-conversion')||{}).value || 'oficial',
-        actualizacionAuto:  (document.getElementById('cfg-tc-auto')||{}).value || 'manual',
-        actualizadoApiEn: Date.now(),
-        fuenteFecha: oficial ? oficial.fechaActualizacion : ''
-      };
-      window.TIPO_CAMBIO_CONFIG = datos;
-      actualizarDolarDashboard();
-      if (!window.fbDB) { if (!silencioso) notify('Cotización obtenida pero sin conexión a Firebase — no se guardó'); return; }
-
-      if (!vigente()) return;
-      return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/tipoCambio'), datos)
-        .then(function() {
-          if (!vigente()) return;
-          if (window.SisVentasDolarHistorico && typeof window.SisVentasDolarHistorico.guardarPunto === 'function') {
-            window.SisVentasDolarHistorico.guardarPunto(datos, 'api').catch(function(e){ console.warn('[dolarHistorico] api', e); });
-          }
-          var lblEl = document.getElementById('cfg-tc-actualizado');
-          if (lblEl) lblEl.textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
-          if (!silencioso) notify('✓ Cotización actualizada — Oficial $'+datos.oficial+' · Blue $'+datos.blue+' · MEP $'+datos.mep);
-        })
-        .catch(function(e) {
-          if (!vigente()) return;
-          console.error('[dolarAPI] Error guardando en Firebase:', e);
-          if (!silencioso) notify('Se obtuvo la cotización pero no se pudo guardar en Firebase: ' + e.message);
-        });
-    })
-    .catch(function(e) {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (!vigente()) return;
-      console.error('[dolarAPI] Error al consultar dolarapi.com:', e);
-      // Un solo reintento automático silencioso antes de mostrar el error al usuario.
-      if (!_esReintento) { setTimeout(function(){ if(vigente()) actualizarDolarAPI(silencioso, true); }, 1200); return; }
-      if (silencioso) return;
-      var msg;
-      if (e.name === 'AbortError') msg = 'dolarapi.com tardó demasiado en responder (timeout) — probá de nuevo';
-      else if (!navigator.onLine) msg = 'Tu dispositivo está sin conexión a internet';
-      else if (e.message && e.message.indexOf('http_') === 0) msg = 'dolarapi.com respondió con error (' + e.message.replace('http_','') + ') — puede estar caído, probá en unos minutos';
-      else msg = 'No se pudo conectar con dolarapi.com (' + (e.message||'error de red') + ') — si tenés internet, puede ser un bloqueo de red local';
-      notify(msg);
-    })
-    .finally(function() {
-      liberar?.();
-    });
+  if (!window.SVDollarRefresh) {
+    if (!silencioso) notify('No se pudo iniciar la actualización del dólar');
+    return Promise.resolve(false);
+  }
+  return window.SVDollarRefresh.refresh(true, !!silencioso);
 }
 
 function chequearActualizacionAutoDolar() {

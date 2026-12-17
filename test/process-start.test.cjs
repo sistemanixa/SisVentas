@@ -42,3 +42,56 @@ test('fallo de progreso tras envío deja concluir el HTTP una vez',async()=>{con
 test('respuesta incompleta no vuelve a solicitar el bloque',async()=>{const x=setup('short');await x.run();await x.run();a.equal(x.state.sent,1);a.match(x.state.alerts.at(-1),/sin confirmar/)});
 test('fallo antes de fetch permite nueva consulta',async()=>{const x=setup('ok');x.w.headersCotizadorProtegido=async()=>{throw Error('no disponible')};await x.run();a.equal(x.state.sent,0);x.w.headersCotizadorProtegido=async()=>({});await x.run();a.equal(x.state.sent,1);a.match(x.state.alerts.at(-1),/terminado/)});
 test('revocación durante preparación del envío impide fetch',async()=>{const x=setup('ok');x.w.headersCotizadorProtegido=async()=>{x.state.allowed=false;return {}};await x.run();a.equal(x.state.sent,0);a.equal(x.state.closed,1)});
+
+function progressRole(role){
+ const x=setup('wait'),{w,state}=x;
+ w.document.addEventListener=()=>{};
+ w.currentRole=role;w.fbAuth={currentUser:{uid:w.currentUserUid}};
+ w.PERMISOS_ROLES={[role]:{bloqueados:[],acciones:{},indiceRevision:1}};
+ vm.runInNewContext(fn('svCapturarContextoOperacion')+'\n'+require('node:fs').readFileSync('js/modules/action-permissions.js','utf8'),w);
+ const listen=w.fbOnValue;
+ state.refs=[];state.removals=[];state.inspected=0;
+ w.fbOnValue=(p,next,fail)=>{
+  state.refs.push(p);
+  state.progress=()=>next({val(){state.inspected++;return {total:4,procesados:1,producto:'Ficticio'}},exists:()=>true});
+  return listen(p,next,fail);
+ };
+ w.fbRemove=async p=>{state.removals.push(p)};
+ return x;
+}
+for(const role of ['admin','administrativo','tecnico','tecnico_vendedor','vendedor','distribuidora']){
+ test('V4-46 autorización efectiva de consulta '+role,async()=>{
+  const {state,run,w,timer}=progressRole(role),can=['admin','administrativo'].includes(role);
+  const send=w.fetch;
+  let job;
+  w.fetch=async (url,options)=>{job=JSON.parse(options.body).jobId;return send(url,options)};
+  const work=run();
+  if(can)state.progress();
+  await work;
+  a.equal(state.refs.length,Number(can));a.equal(state.sent,Number(can));a.equal(state.closed,Number(can));
+  if(can){
+   a.match(job,/^proveedores_[\w-]+$/);
+   a.deepEqual(state.refs,['sisventas/procesos/cotizador/'+job]);
+   state.progress();a.equal(state.inspected,1);
+   timer.get(60000)();a.deepEqual(state.removals,state.refs);
+  }
+ });
+}
+for(const reason of ['acción','módulo','base','usuario','revisión']){
+ test('V4-46 retiro antes de recibir progreso, sin inspección '+reason,async()=>{
+  const {state,w,run}=progressRole('administrativo'),pending=run(),cfg=w.PERMISOS_ROLES.administrativo;
+  if(reason==='acción')cfg.acciones.actualizador={consultar:false};
+  if(reason==='módulo')cfg.bloqueados.push('actualizadorprecios');
+  if(reason==='base')w.fbDB={};
+  if(reason==='usuario')w.currentUserUid='otro';
+  if(reason==='revisión')cfg.indiceRevision++;
+  state.progress();await pending;
+  a.equal(state.inspected,0);a.equal(state.sent,0);a.equal(state.closed,1);
+ });
+}
+test('V4-46 limpieza posterior requiere la autorización vigente',async()=>{
+ const {state,w,run,timer}=progressRole('admin'),work=run();
+ state.progress();await work;
+ w.PERMISOS_ROLES.admin.acciones.actualizador={consultar:false};
+ timer.get(60000)();a.deepEqual(state.removals,[]);
+});

@@ -13,14 +13,33 @@
   var messagingApiPromise = null;
   var foregroundUnsubscribe = null;
   var registrationInProgress = null;
-  var generation=0;
+  var generation=0, receiver=null, revoking=null, workerRegistration=null;
+  function databaseKey(){
+    return global.fbDB?.app?.options?.databaseURL || global.fbApp?.options?.databaseURL || '';
+  }
   function session() {
     var user=global.fbAuth?.currentUser,app=global.fbApp,stamp=generation;
-    function active(){return !!user&&user===global.fbAuth?.currentUser&&app===global.fbApp&&stamp===generation&&!global._impersonacionOriginal;}
+    var db=global.fbDB,url=databaseKey(),uid=user?.uid,role=global.currentRole;
+    var epoch=global._svOperacionesSesionEpoch,revision=global.PERMISOS_ROLES?.[role]?.indiceRevision;
+    function active(){
+      return !!uid && uid===global.currentUserUid && uid===user.uid && user===global.fbAuth?.currentUser &&
+        app===global.fbApp && stamp===generation && !global._impersonacionOriginal &&
+        db===global.fbDB && url===databaseKey() && role===global.currentRole &&
+        epoch===global._svOperacionesSesionEpoch && revision===global.PERMISOS_ROLES?.[role]?.indiceRevision;
+    }
     function check(){if(!active())throw Error('La sesión cambió. Volvé a abrir las notificaciones.');}
     return {user:user,active:active,check:check};
   }
-  function retire(){
+  function retire(keepSettings){
+    if(!keepSettings) document.getElementById('sv-push-settings')?.remove();
+    receiver=null;
+    var registration=workerRegistration;
+    workerRegistration=null;
+    if(registration?.getNotifications){
+      registration.getNotifications().then(function(items){
+        items.forEach(function(item){item.close();});
+      }).catch(function(){});
+    }
     generation++;
     registrationInProgress=null;
     if(foregroundUnsubscribe){try{foregroundUnsubscribe();}catch(_){}foregroundUnsubscribe=null;}
@@ -38,7 +57,8 @@
 
   function preferenceKey(){
     var uid=global.fbAuth?.currentUser?.uid;
-    return uid ? STORAGE_ENABLED+':'+uid : null;
+    var url=databaseKey();
+    return session().active() ? STORAGE_ENABLED+':'+uid+(url?':'+encodeURIComponent(url):'') : null;
   }
   function enabledLocally() {
     try { var key=preferenceKey();return !!key && localStorage.getItem(key) === '1'; } catch (_) { return false; }
@@ -97,6 +117,8 @@
 
   async function registerDevice(options) {
     options = options || {};
+    if(revoking?.scope.active()) throw Error('Esperá a que termine la desactivación.');
+    if(receiver && !receiver.active()) retire(true);
     if (registrationInProgress?.scope.active()) return registrationInProgress.promise;
     var scope=session();scope.check();
     var promise = (async function() {
@@ -125,6 +147,7 @@
         userAgent:(navigator.userAgent || '').slice(0, 240)
       },scope);
       scope.check();
+      workerRegistration=swRegistration;
       setEnabledLocally(true);
       bindForeground(messaging, api,scope);
       refreshUi();
@@ -136,10 +159,19 @@
 
   async function unregisterDevice(options) {
     options = options || {};
-    retire();
+    if(revoking?.scope.active()) return revoking.promise;
+    session().check();
+    retire(true);
     if (!options.preservePreference) setEnabledLocally(false);
-    if (!global.fbAuth || !global.fbAuth.currentUser) return;
-    var scope=session();scope.check();
+    var scope=session();
+    var promise=unlink(scope).finally(function(){
+      if(revoking?.scope===scope) revoking=null;
+    });
+    revoking={scope:scope,promise:promise};
+    return promise;
+  }
+
+  async function unlink(scope){
     var api = await messagingApi();scope.check();
     var messaging = api.getMessaging(global.fbApp);
     var registration = await serviceWorkerRegistration();scope.check();
@@ -152,14 +184,12 @@
 
   function bindForeground(messaging, api,scope) {
     if (foregroundUnsubscribe) return;
+    receiver=scope;
     foregroundUnsubscribe = api.onMessage(messaging, function(payload) {
       if(!scope.active()||!enabledLocally()||Notification.permission!=='granted')return;
-      var notification = payload.notification || {};
-      var data = payload.data || {};
-      var title = notification.title || data.title || '';
-      var body = notification.body || data.body || 'Nueva notificación';
-      if (typeof global.notify === 'function') global.notify((title ? title + ': ' : '') + body);
-      document.dispatchEvent(new CustomEvent('sisventas:push-recibido', { detail:{ notification:notification, data:data } }));
+      // El envío multicast no acredita a qué cuenta pertenecen el cuerpo y el destino.
+      if (typeof global.notify === 'function') global.notify('Nueva notificación');
+      if(scope.active()) document.dispatchEvent(new CustomEvent('sisventas:push-recibido', { detail:{ notification:{}, data:{} } }));
     });
   }
 
@@ -205,6 +235,9 @@
   }
 
   function openSettings() {
+    if(receiver && !receiver.active()) retire();
+    var owner=session();
+    if(!owner.active()) return;
     var old = document.getElementById('sv-push-settings');
     if (old) old.remove();
     var overlay = document.createElement('div');
@@ -219,12 +252,14 @@
     document.body.appendChild(overlay);
     var button = overlay.querySelector('#sv-push-toggle-button');
     button.addEventListener('click', async function() {
+      function sameOwner(){return owner.active() && document.getElementById('sv-push-settings')===overlay;}
+      if(!sameOwner() || button.disabled)return;
       button.disabled = true;
-      var owner=global.fbAuth?.currentUser;
-      function sameOwner(){return owner && owner===global.fbAuth?.currentUser && !global._impersonacionOriginal;}
       try {
         if (state().enabled) {
-          await unregisterDevice();
+          var removal=unregisterDevice();
+          owner=session();
+          await removal;
           if (sameOwner() && typeof global.notify === 'function') global.notify('Notificaciones desactivadas en este dispositivo');
         } else {
           await registerDevice({ requestPermission:true });
@@ -233,8 +268,7 @@
       } catch (error) {
         if (sameOwner() && typeof global.notify === 'function') global.notify(error.message);
       } finally {
-        button.disabled = false;
-        refreshUi();
+        if(sameOwner()){button.disabled = false;refreshUi();}
       }
     });
     refreshUi();
@@ -270,18 +304,15 @@
 
   function consumeUrlDestination() {
     var params = new URLSearchParams(location.search);
-    var type = params.get('pushType');
-    var id = params.get('pushId');
-    if (!type) return;
+    if (!params.has('pushType') && !params.has('pushId')) return;
     params.delete('pushType'); params.delete('pushId');
     var clean = location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash;
     history.replaceState(null, '', clean);
-    var scope=session();
-    setTimeout(function(){ if(scope.active()) openDestination({ type:type, entityId:id }); }, 500);
   }
 
+  // Un clic anterior no identifica al usuario de la ventana actualmente abierta.
   navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', function(event) {
-    if (event.data && event.data.type === 'SISVENTAS_PUSH_OPEN') openDestination(event.data.data || {});
+    if(event.data?.type==='SISVENTAS_PUSH_OPEN' && receiver?.active() && state().enabled) refreshUi();
   });
 
   document.addEventListener('sisventas:session-ready', function() {
@@ -290,11 +321,20 @@
     refreshUi();
     consumeUrlDestination();
     try { sessionStorage.removeItem('sisventas.push.pendingDestination'); } catch (_) {}
-    if (enabledLocally() && Notification.permission === 'granted') registerDevice({ requestPermission:false }).catch(function(error){ console.warn('[Push]', error); });
+    if (state().enabled) registerDevice({ requestPermission:false }).catch(function(){});
+  });
+  ['role-changed','permissions-changed','database-changed','session-changed'].forEach(function(name){
+    document.addEventListener('sisventas:'+name,function(){
+      retire();
+      refreshUi();
+    });
   });
   document.addEventListener('sisventas:session-ended', function() {
-    retire();
-    if (enabledLocally()) unregisterDevice({ preservePreference:true }).catch(function(error){ console.warn('[Push logout]', error); });
+    var owner=receiver || registrationInProgress?.scope;
+    document.getElementById('sv-push-settings')?.remove();
+    if (owner?.active() && enabledLocally()) unregisterDevice({ preservePreference:true }).catch(function(){});
+    else retire();
+    refreshUi();
   });
 
   global.SisVentasPush = {

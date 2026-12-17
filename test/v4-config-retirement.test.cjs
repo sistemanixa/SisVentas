@@ -45,18 +45,37 @@ test('salida mientras se consulta Roles descarta respuesta y libera indicador',a
  answers[0]();await new Promise(resolve=>setImmediate(resolve));
  a.equal(applied,0);a.equal(closed,1);a.equal(c._svRolesListos,false);a.equal(c._svRolesLoadedRaw,null);
 });
+function configurarDolar(c,writes){
+ const create=require('../js/core/dollar-refresh.v1');
+ c.AbortController=AbortController;
+ c.SVDollarRefresh=create(c);
+ let config={actualizacionAuto:'manual'};
+ c.SVGuardedWrites={restTransaction:async(path,update)=>{
+  a.equal(path,'sisventas/config/tipoCambio');
+  const next=update(structuredClone(config));
+  if(!next)return {committed:false};
+  config=structuredClone(next);
+  if(next.actualizadoApiEn&&!next.autoActualizacion)writes.push(next.oficial);
+  return {committed:true,value:structuredClone(config)};
+ }};
+ c.fbSet=()=>a.fail('El refresco no debe escribir sin transacción');
+ load(c,['actualizarDolarAPI']);
+}
+const respuestaDolar=venta=>({ok:true,json:async()=>['oficial','blue','bolsa'].map(casa=>({
+ casa,venta,moneda:'USD',fechaActualizacion:'2026-01-01T12:00:00Z'
+}))});
 for(const change of ['db','revision','revoke','valid']){
  test('Cotización pendiente antes de persistir, '+change,async()=>{
   const {c}=context(),answer=Promise.withResolvers(),writes=[],history=[];
   c.tienePermiso=k=>k==='configuracion.editar';c.notify=()=>{};
   c.fetch=()=>answer.promise;c.SisVentasDolarHistorico={guardarPunto:async v=>history.push(v)};
-  c.fbSet=async(path,data)=>writes.push({path,data});
-  load(c,['actualizarDolarAPI']);
+  configurarDolar(c,writes);
   const task=c.actualizarDolarAPI(false);
+  await new Promise(setImmediate);
   if(change==='db')c.fbDB={};
   if(change==='revision')c.PERMISOS_ROLES.admin.indiceRevision++;
   if(change==='revoke')c.tienePermiso=()=>false;
-  answer.resolve({ok:true,json:async()=>[{casa:'oficial',venta:1234}]});
+  answer.resolve(respuestaDolar(1234));
   await task;await Promise.resolve();
   const expected=change==='valid'?1:0;
   a.equal(writes.length,expected);a.equal(history.length,expected);
@@ -164,15 +183,39 @@ test('al entrar otra sesión se libera el botón y la consulta anterior no liber
  const button={innerHTML:'Actualizar',disabled:false};
  nodes.set('btn-actualizar-dolar',button);
  c.fetch=()=>calls.shift().promise;c.tienePermiso=k=>k==='configuracion.editar';c.notify=()=>{};
- c.fbSet=async(_,data)=>writes.push(data.oficial);
- load(c,['actualizarDolarAPI']);
+ configurarDolar(c,writes);
  const a1=c.actualizarDolarAPI(false);a.equal(button.disabled,true);
+ await new Promise(setImmediate);
  doc.dispatchEvent(new Event('sisventas:session-changed'));
  a.equal(button.disabled,false);a.equal(button.innerHTML,'Actualizar');
  c.fbAuth.currentUser={uid:'u'};
  const a2=c.actualizarDolarAPI(false);a.equal(button.disabled,true);
- const answer=venta=>({ok:true,json:async()=>[{casa:'oficial',venta}]});
+ const answer=respuestaDolar;
  first.resolve(answer(1200));await a1;a.equal(button.disabled,true);a.deepEqual(writes,[]);
  second.resolve(answer(1300));await a2;a.equal(button.disabled,false);a.deepEqual(writes,[1300]);
  a.equal(c._svAccionesConfig.size,0);
+});
+
+for(const change of ['confirmado','sesión','permiso','base'])test('V4-45 cache manual sólo después de acuse vigente: '+change,async()=>{
+ const {c,doc,nodes}=context(),ack=Promise.withResolvers(),history=[],notices=[];
+ let paints=0,writes=0;
+ c.tienePermiso=k=>k==='configuracion.editar';
+ c.notify=m=>notices.push(m);
+ c.actualizarDolarDashboard=()=>paints++;
+ c.SisVentasDolarHistorico={guardarPunto:async v=>history.push(v)};
+ c.fbSet=(path,data)=>{a.equal(path,'sisventas/config/tipoCambio');a.equal(data.oficial,1400);writes++;return ack.promise;};
+ const old={oficial:1234,fuenteFecha:'2026-11-20T12:00:00Z'};
+ c.TIPO_CAMBIO_CONFIG=old;
+ nodes.set('cfg-dolar-oficial',{value:'1400'});
+ load(c,['guardarTipoCambio']);
+ const task=c.guardarTipoCambio();
+ a.equal(writes,1);a.equal(c.TIPO_CAMBIO_CONFIG,old);a.equal(paints,0);
+ if(change==='sesión')doc.dispatchEvent(new Event('sisventas:session-changed'));
+ if(change==='permiso')c.tienePermiso=()=>false;
+ if(change==='base')c.fbDB={};
+ ack.resolve();await task;
+ const expected=change==='confirmado'?1:0;
+ a.equal(history.length,expected);a.equal(paints,expected);a.equal(notices.length,expected);
+ if(expected)a.equal(c.TIPO_CAMBIO_CONFIG.oficial,1400);
+ else a.equal(c.TIPO_CAMBIO_CONFIG,change==='sesión'?null:old);
 });

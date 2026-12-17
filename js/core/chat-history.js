@@ -5,7 +5,8 @@
   function watch(channel,next,error,pageSize=75){
    const db=root.fbDB,uid=root.currentUserUid,user=root.fbAuth?.currentUser,body=root.SVChatReadModel.paths(channel).body;
    let stopped=false,busy=false,hasOlder=true,loaded=new Map(),stops=[],epoch=0,latestKeys=new Set(),pointKeys=new Set();
-   const live=()=>!stopped&&db===root.fbDB&&!root._impersonacionOriginal&&(!root.chatPuedeAccederCanal||root.chatPuedeAccederCanal(channel))&&user===root.fbAuth?.currentUser&&uid===root.currentUserUid;
+   const current=root.SVChatReadModel.capture?.(channel);
+   const live=()=>!stopped&&(!current||current())&&db===root.fbDB&&!root._impersonacionOriginal&&(!root.chatPuedeAccederCanal||root.chatPuedeAccederCanal(channel))&&user===root.fbAuth?.currentUser&&uid===root.currentUserUid;
    function emit(older=false,statusOnly=false){if(live())next({val:()=>Object.fromEntries(loaded)}, {older,statusOnly,busy,hasOlder,count:loaded.size});}
    function fail(e){if(live())error?.(e);}
    const query=(cursor)=>root.fbQuery(root.fbRef(root.fbDB,body),root.fbOrderByChild('ts'),...(cursor?[root.fbEndBefore(cursor.ts??null,cursor.key)]:[]),root.fbLimitToLast(pageSize));

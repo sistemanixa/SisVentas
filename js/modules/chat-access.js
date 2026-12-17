@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  var ownerDB=null,ownerUser=null,owner='', ownerName='', readyUid='', stops=[], cache={}, channelStops={}, generation=0;
+  var ownerCurrent=null,ownerDB=null,ownerUser=null,owner='', ownerName='', readyUid='', stops=[], cache={}, channelStops={}, generation=0;
   function sessionName(){return String((window._chatDirectorio||{})[currentUserUid]?.nombre || window._impersonacionOriginal?.user || currentUser || '');}
   function readyChat(event){
     readyUid=String(event.detail&&event.detail.uid||'');
@@ -9,7 +9,7 @@
   document.addEventListener('sisventas:session-ready',readyChat);
   document.addEventListener('sisventas:chat-ready',readyChat);
   function clearSession(){
-    readyUid='';ownerDB=ownerUser=null;owner='';ownerName='';generation++;
+    readyUid='';ownerCurrent=ownerDB=ownerUser=null;owner='';ownerName='';generation++;
     Object.values(channelStops).forEach(function(stop){stop();});channelStops={};
     stops.forEach(function(stop){stop();});stops=[];cache={};
     window._chatRolServidor='';window._chatDirectorio={};window._chatDirectorioListo=false;window._chatAccesoPresencia=null;
@@ -20,6 +20,15 @@
   }
   document.addEventListener('sisventas:session-ended',clearSession);
   document.addEventListener('sisventas:chat-disabled',clearSession);
+  for(const event of ['session-changed','database-changed','role-changed','permissions-changed']){
+    document.addEventListener('sisventas:'+event,function(){
+      if(!owner||currentOwner())return;
+      const resume=owner===currentUserUid&&readyUid===owner&&ownerDB===window.fbDB&&ownerUser===window.fbAuth?.currentUser&&
+        !window._impersonacionOriginal&&(event==='role-changed'||event==='permissions-changed');
+      clearSession();
+      if(resume){readyUid=currentUserUid;window.chatIniciarDirectosSeguros();}
+    });
+  }
   function refreshUnreadIdentity(){
     var name=sessionName();
     if(ownerName===name)return;
@@ -30,7 +39,7 @@
     if(typeof chatActualizarBadges==='function')chatActualizarBadges();
   }
   window.chatDirectoId=function(uid){return 'directo_'+[currentUserUid,uid].sort().join('_');};
-  function currentOwner(){return !!owner&&owner===currentUserUid&&owner===readyUid&&ownerDB===window.fbDB&&ownerUser===window.fbAuth?.currentUser&&!window._impersonacionOriginal;}
+  function currentOwner(){return !!owner&&(!ownerCurrent||ownerCurrent())&&owner===currentUserUid&&owner===readyUid&&ownerDB===window.fbDB&&ownerUser===window.fbAuth?.currentUser&&!window._impersonacionOriginal;}
   window.chatHeadersSnapshot=function(channel){return currentOwner()?cache[channel]??null:null;};
   window.chatDirectoParaNombre=function(nombre){var entry=Object.entries(window._chatDirectorio||{}).find(function(pair){return pair[1].nombre===nombre;});return entry?window.chatDirectoId(entry[0]):'';};
   window.chatDirectosSnapshot=function(){var ticket=generation;return Promise.resolve({val:function(){if(ticket!==generation||!currentOwner())return {};return Object.fromEntries(Object.entries(cache).filter(function(pair){return pair[0].startsWith('directo_');}));}});};
@@ -40,7 +49,7 @@
     if(currentOwner()){refreshUnreadIdentity();return;}
     if(owner){clearSession();readyUid=currentUserUid;}
     Object.keys(_chatNoLeidos).forEach(function(channel){delete _chatNoLeidos[channel];});
-    ownerDB=window.fbDB;ownerUser=window.fbAuth?.currentUser;
+    ownerCurrent=window.SVChatReadModel?.capture?.();ownerDB=window.fbDB;ownerUser=window.fbAuth?.currentUser;
     owner=currentUserUid;ownerName=String(currentUser||'');
     var uid=owner, epoch=++generation, roleReady=false, directoryReady=false;
     function valid(){return generation===epoch&&currentOwner();}

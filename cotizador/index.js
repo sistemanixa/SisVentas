@@ -150,7 +150,7 @@ const catalogRequests = require('./catalog-request').createCatalogRequest({db,pe
 const { consultarAutomatico, firmaAcceso, aplicarCondicionComercial } = require('./proveedor-automatico');
 const { esProveedorPublicoComprasParaguay } = require('./compras-paraguay');
 const verificacionesProveedor = new Map();
-const { convertirPrecioProveedor, dolarSistema, validarGuarani } = require('./conversion-proveedor');
+const { convertirPrecioProveedor, referenciaDolar, validarGuarani } = require('./conversion-proveedor');
 let consultaGuarani;
 async function obtenerGuarani(forzar=false) {
   if (consultaGuarani) return consultaGuarani;
@@ -162,7 +162,15 @@ async function obtenerGuarani(forzar=false) {
     }
     const res=await fetch('https://api.frankfurter.dev/v2/rate/USD/PYG?providers=BCP',{signal:AbortSignal.timeout(15000)});
     if(!res.ok) throw new Error('No se pudo consultar la cotización web del guaraní');
-    const datos=validarGuarani(await res.json());await ref.set(datos);return datos;
+    const datos=validarGuarani(await res.json());
+    const saved=await ref.transaction(current=>{
+      // Una respuesta tardía no debe sustituir una referencia más reciente.
+      if(current?.fecha>datos.fecha||
+         (current?.fecha===datos.fecha&&current.consultadoEn!==guardada?.consultadoEn))return;
+      return datos;
+    });
+    if(!saved.committed)throw new Error('La cotización del guaraní cambió. Volvé a consultarla.');
+    return saved.snapshot.val();
   })();
   try {return await consultaGuarani;} finally {consultaGuarani=null;}
 }
@@ -172,8 +180,10 @@ async function convertirMonedaProveedor(resultado) {
   if (!config?.habilitado) return convertirPrecioProveedor(resultado,config);
   const tipoCambio=(await db.ref('sisventas/config/tipoCambio').get()).val();
   const guarani=resultado.moneda==='PYG'?await obtenerGuarani():null;
-  const convertido=convertirPrecioProveedor(resultado,{...config,arsPorUsd:dolarSistema(tipoCambio),pygPorUsd:guarani?.pygPorUsd||0});
-  convertido.conversion.dolarTipo=tipoCambio?.dolarConversion||'oficial';
+  const dolar=referenciaDolar(tipoCambio);
+  const convertido=convertirPrecioProveedor(resultado,{...config,arsPorUsd:dolar.valor,pygPorUsd:guarani?.pygPorUsd||0});
+  convertido.conversion.dolarTipo=dolar.tipo;
+  convertido.conversion.fuenteFecha=dolar.fuenteFecha;
   if(guarani) convertido.conversion.guarani=guarani;
   return convertido;
 }
