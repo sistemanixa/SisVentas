@@ -7299,3 +7299,7 @@ La aprobación añade las tres precondiciones de venta sin más lecturas, pendie
 ### V4: comprobar el paquete actualizado de baja y el desplazamiento de Exterior
 
 109 fuentes de baja revisadas, sólo cambió el materializador del vínculo de compra. 62 pruebas focales aprobadas. Se incorpora el control de escritorio de QA para desplazar la ficha sin mover el fondo.
+
+### V4: verificar el retiro de la ficha OT cuando cambia el rol
+
+Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes del retiro y su ocultación y desvinculación después, sin envío adicional. Única diferencia con el arnés utilizado es la carpeta de capturas.
