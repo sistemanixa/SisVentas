@@ -57,7 +57,10 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    const others=Index.parseIndex('ordenes_trabajo',index),products={};
    if(!others[body.otKey]||others[body.otKey]._svListRevision!==(ot._svListRevision||0))throw fail(409,'El resumen de la OT requiere actualizarse.');
    const primary=sale?.otId!==body.otKey&&key(sale?.otId)?await track('sisventas/ordenes_trabajo/'+sale.otId):null;
-   const rowSource=[...(ot.materiales||[]),...(ot.items||[])];
+   // An open custody save resolves changed products and competing rows below.
+   // Only closed orders, closure and returns need a complete classification.
+   const selective=body.kind==='custody'&&!Model.closed(ot);
+   const rowSource=selective?[]:[...(ot.materiales||[]),...(ot.items||[])];
    await batch(rowSource,async m=>{const ref=m.productoKey||m.cod||m.codigo;if(!ref||products[ref])return;
     if(key(m.productoKey))products[ref]={...(await track('sisventas/productos/'+m.productoKey)||{}),_key:m.productoKey};
     else{const matches=await query('sisventas/productos','codigo',String(m.cod||m.codigo));const rows=Object.entries(matches||{});if(rows.length>1)throw fail(409,'Hay un código de producto ambiguo.');products[ref]=rows.length?{...rows[0][1],_key:rows[0][0]}:{};}
@@ -70,9 +73,33 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
     // certified OT index locates custody; full originals supply the quantities.
     const transitions=Model.materialChanges(ot,changes.materiales,'custody'),cache=new Map();
     const resolve=async row=>{const signature=JSON.stringify([row.productoKey||null,row.cod||row.codigo||null]);if(!cache.has(signature))cache.set(signature,await State.resolveProduct(row,{read:track,query}));return cache.get(signature);};
+    // Prime only the ambiguous-key checks actually requested by State.
+    const codesToResolve=new Set();
+    for(const t of transitions){
+     if(!t.needsStockReceipt)continue;
+     const source=t.needsProductBinding?t.source:null;
+     if(!source&&key(t.target.productoKey))continue;
+     const row=source||t.target,code=row.cod||row.codigo;
+     if(typeof code==='string'&&code)codesToResolve.add(code);
+    }
+    await batch([...codesToResolve].flatMap(code=>['codigo','cod'].map(field=>[field,code])),([field,code])=>query('sisventas/productos',field,code));
     const changed=(await batch(transitions,async(t,i)=>{
      if(!t.needsStockReceipt)return null;
-     const productKey=await State.resolveProduct(t.target,{read:track,query,source:t.needsProductBinding?t.source:null}),product=await track('sisventas/productos/'+productKey);
+     const source=t.needsProductBinding?t.source:null;
+     const productKey=await State.resolveProduct(t.target,{read:track,query,source});
+     let product;
+     if(selective&&(source||!key(t.target.productoKey))){
+      // Both full code queries are already registered for final comparison.
+      const row=source||t.target,code=row.cod||row.codigo;
+      for(const field of ['codigo','cod']){
+       const matches=await query('sisventas/productos',field,code);
+       if(!matches||!Object.hasOwn(matches,productKey))continue;
+       const candidate=matches[productKey];
+       if(!candidate||candidate[field]!==code||product&&digest(candidate)!==digest(product))throw fail(409,'El catálogo cambió. Volvé a abrir la OT.');
+       product=candidate;
+      }
+     }
+     if(!product)product=await track('sisventas/productos/'+productKey);
      if(Model.service(t.target,product))throw fail(409,'La instalación física no admite servicios ni mano de obra.');
      const pending=t.row.stockPendiente===true,before=Number(pending?t.row.stockBaseInstalada:t.row.instalada??0),target=Number(t.target.instalada??0);
      if(pending&&(!Number.isFinite(t.row.stockBaseInstalada)||t.row.stockBaseInstalada<0||t.row.stockBaseInstalada>Number(t.row.instalada)||target!==Number(t.row.instalada)))throw fail(409,'El consumo pendiente requiere una base original verificable.');
@@ -87,13 +114,15 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
      // These full primary rows are checked by the final fresh query.
      // Secondary allocations outside that query still need point reads.
      const primary=new Map();
-     await batch(destinationsToCheck,async sale=>{
+     const inventoryPaths=[...new Set(changed.map(c=>'sisventas/inventario_operativo/'+c.productKey))];
+     const discovery=destinationsToCheck.map(sale=>async()=>{
       const rows=await query('sisventas/ordenes_trabajo','ventaFbKey',sale);
       for(const [id,row]of Object.entries(rows||{})){
        if(!Object.hasOwn(others,id)||!others[id]||row?.ventaFbKey!==sale||primary.has(id))throw fail(503,'La cobertura de custodia está incompleta.');
        primary.set(id,row);
       }
      });
+     await batch([...discovery,...inventoryPaths.map(p=>()=>track(p))],task=>task());
      const codes=new Set(changed.map(c=>c.t.target.cod||c.t.target.codigo)),productKeys=new Set(changed.map(c=>c.productKey)),destinations=new Set(changed.map(c=>c.allocation));
      const related=[];for(const [id,summary]of Object.entries(others)){
       if(id===body.otKey)continue;
@@ -106,7 +135,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
       if(!original||summaryDigest(Index.summary('ordenes_trabajo',original))!==summaryDigest(summary))throw fail(503,'El resumen de una custodia requiere revisión.');
       return[id,original];
      });for(const[id,original]of records)originals.set(id,original);
-     await batch([...new Set(changed.map(c=>'sisventas/inventario_operativo/'+c.productKey))],track);
+
     }
     // Staged rows matter when two lines of this OT share one product. Earlier
     // planned consumption releases its hold before the next line is planned.

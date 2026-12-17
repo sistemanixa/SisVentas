@@ -39,3 +39,19 @@ test('install one when there is only one OT still verifies the primary query',as
  a.equal(f.commits.length,1);
  a.deepEqual(f.get(root+'/ot/materiales').slice(1),rows.slice(1));
 });
+
+test('one installation on a single open OT has constant product reads for 1, 3 and 37 rows',async()=>{
+ const counts=[];
+ for(const rowCount of [1,3,37]){
+  const f=await Fixture.create({rowCount,otherCount:0});
+  const prior=structuredClone(f.get(root+'/ot/materiales'));
+  f.body.changes.materiales=[f.body.changes.materiales[0],...prior.slice(1)];
+  f.body.changes.custodiaRendida=rowCount===1;
+  await f.api.execute(f.identity,f.body);
+  const reads=f.requests.filter(r=>r.method==='GET');
+  counts.push(reads.length);
+  a.ok(reads.filter(r=>r.path==='sisventas/productos').every(r=>r.query.value==='PF0'));
+  a.equal(f.commits.length,1);a.deepEqual(f.get(root+'/ot/materiales').slice(1),prior.slice(1));
+ }
+ console.log({counts});a.equal(new Set(counts).size,1);
+});

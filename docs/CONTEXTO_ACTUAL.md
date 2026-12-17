@@ -1,3 +1,7 @@
+## 2026-12-16 · Marcar instalado sobre 89ad650e
+
+Solo servidor OT. En custodia de OT abierta se resuelven los productos modificados y los que compiten por stock. Cierre, OT cerrada y devoluciones conservan clasificación global. Consultas de venta y código se cotejan antes de confirmar. Ensayo una OT con 1, 3 y 37 filas, modificando una, 41/45/113 GET a 39 en los tres casos, más siete lecturas SDK. Medianas de tres muestras con demora sintética de 15 ms, 632/633/936 a 562/570/537 ms en V3. No mide clic ni red real. 266 pruebas focales sin omisiones. V3 aislada desde 89b82563 sin incluir el segundo bloque de Compras o Historial. V4 no publicada.
+
 ## 2026-12-16 · Instalación por renglón sobre 33935392
 
 Reutilizar filas primarias de otras OT de la misma venta, con consulta completa final y lectura puntual de destinos secundarios. Ensayo sintético de tres filas, una instalada y dos intactas, 47 a 45 GET con otra OT, rechazo por cambio concurrente. 186 pruebas focales aprobadas. Separado de Entregar. Candidato local sin desplegar.
