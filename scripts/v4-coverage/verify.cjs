@@ -158,7 +158,7 @@ for(const [m,,routes,reason] of decisions){
   if(id==='venta.confirmar-cambios')more.push(proof(core+'sale-writer.v1.js','await root.SVLaborWrites.atomic'))
   if(id==='venta.asignar-responsable')server='/comerciales/ventas/reasignar'
   if(id==='cuentacorriente.guardar-pago')server='/cobranzas/operacion'
-  if(id==='clientes.guardar'){sdk='Ficha directa fuera de coordinación';server='/laboral/escritura si identidad coordinada';more.push(proof(core+'labor-writes.js','const identityRoots'))}
+  if(id==='clientes.guardar'){sdk='Reservar clave local de alta sin enviar datos';server='/laboral/escritura coordinada para ficha, índice, grupo y OT afectadas';bg='Comprobar el resultado pendiente antes de repetir el guardado';more.push(proof(core+'labor-writes.js','const identityRoots'),proof(v4+'client-address-edit.js','writer.atomic({paths,build})'))}
   if(id==='distribuidora.consultar-listas'){sdk='Escucha de listas';server='Directorio según configuración';more.push(proof(mod+'distribuidora-sales-balance.js','SVUserDirectory.read()'))}
   if(id==='usuarios.consultar'){server='/usuarios/directorio si habilitado';sdk='Alternativa de directorio según configuración'}
   if(id==='usuarios.guardar')server='/usuarios/administracion según operación'

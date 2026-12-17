@@ -19,66 +19,134 @@
   return ot.eliminado!==true&&!terminal.test(norm(ot.estado))&&safeAddress(ot,address(prior))&&
    (offices.length?offices.every(value=>value===id):refs.includes(id)&&refs.every(value=>clientIdentities.has(String(value))));
  }
+ const attempts=new WeakMap();
+ const clean=row=>{const value={...row};delete value.fbKey;return value;};
+ function projection(row){
+  return {nombreOriginal:row.nombre||'',direccion:address(row),telefono:row.telefono||row.tel||'',
+   email:row.mail||row.email||'',categoria:row.sedeCategoria||row.categoriaSede||row.empresa||''};
+ }
+ // RTDB omite mapas y listas vacíos. Comparar el resultado persistible, no volver a emitir.
+ function persisted(value){
+  if(value===null||typeof value!=='object')return value;
+  const entries=Object.entries(value).map(([k,v])=>[k,persisted(v)]).filter(([,v])=>v!=null);
+  return entries.length?Object.fromEntries(entries):null;
+ }
  function create(root){
-  const writer=root.SVLaborWrites,guard=root.SVGuardedWrites;
-  if(typeof writer?.atomic!=='function'||typeof guard?.equal!=='function')throw conflict();
-  async function save({baseline,record,orders,connection,context,actorName,category}){
-   const prior=structuredClone(baseline),next=structuredClone(record),id=prior?.fbKey;
-   delete next.activo;
-   delete next.activoRevision;
-   const orderKeys=[...new Set(orders.filter(ot=>boundOT(ot,prior?.fbKey,prior)).map(ot=>ot.fbKey))];
-   const binding={...connection};
-   if(!key(id)||next?.fbKey!==id||!address(next)||norm(address(prior))===norm(address(next))||
-      !key(binding.clienteKey)||!key(binding.sedeKey)||orderKeys.length>125||!orderKeys.every(key))throw conflict();
-   const mayEdit=root.SVV4Session?.bind(root).editGuard('clientes.guardar',{cliente:prior})??
-    (()=>root.tienePermiso?.('clientes.editar')===true);
-   const host=root.SVClientAccountHost;
-   const check=()=>{if(!context()||host!==root.SVClientAccountHost||host?.coordinated?.()!==true||
-     !mayEdit())throw conflict();};
-   // LaborWrites.atomic prepara el modo del cliente antes de invocar build.
-   // No repetir esa lectura ni escribir si la preparación no acredita coordinación.
-   if(!context()||!mayEdit()||typeof host?.coordinated!=='function'||
-      (host.coordinated()!==true&&(typeof host.start!=='function'||typeof host.prepareWrite!=='function')))throw conflict();
+  const writer=root.SVLaborWrites,guard=root.SVGuardedWrites,host=root.SVClientAccountHost;
+  if(typeof writer?.atomic!=='function'||typeof guard?.equal!=='function'||typeof host?.coordinated!=='function')throw conflict();
+  async function save({baseline,record,orders,connection,context,actorName,category,groupKey,destination,structure,attempt=baseline,canBuild}){
+   const next=structuredClone(record),prior=structuredClone(baseline),id=next.fbKey,editing=!!prior;
+   const moving=editing&&norm(address(prior))!==norm(address(next));
+   const linked=!!connection,group=groupKey||connection?.clienteKey;
+   const site=linked?connection.sedeKey:'sede_'+String(id).replace(/[^A-Za-z0-9_-]/g,'_');
+   if(!attempt||!key(id)||!key(site)||!key(group)||!safeAddress(next,address(next))||
+      (linked&&connection.clienteKey!==group)||(moving&&(!linked||!address(next)))||
+      (editing&&(prior.fbKey!==id||prior.id!==next.id||destination||!safeAddress(prior,address(prior)))))throw conflict();
+   if(editing){delete next.activo;delete next.activoRevision;}
+   const user=root.fbAuth?.currentUser,uid=root.currentUserUid;
+   const mayEdit=editing?(root.SVV4Session?.bind(root).editGuard('clientes.guardar',{cliente:prior})??
+    (()=>root.tienePermiso?.('clientes.editar')===true)):context;
+   function check(ready=true){
+    if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||
+       root._impersonacionOriginal||root.navigator?.onLine===false||!context()||!mayEdit()||
+       host!==root.SVClientAccountHost||writer!==root.SVLaborWrites||guard!==root.SVGuardedWrites||
+       (host.coordinated()!==true&&(ready||typeof host.start!=='function'||typeof host.prepareWrite!=='function')))throw conflict();
+   }
+   check(false);
    const client='sisventas/clientes/'+id,index='sisventas/clientes_unificados_indice/'+id;
-   const structure='sisventas/clientes_unificados/'+binding.clienteKey;
-   const paths=[client,index,structure,...orderKeys.map(ot=>'sisventas/ordenes_trabajo/'+ot)];
-   const clean=row=>{const value={...row};delete value.fbKey;return value;};
-   const intended=clean(next),before=clean(prior),at=Date.now();
-   const result=await writer.atomic({paths,build(values){
+   const structurePath='sisventas/clientes_unificados/'+group,office=structurePath+'/sedes/'+site;
+   const identity={uid,group,site,next,prior,destination:destination||''};
+   const old=attempts.get(attempt);
+   if(old){
+    if(old.user!==user||!old.context()||!guard.equal(old.identity,identity))throw conflict();
+    if(old.running)return old.running;
+   }
+   const ids=moving?[...new Set(orders.filter(ot=>boundOT(ot,id,prior)).map(ot=>ot.fbKey))]:[];
+   if(ids.length>125||!ids.every(key))throw conflict();
+   const paths=old?.paths||[client,index,structurePath,...ids.map(k=>'sisventas/ordenes_trabajo/'+k)];
+   const state=old||{identity,paths,user,context};
+   const before=clean(prior),intended=clean(next),at=Date.now(),expected=structuredClone(structure);
+   const done={cliente:next,cantidadOT:paths.length-3,pendientes:[]};
+   const retry=!!state.after;
+   let matched=false;
+   function build(values){
     check();
-    const mapped=values[index],group=values[structure],office=group?.sedes?.[binding.sedeKey];
-    if(!values[client]||!guard.equal(clean(values[client]),before)||mapped?.clienteKey!==binding.clienteKey||
-       mapped?.sedeKey!==binding.sedeKey||office?.legacyFbKey!==id||
-       norm(office.direccion)!==norm(address(prior)))throw conflict();
+    if(canBuild&&!canBuild())throw conflict();
+    if(retry){
+     if(!guard.equal(persisted(values),state.after))throw conflict();
+     matched=true;
+     return undefined;
+    }
+    const current=values[client],map=values[index],tree=values[structurePath],row=tree?.sedes?.[site];
+    if(editing?(!current||!guard.equal(clean(current),before)):!!current)throw conflict();
+    if(expected&&!guard.equal(tree,expected))throw conflict();
+    if(tree?.legacyFbKeys&&(!Array.isArray(tree.legacyFbKeys)||!tree.legacyFbKeys.includes(tree.principalLegacyFbKey)||
+       (linked&&!tree.legacyFbKeys.includes(id))))throw conflict();
+    if(linked){
+     if(!editing||!tree||map?.clienteKey!==group||map.sedeKey!==site||row?.legacyFbKey!==id||
+        (row.legacyId&&row.legacyId!==prior.id)||(moving&&norm(row.direccion)!==norm(address(prior))))throw conflict();
+    }else if(map||row||(destination?!tree:!!tree))throw conflict();
     const patch={};
-    for(const [field,value] of Object.entries(intended)){
+    if(!editing)patch[client]=intended;
+    else for(const [field,value]of Object.entries(intended)){
      if(!key(field)||value===undefined)throw conflict();
      if(!guard.equal(value,before[field]))patch[client+'/'+field]=value;
     }
-    const officePath=structure+'/sedes/'+binding.sedeKey;
-    const project=row=>({nombreOriginal:row.nombre||'',direccion:address(row),
-     telefono:row.telefono||row.tel||'',email:row.mail||row.email||''});
-    const officeChanges=project(next),previous=project(prior);
-    if(typeof category==='string'&&office.categoria==null)officeChanges.categoria=category;
-    for(const [field,value] of Object.entries(officeChanges)){
-     if(guard.equal(previous[field],value))continue;
-     if(field!=='direccion'&&office[field]!=null&&!guard.equal(office[field],previous[field])&&!guard.equal(office[field],value))throw conflict();
-     if(!guard.equal(office[field],value))patch[officePath+'/'+field]=value;
+    const projected=projection(next),previous=projection(prior||{}),sameCategory=projected.categoria===previous.categoria;
+    if(typeof category==='string')projected.categoria=category;
+    if(!linked){
+     const keys=tree?.legacyFbKeys||[];
+     if(tree&&(tree.esquema!==1||!Array.isArray(keys)||!keys.every(key)||keys.includes(id)||
+       new Set(keys).size!==keys.length||!keys.includes(tree.principalLegacyFbKey)||
+       tree.cantidadSedes!==keys.length||Object.keys(tree.sedes||{}).length!==keys.length||
+       !keys.every(k=>Object.values(tree.sedes).some(o=>o.legacyFbKey===k))))throw conflict();
+     if(!tree)Object.assign(patch,{[structurePath+'/esquema']:1,[structurePath+'/nombre']:next.nombre||'',[structurePath+'/principalLegacyFbKey']:id});
+     patch[structurePath+'/legacyFbKeys']=[...keys,id];
+     patch[structurePath+'/cantidadSedes']=keys.length+1;
+     patch[index]={clienteKey:group,sedeKey:site,actualizadoEn:at};
+     patch[office]={...projected,legacyFbKey:id,legacyId:next.id||'',...(!editing?{activo:next.activo!==false}:{})};
+    }else for(const [field,value]of Object.entries(projected)){
+     if(guard.equal(previous[field],value)||guard.equal(row[field],value))continue;
+     if(field==='categoria'&&row.categoria!=null&&sameCategory)continue;
+     if(row[field]!=null&&!guard.equal(row[field],previous[field]))throw conflict();
+     patch[office+'/'+field]=value;
     }
-    patch[structure+'/actualizadoEn']=at;
+    if(Object.keys(patch).some(p=>p===office||p.startsWith(office+'/')))patch[structurePath+'/actualizadoEn']=at;
     for(const path of paths.slice(3)){
      const ot=values[path];
      if(!ot||!boundOT(ot,id,prior))throw conflict();
-     for(const alias of ['domicilio','direccionInstalacion']){
-      if(ot[alias])patch[path+'/'+alias]=address(next);
-     }
+     for(const alias of ['domicilio','direccionInstalacion'])if(ot[alias])patch[path+'/'+alias]=address(next);
      Object.assign(patch,{[path+'/dir']:address(next),[path+'/direccion']:address(next),
       [path+'/tsUltimaEdicion']:at,[path+'/usuarioUltimaEdicion']:actorName||'Sistema'});
     }
+    if(!Object.keys(patch).length){matched=true;return undefined;}
+    const after=structuredClone(values);
+    for(const [path,value]of Object.entries(patch)){
+     const base=paths.find(p=>path===p||path.startsWith(p+'/'));
+     if(path===base){after[base]=value;continue;}
+     const parts=path.slice(base.length+1).split('/'),last=parts.pop();
+     let obj=after[base]??={};
+     for(const part of parts)obj=obj[part]??={};
+     obj[last]=value;
+    }
+    state.after=persisted(after);
     return patch;
-   }});
-   if(result?.committed!==true)throw Error('Verificá el estado del guardado antes de reintentar.');
-   return {cliente:next,cantidadOT:orderKeys.length,pendientes:[]};
+   }
+   attempts.set(attempt,state);
+   state.running=Promise.resolve().then(async()=>{
+    try{
+     const result=await writer.atomic({paths,build});
+     check();
+     if(!matched&&(!state.after||result?.committed!==true))throw conflict();
+     if(!state.after)attempts.delete(attempt);
+     return done;
+    }catch(error){
+     const refused=error?.svLaborAttempted===false||error?.code==='SV_CAS_CONFLICT'||[400,401,403,422].includes(error?.statusCode);
+     if(!state.after||(!retry&&refused))attempts.delete(attempt);
+     throw error;
+    }finally{state.running=null;}
+   });
+   return state.running;
   }
   return Object.freeze({save});
  }

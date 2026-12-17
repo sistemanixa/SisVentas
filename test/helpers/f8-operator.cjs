@@ -82,6 +82,32 @@ async function connect(b,page,t){
  }
  return {install,info,f,denied,kinds};
 }
+const secondAddress='CALLE FICTICIA 28';
+function verifySite(b,key){
+ const link=b.get('sisventas/clientes_unificados_indice/'+key);
+ a.ok(link?.clienteKey&&link.sedeKey);
+ const tree=b.get('sisventas/clientes_unificados/'+link.clienteKey);
+ a.equal(tree.sedes[link.sedeKey].legacyFbKey,key);
+ a.equal(tree.sedes[link.sedeKey].direccion,secondAddress);
+ a.equal(tree.sedes[link.sedeKey].activo,true);
+ a.equal(tree.cantidadSedes,2);
+ a.deepEqual(tree.legacyFbKeys,[tree.principalLegacyFbKey,key]);
+ a.notEqual(tree.principalLegacyFbKey,key);
+ return link;
+}
+function checkClientCommit(b,key,group){
+ const paths=['sisventas/clientes/'+key,'sisventas/clientes_unificados_indice/'+key,'sisventas/clientes_unificados/'+group];
+ const commands=b.commands.filter(c=>c.value?.[paths[0]]);
+ a.equal(commands.length,1);
+ const [command]=commands;
+ a.equal(command.kind,'atomic');
+ a.deepEqual(Object.keys(command.expectedHashes).sort(),paths.slice().sort());
+ a.ok(command.value[paths[1]]);
+ a.ok(command.value[paths[2]+'/sedes/'+command.value[paths[1]].sedeKey]);
+ const commits=b.commits.filter(x=>x[paths[0]]);
+ a.equal(commits.length,1);
+ a.ok(commits[0]['sv_labor_receipts/'+command.id]?.result.committed);
+}
 async function client({navigate,button,page,press,b}){
  await navigate('Clientes','clientes');
  await press(button(page.locator('#page-clientes'),'Nuevo cliente'));
@@ -99,7 +125,30 @@ async function client({navigate,button,page,press,b}){
  a.ok(ref?.clienteKey&&ref.sedeKey);
  const address=b.get('sisventas/clientes_unificados/'+ref.clienteKey+'/sedes/'+ref.sedeKey);
  a.equal(address.legacyFbKey,key);a.equal(address.direccion,row.dir);a.equal(address.activo,true);
- return key;
+ checkClientCommit(b,key,ref.clienteKey);
+ await page.waitForFunction(k=>clientesUnificadosIndice[k]&&clientesUnificadosData[clientesUnificadosIndice[k].clienteKey],key);
+ await press(page.locator('#page-clientes [title="Agregar domicilio"][data-ckey="'+key+'"]:visible'));
+ await m.waitFor();
+ await page.waitForFunction(()=>document.getElementById('nc-nm')?.readOnly);
+ a.equal(await m.locator('#nc-nm').inputValue(),'F8LOCAL');
+ a.equal(await m.locator('#nc-ap').inputValue(),'PRUEBA');
+ await m.locator('#nc-tel').fill('1123456790');
+ await m.locator('#nc-sede').fill('SUCURSAL');
+ await m.locator('#nc-dir').fill(secondAddress);
+ await press(m.locator('[onclick="guardarNuevoGenerico()"]'));
+ await m.waitFor({state:'hidden'});
+ const ids=Object.keys(b.get('sisventas/clientes')).filter(k=>k!=='c'&&k!==key);
+ a.equal(ids.length,1);
+ const [id]=ids;
+ const second=verifySite(b,id);
+ checkClientCommit(b,id,second.clienteKey);
+ a.equal(second.clienteKey,ref.clienteKey);
+ a.notEqual(second.sedeKey,ref.sedeKey);
+ a.deepEqual(b.get('sisventas/clientes/'+key),row);
+ a.deepEqual(b.get('sisventas/clientes_unificados/'+ref.clienteKey+'/sedes/'+ref.sedeKey),address);
+ a.deepEqual(b.get('sisventas/clientes_unificados_indice/'+key),ref);
+ await page.waitForFunction(k=>clientesData.some(c=>c.fbKey===k)&&clientesUnificadosIndice[k],id);
+ return id;
 }
 async function purchase({operator,press,button,page,sale,navigate,shot,sp,saleKey,b,phase,t}){
  const {f,kinds,denied}=operator;
@@ -186,4 +235,4 @@ async function purchase({operator,press,button,page,sale,navigate,shot,sp,saleKe
  a.equal(f.get('sv_purchase_commercial_active'),null);
  t.diagnostic(JSON.stringify({coordinated,received,available:f.get(ip).general,ordered:f.get(ip).enCompra,kinds}));
 }
-module.exports={seed,client,connect,purchase,needsCoordinator};
+module.exports={seed,client,connect,purchase,needsCoordinator,secondAddress,verifySite,checkClientCommit};

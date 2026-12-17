@@ -63,7 +63,7 @@ async function run(width,t,purchaseLabWithoutHistory=false){
    if(tag&&!body.includes(tag))body=body.replace('<script src="/fixture-start.js">',tag+'<script src="/fixture-start.js">');
   }else if(url.pathname==='/fixture-start.js'){
    if(f8)body=require('./helpers/f8-draft-port.cjs').install(body);
-   if(f8)body=body.replace("ref.path+'/copy-fixture'","ref.path+(ref.path==='sisventas/clientes'?'/client-f8':'/copy-fixture')");
+   if(f8)body=body.replace("ref.path+'/copy-fixture'","ref.path+(ref.path==='sisventas/clientes'?'/client-'+crypto.randomUUID():'/copy-fixture')");
    body=body.replace('window.tienePermiso=()=>true;window.permisoModulo=()=>true;window.svPuedeLeerDominio=()=>true;','');
   }else if(url.pathname==='/fixture-bootstrap.js'){
    body=body.replace("__moduleAuditSourceControl.hold(['productos','empleados']);",'');
@@ -100,7 +100,14 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   await press(button(list,'Nuevo presupuesto'));await form.waitFor();
   const name=f8?'F8LOCAL PRUEBA':'Cliente ficticio';
   await form.locator('#pp-cli').fill(name);
-  await press(page.locator('#busq-drop-global').getByText(name,{exact:true}).first());
+  const drop=page.locator('#busq-drop-global');
+  if(f8){
+   await drop.getByText(f8.secondAddress,{exact:true}).waitFor();
+   a.equal(await drop.getByText(name,{exact:true}).count(),2);
+   await press(drop.getByText(f8.secondAddress,{exact:true}));
+   a.equal(await form.locator('#pp-cli-id').inputValue(),clientKey);
+   a.ok((await form.locator('#pp-domicilio-seleccion').innerText()).includes(f8.secondAddress));
+  }else await press(drop.getByText(name,{exact:true}).first());
   const row=form.locator('#pp-body tr').first();
   await press(row.locator('.prod-selector'));
   await page.locator('#prod-drop-inp').fill('P-0');
@@ -134,6 +141,17 @@ async function run(width,t,purchaseLabWithoutHistory=false){
   phase='recarga';
   await page.reload();
   await page.locator('#ventas-tbody tr').nth(1).waitFor();
+  if(f8){
+   const link=f8.verifySite(b,clientKey);
+   await navigate('Clientes','clientes');
+   await page.waitForFunction(k=>clientesUnificadosIndice[k]&&clientesUnificadosData[clientesUnificadosIndice[k].clienteKey],clientKey);
+   a.deepEqual(await page.evaluate(k=>clientesUnificadosIndice[k],clientKey),link);
+   await press(page.locator('#page-clientes .cli-grupo-row:visible').filter({hasText:name}).locator('.cli-grupo-toggle'));
+   await page.locator('#page-clientes .cli-sede-row:visible').filter({hasText:f8.secondAddress}).waitFor();
+   f8.checkClientCommit(b,clientKey,link.clienteKey);
+   a.equal(b.get(bp).clienteFbKey,clientKey);a.equal(b.get(sp).clienteFbKey,clientKey);
+   await shot('site');
+  }
   await navigate('Cobranzas','cobranzas');
   phase='selector paginado';
   const picker=page.locator('#cob-venta');

@@ -37,18 +37,23 @@ for(const [restart,interrupt,late,lost,complete] of [[false,false],[true,false],
  if(lost){
   require('./helpers/qa-f8-cash.cjs').start(t,()=>f);
   const root=f.root;
-  root.FB_PATHS.clientes='sisventas/clientes';
-  Object.assign(root,{clientesData:[],clientesUnificadosIndice:{},clientesUnificadosData:{}});
-  require('./helpers/app-functions.cjs').load(root,['_clienteFirmaAlta','_clienteClaveEstructura','_clienteCategoriaSede','_clienteContextoPersistencia','svEsperarRespuestaGuardado','sincronizarClienteEnEstructura','fbGuardarCliente']);
+  require('./helpers/f8-client-atomic.cjs').install(f);
   const customer={nombre:'Cliente cadena sintética',id:'SYN-CHAIN-C',activo:true,dir:'FICTICIA 123'};
   const start=f.commits.length;
   const created=await root.fbGuardarCliente(customer);
-  a.equal(f.commits.length,start+2,'alta y proyección de domicilio');
+  a.equal(f.commits.length,start+1,'ficha, índice y sede en el mismo guardado');
   a.equal(created.pendientes.length,0);
   clientKey=created.cliente.fbKey;a.ok(clientKey);
   a.equal(f.get('sisventas/clientes/'+clientKey).dir,customer.dir);
-  a.ok(f.get('sisventas/clientes_unificados_indice/'+clientKey));
+  const ref=f.get('sisventas/clientes_unificados_indice/'+clientKey);
+  a.ok(ref?.clienteKey&&ref.sedeKey);
+  require('./helpers/f8-operator.cjs').checkClientCommit(f,clientKey,ref.clienteKey);
+  const path='sisventas/clientes_unificados/'+ref.clienteKey+'/sedes/'+ref.sedeKey;
+  const site=f.get(path);
+  a.equal(site.legacyFbKey,clientKey);a.equal(site.direccion,customer.dir);
   await reopen();
+  a.deepEqual(f.get('sisventas/clientes_unificados_indice/'+clientKey),ref);
+  a.deepEqual(f.get(path),site);
  }
  const k=f.keys,read=b=>f.get('sisventas/'+b);
  a.deepEqual(read('ventas'),{});

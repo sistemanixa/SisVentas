@@ -7043,120 +7043,6 @@ function _chequearCambioHistCliente() {
   }
 }
 
-function sincronizarDireccionClienteEnOTs(clienteAnterior, clienteNuevo, opciones) {
-  if (!window.fbDB || !clienteNuevo) return Promise.resolve(0);
-  opciones = opciones || {};
-  var vigente = opciones.vigente || function(){ return true; };
-  var direccionAnterior = String((clienteAnterior && (clienteAnterior.dir || clienteAnterior.direccion)) || '').trim();
-  var direccionNueva = String(clienteNuevo.dir || clienteNuevo.direccion || '').trim();
-  if (!direccionNueva || direccionNueva === direccionAnterior) return Promise.resolve(0);
-
-  var normalizar = function(valor) {
-    return String(valor || '').trim().toLocaleUpperCase('es-AR');
-  };
-  var referenciasCliente = [
-    clienteNuevo.fbKey, clienteNuevo.id,
-    clienteAnterior && clienteAnterior.fbKey, clienteAnterior && clienteAnterior.id
-  ].filter(Boolean).map(String);
-  var nombresCliente = [
-    clienteNuevo.nombre,
-    clienteAnterior && clienteAnterior.nombre
-  ].filter(Boolean).map(normalizar);
-  var estadosCerrados = ['COMPLETADA','COMPLETADO','FINALIZADA','FINALIZADO','CANCELADA','CANCELADO','ANULADA','ANULADO','CERRADA','CERRADO','TERMINADA','TERMINADO'];
-  var ordenes = Array.isArray(otData) ? otData : Object.values(otData || {});
-  var clientes = Array.isArray(clientesData) ? clientesData : Object.values(clientesData || {});
-  function corresponde(ot) {
-    if (!ot || !ot.fbKey || /[.#$\[\]\/\x00-\x1f\x7f]/.test(ot.fbKey) || estadosCerrados.indexOf(normalizar(ot.estado)) >= 0) return false;
-    // El domicilio explícito tiene prioridad sobre un nombre o cliente principal.
-    var domicilios = [ot.domicilioFbKey, ot.sedeFbKey, ot.clienteSedeFbKey, ot.domicilioId, ot.sedeId].filter(Boolean).map(String);
-    if (domicilios.length && !domicilios.every(function(valor){ return referenciasCliente.indexOf(valor) >= 0; })) return false;
-    var referenciasOT = [ot.clienteFbKey, ot.clienteKey, ot.clienteId, ot.idCliente, ot.id_cli].filter(Boolean).map(String);
-    var referencias = domicilios.length ? domicilios : referenciasOT;
-    if (referencias.length) {
-      if (!referencias.some(function(valor){ return referenciasCliente.indexOf(valor) >= 0; })) return false;
-      // Un ID legacy repetido o referencias a dos clientes no identifican una sede.
-      if (referencias.some(function(valor){ return clientes.some(function(cli){
-        return cli && [cli.fbKey, cli.id].filter(Boolean).map(String).indexOf(valor) >= 0 && referenciasCliente.indexOf(String(cli.fbKey || cli.id)) < 0;
-      }); })) return false;
-    } else {
-      var nombre = normalizar(ot.cliente || ot.clienteNombre || ot.nombreCliente);
-      if (!nombre || nombresCliente.indexOf(nombre) < 0) return false;
-      var coincidencias = clientes.filter(function(cli){ return cli && normalizar(cli.nombre) === nombre; });
-      var claves = Array.from(new Set(coincidencias.map(function(cli){ return String(cli.fbKey || cli.id || ''); }).filter(Boolean)));
-      if (claves.length > 1) return false;
-    }
-    var direccionOT = String(ot.dir || ot.direccion || ot.domicilio || ot.direccionInstalacion || '').trim();
-    // Si la OT tiene otra dirección escrita expresamente, se conserva como dirección de instalación.
-    return !direccionOT || !!direccionAnterior && normalizar(direccionOT) === normalizar(direccionAnterior);
-  }
-  var clavesPendientes = Array.from(new Set(ordenes.filter(corresponde).map(function(ot){ return String(ot.fbKey); })));
-  var cursor = 0, confirmadas = 0, fallo = null;
-  return Promise.all(Array.from({length:Math.min(6, clavesPendientes.length)}, async function(){
-    while (!fallo && cursor < clavesPendientes.length) {
-      if (!vigente()) { fallo = new Error('La vista o la sesión cambió; hay OT pendientes de sincronizar'); break; }
-      var key = clavesPendientes[cursor++];
-      var actuales = Array.isArray(otData) ? otData : Object.values(otData || {});
-      var ot = actuales.find(function(registro){ return registro && String(registro.fbKey) === key; });
-      if (!corresponde(ot)) continue;
-      try {
-        if (typeof svTransaccionConEstadoActual !== 'function' || !window.fbRunTransaction) throw new Error('No está disponible la sincronización protegida de OT');
-        var ref = window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + key);
-        // El SDK necesita mantener esta clave mientras resuelve el CAS. Un GET
-        // aislado no retiene su caché y puede simular que una OT existente falta.
-        // La escucha puntual termina con el acuse/error/plazo/contexto, sin
-        // reemplazar la base ni reconstruir una OT que haya sido eliminada.
-        var acuse = await svTransaccionConEstadoActual(ref, function(actual){
-          if (fallo || !vigente() || !actual || !corresponde(Object.assign({}, actual, {fbKey:key}))) return;
-          return Object.assign({}, actual, {dir:direccionNueva, direccion:direccionNueva, tsUltimaEdicion:Date.now(), usuarioUltimaEdicion:currentUser || 'Sistema'});
-        }, function(){ return !fallo && vigente(); });
-        if (!acuse.committed) {
-          if (!vigente()) throw new Error('La sesión cambió antes de confirmar una OT');
-          continue;
-        }
-        confirmadas++;
-        if (vigente()) {
-          var locales = Array.isArray(otData) ? otData : Object.values(otData || {});
-          var local = locales.find(function(registro){ return registro && String(registro.fbKey) === key; });
-          if (corresponde(local)) { local.dir = direccionNueva; local.direccion = direccionNueva; }
-        }
-      } catch (error) { if (!fallo) fallo = error; }
-    }
-  })).then(function(){
-    // Esperar todos los vuelos iniciados incluso si uno falla: no anunciar un
-    // resultado mientras otras escrituras de esta misma operación siguen pendientes.
-    if (fallo) { fallo.otConfirmadas = confirmadas; fallo.otPendientes = clavesPendientes.length - confirmadas; throw fallo; }
-    return confirmadas;
-  });
-}
-
-function sincronizarClienteEnEstructura(cli, clienteKeyForzado, edicion) {
-  if (!window.fbDB || !window.fbUpdate || !cli || !cli.fbKey) return Promise.resolve();
-  var indice = clientesUnificadosIndice[String(cli.fbKey)] || null;
-  var clienteKey = clienteKeyForzado || (indice && indice.clienteKey ? indice.clienteKey : _clienteClaveEstructura([cli.fbKey]));
-  var sedeKey = indice && indice.sedeKey ? indice.sedeKey : 'sede_' + String(cli.fbKey).replace(/[^A-Za-z0-9_-]/g, '_');
-  var estructura = clientesUnificadosData[clienteKey] || {};
-  var legacyKeys = Array.from(new Set((estructura.legacyFbKeys || []).concat([String(cli.fbKey)])));
-  var actualizacion = {};
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/esquema'] = 1;
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/nombre'] = estructura.nombre || cli.nombre || '';
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/principalLegacyFbKey'] = estructura.principalLegacyFbKey || cli.fbKey;
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/legacyFbKeys'] = legacyKeys;
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/cantidadSedes'] = legacyKeys.length;
-  actualizacion['sisventas/clientes_unificados/' + clienteKey + '/actualizadoEn'] = Date.now();
-  var rutaSede = 'sisventas/clientes_unificados/' + clienteKey + '/sedes/' + sedeKey;
-  var sede = {
-    legacyFbKey: cli.fbKey, legacyId: cli.id || '', nombreOriginal: cli.nombre || '',
-    direccion: cli.dir || cli.direccion || '', categoria: _clienteCategoriaSede(cli),
-    telefono: cli.telefono || cli.tel || '', email: cli.mail || cli.email || '', activo: cli.activo !== false
-  };
-  if (edicion) {
-    delete sede.activo;
-    Object.keys(sede).forEach(function(campo){ actualizacion[rutaSede+'/'+campo] = sede[campo]; });
-  } else actualizacion[rutaSede] = sede;
-  actualizacion['sisventas/clientes_unificados_indice/' + cli.fbKey] = { clienteKey:clienteKey, sedeKey:sedeKey, actualizadoEn:Date.now() };
-  return window.fbUpdate(window.fbRef(window.fbDB), actualizacion);
-}
-
 function _clienteContextoPersistencia(esEdicion) {
   var uid = window.currentUserUid, auth = window.fbAuth && window.fbAuth.currentUser, rol = window.currentRole;
   var revision = ((window.PERMISOS_ROLES || {})[rol] || {}).indiceRevision || 0;
@@ -7181,86 +7067,74 @@ function _clienteFirmaAlta(datos) {
 
 function fbGuardarCliente(cli, opciones) {
   opciones = opciones || {};
-  var contexto = _clienteContextoPersistencia(!!(cli && cli.fbKey));
+  var edicion = !!cli?.fbKey, contexto = _clienteContextoPersistencia(edicion);
   var vigente = function(){ return contexto() && (!opciones.vigente || opciones.vigente()); };
-  if (!window.fbDB) return Promise.reject(new Error('Sin conexión Firebase'));
-  if (!vigente()) return Promise.reject(new Error('La sesión o el permiso cambió. Volvé a abrir el cliente.'));
-  if (window.navigator && window.navigator.onLine === false) return Promise.reject(new Error('Sin conexión. Volvé a intentar cuando vuelva Internet.'));
-  var clienteKeyEstructura = cli && cli._clienteEstructuraDestinoKey || '';
-  var datos = Object.assign({}, cli);
+  var datos = Object.assign({}, cli), destino = datos._clienteEstructuraDestinoKey || '';
   delete datos._clienteEstructuraDestinoKey;
-  var edicion = !!datos.fbKey;
-  // La ficha no es dueña del estado, ni al persistir ni al fusionar el acuse.
-  if (edicion) {
-    delete datos.activo;
-    delete datos.activoRevision;
+  var base = opciones.baseEdicion, intento = opciones.intento;
+  if (!edicion && !intento && cli) {
+    var intentos = fbGuardarCliente.intentos || (fbGuardarCliente.intentos = new WeakMap());
+    intento = intentos.get(cli) || {};
+    intentos.set(cli,intento);
   }
-  var r = window.fbRef(window.fbDB, FB_PATHS.clientes);
-  var anterior = (clientesData || []).find(function(actual){ return actual.fbKey === datos.fbKey; });
-  anterior = anterior ? Object.assign({}, anterior) : null;
+  var port = window.SVV4ClientAddressEdit;
+  function detener(){
+    throw Object.assign(Error('Revisá la ficha, la sesión y la coordinación del cliente.'),{code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
+  }
   return Promise.resolve().then(async function(){
-    if (!vigente()) throw new Error('La vista o la sesión cambió antes de guardar');
-    var addressEdit = window.SVV4ClientAddressEdit;
-    if (datos.fbKey && (opciones.baseEdicion || window.SVV4Session || addressEdit) && (typeof addressEdit?.address !== 'function' || typeof addressEdit?.create !== 'function')) {
-      // Sin el coordinador sólo se admite una ficha cuyo domicilio siga intacto.
-      var direccionBase = String(opciones.baseEdicion?.dir || opciones.baseEdicion?.direccion || '').trim();
-      var direccionActual = String(anterior?.dir || anterior?.direccion || '').trim();
-      var direccionNueva = String(datos.dir || datos.direccion || '').trim();
-      var aliasDistinto = [opciones.baseEdicion, anterior, datos].some(function(ficha) {
-        return ficha && ['dir','direccion'].some(function(campo) {
-          return ficha[campo] != null && String(ficha[campo]).trim() !== direccionNueva;
-        });
-      });
-      if (!anterior || opciones.baseEdicion?.fbKey !== datos.fbKey || direccionBase !== direccionNueva || direccionActual !== direccionNueva || aliasDistinto) {
-        throw Object.assign(new Error('No se pudo comprobar el domicilio. Recargá la aplicación antes de editar.'), {code:'SV_V4_CLIENT_ADDRESS_CONFLICT'});
-      }
-    } else if (datos.fbKey && addressEdit && (addressEdit.address(opciones.baseEdicion || anterior) !== addressEdit.address(datos))) {
-      if (!opciones.baseEdicion) throw new Error('Volvé a abrir el cliente antes de cambiar su domicilio.');
-      var connection = clientesUnificadosIndice[String(datos.fbKey)];
-      return addressEdit.create(window).save({
-        baseline:opciones.baseEdicion, record:datos, connection:connection,
-        orders:Array.isArray(otData) ? otData : Object.values(otData || {}),
-        context:vigente, actorName:currentUser, category:_clienteCategoriaSede(datos)
-      });
+    if (!cli || !window.fbDB || window.navigator?.onLine === false || !vigente() ||
+        !port?.create || port !== window.SVV4ClientAddressEdit || !window.SVClientAccountHost?.coordinated) detener();
+    var editor = port.create(window);
+    // Si la vista falló tras el alta, aún puede faltar el índice en memoria.
+    // Sólo la misma sesión puede retomar esa ficha. El comando relee las tres rutas.
+    var altaConfirmada = edicion && !base && intento?.confirmado;
+    if (altaConfirmada) {
+      if (!intento.contexto?.() || intento.ref?.key !== datos.fbKey) detener();
+      base = altaConfirmada.cliente;
     }
-    if (datos.fbKey) await svEsperarRespuestaGuardado(window.fbUpdate(window.fbRef(window.fbDB, FB_PATHS.clientes + '/' + datos.fbKey), datos));
-    else {
-      if (!window.fbRunTransaction) throw new Error('Recargá la aplicación para confirmar el cliente con seguridad');
-      var intento = opciones.intento || {};
-      if (intento.contexto && !intento.contexto()) throw new Error('La sesión del intento anterior cambió. Volvé a abrir el cliente.');
-      var firmaAlta = _clienteFirmaAlta(datos);
-      if (intento.ref && intento.firmaDatos !== firmaAlta) throw new Error('Hay un cliente sin confirmar. Restablecé sus datos anteriores y reintentá antes de crear otro.');
+    if (edicion) {
+      if (!base || datos.fbKey !== base.fbKey || destino) detener();
+      delete datos.activo;
+      delete datos.activoRevision;
+    } else {
+      var firma = _clienteFirmaAlta(datos);
+      if (intento.contexto && !intento.contexto()) detener();
       if (!intento.ref) {
-        // Reservar una clave no escribe. El mismo formulario la conserva si se
-        // pierde el acuse, sin crear otro cliente ni pisar una edición ajena.
-        intento.ref = window.fbPush(r);
-        if (!intento.ref || !intento.ref.key) throw new Error('No se pudo preparar el cliente');
+        var ref = window.fbPush(window.fbRef(window.fbDB, FB_PATHS.clientes));
+        if (!ref?.key) detener();
         delete datos.fbKey;
-        intento.datos = JSON.parse(JSON.stringify(datos));
-        intento.firmaDatos = firmaAlta;
+        Object.assign(intento,{ref:ref,firmaDatos:firma,destino:destino,datos:JSON.parse(JSON.stringify(datos)),contexto:intento.contexto||contexto});
       }
-      function firmaRegistro(valor){
-        return JSON.stringify(valor, function(clave, item){ return item && typeof item === 'object' && !Array.isArray(item) ? Object.keys(item).sort().reduce(function(obj,k){ obj[k] = item[k]; return obj; }, {}) : item; });
-      }
-      var firmaEsperada = firmaRegistro(intento.datos);
-      var confirmado = await svEsperarRespuestaGuardado(window.fbRunTransaction(intento.ref, function(actual){
-        if (!vigente()) return;
-        if (actual === null) return intento.datos;
-        if (firmaRegistro(actual) === firmaEsperada) return actual;
-      }, {applyLocally:false}));
-      if (!confirmado || !confirmado.committed || firmaRegistro(confirmado.snapshot && confirmado.snapshot.val()) !== firmaEsperada) throw new Error('El cliente cambió. Revisá el registro antes de reintentar.');
-      datos = Object.assign({}, intento.datos, {fbKey:intento.ref.key});
-      cli.fbKey = datos.fbKey;
+      if (intento.firmaDatos !== firma || intento.destino !== destino) detener();
+      datos = Object.assign({},intento.datos,{fbKey:intento.ref.key});
     }
-    var resultado = { cliente:datos, cantidadOT:0, pendientes:[] };
-    // El cliente ya está confirmado. Un fallo de una proyección posterior no
-    // revierte ese acuse ni debe invitar a repetir un alta que ya existe.
-    if (!vigente()) { resultado.pendientes.push('OT y domicilios'); return resultado; }
-    try { if (anterior) resultado.cantidadOT = await sincronizarDireccionClienteEnOTs(anterior, datos, { vigente:vigente }); }
-    catch (errorOT) { resultado.cantidadOT = errorOT.otConfirmadas || 0; resultado.pendientes.push('direcciones de OT'); }
-    if (!vigente()) { resultado.pendientes.push('estructura de domicilios'); return resultado; }
-    try { await sincronizarClienteEnEstructura(datos, clienteKeyEstructura, edicion); }
-    catch (errorEstructura) { resultado.pendientes.push('estructura de domicilios'); }
+    var id = datos.fbKey;
+    if (typeof clientesUnificadosIndice === 'undefined' || !clientesUnificadosIndice) detener();
+    var mapa = clientesUnificadosIndice[id] || altaConfirmada?.mapa;
+    var grupo = destino || mapa?.clienteKey || _clienteClaveEstructura([id]);
+    var estructura = typeof clientesUnificadosData !== 'undefined' && clientesUnificadosData[grupo];
+    if (destino && !estructura) detener();
+    var cambiaDireccion = edicion && port.address(base).toUpperCase() !== port.address(datos).toUpperCase();
+    if (cambiaDireccion && (!mapa || typeof otData === 'undefined' || !otData)) detener();
+    var abierto = true;
+    var guardado = editor.save({
+      canBuild:function(){return abierto;},
+      baseline:edicion?base:null, record:datos, connection:mapa,
+      groupKey:grupo, destination:destino, structure:estructura||null, attempt:edicion?base:intento,
+      orders:cambiaDireccion ? (Array.isArray(otData)?otData:Object.values(otData)) : [],
+      context:vigente, actorName:currentUser, category:_clienteCategoriaSede(datos)
+    });
+    // Al vencer el plazo no iniciar un envío con lecturas aún pendientes.
+    // Una escritura ya enviada conserva su comprobación en el mismo intento.
+    try {
+      var resultado = await (typeof svEsperarRespuestaGuardado==='function'?svEsperarRespuestaGuardado(guardado):guardado);
+    } finally { abierto = false; }
+    if (!vigente()) detener();
+    if (!edicion) intento.confirmado = {
+      cliente:JSON.parse(JSON.stringify(resultado.cliente)),
+      mapa:{clienteKey:grupo,sedeKey:'sede_'+String(id).replace(/[^A-Za-z0-9_-]/g,'_')}
+    };
+    cli.fbKey = id;
     return resultado;
   });
 }

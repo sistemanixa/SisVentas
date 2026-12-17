@@ -7263,3 +7263,7 @@ SQLite local con evidencia externa independiente de la petición, respaldo y rev
 ### V4: retirar el módulo huérfano de nómina de la carga y la caché
 
 238/238 Node. El módulo retirado no exportaba funciones ni registraba acciones. Los controles de nómina permanecen. Se actualizó la referencia de la acción V4 para los campos de Clientes sin cambiar la comprobación histórica.
+
+### V4: guardar Clientes y domicilios en un comando y recuperar el resultado
+
+Ficha, vínculo, grupo y OT aplicables bajo la misma decisión. Sin coordinación se detiene el intento. Retirados dos escritores secundarios. 223/223 en pruebas de formulario y regresión más 52/52 de integración Node. Prueba de 1280 con dos domicilios en la variante previa al ajuste de lectura tardía, sin escritura real.
