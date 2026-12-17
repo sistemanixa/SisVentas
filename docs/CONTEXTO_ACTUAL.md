@@ -7415,3 +7415,7 @@ Revisión 20105e8d. Cambiaron exclusivamente emisor, proyecciones y proyector de
 ### V4: comprobar dependencias de todos los módulos copiados por Docker
 
 5/5 Node. Inspección estática de 316 archivos JS y 963 referencias relativas. El paquete combinado histórico de Cuentas e Indumentaria exige 21 fuentes originales, de las cuales nueve cambiaron en V4. La comprobación de dependencias no acredita montaje de rutas ni sustitución del paquete histórico.
+
+### V4: separar el montaje local de Cuentas e Indumentaria del contrato histórico
+
+62/62 en recursos del personal, incluido HTML a 390, 768 y 1280 con transporte de prueba. Montaje en memoria con huella explícita de 30 fuentes V4, desactivado por defecto. Sin sustituir el contrato anterior, modificar Dockerfile ni conectar servicios reales. La comprobación de las rutas aisladas y la del HTML son independientes.
