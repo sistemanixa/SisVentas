@@ -7023,3 +7023,7 @@ Matriz estática sobre cd04c12e con 183 operaciones, 45 módulos y 16 recorridos
 ### V4: comprobar el ciclo de venta al registrar cobros
 
 96 pruebas de cobro y retorno y 2 de anticipo, parciales y saldo con clave de presupuesto en el arnés. Pendiente integrar selector paginado antes de habilitar. Clientes en la vista del auditor tiene una optimización independiente, fuente clients.cjs 04AC63CE. Falta verificar alta, nueva sede y concurrencia antes de trasladarla.
+
+### V4: excluir cinco dependencias sin uso del paquete web
+
+Se conservan las fuentes usadas por los ensayos. La selección local distingue la versión 4 y no ejecuta publicación. Tres pruebas focales sobre el inventario web, pendientes trazas reales de uso.
