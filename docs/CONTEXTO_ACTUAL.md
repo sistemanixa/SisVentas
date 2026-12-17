@@ -7027,3 +7027,7 @@ Matriz estática sobre cd04c12e con 183 operaciones, 45 módulos y 16 recorridos
 ### V4: excluir cinco dependencias sin uso del paquete web
 
 Se conservan las fuentes usadas por los ensayos. La selección local distingue la versión 4 y no ejecuta publicación. Tres pruebas focales sobre el inventario web, pendientes trazas reales de uso.
+
+### V4: conservar la identidad de conversión al seleccionar una venta para cobrar
+
+82 casos de integración, incluido el selector paginado que antes perdía el vínculo. Se preservan clave, número, origen e identificador. Registros históricos sin UUID se distinguen de proyecciones incompletas. No se ejecutó migración real.

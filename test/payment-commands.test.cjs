@@ -283,3 +283,19 @@ test('Cobro vinculado conserva ciclo y su acuse no hidrata una reconversión',as
  await assert.rejects(f.commands.execute(f.actor,b),e=>e.statusCode===503&&e.code==='SV_LABOR_COMMIT_UNCONFIRMED');
  assert.deepEqual(copy(f.state.sisventas),before);
 });
+for(const mode of ['legacy','wrong-id','missing-id','new-cycle'])test('Cobro anterior con presupuesto y sin UUID '+mode,async()=>{
+ const sale={id:'V1',total:100,presupuestoFbKey:'P',...(mode==='new-cycle'?{conversionId:'c2'}:{})};
+ const f=fixture({sales:{v:sale},payments:{previous:{ventaFbKey:'v',ventaId:'V1',monto:10}}}),b=f.register();
+ if(mode!=='missing-id')b.opciones.solicitudes[0].ventaId=mode==='wrong-id'?'V2':'V1';
+ if(mode==='legacy'){
+  const ack=await f.commands.execute(f.actor,b);
+  assert.equal(ack.resultados[0].venta.totalPagado,50);
+  assert.equal(f.get('sisventas/pagos/new_payment').presupuestoFbKey,'P');
+  assert.equal((await f.commands.execute(f.actor,b)).replayed,true);
+  assertIndex(f);
+ }else{
+  const before=copy(f.state.sisventas);
+  await assert.rejects(f.commands.execute(f.actor,b),e=>e.code==='SV_PAYMENT_SALE_CHANGED');
+  assert.deepEqual(copy(f.state.sisventas),before);
+ }
+});

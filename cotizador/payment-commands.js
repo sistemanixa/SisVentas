@@ -24,8 +24,11 @@ function publicFields(record,fields){
 }
 function checkCycle(sale,ref,key){
  const id=String(sale.id||sale.numero||key);
+ const legacyBudget=sale.conversionId===undefined&&ref.presupuestoFbKey===undefined&&
+  typeof sale.presupuestoFbKey==='string'&&sale.presupuestoFbKey.length>0&&
+  ref.ventaFbKey===key&&String(ref.ventaId)===id;
  if((ref.ventaFbKey&&ref.ventaFbKey!==key)||(ref.ventaKey&&ref.ventaKey!==key)||
-    ref.conversionId!==sale.conversionId||ref.presupuestoFbKey!==sale.presupuestoFbKey||
+    ref.conversionId!==sale.conversionId||(!legacyBudget&&ref.presupuestoFbKey!==sale.presupuestoFbKey)||
     ((sale.conversionId!==undefined||sale.presupuestoFbKey!==undefined)&&String(ref.ventaId)!==id)||
     (sale.conversionId!==undefined&&(!sale.presupuestoFbKey||typeof sale.conversionId!=='string'||!sale.conversionId)))
   throw fail(409,'La venta o su conversión cambió. Volvé a abrir la ficha.','SV_PAYMENT_SALE_CHANGED');
