@@ -2,8 +2,9 @@
 const crypto=require('node:crypto'),Authority=require('./purchase-commercial-authority'),Materializer=require('./purchase-approval-materializer'),F=require('./sale-financial-dependencies-model');
 // Reuse only complete catalog originals read within this validation phase.
 // Preserve every scalar condition in the approval and reread parents before commit.
-async function readCatalogField(snapshots,path,read){
+async function readCatalogField(snapshots,path,read,pending){
  const m=/^(sisventas\/(productos|proveedores)\/[-A-Za-z0-9_]{1,160})\/(?:proveedores\/(0|[1-9][0-9]*)\/)?([a-zA-Z][a-zA-Z0-9_]*)$/.exec(path);
+ if(m&&pending?.has(m[1]))await pending.get(m[1]);
  if(!m||!snapshots.has(m[1])||m[4]==='constructor'||m[4]==='prototype')return read(path);
  let row=snapshots.get(m[1]);
  if(m[3]!==undefined){
@@ -45,8 +46,32 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
-   const snapshots=new Map(),queries=new Map();async function read(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await readCatalogField(snapshots,path,scope.get)));return structuredClone(snapshots.get(path));}
-   async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!queries.has(id))queries.set(id,{path,field,value,rows:structuredClone(await scope.query(path,field,value))});return structuredClone(queries.get(id).rows);}
+   const snapshots=new Map(),queries=new Map();
+   // Only this planner invocation shares work. Final checks use fresh providers.
+   const pendingReads=new Map(),pendingQueries=new Map();
+   async function once(cache,pending,key,load){
+    if(cache.has(key))return cache.get(key);
+    if(!pending.has(key)){
+     const work=load().then(value=>{
+      const copy=structuredClone(value);
+      cache.set(key,copy);
+      return copy;
+     }).finally(()=>pending.delete(key));
+     pending.set(key,work);
+    }
+    return pending.get(key);
+   }
+   async function read(path){
+    return structuredClone(await once(snapshots,pendingReads,path,
+     ()=>readCatalogField(snapshots,path,scope.get,pendingReads)));
+   }
+   async function query(path,field,value){
+    const id=JSON.stringify([path,field,value]);
+    const result=await once(queries,pendingQueries,id,async()=>({
+     path,field,value,rows:await scope.query(path,field,value)
+    }));
+    return structuredClone(result.rows);
+   }
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
    const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();

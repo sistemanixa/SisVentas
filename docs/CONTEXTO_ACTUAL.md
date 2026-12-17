@@ -7183,3 +7183,7 @@ Panel y comunicación con emulador de bajas sólo en laboratorio. El transporte 
 ### V4: comprobar recuperación de Compras con índices y vigencia de Agenda y Oficina
 
 50/50 pruebas técnicas en memoria de Compras. Se exige evidencia de origen para confirmar y no reenviar. 81/81 de Agenda y Oficina. Sin cambios en reglas ni uso real.
+
+### V4: compartir lecturas simultáneas dentro del cálculo de compra
+
+Se comparte por clave únicamente durante la planificación. La barrera final usa lecturas frescas. Ensayo con repeticiones concurrentes 44 a 42 llamadas, simple 36 sin cambio. 57/57 en recepción, confirmación y F8. No se midió latencia real.

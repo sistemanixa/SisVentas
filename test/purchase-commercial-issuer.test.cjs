@@ -10,7 +10,7 @@ async function fixture(){
   const claims=Issuer.commitClaims(actor.purchaseApprovalProof,actor,lease,patch);assert.equal(claims.svPurchaseCommercialApprovalOperationId,actor.input.operationId);assert.equal(Object.keys(patch).some(path=>path.startsWith('sisventas/')),false);f.commits++;for(const [path,value]of Object.entries(patch))set(path,value);
  }};
  const guard=createLaborGuard({store,now:()=>1000,uuid:()=> 'fence-approval-1',commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,purchaseCommercialWrites:true});
- const planner=async({read})=>{if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409,...f.rejection});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
+ const planner=async({read,query})=>{if(f.probe)await f.probe(read,query);if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409,...f.rejection});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
  f.store=store;f.issuer=Issuer.create({guard,store,planner,enabled:true,now:()=>1000});return f;
 }
 test('real Guard approval issuer emits only immutable authority and private snapshots, never the business write',async()=>{
@@ -40,3 +40,40 @@ test('explicit resolution atomically seals an uncommitted original attempt and n
 test('partial historical review identifies only a validated row and never exposes raw diagnostic fields',async()=>{for(const line of [2,-1,'PRIVATE']){const f=await fixture();f.reject=true;f.rejection={code:'SV_PURCHASE_LEGACY_PARTIAL_REVIEW',line,stage:'PRIVATE'};await f.issuer.process('operation1');const message=f.state.sv_purchase_approvals.operation1.message;assert.equal(message.includes('renglón 3'),line===2);assert.equal(message.includes('PRIVATE'),false);assert.match(message,/no vuelvas a cargarla/);assert.equal(f.state.sv_purchase_approvals.operation1.targets,undefined);}});
 
 test('replayed rejected request remains a rejection with no new approval commit',async()=>{const f=await fixture();f.reject=true;await f.issuer.process('operation1');const before=f.commits,result=await f.issuer.process('operation1');assert.equal(result.approved,false);assert.equal(result.status,'rejected');assert.equal(result.alreadyProcessed,true);assert.equal(f.commits,before);});
+
+test('emisión comparte consultas simultáneas y relee cada condición al confirmar',async()=>{
+ for(const race of ['none','query','catalog']){
+  const f=await fixture(),product='sisventas/productos/demo',field=product+'/nombre';
+  f.set(product,{nombre:'Demo'});
+  const reads=[],queries=[],original=f.store.read;
+  f.store.read=async path=>{
+   reads.push(path);
+   return race==='catalog'&&path===product&&reads.filter(p=>p===product).length===2?{nombre:'Cambio'}:original(path);
+  };
+  f.store.query=async(path,key,value)=>{
+   queries.push([path,key,value]);
+   const changed=race==='query'&&queries.filter(q=>q[2]===value).length===2;
+   return {a:{numero:value,revision:changed?2:1}};
+  };
+  f.probe=async(read,query)=>{
+   const lookup=n=>query('sisventas/ordenes','numero',n);
+   const [a,b,c,row,name]=await Promise.all([lookup(1),lookup(1),lookup('1'),read(product),read(field)]);
+   a.a.revision=5;
+   assert.equal(b.a.revision,1);
+   assert.equal(c.a.numero,'1');
+   assert.equal(row.nombre,name);
+   assert.equal(queries.length,2);
+   assert.equal(reads.includes(field),false);
+  };
+  if(race==='none'){
+   await f.issuer.process('operation1');
+   assert.equal(f.commits,1);
+   assert.equal(queries.length,4);
+   assert.equal(reads.filter(p=>p===product).length,2);
+   assert.equal(reads.includes(field),false);
+  }else{
+   await assert.rejects(f.issuer.process('operation1'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY'});
+   assert.equal(f.commits,0);
+  }
+ }
+});
