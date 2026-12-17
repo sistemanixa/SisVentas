@@ -19,7 +19,7 @@ const size=v=>Buffer.byteLength(JSON.stringify(v));
 const fail=()=>{throw Error('missing evidence');};
 async function seed(){
  const state={};
- const original={id:'OT-1',stockFlowRevision:2,_svListRevision:5,_svListOperation:'old',
+ const original={id:'OT-1',estado:'en_curso',stockFlowRevision:2,_svListRevision:5,_svListOperation:'old',
   materiales:{0:{productoKey:'product',vendida:3,entregada:0,instalada:0,cod:'P',desc:'Producto',notas:'no copiar'}},
   firma:'intacta',ventaFbKey:'sale',eliminado:false,adjuntos:[{archivoData:'adjunto-ficticio'}],
   notasTecnico:[{foto:'data:image/jpeg;base64,'}]};

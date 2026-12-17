@@ -77,7 +77,7 @@ function create({enabled=false,databaseId,authenticatedActor,readAsUser,readFres
   if(!ot||ot._svListSummary||ot.eliminado===true||ot.stockFlowRevision!==expectedRevision||
     ot._svListRevision!==expectedListRevision)deny();
   const access=await authorize({actor,kind:'delivery',otKey,original:structuredClone(ot),readFresh:raw});
-  if(access?.allowed!==true||typeof access.closed!=='boolean'||!same(actor,await identity()))deny();
+  if(access?.allowed!==true||!Joint.deliveryOpen(ot,access)||!same(actor,await identity()))deny();
   const projection=project(ot);
   // No client-supplied proof. Seal every dependency including omitted fields.
   const seals=Object.entries(old).map(([p,v])=>[p,digest(v)]);

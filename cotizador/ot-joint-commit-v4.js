@@ -10,6 +10,12 @@ const {isDeepStrictEqual:same}=require('node:util');
 const valid=s=>typeof s==='string'&&/^[-\w]{1,128}$/.test(s)&&!['__proto__','constructor','prototype'].includes(s);
 const kinds=new Map([['delivery','delivery'],['returnReceived','return'],['custody','custody']]);
 const reject=()=>{throw Error('Revisá el estado de la OT');};
+// Match the explicit states accepted by stock-clean-ot-patch.proofFor.
+// Never infer an active OT from missing history or from a negative closed check.
+function deliveryOpen(ot,access){
+ return access?.closed===false&&['pendiente','en_curso','en_proceso','asignada'].includes(ot?.estado)&&
+  !ot.eliminado&&!ot.anulada&&!ot.cancelada&&!ot.finalizada&&!ot.completada&&!ot.cerrada;
+}
 function applyLeaves(original,prefix,patch){
  const row=structuredClone(original);
  for(const [path,value] of Object.entries(patch)){
@@ -52,6 +58,7 @@ function create({Adapter,authenticatedActor,authorize,readFresh,isService,atomic
    const original=await raw(path);
    const access=await authorize({actor,kind:kinds.get(kind),otKey,original:structuredClone(original),readFresh:raw});
    if(access?.allowed!==true||typeof access.closed!=='boolean')reject();
+   if(kind==='delivery'&&!deliveryOpen(original,access))reject();
    if(lines?.some(l=>l&&Object.hasOwn(l,'undoDelivery'))&&(access.closed||actor.role!=='admin'||kind!=='delivery'))reject();
    Policy.authority(profile,permissions,kinds.get(kind),access.closed);
    const marker=await raw('sisventas/config/stockFlow');
@@ -89,4 +96,4 @@ function create({Adapter,authenticatedActor,authorize,readFresh,isService,atomic
   }
  };
 }
-module.exports={create};
+module.exports={create,deliveryOpen};

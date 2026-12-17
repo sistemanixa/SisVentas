@@ -28,11 +28,23 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   return {profile,permissions};
  }
  async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false,archiveOT=false){
-  const salePath='sisventas/ventas/'+saleKey,sale=await read(salePath);
-  if(!sale)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
-  const original=structuredClone(sale);delete original.fbKey;
-  if(sale.fbKey!=null&&sale.fbKey!==saleKey||digest(original)!==expectedHash)throw fail('La venta cambió. Volvé a abrir el original antes de eliminar.');
-  const targeted=Targeted.isProvider(store.saleDeleteTargetedEvidence)?await store.saleDeleteTargetedEvidence({saleKey,read}):null;
+  const salePath='sisventas/ventas/'+saleKey;
+  function checkedSale(row){
+   if(!row)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
+   const original=structuredClone(row);delete original.fbKey;
+   if(row.fbKey!=null&&row.fbKey!==saleKey||digest(original)!==expectedHash)throw fail('La venta cambió. Volvé a abrir el original antes de eliminar.');
+   return row;
+  }
+  // The indexed provider loads the original inside its coverage window.
+  // Validate there before expanding links. Never reuse a previous phase.
+  async function readOriginal(path){
+   const value=await read(path);
+   return path===salePath?checkedSale(value):value;
+  }
+  const targeted=Targeted.isProvider(store.saleDeleteTargetedEvidence)
+   ?await store.saleDeleteTargetedEvidence({saleKey,read:readOriginal})
+   :null;
+  const sale=targeted?targeted.collections.ventas[saleKey]:checkedSale(await read(salePath));
   const financial=targeted?targeted.financial:await store.saleDeleteFinancialEvidence({saleKey,read,query,operationId});
   if(financial?.schema!==1||financial.saleKey!==saleKey||financial.scope!=='complete-financial-dependencies'||typeof financial.generation!=='string'||!financial.generation||!Number.isSafeInteger(financial.revision)||financial.revision<1||!['gastos','ctaemp','comisiones_generacion','sv_commission_generation'].every(domain=>/^[a-f0-9]{64}$/.test(financial.sources?.[domain]||''))||!Array.isArray(financial.dependencies))throw fail('Falta cobertura financiera completa de esta venta; no se eliminó ningún registro.');
   if(financial.dependencies.length)throw Object.assign(Error('La venta conserva comisiones o movimientos financieros. Resolvé esas dependencias antes de eliminar; no se modificó ningún registro.'),{statusCode:409,code:'SV_SALE_DELETE_FINANCIAL_DEPENDENCY'});

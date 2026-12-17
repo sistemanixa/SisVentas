@@ -16,7 +16,7 @@ async function setup(kind='delivery',now=()=>400,seed){
  set(t,'sisventas/config/stockFlow',{schema:1,ready:true,cutId:'cut'});
  const row={productoKey:'product',vendida:3,entregada:kind==='delivery'?0:2,instalada:0};
  if(kind==='returnReceived')row.devueltaPendiente=2;
- const original={id:'OT-1',stockFlowRevision:2,materiales:{0:row},firma:'intacta',ventaFbKey:'sale',eliminado:kind==='returnReceived'};
+ const original={id:'OT-1',estado:'en_curso',stockFlowRevision:2,materiales:{0:row},firma:'intacta',ventaFbKey:'sale',eliminado:kind==='returnReceived'};
  if(seed)seed(original);
  set(t,path,original);set(t,'sisventas/listados_resumen/ordenes_trabajo/ot',List.summary('ordenes_trabajo',original));
  const stock={general:11,stockFlowRevision:2,_svReadRevision:5,_svReadOperation:'oc1',enCompra:1};
@@ -294,7 +294,7 @@ test('espejo anterior incoherente no se repara de forma implícita',async()=>{
 test('sin transporte condicional no se fabrica un servicio',()=>{
  a.throws(()=>Service.create({Adapter,authenticatedActor:a.fail,authorize:a.fail,readFresh:a.fail,isService:a.fail}));
 });
-async function wire(seed,observe=()=>{},httpTest){
+async function wire(seed,observe=()=>{},httpTest,trial){
  const point=(stage,p)=>{
   const value=get(f.t,p);
   observe(stage,p,value);
@@ -345,7 +345,9 @@ async function wire(seed,observe=()=>{},httpTest){
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
  root.SVOTLifecycle=require('../js/modules/ot-lifecycle').create(root);
  const provider=require('../js/core/v4/receipt-transport').create({databaseURL:app.options.databaseURL,serviceOrigin:'https://service.invalid'});
- await Client.install(root,{provider,cutId:'cut',confirmCut:async port=>(await port.readFresh('sisventas/config/stockFlow')).ready});
+ const install={provider,cutId:'cut',confirmCut:async port=>(await port.readFresh('sisventas/config/stockFlow')).ready};
+ if(trial===undefined)await Client.install(root,install);
+ else await installAbsentTrial(root,install,trial);
  const ot={...get(f.t,path),fbKey:'ot'},kind='delivery';
  f.root=root;f.values=values;
  f.send=()=>root.SVOTLifecycle.save(ot,{entregas:[{index:0,qty:1}]},{kind});
@@ -771,8 +773,8 @@ test('deshacer no usa update SDK sin confirmación conjunta',async()=>{
 });
 
 const absentMirror='sisventas/compras_resumen/inventario_operativo/product';
-async function absentWire(){
- const f=await wire();
+async function absentWire(observe){
+ const f=await wire(undefined,observe,undefined,absenceTrial);
  set(f.t,sku,null);set(f.t,absentMirror,null);
  return f;
 }
@@ -1113,4 +1115,101 @@ test('Preparación mínima no admite deshacer ni otro corte al confirmar',async(
    {code:'VALIDATION_FAILED'});
   a.equal(x.f.attempts,0);a.equal(x.reads.length,1);
  }
+});
+
+for(const change of [{estado:null},{estado:'anulada'},{estado:'finalizada'},{estado:'completada'},
+ {estado:'cerrada'},{estado:'con_observaciones'},{estado:'desconocida'},{anulada:true},{cancelada:true},
+ {finalizada:true},{eliminado:true}])test('Joint sólo OT activa '+JSON.stringify(change),async()=>{
+ const f=await setup('delivery',()=>400,ot=>{
+  Object.assign(ot,change);if(ot.estado===null)delete ot.estado;
+  ot.audit=[{accion:'intervención anterior'}];
+ });
+ const old=structuredClone(f.t);
+ await a.rejects(f.run);a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,old);
+});
+for(const state of ['pendiente','en_proceso','en_curso','asignada'])test('Joint activa '+state,async()=>{
+ const f=await setup('delivery',()=>400,ot=>{ot.estado=state;ot.audit=[{accion:'anterior'}];});
+ const old=get(f.t,path);
+ await f.run();a.equal(f.writes,1);
+ a.equal(get(f.t,path).estado,state);a.deepEqual(get(f.t,path).audit,old.audit);
+});
+for(const state of [null,'anulada','finalizada'])test('Compacta bloquea antes de proyectar '+state,async()=>{
+ const x=await miniFixture(ot=>{if(state===null)delete ot.estado;else ot.estado=state;});
+ const old=structuredClone(x.f.t);await a.rejects(x.prepare(x.options),{code:'VALIDATION_FAILED'});
+ a.equal(x.f.attempts,0);a.deepEqual(x.f.t,old);
+});
+test('Compacta no desconoce cierre comunicado por autoridad',async()=>{
+ const x=await miniFixture();
+ x.options.authorize=async()=>({allowed:true,closed:true});
+ await a.rejects(x.prepare(x.options),{code:'VALIDATION_FAILED'});a.equal(x.f.attempts,0);
+});
+
+// Test-only boot choice, never inferred from a failed read, rejection or stock quantity.
+const absenceTrial=Symbol('explicit Joint sandbox');
+async function installAbsentTrial(root,options,selection){
+ if(selection!==absenceTrial||root.fbApp?.options?.databaseURL!=='https://demo.invalid'||
+    root.SVOTDirectConfig?.enabled===true||typeof options.provider?.otMaterials!=='function')
+  throw Error('OT_TRIAL_DISABLED');
+ await Client.install(root,options);
+}
+test('OT opt-in · explicit selection only',async()=>{
+ for(const option of [true,false,'joint',null,{error:'DENIED'}])
+  await a.rejects(wire(undefined,undefined,undefined,option),/OT_TRIAL_DISABLED/);
+ for(const root of [{fbApp:{options:{databaseURL:'https://other.invalid'}}},
+  {fbApp:{options:{databaseURL:'https://demo.invalid'}},SVOTDirectConfig:{enabled:true}}])
+  await a.rejects(installAbsentTrial(root,{provider:{otMaterials:a.fail}},absenceTrial),/OT_TRIAL_DISABLED/);
+});
+test('OT opt-in · two absent records, authenticated confirmation and no retry after lost ACK',async()=>{
+ const f=await absentWire();f.lost=true;
+ await a.rejects(f.send,{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ await a.rejects(f.send);
+ a.equal(f.calls,1);a.equal(f.writes,1);a.equal(f.attempts,1);
+ for(const p of [sku,absentMirror]){
+  a.ok(Object.hasOwn(f.plan.preconditions,p));a.equal(f.plan.preconditions[p],null);
+  a.equal(get(f.t,p).general,0);a.equal(get(f.t,p).stockFlowRevision,1);
+ }
+ for(const p of ['sv_chat_roles/actor','sv_permisos/admin','sv_access_resets/actor','sisventas/config/stockFlow',
+  'sv_chat_directorio/actor','sisventas/productos/product',path])a.ok(Object.hasOwn(f.plan.preconditions,p),p);
+ a.equal(get(f.t,path).remitosEntrega.op.ajustesStock[0].sinRegistro,true);
+ a.equal((await f.resolve()).status,'committed');a.equal(f.calls,1);a.equal(f.writes,1);
+});
+for(const point of [sku,absentMirror]){
+ for(const phase of ['client','provider'])test('OT opt-in · read error '+phase+' '+point,async()=>{
+  let hit=false;
+  const f=await absentWire((stage,p)=>{if(stage===phase&&p===point){hit=true;throw Error('offline');}});
+  const before=structuredClone(f.t);
+  await a.rejects(f.send);a.ok(hit);a.equal(f.calls,phase==='client'?0:1);
+  a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,before);
+ });
+}
+for(const [label,change] of Object.entries({
+ reset:f=>set(f.t,'sv_access_resets/actor',{required:true}),
+ role:f=>set(f.t,'sv_chat_roles/actor/activo',false),
+ cut:f=>set(f.t,'sisventas/config/stockFlow/cutId','other'),
+ partial:f=>set(f.t,absentMirror,{general:0})
+}))test('OT opt-in · no fallback '+label,async()=>{
+ const f=await absentWire();change(f);const before=structuredClone(f.t);
+ await a.rejects(f.send);a.equal(f.calls,['partial','cut'].includes(label)?0:1);
+ a.equal(f.writes,0);a.equal(f.attempts,0);a.deepEqual(f.t,before);
+});
+for(const target of ['sv_permisos/admin/indiceRevision','sisventas/config/stockFlow/cutId'])
+ test('OT opt-in · race at apply '+target,async()=>{
+  const f=await absentWire();let expected;
+  f.between=t=>{
+   set(t,target,target.endsWith('cutId')?'other':2);
+   expected=structuredClone(t);
+  };
+  await a.rejects(f.send);a.equal(f.calls,1);a.equal(f.attempts,1);a.equal(f.writes,0);
+  a.deepEqual(f.t,expected);
+ });
+test('OT opt-in · same provider when SKU exists, no routing by shortage',async()=>{
+ const f=await wire(undefined,undefined,undefined,absenceTrial);
+ a.equal((await f.send()).confirmed,true);
+ a.equal(f.plan.preconditions[sku].general,11);a.equal(f.plan.preconditions[absentMirror].general,11);
+ a.equal(f.calls,1);a.equal(f.attempts,1);a.equal(f.writes,1);a.equal(get(f.t,sku).general,10);
+});
+test('OT opt-in · missing provider or expired identity never uses direct update',async()=>{
+ await a.rejects(installAbsentTrial({fbApp:{options:{databaseURL:'https://demo.invalid'}}},{},absenceTrial),/OT_TRIAL_DISABLED/);
+ const f=await absentWire();const before=structuredClone(f.t);f.root.currentUserUid='changed';
+ await a.rejects(f.send);a.equal(f.calls,0);a.equal(f.writes,0);a.deepEqual(f.t,before);
 });

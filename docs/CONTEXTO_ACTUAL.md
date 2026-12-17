@@ -6865,3 +6865,9 @@ reg140 2042 aprobadas, 0 fallos y 53 omitidas (52 de paquetes y una métrica his
 Al reactivar o desactivar un domicilio comprobar y coordinar ficha y sede. Identificador ambiguo impide confirmar, reproducido antes y luego 11/11. Reversión de remitos parciales para una línea con evidencia completa y confirmación informativa. F8 reproduce corte al cobrar y comisión única con datos sintéticos. Prueba de preparación HTTP mínima desactivada por mayor costo agregado.
 
 Regresión intermedia reg142 con 2288 aprobadas, 53 omitidas. Tras deltas adicionales f145 con 245 aprobadas sin omisiones. En pruebas históricas de paquetes 12 aprobadas y 9 fallidas con fuentes corrientes. Ambas familias aprueban 21/21 sólo con fuentes y dependencia fijadas, sin certificar V4. Chrome inicial de Clientes 6/10, faltan montaje y recontrol para cancelar eliminación y baja de sede. Emulador OT y Exterior sin cerrar. Sólo local.
+
+### V4 local — OT y eliminación administrativa
+
+El emulador con reglas completas 17becd45 y operaciones emitidas después de compilar confirma entrega directa de uno y dos SKU sin faltante, 1253 y 901 ms para una muestra de cada una. Instalación, devolución pendiente y retorno admitidos. Rechaza regularización y deshacer, sin dar por habilitado el ensayo alternativo. La preparación mínima y el compromiso conjunto requieren estado activo explícito. f158 280/280 Node.
+
+Venta simple con revisión de impacto y confirmación baja de 182 a 179 GET en memoria. Validación con cien dependencias 316 a 216. Índice opcional sólo de laboratorio 111 GET, 12/12 pruebas, sin mantener índice en operación real. reg155 anterior al último ajuste de estado, 2492 aprobadas y 53 omitidas. No se acreditó compatibilidad del servidor V4 con los paquetes históricos de despliegue. Sin publicar.

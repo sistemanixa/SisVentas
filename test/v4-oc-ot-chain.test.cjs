@@ -36,7 +36,7 @@ async function setup(mode='normal',closing=false){
  const role=t.sv_permisos.administrativo;
  role.indiceModulos.ordentrabajo=true;role.acciones.ot={entregarMateriales:true,rendirMateriales:true};
  set(t,'sisventas/productos/product',{service:false,unidad:'Unidad'});
- set(t,ot,{id:'OT-1',...(closing?{ventaId:get(t,'sisventas/ventas/sale').id,checks:Object.fromEntries(Object.entries(Lifecycle.CHECK_COUNTS).map(([k,n])=>[k,Array(n).fill(true)]))}:{}),stockFlowRevision:2,materiales:[{productoKey:'product',vendida:2,entregada:0,instalada:0}],firma:'original',ventaFbKey:'sale'});
+ set(t,ot,{id:'OT-1',estado:'en_curso',...(closing?{ventaId:get(t,'sisventas/ventas/sale').id,checks:Object.fromEntries(Object.entries(Lifecycle.CHECK_COUNTS).map(([k,n])=>[k,Array(n).fill(true)]))}:{}),stockFlowRevision:2,materiales:[{productoKey:'product',vendida:2,entregada:0,instalada:0}],firma:'original',ventaFbKey:'sale'});
  set(t,'sisventas/listados_resumen/ordenes_trabajo/ot',List.summary('ordenes_trabajo',get(t,ot)));
  for(const [p,v]of Object.entries((await graph(t)).patch))set(t,p,v);
  const databaseURL='http://127.0.0.1:9000/?ns=demo-ocot',events=[];
