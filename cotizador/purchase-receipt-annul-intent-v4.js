@@ -83,7 +83,8 @@ function create({readFresh,authenticatedActor,now=Date.now}={}){
   }
   if(saved){
    const products=new Set((order.items||[]).filter(row=>(row.cantidadOrdenada??row.cantidad)>0).map(row=>row.productoKey));
-   if(saved.cutId!==marker.cutId||saved.evidenceOrigin!=='authorized-responsible-declaration'||
+   if(saved.schema!==1||saved.sourceKey!==operationId||saved.kind!==declared.kind||!same(saved.receiptIds,declared.receiptIds)||
+      saved.cutId!==marker.cutId||saved.evidenceOrigin!=='authorized-responsible-declaration'||
       !Number.isSafeInteger(saved.stamp)||saved.stamp<=0||!Array.isArray(saved.products)||
       saved.products.length!==products.size||new Set(saved.products).size!==products.size||
       saved.products.some(p=>!products.has(p)))throw fail();

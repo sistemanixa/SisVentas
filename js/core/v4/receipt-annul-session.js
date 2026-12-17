@@ -68,14 +68,17 @@ function create({databaseId,cutId,capture,current,storage,operationId,sendIntent
    const p=load(a,orderKey);if(!p)return{status:'none',orderKey};await fence(a);
    const o=await read(a,'sisventas/ordenes/'+orderKey),terminal=o?.anulacionRecepcion;
    const unknown=()=>({status:'unknown',orderKey,operationId:p.operationId});
-   if(!o?.anulada||o.estado!=='cancelada'||terminal?.operationId!==p.operationId||terminal.actor!==a.uid||terminal.cutId!==cutId||terminal.beforeHash!==p.expectedHash||terminal.evidenceOrigin!=='authorized-responsible-declaration'||!Number.isSafeInteger(terminal.stamp)||terminal.stamp<=0||!terminal.declaration||!Array.isArray(terminal.products)||!terminal.products.length||terminal.products.length>100||!terminal.products.every(key)||new Set(terminal.products).size!==terminal.products.length)return unknown();
+   if(o?.anulada!==true||terminal?.schema!==1||terminal.sourceKey!==p.operationId||
+      terminal.kind!==terminal.declaration?.kind||!Array.isArray(terminal.receiptIds)||
+      canonical(terminal.receiptIds)!==canonical(terminal.declaration?.receiptIds??null))return unknown();
+   if(o.estado!=='cancelada'||terminal?.operationId!==p.operationId||terminal.actor!==a.uid||terminal.cutId!==cutId||terminal.beforeHash!==p.expectedHash||terminal.evidenceOrigin!=='authorized-responsible-declaration'||!Number.isSafeInteger(terminal.stamp)||terminal.stamp<=0||!terminal.declaration||!Array.isArray(terminal.products)||!terminal.products.length||terminal.products.length>100||!terminal.products.every(key)||new Set(terminal.products).size!==terminal.products.length)return unknown();
    if(!Array.isArray(o.items)||!o.items.length||o.items.length>100)return unknown();const expected=new Set();
    for(const row of o.items){const ordered=row?.cantidadOrdenada??row?.cantidad,received=row?.cantidadRecibida??0;if(!key(row?.productoKey)||typeof ordered!=='number'||!Number.isFinite(ordered)||typeof received!=='number'||!Number.isFinite(received)||received<0||received>ordered)return unknown();if(ordered>0)expected.add(row.productoKey);}
    if(expected.size!==terminal.products.length||terminal.products.some(p=>!expected.has(p)))return unknown();
    if(await fingerprint(a,terminal.declaration)!==p.declarationHash)return unknown();
    for(const product of terminal.products){const stock=await read(a,'sisventas/inventario_operativo/'+product);if(stock?.operaciones?.[p.operationId]!==terminal.stamp)return unknown();}
    if(!await originsMatch(a,o,p))return unknown();
-   check(a);clear(a,orderKey,p);return{status:'committed',operationId:p.operationId,orderKey,recovered:true};
+   await fence(a);check(a);clear(a,orderKey,p);return{status:'committed',operationId:p.operationId,orderKey,recovered:true};
   }finally{busy.delete(id);}
  }
  return Object.freeze({submit,resolve});

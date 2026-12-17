@@ -104,11 +104,26 @@
    const terminal=order.anulacionRecepcion,id=terminal?.operationId;
    if(order.anulada!==true||order.estado!=='cancelada'||!key(id)||id===operationId||
       !same(record,{...expected,reversedBy:id})||terminal.schema!==1||terminal.cutId!==cutId||
+      terminal.sourceKey!==id||terminal.kind!==terminal.declaration?.kind||
+      !['incorrect-entry','supplier-return'].includes(terminal.kind)||
       terminal.evidenceOrigin!=='authorized-responsible-declaration'||!key(terminal.actor)||
       !Number.isSafeInteger(terminal.stamp)||terminal.stamp<stamp||!Array.isArray(terminal.products)||
       !same(terminal.receiptIds,order.recepciones.map(r=>r.id))||
       !same(terminal.declaration?.receiptIds,terminal.receiptIds))return;
-   for(const [sku,stock] of stocks)if(!terminal.products.includes(sku)||stock.operaciones[id]!==terminal.stamp)return;
+   if(!Array.isArray(order.items)||!order.items.length||order.items.length>100)return;
+   const expectedProducts=new Set();
+   for(const row of order.items){
+    const ordered=row?.cantidadOrdenada??row?.cantidad,received=row?.cantidadRecibida??0;
+    if(!key(row?.productoKey)||!Number.isFinite(ordered)||!Number.isFinite(received)||received<0||received>ordered)return;
+    if(ordered>0)expectedProducts.add(row.productoKey);
+   }
+   if(expectedProducts.size!==terminal.products.length||new Set(terminal.products).size!==expectedProducts.size)return;
+   for(const sku of terminal.products){
+    if(!expectedProducts.has(sku))return;
+    const stock=stocks.has(sku)?stocks.get(sku):await read(actor,uid,stockPath+sku);
+    if(stock?.operaciones?.[id]!==terminal.stamp)return;
+   }
+   for(const sku of stocks.keys())if(!expectedProducts.has(sku))return;
    return 'reversed';
   }
   async function resolve(orderKey){if(!key(orderKey))throw review();const actor=capture(),uid=actor?.uid;active(actor,uid);const intent=lookup(uid,orderKey);if(!intent)return{status:'none',orderKey};const order=await read(actor,uid,orderPath+orderKey),matches=Array.isArray(order?.recepciones)?order.recepciones.filter(r=>r?.id===intent.operationId):[];if(matches.length!==1||matches[0].usuario!==uid||matches[0].ts!==intent.stamp)return{status:'unknown',orderKey,operationId:intent.operationId};const eventHash=await fingerprint(matches[0]);active(actor,uid);if(eventHash!==intent.eventHash)return{status:'unknown',orderKey,operationId:intent.operationId};const stocks=new Map();for(const productKey of intent.products){const stock=await read(actor,uid,stockPath+productKey);stocks.set(productKey,stock);if(stock?.operaciones?.[intent.operationId]!==intent.stamp)return{status:'unknown',orderKey,operationId:intent.operationId};}

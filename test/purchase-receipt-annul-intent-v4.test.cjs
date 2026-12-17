@@ -142,3 +142,14 @@ test('venta vinculada ausente exige revisión, nunca anula sólo stock',async()=
  await assert.rejects(Module.create(f.ports).prepare(f.input),{code:'SV_PURCHASE_ANNUL_REVIEW',statusCode:409});
  assert.ok(f.reads.includes('sisventas/ventas/v1'));assert.deepEqual(f.state,before);
 });
+
+for(const [field,value] of Object.entries({schema:2,sourceKey:'another',kind:'supplier-return',receiptIds:['foreign']}))test('replay rechaza comprobante contradictorio '+field,async()=>{
+ const f=fixture(),prepare=Module.create(f.ports).prepare,r=await prepare(f.input);
+ for(const row of r.records)f.state[row.path]=structuredClone(row.after);
+ confirmOrigins(f.state,r);
+ const terminal=f.state['sisventas/ordenes/'+f.input.orderKey].anulacionRecepcion;
+ terminal[field]=value;
+ const before=structuredClone(f.state);
+ await assert.rejects(prepare(f.input),{code:'SV_PURCHASE_ANNUL_REVIEW'});
+ assert.deepEqual(f.state,before);
+});

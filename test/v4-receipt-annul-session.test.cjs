@@ -67,3 +67,29 @@ for(const [count,index,change] of [[1,0,'missing'],[1,0,'orderKey'],[1,0,'revers
   assert.deepEqual(x.t,tree);
  });
 }
+
+for(const [field,value] of Object.entries({schema:2,sourceKey:'another',kind:'supplier-return',receiptIds:['foreign']}))test('anulación pendiente conserva intento si difiere '+field,async()=>{
+ const x=await setup();x.f.mode('lost');
+ await assert.rejects(x.make().submit(x.body),{code:'SV_OC_ANNUL_UNCONFIRMED'});
+ const snapshot=[...x.cache],terminal=x.t.sisventas.ordenes[x.body.orderKey].anulacionRecepcion;
+ const old=terminal[field];terminal[field]=value;
+ assert.equal((await x.make().resolve(x.body.orderKey)).status,'unknown');
+ assert.deepEqual([...x.cache],snapshot);terminal[field]=old;
+ assert.equal((await x.make().resolve(x.body.orderKey)).status,'committed');
+ assert.equal(x.calls,1);assert.equal(x.f.writes,2);
+});
+test('corte cambiado durante lectura del origen conserva la anulación sin reenviar',async()=>{
+ const x=await setup();x.f.mode('lost');
+ await assert.rejects(x.make().submit(x.body),{code:'SV_OC_ANNUL_UNCONFIRMED'});
+ const snapshot=[...x.cache],marker=x.t.sisventas.config.stockFlow,old=marker.cutId;
+ const port=x.make({readFresh:async path=>{
+  const value=await x.ports.readFresh(path);
+  if(path.startsWith('sv_purchase_receipt_origins/'))marker.cutId='other';
+  return value;
+ }});
+ await assert.rejects(port.resolve(x.body.orderKey),{code:'SV_OC_ANNUL_SCOPE'});
+ assert.deepEqual([...x.cache],snapshot);
+ marker.cutId=old;
+ assert.equal((await x.make().resolve(x.body.orderKey)).status,'committed');
+ assert.equal(x.calls,1);assert.equal(x.f.writes,2);
+});

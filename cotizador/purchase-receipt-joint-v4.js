@@ -27,9 +27,13 @@ function create({readFresh,authenticatedActor,atomicCommit,Adapter,Projection,Jo
    const {uid}=await authenticatedActor();
    const auth=await authority.authorize({uid,orderKey,operationId});
    const actor=Object.freeze({uid});
-   const order=await readFresh('sisventas/ordenes/'+orderKey);
+   const orderPath='sisventas/ordenes/'+orderKey;
+   const order=structuredClone(await readFresh(orderPath));
+   // Bind expectedItem and the projection branch to one OLD. Never reuse it at commit.
+   let preparing=true;
+   const readOrder=async path=>preparing&&path===orderPath?structuredClone(order):readFresh(path);
    const lines=b.lines.map(l=>({...l,expectedItem:structuredClone(order.items[l.index])}));
-   const adapter=Adapter.create({readFresh,projectSale:Projection.create(),capture:()=>actor,
+   const adapter=Adapter.create({readFresh:readOrder,projectSale:Projection.create(),capture:()=>actor,
     current:a=>a===actor,canReceive:a=>a===actor&&auth.uid===uid,operationId:()=>operationId,now:()=>stamp,
     async compareAndUpdate(plan){
      if(sent||Joint.digest(plan)!==b.hash)throw Error('Plan divergente');
@@ -47,7 +51,9 @@ function create({readFresh,authenticatedActor,atomicCommit,Adapter,Projection,Jo
      try{return await atomicCommit(plan);}
      catch(e){definite=e?.code==='SV_OC_RECEIPT_CONFLICT';throw e;}
     }});
-   const result=await adapter.commit(await adapter.prepare({orderKey,lines,expectedRevision}));
+   const handle=await adapter.prepare({orderKey,lines,expectedRevision});
+   preparing=false;
+   const result=await adapter.commit(handle);
    if(!sent||result.status!=='committed'||result.operationId!==operationId)throw Error('Sin acuse');
    return {committed:true,operationId};
   }catch(err){

@@ -6,7 +6,7 @@ const Adapter=require('../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../js/core/v4/receipt-joint');
 const Service=require('../cotizador/purchase-receipt-joint-v4');
-async function setup(sale=false,change=()=>{}){
+async function setup(sale=false,change=()=>{},observe=null){
  const f=await fixture(),t=f.tree;
  if(!sale){
   const G=require('../cotizador/sale-delete-target-index');
@@ -29,6 +29,7 @@ async function setup(sale=false,change=()=>{}){
  set(t,'sv_access_resets/actor',{version:8});
  const options={Adapter,Joint,Projection,readFresh:f.options.readFresh,now:f.options.now,
   authenticatedActor:async()=>({uid:'actor',claims:{uid:'actor',svAccessVersion:8}}),atomicCommit:f.options.compareAndUpdate};
+ if(observe)options.readFresh=path=>observe(path,f);
  const confirm=Service.create(options);
  const port=Joint.client(async input=>{
   const wire=JSON.parse(JSON.stringify(input));
@@ -207,3 +208,25 @@ test('sesión de anulación recreada después de perder acuse en transporte',asy
  a.equal(values.size,0);a.equal(w.calls,1);a.equal(w.f.writes,2);
  a.equal(w.t.sisventas.inventario_operativo.product.general,10);
 });
+
+for(const linkedOrder of [false,true]){
+ test('Joint reads one order snapshot for planning and one fresh for commit, linked='+linkedOrder,async()=>{
+  let reads=0;
+  const x=await setup(linkedOrder,undefined,(path,f)=>{
+   if(path==='sisventas/ordenes/'+f.request.orderKey)reads++;
+   return f.options.readFresh(path);
+  });
+  a.equal((await x.run()).status,'committed');
+  a.equal(x.f.writes,1);a.equal(reads,2);
+ });
+ test('Joint rejects an order-only change before final comparison, linked='+linkedOrder,async()=>{
+  let reads=0;
+  const x=await setup(linkedOrder,undefined,(path,f)=>{
+   if(path==='sisventas/ordenes/'+f.request.orderKey&&++reads===2)f.tree.sisventas.ordenes[f.request.orderKey].observacion='concurrente';
+   return f.options.readFresh(path);
+  });
+  await a.rejects(x.run,{code:'SV_STOCK_WRITE_REJECTED'});
+  a.equal(x.f.writes,0);a.equal(x.t.sisventas.ordenes[x.f.request.orderKey].observacion,'concurrente');
+  a.equal(x.t.sisventas.inventario_operativo.product.general,10);
+ });
+}

@@ -6927,3 +6927,7 @@ Se bloquean comprobantes de venta vinculados por ventaKey o CAE. Cuenta corrient
 ### V4: borrar el evento de Agenda únicamente si sigue vigente
 
 V4-37. Nueve fallos de contexto iniciales reproducidos. Se reemplazó fbRemove por removeRecord y transacción condicional del evento interno. Dos preparaciones de pruebas usan el mismo escritor y SDK ficticio, manteniendo las aserciones de cancelar, denegar y confirmar. ag182 150/150 Node. Verificar admisión con credenciales y reglas originales antes de activar en uso real.
+
+### V4: exigir vínculos de recepción y validar el corte antes de recuperar Compras
+
+OC-ae 510/510 pruebas del responsable. Recontrol integrado oc183 154/154, incluyendo F8, con solapamiento. Se mantiene la comprobación previa al compromiso. La reducción de lecturas lógicas de orden no prueba velocidad real. Sigue pendiente el proveedor nativo final.

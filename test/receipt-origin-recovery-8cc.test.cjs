@@ -4,7 +4,7 @@ const {fixture}=require('./helpers/v4-oc-annul-ui.fixture.cjs');
 const Session=require('../js/core/purchase-order-receipt-session.v1');
 const Projection=require('../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../js/core/v4/receipt-joint');
-for(const mode of ['original','absent','otherOrder','hash','reversed','event','stock','unavailable','denied','providerRemoved','cancel','cancelStock','cancelHash','oldPending','oldMissing','changedCut','retry','retired'])test('resolve receipt '+mode,async t=>{
+for(const mode of ['original','absent','otherOrder','hash','reversed','event','stock','unavailable','denied','providerRemoved','cancel','cancelStock','cancelHash','cancelMissingMark','cancelOtherMarked','cancelDuplicate','cancelExtra','cancelSource','cancelKind','oldPending','oldMissing','changedCut','retry','retired'])test('resolve receipt '+mode,async t=>{
  const x=await fixture({received:false,partialTrial:true}),{f,tree}=x;
  const database={app:{options:{databaseURL:'https://demo.invalid'}}},calls=[],slots=new Map();
  const sessionStorage={getItem:k=>slots.get(k)??null,setItem:(k,v)=>slots.set(k,v),removeItem:k=>slots.delete(k)};
@@ -43,6 +43,16 @@ for(const mode of ['original','absent','otherOrder','hash','reversed','event','s
   ui.fill(await ui.open());await ui.c.submitCancellationDeclaration();
   assert.equal(f.writes,2);assert.equal(origins[id].reversedBy,'ui-annul-1');
   if(mode==='cancelStock')delete tree.sisventas.inventario_operativo.product.operaciones['ui-annul-1'];
+  const terminal=tree.sisventas.ordenes.order.anulacionRecepcion;
+  if(['cancelMissingMark','cancelOtherMarked'].includes(mode)){
+   tree.sisventas.ordenes.order.items.push({productoKey:'other',cantidadOrdenada:1,cantidadRecibida:0});
+   terminal.products.push('other');
+   tree.sisventas.inventario_operativo.other={operaciones:mode==='cancelOtherMarked'?{'ui-annul-1':terminal.stamp}:{}};
+  }
+  if(mode==='cancelDuplicate')terminal.products.push('product');
+  if(mode==='cancelExtra')terminal.products.push('outsider');
+  if(mode==='cancelSource')terminal.sourceKey='other';
+  if(mode==='cancelKind')terminal.kind='supplier-return';
   if(mode==='cancelHash')origins[id].eventHash='0'.repeat(64);
  }
  const before=structuredClone(tree),pending=[...slots],writes=f.writes;calls.length=0;
@@ -51,14 +61,14 @@ for(const mode of ['original','absent','otherOrder','hash','reversed','event','s
   await assert.rejects(reopened.resolve('order'),{code:'SV_OC_RECEIPT_SESSION'});
   assert.deepEqual([...slots],pending);assert.equal(sent,1);assert.deepEqual(tree,before);return;
  }
- const out=await reopened.resolve('order'),ok=['original','oldPending','cancel'].includes(mode);
+ const out=await reopened.resolve('order'),ok=['original','oldPending','cancel','cancelOtherMarked'].includes(mode);
  assert.equal(out.status,ok?'committed':'unknown');
  if(!ok){
   assert.deepEqual([...slots],pending);
   if(!['event','stock'].includes(mode))assert.equal(out.reason,'origin');
  }else assert.equal(slots.size,0);
- assert.equal(!!out.reversed,mode==='cancel');
- assert.deepEqual(calls,['sisventas/ordenes/order',...(mode==='event'?[]:['sisventas/inventario_operativo/product']),...(ok?['sisventas/config/stockFlow']:[])]);
+ assert.equal(!!out.reversed,mode==='cancel'||mode==='cancelOtherMarked');
+ assert.deepEqual(calls,['sisventas/ordenes/order',...(mode==='event'?[]:['sisventas/inventario_operativo/product']),...(['cancelMissingMark','cancelOtherMarked'].includes(mode)?['sisventas/inventario_operativo/other']:[]),...(ok?['sisventas/config/stockFlow']:[])]);
  assert.equal(checks,['event','stock','changedCut','providerRemoved','unavailable'].includes(mode)?0:1);
  if(mode==='retry'){
   assert.equal((await open(true).resolve('order')).status,'committed');assert.equal(slots.size,0);
