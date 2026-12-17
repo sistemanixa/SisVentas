@@ -56912,22 +56912,41 @@ async function finalizarComunicado(comunicadoId) {
 }
 
 async function eliminarComunicado(comunicadoId) {
-  if (!window.tienePermiso('notificaciones.comunicados') || !comunicadoId || !window.fbRemove) return;
-  var comunicado = COMUNICADOS_DATA.find(function(c){ return c.fbKey === comunicadoId; });
-  var titulo = comunicado && comunicado.titulo ? comunicado.titulo : 'este comunicado';
-  if (!await svConfirm('¿Eliminar definitivamente "' + titulo + '"?\n\nTambién se eliminarán sus confirmaciones de lectura.')) return;
+  const w=window, db=w.fbDB, user=w.fbAuth?.currentUser, uid=w.currentUserUid, role=w.currentRole;
+  const revision=w.PERMISOS_ROLES?.[role]?.indiceRevision, epoch=w._svOperacionesSesionEpoch;
+  function vigente(){
+    return db && db===w.fbDB && uid && uid===w.currentUserUid && user?.uid===uid && user===w.fbAuth?.currentUser &&
+      role===w.currentRole && revision===w.PERMISOS_ROLES?.[role]?.indiceRevision && epoch===w._svOperacionesSesionEpoch &&
+      !w._impersonacionOriginal && w.tienePermiso('notificaciones.comunicados');
+  }
+  if (!vigente() || !w.fbUpdate || typeof comunicadoId!=='string' || !/^[-_A-Za-z0-9]{1,160}$/.test(comunicadoId) ||
+      ['constructor','prototype','__proto__'].includes(comunicadoId)) return;
+  const filas=()=>COMUNICADOS_DATA.filter(c=>c.fbKey===comunicadoId);
+  const originales=filas();
+  if (originales.length!==1) return;
+  const anterior=JSON.stringify(originales[0]), titulo=originales[0].titulo||'este comunicado';
+  const pendientes=w._svBajasComunicados ||= new Set();
+  if(pendientes.has(comunicadoId))return;
+  pendientes.add(comunicadoId);
   try {
-    await Promise.all([
-      window.fbRemove(window.fbRef(window.fbDB, 'sisventas/comunicados/' + comunicadoId)),
-      window.fbRemove(window.fbRef(window.fbDB, 'sisventas/comunicados_lecturas/' + comunicadoId))
-    ]);
-    COMUNICADOS_DATA = COMUNICADOS_DATA.filter(function(c){ return c.fbKey !== comunicadoId; });
+    if (!await svConfirm('¿Eliminar definitivamente "' + titulo + '"?\n\nTambién se eliminarán sus confirmaciones de lectura.')) return;
+    if (!vigente()) return;
+    const actuales=filas();
+    if (actuales.length!==1 || JSON.stringify(actuales[0])!==anterior) {
+      notify('El comunicado cambió. Volvé a abrirlo.');return;
+    }
+    await w.fbUpdate(w.fbRef(db,'sisventas'),{
+      ['comunicados/'+comunicadoId]:null,
+      ['comunicados_lecturas/'+comunicadoId]:null
+    });
+    if (!vigente()) return;
+    COMUNICADOS_DATA=COMUNICADOS_DATA.filter(c=>c.fbKey!==comunicadoId);
     delete COMUNICADOS_LECTURAS[comunicadoId];
     renderHistorialComunicados();
     notify('Comunicado eliminado');
   } catch (e) {
-    notify('No se pudo eliminar: ' + (e.message || 'Error'));
-  }
+    if(vigente())notify('No se pudo confirmar la eliminación. Revisá el historial antes de reintentar.');
+  } finally { pendientes.delete(comunicadoId); }
 }
 
 // Estado de notificaciones leídas

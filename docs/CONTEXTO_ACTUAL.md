@@ -6931,3 +6931,7 @@ V4-37. Nueve fallos de contexto iniciales reproducidos. Se reemplazó fbRemove p
 ### V4: exigir vínculos de recepción y validar el corte antes de recuperar Compras
 
 OC-ae 510/510 pruebas del responsable. Recontrol integrado oc183 154/154, incluyendo F8, con solapamiento. Se mantiene la comprobación previa al compromiso. La reducción de lecturas lógicas de orden no prueba velocidad real. Sigue pendiente el proveedor nativo final.
+
+### V4: eliminar comunicado y lecturas en un único update
+
+Se sustituyeron dos borrados independientes por un update multipath. notice184red 11 fallos frente al nuevo contrato, notice184 27/27 pruebas Node correctas. Cancelación, identidad o base retirada y doble gesto protegidos. No acredita que se detecte cambio remoto del texto aún no notificado, ni admisión Firebase real.
