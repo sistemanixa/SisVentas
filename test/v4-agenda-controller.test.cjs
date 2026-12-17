@@ -196,7 +196,10 @@ test('cuota o intención corrupta bloquean antes del envío',async()=>{
 test('el borrado anterior de la aplicación activa conserva confirmación y resultado Firebase',async()=>{
  const {functionSource}=require('./helpers/app-functions.cjs'),vm=require('node:vm');
  const f=browser(),paths=[];
- f.root.fbRemove=async path=>paths.push(path);
+ f.root.AG_DATA=[{fbKey:'event',tipo:'interno'}];
+ f.root.fbRunTransaction=async(path,fn,options)=>{
+  a.equal(fn({tipo:'interno'}),null);a.equal(options.applyLocally,false);paths.push(path);return {committed:true};
+ };
  f.root.agEliminarEvento=vm.runInNewContext('('+functionSource('agEliminarEvento')+')',
   {window:f.root,svConfirm:f.root.svConfirm,notify:f.root.notify,_hide:f.root._hide});
  const previous=f.root.agEliminarEvento;

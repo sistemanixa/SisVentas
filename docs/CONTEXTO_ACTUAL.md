@@ -6923,3 +6923,7 @@ Pendientes de integración local guardados por el equipo: front-5a32-visitas/vis
 ### V4: proteger períodos fiscales, saldos y acciones de documentos
 
 Se bloquean comprobantes de venta vinculados por ventaKey o CAE. Cuenta corriente acepta mapas explícitos y suma centavos. Soporte evita resolver dos veces. PDF y WhatsApp exigen la clave del documento sin sustituir la ficha seleccionada. cf179 130/130 Node con datos ficticios. Falta comprobación de interfaz real y apertura externa, sin envíos. La prueba de selección de texto necesita Playwright fuera de esta tanda.
+
+### V4: borrar el evento de Agenda únicamente si sigue vigente
+
+V4-37. Nueve fallos de contexto iniciales reproducidos. Se reemplazó fbRemove por removeRecord y transacción condicional del evento interno. Dos preparaciones de pruebas usan el mismo escritor y SDK ficticio, manteniendo las aserciones de cancelar, denegar y confirmar. ag182 150/150 Node. Verificar admisión con credenciales y reglas originales antes de activar en uso real.

@@ -39365,10 +39365,32 @@ function agGuardarEvento() {
 }
 
 async function agEliminarEvento(fbKey) {
-  if (!await svConfirm('¿Eliminar este evento?')) return;
-  window.fbRemove(window.fbRef(window.fbDB, 'sisventas/agenda/'+fbKey))
-    .then(function(){ notify('Evento eliminado'); _hide('ag-panel-evento'); })
-    .catch(function(e){ notify('Error: '+e.message); });
+  if (typeof fbKey !== 'string' || !/^[-_a-zA-Z0-9]{1,160}$/.test(fbKey) ||
+      ['constructor','prototype','__proto__'].includes(fbKey)) return;
+  const w=window,db=w.fbDB,user=w.fbAuth?.currentUser,uid=w.currentUserUid,role=w.currentRole;
+  const revision=w.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=w._svOperacionesSesionEpoch;
+  const view=w._svAgendaVista,source=()=>w.AG_DATA?.find(row=>row.fbKey===fbKey);
+  const original=source(),snapshot=JSON.stringify(original);
+  const active=()=>db===w.fbDB && user===w.fbAuth?.currentUser && uid===w.currentUserUid && role===w.currentRole &&
+    revision===w.PERMISOS_ROLES?.[role]?.indiceRevision && epoch===w._svOperacionesSesionEpoch && !w._impersonacionOriginal;
+  const current=()=>active() && (!view || (w._agEstadoLectura==='ready' && view.context() && !!original)) &&
+    JSON.stringify(source())===snapshot;
+  if (!db || !current() || w._svAgendaDeleteBusy) return;
+  if (!original || original.tipo!=='interno' || !w.SVGuardedWrites?.removeRecord) {
+    notify('Actualizá la agenda antes de eliminar.');return;
+  }
+  w._svAgendaDeleteBusy=true;
+  try {
+    if (!await svConfirm('¿Eliminar este evento?')) return;
+    if (!current()) { if(active())notify('El evento cambió. Volvé a abrirlo.'); return; }
+    const path='sisventas/agenda/'+fbKey;
+    const result=await w.SVGuardedWrites.removeRecord(path,original,row=>current() && row?.tipo==='interno' &&
+      !row.ventaId && !row.ventaFbKey && !row.reclamoKey);
+    if (!result?.committed) throw Error('El evento cambió. Volvé a abrirlo.');
+    if(active()){notify('Evento eliminado');_hide('ag-panel-evento');}
+  } catch(e) {
+    if(active())notify('Error: '+e.message);
+  } finally { w._svAgendaDeleteBusy=false; }
 }
 
 function imprimirRemito(fbKey) {

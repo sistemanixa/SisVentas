@@ -12,7 +12,8 @@ test('V4-46 procesos es progreso embebido del cotizador; V4-47 tareas no tiene p
 });
 test('V4-37 cancelación y denegación SDK real del borrado anterior no informan éxito ni tocan otros dominios',async()=>{
  const attempts=[],notices=[];let confirm=false;
- const c={svConfirm:async()=>confirm,notify:m=>notices.push(m),_hide(){},fbDB:{},fbRef:(_db,p)=>p,fbRemove:async p=>{attempts.push(p);throw Object.assign(Error('PERMISSION_DENIED'),{code:'PERMISSION_DENIED'});}};c.window=c;load(c,['agEliminarEvento']);
+ const c={svConfirm:async()=>confirm,notify:m=>notices.push(m),_hide(){},fbDB:{},fbRef:(_db,p)=>p,AG_DATA:[{fbKey:'event',tipo:'interno'}],fbAuth:{currentUser:{uid:'u'}},currentUserUid:'u',currentRole:'admin',
+ fbGet:async()=>({}),fbRunTransaction:async(p,fn)=>{assert.equal(fn({tipo:'interno'}),null);attempts.push(p);throw Object.assign(Error('PERMISSION_DENIED'),{code:'PERMISSION_DENIED'});}};c.window=c;vm.runInNewContext(fs.readFileSync('js/core/guarded-writes.js','utf8'),c);load(c,['agEliminarEvento']);
  await c.agEliminarEvento('event');assert.equal(attempts.length,0);confirm=true;await c.agEliminarEvento('event');await new Promise(setImmediate);
  assert.deepEqual(attempts,['sisventas/agenda/event']);assert.equal(notices.includes('Evento eliminado'),false);assert.match(notices.at(-1),/PERMISSION_DENIED/);
 });
