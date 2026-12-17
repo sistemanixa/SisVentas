@@ -7379,3 +7379,7 @@ El repro con índice previo fallaba en preparar, guardar materiales y confirmar.
 ### V4: verificar fecha de servidor y recuperación de domicilio en laboratorio
 
 91/91 Node de domicilio. Contrato experimental V2 con 34 destinos. Exige comprobante independiente, eventos y tiempos de servidor concordantes. Sigue pendiente autorización de escritura conjunta con historial y OT sin movimiento de stock. Sin cambios en permisos ni activación.
+
+### V4: comprobar preparación, recepción y reversión con índices desde el inicio
+
+3/3 casos del recorrido local con traspaso entre dos SQLite, incluidos en 47/47 con comprobaciones de respuestas de comisiones, bajas y stock. Sin reconstruir los índices, conserva $242 pagados o $100 con saldo $142. Sin red, activación ni afirmación de exclusión entre almacenes.
