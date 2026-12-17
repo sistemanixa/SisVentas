@@ -1,3 +1,7 @@
+## 16/12/2026 · Ensayo de compatibilidad de eventos V3
+
+En el contrato de Git, el emisor de primera generación envía sólo metadatos y el receptor exige data y delta. Se reprodujo con dobles locales y se admitió el objeto vacío únicamente con identidad verificada, origen exacto y campo escalar permitido. 33/34 antes y 34/34 después, sin duplicar comisión en la repetición. Respuestas 400 observadas en tres revisiones. No se comprobó su causa en producción ni el impacto comercial. Verificar antes de activar por posibles reentregas de operaciones previas.  Sin despliegue.
+
 ## 16/12/2026 · Servidor V3 · Inventario de consultas
 
 Se revisaron las 78 rutas pendientes de las 105 inventariadas. Candidato aislado sobre 8222e234. Pruebas de regresión seleccionadas con datos ficticios 684/684 sin omisiones. Extracto conserva la validación completa del saldo y paraleliza perfil y estado de acceso. Las mediciones de dobles locales no representan tráfico real. Sin despliegue de estos lotes.

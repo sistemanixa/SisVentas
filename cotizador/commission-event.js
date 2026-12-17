@@ -33,7 +33,11 @@ function createCommissionEvent({db,commissions,verifyToken,audience,caller,insta
   if(!match)throw fault(400,'Ruta de evento no admitida');
   if(match[3]&&(match[1]==='pagos'?match[3]!=='monto':!['estadoPago','comisionHabilitada'].includes(match[3])))throw fault(400,'Campo de evento no admitido');
   const payload=readEventBody?await readEventBody(req):req.body;
-  if(readEventBody&&(!payload||typeof payload!=='object'||Array.isArray(payload)||!Object.hasOwn(payload,'data')||!Object.hasOwn(payload,'delta')))throw fault(400,'Entrega de evento incompleta');
+  // The authenticated Gen1 forwarder sends only metadata for scalar changes.
+  // Never infer a full-record change or a financial value from an empty object.
+  const metadataOnly=!!match[3]&&source==='//firebasedatabase.googleapis.com/projects/_/locations/us-central1/instances/'+instance&&
+    payload!==null&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===0;
+  if(readEventBody&&!metadataOnly&&(!payload||typeof payload!=='object'||Array.isArray(payload)||!Object.hasOwn(payload,'data')||!Object.hasOwn(payload,'delta')))throw fault(400,'Entrega de evento incompleta');
   if(match[1]==='ventas'&&!match[3]&&require('./commission-assignment-event').isAssignmentOnly(payload))return {status:'ignored',reason:'assignment_only'};
   const digest=crypto.createHash('sha256').update(JSON.stringify([source,id,match[1],match[2]])).digest('hex');
   const event={id,source,domain:match[1],key:match[2]},ref=db.ref('sv_commission_events/'+digest),leaseMs=120000,token=crypto.randomUUID();let reason;
