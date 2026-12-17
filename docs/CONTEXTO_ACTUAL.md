@@ -7047,3 +7047,7 @@ Cierre, cambio de cuenta, base, permisos o Ver como descartan respuestas de la s
 ### V4: identificar el ciclo de venta en los dos cobros de la prueba integral
 
 Prueba local con datos ficticios y comando de cobro real en memoria. El arnés omitía los identificadores obligatorios. Usa la venta original capturada al convertir y mantiene las aserciones. 24/24 sin omisiones. No acredita acceso remoto.
+
+### V4: condicionar la baja a ficha, cuenta y haberes del empleado
+
+Se fija la ficha antes de confirmar y se incluyen los dos saldos en las condiciones del guardado coordinado. 68/68 Node, transporte de prueba, sin cambios reales. Ventas y OT todavía dependen de los vínculos cargados. No acredita ausencia global de relaciones ni admisión remota. Referencia separada de Clientes del auditor en skin/clients.cjs: exige identidad, teléfono y dirección, historial por pestaña, 8 a 4 cargas iniciales. Pendiente verificar altas, movimientos y permisos. Sin traslado de la vista ni activación.

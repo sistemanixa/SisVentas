@@ -28619,17 +28619,17 @@ function abrirDetalleReporteVentas(tipo, claveCodificada) {
   var clave = decodeURIComponent(String(claveCodificada || ''));
   var pagos = report?report.payments:(Array.isArray(window._historialPagosCompleto) ? window._historialPagosCompleto : []);
   var ventas = (ventasList || []).filter(function(v) {
-    return _fechaEnMes(v.fecha, mes) && !(typeof ventaEstaAnulada === 'function' && ventaEstaAnulada(v));
+    return v._svReportCancelled !== true && _fechaEnMes(v.fecha, mes) && !(typeof ventaEstaAnulada === 'function' && ventaEstaAnulada(v));
   });
   if (tipo === 'empleado') ventas = ventas.filter(function(v) {
     return String(ventaResponsableComercialReporte(v) || 'Creador no registrado') === clave;
   });
-  if (tipo === 'facturadas') ventas = ventas.filter(function(v) { return !!v.factura; });
+  if (tipo === 'facturadas') ventas = ventas.filter(function(v) { return !!v.factura && v.facturaAnulada !== true && !v.notaCredito?.cae; });
   if (tipo === 'pendientes' || tipo === 'cobradas') ventas = ventas.filter(function(v) {
     var resumen = report?{pagado:v._svReportPaidCents/100}:(typeof _svResumenPagoVentaDesdeLista === 'function' ? _svResumenPagoVentaDesdeLista(v, pagos) : { pagado:0 });
     var pagado = Math.max(0, parseFloat(resumen.pagado) || 0);
     var pendiente = Math.round(_svTotalVentaCanonico(v)*100) > Math.round(pagado*100);
-    return tipo === 'pendientes' ? pendiente : pagado > 0.01;
+    return tipo === 'pendientes' ? pendiente : Math.round(pagado*100) > 0;
   });
   if (tipo === 'producto') ventas = ventas.filter(function(v) {
     return (Array.isArray(v.items) ? v.items : []).some(function(item) {
@@ -28718,7 +28718,7 @@ function renderEstadisticas() {
   var periodo=(_e('est-mp-periodo')&&_e('est-mp-periodo').value)||'mes';
   var hoyD=new Date();
   var fdMes=hoyD.getFullYear() + '-' + String(hoyD.getMonth()+1).padStart(2,'0');
-  var fd3m=(function(){var d=new Date(hoyD);d.setMonth(d.getMonth()-2);return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');})();
+  var fd3m=(function(){var d=new Date(hoyD);d.setMonth(d.getMonth()-2,1);return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');})();
   var fdAnio=String(hoyD.getFullYear());
   var pagosFilt=(report?report.payments:(window._historialPagosCompleto||[])).filter(function(p){
     if(periodo==='todo')return true;
@@ -28764,7 +28764,8 @@ function renderReportes() {
   var ventasMes=(ventasList||[]).filter(function(v){return v._svReportCancelled !== true && _fechaEnMes(v.fecha,mesActual) && !(typeof ventaEstaAnulada==='function' && ventaEstaAnulada(v));});
   var totalMes=ventasMes.reduce(function(s,v){return s + _svTotalVentaCanonico(v);},0);
   var ticketProm=ventasMes.length?totalMes/ventasMes.length:0;
-  var ivaDecl=ventasMes.filter(function(v){return v.factura;}).reduce(function(s,v){return s+(parseFloat(v.iva)||0);},0);
+  // La nota vigente anula la factura. La deuda de la venta se calcula por separado.
+  var ivaDecl=ventasMes.filter(function(v){return !!v.factura && v.facturaAnulada !== true && !v.notaCredito?.cae;}).reduce(function(s,v){return s+(parseFloat(v.iva)||0);},0);
   var meses=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   var _e=function(id){return document.getElementById(id);};
   var montoReporte = function(valor) {
@@ -43931,28 +43932,48 @@ async function eliminarProductoPorId(pid, desdeDetalle) {
 
 async function eliminarEmpleado(fbKey) {
   if (!window.tienePermiso('empleados.eliminar')) { notify('Solo el administrador puede eliminar empleados'); return; }
-  if(typeof svCapturarContextoOperacion!=='function'||!window.fbDB||typeof window.fbGet!=='function'||typeof window.fbRef!=='function'||typeof window.fbRemove!=='function'){notify('Actualizá SisVentas para comprobar la baja del empleado.');return;}
+  if(typeof svCapturarContextoOperacion!=='function'||!window.fbDB||typeof window.fbGet!=='function'||typeof window.fbRef!=='function'||typeof window.SVLaborWrites?.atomic!=='function'){notify('Actualizá SisVentas para comprobar la baja del empleado.');return;}
   var key=String(fbKey||'');if(!key||/[.#$\[\]\/\x00-\x1f\x7f]/.test(key)||['__proto__','constructor','prototype'].includes(key)){notify('Referencia de empleado inválida.');return;}
   var vigente=svCapturarContextoOperacion(),database=window.fbDB;
-  function actual(){return vigente()&&window.tienePermiso('empleados.eliminar');}
+  function actual(){return database===window.fbDB&&vigente()&&window.tienePermiso('empleados.eliminar');}
   var emp = Object.values(empData||{}).find(function(e){ return (e.fbKey||String(e.id)) === key; });
   if (!emp) { notify('Empleado no encontrado'); return; }
   var nombre = String(emp.nombre || '').trim().toLowerCase();
   function vinculoComercial(){return (ventasList||[]).some(function(v){return String(v.empleadoFbKey||'')===key||String(v.empleado||v.vendedor||'').trim().toLowerCase()===nombre;})||(otData||[]).some(function(ot){return String(ot.tecnicoFbKey||ot.empleadoFbKey||'')===key||String(ot.tecnico||'').trim().toLowerCase()===nombre;});}
   function conservar(){notify('No se puede eliminar porque tiene referencias históricas. Desactivá el empleado para conservar la trazabilidad.');}
   if(vinculoComercial()){conservar();return;}
-  if (!await svConfirm('¿Eliminar empleado "' + (emp.nombre||'') + '"?')) return;
-  if(!actual())return;
-  if(vinculoComercial()){conservar();return;}
+  var pending=eliminarEmpleado.pending||(eliminarEmpleado.pending=new Set());
+  if(pending.has(key))return;
+  pending.add(key);
   try{
-    var snapshots=await Promise.all(['ctaemp','haberes'].map(function(domain){return window.fbGet(window.fbRef(database,'sisventas/'+domain+'/'+key));}));
-    if(!actual())return;
-    var vinculado=snapshots.some(function(snapshot){var value=snapshot.val();return value!=null&&(typeof value!=='object'||Object.keys(value).some(function(k){return value[k]!=null;}));});
-    if(vinculado||vinculoComercial()){conservar();return;}
-    if(!actual())return;
-    await window.fbRemove(window.fbRef(database,'sisventas/empleados/'+key));
-    if(actual())notify('Empleado eliminado');
-  }catch(error){if(actual())notify('No se pudo comprobar o eliminar el empleado. Conservá su ficha y volvé a intentar.');}
+    var baseline=JSON.parse(JSON.stringify(emp));
+    delete baseline.fbKey;
+    var employee='sisventas/empleados/'+key, related=['sisventas/ctaemp/'+key,'sisventas/haberes/'+key];
+    if(!await svConfirm('¿Eliminar empleado "'+(emp.nombre||'')+'"?')||!actual())return;
+    if(vinculoComercial()){conservar();return;}
+    // La ficha confirmada queda fija incluso si cambia mientras se consulta el historial.
+    var result=await window.SVLaborWrites.atomic({
+      paths:[employee].concat(related),
+      async readOriginal(path){
+        if(!actual())throw Error('Sesión vencida');
+        if(path===employee)return baseline;
+        var snapshot=await window.fbGet(window.fbRef(database,path));
+        if(!actual())throw Error('Sesión vencida');
+        return snapshot.val();
+      },
+      build(values){
+        if(!actual())return;
+        var linked=related.some(function(path){
+          var value=values[path];
+          return value!=null&&(typeof value!=='object'||Object.keys(value).some(function(k){return value[k]!=null;}));
+        });
+        if(linked||vinculoComercial()){conservar();return;}
+        return {[employee]:null};
+      }
+    });
+    if(actual()&&result.committed)notify('Empleado eliminado');
+  }catch(error){if(actual())notify('No se pudo comprobar o eliminar el empleado. Revisá la ficha antes de reintentar.');}
+  finally{pending.delete(key);}
 }
 // INFORMES TÉCNICOS
 
