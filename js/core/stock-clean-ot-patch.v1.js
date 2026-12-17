@@ -1,8 +1,8 @@
 (function(root,factory){
- const api=factory();
+ const api=factory(typeof module==='object'&&module.exports?require('./commercial-money.v1'):root.SVCommercialMoney);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.SVStockCleanOTPatch=api;
-})(globalThis,function(){
+})(globalThis,function(Money){
  'use strict';
  const key=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);
  const access=value=>value===null||Number.isSafeInteger(value)&&value>=0||typeof value==='string'&&/^[0-9a-f]{48}$/.test(value);
@@ -15,6 +15,20 @@
   returnReceived:['devueltaPendiente','devuelta'],
   custody:['instalada','cantidadInstalada','devueltaPendiente','enTecnico','danada','faltante']
  });
+ const buckets=['instalada','devueltaPendiente','devuelta','enTecnico','danada','faltante'];
+ function classified(row){
+  const values=buckets.map(k=>row[k]??0);
+  return Number.isFinite(row.entregada)&&row.entregada>0&&values.every(v=>Number.isFinite(v)&&v>=0)&&
+   Money.quantitySum([...values,-row.entregada])===0;
+ }
+ function status(row,complete){
+  if(!complete)return 'pendiente';
+  if(row.enTecnico)return 'en_tecnico';
+  if(row.devueltaPendiente)return 'devolucion_pendiente';
+  if(row.danada||row.faltante)return 'incidencia';
+  if(row.devuelta)return row.instalada?'rendido':'devuelto';
+  return 'instalado';
+ }
  // The caller adds the established projections before issuing one SDK update.
  function build({model,operationId,otKey,original,inventory,kind,lines,cutId,authority,actorName,at,catalog={}}){
   if(!key(otKey)||!key(operationId)||!Object.hasOwn(fields,kind)||!original?.materiales)throw Error('La operación de stock no es válida.');
@@ -67,6 +81,35 @@
     const row=path+'/materiales/'+rowKey;
     Object.assign(patch,{[row+'/custodiaActiva']:true,[row+'/custodiaClasificada']:false,[row+'/entregadoEn']:at,
      [row+'/entregadoPor']:actorName,[row+'/entregadoA']:original.tecnico||''});
+   }
+  }
+  if(kind==='custody'){
+   if(!timestamp(at)||typeof actorName!=='string'||!actorName.trim())throw Error('Falta identificar al responsable o la fecha de rendición.');
+   // Clasificar una devolución pendiente no equivale a recibirla físicamente.
+   let complete=true;
+   for(const [id,before] of Object.entries(original.materiales)){
+    if(before?.esManoDeObra===true){
+     if(Object.hasOwn(result.rows,id))throw Error('La mano de obra no admite rendición física.');
+     continue;
+    }
+    const changed=Object.hasOwn(result.rows,id),row=changed?result.rows[id]:before;
+    if(!row||row._recuperado||row.stockPendiente||!Number.isFinite(row.vendida)||row.vendida<=0){
+     complete=false;
+     continue;
+    }
+    const done=classified(row);
+    if(changed){
+     const prefix=path+'/materiales/'+id;
+     patch[prefix+'/custodiaClasificada']=done;
+     patch[prefix+'/estadoCustodia']=status(row,done);
+    }
+    if(row.custodiaActiva!==true||row.entregada!==row.vendida||!done)complete=false;
+   }
+   patch[path+'/custodiaRendida']=complete;
+   if(complete){
+    patch[path+'/custodiaIniciada']=true;
+    patch[path+'/custodiaRendidaPor']=actorName;
+    patch[path+'/custodiaRendidaEn']=at;
    }
   }
   // Physical fields are included by the OT list model. Leave documents and unrelated fields alone.

@@ -67,3 +67,5 @@ Coordinación comprobó los archivos generados por el plan de Hosting sobre 02cd
 | venta | QA | 6 | HTML 655, toggleVentaDetalle 29186 · Único _svPintarDetalleImpresion para dos mandos. Se preservan funciones públicas · Tres accesos DOM por alternancia como antes, texto, color e icono iguales. F5 con acción ocupada |
 
 También se retiraron del paquete app.js histórico y los duplicados de materiales de OT y cálculo monetario. El total sin comprimir pasó de 25589221 a 22607844 bytes. Las mediciones de accesos locales a propiedades no equivalen a tráfico Firebase.
+
+Fase 8 posterior al bloque de limpieza. Rendición por renglón con autor y fecha. 37/37 pruebas Node, incluidas entrega parcial, dos filas, devolución pendiente y cierre de venta cobrada. Datos ficticios, sin validación remota. Paquete tras esta corrección de OT de 22.609.779 bytes.

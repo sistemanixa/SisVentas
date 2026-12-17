@@ -6815,3 +6815,5 @@ Recontrol posterior a b6ac9b99. Se corrigió el 409 de revisión y el armado de 
 ## V4 local · 16 diciembre 2026 · base 02cdb6ec
 
 Se integraron las seis revisiones en docs/V4_LIMPIEZA.md. 45 módulos y 183 operaciones inventariadas. Selección conjunta Node 616/616 sin omisiones, incluida recuperación de Clientes mediante proveedor SQLite de ensayo. Plan Hosting 457 archivos. Chrome aislado verificó precarga y modelo de materiales sin conexión. Pendientes la prueba integral, admisión de Compras en emulador, proveedor real de eliminación y revisión visual. Sin despliegue ni cambios de permisos.
+
+Fase 8 posterior al bloque de limpieza. Rendición por renglón con autor y fecha. 37/37 pruebas Node, incluidas entrega parcial, dos filas, devolución pendiente y cierre de venta cobrada. Datos ficticios, sin validación remota. Paquete tras esta corrección de OT de 22.609.779 bytes.

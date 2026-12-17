@@ -28,14 +28,14 @@ async function report(t){
  a.equal(sale.costoTotal,get(t,'sisventas/ventas/sale').costoTotal);
  return sale.total-sale.costoTotal;
 }
-async function setup(mode='normal'){
+async function setup(mode='normal',closing=false){
  let t=wire((await capture('linked')).before),stamp=Date.UTC(2026,11,13);
  const now=()=>stamp,readFresh=async p=>get(t,p);
  const actor={uid:'actor',name:'Admin',role:'administrativo',permissionRevision:4,accessVersion:8};
  const role=t.sv_permisos.administrativo;
  role.indiceModulos.ordentrabajo=true;role.acciones.ot={entregarMateriales:true,rendirMateriales:true};
  set(t,'sisventas/productos/product',{service:false,unidad:'Unidad'});
- set(t,ot,{id:'OT-1',stockFlowRevision:2,materiales:[{productoKey:'product',vendida:2,entregada:0,instalada:0}],firma:'original',ventaFbKey:'sale'});
+ set(t,ot,{id:'OT-1',...(closing?{ventaId:get(t,'sisventas/ventas/sale').id,checks:Object.fromEntries(Object.entries(Lifecycle.CHECK_COUNTS).map(([k,n])=>[k,Array(n).fill(true)]))}:{}),stockFlowRevision:2,materiales:[{productoKey:'product',vendida:2,entregada:0,instalada:0}],firma:'original',ventaFbKey:'sale'});
  set(t,'sisventas/listados_resumen/ordenes_trabajo/ot',List.summary('ordenes_trabajo',get(t,ot)));
  for(const [p,v]of Object.entries((await graph(t)).patch))set(t,p,v);
  const databaseURL='http://127.0.0.1:9000/?ns=demo-ocot',events=[];
@@ -124,12 +124,20 @@ async function setup(mode='normal'){
  const confirm=Service.create({Adapter:OT,readFresh,isService,now,authenticatedActor:async()=>actor,
   authorize:async({original})=>({allowed:original.id==='OT-1',closed:false}),atomicCommit:async plan=>{
    for(const [p,v] of Object.entries(plan.preconditions))a.deepEqual(get(t,p),v,p);
-   apply('delivery',plan.patch);return {committed:true,operationId:plan.operationId};
+   apply(plan.operationId==='rendicion_1'?'custody':'delivery',plan.patch);return {committed:true,operationId:plan.operationId};
   }});
- const api=OT.create({joint:Client.create(confirm),readFresh,isService,update:a.fail,current:x=>x===actor,capture:()=>actor,operationId:()=> 'delivery_1',now});
- return {events,get tree(){return t;},async deliver(){
+ let operationId="delivery_1";
+ const api=OT.create({joint:Client.create(confirm),readFresh,isService,update:a.fail,current:x=>x===actor,capture:()=>actor,operationId:()=>operationId,now});
+ return {events,get tree(){return t;},async deliver(quantity=1){
   stamp+=100;
-  return api.save(await api.prepare({kind:'delivery',otKey:'ot',expectedRevision:2}),[{rowKey:'0',productKey:'product',quantity:1}]);
+  return api.save(await api.prepare({kind:'delivery',otKey:'ot',expectedRevision:2}),[{rowKey:'0',productKey:'product',quantity}]);
+ },async recordInstallation(changes){
+  operationId="rendicion_1";
+  stamp+=100;
+  const session=Bridge.create({adapter:api,readConfirmed:async key=>readFresh('sisventas/ordenes_trabajo/'+key)});
+  const current={...get(t,ot),fbKey:'ot'},prepared=await session.prepare(current,{kind:'custody'});
+  a.equal(prepared.atomicStock,true);
+  return session.save(current,{...current,...changes},{kind:'custody',prepared});
  },annul(){stamp+=100;return mode==='business'?Receipt.cancellation(local)(intent):send('annul',intent);}};
 }
 async function verify(t,qty,rev,commercial){
@@ -210,4 +218,43 @@ test('business: origin attributed to another order preserves delivery and stock'
 test('rejected receipt preserves previous gross margin',async()=>{
  const f=await setup('occupied');
  a.equal(await report(f.tree),86);
+});
+
+const Bridge=require('../js/core/stock-clean-ot-lifecycle-bridge.v1');
+const Lifecycle=require('../cotizador/ot-lifecycle-model');
+test('Fase 8: recepción parcial, entrega, rendición y cierre de venta cobrada',async t=>{
+ const f=await setup('business',true);
+ await verify(f.tree,11,2,1);
+ const sale=get(f.tree,'sisventas/ventas/sale'),payments=get(f.tree,'sisventas/pagos');
+ a.deepEqual([sale.total,sale.costoTotal,sale.comisionTotal,payments.pay.monto],[100,16,8,100]);
+ await f.deliver(2);
+ await verify(f.tree,9,3,1);
+ const plan=(original,kind,changes)=>Lifecycle.plan({kind,before:original,sale:get(f.tree,'sisventas/ventas/sale'),
+  others:{ot:original},products:f.tree.sisventas.productos,changes,
+  actor:{uid:'actor',name:'Admin',otKey:'ot'},at:'2026-12-13T12:00:00Z'});
+ const close=(original=get(f.tree,ot))=>plan(original,'close',{conformidadCliente:'conforme'});
+ const before=structuredClone(f.tree);
+ a.throws(close,/rendición/);a.deepEqual(f.tree,before);
+ const materials=structuredClone(get(f.tree,ot).materiales);
+ Object.assign(materials[0],{instalada:2,enTecnico:0,custodiaClasificada:true,estadoCustodia:'instalado'});
+ const changes={materiales:materials,custodiaIniciada:true,custodiaRendida:true};
+ const reference=plan(get(f.tree,ot),'custody',structuredClone(changes));
+ a.equal(close(reference.ot).saleStatus.estadoInst,'instalado');
+ const saved=await f.recordInstallation(changes);
+ a.equal(saved.confirmed,true);
+ a.equal(saved.ot.stockTransition.operationId,'rendicion_1');
+ await verify(f.tree,9,3,1);
+ a.deepEqual(get(f.tree,sku),get(before,sku));
+ a.deepEqual(get(f.tree,ot).remitosEntrega,get(before,ot).remitosEntrega);
+ a.equal(get(f.tree,ot).materiales[0].instalada,2);
+ a.deepEqual(get(f.tree,'sisventas/ventas/sale'),sale);
+ a.deepEqual(get(f.tree,'sisventas/pagos'),payments);
+ t.diagnostic(JSON.stringify({instalada:saved.ot.materiales[0].instalada,rendida:saved.ot.custodiaRendida,clasificada:saved.ot.materiales[0].custodiaClasificada,events:f.events}));
+ a.deepEqual(f.events.map(([kind])=>kind),["receipt","delivery","custody"]);
+ const result=close();
+ a.equal(saved.ot.custodiaRendida,true);
+ a.equal(saved.ot.materiales[0].custodiaClasificada,true);
+ a.equal(result.saleStatus.estadoInst,'instalado');
+ a.equal(result.ot.progreso,100);
+ a.deepEqual(Object.keys(result.saleChanges).sort(),['audit','estadoInst']);
 });
