@@ -79,3 +79,13 @@ for(const activo of [true,false]){
   a.deepEqual(row.historial,['previo']);a.match(x.notes.at(-1),/cambió/);
  });
 }
+
+test('Un identificador de cliente que coincide con la clave de otro nunca elige por orden',async()=>{
+ for(const first of [true,false]){
+  const f=setup(),other={id:'c',fbKey:'other',activo:true};
+  if(first)f.c.clientesData.unshift(other);else f.c.clientesData.push(other);
+  await f.run();
+  a.equal(f.prompts.length,0);a.deepEqual(f.counts(),[0,0,0,0]);a.equal(f.row.activo,true);
+  a.match(f.notes.at(-1),/identificar/i);
+ }
+});

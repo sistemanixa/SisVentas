@@ -58,7 +58,10 @@ function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
  let regularized=0;
  for(const [operation,entries] of Object.entries(next.confirmacionesOT||{})){
   for(const [key,entry] of Object.entries(entries||{})){
-   if(!entry||!receipts.has(entry.receipt))continue;
+   if(!entry||!receipts.has(entry.receipt)){
+    if(entry&&(entry.venta===saleKey||entry.ot===otKey))throw fail();
+    continue;
+   }
    const tracked=receipts.get(entry.receipt);
    if(Object.hasOwn(entry,'undoHash')||entry.ot!==otKey||entry.venta!==saleKey||entry.producto!==productKey||
       entry.fila!==tracked.receipt.fila||entry.kind!=='delivery'||
@@ -104,6 +107,82 @@ function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
 }
 
 
+// One previously undone delivery can appear before the active receipts.
+// Compare its exact pair only in the temporary activity proof, never add it to the refund.
+function priorUndo(audit,order,saleKey,operations){
+ const undone=audit.filter(e=>e?.tipo==='entrega_deshecha');
+ if(!undone.length)return null;
+ if(undone.length!==1)throw fail();
+ const event=undone[0],r=event.remito,item=r?.items?.[0],pos=audit.indexOf(event);
+ const first=audit[pos-1],row=order.materiales[item?.index];
+ if(!Delivery.key(r?.id)||!Delivery.key(event.operationId)||r.id===event.operationId||
+    operations.has(r.id)||operations.has(event.operationId)||r.otId!==order.id||
+    !Array.isArray(r.items)||r.items.length!==1||!Number.isSafeInteger(item?.index)||!row||
+    item.ventaFbKey!==saleKey||item.productoKey!==row.productoKey||
+    !quantity(item.cantidad)||add(quantity(event.reintegro),quantity(event.ajusteAnulado))!==item.cantidad||
+    first?.tipo!=='entrega_materiales'||first.operationId!==r.id||first.actorUid!==r.entregadoPorUid||
+    !Number.isSafeInteger(event.fecha)||!Number.isSafeInteger(r.fecha)||!Delivery.key(r.entregadoPorUid)||
+    !isDeepStrictEqual(Object.keys(first).sort(),['accion','actorUid','fecha','operationId','tipo'])||
+    first.fecha!==r.fecha||event.fecha<r.fecha||!Delivery.key(event.actorUid)||
+    audit.slice(0,pos-1).some(e=>e?.tipo==='entrega_materiales')||
+    audit.filter(e=>e?.operationId===r.id||e?.operationId===event.operationId).length!==2||
+    !isDeepStrictEqual(Object.keys(event).sort(),['accion','actorUid','ajusteAnulado','fecha','operationId','reintegro','remito','tipo']))throw fail();
+ return {first,event};
+}
+
+// A second delivery clears the single-remito proof on the OT. Reconstruct
+// the first sealed snapshot privately, using consecutive deliveries of a single row.
+function partialStock(order,otKey,saleKey,original,ids,rows){
+ if(rows.length!==1||ids.length<2||!['pendiente','en_curso','en_proceso','asignada'].includes(order.estado)||
+    order.eliminado||order._svListOperation!==ids.at(-1)||original?._svReadOperation!==ids.at(-1))throw fail();
+ const {index,row}=rows[0],p=row.productoKey,key='r'+index;
+ const inv=structuredClone(original),prior=structuredClone(original);
+ const {confirmationSignature}=require('./ot-physical-confirmation-model');
+ let total=0;
+ const chain=ids.map((id,i)=>{
+  const r=order.remitosEntrega[id],item=r.items[0],entry=inv.confirmacionesOT[id][key];
+  const end=add(total,item.cantidad);
+  if(r.items.length!==1||item.index!==index||entry.revision!==i+1||entry.receipt!==row.stockRegistro||
+     entry.autor!==r.entregadoPorUid||entry.nombre!==r.entregadoPor||entry.fecha!==r.fecha||
+     entry.signature!==confirmationSignature('delivery',[otKey,String(index),p,saleKey],total,end,0,0,0,entry.autor)||
+     quantity(entry.regularization)>item.cantidad||Object.keys(inv.confirmacionesOT[id]).length!==1)throw fail();
+  total=end;
+  return {r,entry,qty:item.cantidad,net:add(item.cantidad,-entry.regularization)};
+ });
+ const one=chain[0],last=chain.at(-1);
+ if(row.stockRevision!==chain.length||row.entregada!==total||row.entregadoEn!==last.r.fecha||
+    row.entregadoPor!==last.r.entregadoPor||row.entregadoA!==last.r.tecnico)throw fail();
+ let transfer=one.net,adjustment=one.entry.regularization;
+ // Walk backwards to the sealed balance. A shortage is possible only
+ // when that delivery exhausted general stock, including at intermediate steps.
+ for(let i=chain.length-1;i>0;i--){
+  const {entry,net,qty}=chain[i],id=ids[i];
+  if(entry.regularization>0&&prior.general!==0)throw fail();
+  delete prior.confirmacionesOT[id];
+  if(prior.regularizacionesOT){
+   if(Object.keys(prior.regularizacionesOT[id]||{}).some(k=>k!==key))throw fail();
+   delete prior.regularizacionesOT[id];
+  }
+  prior.general=add(prior.general,net);
+  prior.reservado=add(prior.reservado,-qty);
+  prior.asignaciones[saleKey].reservado=add(prior.asignaciones[saleKey].reservado,-qty);
+  transfer=add(transfer,net);
+  adjustment=add(adjustment,entry.regularization);
+ }
+ if(one.entry.regularization>0&&prior.general!==0)throw fail();
+ delete prior.confirmacionesOT[ids[0]][key].undoHash;
+ if(prior.regularizacionesOT&&!Object.keys(prior.regularizacionesOT).length)delete prior.regularizacionesOT;
+ Object.assign(prior.rendicionesOT[row.stockRegistro],{revision:1,enReserva:one.qty});
+ const firstRow={...row,entregada:one.qty,stockRevision:1,entregadoEn:one.r.fecha,
+  entregadoPor:one.r.entregadoPor,entregadoA:one.r.tecnico};
+ const {undoProof}=require('./ot-delivery'),{digest}=require('./labor-guard');
+ // The original seal commits the prior assignment-presence bit. Demand exactly one match.
+ const matched=[false,true].filter(bit=>digest(undoProof(one.net,one.entry.regularization,bit,prior,firstRow,one.r))===one.entry.undoHash);
+ if(matched.length!==1)throw fail();
+ delete one.entry.undoHash;
+ return {original,inv,transfer,adjustment};
+}
+
 async function prepare({read,saleKey,orders,assertPristine}){
  const candidates=Object.entries(orders).filter(([,order])=>Object.keys(order.remitosEntrega||{}).length);
  if(!candidates.some(([,order])=>Object.values(order.remitosEntrega).some(receipt=>Array.isArray(receipt?.items)&&receipt.items.length)))return {verified:new Set(),inventory:{},patch:{}};
@@ -128,9 +207,15 @@ async function prepare({read,saleKey,orders,assertPristine}){
  const groups=new Map(),stripped=structuredClone(order);
  for(const field of ['remitosEntrega','custodiaIniciada','custodiaRendida','custodiaTecnico'])delete stripped[field];
  const deliveryAudit=new Set();
- stripped.audit=Object.values(order.audit||{}).filter(event=>{
+ const audit=Object.values(order.audit||{}),undo=priorUndo(audit,order,saleKey,operations);
+ stripped.audit=audit.filter(event=>{
+  if(undo&&(event===undo.first||event===undo.event))return false;
   if(event?.tipo!=='entrega_materiales')return true;
   if(!operations.has(event.operationId)||deliveryAudit.has(event.operationId))throw fail();
+  if(undo||operations.size>=2&&byRow.size===1){
+   const r=order.remitosEntrega[event.operationId];
+   if(event.actorUid!==r.entregadoPorUid||event.fecha!==r.fecha||undo&&audit.indexOf(event)<audit.indexOf(undo.event))throw fail();
+  }
   deliveryAudit.add(event.operationId);
   return false;
  });
@@ -165,6 +250,17 @@ async function prepare({read,saleKey,orders,assertPristine}){
    verified={original,inv,transfer:quantity(proof.transfer),adjustment:quantity(proof.adjustment)};
   }catch{throw fail();}
   delete stripped.deshacerEntrega;
+ }
+ if(operations.size>=2&&groups.size===1&&byRow.size===1){
+  const [[productKey,rows]]=groups;
+  const original=await read('sisventas/inventario_operativo/'+productKey);
+  try{verified=partialStock(order,otKey,saleKey,original,[...deliveryAudit],rows);}catch{throw fail();}
+ }
+ if(undo){
+  if(!verified||!groups.has(undo.event.remito.items[0].productoKey))throw fail();
+  for(const id of [undo.first.operationId,undo.event.operationId]){
+   if(verified.original.confirmacionesOT?.[id]||verified.original.regularizacionesOT?.[id])throw fail();
+  }
  }
  assertPristine(stripped);
  const inventory={},patch={};

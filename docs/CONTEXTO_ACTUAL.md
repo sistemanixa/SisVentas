@@ -6859,3 +6859,9 @@ Productos cambia de favorito sin reescribir precios de proveedores. A-B-A guarda
 Alta y edición de Clientes preservan estado durante edición concurrente. Baja y reactivación comparan revisión. Falta cubrir baja de sede por escritor alternativo. Referencia de caché de importación de URL alineada en HTML y SW. Eliminación por entrega no realizada admite remito sellado de una línea con evidencia íntegra y reintegro neto de regularización. No generalizar a varios remitos. Preparación mínima OT sólo experimental, no habilitada por mayor tráfico conjunto.
 
 reg140 2042 aprobadas, 0 fallos y 53 omitidas (52 de paquetes y una métrica histórica). Tras ampliar casos de reversión, seal140 24/24. El comprobador de admisión local acepta como tercer argumento informe de reenvío. Validado 7/7 sobre archivo completo con rechazos de reenvíos y venta modificada, más cinco informes adulterados rechazados por el comprobador. Ninguna publicación.
+
+### V4 sobre 35be4a1f — circuito de cliente y stock neto
+
+Al reactivar o desactivar un domicilio comprobar y coordinar ficha y sede. Identificador ambiguo impide confirmar, reproducido antes y luego 11/11. Reversión de remitos parciales para una línea con evidencia completa y confirmación informativa. F8 reproduce corte al cobrar y comisión única con datos sintéticos. Prueba de preparación HTTP mínima desactivada por mayor costo agregado.
+
+Regresión intermedia reg142 con 2288 aprobadas, 53 omitidas. Tras deltas adicionales f145 con 245 aprobadas sin omisiones. En pruebas históricas de paquetes 12 aprobadas y 9 fallidas con fuentes corrientes. Ambas familias aprueban 21/21 sólo con fuentes y dependencia fijadas, sin certificar V4. Chrome inicial de Clientes 6/10, faltan montaje y recontrol para cancelar eliminación y baja de sede. Emulador OT y Exterior sin cerrar. Sólo local.

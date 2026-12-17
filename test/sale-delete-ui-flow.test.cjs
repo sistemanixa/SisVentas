@@ -137,3 +137,19 @@ for(const change of ['base','sesion','vinculo','rol','incompleto'])test('impacto
  assert.equal(dialogs.length,0);assert.equal(f.backend.commits.length,0);
  assert.deepEqual(f.ui,[]);
 });
+test('aviso de eliminación distingue entrega no realizada, regularización y devolución física sin enviar',async()=>{
+ const f=await fixture(),before=structuredClone(f.backend.state),dialogs=[];
+ f.root.fetch=assert.fail;
+ f.root.svConfirm=async message=>{dialogs.push(message);return false;};
+ await f.root.eliminarVenta('s');
+ assert.equal(dialogs.length,1);
+ const text=dialogs[0];
+ assert.match(text,/Esta acción no repone stock/);
+ assert.match(text,/si la entrega no se realizó.*remito/i);
+ assert.match(text,/solo vuelve al stock lo descontado/i);
+ assert.match(text,/regularización.*se anula.*sin sumar unidades/i);
+ assert.match(text,/si el material se entregó.*vuelva físicamente/i);
+ assert.doesNotMatch(text,/\d+\s*(unidades|artículos)|reintegro:\s*\d/i);
+ assert.equal(f.calls.length,0);assert.equal(f.backend.commits.length,0);
+ assert.deepEqual(f.backend.state,before);assert.deepEqual(f.ui,[]);
+});

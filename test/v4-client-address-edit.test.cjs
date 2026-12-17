@@ -105,3 +105,113 @@ test('El escritor de domicilio no cambia el estado ni devuelve una revisión vie
   a.equal(JSON.stringify(f.calls[0]).includes('/'+field+'"'),false);
  }
 });
+function removal(){
+ const f=fixture(),{host,box,records,calls}=f;
+ const notes=[],legacy=[];
+ Object.assign(box,{esAdmin:()=>true,svCapturarContextoOperacion:()=>()=>true,notify:m=>notes.push(m),
+  obtenerEstructuraClientePorLegacy:()=>records[group],svConfirm:async()=>true});
+ host.fbUpdate=async(_,value)=>legacy.push(value);
+ host.fetch=async(url,opts)=>{
+  const body=JSON.parse(opts.body);calls.push(body);
+  a.deepEqual(Object.keys(body.expectedHashes).sort(),[key,index,group].sort());
+  f.race?.();
+  for(const p of [key,index,group])if(body.expectedHashes[p]!==await host.SVLaborWrites.hash(records[p]))
+   return Response.json({code:'SV_CAS_CONFLICT'},{status:409});
+  for(const [p,v] of Object.entries(body.value)){
+   const root=[key,group].find(k=>p.startsWith(k+'/')),parts=p.slice(root.length+1).split('/'),field=parts.pop();
+   parts.reduce((o,k)=>o[k],records[root])[field]=v;
+  }
+  if(f.lost)throw Error('ACK');
+  return Response.json({ok:true,committed:true});
+ };
+ vm.runInContext(source.slice(source.indexOf('async function eliminarCliente(el)'),source.indexOf('function eliminarClienteDesdeHistorial()')),box);
+ return Object.assign(f,{notes,legacy,run:()=>box.eliminarCliente({dataset:{cid:'c'}})});
+}
+test('Baja de domicilio avanza la revisión en un solo comando y no toca OT',async()=>{
+ for(const revision of [undefined,4]){
+  const f=removal(),before=structuredClone(f.records[ot]);
+  if(revision)for(const row of [f.records[key],f.box.clientesData[0]])row.activoRevision=revision;
+  await f.run();a.equal(f.legacy.length,0);a.equal(f.calls.length,1);
+  a.equal(f.records[key].activoRevision,(revision||0)+1);a.equal(f.records[key].activo,false);
+  a.equal(f.records[group].sedes.office.activo,false);a.deepEqual(f.records[ot],before);
+  a.match(f.notes.at(-1),/Domicilio dado de baja/);
+ }
+});
+test('Cambio tras lectura de vínculo o baja y reactivación concurrente no permiten segundo envío',async()=>{
+ for(const mutate of [r=>r[index].sedeKey='otra',r=>r[key].activoRevision=2,r=>r[group].sedes.office.legacyFbKey='otra']){
+  const f=removal();f.race=()=>mutate(f.records);
+  await f.run();a.equal(f.calls.length,1);a.equal(f.legacy.length,0);
+  a.equal(f.records[key].activo,undefined);a.equal(f.records[group].sedes.office.activo,undefined);
+  a.doesNotMatch(f.notes.at(-1),/Domicilio dado de baja/);
+ }
+});
+test('Sin coordinación, permiso retirado o revisión inválida no hay escritura alternativa',async()=>{
+ for(const change of [f=>delete f.host.SVLaborWrites,f=>f.host.SVClientAccountHost.coordinated=()=>false,
+  f=>f.host.tienePermiso=()=>false,f=>f.box.clientesData[0].activoRevision=2]){
+  const f=removal();f.box.svConfirm=async()=>{change(f);return true;};await f.run();
+  a.equal(f.calls.length+f.legacy.length,0);
+ }
+});
+test('Acuse perdido y reintento desde ficha anterior no duplican revisión',async()=>{
+ const f=removal();f.lost=true;await f.run();await f.run();
+ a.equal(f.calls.length,1);a.equal(f.records[key].activoRevision,1);
+ a.ok(!f.notes.some(m=>m.includes('Domicilio dado de baja')));
+});
+
+test('Revisión corrupta o agotada no admite baja',async()=>{
+ for(const revision of [-1,null,'4',Number.MAX_SAFE_INTEGER]){
+  const f=removal();f.records[key].activoRevision=f.box.clientesData[0].activoRevision=revision;
+  await f.run();a.equal(f.calls.length+f.legacy.length,0);
+ }
+});
+async function inactiveOffice(){
+ const f=removal();await f.run();
+ const {box,host,records}=f;
+ box.clientesData=[{...records[key],fbKey:'c'}];
+ box.esAdminOAdministrativo=()=>['admin','administrativo'].includes(host.currentRole);
+ box.svTransaccionConEstadoActual=async(path,transform)=>{
+  const next=transform(structuredClone(records[path]));
+  if(next)records[path]=next;
+  return {committed:!!next};
+ };
+ vm.runInContext(require('./helpers/app-functions.cjs').functionSource('toggleActivoCliente'),box);
+ f.toggle=()=>box.toggleActivoCliente('c');
+ f.office=records[group].sedes.office;
+ return f;
+}
+test('Baja y reactivación de domicilio confirman ambos estados y una sola revisión por acción',async()=>{
+ const f=await inactiveOffice();
+ a.equal(f.office.activo,false);
+ await Promise.all([f.toggle(),f.toggle()]);
+ a.equal(f.records[key].activo,true);a.equal(f.office.activo,true);
+ a.equal(f.records[key].activoRevision,2);a.equal(f.calls.length,2);
+ f.box.clientesData=[{...f.records[key],fbKey:'c'}];await f.toggle();
+ a.equal(f.records[key].activo,false);a.equal(f.office.activo,false);a.equal(f.records[key].activoRevision,3);
+});
+test('Reactivar no sobreescribe cambio concurrente ni pasa a escritura individual',async()=>{
+ for(const change of [r=>r[index].sedeKey='otra',r=>r[key].activoRevision+=2,r=>r[group].sedes.office.legacyFbKey='otra']){
+  const f=await inactiveOffice();f.race=()=>change(f.records);await f.toggle();
+  a.equal(f.calls.length,2);a.equal(f.records[key].activo,false);a.equal(f.office.activo,false);
+  a.doesNotMatch(f.notes.at(-1),/Cliente activado/);
+ }
+});
+test('Reactivar con autorización retirada o sin coordinación no tiene efectos',async()=>{
+ for(const change of [f=>f.host.tienePermiso=()=>false,f=>f.host.currentRole='lector',f=>f.host.SVClientAccountHost.coordinated=()=>false,f=>delete f.host.SVLaborWrites]){
+  const f=await inactiveOffice();f.box.svConfirm=async()=>{change(f);return true;};
+  await f.toggle();a.equal(f.records[key].activo,false);a.equal(f.office.activo,false);a.equal(f.calls.length,1);
+ }
+});
+test('Acuse perdido de reactivación no duplica revisión ni invierte el estado',async()=>{
+ const f=await inactiveOffice();f.lost=true;await f.toggle();await f.toggle();
+ a.equal(f.records[key].activo,true);a.equal(f.office.activo,true);a.equal(f.records[key].activoRevision,2);
+ a.equal(f.calls.length,2);a.ok(!f.notes.includes('Cliente activado'));
+});
+test('Índice local vacío y vínculo remoto vigente no admiten reactivación individual',async()=>{
+ const f=await inactiveOffice();f.box.clientesUnificadosIndice={};
+ await f.toggle();a.equal(f.calls.length,1);a.equal(f.records[key].activo,false);a.equal(f.office.activo,false);
+});
+test('La reactivación conserva el permiso de edición y no solicita eliminación',async()=>{
+ const f=await inactiveOffice();f.host.currentRole='administrativo';
+ f.host.tienePermiso=id=>id==='clientes.editar';
+ await f.toggle();a.equal(f.calls.length,2);a.equal(f.office.activo,true);a.equal(f.records[key].activo,true);
+});

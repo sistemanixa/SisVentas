@@ -3,8 +3,12 @@ const test=require('node:test'),a=require('node:assert/strict');
 const Chain=require('./helpers/historical-reference-chain.cjs');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const Payment=require('../cotizador/payment-commands');
-for(const [restart,interrupt] of [[false,false],[true,false],[true,true]])test(interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
+for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,true],[true,false,true],[true,false,true,true]])test(lost?'F8 acuse final perdido, comisión y sesión recreada':late?'F8 pago final tras recepción con comisión histórica única':interrupt?'F8 recepción rechazada, reinicio y bloqueo de instalación sin entrega':restart?'F8 reinicio entre cobros y replay después del saldo cero':'F8 presupuesto, conversión, dos cobros, compra y cierre OT',async t=>{
  const data={clientes:{},ventas:{},pagos:{},presupuestos:{},productos:{},ordenes:{},ordenes_trabajo:{}};
+ if(late){
+  data.empleados={syn_employee_00000:{nombre:'Integrante sintético 0',activo:true,estado:'Activo'}};
+  data.config={maxComisionPct:25,comisionesEmpleados:{syn_employee_00000:{pct:25}}};
+ }
  const other={id:'C-OTHER',nombre:'Control ajeno'};
  if(restart)data.clientes.other=structuredClone(other);
  const open=async()=>{
@@ -16,6 +20,17 @@ for(const [restart,interrupt] of [[false,false],[true,false],[true,true]])test(i
  return Chain.create({}, {...backend,synthetic:{data}});
  };
  let f=await open(),first;
+ async function reopen(){
+   const image=JSON.stringify(f.state),old=f;
+   f=await open();
+   for(const field of ['root','gateway','store','guard','state','actor'])a.notEqual(f[field],old[field],field);
+   for(const field of Object.keys(f.state))delete f.state[field];
+   Object.assign(f.state,JSON.parse(image));
+   a.deepEqual(f.state,old.state);
+   a.deepEqual(f.actor,old.actor);
+   a.equal(f.commits.length,0);
+   a.deepEqual(read('clientes/other'),other);
+ }
  const k=f.keys,read=b=>f.get('sisventas/'+b);
  a.deepEqual(read('ventas'),{});
  a.deepEqual(read('presupuestos'),{});a.deepEqual(read('pagos'),{});
@@ -37,10 +52,74 @@ for(const [restart,interrupt] of [[false,false],[true,false],[true,true]])test(i
  a.deepEqual(sale(),initial);a.deepEqual(budget(),origin);
  a.deepEqual(Object.keys(read('ventas')),[k.sale]);
  const db={ref:path=>({get:async()=>({val:()=>f.get(path)})})};
- const service=()=>Payment.createPaymentCommands({authorize:f.gateway.authorize,db,store:f.store,guard:f.guard,enabled:true,now:()=>Date.UTC(2026,10,4,15)});
+ let hour=15;
+ const service=()=>Payment.createPaymentCommands({authorize:f.gateway.authorize,db,store:f.store,guard:f.guard,enabled:true,now:()=>Date.UTC(2026,10,4,hour)});
  for(const [n,monto] of [[1,100],[2,200]]){
   const id='f8-payment-'+n,pagoKey='pago-'+n,grupoPago='group-'+n;
-  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,pagoKey,monto,pago:{fecha:'2026-11-04'}}]}};
+  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,pagoKey,monto,pago:{fecha:'2026-11-04',...(late?{ts:Date.UTC(2026,10,4,n===1?15:17)}:{})}}]}};
+  if(late&&n===2){
+   a.equal(sale().comisionHabilitada,true);
+   a.equal((await commission(f)).status,'pendiente_cobro');
+   a.deepEqual(read('gastos'),{});
+   a.equal(f.get('sv_commission_generation/'+k.sale),null);
+   return purchase(f,t,other,false,async()=>{
+    hour=17;
+    const items=sale().items;
+    a.equal(items[0].costoTotalCompra,36);
+    a.equal((await commission(f)).status,'pendiente_cobro');
+    a.deepEqual(read('gastos'),{});
+    const firstReceipt=f.get('sv_labor_receipts/'+first.id);
+    const attempt=JSON.stringify(command);
+    if(lost){
+     const writes=f.commits.length;
+     const transport=async()=>{
+      const response=await service().execute(f.actor,JSON.parse(attempt));
+      a.equal(response.committed,true);a.equal(response.replayed,false);
+      throw Object.assign(Error('Acuse descartado tras confirmar'),{code:'QA_ACK_LOST'});
+     };
+     await a.rejects(transport(),{code:'QA_ACK_LOST'});
+     a.equal(f.commits.length,writes+1);
+    }else await service().execute(f.actor,command);
+    a.deepEqual(read('pagos/pago-2').monto,200);
+    a.deepEqual(read('pagos/pago-2').ventaFbKey,k.sale);
+    a.equal(read('cobros_grupos/group-2').commandId,command.id);
+    const lastReceipt=f.get('sv_labor_receipts/'+command.id);
+    a.ok(firstReceipt&&lastReceipt);
+    a.deepEqual([sale().totalPagado,sale().estadoPago],[300,'pago_total']);
+    a.equal(f.get('sv_client_accounts/v1/totals/all').balanceCents,0);
+    const result=await commission(f);
+    a.equal(result.status,'generada');a.equal(result.reutilizada,false);
+    const before=structuredClone(f.state.sisventas),job=f.get('sv_commission_generation/'+k.sale);
+    if(lost){
+     const image=structuredClone(f.state);
+     await reopen();
+     const retry=await service().execute(f.actor,JSON.parse(attempt));
+     a.equal(retry.replayed,true);a.equal(retry.currentView,true);
+     a.equal(f.commits.length,0);a.deepEqual(f.state,image);
+     const totals=f.get('sv_client_accounts/v1/totals/all');
+     a.deepEqual([totals.paymentRecords,totals.paidCents,totals.balanceCents],[2,30000,0]);
+     a.deepEqual([sale().estadoPago,sale().totalPagado],['pago_total',300]);
+     t.diagnostic('Acuse descartado tras un commit. Sesión nueva, mismo comando, cero commits al recuperar.');
+    }
+    for(const cmd of [first,command])a.equal((await service().execute(f.actor,structuredClone(cmd))).replayed,true);
+    a.equal((await commission(f)).reutilizada,true);
+    a.deepEqual(f.state.sisventas,before);a.deepEqual(f.get('sv_commission_generation/'+k.sale),job);
+    a.deepEqual(f.get('sv_labor_receipts/'+first.id),firstReceipt);
+    a.deepEqual(f.get('sv_labor_receipts/'+command.id),lastReceipt);
+    a.equal(job.estado,'completada');
+    for(const domain of ['gastos','ctaemp/syn_employee_00000','comisiones_generacion']){
+     const entries=Object.values(read(domain));
+     a.equal(entries.length,1,domain);
+     a.deepEqual([entries[0].ventaFbKey,entries[0].monto,entries[0].generacionServidorId],[k.sale,67.5,job.generacionServidorId]);
+    }
+    a.equal(sale().audit.filter(x=>x.tipo==='comision_generada').length,1);
+    a.deepEqual(sale().items,items);a.deepEqual(budget(),origin);
+    a.deepEqual([items[0].punit,items[0].costoUnitarioPresupuestado,items[0].costoUnitarioCompra],[100,10,12]);
+    a.deepEqual(Object.keys(read('pagos')).sort(),['pago-1','pago-2']);
+    t.diagnostic('Comisión única (300 - 30) × 25% = 67,50. Costo recibido 36.');
+    return f;
+   });
+  }
   if(restart&&n===1)first=structuredClone(command);
   await service().execute(f.actor,command);
   const paid=n===1?100:300,totals=f.get('sv_client_accounts/v1/totals/all');
@@ -53,15 +132,7 @@ for(const [restart,interrupt] of [[false,false],[true,false],[true,true]])test(i
   a.equal(Object.keys(read('pagos')).length,n);a.equal(Object.keys(read('cobros_grupos')).length,n);
   a.deepEqual(sale().items,initial.items);a.deepEqual(budget(),origin);
   if(restart&&n===1){
-   const image=JSON.stringify(f.state),old=f;
-   f=await open();
-   for(const field of ['root','gateway','store','guard','state','actor'])a.notEqual(f[field],old[field],field);
-   for(const field of Object.keys(f.state))delete f.state[field];
-   Object.assign(f.state,JSON.parse(image));
-   a.deepEqual(f.state,old.state);
-   a.deepEqual(f.actor,old.actor);
-   a.equal(f.commits.length,0);
-   a.deepEqual(read('clientes/other'),other);
+   await reopen();
    a.equal(f.get('sv_client_accounts/v1/totals/all').balanceCents,20000);
    a.equal(sale().totalPagado,100);
    a.ok(f.get('sv_labor_receipts/'+first.id));
@@ -83,12 +154,25 @@ for(const [restart,interrupt] of [[false,false],[true,false],[true,true]])test(i
  await purchase(f,t,restart?other:null,interrupt);
 });
 
-async function purchase(f,t,other,interrupt){
+async function commission(f){
+ const raw={ref:(p='')=>({key:p.split('/').at(-1),toString:()=> 'https://fixture.invalid/'+p,
+  get:async()=>({val:()=>f.get(p)}),orderByChild:field=>({equalTo:value=>({get:async()=>({
+   val:()=>Object.fromEntries(Object.entries(f.get(p)||{}).filter(([,r])=>r[field]===value))
+  })})})})};
+ const db=require('../cotizador/labor-db').createLaborDb({db:raw,guard:f.guard});
+ return f.guard.run({uid:'sv-labor-service',mode:'server',operation:'historical-chain-commission'},scope=>
+  require('../cotizador/commission-generation').createCommissionGeneration({
+   db,beforeCommit:scope.beforeCommit,enabled:true,from:Date.UTC(2026,10,4,14),now:()=>Date.UTC(2026,10,4,17,1)
+  }).systemGenerate(f.keys.sale));
+}
+
+async function purchase(f,t,other,interrupt,settle){
  const {apply}=require('./helpers/labor-ui-flow.cjs');
  const Op=require('../js/core/operational-read-model'),Graph=require('../cotizador/sale-delete-target-index');
  const Shape=require('../cotizador/purchase-exterior-source-shape');
  const k=f.keys,at=Date.UTC(2026,10,4,16),path='sisventas/ventas/'+k.sale;
- const paid=f.get(path),item=paid.items[0],tree=structuredClone(f.state),s=tree.sisventas;
+ const paid=f.get(path),item=paid.items[0];
+ let tree=settle?f.state:structuredClone(f.state),s=tree.sisventas;
  const [planned]=require('../cotizador/purchase-local-order-generation-plan').plan({
   fbKey:'f8-list',ventaFbKey:k.sale,ventaId:paid.id,cliente:paid.cliente,items:[{
    linea:0,productoKey:item.productoKey,codigo:item.cod,descripcion:item.desc,cantidadNecesaria:item.qty,
@@ -142,6 +226,10 @@ async function purchase(f,t,other,interrupt){
  a.equal((await api.commit(handle)).status,'committed');
  await a.rejects(api.commit(handle));a.equal(commits,1);
  a.equal(pending.size,0);
+ if(settle){
+  f=await settle();
+  tree=structuredClone(f.state);s=tree.sisventas;
+ }
  const sold=s.ventas[k.sale];
  const stockNow=()=>s.inventario_operativo[k.product];
  a.deepEqual([stockNow().general,stockNow().enCompra,sold.costoTotal],[3,0,36]);
@@ -201,6 +289,11 @@ async function purchase(f,t,other,interrupt){
  a.deepEqual(tree.sv_labor_receipts,f.state.sv_labor_receipts);
  a.equal(tree.sv_client_accounts.v1.totals.all.balanceCents,0);
  if(other){
+  if(settle){
+   for(const d of ['gastos','comisiones_generacion','ctaemp'])a.deepEqual(s[d],f.get('sisventas/'+d));
+   a.deepEqual(tree.sv_commission_generation,f.state.sv_commission_generation);
+   a.deepEqual(finalSale.items,f.get(path).items);
+  }
   a.deepEqual(s.clientes.other,other);
   a.deepEqual(Object.keys(s.ordenes_trabajo),[k.ot]);
   a.deepEqual(Object.keys(s.ventas),[k.sale]);

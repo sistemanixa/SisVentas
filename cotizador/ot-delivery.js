@@ -7,6 +7,9 @@ function physicalHash(record){
  const {_svReadRevision,_svReadOperation,...data}=record||{};
  return digest(normalizeRtdb(data));
 }
+function undoProof(transfer,adjustment,assignment,next,row,receipt){
+ return {transfer,adjustment,assignment,after:physicalHash(next),row:digest(normalizeRtdb(row)),receipt:digest(normalizeRtdb(receipt))};
+}
 function seal(plan,before,inventory){
  const r=plan.receipt;
  if(r.items.length!==1||Object.keys(before.remitosEntrega||{}).length||before.custodiaIniciada||before.custodiaRendida||Object.values(before.materiales||{}).some(row=>row?.entregada||row?.instalada||row?.devuelta||row?.custodiaActiva))return;
@@ -14,7 +17,7 @@ function seal(plan,before,inventory){
  const entry=next.confirmacionesOT?.[r.id]?.['r'+item.index];
  if(!entry||entry.stockDiscrepancy||m.stockRegistro||m.stockRevision||m.entregada||m.instalada||m.devuelta||m.custodiaActiva)return;
  const transfer=sum(old?.general||0,-next.general);
- const proof={transfer,adjustment:entry.regularization,assignment:!!old?.asignaciones?.[v],after:physicalHash(next),row:digest(normalizeRtdb(plan.ot.materiales[item.index])),receipt:digest(normalizeRtdb(r))};
+ const proof=undoProof(transfer,entry.regularization,!!old?.asignaciones?.[v],next,plan.ot.materiales[item.index],r);
  entry.undoHash=digest(proof);
  plan.ot.deshacerEntrega=proof;
 }
@@ -110,4 +113,4 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
  async function execute(identity,body){let started=false;try{return await executeInternal(identity,body,()=>{started=true;});}catch(error){if(!started)error.svLaborAttempted=false;throw error;}}
  return{execute,available};
 }
-module.exports={createOTDelivery,verifyUndoStock};
+module.exports={createOTDelivery,verifyUndoStock,undoProof};

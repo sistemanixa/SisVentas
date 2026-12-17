@@ -34503,7 +34503,7 @@ async function eliminarVenta(fbKey, soloVista) {
     } catch(error) { if(contextoInicial() && baseVista === window.fbDB) notify('No se pudo verificar el impacto. No se eliminó la venta.'); }
     return;
   }
-  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea. Registrá la recepción cuando el material vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
+  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea.\n\nSi la entrega no se realizó, revisá el remito en la OT. Al deshacerla, solo vuelve al stock lo descontado. Si hubo regularización, se anula sin sumar unidades.\n\nSi el material se entregó, registrá la devolución cuando vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
   if (!contextoInicial()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
 
@@ -42712,13 +42712,25 @@ function renderAvisoAumentoValorHora() {
 
 async function toggleActivoCliente(cid) {
   if (!esAdminOAdministrativo() || !window.tienePermiso('clientes.editar')) { notify('Tu rol no permite cambiar el estado del cliente'); return; }
-  var cli = (clientesData||[]).find(function(c){ return String(c.id) === String(cid) || String(c.fbKey||'') === String(cid); });
+  var candidatas = (clientesData||[]).filter(function(c){ return String(c.id) === String(cid) || String(c.fbKey||'') === String(cid); });
+  if (candidatas.length!==1 || cid==null || !String(cid).trim()) { notify('No se pudo identificar al cliente. Volvé a abrir la ficha.'); return; }
+  var cli=candidatas[0];
   if (!cli || !cli.fbKey || !window.fbDB) return;
   if(typeof svCapturarContextoOperacion!=='function'||typeof svTransaccionConEstadoActual!=='function'){notify('Actualizá SisVentas para comprobar el cambio de estado.');return;}
   var db=window.fbDB,sesion=svCapturarContextoOperacion(),clave=cli.fbKey,estado=cli.activo!==false,nuevoEstado=!estado;
   var revision=cli.activoRevision===undefined?0:cli.activoRevision;
   if(!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER){notify('Revisá el estado del cliente antes de continuar.');return;}
   function vigente(){return sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&esAdminOAdministrativo()&&window.tienePermiso('clientes.editar');}
+  var indice=typeof clientesUnificadosIndice==='object'&&clientesUnificadosIndice;
+  var enlace=indice&&(indice[clave]||indice[cli.id]);
+  var grupo=enlace?.clienteKey,sede=enlace?.sedeKey;
+  var host=window.SVClientAccountHost,escritor=window.SVLaborWrites;
+  var base=JSON.parse(JSON.stringify(cli));
+  delete base.fbKey;
+  function estadoVigente(actual){
+    return vigente()&&actual&&typeof actual==='object'&&!Array.isArray(actual)&&
+      (actual.activo!==false)===estado&&(actual.activoRevision===undefined?0:actual.activoRevision)===revision;
+  }
   var pendientes=toggleActivoCliente.pendientes||(toggleActivoCliente.pendientes=new Map());
   var previo=pendientes.get(clave);
   if(previo && previo.vigente())return;
@@ -42727,11 +42739,38 @@ async function toggleActivoCliente(cid) {
   try{
     if(!await svConfirm(nuevoEstado?'¿Reactivar este cliente?':'¿Dar de baja este cliente? Se conservarán sus movimientos e historial.',{titulo:nuevoEstado?'Reactivar cliente':'Dar de baja cliente',textoAceptar:nuevoEstado?'Reactivar':'Dar de baja'})||!vigente())return;
     try{
-      var result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
-        if(!vigente()||!actual||typeof actual!=='object'||Array.isArray(actual)||(actual.activo!==false)!==estado)return;
-        if((actual.activoRevision===undefined?0:actual.activoRevision)!==revision)return;
-        return Object.assign({},actual,{activo:nuevoEstado,activoRevision:revision+1});
-      },vigente);
+      var result;
+      if(enlace||host?.coordinated?.()===true){
+        var valida=function(k){return typeof k==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);};
+        if(!valida(clave)||!host||!escritor?.atomic||!window.SVGuardedWrites?.equal||
+           (enlace&&(!valida(grupo)||!valida(sede))))throw Error('Ficha incompleta');
+        var clientePath=FB_PATHS.clientes+'/'+clave,indicePath='sisventas/clientes_unificados_indice/'+clave;
+        var grupoPath='sisventas/clientes_unificados/'+grupo;
+        result=await escritor.atomic({paths:enlace?[clientePath,indicePath,grupoPath]:[clientePath,indicePath],build:function(values){
+          var actual=values[clientePath],vinculo=values[indicePath];
+          if(!estadoVigente(actual)||host!==window.SVClientAccountHost||escritor!==window.SVLaborWrites||host.coordinated?.()!==true)return;
+          var cambios={};
+          if(enlace){
+            var domicilio=values[grupoPath]?.sedes?.[sede],ficha=Object.assign({},actual);
+            delete ficha.fbKey;
+            if(vinculo?.clienteKey!==grupo||vinculo.sedeKey!==sede||domicilio?.legacyFbKey!==clave||
+               !window.SVGuardedWrites.equal(ficha,base)||(domicilio.activo!==false)!==estado||
+               String(domicilio.direccion||'').trim()!==String(base.dir||base.direccion||'').trim())return;
+            cambios[grupoPath+'/sedes/'+sede+'/activo']=nuevoEstado;
+            cambios[grupoPath+'/actualizadoEn']=Date.now();
+          }else if(vinculo!=null)return;
+          cambios[clientePath+'/activo']=nuevoEstado;
+          cambios[clientePath+'/activoRevision']=revision+1;
+          return cambios;
+        }});
+      }else{
+        result=await svTransaccionConEstadoActual(window.fbRef(db,FB_PATHS.clientes+'/'+clave),function(actual){
+          // Si el modo cambió durante la preparación, exigir una nueva lectura conjunta.
+          if(!estadoVigente(actual)||window.SVClientAccountHost?.coordinated?.()===true||
+             (typeof clientesUnificadosIndice==='object'&&clientesUnificadosIndice?.[clave]))return;
+          return Object.assign({},actual,{activo:nuevoEstado,activoRevision:revision+1});
+        },vigente);
+      }
       if(vigente())notify(result&&result.committed?(nuevoEstado?'Cliente activado':'Cliente dado de baja'):'El cliente cambió. Volvé a abrir su ficha.');
       return result;
     }catch(error){if(vigente())notify('No se confirmó el cambio de estado. Verificá la ficha antes de repetir.');}
@@ -43207,20 +43246,40 @@ async function eliminarCliente(el) {
     var estructuraCliente = obtenerEstructuraClientePorLegacy(cli);
     if (estructuraCliente) {
       if (!window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede dar de baja un domicilio'); return; }
+      var revision=cli.activoRevision===undefined?0:cli.activoRevision;
+      var indiceEstructura=clientesUnificadosIndice[clave]||{};
+      var grupo=indiceEstructura.clienteKey,sede=indiceEstructura.sedeKey;
+      var escritor=window.SVLaborWrites,host=window.SVClientAccountHost;
+      var base=JSON.parse(JSON.stringify(cli));
+      delete base.fbKey;
+      if(![clave,grupo,sede].every(claveValida)||cli.activo===false||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||
+         typeof escritor?.atomic!=='function'||typeof window.SVGuardedWrites?.equal!=='function'||!host){
+        notify('No se pudo verificar el domicilio. Volvé a abrir la ficha.');return;
+      }
       var etiquetaDomicilio = (_clienteCategoriaSede(cli) || 'Domicilio') + (cli.dir || cli.direccion ? ' · ' + (cli.dir || cli.direccion) : '');
       if (!await svConfirm('¿Dar de baja '+etiquetaDomicilio+'?\n\nSe conservarán ventas, presupuestos, OT, cuenta corriente y credenciales. El domicilio dejará de aparecer en nuevas operaciones.', { titulo:'Dar de baja domicilio', textoAceptar:'Dar de baja' })) return;
-      if(!vigente()||cli.fbKey!==clave)return;
-      var indiceEstructura = clientesUnificadosIndice[String(cli.fbKey || '')] || {};
-      var updatesBaja = {};
-      updatesBaja[FB_PATHS.clientes + '/' + cli.fbKey + '/activo'] = false;
-      if (indiceEstructura.clienteKey && indiceEstructura.sedeKey) {
-        updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/sedes/' + indiceEstructura.sedeKey + '/activo'] = false;
-        updatesBaja['sisventas/clientes_unificados/' + indiceEstructura.clienteKey + '/actualizadoEn'] = Date.now();
-      }
+      if(!vigente()||cli.fbKey!==clave||cli.activoRevision!==base.activoRevision)return;
+      var clientePath=FB_PATHS.clientes+'/'+clave;
+      var indicePath='sisventas/clientes_unificados_indice/'+clave;
+      var grupoPath='sisventas/clientes_unificados/'+grupo;
       try {
-        await window.fbUpdate(window.fbRef(window.fbDB), updatesBaja);
-        if(vigente())notify('Domicilio dado de baja; su historial permanece intacto');
-      } catch (errorBaja) { if(vigente())notify('No se pudo dar de baja el domicilio: ' + errorBaja.message); }
+        var baja=await escritor.atomic({paths:[clientePath,indicePath,grupoPath],build:function(values){
+          var actual=values[clientePath],vinculo=values[indicePath],domicilio=values[grupoPath]?.sedes?.[sede];
+          var ficha=Object.assign({},actual);
+          delete ficha.fbKey;
+          if(!vigente()||escritor!==window.SVLaborWrites||host!==window.SVClientAccountHost||host.coordinated?.()!==true||
+             !actual||actual.activo===false||cli.fbKey!==clave||!window.SVGuardedWrites.equal(ficha,base)||
+             vinculo?.clienteKey!==grupo||vinculo.sedeKey!==sede||domicilio?.legacyFbKey!==clave||
+             String(domicilio.direccion||'').trim()!==String(base.dir||base.direccion||'').trim())return;
+          var updatesBaja={};
+          updatesBaja[FB_PATHS.clientes + '/' + cli.fbKey + '/activo'] = false;
+          updatesBaja[clientePath+'/activoRevision']=revision+1;
+          updatesBaja[grupoPath+'/sedes/'+sede+'/activo']=false;
+          updatesBaja[grupoPath+'/actualizadoEn']=Date.now();
+          return updatesBaja;
+        }});
+        if(vigente())notify(baja?.committed===true?'Domicilio dado de baja; su historial permanece intacto':'No se confirmó la baja. Volvé a abrir la ficha.');
+      } catch (errorBaja) { if(vigente())notify('No se confirmó la baja. Verificá la ficha antes de repetir.'); }
       return;
     }
     var sedesVinculadas = (clientesData || []).filter(function(c){

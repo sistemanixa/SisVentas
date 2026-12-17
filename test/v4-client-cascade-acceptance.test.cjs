@@ -102,9 +102,16 @@ test('Baja de domicilio unificado conserva su ruta y no requiere el puerto de el
  const f=fixture(),updates=[];
  delete f.c.SVLegacyClientDeleteV4;
  f.c.clientesUnificadosIndice.c={clienteKey:'grupo',sedeKey:'s'};
- f.c.clientesUnificadosData.grupo={sedes:{s:{activo:true}}};
+ f.c.clientesUnificadosData.grupo={sedes:{s:{activo:true,legacyFbKey:'c'}}};
  f.c._clienteCategoriaSede=()=> 'Domicilio';
- f.c.fbUpdate=async(_,patch)=>updates.push(patch);
+ f.c.fbUpdate=()=>assert.fail('No se admite update sin condiciones');
+ f.c.SVGuardedWrites=require('../js/core/guarded-writes');
+ f.c.SVClientAccountHost={coordinated:()=>true};
+ f.c.SVLaborWrites={async atomic({paths,build}){
+  const values={'sisventas/clientes/c':f.state.clientes.c,'sisventas/clientes_unificados_indice/c':f.c.clientesUnificadosIndice.c,'sisventas/clientes_unificados/grupo':f.c.clientesUnificadosData.grupo};
+  assert.deepEqual([...paths].sort(),Object.keys(values).sort());
+  const patch=build(values);if(patch)updates.push(patch);return {committed:!!patch};
+ }};
  await f.run();
  assert.equal(updates.length,1);assert.equal(updates[0]['sisventas/clientes/c/activo'],false);
  assert.equal(updates[0]['sisventas/clientes_unificados/grupo/sedes/s/activo'],false);

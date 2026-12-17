@@ -47,7 +47,7 @@ async function fixture(){
   send:async(raw,authorization,signal)=>{
    signal.throwIfAborted();const body=JSON.parse(raw);calls.push(body);
    const result=await handle({method:'POST',headers:{authorization}},'/v4/ot/materials',body);
-   if(f.lost)throw Error('ACK');return result;
+   f.lastReply=result;if(f.lost)throw Error('ACK');return result;
   }};
  f.mount=()=>install(root,options);
  f.ot=()=>({...get(t,otPath),fbKey:'ot'});
@@ -162,13 +162,7 @@ for(const first of [true,false])test('montaje conjunto recupera sólo el remito 
  a.equal((await next.lifecycle.resolve(f.ot())).status,'none');
  a.equal(f.calls.length,3);a.equal(f.writes,3);
 });
-test('pantalla de materiales: proveedor vigente, selección por botón y retiro',async t=>{
- const f=await fixture();
- const local=require('../js/core/v4/receipt-transport').create({databaseURL,serviceOrigin:'https://service.invalid'});
- let mounts=0;
- f.options.provider={otMaterials(ctx){mounts++;a.equal(ctx.current(),true);a.equal(ctx.cutId,cutId);return local.otMaterials(ctx);}};
- const trial=await f.mount();a.equal(mounts,1);t.after(trial.dispose);
- for(let i=0;i<2;i++)await trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:1}]},{kind:'delivery'});
+function materialsScreen(f){
  const ot=f.ot(),tbody={innerHTML:''},dialogs=[],notes=[],root=f.root,vm=require('node:vm');
  Object.assign(root,{otData:[ot],otActualId:'ot',SVCommercialMoney:require('../js/core/commercial-money.v1'),
   SVStockCleanOTPatch:require('../js/core/stock-clean-ot-patch.v1'),
@@ -176,6 +170,16 @@ test('pantalla de materiales: proveedor vigente, selección por botón y retiro'
  const context={window:root,document:{getElementById:id=>id==='ot-materiales'?tbody:null,body:{},documentElement:{}},requestAnimationFrame:()=>{}};
  vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../js/modules/ot-material-custody'),'utf8'),context);
  const render=()=>{root.otCustodiaRenderMateriales(ot);return tbody.innerHTML;};
+ return {ot,root,tbody,render,dialogs,notes,vm};
+}
+test('pantalla de materiales: proveedor vigente, selección por botón y retiro',async t=>{
+ const f=await fixture();
+ const local=require('../js/core/v4/receipt-transport').create({databaseURL,serviceOrigin:'https://service.invalid'});
+ let mounts=0;
+ f.options.provider={otMaterials(ctx){mounts++;a.equal(ctx.current(),true);a.equal(ctx.cutId,cutId);return local.otMaterials(ctx);}};
+ const trial=await f.mount();a.equal(mounts,1);t.after(trial.dispose);
+ for(let i=0;i<2;i++)await trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:1}]},{kind:'delivery'});
+ const {ot,root,tbody,render,dialogs,notes,vm}=materialsScreen(f);
  root.SVOTLifecycle=require('../js/modules/ot-lifecycle').create(root);
  a.doesNotMatch(render(),/Deshacer entrega/);
  await root.otCustodiaDeshacerEntrega(0,'op-1');a.equal(dialogs.length,0);
@@ -195,4 +199,46 @@ test('pantalla de materiales: proveedor vigente, selección por botón y retiro'
  a.deepEqual(Object.keys(ot.remitosEntrega),['op-1']);a.equal(ot.materiales[0].entregada,1);
  root.document.dispatchEvent(new Event(event));a.equal(trial.current(),false);await click(buttons[0]);a.doesNotMatch(render(),/Deshacer entrega/);
  a.equal(dialogs.length,1);a.equal(f.calls.length,3);
+});
+for(const scenario of ['rechazo','saldo','espejo','incompleta','ausencia verificada'])test('pantalla de entrega y regularización: '+scenario,async t=>{
+ const f=await fixture(),mirror=sku.replace('sisventas/','sisventas/compras_resumen/');
+ const initial={general:5,stockFlowRevision:2,_svReadRevision:5,_svReadOperation:'oc1',enCompra:1};
+ if(scenario==='rechazo'){
+  set(f.t,sku,initial);set(f.t,mirror,require('../cotizador/operational-read-model').summary('inventario_operativo',initial));
+  set(f.t,'sv_permisos/admin/acciones/ot/entregarMateriales',false);
+ }
+ const read=f.options.readFresh,failed=[];
+ f.options.readFresh=async path=>{
+  if(path===sku&&scenario==='incompleta'){failed.push(path);return undefined;}
+  if(path===sku&&scenario==='saldo'||path===mirror&&scenario==='espejo'){failed.push(path);throw Error('offline');}
+  return read(path);
+ };
+ const trial=await f.mount();t.after(trial.dispose);
+ const {ot,root,tbody,render,notes,vm}=materialsScreen(f);
+ let choices=0;
+ root.SVOTLifecycle=trial.lifecycle;
+ root.SVOTDeliverySelection={choose:async({rows,valid})=>{
+  choices++;a.equal(valid(),true);a.equal(rows[0].pending,2);return [{index:rows[0].index,qty:1}];
+ }};
+ const html=render(),state=structuredClone(f.t),prior=structuredClone(ot);
+ const button=html.match(/onclick="(otCustodiaEntregar\(0\))"/);
+ a.ok(button);
+ await vm.runInNewContext(button[1],{otCustodiaEntregar:root.otCustodiaEntregar});
+ a.equal(choices,1);a.equal(ot.materiales[0].instalada,0);
+ a.equal(f.storage.size,0);
+ if(scenario==='ausencia verificada'){
+  a.equal(f.writes,1);a.equal(f.calls.length,1);a.equal(ot.materiales[0].entregada,1);
+  a.equal(ot.remitosEntrega['op-1'].ajustesStock[0].regularizado,1);
+  a.equal(get(f.t,sku).general,0);a.equal(get(f.t,mirror).general,0);
+  a.match(notes.at(-1),/Entrega registrada/);return;
+ }
+ a.equal(f.calls.length,scenario==='rechazo'?1:0);a.equal(f.writes,0);
+ if(scenario!=='rechazo')a.deepEqual(failed,[scenario==='espejo'?mirror:sku]);
+ if(scenario==='rechazo'){
+  a.equal(f.lastReply.status,409);a.equal(f.lastReply.body.status,'rejected');
+  a.equal(f.lastReply.body.operationId,f.calls[0].intent.operationId);
+ }
+ a.deepEqual(f.t,state);a.deepEqual(ot,prior);a.equal(tbody.innerHTML,html);a.equal(render(),html);
+ a.match(notes.at(-1),/No se pudo confirmar la entrega/);
+ a.doesNotMatch(notes.join(' '),/Entrega registrada|remito generado|✓/);
 });

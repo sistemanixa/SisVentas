@@ -21,6 +21,9 @@ function record(value) {
   return value;
 }
 function hash(value) { return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+function confirmationSignature(kind,identity,bd,td,bi,ti,returned,uid){
+  return hash([kind,identity,bd,td,bi,ti,returned,uid]);
+}
 function confirm(command) {
   const c = command || {}, actor = c.actor || {};
   if (!['admin','administrativo'].includes(actor.role) || actor.allowed !== true || actor.active === false || actor.viewAs === true) throw Error('Sin permiso para confirmar materiales');
@@ -86,7 +89,7 @@ function confirm(command) {
     const assigned = inv.asignaciones[allocation];
     if (!assigned || totals.installed > qty(assigned.consumido ?? 0) || totals.held > qty(assigned.reservado ?? 0)) throw Error('Los recibos exceden su reserva');
   }
-  const signature = hash([c.kind, identity, bd, td, bi, ti, returned, actor.uid]);
+  const signature = confirmationSignature(c.kind,identity,bd,td,bi,ti,returned,actor.uid);
   const auditRowKey = 'r'+c.rowKey;
   const prior = inv.confirmacionesOT?.[c.operationId]?.[auditRowKey] || inv.confirmacionesOT?.[c.operationId]?.[c.rowKey];
   if (prior) {
@@ -153,4 +156,4 @@ function confirm(command) {
   if (reservedDiscrepancy) GeneralException.validate({before:beforeInventory,after:inv,productKey:c.productKey,allocation:c.allocation,otKey:c.otKey,receipt,kind:c.kind,beforeDelivered:bd,targetDelivered:td,beforeInstalled:bi,targetInstalled:ti,returned,heldByOthers:held,revision,actor,operationId:c.operationId,rowKey:c.rowKey});
   return { inventory:inv, receipt, revision:entry.revision, regularization, replayed:!!recovered };
 }
-module.exports = Object.freeze({ confirm });
+module.exports = Object.freeze({ confirm, confirmationSignature });
