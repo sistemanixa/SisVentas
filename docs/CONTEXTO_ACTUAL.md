@@ -6955,3 +6955,7 @@ Catálogo y Distribuidora 15 pruebas en integración. Se comprueba el filtro al 
 ### V4: generar el paquete de Compras desde sus 38 fuentes verificadas
 
 Seis diferencias corregidas. Se cotejan huellas y equivalencia con Node. 8 pruebas de integración del paquete y orden de carga. No acredita admisión en Firebase.
+
+### V4: validar revisiones de Exterior, transporte OT e inventario de impacto
+
+103 pruebas locales de Exterior e inventario, 42 de OT. Recuperación local y cobertura del camino de impacto de ventas. El emulador sigue rechazando la rendición completa. La última ejecución parcial de regresión previa arrojó 15955 aprobadas, nueve fallos corregidos en pruebas dirigidas y 74 omisiones. Pendiente validación acumulada.

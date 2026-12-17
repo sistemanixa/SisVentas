@@ -170,7 +170,9 @@
   await Promise.all(sources.map(async source=>{const [child,sale]=await Promise.all([source.listId===listKey?list:read('sisventas/listas_materiales/'+source.listId),read('sisventas/ventas/'+source.ventaFbKey)]);children[source.listId]=child;sales[source.ventaFbKey]=sale;}));
   // Bounded user-action queries diagnose previous orders; they are not a Rules capability.
   const lists=[...new Set([listKey,...sources.map(source=>source.listId)])];
-  await Promise.all(lists.map(async id=>{const existing=await query('sisventas/ordenes','listaMaterialesId',id);if(existing&&Object.keys(existing).length)throw fail('La preparación ya tiene órdenes registradas. Revisalas antes de cerrar.');}));
+  await Promise.all(lists.map(async id=>{const existing=await query('sisventas/ordenes','listaMaterialesId',id);
+   if(existing!==null&&(typeof existing!=='object'||Array.isArray(existing)||Object.prototype.toString.call(existing)!=='[object Object]'))throw fail('No se pudo verificar si existen órdenes previas.');
+   if(existing&&Object.keys(existing).length)throw fail('La preparación ya tiene órdenes registradas. Revisalas antes de cerrar.');}));
   const products=new Set(),providerIds=new Set();
   for(const row of [...simulator.rows||[],...simulator.extras||[]]){
    if(row.purchaseExcluded===true)continue;

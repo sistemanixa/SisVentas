@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "base": "docs/OPTIMIZACION_SERVIDOR_20261125.json",
+  "routes": [
+    {
+      "service": "cotizador",
+      "route": "/comerciales/ventas/eliminacion/impacto",
+      "source": "cotizador/index.js",
+      "kind": "literal",
+      "method": "POST",
+      "group": "commercial",
+      "sourceLine": 2157,
+      "callers": [
+        {
+          "file": "js/core/financial-commands.js",
+          "line": 145,
+          "evidence": "literal"
+        }
+      ],
+      "decision": "keep-server-coordinated",
+      "runtimeStatus": "source-inspected. V4 local. Vista previa sin borrar. El administrador necesita ver dependencias cruzadas sin abrir lecturas globales. Mantener verificación independiente al confirmar."
+    }
+  ]
+}

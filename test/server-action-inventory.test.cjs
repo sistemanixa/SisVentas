@@ -1,6 +1,14 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,n),'utf8'),inventory=JSON.parse(read('docs/OPTIMIZACION_SERVIDOR_20261125.json'));
+const extension=JSON.parse(read('docs/V4_SERVER_ACTIONS.json'));
+inventory.routes.push(...extension.routes);
+test('V4 declara rutas de impacto con consumidor y manejador exactos',()=>{
+ for(const row of extension.routes){
+  assert(read(row.source).includes("pathname==='"+row.route+"'"));
+  for(const c of row.callers)assert(read(c.file).includes("request('"+row.route+"'"));
+ }
+});
 test('el inventario cubre cada ruta literal y familia dinámica del router sin confundir sufijos auxiliares',()=>{
  const source=read('cotizador/index.js'),router=source.slice(source.indexOf('const server = http.createServer')),suffix=new Set(['/anular','/emitir','/opciones','/operacion','/revisar']),literal=[...new Set([...router.matchAll(/['"]((?:\/[a-z][a-z0-9_-]*)+(?:\/[a-z0-9_-]+)*)['"]/g)].map(m=>m[1]))].filter(p=>!suffix.has(p));
  const names=new Set(inventory.routes.map(r=>r.route));assert.equal(names.size,inventory.routes.length);for(const p of literal)assert(names.has(p),'Ruta nueva sin inventario: '+p);

@@ -6,12 +6,20 @@ const {create}=require('../cotizador/ot-joint-transport-v4');
 const G=require('../cotizador/sale-delete-target-index'),List=require('../cotizador/record-list-model');
 const otPath='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p';
 const databaseURL='https://demo.invalid',cutId='trial',event='sisventas:permissions-changed';
-async function fixture(){
+async function fixture(multi=false){
  const t={},storage=new Map(),app={options:{databaseURL}},calls=[],reads=[];
  const actor={uid:'actor',getIdTokenResult:async()=>({token:'synthetic',claims:{}}),getIdToken:async()=>'synthetic'};
  const ot={id:'OT-demo',estado:'en_curso',tecnico:'Personal ficticio',stockFlowRevision:1,ventaFbKey:'sale',
   materiales:[{productoKey:'p',vendida:2,entregada:0,instalada:0,costoUnitarioCompra:19}]};
  const permissions={indiceVersion:2,indiceRevision:1,indiceModulos:{ordentrabajo:true},acciones:{ot:{entregarMateriales:true}}};
+ if(multi){
+  permissions.acciones.ot.rendirMateriales=true;
+  ot.materiales.push({productoKey:multi==='repeat'?'p':'q',vendida:3,entregada:0,instalada:0,costoUnitarioCompra:7});
+  set(t,'sisventas/productos/q',{unidad:'Unidad'});
+  const stock={general:2,stockFlowRevision:2,_svReadRevision:1,_svReadOperation:'origin'};
+  set(t,sku.slice(0,-1)+'q',stock);
+  set(t,'sisventas/compras_resumen/inventario_operativo/q',require('../cotizador/operational-read-model').summary('inventario_operativo',stock));
+ }
  for(const [p,v] of Object.entries({
   'sv_chat_roles/actor':{rol:'admin',activo:true},'sv_chat_directorio/actor':{nombre:'Actor ficticio'},
   'sv_permisos/admin':permissions,'sisventas/config/stockFlow':{schema:1,cutId,ready:true},
@@ -39,7 +47,7 @@ async function fixture(){
   crypto:{randomUUID:()=> 'op-'+(++seq)},PERMISOS_ROLES:{admin:structuredClone(permissions)},
   permisoModulo:m=>root.PERMISOS_ROLES.admin.indiceModulos[m]===true,
   svPuedeLeerDominio:d=>d==='ordenesTrabajo'&&root.permisoModulo('ordentrabajo'),
-  tienePermiso:k=>k==='ot.entregarMateriales'&&root.PERMISOS_ROLES.admin.acciones.ot.entregarMateriales,
+  tienePermiso:k=>['ot.entregarMateriales','ot.rendirMateriales'].includes(k)&&root.PERMISOS_ROLES.admin.acciones.ot[k.slice(3)]===true,
   svCapturarContextoOperacion:()=>()=>root.fbAuth.currentUser===actor&&root.fbDB.app===app,
   sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
@@ -268,4 +276,77 @@ for(const phase of ['dialog','prepare','save'])test('deshacer retira confirmaci�
  a.deepEqual(progress,phase==='dialog'?[]:['Deshaciendo entrega…','fin']);
  a.equal(f.writes,phase==='save'?2:1);a.deepEqual(notes,[]);
  a.ok(ot.remitosEntrega['op-1']);
+});
+for(const branch of ['complete','undo','lost','revoked'])test('Joint único de dos SKU · '+branch,async t=>{
+ const f=await fixture(true),trial=await f.mount();t.after(trial.dispose);
+ const save=(draft,kind)=>trial.lifecycle.save(f.ot(),draft,{kind});
+ const stock=()=>['p','q'].map(k=>get(f.t,sku.slice(0,-1)+k).general);
+ const audit=()=>{
+  const ot=get(f.t,otPath);
+  a.deepEqual(get(f.t,'sisventas/listados_resumen/ordenes_trabajo/ot'),List.summary('ordenes_trabajo',ot));
+  G.validateRecord(otPath,ot,get(f.t,G.recordPath(otPath)));
+  a.deepEqual(get(f.t,'sisventas/ventas/sale'),{total:70});
+  a.deepEqual(ot.materiales.map(r=>r.costoUnitarioCompra),[19,7]);
+ };
+ const delivery=await save({entregas:[{index:0,qty:2},{index:1,qty:3}]},'delivery');
+ a.equal(delivery.confirmed,true);a.deepEqual(stock(),[0,0]);audit();
+ const receipt=delivery.ot.remitosEntrega['op-1'];
+ a.deepEqual(receipt.ajustesStock.map(r=>r.regularizado),[2,1]);
+ if(branch==='undo'){
+  a.equal((await save({undoDelivery:'op-1'},'delivery')).confirmed,true);
+  a.deepEqual(stock(),[0,2]);audit();a.equal(f.writes,2);
+  await a.rejects(save({undoDelivery:'op-1'},'delivery'));a.equal(f.writes,2);return;
+ }
+ const draft=f.ot();
+ for(const r of draft.materiales)Object.assign(r,{instalada:r.entregada-1,devueltaPendiente:1});
+ if(branch==='revoked'){
+  set(f.t,'sv_permisos/admin/acciones/ot/rendirMateriales',false);
+  const before=structuredClone(f.t);
+  await a.rejects(save(draft,'custody'));a.deepEqual(f.t,before);a.equal(f.writes,1);return;
+ }
+ f.lost=branch==='lost';
+ if(f.lost){
+  await a.rejects(save(draft,'custody'),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+  trial.dispose();const next=await f.mount();t.after(next.dispose);
+  a.equal((await next.lifecycle.resolve(f.ot())).confirmed,true);a.equal(f.writes,2);a.equal(f.calls.length,2);
+  a.equal(f.storage.size,0);audit();return;
+ }
+ a.equal((await save(draft,'custody')).confirmed,true);audit();
+ a.equal(f.ot().custodiaRendida,true);a.deepEqual(stock(),[0,0]);
+ const back=f.ot();
+ for(const r of back.materiales)Object.assign(r,{devueltaPendiente:0,devuelta:1});
+ a.equal((await save(back,'return')).confirmed,true);audit();
+ a.deepEqual(stock(),[1,1]);a.equal(f.writes,3);a.equal(f.calls.length,3);
+ a.deepEqual(f.ot().materiales.map(r=>r.estadoCustodia),['rendido','rendido']);
+ a.deepEqual(f.ot().remitosEntrega['op-1'],receipt);
+});
+test('dos renglones del mismo SKU comparten saldo y revisión en Joint',async t=>{
+ const f=await fixture('repeat'),trial=await f.mount();t.after(trial.dispose);
+ const save=(draft,kind)=>trial.lifecycle.save(f.ot(),draft,{kind});
+ const result=await save({entregas:[{index:0,qty:2},{index:1,qty:3}]},'delivery');
+ a.deepEqual(result.ot.remitosEntrega['op-1'].ajustesStock.map(x=>x.regularizado),[5]);
+ const draft=f.ot();
+ for(const r of draft.materiales)Object.assign(r,{instalada:r.entregada-1,devueltaPendiente:1});
+ await save(draft,'custody');
+ const back=f.ot();
+ for(const r of back.materiales)Object.assign(r,{devueltaPendiente:0,devuelta:1});
+ await save(back,'return');
+ a.equal(get(f.t,sku).general,2);a.equal(get(f.t,sku).stockFlowRevision,2);
+ a.equal(f.writes,3);a.equal(f.calls.length,3);
+});
+test('acuse pendiente de rendición no confirma si no se retiró la intención',async t=>{
+ const f=await fixture(true),trial=await f.mount();
+ await trial.lifecycle.save(f.ot(),{entregas:[{index:0,qty:2},{index:1,qty:3}]},{kind:'delivery'});
+ const draft=f.ot();for(const r of draft.materiales)r.instalada=r.entregada;
+ f.lost=true;
+ await a.rejects(trial.lifecycle.save(f.ot(),draft,{kind:'custody'}),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+ trial.dispose();
+ const remove=f.root.sessionStorage.removeItem;
+ f.root.sessionStorage.removeItem=()=>{};
+ const next=await f.mount();t.after(next.dispose);
+ const pending=await next.lifecycle.resolve(f.ot());
+ a.equal(pending.status,'unknown');a.equal(f.storage.size,1);
+ f.root.sessionStorage.removeItem=remove;
+ a.equal((await next.lifecycle.resolve(f.ot())).confirmed,true);
+ a.equal(f.storage.size,0);a.equal(f.writes,2);a.equal(f.calls.length,2);
 });

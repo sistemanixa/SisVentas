@@ -73,6 +73,9 @@ async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,s
   }
   const protocol=await read('sv_purchase_protocol/config');
   const result=await Request.plan({request:normalized,read,query,actor,stamp,maxTargets:protocol?.approvalSchema===2?4096:512});
+  // Request captures its own order. Bind that snapshot to the operator's reviewed version.
+  if((request.kind==='order-status'||request.kind==='order-delete')&&
+     F.sourceDigest(result.dependencySources['sisventas/ordenes/'+body.orderKey])!==body.expectedHash)throw fail();
   const affected=new Set(result.records.map(r=>r.path));
   for(const dependency of result.dependencies)if(!affected.has(dependency)&&Graph.roots.some(root=>dependency.startsWith(root+'/'))){
    if(!Object.hasOwn(result.dependencySources,dependency))throw fail();

@@ -33,12 +33,12 @@ function saveAdapter({saved=simulator(),documents={},loseAck=false,revision=1}={
  return {...f,bind(expectedRevision=revision){return async snapshot=>{await f.save(snapshot,expectedRevision);return f.read().simulator;};}};
 }
 const entry=(price=12)=>({simuladorParaguay:simulator([history],price),comprobantesCompra:{[id]:original}});
-test('lector real produce SHA idéntico con nombres distintos usando respuesta simulada',async()=>{
+test('lector real produce SHA idéntico con nombres distintos con PDF.js local',async()=>{
  const prev={fetch:global.fetch,window:global.window};
  try{
   global.window={SVServiceAuth:{headers:async h=>h}};
-  global.fetch=async()=>({ok:true,json:async()=>({content:[{text:'{"items":[{"id":0,"unit":12,"currency":"ARS"}]}'}]})});
-  const bytes=new TextEncoder().encode('%PDF-1.4\n% fixture'),file=name=>({name,size:bytes.length,arrayBuffer:async()=>bytes.buffer});
+  global.fetch=async()=>{throw Error('Sin red');};
+  const bytes=new Uint8Array(pdfBytes),file=name=>({name,size:bytes.length,arrayBuffer:async()=>bytes.buffer});
   const results=await Promise.all([pdf.analyze(file(original.name),[{code:'P'}]),pdf.analyze(file(renamed.name),[{code:'P'}])]);
   assert.equal(results[0].document.id,results[1].document.id);
  }finally{global.fetch=prev.fetch;global.window=prev.window;}
@@ -95,13 +95,13 @@ for(const scenario of ['epoch','database','permissions','externalGuard','unchang
   const pending=new Promise(resolve=>{release=resolve;}),requestStarted=new Promise(resolve=>{started=resolve;});
   const sandbox={window:root,document:{createElement:element},URL:{createObjectURL:()=> 'blob:fake'},
    crypto:crypto.webcrypto,TextDecoder,AbortController,Uint8Array,btoa,setTimeout,clearTimeout,
-   fetch:async()=>{started();await pending;return {ok:true,json:async()=>({content:[{text:'{"items":[{"id":0,"unit":12,"currency":"ARS"}]}'}]})};}};
+   fetch:async()=>{throw Error('No se permite red');}};
   root.SVServiceAuth={headers:async h=>h};
-  vm.runInNewContext(read('js/modules/purchase-pdf-import.js'),sandbox);
+  vm.runInNewContext(read('js/modules/purchase-pdf-import.js'),sandbox,{filename:path.join(source,'js/modules/purchase-pdf-import.js'),importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   const ui=root.SVPurchasePDF.mount({host:element(),currencyAware:true,isCurrent:context.current,
-   rows:()=>[{code:'P',key:'p',description:'Ficticio',usd:10,currency:'ARS'}],apply:async()=>{applyCalls++;}});
-  const bytes=new TextEncoder().encode('%PDF-1.4\n% fixture');
-  await ui.querySelector('[data-pdf-file]').onchange({target:{files:[{name:'prueba.pdf',type:'application/pdf',size:bytes.length,arrayBuffer:async()=>bytes.buffer}]}});
+   rows:()=>[{code:'P1',key:'p',description:'Ficticio',usd:10,currency:'ARS'}],apply:async()=>{applyCalls++;}});
+  const bytes=new Uint8Array(pdfBytes);
+  await ui.querySelector('[data-pdf-file]').onchange({target:{files:[{name:'prueba.pdf',type:'application/pdf',size:bytes.length,arrayBuffer:async()=>{started();await pending;return bytes.buffer;}}]}});
   const analysis=ui.querySelector('[data-pdf-analyze]').onclick();
   await requestStarted;
   const statusBefore=ui.querySelector('[data-pdf-status]').textContent;

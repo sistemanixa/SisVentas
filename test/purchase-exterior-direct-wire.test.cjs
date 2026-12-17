@@ -47,3 +47,8 @@ for(const [qty,total] of [[1,1200],[4,1400]])test('wire certifica ingreso libre 
  assert.equal(db.ventas.S.costoTotal,total);
  assert.deepEqual(db.ventas.S.pagos,f.sale.pagos);
 });
+
+for(const value of [undefined,false,0,'',[]])test('Finalizar no acepta consulta ilegible '+JSON.stringify(value),async()=>{
+ const f=await fixture();f.args.query=async()=>value;
+ await assert.rejects(Wire.build(f.args),/verificar.*órdenes/);
+});

@@ -85,3 +85,25 @@ test('unknown database and unverifiable storage stop a new submission before wri
  await assert.rejects(bad.api.closeExteriorPurchase(input),/No se pudo conservar/);
  assert.equal(bad.calls.updates,0);
 });
+
+test('sin adicionales también se contrasta la revisión que se presentó al guardar',async()=>{
+ const f=fixture();f.state.get('sisventas/listas_materiales/list')._svReadRevision=5;
+ await assert.rejects(f.api.saveDraft({...input,expectedSourceRevision:4}),/preparación cambió/);
+ assert.equal(f.calls.updates,0);assert.equal(f.storage.size,0);
+});
+test('un acuse anterior no limpia una intención nueva de otra instancia',async()=>{
+ const f=fixture({onRead:path=>{
+  if(!path.startsWith('sv_purchase_exterior_draft_ops/'))return;
+  for(const [k,v]of f.storage)f.storage.set(k,JSON.stringify({...JSON.parse(v),operationId:'other'}));
+ }});
+ await assert.rejects(f.api.saveDraft(input),{code:'SV_PURCHASE_EXTERIOR_UNCONFIRMED'});
+ assert.equal(JSON.parse([...f.storage.values()][0]).operationId,'other');assert.equal(f.calls.updates,1);
+});
+test('otra intención reservada durante la lectura no se pisa ni se envía',async()=>{
+ const f=fixture({onRead:path=>{
+  if(!path.startsWith('sv_purchase_exterior_drafts/'))return;
+  f.storage.set('sv:purchase:exterior-direct:v2:'+encodeURIComponent('https://fixture-a.firebaseio.com')+':admin',JSON.stringify({operationId:'other',kind:'exterior-draft-save',listKey:'list',expectedRevision:0,inputHash:'a'.repeat(64)}));
+ }});
+ await assert.rejects(f.api.saveDraft(input),{code:'SV_PURCHASE_EXTERIOR_UNCONFIRMED'});
+ assert.equal(JSON.parse([...f.storage.values()][0]).operationId,'other');assert.equal(f.calls.updates,0);
+});

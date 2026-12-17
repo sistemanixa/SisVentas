@@ -33,7 +33,7 @@ async function fixture(inconsistent,qty){
  return f;
 }
 
-for(const scenario of ['finalizar','proyección rechazada','historial incoherente',1,4,1.25])test('Finalizar conjunto con escritor y plan reales: '+scenario,async()=>{
+for(const scenario of ['finalizar','proyección rechazada','historial incoherente','orden previa',1,4,1.25])test('Finalizar conjunto con escritor y plan reales: '+scenario,async()=>{
  const qty=typeof scenario==='number'?scenario:2, f=await fixture(scenario==='historial incoherente',qty),storage=new Map(),writes=[],reads=[],listeners=new Map(),tree={};
  function put(p,v){const keys=p.split('/');let node=tree;for(const k of keys.slice(0,-1))node=node[k]??={};if(v===null)delete node[keys.at(-1)];else node[keys.at(-1)]=JSON.parse(JSON.stringify(v),(_k,value)=>value&&value['.sv']==='timestamp'?1700000000000:value);}
  const get=p=>p.split('/').reduce((row,key)=>row?.[key],tree)??null;

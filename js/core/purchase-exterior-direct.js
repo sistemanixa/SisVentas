@@ -28,12 +28,17 @@
   return value;
  }
  function store(actor,value){
+  if(saved(actor)!==null)throw unresolved();
   current(actor);
   try{const k=storageKey(actor),text=JSON.stringify(value);actor.storage.setItem(k,text);if(actor.storage.getItem(k)!==text)throw Error();}
   catch{throw fail('No se pudo conservar el guardado en esta pestaña. No se enviaron cambios.');}
   notify();
  }
- function remove(actor){current(actor);actor.storage.removeItem(storageKey(actor));notify();}
+ function remove(actor,pending){
+  const actual=saved(actor);
+  if(!actual||['operationId','listKey','kind','expectedRevision','inputHash'].some(k=>actual[k]!==pending[k]))throw unresolved();
+  actor.storage.removeItem(storageKey(actor));notify();
+ }
  function capture(write=true){const user=root.fbAuth?.currentUser,uid=root.currentUserUid,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;if(!sdk||!user||uid!==user.uid||write&&role!=='admin'||root._impersonacionOriginal||!Number.isSafeInteger(revision)||revision<0)throw fail('Volvé a abrir Compras con tu cuenta.','SV_PURCHASE_SESSION');return{user,uid,role,revision,write,epoch:root._svOperacionesSesionEpoch||0,db:root.fbDB,app:root.fbApp,auth:root.fbAuth,storage:root.sessionStorage};}
  function current(actor){const now=capture(actor.write);if(['user','uid','role','revision','epoch','db','app','auth','storage'].some(field=>now[field]!==actor[field])||actor.database!==undefined&&databaseId(now.db,now.app)!==actor.database)throw fail('La sesión cambió. Volvé a abrir la compra.','SV_PURCHASE_SESSION');}
  function bounded(promise,actor){let timer,stop=()=>{};const end=new Promise((_,reject)=>{const handler=()=>reject(fail('La sesión cambió.','SV_PURCHASE_SESSION'));root.document?.addEventListener?.('sisventas:session-ended',handler);stop=()=>root.document?.removeEventListener?.('sisventas:session-ended',handler);});return Promise.race([promise,end,new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('El guardado sigue pendiente. Verificá esta misma operación.','SV_PURCHASE_EXTERIOR_PENDING')),timeoutMs);})]).then(value=>{current(actor);return value;}).finally(()=>{clearTimeout(timer);stop();});}
@@ -76,7 +81,7 @@
   if(!Number.isSafeInteger(revision)||revision<0||revision!==input.expectedRevision||revision>=Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(sourceReadRevision)||sourceReadRevision<0||draft&&(draft.schema!==1||draft.flow!=='exterior-direct'||draft.status!=='draft'))throw fail('La preparación cambió. Volvé a abrirla.');
   const stamp={'.sv':'timestamp'},metadata={schema:1,flow:'exterior-direct',status:kind==='exterior-draft-discard'?'discarded':'draft',revision:revision+1,operationId,actorUid:actor.uid,updatedAt:stamp,sourceReadRevision};
   if(kind==='exterior-draft-discard'&&input.expectedSourceRevision!==undefined&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de descartarla.');
-  if(kind==='exterior-draft-save'&&source.gatherAdditions?.length&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de guardar.');
+  if(kind==='exterior-draft-save'&&(source.gatherAdditions?.length||input.expectedSourceRevision!==undefined)&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de guardar.');
   const patch={};
   if(kind==='exterior-draft-discard'){patch[path]=null;patch['sv_purchase_exterior_draft_counters/'+input.listKey]={schema:1,status:'discarded',revision:revision+1,operationId,actorUid:actor.uid,inputHash,sourceReadRevision,updatedAt:stamp};}
   else{
@@ -99,7 +104,7 @@
  }
  function waitProjected(operationId,actor){return new Promise((resolve,reject)=>{let unsubscribe=()=>{},timer,finished=false;const end=()=>finish(fail('La sesión cambió.','SV_PURCHASE_SESSION'));function finish(error){if(finished)return;finished=true;clearTimeout(timer);unsubscribe();root.document?.removeEventListener?.('sisventas:session-ended',end);error?reject(error):resolve();}root.document?.addEventListener?.('sisventas:session-ended',end);timer=setTimeout(()=>finish(fail('La compra se guardó y falta actualizar el listado. Verificá esta misma operación.','SV_PURCHASE_EXTERIOR_PENDING')),timeoutMs);try{current(actor);const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_pending/'+operationId),snapshot=>{try{current(actor);const value=snapshot.val();if(value===null)finish();else if(value!==true)throw fail('El resultado de la compra necesita revisión.');}catch(error){finish(error);}},error=>finish(error));unsubscribe=stop;if(finished)unsubscribe();}catch(error){finish(error);}});}
  function matches(intent,pending,actor){return intent?.operationId===pending.operationId&&intent.actorUid===actor.uid&&intent.kind===pending.kind&&intent.inputHash===pending.inputHash&&intent.listKey===pending.listKey&&intent.flow==='exterior-direct'&&(pending.kind==='exterior-close'?intent.schema===4&&intent.draft?.beforeRevision===pending.expectedRevision&&intent.draft?.afterRevision===pending.expectedRevision+1:intent.schema===1&&intent.beforeRevision===pending.expectedRevision&&intent.afterRevision===pending.expectedRevision+1);}
- async function finish(pending,actor,intent){if(!matches(intent,pending,actor))throw fail('El comprobante de guardado no coincide.','SV_PURCHASE_RECEIPT_INVALID');if(pending.kind==='exterior-close')await waitProjected(pending.operationId,actor);current(actor);remove(actor);return{committed:true,projected:true,operationId:pending.operationId,draftRevision:pending.kind==='exterior-close'?intent.draft.afterRevision:intent.afterRevision,kind:pending.kind,listKey:pending.listKey};}
+ async function finish(pending,actor,intent){if(!matches(intent,pending,actor))throw fail('El comprobante de guardado no coincide.','SV_PURCHASE_RECEIPT_INVALID');if(pending.kind==='exterior-close')await waitProjected(pending.operationId,actor);current(actor);remove(actor,pending);return{committed:true,projected:true,operationId:pending.operationId,draftRevision:pending.kind==='exterior-close'?intent.draft.afterRevision:intent.afterRevision,kind:pending.kind,listKey:pending.listKey};}
  async function execute(action,input){if(busy)throw fail('Ya se está guardando esta compra.','SV_PURCHASE_BUSY');busy=true;try{const actor=await ready(),kind=kinds[action];if(!kind||!input||!key(input.listKey)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)throw fail('Volvé a abrir la preparación antes de guardar.');if(action!=='discardDraft'&&(!input.snapshot||typeof input.snapshot!=='object'||Array.isArray(input.snapshot)))throw fail('Falta la preparación de compra.');const clean={kind,listKey:input.listKey,expectedRevision:input.expectedRevision,...(input.expectedSourceRevision!==undefined?{expectedSourceRevision:input.expectedSourceRevision}:{}),...(action==='discardDraft'?{}:{snapshot:clone(input.snapshot)}),...(input.documents?{documents:clone(input.documents)}:{})},inputHash=await Snapshot.digest(clean);current(actor);let pending=saved(actor);if(pending&&(pending.kind!==kind||pending.listKey!==input.listKey||pending.expectedRevision!==input.expectedRevision||pending.inputHash!==inputHash))throw fail('Primero verificá el guardado pendiente.','SV_PURCHASE_UNRESOLVED');if(pending){const existing=await read(resultPath(pending),actor);if(existing!==null)return await finish(pending,actor,existing);throw unresolved();}else pending={operationId:'exterior_'+root.crypto.randomUUID(),kind,listKey:input.listKey,expectedRevision:input.expectedRevision,inputHash};
   if(kind==='exterior-close'&&typeof Plan?.build!=='function')throw fail('No se pudo preparar el guardado directo.','SV_PURCHASE_NOT_READY');
   const plan=kind==='exterior-close'?await Plan.build({kind,input:clean,operationId:pending.operationId,inputHash,actor:{uid:actor.uid,role:actor.role,permissionRevision:actor.revision,accessVersion:actor.accessVersion},read:path=>read(path,actor),query:(path,field,value)=>query(path,field,value,actor)}):await buildDraft({kind,input:clean,operationId:pending.operationId,inputHash,actor});current(actor);
@@ -107,7 +112,7 @@
   store(actor,pending);current(actor);let updateError;
   try{await bounded(sdk.update(sdk.ref(actor.db),plan.patch),actor);}catch(error){updateError=error;if(error.code==='SV_PURCHASE_SESSION')throw error;}
   const committed=await read(resultPath(pending),actor);
-  if(committed===null){if(['PERMISSION_DENIED','permission-denied','database/permission-denied'].includes(updateError?.code)){remove(actor);throw updateError;}throw fail('Hay que verificar este mismo guardado antes de continuar.','SV_PURCHASE_EXTERIOR_UNCONFIRMED');}
+  if(committed===null){if(['PERMISSION_DENIED','permission-denied','database/permission-denied'].includes(updateError?.code)){remove(actor,pending);throw updateError;}throw fail('Hay que verificar este mismo guardado antes de continuar.','SV_PURCHASE_EXTERIOR_UNCONFIRMED');}
   return await finish(pending,actor,committed);
  }finally{busy=false;}}
  async function resolvePending(){

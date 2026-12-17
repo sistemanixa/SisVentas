@@ -5,7 +5,7 @@ const at=file=>require(path.join(root,'test/helpers',file));
 const H=at('purchase-native-runtime.cjs'),Browser=at('purchase-native-browser.cjs');
 const runtime=H.prerequisites();
 const pdf=at('purchase-example-pdf.cjs');
-test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y descarta análisis de otra sesión',
+test('PDF ficticio con lectura local PDF.js: SDK aplica una vez, recupera ACK y descarta análisis de otra sesión',
  {timeout:180000,skip:runtime.missing.length?runtime.missing.join('; '):false},async t=>{
   a.match(fs.readFileSync(path.join(root,'js/modules/purchase-orders.js'),'utf8'),/Este comprobante ya fue aplicado/);
   const input=at('purchase-preparation-native-data.cjs')(false),provider=input.proveedores.provider;
@@ -33,18 +33,27 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
    ui=await Browser.purchaseNativeBrowser({native:f.native,sourceRoot:root,preview:true,holdProject:false,issuer:f.issuer,projector,
     masters:{products:input.productos,providers:[{fbKey:'provider',...provider}],sales:[{fbKey:'sale',...input.ventas.sale}],exchangeRates:input.config.tipoCambio}});
    const page=ui.page,planner=page.locator('#py-planner'),listPath='sisventas/listas_materiales/list';
+   for(const file of ['pdf.min.mjs','pdf.worker.min.mjs']){
+    await page.route(new URL('/js/vendor/pdfjs/'+file,page.url()).href,route=>route.fulfill({
+     contentType:'application/javascript',path:path.join(root,'js/vendor/pdfjs',file)
+    }));
+   }
    await page.evaluate(()=>{
     const previousFetch=window.fetch,update=fixtureSdk.update;
     window.SVServiceAuth={headers:async base=>base};
     window.fixtureImport={reads:0,hold:false,released:0,ackLost:0};
     window.fetch=async(url,opts)=>{
      if(!String(url).endsWith('/purchase-import'))return previousFetch(url,opts);
+     throw Error('El PDF no admite análisis externo');
+    };
+    const read=File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer=async function(){
+     if(this.type!=='application/pdf')return read.call(this);
      fixtureImport.reads++;
-     const data=JSON.parse(opts.body),doc=data.messages[0].content[0];
-     if(doc.source.media_type!=='application/pdf')throw Error('Se esperaba el PDF ficticio');
      if(fixtureImport.hold)await new Promise(resolve=>{fixtureImport.release=resolve;});
+     const bytes=await read.call(this);
      fixtureImport.released++;
-     return new Response(JSON.stringify({content:[{text:'{"items":[{"id":0,"unit":12,"currency":"ARS","qty":1}]}'}]}),{status:200});
+     return bytes;
     };
     fixtureSdk.update=async(ref,patch)=>{
      const result=await update(ref,patch);
@@ -61,7 +70,7 @@ test('PDF ficticio con lectura simulada: SDK aplica una vez, recupera ACK y desc
    await page.locator('#oc2-lists tr[onclick="ocAbrirListaMateriales(\'list\')"]:visible').click();
    const bytes=pdf(),sha=createHash('sha256').update(bytes).digest('hex');
    async function analyze(name){
-    await planner.getByRole('button',{name:'Importar comprobante con IA',exact:true}).click();
+    await planner.getByRole('button',{name:'Importar comprobante',exact:true}).click();
     await planner.locator('[data-pdf-file]').setInputFiles({name,mimeType:'application/pdf',buffer:bytes});
     await planner.locator('[data-pdf-analyze]').click();
    }

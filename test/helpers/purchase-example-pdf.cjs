@@ -1,7 +1,7 @@
 'use strict';
 
-function pdf(){
- const stream='BT /F1 12 Tf 20 100 Td (P1 - Precio unitario 12 ARS) Tj ET';
+function pdf(lines=['P1 - Precio unitario 12 ARS']){
+ const stream='BT /F1 12 Tf 20 100 Td '+lines.map(line=>'('+line+') Tj 0 -15 Td').join(' ')+' ET';
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
   '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',

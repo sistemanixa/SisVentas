@@ -190,19 +190,17 @@
    }});
    if(result.status!=='committed')return result;
    if(!current(actor))throw retired();
-   if(receipt){
-    try{
-     const removed=forget(id,intent,actor);
-     const remains=pendingStorage?pendingStorage.getItem(storageKey(id))!==null:memory.has(id);
-     if(!current(actor))throw retired();
-     if(!removed||remains)return unknown;
-    }catch(error){
-     if(!current(actor)||error?.code==='SV_STOCK_SESSION')throw retired();
-     return unknown;
-    }
-    return {status:'committed',operationId:intent.operationId,requiresRefresh:true};
+   // A concurrent recovery or failed removal must not confirm a stale document.
+   try{
+    const removed=forget(id,intent,actor);
+    const remains=pendingStorage?pendingStorage.getItem(storageKey(id))!==null:memory.has(id);
+    if(!current(actor))throw retired();
+    if(!removed||remains)return unknown;
+   }catch(error){
+    if(!current(actor)||error?.code==='SV_STOCK_SESSION')throw retired();
+    return unknown;
    }
-   forget(id,intent);
+   if(receipt)return {status:'committed',operationId:intent.operationId,requiresRefresh:true};
    return readConfirmed?{...result,ot}:result;
   }
   return Object.freeze({prepare,save,resolve,resolveReceipt});
