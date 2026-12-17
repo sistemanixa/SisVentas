@@ -2304,7 +2304,14 @@ const server = http.createServer(async (req, res) => {
       const actor=await service.authorize(req),body=await readBody(req,pathname==='/laboral/capacidades'?128:16*1024*1024);
       if(pathname==='/laboral/capacidades'){
         if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length)throw Object.assign(Error('Solicitud inválida'),{statusCode:400});
-        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},orderDelete:{version:1,enabled:await purchaseDeleteService.capability()},otDelete:{version:1,enabled:otDeleteLegacyService.capability()},...(otDeleteStockVersion===1?{otDeletePrepared:await otDeleteCapabilityDetails(req)}:{}),otCreate:{version:1,enabled:otSaleCreateEnabled},coordination:laborRuntime.capabilities(),saleReturn:require('./sale-return-to-budget').capability({enabled:process.env.SALE_RETURN_ECONOMICS_READY==='true',coordinated:laborRuntime.capabilities().coordinated&&!laborRuntime.capabilities().readOnly,rulesDigest:process.env.SALE_RETURN_RULES_DIGEST||'',originalBudget:true}),revision:process.env.K_REVISION||'local'});
+        const coordination=laborRuntime.capabilities();
+        const saleReturn=require('./sale-return-to-budget').capability({enabled:process.env.SALE_RETURN_ECONOMICS_READY==='true',coordinated:coordination.coordinated&&!coordination.readOnly,rulesDigest:process.env.SALE_RETURN_RULES_DIGEST||'',originalBudget:true});
+        const revision=process.env.K_REVISION||'local';
+        if(req.headers.accept==='application/vnd.sisventas.sale-return.v1+json, application/json'){
+          send(res,200,{ok:true,saleReturn,revision});
+          return;
+        }
+        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},orderDelete:{version:1,enabled:await purchaseDeleteService.capability()},otDelete:{version:1,enabled:otDeleteLegacyService.capability()},...(otDeleteStockVersion===1?{otDeletePrepared:await otDeleteCapabilityDetails(req)}:{}),otCreate:{version:1,enabled:otSaleCreateEnabled},coordination,saleReturn,revision});
       }else send(res,200,await service[['/cobranzas/operacion','/laboral/gastos/editar-administrativo'].includes(pathname)?'execute':'create'](actor,body));
     }catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el guardado. Comprobá el intento antes de repetirlo.',...(error.code?{code:error.code}:{})});}return;
   }

@@ -6907,3 +6907,11 @@ Exterior retiene el documento solicitado antes de consultar identidad y comprueb
 ### V4 — ida y vuelta comercial, OT e integración F8
 
 Preservar el estado anterior a convertir, con evento en ambos documentos y control de marcas de visto y aceptación. No inferir el pasado de conversiones previas sin registro, conservan la conducta anterior. Revisión de retorno con dos pasadas independientes, tope 16 por pasada. OT encuentra remito por línea pero revierte el remito completo. Recuperar apertura de venta sin nueva conversión. mix174 410/410 Node incl. Caja y restauración aislada. Pendiente proveedor real y uso en interfaz con Firebase original. Sin despliegue.
+
+### Cierre local 17/12 — coordinación de seis equipos
+
+V4 conserva los equivalentes funcionales del aviso de aprobación, indicador central de conversión, fase sin identificadores con SVTracePhases, lectura inicial autorizada de un uso y comprobación de retorno paralela a la confirmación. Negociación Accept para limitar la consulta al retorno, con validación posterior intacta. Lector de pagos local sólo en maintenance_preview=1. No copiar el servidor de la vista ni intervenir 8080.
+
+Se integraron los cambios de gateway, eliminación de ventas y empaquetado. close176 215/215 Node tras reponer dependencias locales. Sin afirmar mejora de velocidad. Verificación separada de paquete aislado por huella pendiente de registrar tras fijar el commit del productor. En copia 03d619d3 la composición 19cdf03b, 71476c99 y 776c230c dio 84/84, sin ejecutar despliegue.
+
+Pendientes críticos: veto fiscal por ventaKey o CAE (QA conserva dos fallos), proveedor de respaldo inmutable y eliminación completa con dependencias, validación de reversión y stock cero en reglas, controles por cambio de base y reserva, WhatsApp y acciones completas, y validación de uso y rendimiento exclusivamente con interfaz y Firebase original autorizados. Entregas de cierre de Soporte y Clientes en revisión. V3 y producción fuera de este bloque.

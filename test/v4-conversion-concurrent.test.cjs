@@ -20,10 +20,10 @@ async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommer
   return {ok:status===200,json:async()=>reply};
  }
  function view(lose=false,uid='u'){
-  const {context:c}=backend.page(),read=c.fbGet;
+  const {context:c}=backend.page(),read=c.fbGet,reads=[];
   if(uid==='v'){c.fbAuth.currentUser={uid};c.currentUserUid=uid;c.currentUser='Segundo ficticio';c.SVServiceAuth.headers=async h=>({...h,Authorization:'Bearer fixture-second'});}
   const ref=(_,path)=>({path,toString:()=>'https://fixture.invalid/'+path});
-  Object.assign(c,{fbRef:ref,fbGet:r=>read(ref(null,r.path)),structuredClone,realFetch,
+  Object.assign(c,{fbRef:ref,fbGet:r=>{reads.push(r.path);return read(ref(null,r.path));},structuredClone,realFetch,
    fixtureLive:[],__moduleAudit:{writes:[]},snapshot:value=>({val:()=>structuredClone(value)}),
    FB_PATHS:{ventas:'sisventas/ventas',presupuestos:'sisventas/presupuestos'},
    pptoData:[{...base,fbKey:'demo'}],document:{addEventListener(){}},currentUserEmail:''});
@@ -50,7 +50,7 @@ async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommer
   const send=c.fetch;
   c.fetch=async(...args)=>{const result=await send(...args);if(lose&&result.ok&&args[0].endsWith('/laboral/escritura')&&Port.isConversion(JSON.parse(args[1].body))){lose=false;throw Error('Lost ACK');}return result;};
   const sale=require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:[{cod:'P',qty:1,punit:100,costoUnitarioCompra:25}]});
-  return {budget,edit:(old,obs,changes={})=>c.pptoPersistirGuardar({...old,...changes,obs,fbKey:'demo'},old),approve:()=>c.fbSet(c.fbRef(c.fbDB,path),structuredClone(base)),convert:(document=base)=>c._convertirPresupuestoEnVentaAtomico({...document,fbKey:'demo'},{...sale,...(document.items?require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:document.items}):{}),fecha:base.fecha,cliente:base.cliente,clienteFbKey:'c',responsableUid:'u'},{fecha:base.fecha,usuario:'u',accion:'Aceptado'})};
+  return {budget,reads,c,edit:(old,obs,changes={})=>c.pptoPersistirGuardar({...old,...changes,obs,fbKey:'demo'},old),approve:()=>c.fbSet(c.fbRef(c.fbDB,path),structuredClone(base)),convert:(document=base)=>c._convertirPresupuestoEnVentaAtomico({...document,fbKey:'demo'},{...sale,...(document.items?require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:document.items}):{}),fecha:base.fecha,cliente:base.cliente,clienteFbKey:'c',responsableUid:'u'},{fecha:base.fecha,usuario:'u',accion:'Aceptado'})};
  }
  return {backend,view,writes};
 }
@@ -109,4 +109,30 @@ test('lost ACK, subsequent partial payment and audit survive replay from another
  const retry=await view(false,'v').convert(b.get(path));
  a.equal(retry.reutilizada,true);a.equal(retry.venta.id,sale.id);
  a.deepEqual(b.get('sisventas/pagos/p1'),payment);a.equal(retry.venta.totalPagado,25);a.deepEqual(retry.venta.audit,b.get(target).audit);a.deepEqual(b.state,before);a.equal(b.commits.length,count);a.equal(b.commands.length,commands);
+});
+test('conversion consumes the initial SDK snapshot only for the reviewed record',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ await v.edit(b.get(path),'original',terms(100));
+ const prepare=v.c.SVCommercialOwnership.prepare;
+ let atPrepare;
+ v.c.SVCommercialOwnership.prepare=async(...args)=>{
+  const result=await prepare(...args);atPrepare=v.reads.filter(x=>x===path).length;return result;
+ };
+ v.reads.length=0;
+ await v.convert(b.get(path));
+ a.equal(atPrepare,1);
+ a.equal(v.reads.filter(x=>x===path).length,4);
+ a.equal(b.get(path).ventaFbKey,'ppto_demo');
+ a.equal(b.get(target).total,100);
+});
+for(const change of ['base','role'])test('conversion invalidates snapshot on '+change+' change',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ const before=b.get(path),prepare=v.c.SVCommercialOwnership.prepare;
+ v.c.SVCommercialOwnership.prepare=async(...args)=>{
+  const result=await prepare(...args);
+  if(change==='base')v.c.fbDB={};else v.c.currentRole='other';
+  return result;
+ };
+ await a.rejects(v.convert(before),/sesión cambió/);
+ a.deepEqual(b.get(path),before);a.equal(b.get(target),null);
 });

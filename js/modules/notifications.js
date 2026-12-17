@@ -168,9 +168,10 @@
       return;
     }
     var pendientes=avisosCriticosPendientes();
+    var vigentes=new Set(pendientes.map(function(n){return String(n.id);}));
     pendientes.forEach(function(aviso){ avisosCriticosActuales[String(aviso.id)]=aviso; });
     Object.keys(avisosCriticosActuales).forEach(function(id){
-      if(getN(id).estado) quitarTarjetaAvisoCritico(id);
+      if(getN(id).estado||(/^ppto_aprob(?:ado_int)?_/.test(id)&&!vigentes.has(id))) quitarTarjetaAvisoCritico(id);
     });
     var avisos=Object.keys(avisosCriticosActuales).map(function(id){return avisosCriticosActuales[id];}).filter(Boolean);
     if(!avisos.length){ avisoCriticoLote=null; return; }

@@ -159,32 +159,40 @@
   if(domain==='ventas'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('sisventas:commercial-write-confirmed'));
   return id;
  }
- async function prepare(domain,id,baseline){
+ async function prepare(domain,id,baseline,options){
   if(!['ventas','presupuestos'].includes(domain)||typeof id!=='string'||!id||/[.#$\[\]\/\x00-\x1f\x7f]/.test(id))throw Error('Registro inválido');
   const c=context(),revision=root.PERMISOS_ROLES?.[c.role]?.indiceRevision||0;
   if(!c.user||!c.uid)throw Error('Sesión requerida');
   if(c.user.uid!==c.uid)throw Error('Volvé a tu cuenta para modificar el registro');
   const rows=domain==='ventas'?root.ventasList:root.pptoData;
   const hint=baseline||(Array.isArray(rows)?rows.find(r=>r?.fbKey===id):null);
-  let current;
+  let current,original;
   // Un documento ya vinculado sólo necesita una lectura puntual bajo las
   // reglas del usuario. No toma un lease financiero ni escribe identidad.
   // El indicio local elige el camino; nunca sustituye la respuesta autorizada.
   if(typeof hint?.responsableUid==='string'&&hint.responsableUid&&root.fbDB&&typeof root.fbRef==='function'&&typeof root.fbGet==='function'){
    if(root.navigator?.onLine===false)throw Error('Sin conexión. Volvé a intentar cuando tengas Internet.');
-   const snapshot=await root.fbGet(root.fbRef(root.fbDB,'sisventas/'+domain+'/'+id));
+   const db=root.fbDB,snapshot=await root.fbGet(root.fbRef(db,'sisventas/'+domain+'/'+id));
    if(!valid(c)||revision!==(root.PERMISOS_ROLES?.[c.role]?.indiceRevision||0))throw Error('La sesión cambió');
    current=snapshot.val();
    if(!current||typeof current!=='object'||Array.isArray(current))throw Error('Registro no disponible');
    if(current.responsableUid){
     if(c.role!=='admin'&&current.responsableUid!==c.uid)throw Error('Este registro no está asignado a tu cuenta');
+    if(domain==='presupuestos'&&options?.conversionOriginal===true){
+     let consumed=false;
+     original=()=>{
+      if(consumed||!valid(c)||db!==root.fbDB||revision!==(root.PERMISOS_ROLES?.[c.role]?.indiceRevision||0))throw Error('La sesión cambió');
+      consumed=true;
+      return snapshot.val();
+     };
+    }
    }else current=null; // Sólo el circuito histórico puede vincular identidad.
   }
   if(!current)current=(await request(domain,'preparar',{id})).record;
   if(!valid(c)||revision!==(root.PERMISOS_ROLES?.[c.role]?.indiceRevision||0))throw Error('La sesión cambió');
   const metadata=['responsableUid','responsableNombre','responsableRol','responsableRevision','responsableActualizadoEn','creadorOriginalUid','creadorOriginalNombre','creadoEn','audit'],base=baseline?clean(baseline):null;
   if(base)for(const k of metadata){if(current[k]!==undefined)base[k]=current[k];}
-  return {record:current,baseline:base};
+  return {record:current,baseline:base,...(original?{conversionOriginal:original}:{})};
  }
  async function assign(domain,record,uid){const result=await request(domain,'reasignar',{id:record.fbKey,uid,revision:Number(record.responsableRevision||0),owner:record.responsableUid||''});refresh(domain);return result.record;}
  document.addEventListener('sisventas:session-ended',stop);document.addEventListener('visibilitychange',refreshVisible);document.addEventListener('sisventas:page-changed',refreshDeferred);root.addEventListener?.('online',refreshVisible);root.addEventListener?.('sisventas:connection-restored',refreshVisible);root.addEventListener?.('sisventas:connection-lost',()=>{for(const controller of readControllers)controller.abort();});

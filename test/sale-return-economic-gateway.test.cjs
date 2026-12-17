@@ -14,7 +14,7 @@ function fixture(conIva,reopen=false){
  if(reopen){Object.assign(sale,{presupuestoFbKey:'original',pptoOrigen:original.id});set('sisventas/ventas/s',sale);set('sisventas/presupuestos/original',original);}
  const budget=reopen?Transition.reopenOriginal(sale,original,'s','u',100):{...Transition.toBudget(sale,{sourceFormat:'sale'}),id:'PP-FICTICIO',ventaOrigenFbKey:'s',ts:1},path=reopen?'sisventas/presupuestos/original':'sisventas/presupuestos/desde_venta_s';
  const command={id:'economic-fixture',kind:'atomic',purpose:'sale-return-to-budget',path:'',value:{'sisventas/ventas/s':null,[path]:budget},expectedHashes:{'sisventas/ventas/s':digest(sale),[path]:digest(reopen?original:null)}};
- return {gateway,command,budget,sale,read,original,get commits(){return commits;}};
+ return {gateway,store,set,command,budget,sale,read,original,get commits(){return commits;}};
 }
 for(const iva of [false,true])test('real gateway commits normalized discount and VAT with ACK '+iva,async()=>{const f=fixture(iva),result=await f.gateway.write({uid:'u',claims:{uid:'u'}},f.command);assert.equal(result.committed,true);assert.equal(f.commits,1);const saved=f.read('sisventas/presupuestos/desde_venta_s');assert.equal(saved.descuento,10);assert.equal(saved.descuentoAmt,18);assert.equal(saved.subtotal,180);assert.equal(saved.total,f.sale.total);assert.deepEqual(saved.items,f.sale.items);assert.equal(f.read('sisventas/ventas/s'),null);});
 test('real gateway rejects altered discount or cost without commit',async()=>{for(const change of ['discount','cost']){const f=fixture(false);if(change==='discount')f.budget.descuentoGeneral=38;else f.budget.items[0].costoUnitarioCompra=0;await assert.rejects(f.gateway.write({uid:'u',claims:{uid:'u'}},f.command));assert.equal(f.commits,0);assert.equal(f.read('sisventas/ventas/s').total,162);}});
@@ -41,3 +41,35 @@ test('real gateway reopens the original record with its original amounts exactly
  assert.equal(saved.id,f.original.id);
  assert.deepEqual(saved.audit.slice(0,-1),f.original.audit);
 });
+for(const conversion of [true,false])for(const failure of ['none','denied','stale']){
+ test('originals of '+(conversion?'conversion':'reopen')+' are independently authorized and joined '+failure,async()=>{
+  const f=fixture(false,true),sale='sisventas/ventas/s',budget='sisventas/presupuestos/original';
+  if(conversion){
+   f.set(sale,null);
+   f.set(budget,{id:'P',conversionEnCurso:{token:'fixture'}});
+   f.command={id:'conversion-fixture',kind:'atomic',path:'',
+    value:{[sale]:f.sale,[budget+'/estado']:'convertido',[budget+'/conversionEnCurso']:null},
+    expectedHashes:{[sale]:digest(null),[budget]:digest(f.read(budget))}};
+  }
+  if(failure==='stale')f.command.expectedHashes[budget]=digest('different');
+  const calls=[],read=f.store.readAsUser;
+  let active=0,peak=0;
+  f.store.readAsUser=async(path,actor)=>{
+   calls.push(path);peak=Math.max(peak,++active);
+   try{
+    const original=await read(path,actor);
+    if(failure==='denied'&&path===budget)throw Error('fixture denied');
+    return original;
+   }finally{active--;}
+  };
+  const before=structuredClone(f.read('sisventas'));
+  const run=()=>f.gateway.write({uid:'u',claims:{uid:'u'}},f.command);
+  if(failure==='none'){
+   assert.equal((await run()).committed,true);assert.equal(f.commits,1);
+  }else{
+   await assert.rejects(run(),failure==='denied'?/fixture denied/:{code:'SV_CAS_CONFLICT'});
+   assert.equal(f.commits,0);assert.deepEqual(f.read('sisventas'),before);
+  }
+  assert.equal(active,0);assert.equal(peak,2);assert.deepEqual(calls,[sale,budget]);
+ });
+}

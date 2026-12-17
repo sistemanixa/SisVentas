@@ -107,27 +107,73 @@ function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
 }
 
 
-// One previously undone delivery can appear before the active receipts.
+// Previously undone deliveries can appear before the active receipts.
 // Compare its exact pair only in the temporary activity proof, never add it to the refund.
 function priorUndo(audit,order,saleKey,operations){
- const undone=audit.filter(e=>e?.tipo==='entrega_deshecha');
- if(!undone.length)return null;
- if(undone.length!==1)throw fail();
- const event=undone[0],r=event.remito,item=r?.items?.[0],pos=audit.indexOf(event);
- const first=audit[pos-1],row=order.materiales[item?.index];
- if(!Delivery.key(r?.id)||!Delivery.key(event.operationId)||r.id===event.operationId||
-    operations.has(r.id)||operations.has(event.operationId)||r.otId!==order.id||
-    !Array.isArray(r.items)||r.items.length!==1||!Number.isSafeInteger(item?.index)||!row||
-    item.ventaFbKey!==saleKey||item.productoKey!==row.productoKey||
-    !quantity(item.cantidad)||add(quantity(event.reintegro),quantity(event.ajusteAnulado))!==item.cantidad||
-    first?.tipo!=='entrega_materiales'||first.operationId!==r.id||first.actorUid!==r.entregadoPorUid||
-    !Number.isSafeInteger(event.fecha)||!Number.isSafeInteger(r.fecha)||!Delivery.key(r.entregadoPorUid)||
-    !isDeepStrictEqual(Object.keys(first).sort(),['accion','actorUid','fecha','operationId','tipo'])||
-    first.fecha!==r.fecha||event.fecha<r.fecha||!Delivery.key(event.actorUid)||
-    audit.slice(0,pos-1).some(e=>e?.tipo==='entrega_materiales')||
-    audit.filter(e=>e?.operationId===r.id||e?.operationId===event.operationId).length!==2||
-    !isDeepStrictEqual(Object.keys(event).sort(),['accion','actorUid','ajusteAnulado','fecha','operationId','reintegro','remito','tipo']))throw fail();
- return {first,event};
+ const closed=new Set(),ids=new Set();
+ let last=-1,index,product;
+ for(const [pos,event] of audit.entries()){
+  if(event?.tipo!=='entrega_deshecha')continue;
+  const r=event.remito,item=r?.items?.[0];
+  const first=audit[pos-1],row=order.materiales[item?.index];
+  if(!Delivery.key(r?.id)||!Delivery.key(event.operationId)||r.id===event.operationId||
+     operations.has(r.id)||operations.has(event.operationId)||r.otId!==order.id||
+     !Array.isArray(r.items)||r.items.length!==1||!Number.isSafeInteger(item?.index)||!row||
+     item.ventaFbKey!==saleKey||item.productoKey!==row.productoKey||
+     !quantity(item.cantidad)||add(quantity(event.reintegro),quantity(event.ajusteAnulado))!==item.cantidad||
+     first?.tipo!=='entrega_materiales'||first.operationId!==r.id||first.actorUid!==r.entregadoPorUid||
+     !Number.isSafeInteger(event.fecha)||!Number.isSafeInteger(r.fecha)||!Delivery.key(r.entregadoPorUid)||
+     !isDeepStrictEqual(Object.keys(first).sort(),['accion','actorUid','fecha','operationId','tipo'])||
+     first.fecha!==r.fecha||event.fecha<r.fecha||!Delivery.key(event.actorUid)||
+     ids.has(r.id)||ids.has(event.operationId)||!Delivery.key(item.productoKey)||
+     index!==undefined&&(item.index!==index||item.productoKey!==product)||
+     r.numero!=='RE-'+order.id+'-'+(ids.size/2+1)||event.accion!=='Entrega anulada · '+r.numero||
+     first.accion!=='Entrega parcial registrada · '+r.numero||item.cantidad>row.vendida||
+     !isDeepStrictEqual(Object.keys(r).sort(),['cliente','entregadoPor','entregadoPorUid','fecha','id','items','numero','otId','tecnico'])||
+     !isDeepStrictEqual(Object.keys(item).sort(),['adicional','cantidad','codigo','descripcion','index','productoKey','unidad','ventaFbKey'])||
+     !isDeepStrictEqual(Object.keys(event).sort(),['accion','actorUid','ajusteAnulado','fecha','operationId','reintegro','remito','tipo']))throw fail();
+  closed.add(first);closed.add(event);ids.add(r.id);ids.add(event.operationId);
+  index=item.index;product=item.productoKey;last=pos;
+ }
+ if(!closed.size)return null;
+ if(audit.some((e,i)=>!closed.has(e)&&(ids.has(e?.operationId)||i<last&&e?.tipo==='entrega_materiales')))throw fail();
+ return {closed,ids,product,index,last};
+}
+
+// Already undone operations never generate another stock movement. Verify
+// their original guard receipts and the current inventory before excluding
+// the matched audit pairs from the temporary pristine check.
+async function verifyHistory(read,undo,otKey,inventory){
+ for(const e of undo.closed){
+  const key='sv_labor_receipts/'+e.operationId,proof=await read(key),r=proof?.result;
+  if(proof?.actorUid!==e.actorUid||r?.committed!==true||r.ok!==true||r.otKey!==otKey||
+     r.operationId!==e.operationId||r.receiptId!==e.operationId||!/^[a-f0-9]{64}$/.test(proof.digest))throw fail();
+  inventory[key]=proof;
+ }
+}
+async function cleared({read,saleKey,orders,assertPristine}){
+ const candidates=Object.entries(orders).filter(([,o])=>Object.values(o.audit||{}).some(e=>e?.tipo==='entrega_deshecha'));
+ if(!candidates.length)return {verified:new Set(),inventory:{},patch:{}};
+ if(candidates.length!==1||Object.keys(orders).length!==1)throw fail();
+ const [[otKey,order]]=candidates;
+ if(!Delivery.key(otKey)||!Array.isArray(order.materiales)||order.ventaFbKey!==saleKey||order.items!=null||order.remitosEntrega!=null||
+    order.custodiaIniciada!==false||order.custodiaRendida!==false)throw fail();
+ const audit=Object.values(order.audit),undo=priorUndo(audit,order,saleKey,new Map());
+ const last=audit[undo.last].operationId,path='sisventas/inventario_operativo/'+undo.product;
+ const inv=await read(path);
+ if(!inv||inv._svReadOperation!==last||order._svListOperation!==last||Object.hasOwn(inv,'stockFlowRevision')||
+    inv.asignaciones?.[saleKey]!=null||Object.values(inv.rendicionesOT||{}).some(e=>e?.ot===otKey||e?.venta===saleKey))throw fail();
+ quantity(inv.general);
+ for(const map of [inv.confirmacionesOT,inv.regularizacionesOT]){
+  for(const [id,rows]of Object.entries(map||{})){
+   if(undo.ids.has(id)||Object.values(rows||{}).some(e=>e?.ot===otKey||e?.venta===saleKey))throw fail();
+  }
+ }
+ const view={...order,audit:audit.filter(e=>!undo.closed.has(e))};
+ assertPristine(view);
+ const inventory={[path]:inv};
+ await verifyHistory(read,undo,otKey,inventory);
+ return {verified:new Set([otKey]),inventory,patch:{}};
 }
 
 // A second delivery clears the single-remito proof on the OT. Reconstruct
@@ -185,7 +231,7 @@ function partialStock(order,otKey,saleKey,original,ids,rows){
 
 async function prepare({read,saleKey,orders,assertPristine}){
  const candidates=Object.entries(orders).filter(([,order])=>Object.keys(order.remitosEntrega||{}).length);
- if(!candidates.some(([,order])=>Object.values(order.remitosEntrega).some(receipt=>Array.isArray(receipt?.items)&&receipt.items.length)))return {verified:new Set(),inventory:{},patch:{}};
+ if(!candidates.some(([,order])=>Object.values(order.remitosEntrega).some(receipt=>Array.isArray(receipt?.items)&&receipt.items.length)))return cleared({read,saleKey,orders,assertPristine});
  if(candidates.length!==1||Object.keys(orders).length!==1)throw fail();
  const [[otKey,order]]=candidates;
  if(order.ventaFbKey!==saleKey||!Array.isArray(order.materiales)||order.items!=null||
@@ -209,12 +255,12 @@ async function prepare({read,saleKey,orders,assertPristine}){
  const deliveryAudit=new Set();
  const audit=Object.values(order.audit||{}),undo=priorUndo(audit,order,saleKey,operations);
  stripped.audit=audit.filter(event=>{
-  if(undo&&(event===undo.first||event===undo.event))return false;
+  if(undo?.closed.has(event))return false;
   if(event?.tipo!=='entrega_materiales')return true;
   if(!operations.has(event.operationId)||deliveryAudit.has(event.operationId))throw fail();
   if(undo||operations.size>=2&&byRow.size===1){
    const r=order.remitosEntrega[event.operationId];
-   if(event.actorUid!==r.entregadoPorUid||event.fecha!==r.fecha||undo&&audit.indexOf(event)<audit.indexOf(undo.event))throw fail();
+   if(event.actorUid!==r.entregadoPorUid||event.fecha!==r.fecha||undo&&r.items[0].index!==undo.index)throw fail();
   }
   deliveryAudit.add(event.operationId);
   return false;
@@ -257,13 +303,14 @@ async function prepare({read,saleKey,orders,assertPristine}){
   try{verified=partialStock(order,otKey,saleKey,original,[...deliveryAudit],rows);}catch{throw fail();}
  }
  if(undo){
-  if(!verified||!groups.has(undo.event.remito.items[0].productoKey))throw fail();
-  for(const id of [undo.first.operationId,undo.event.operationId]){
+  if(!verified||!groups.has(undo.product)||!byRow.has(undo.index))throw fail();
+  for(const id of undo.ids){
    if(verified.original.confirmacionesOT?.[id]||verified.original.regularizacionesOT?.[id])throw fail();
   }
  }
  assertPristine(stripped);
  const inventory={},patch={};
+ if(undo)await verifyHistory(read,undo,otKey,inventory);
  for(const [productKey,rows] of groups){
   const path='sisventas/inventario_operativo/'+productKey;
   const original=verified?verified.original:await read(path);
@@ -274,4 +321,4 @@ async function prepare({read,saleKey,orders,assertPristine}){
  }
  return {verified:new Set([otKey]),inventory,patch};
 }
-module.exports={reverseDelivery,prepare,projectCommercialDescriptors};
+module.exports={reverseDelivery,prepare,cleared,projectCommercialDescriptors};

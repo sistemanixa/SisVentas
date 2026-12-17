@@ -18,7 +18,9 @@ function appendBudgetAudit(original,event,entryKey){
  if(Object.hasOwn(audit,entryKey))throw fail('La auditoría del presupuesto cambió.');
  Object.defineProperty(audit,entryKey,{value:event,enumerable:true,writable:true,configurable:true});return audit;
 }
-function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyActor}){
+function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyActor,definitiveBackup}){
+ const definitive=definitiveBackup!==undefined;
+ if(definitive&&(typeof definitiveBackup?.putIfAbsent!=='function'||typeof definitiveBackup.read!=='function'))throw fail('Falta el proveedor de respaldo inmutable.');
  if(enabled&&typeof verifyActor!=='function')throw fail('La eliminación requiere verificación fresca de Auth y acceso.');
  async function access(read,actor){
   await verifyActor(actor);
@@ -63,6 +65,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   }
   const reversal=!archiveOT&&undoUnperformedDelivery===true
    ?await Reversal.prepare({read,saleKey,orders:complete.ordenes_trabajo,assertPristine:Activity.assertNoPhysicalOT})
+   :!archiveOT&&!cascadeClaimKey?await Reversal.cleared({read,saleKey,orders:complete.ordenes_trabajo,assertPristine:Activity.assertNoPhysicalOT})
    :{verified:new Set(),inventory:{},patch:{}};
   snapshot.inventory=reversal.inventory;
   Object.assign(patch,reversal.patch);
@@ -84,7 +87,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if(saleRefs.some(ref=>![saleKey,sale.id,sale.numero].includes(ref)))throw fail('Un evento de Agenda apunta a otra venta.');
    const allowedClaims=[cascadeClaimKey,sale.reclamoKey,sale.reclamoFbKey,sale.reclamoFBKey,sale.reclamoId,...Object.keys(complete.reclamos)].filter(Boolean);
    if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
-   cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
+   (snapshot.agendaOriginals??={})[id]=event;cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
   }
   snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,archiveOT?new Set(Object.keys(complete.ordenes_trabajo)):reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true});
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
@@ -116,7 +119,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if(!budget)throw fail('No se encontró el presupuesto de origen.');
    // The clean planner keeps the original and audit as evidence. A forward
    // reference alone does not prove exclusive ownership of this budget.
-   if(archiveOT)continue;
+   if(archiveOT||definitive)continue;
    const audit=appendBudgetAudit(budget.audit,{fecha:new Date(timestamp).toLocaleDateString('es-AR'),usuario:actor.name,accion:'Presupuesto anulado porque la venta generada fue eliminada',motivo:'Venta '+(sale.id||sale.numero||saleKey)+' eliminada'},'sale-delete-'+digest({operationId,saleKey,budgetKey}).slice(0,32));
    patch[path]={...budget,estado:'anulado',anulado:true,motivoAnulacion:'La venta generada '+(sale.id||sale.numero||'')+' fue eliminada.',ventaRetiradaId:sale.id||sale.numero||'',ventaRetiradaFbKey:saleKey,ventaRetiradaTipo:'eliminada',ventaRetiradaTs:timestamp,ventaRetiradaPor:actor.name,audit};
   }
@@ -125,7 +128,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if(fiscalKey){const path='sisventas/comprobantesVenta/'+key(fiscalKey),document=await read(path);if(!document)throw fail('No se encontró el comprobante fiscal externo.');snapshot.fiscal=document;
     if(document.ventaConciliadaFbKey&&document.ventaConciliadaFbKey!==saleKey)throw fail('El comprobante fiscal está vinculado a otra venta.');
     // Targeted sale buckets do not cover inverse fiscal document ownership.
-    if(archiveOT&&(targeted||Object.entries(collections.ventas).some(([id,other])=>
+    if((archiveOT||definitive)&&(targeted||Object.entries(collections.ventas).some(([id,other])=>
      id!==saleKey&&other?.notaCredito?.comprobanteEmitidoFbKey===fiscalKey)))
      throw fail('Revisá si el comprobante pertenece a otra venta antes de retirar la conciliación.');
     patch[path]={...document,ventaEliminadaId:sale.id||'',ventaEliminadaTs:timestamp,ventaEliminadaPor:actor.name};
@@ -161,6 +164,41 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    ordenes:Object.keys(snapshot.ordenes_trabajo).length,presupuestos:Object.keys(snapshot.budgets).length,
    agenda:Object.keys(patch).filter(path=>path.startsWith('sisventas/agenda/')).length};
  }
+ function fingerprint(body){
+  return digest(definitive?{operation:'sale-delete-definitive',body}:body);
+ }
+ function originals({patch,snapshot}){
+  const entries=Object.keys(patch).sort().map(path=>{
+   const [root,domain,id,...extra]=path.split('/');
+   const row=domain==='ventas'?snapshot.sale:domain==='agenda'?snapshot.agendaOriginals?.[id]:
+    domain==='inventario_operativo'?snapshot.inventory[path]:domain==='comprobantesVenta'?snapshot.fiscal:
+    ['pagos','ordenes_trabajo','reclamos'].includes(domain)?snapshot[domain]?.[id]:null;
+   if(root!=='sisventas'||!id||extra.length||!row)throw fail('Falta un original del respaldo.');
+   return [path,row];
+  });
+  return structuredClone(Object.fromEntries(entries));
+ }
+ async function checkBackup(actor,body,hash){
+  const record=await definitiveBackup.read(body.id);
+  if(!record||record.schema!==1||record.id!==body.id||record.actorUid!==actor.uid||
+     record.request!==fingerprint(body)||record.saleKey!==body.ventaKey||digest(record)!==hash)
+   throw fail('No se pudo acreditar el respaldo de esta operación.');
+ }
+ async function resolve(actor,body){
+  Fence.assertReady(guard,store);
+  if(!enabled)throw fail('La eliminación no está habilitada.');
+  key(body?.id);key(body?.ventaKey);
+  const read=path=>store.read(path),before=await access(read,actor);
+  const receipt=await read('sv_labor_receipts/'+body.id);
+  const result=receipt?.result;
+  if(receipt!==null){
+   if(receipt?.actorUid!==actor.uid||receipt.digest!==fingerprint(body)||result?.ok!==true||
+      result.committed!==true||result.ventaKey!==body.ventaKey)throw fail('Comprobante de eliminación incompatible.');
+   if(definitive)await checkBackup(actor,body,result.backupHash);
+  }
+  if(digest(await access(read,actor))!==digest(before))throw fail('Los permisos cambiaron.');
+  return {operationId:body.id,status:receipt===null?'pending':'committed'};
+ }
  async function execute(actor,body){
   Fence.assertReady(guard,store);
   if(!enabled)throw fail('La eliminación coordinada todavía no está habilitada.');
@@ -169,8 +207,9 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(!/^[a-f0-9]{64}$/.test(body.expectedHash||''))throw fail('Falta verificar la revisión original de la venta.');
   const captured=await access(path=>store.read(path),actor),timestamp=now(),person={...actor,name:captured.profile.nombre||captured.profile.login||''};
   if(Live.isProvider(store.saleDeleteFinancialEvidence))await Live.assertAbsent({read:path=>store.read(path),exists:path=>store.exists(path)});
-  let reader,result;
-  try{result=await guard.run({uid:actor.uid,claims:actor.claims,mode:'user',role:'admin',permissionRevision:captured.permissions.indiceRevision,permissionDigest:digest(captured.permissions),opId:body.id,transportDigest:digest(body),operation:'sale-delete',financialAction:'ventas.eliminar',input:body},async scope=>{
+  let reader,result,entered=false;
+  try{result=await guard.run({uid:actor.uid,claims:actor.claims,mode:'user',role:'admin',permissionRevision:captured.permissions.indiceRevision,permissionDigest:digest(captured.permissions),opId:body.id,transportDigest:fingerprint(body),operation:'sale-delete',financialAction:'ventas.eliminar',input:body},async scope=>{
+   entered=true;
    if(Live.isProvider(store.saleDeleteFinancialEvidence)&&typeof store.createSaleDeleteSourceReader==='function')reader=store.createSaleDeleteSourceReader();
    const phaseRead=(raw,memo,assertActive)=>!reader?raw:async path=>{assertActive();if(!sourceRoots.has(path)){const value=await raw(path);assertActive();return value;}
     if(!memo.has(path))memo.set(path,(async()=>{assertActive();const value=await reader.read(path);assertActive();return value;})());
@@ -179,19 +218,28 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    const initialMemo=new Map(),freshMemo=new Map(),initialRead=phaseRead(scope.get,initialMemo,scope.assertActive);
    if(digest(await access(scope.get,actor))!==digest(captured))throw fail('Los permisos cambiaron.');
    const initial=await plan(initialRead,scope.query,body.ventaKey,person,timestamp,body.expectedHash,body.id,captured.permissions,body.undoUnperformedDelivery);
+   let backupHash;
+   if(definitive){
+    const record={schema:1,id:body.id,actorUid:actor.uid,saleKey:body.ventaKey,request:fingerprint(body),originals:originals(initial)};
+    backupHash=digest(record);
+    await definitiveBackup.putIfAbsent(body.id,record);
+    await checkBackup(actor,body,backupHash);
+    scope.assertActive();
+   }
    scope.beforeCommit(async({readFresh,queryFresh,assertActive})=>{
     const targeted=Targeted.isProvider(store.saleDeleteTargetedEvidence);
     if(!targeted&&digest(await access(readFresh,actor))!==digest(captured))throw fail('Los permisos cambiaron.');
     const fresh=await plan(phaseRead(readFresh,freshMemo,assertActive),queryFresh,body.ventaKey,person,timestamp,body.expectedHash,body.id,captured.permissions,body.undoUnperformedDelivery);
-    if(digest(fresh.snapshot)!==digest(initial.snapshot))throw fail('Los vínculos cambiaron; no se eliminó ningún registro.');
+    if(digest(fresh.snapshot)!==digest(initial.snapshot)||definitive&&digest(fresh.patch)!==digest(initial.patch))throw fail('Los vínculos cambiaron; no se eliminó ningún registro.');
     if(targeted&&digest(await access(readFresh,actor))!==digest(captured))throw fail('Los permisos cambiaron.');
    });
    await scope.update(initial.patch);
-   return {ok:true,committed:true,ventaKey:body.ventaKey};
+   return {ok:true,committed:true,ventaKey:body.ventaKey,...(definitive?{backupHash}:{})};
   });}finally{reader?.dispose();}
-  if(!Targeted.isProvider(store.saleDeleteTargetedEvidence)&&digest(await access(path=>store.read(path),actor))!==digest(captured))throw fail('Los permisos cambiaron. Consultá la operación antes de repetirla.');
+  if(!entered&&definitive)await resolve(actor,body);
+  if((!entered||!Targeted.isProvider(store.saleDeleteTargetedEvidence))&&digest(await access(path=>store.read(path),actor))!==digest(captured))throw fail('Los permisos cambiaron. Consultá la operación antes de repetirla.');
   return result;
  }
- return {preview,prepareCascade:plan,prepareStockCleanCascade,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
+ return {preview,resolve,prepareCascade:plan,prepareStockCleanCascade,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
 }
 module.exports={createSaleDeleteCommand};

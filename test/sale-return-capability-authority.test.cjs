@@ -19,3 +19,18 @@ test('native corrected budget never inherits sale percentage interpretation from
  const record={ventaOrigenFbKey:'sale-ficticia',items:[{qty:1,punit:100,sub:100}],subtotal:100,descuento:5,descuentoGeneral:5,descuentoAmt:5,conIva:false,iva:0,total:95};
  assert.equal(Transition.toBudget(record,{sourceFormat:'budget'}).total,95);assert.throws(()=>Transition.toBudget(record,{sourceFormat:'sale'}),/semántica propia/);
 });
+
+for(const reason of ['cancel','database','permission','session'])test('parallel capability never reserves or writes after '+reason,async()=>{
+ const calls=[],db={},auth={},own={captureWriteContext:()=>auth,isWriteContext:c=>c===auth};
+ let permitted=true,answer;const prompt=new Promise(resolve=>{answer=resolve;});
+ const root={fbDB:db,SVCommercialOwnership:own,tienePermiso:()=>permitted,
+  SVLaborWrites:{atomic:()=>calls.push('atomic')},
+  SVSaleReturnCapability:{check:async()=>{calls.push('check');return {originalBudget:true};}}};
+ const c=load({window:root,console:{warn(){}},_svResolverVentaRegistro:()=>({fbKey:'s'}),svConfirm:()=>prompt,
+  reservarSiguientePptoId:()=>calls.push('reserve'),notify:()=>{}},['_svCargaOperacion_moverVentaAPresupuesto']);
+ const task=c._svCargaOperacion_moverVentaAPresupuesto('s');assert.deepEqual(calls,['check']);
+ if(reason==='database')root.fbDB={};
+ if(reason==='permission')permitted=false;
+ if(reason==='session')own.isWriteContext=()=>false;
+ answer(reason!=='cancel');await task;assert.deepEqual(calls,['check']);
+});

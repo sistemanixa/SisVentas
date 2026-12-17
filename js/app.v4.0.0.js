@@ -48952,7 +48952,14 @@ async function _convertirPresupuestoEnVentaAtomico(p, ventaBase, datosAudit, onP
   var ventaContext = ownership.captureWriteContext('ventas');
   var presupuestoContext = ownership.captureWriteContext('presupuestos');
   try {
-    var resultado = await _svCargaOperacion__convertirPresupuestoEnVentaAtomico.apply(this, arguments);
+    var inicioFase=Date.now(),faseActual='Preparación';
+    function fase(mensaje){
+      if(window.SVTracePhases===true)console.info('[V4 conversión]',faseActual,Date.now()-inicioFase);
+      faseActual=mensaje;inicioFase=Date.now();
+      cerrarCarga.actualizar?.(mensaje);
+      if(typeof onProgress==='function')onProgress(mensaje);
+    }
+    var resultado = await _svCargaOperacion__convertirPresupuestoEnVentaAtomico.call(this,p,ventaBase,datosAudit,fase);
     ownership.confirmWrite('ventas', Object.assign({}, resultado.venta, {fbKey:resultado.ventaFbKey}), ventaContext);
     ownership.confirmWrite('presupuestos', Object.assign({}, resultado.presupuesto, {fbKey:p.fbKey}), presupuestoContext);
     return resultado;
@@ -48968,7 +48975,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   var coincide = window.SVGuardedWrites?.equal || function(a,b){return JSON.stringify(a)===JSON.stringify(b);};
   var claveOrigen=p.fbKey;
   var revisado=JSON.parse(JSON.stringify(p));
-  var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',claveOrigen);
+  var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true});
   ventaBase=window.SVBudgetConversionCosts.prepare(ventaBase);
   ventaBase=window.SVSaleWriter.prepare(ventaBase,null);
   var fbKey = String(claveOrigen);
@@ -48980,8 +48987,12 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   var progreso = typeof onProgress === 'function' ? onProgress : function(){};
 
   progreso('Verificando presupuesto…');
-  var snapInicial = await window.fbGet(presupuestoRef);
-  var presupuestoInicial = snapInicial && snapInicial.val ? snapInicial.val() : null;
+  var presupuestoInicial;
+  if (typeof vinculado.conversionOriginal === 'function') presupuestoInicial = vinculado.conversionOriginal();
+  else {
+    var snapInicial = await window.fbGet(presupuestoRef);
+    presupuestoInicial = snapInicial && snapInicial.val ? snapInicial.val() : null;
+  }
   if (!presupuestoInicial) throw new Error('El presupuesto ya no existe en la base de datos');
   var existente = await _resultadoConversionPresupuestoExistente(presupuestoInicial, ventaFbKeyDeterminista);
   if (existente) { progreso('Abriendo venta existente…'); return existente; }
@@ -49059,6 +49070,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     updates['presupuestos/' + fbKey + '/conversionEnCurso'] = null;
     progreso('Creando y vinculando la venta…');
     venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true});
+    progreso('Verificando vínculo…');
     var verificacionConversion = await Promise.all([
       window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKeyDeterminista)),
       window.fbGet(presupuestoRef)
@@ -49217,20 +49229,14 @@ async function pptoAccion(accion, opts) {
     venta.sinCargo = ventaEsSinCargo(venta);
     if (venta.sinCargo) venta.estadoPago = 'sin_cargo';
     var botonConversionPpto = document.querySelector('[data-ppto-accion="convertir_venta"]');
-    var contenidoBotonConversion = botonConversionPpto ? botonConversionPpto.innerHTML : '';
-    function mostrarProgresoConversionPpto(mensaje) {
-      if (!botonConversionPpto || !botonConversionPpto.isConnected) return;
-      botonConversionPpto.disabled = true;
-      botonConversionPpto.innerHTML = '<i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite"></i> ' + escapeHTML(mensaje || 'Convirtiendo…');
-    }
-    mostrarProgresoConversionPpto('Preparando conversión…');
+    if(botonConversionPpto)botonConversionPpto.disabled=true;
     window._pptoConversionEnCurso = true;
     try {
       var conversion = await _convertirPresupuestoEnVentaAtomico(p, venta, {
         fecha: opts.aceptadoEn || ahora,
         usuario: opts.aceptadoPor || usuario,
         accion: 'Cliente considerado visto y aceptado al convertir a venta'
-      }, mostrarProgresoConversionPpto);
+      });
       var numeroVenta = (conversion.presupuesto && (conversion.presupuesto.ventaGeneradaId || conversion.presupuesto.ventaId)) || (conversion.venta && conversion.venta.id) || '';
       notify((conversion.reutilizada ? '✓ Venta ya existente ' : '✓ Venta ') + numeroVenta + ' vinculada a ' + p.id);
       svNavegarDirecto('detalle', function() {
@@ -49242,7 +49248,6 @@ async function pptoAccion(accion, opts) {
       window._pptoConversionEnCurso = false;
       if (botonConversionPpto && botonConversionPpto.isConnected) {
         botonConversionPpto.disabled = false;
-        botonConversionPpto.innerHTML = contenidoBotonConversion;
       }
     }
     return;
@@ -55053,22 +55058,42 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
   if(!window.tienePermiso?.('ventas.moverPresupuesto',{args:[ventaId]})){notify('No tenés permiso para mover ventas a presupuestos');return;}
   var v=_svResolverVentaRegistro(ventaId);if(!v?.fbKey){notify('Venta no encontrada');return;}
   if(!window.fbDB||!window.SVLaborWrites?.atomic||!window.SVCommercialOwnership){notify('Recargá la aplicación para guardar con protección.');return;}
-  if(!await svConfirm('¿Volver la venta '+ventaId+' a presupuesto? Se conservarán sus productos e importes. Si tiene cobros, factura, OT, agenda o compras activas, deberás resolverlos antes.'))return;
   var own=window.SVCommercialOwnership,saleContext=own.captureWriteContext('ventas'),context=own.captureWriteContext('presupuestos'),salePath='sisventas/ventas/'+v.fbKey,originalKey=v.presupuestoFbKey||'',budgetKey=originalKey||'desde_venta_'+v.fbKey,budgetPath='sisventas/presupuestos/'+budgetKey,etapaRetorno='comprobar_compatibilidad',retornoConfirmado=false,number;
   try{
     if(!window.SVSaleReturnCapability)throw Error('Recargá la aplicación para comprobar la actualización.');
-    var capability = await window.SVSaleReturnCapability.check({capture:function(){return own.captureWriteContext('ventas');},isCurrent:function(at){return own.isWriteContext(at);},request:async function(){
+    var inicio=Date.now(),dbRetorno=window.fbDB,usuarioRetorno=window.fbAuth?.currentUser;
+    function vigente(){
+      return window.fbDB===dbRetorno&&window.fbAuth?.currentUser===usuarioRetorno&&own===window.SVCommercialOwnership&&
+        own.isWriteContext(context)&&own.isWriteContext(saleContext)&&window.tienePermiso?.('ventas.moverPresupuesto',{args:[ventaId]});
+    }
+    async function compatible(){
+      if(!vigente())throw Error('La sesión o el permiso cambió.');
+      return window.SVSaleReturnCapability.check({capture:function(){return own.captureWriteContext('ventas');},isCurrent:function(at){return own.isWriteContext(at);},request:async function(){
       var endpoint=String(window.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'')+'/laboral/capacidades';
       if(endpoint==='/laboral/capacidades')throw Error('No está disponible la comprobación del servidor.');
-      var headers=await window.SVServiceAuth.headers({'Content-Type':'application/json'});
-      if(!own.isWriteContext(saleContext))throw Error('La sesión cambió.');
+      var headers=await window.SVServiceAuth.headers({'Content-Type':'application/json',Accept:'application/vnd.sisventas.sale-return.v1+json, application/json'});
+      if(!vigente())throw Error('La sesión cambió.');
       return window.fetch(endpoint,{method:'POST',headers:headers,body:'{}',cache:'no-store'});
     }});
+    }
+    var checking=compatible().then(value=>({value}),error=>({error}));
+    if(!await svConfirm('¿Volver la venta '+ventaId+' a presupuesto? Se conservarán sus productos e importes. Si tiene cobros, factura, OT, agenda o compras activas, deberás resolverlos antes.'))return;
+    if(!vigente())throw Error('La sesión o el permiso cambió.');
+    var checked=await checking;
+    if(!vigente())throw Error('La sesión o el permiso cambió.');
+    if(checked.error)throw checked.error;
+    var capability=Date.now()-inicio>15000?await compatible():checked.value;
+    if(!vigente())throw Error('La sesión o el permiso cambió.');
+    if(window.SVTracePhases===true)console.info('[V4 retorno] Confirmación y compatibilidad (ms)',Date.now()-inicio);
+    inicio=Date.now();
     if ((v.pptoOrigen||v.presupuestoId)&&!originalKey) throw Error('No se pudo identificar el presupuesto original.');
     if (originalKey&&!capability.originalBudget) throw Error('El servidor todavía no puede reabrir el presupuesto original.');
     etapaRetorno='reservar_numero';
     var lists=(window.SisVentasCompras?.state?.lists||[]).filter(function(list){return _svRegistroPerteneceVenta(list,v);}),paths=[salePath,budgetPath].concat(lists.map(function(list){return 'sisventas/listas_materiales/'+list.fbKey;})),number=originalKey?null:await reservarSiguientePptoId(),stamp=Date.now(),days=parseInt(document.getElementById('cfg-dias-venc')?.value)||10,budget;
     etapaRetorno='guardar_conversion';
+    if(!vigente())throw Error('La sesión o el permiso cambió.');
+    if(window.SVTracePhases===true)console.info('[V4 retorno] Preparación (ms)',Date.now()-inicio);
+    inicio=Date.now();
     await window.SVLaborWrites.atomic({paths:paths,purpose:'sale-return-to-budget',originalBudgetPath:originalKey?budgetPath:undefined,build:function(records){
       if(!own.isWriteContext(context)||!own.isWriteContext(saleContext))throw Error('La sesión cambió.');var original=records[salePath];if(!original)throw Error('La venta ya no está disponible. Volvé al listado.');if(!originalKey&&records[budgetPath])throw Error('Esta venta ya tiene un presupuesto recuperado. No se duplicó.');
       if(originalKey){
@@ -55084,6 +55109,7 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
       paths.slice(2).forEach(function(path){var list=records[path];if(!list)throw Error('La preparación cambió.');changes[path]=Object.assign({},list,{estado:'cancelada',exteriorCanceladoEn:stamp,ventaConvertidaPresupuesto:number,canceladaPorUid:window.currentUserUid});});return changes;
     }});
     retornoConfirmado=true;
+    if(window.SVTracePhases===true)console.info('[V4 retorno] Escritura (ms)',Date.now()-inicio);
     own.confirmWrite('presupuestos',Object.assign({},budget,{fbKey:budgetKey}),context);own.confirmDelete('ventas',v.fbKey,saleContext);
     notify('Presupuesto '+number+(originalKey?' reabierto.':' creado.'));showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));
   }catch(error){console.warn('[Volver a presupuesto]',etapaRetorno,error.code||error.statusCode||'sin_codigo');if(retornoConfirmado){notify('El presupuesto '+number+' quedó guardado. Actualizá el listado para verlo; no repitas la conversión.');if(own.isWriteContext(context))showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));}else notify('No se pudo volver a presupuesto: '+error.message);}
