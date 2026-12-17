@@ -15,7 +15,9 @@ async function fixture(){
 }
 async function run(change){
  const f=await fixture(),read=f.store.read,counts={},delay=Number(process.env.SV_LOCAL_DELAY||0);
- let bytes=0,queries=0;
+ let bytes=0,queries=0,shallow=0;
+ const root=require('../cotizador/sale-financial-dependencies-model').ROOT,exists=f.store.exists;
+ f.store.exists=async p=>{if(p===root)shallow++;return exists(p);};
  f.store.query=async()=>{queries++;return {};};
  f.store.read=async path=>{
   const n=counts[path]=(counts[path]||0)+1;
@@ -52,10 +54,14 @@ async function run(change){
  assert.deepEqual(patch,expected);
  assert.equal(Object.keys(patch).length,173);
  assert.equal(queries,4);
- assert.equal(bytes,5548);
- assert.equal(Object.keys(counts).length,24);
- assert.equal(Object.values(counts).reduce((sum,n)=>sum+n,0),52);
- assert.equal(digest(counts),'ee4ce087dd774f9f0fdd83864b4f89ea48adc0a7b748fce552e1e972badfb3c5');
+ // Two null coverage responses and two independent shallow absence checks.
+ assert.equal(shallow,2);
+ const {[root+'/coverage']:coverageReads,...priorCounts}=counts;
+ assert.equal(coverageReads,2);
+ assert.equal(bytes,5548+2*Buffer.byteLength('null'));
+ assert.equal(Object.keys(priorCounts).length,24);
+ assert.equal(Object.values(priorCounts).reduce((sum,n)=>sum+n,0),52);
+ assert.equal(digest(priorCounts),'ee4ce087dd774f9f0fdd83864b4f89ea48adc0a7b748fce552e1e972badfb3c5');
  const sub=Object.keys(counts).filter(p=>/^sisventas\/(productos|proveedores)\//.test(p)&&p.split('/').length>3);
  console.log(JSON.stringify({calls:Object.values(counts).reduce((x,y)=>x+y,0),queries,bytes,sub:sub.length,delay,ms:Math.round(performance.now()-start),wire:require('../cotizador/labor-guard').digest(patch)}));
  for(const path of ['productos/p1','proveedores/v1','proveedores/v2'])assert.equal(counts['sisventas/'+path],2);

@@ -64,26 +64,29 @@ async function checkHistory({after,patch,capture,raw,get}){
 }
 // A purchase can refresh a sale, never replace its financial identity.
 // Capture both old index images under the same fence as the approved sale.
-async function refreshSales({before,after,capture,patch,exists}){
+async function refreshSales({before,after,capture,patch,exists,reject=fail}){
  const sales=[...after.keys()].filter(path=>path.startsWith('sisventas/ventas/'));
- if(!sales.length)return;
+ if(!sales.length)return false;
  const root=Financial.ROOT,coveragePath=root+'/coverage';
  const stored=await capture(coveragePath);
  if(stored===null){
   if(exists){
-   if(await exists(root)!==false)throw fail();
-  }else if(await capture(root)!==null)throw fail();
-  return;
+   if(await exists(root)!==false)throw reject();
+  }else if(await capture(root)!==null)throw reject();
+  return true;
  }
- const coverage=Financial.validateCoverage(stored);
- if(coverage.unresolved!==0)throw fail();
+ let coverage;
+ try{coverage=Financial.validateCoverage(stored);}
+ catch(error){if(error.code==='SV_SALE_FINANCIAL_INCOMPLETE')throw reject();throw error;}
+ if(coverage.unresolved!==0||!Number.isSafeInteger(coverage.revision+1))throw reject();
  let changed=false;
  for(const path of sales){
   const old=Financial.image(path,before.get(path)),next=Financial.image(path,after.get(path));
-  if(!old||!next||!same({...old,sourceHash:next.sourceHash},next))throw fail();
+  if(!old||!next||!same({...old,sourceHash:next.sourceHash},next))throw reject();
   const record=root+'/records/'+Financial.digest(path),summary=root+'/sales/'+old.saleKey;
   const previous={generation:coverage.generation,sourceHash:old.sourceHash};
-  if(!same(await capture(record),old)||!same(await capture(summary),previous))throw fail();
+  const [saved,index]=await Promise.all([capture(record),capture(summary)]);
+  if(!same(saved,old)||!same(index,previous))throw reject();
   if(old.sourceHash===next.sourceHash)continue;
   patch[record]=next;
   patch[summary]={...previous,sourceHash:next.sourceHash};
@@ -91,11 +94,11 @@ async function refreshSales({before,after,capture,patch,exists}){
  }
  // Sales do not contribute to the counters for payments and commissions.
  if(changed){
-  if(!Number.isSafeInteger(coverage.revision+1))throw fail();
   patch[coveragePath]={...coverage,revision:coverage.revision+1};
  }
+ return false;
 }
 function financialPath(path){
  return /^sv_sale_financial_dependencies\/v1\/(?:coverage|sales\/[-A-Za-z0-9_]{1,160}|records\/[a-f0-9]{64})$/.test(path);
 }
-module.exports=Object.freeze({financialPath,prepare,checkHistory});
+module.exports=Object.freeze({refreshSales,financialPath,prepare,checkHistory});

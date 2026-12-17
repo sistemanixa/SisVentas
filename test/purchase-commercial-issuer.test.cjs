@@ -77,3 +77,66 @@ test('emisión comparte consultas simultáneas y relee cada condición al confir
   }
  }
 });
+
+const Financial=require('../cotizador/sale-financial-dependencies-model');
+const financeRoot=Financial.ROOT,coverage=financeRoot+'/coverage';
+const record=financeRoot+'/records/'+Financial.digest('sisventas/ventas/sale'),summary=financeRoot+'/sales/sale';
+async function indexedIssuer(){
+ const f=await fixture();
+ const built=await Financial.prepare({ventas:f.state.sisventas.ventas,gastos:{},ctaemp:{},comisiones_generacion:{},sv_commission_generation:{}},{generation:'ficticia'});
+ for(const [p,v]of Object.entries(built.patch))f.set(p,v);
+ const read=f.store.read,counts=new Map();
+ f.store.read=async p=>{
+  if(p.startsWith(financeRoot)){
+   assert([record,summary,coverage].includes(p),'lectura no puntual '+p);
+   counts.set(p,(counts.get(p)||0)+1);
+   if(counts.get(p)===2&&p===f.race)f.set(p+'/sourceHash','concurrente');
+  }
+  return read(p);
+ };
+ return Object.assign(f,{counts});
+}
+for(const [field,value] of [[record+'/sourceHash','stale'],[summary+'/sourceHash','stale'],[summary+'/generation','otra'],[record+'/tokens',null],[coverage+'/revision',Number.MAX_SAFE_INTEGER],[coverage,null]]){
+ test('emisor rechaza índice previo incoherente '+field,async()=>{
+  const f=await indexedIssuer();f.set(field,value);
+  const before=structuredClone(f.state.sisventas);
+  const result=await f.issuer.process('operation1');
+  assert.equal(result.approved,false);assert.equal(result.status,'rejected');assert.equal(f.state.sv_purchase_approvals.operation1.targets,undefined);
+  assert.equal(f.state.sv_purchase_approval_sources?.operation1,undefined);
+  assert.deepEqual(f.state.sisventas,before);
+ });
+}
+for(const p of [record,summary,coverage])test('emisor rechaza carrera financiera '+p,async()=>{
+ const f=await indexedIssuer();f.race=p;
+ await assert.rejects(f.issuer.process('operation1'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY'});
+ assert.equal(f.commits,0);assert.equal(f.counts.get(p),2);
+});
+test('emisor reutiliza los tres puntos por fase incluso si el plan ya los leyó',async()=>{
+ const f=await indexedIssuer();
+ f.probe=read=>Promise.all([coverage,record,summary].map(read));
+ const result=await f.issuer.process('operation1');
+ assert.equal(result.approved,true);assert.equal(result.status,undefined);
+ for(const p of [coverage,record,summary])assert.equal(f.counts.get(p),2);
+});
+test('emisor bloquea instalación financiera concurrente sin cobertura',async()=>{
+ const f=await fixture(),exists=f.store.exists;let n=0;
+ f.store.exists=async p=>{
+  if(p===financeRoot&&++n===2)f.set(summary,{generation:'nueva'});
+  return exists(p);
+ };
+ await assert.rejects(f.issuer.process('operation1'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY'});
+ assert.equal(f.commits,0);assert.equal(n,2);
+});
+test('emisor no presume índice ausente ante fallo de lectura',async()=>{
+ const f=await fixture(),exists=f.store.exists;
+ f.store.exists=async path=>{if(path===financeRoot)throw Error('offline');return exists(path);};
+ await assert.rejects(f.issuer.process('operation1'),/offline/);
+ assert.equal(f.commits,0);
+});
+test('emisor no vuelve a consultar el índice ante una aprobación ya sellada',async()=>{
+ const f=await indexedIssuer();
+ await f.issuer.process('operation1');
+ const counts=new Map(f.counts);
+ assert.equal((await f.issuer.process('operation1')).alreadyProcessed,true);
+ assert.deepEqual(f.counts,counts);assert.equal(f.commits,1);
+});

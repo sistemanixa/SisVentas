@@ -15,6 +15,26 @@ async function readCatalogField(snapshots,path,read,pending){
  const value=Object.hasOwn(row,m[4])?row[m[4]]:null;
  return value===null||['string','number','boolean'].includes(typeof value)?value:read(path);
 }
+// Match the projector's financial invariants before issuing a write capability.
+// Point reads join the issuer's per-phase snapshot and final validation.
+async function checkSaleIndex(records,read,store){
+ const before=new Map(),after=new Map();
+ for(const item of records){
+  before.set(item.path,item.before);
+  after.set(item.path,item.after);
+ }
+ // The issuer verifies eligibility only. Only the projector commits the derived images.
+ return require('./purchase-commercial-projections').refreshSales({
+  before,after,patch:{},capture:read,
+  exists:async path=>{
+   if(typeof store.exists!=='function')throw fail();
+   const present=await store.exists(path);
+   if(typeof present!=='boolean')throw fail();
+   return present;
+  },
+  reject:()=>Object.assign(Error('Revisá la cobertura financiera.'),{code:'SV_PURCHASE_FINANCIAL_REVIEW',statusCode:409})
+ });
+}
 const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-approve';
 const fail=()=>Object.assign(Error('No se pudo verificar la aprobación de compra.'),{code:'SV_PURCHASE_APPROVAL_CAPABILITY',statusCode:403});
 function rejectionMessage(error){if(error.code==='SV_PURCHASE_LEGACY_PARTIAL_REVIEW'){const line=Number.isSafeInteger(error.line)&&error.line>=0&&error.line<100?' el renglón '+(error.line+1):' el stock y los comprobantes';return 'La operación anterior necesita revisar'+line+'. Abrí esa misma operación; no vuelvas a cargarla.';}return 'La compra cambió o requiere revisar sus materiales y stock. Volvé a abrirla antes de guardar.';}
@@ -76,7 +96,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
    const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
    const stamp=now(),base={schema:1,operationId,actorUid:actor.uid,role:fresh.role,permissionRevision:fresh.permissionRevision,accessVersion:fresh.accessVersion,createdAt:stamp,expiresAt:stamp+60000};
-   let result,patch,resolutionTarget;
+   let result,patch,resolutionTarget,absentIndex=false;
    if(resolving){
     resolutionTarget=request.input?.targetOperationId;
     if(typeof resolutionTarget!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(resolutionTarget)||resolutionTarget===operationId)throw fail();
@@ -86,13 +106,16 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
     result={approval:{...base,status:'resolved',targetOperationId:resolutionTarget,committed:receipt?.committed===true}};patch={['sv_purchase_approvals/'+operationId]:result.approval};
     if(!receipt){patch['sv_purchase_receipts/'+resolutionTarget]={schema:1,operationId:resolutionTarget,actorUid:actor.uid,approvalId:resolutionTarget,committed:false,rejected:true,message:'El guardado no se realizó. Podés volver a guardar.'};patch['sv_purchase_approval_sources/'+resolutionTarget]=null;}
    }else{
-    try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});for(const record of records.records)if(record.path.startsWith('sisventas/listas_materiales/'))await require('./purchase-split-reference-guard').check({recordKey:record.path.split('/')[2],record:record.before,read});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1});}
+    try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});for(const record of records.records)if(record.path.startsWith('sisventas/listas_materiales/'))await require('./purchase-split-reference-guard').check({recordKey:record.path.split('/')[2],record:record.before,read});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1});
+     absentIndex=await checkSaleIndex(records.records,read,store);
+    }
     catch(error){if(!/^SV_PURCHASE_/.test(error?.code||'')||![400,403,409].includes(error.statusCode))throw error;result={approval:{...base,status:'rejected',message:rejectionMessage(error)}};}
     patch={['sv_purchase_approvals/'+operationId]:result.approval,...(result.privateSource?{['sv_purchase_approval_sources/'+operationId]:result.privateSource}:{})};
    }
    const privateSnapshots=structuredClone(snapshots);
    const privateQueries=structuredClone(queries);
    scope.beforeCommit(async({readFresh,queryFresh})=>{
+    if(absentIndex&&await store.exists(F.ROOT)!==false)throw fail();
     const catalog=new Map();
     // Keep every final read. Only adjacent inventory points share a window.
     const batch=[];
@@ -118,7 +141,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
     for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
    const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,resolutionTarget,patch:structuredClone(patch)});
    try{scope.issuePurchaseApproval(ticket);if(plans.has(ticket))throw fail();}finally{plans.delete(ticket);}
-   return{approved:true,operationId,...(result.approval.status?{status:result.approval.status}:{})};
+   return{approved:result.approval.status!=='rejected',operationId,...(result.approval.status?{status:result.approval.status}:{})};
   });
  }});
 }

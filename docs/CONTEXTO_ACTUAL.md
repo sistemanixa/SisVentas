@@ -7387,3 +7387,7 @@ El repro con índice previo fallaba en preparar, guardar materiales y confirmar.
 ### V4: reproducir fechas de domicilio V2 en emulador aislado
 
 Seguridad comprobó cuatro tiempos de servidor iguales, dos recuperaciones y siete controles negativos con reglas a5af4d9c. Es una prueba de serialización técnica. No demuestra autorización de las 34 escrituras comerciales.
+
+### V4: rechazar índices financieros incoherentes antes de aprobar y compartir el cotejo
+
+406/406 controles de venta, emisor, proyector, concurrencia y circuito integrado. La rama sin índice añade dos comprobaciones superficiales de ausencia y dos respuestas de cobertura nula. Se conservan las lecturas y huella de referencia. Sin activar en Firebase.
