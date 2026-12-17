@@ -7315,3 +7315,7 @@ Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes de
 ### V4: verificar los valores de venta y costos antes de cancelar compras
 
 96/96 Node. Se prueban cinco ramas de materiales y los cambios concurrentes de costo. La revisión previa D5178D4C pasó 7/7 en emulador para preparación de venta. Ese control no acredita cancelación ni recepción vinculada.
+
+### V4: cotejar el cierre de dependencias y documentar la admisión de materiales
+
+El materializador es el único cambio entre las 109 fuentes del paquete inactivo. 12/12 Node de paquete, contenedor y cobertura. El resultado de preparación en emulador no activa el transporte.
