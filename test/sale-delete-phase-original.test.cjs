@@ -19,7 +19,7 @@ for(const action of ['preview','run'])test('one indexed sale read per phase / '+
  t.diagnostic(JSON.stringify({...f.metrics(),saleReads:f.reads(sale),budgetReads:f.reads(budget)}));
  a.equal(f.reads(sale),2);
  a.equal(f.reads('sv_sale_delete_relations/v1/coverage'),action==='run'?3:4);
- a.equal(f.reads(budget),action==='run'?3:4);
+ a.equal(f.reads(budget),3); // Preview reuses the reverse link only in the first pass.
  a.equal(f.metrics().collectionReads,0);
  a.equal(f.commits.length,action==='run'?1:0);
  if(action==='run'){
@@ -39,3 +39,14 @@ for(const [key,n,field,value] of [[sale,2,'total',105],[budget,3,'nota','concurr
   a.ok(changed);a.deepEqual(f.get(key),changed);a.ok(f.get(sale));a.equal(f.commits.length,0);
  });
 }
+
+test('preview rereads the budget and refuses concurrent edits after initial validation',async t=>{
+ const f=await setup(t);
+ let visits=0;
+ f.control.beforeRead=async p=>{
+  if(p===budget&&++visits===2)f.set(p,{...f.get(p),nota:'actualizada'});
+ };
+ await a.rejects(f.preview(),e=>e.statusCode===409);
+ a.equal(f.get(budget).nota,'actualizada');
+ a.ok(f.get(sale));a.equal(f.commits.length,0);
+});

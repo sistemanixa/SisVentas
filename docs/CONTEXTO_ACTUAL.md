@@ -6995,3 +6995,7 @@ Se revisaron las seis fuentes cambiadas del paquete de 108 dependencias de elimi
 ### V4: refrescar pagos tras rechazo confirmado del retorno
 
 La ficha activa consulta nuevamente el historial ante rechazo definitivo del guardado. Sin reintentar la operación y sin refrescar otra ficha o sesión. 46 pruebas acotadas, queda la comprobación visual con pago concurrente.
+
+### V4: comprobar nueva lectura antes de borrar y retiro de Relevamientos
+
+Se prueba una edición concurrente al releer el presupuesto tras optimizar la vista previa. Se exige retiro completo al cambiar rol. 23 aprobadas en los dos archivos afectados.

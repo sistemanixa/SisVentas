@@ -175,7 +175,7 @@ test('Relevamientos detiene el listado por rol/sesión y descarta otro dueño o 
  for(const mode of ['role-event','session','uid','permission','detached']){const f=surveys();f.list();const pending=f.page.innerHTML;
   if(mode==='role-event')f.emit('sisventas:role-changed');else if(mode==='session')f.emit('sisventas:session-ended');else if(mode==='uid')f.root.currentUserUid='otro';else if(mode==='permission')f.root.permisoModulo=()=>false;else f.page.remove();
   f.subscriptions[0].callback({val:()=>assert.fail('No decodificar una lectura retirada')});assert.equal(f.layers().length,0);
-  if(mode==='session')assert.equal(f.page.innerHTML,'');else if(mode==='detached')assert.equal(f.page.innerHTML,pending);else assert.match(f.page.innerHTML,/lectura del listado está pausada/);
+  if(mode==='session'||mode==='role-event')assert.equal(f.page.innerHTML,'');else if(mode==='detached')assert.equal(f.page.innerHTML,pending);else assert.match(f.page.innerHTML,/lectura del listado está pausada/);
   assert.equal(f.subscriptions[0].active,false,mode);
  }
 });
