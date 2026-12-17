@@ -7295,3 +7295,7 @@ Se consolidan resultados por archivo y revisión sin sumar repeticiones. Contin�
 ### V4: condicionar preparación al vínculo anterior y verificar devolución parcial
 
 La aprobación añade las tres precondiciones de venta sin más lecturas, pendiente recontrol nativo. Prueba parcial en memoria y SQLite conserva pago, costo y remito, instalación no descuenta dos veces y recuperar el acuse de devolución no reenvía.
+
+### V4: comprobar el paquete actualizado de baja y el desplazamiento de Exterior
+
+109 fuentes de baja revisadas, sólo cambió el materializador del vínculo de compra. 62 pruebas focales aprobadas. Se incorpora el control de escritorio de QA para desplazar la ficha sin mover el fondo.
