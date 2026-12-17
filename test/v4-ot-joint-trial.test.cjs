@@ -51,7 +51,7 @@ async function fixture(multi=false){
   svCapturarContextoOperacion:()=>()=>root.fbAuth.currentUser===actor&&root.fbDB.app===app,
   sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
- const options=f.options={cutId,readFresh:async path=>{reads.push(path);return readFresh(path);},
+ const options=f.options={verifyCoverage:require('./helpers/ot-coverage-ram.cjs'),cutId,readFresh:async path=>{reads.push(path);return readFresh(path);},
   send:async(raw,authorization,signal)=>{
    signal.throwIfAborted();const body=JSON.parse(raw);calls.push(body);
    const result=await handle({method:'POST',headers:{authorization}},'/v4/ot/materials',body);

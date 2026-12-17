@@ -1,0 +1,11 @@
+# Selección conjunta de stock de OT
+
+Base 72bac67f. Revisión estática de la candidata local 5d8894cbfa2c5525aa9824da15e178924eb26b5e637491669b72d2f127289b95. No se ejecutó el emulador.
+
+El SDK con identidad de usuario debe poder escribir cada destino del modelo stock-clean-ot-patch.v1.js. En ordenes_trabajo, la reversión escribe audit como bloque. No hay autorización de escritura para ese bloque en la candidata. El certificado stockTransition no admite las claves adicionales de reversión y el remito remitosEntrega/$b rechaza campos ajenos a su lista, incluido ajustesStock. La entrega con faltante adjunta ajustesStock. Que inventario_operativo/general contemple delivery no autoriza el resto del lote. La admisión de saldo suficiente en otra candidata no acredita ésta. El informe ot7/lab/CONTROL.md de Seguridad corresponde al escritor de servicio y tampoco acredita al SDK. No seleccionar este conjunto para el contrato integral.
+
+## Integración
+
+Pasar verifyCoverage a SVOTJointV4.install y al arnés v4-ot-joint-trial. El anfitrión debe consultar evidencia independiente vigente del mismo proveedor, identidad de ejecución, versión del escritor y conjunto de reglas para la base y el corte. Devolver schema 1, las mismas referencias provider, database y actor recibidas, cutId, contractHash SHA-256 hexadecimal minúsculo del contrato verificado y cases con resultados positivos explícitos para delivery, shortage, absentStock, undoDelivery, undoRegularized y undoAudit. No derivar estos resultados de atomicStock, del rol, de la existencia del método ni de una respuesta del proveedor. El verificador de confianza queda a cargo del anfitrión. Sin él la instalación conjunta se rechaza. Ninguna evidencia se habilita por defecto.
+
+El selector comprueba antes de construir el escritor, al confirmar el corte y antes de cada envío. El adaptador existente conserva su validación de acuse e identidad de operación. Sólo dos ausencias explícitas permiten preparar un alta condicionada. Una lectura fallida aborta. El control de disponibilidad no concede autoridad de escritura ni cambia la ruta simple, el cierre, los permisos o las reglas. Los resultados positivos en memoria prueban selección y comportamiento contable ficticio. No acreditan autorización nativa.

@@ -7319,3 +7319,7 @@ Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes de
 ### V4: cotejar el cierre de dependencias y documentar la admisión de materiales
 
 El materializador es el único cambio entre las 109 fuentes del paquete inactivo. 12/12 Node de paquete, contenedor y cobertura. El resultado de preparación en emulador no activa el transporte.
+
+### V4: exigir cobertura de entrega, ajuste y reversión antes de seleccionar OT y enviar
+
+OT y disponibilidad. 336/336 locales en ot312, transportes ficticios explícitos. Matriz de admisión 5D8894CB y revisión del paquete 7b840e3c anexas. La cobertura real de ajustes y reversión sigue pendiente. De 11 comprobaciones adicionales sobre insumos locales, 10 pasan y el mapa histórico de recepción vinculada rechaza _svReadRevision y _svReadOperation de venta. No activar.

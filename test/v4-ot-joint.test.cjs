@@ -346,7 +346,7 @@ async function wire(seed,observe=()=>{},httpTest,trial){
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/core/service-auth'),'utf8'),{window:root});
  root.SVOTLifecycle=require('../js/modules/ot-lifecycle').create(root);
  const provider=require('../js/core/v4/receipt-transport').create({databaseURL:app.options.databaseURL,serviceOrigin:'https://service.invalid'});
- const install={provider,cutId:'cut',confirmCut:async port=>(await port.readFresh('sisventas/config/stockFlow')).ready};
+ const install={provider,verifyCoverage:require('./helpers/ot-coverage-ram.cjs'),cutId:'cut',confirmCut:async port=>(await port.readFresh('sisventas/config/stockFlow')).ready};
  if(trial===undefined)await Client.install(root,install);
  else await installAbsentTrial(root,install,trial);
  const ot={...get(f.t,path),fbKey:'ot'},kind='delivery';

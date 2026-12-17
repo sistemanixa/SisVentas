@@ -25,7 +25,7 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "e3166a991249b79cda5aaded5ae9ef7946d59cc07face675a86dfe2a0a912a65",
+    "inputs": "9b7ef68a2dc42e251e9d8dea40f04b402bdb26f02f3096662eb117ef85616c0a",
     "tables": "e04fe030002de723db8666ce29d50173097d3e2ade1e7d4919176872a2ddf9d3"
   },
   "pins": {
@@ -248,7 +248,7 @@
     "js/core/v4/financial-forms-host.js": "f97d9d945dbbe8821076de4f392265303bf6383e19c6808515e189bbd1663206",
     "js/core/v4/office-stock-read-model.js": "5bac78bc2bd878168c523c95aa5dcc73bfd87ef474eddb42d96bebaf021943e5",
     "js/core/v4/operation-registry.js": "75ace7421def6cb254bbb12ace3e652ca8cb6c3e3e6cfef920f74d2af01c16f6",
-    "js/core/v4/ot-joint-session.js": "9eca66e7186963e18230f98f53687b373215479cfc14c1bf437ee10511d68815",
+    "js/core/v4/ot-joint-session.js": "3977d8c337487dc516fb0f51f7f9553d7c25113885e6cca473187aacc03a59bf",
     "js/core/v4/receipt-annul-host.js": "4e7f4a06a377a69c0700790152b753fcdfa4e8a322eab627d166174ffc229fd2",
     "js/core/v4/receipt-annul-session.js": "64b844a20f2a22d99bb94e3ef73edc5d024cec3bb62feb1bdf3396508dde9e0c",
     "js/core/v4/receipt-bootstrap.js": "a56490cc8b0d9f789986f45d94143f66c682dfefda1d417330ca3c9798186567",
