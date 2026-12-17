@@ -7055,3 +7055,7 @@ Se fija la ficha antes de confirmar y se incluyen los dos saldos en las condicio
 ### V4: conservar producto y proveedor durante la revisión de PDF
 
 44/44 pruebas Node en la integración. Evita aplicar el archivo a otro destino al cambiar producto o sesión y evita doble guardado. Pendiente navegador y primera carga offline.
+
+### V4: comprobar el cobro completo tras convertir y recargar
+
+Integración Chrome 390 y 1280, revisión 9ae9114d, datos y transporte locales. Un cobro de $242 identificado, recarga y saldo cero. Rechazo posterior al intentar volver a presupuesto, sin mutación comercial ni reenvío. Sin evidencia de tiempos productivos.
