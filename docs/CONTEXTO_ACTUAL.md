@@ -7151,3 +7151,7 @@ Opción interna clean-v1 para confirmaciones de compra vinculadas. Se cotejan st
 ### V4: persistir recepción y anulación condicional en almacenamiento local
 
 21/21 comprobaciones de SQLite en la integración local. Verifica cambios concurrentes y recupera la operación tras reiniciar. Proveedor sin activar. En ensayo separado de Seguridad be154339 pasaron 8/8 de presupuesto y venta y 7/7 de Compras en emulador. No acredita el corte de todos los escritores ni uso real.
+
+### V4: persistir eliminación administrativa y respaldo por alcance en entorno local
+
+Proveedor SQLite con entrada expresamente ficticia. Domicilio, grupo y venta con revalidación, reversión neta de stock y respaldo independiente. 378 pruebas de Backend y 134 de integración superpuestas, sin sumar. Pendientes controlador conectado, transporte autorizado y custodia externa. No borra datos reales.
