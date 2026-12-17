@@ -6881,3 +6881,7 @@ F8 usa cliente ficticio nuevo, presupuesto, venta, cobros, compra, stock, OT, co
 ### V4 local — concurrencia de Clientes y costo del índice de Ventas
 
 Sobre bc49d007, 2/2 ensayos con dos conexiones SQLite verifican descarte de vista obsoleta y reasignación del cobro. Prototipo de índice por venta 12/12 (lab164), mantenimiento 5/5. En RAM, vista previa y confirmación juntas pasan de 179 a 111 GET, pero las respuestas crecen de 23995 a 24847 bytes JSON. Mantenerlo añade 16 GET al alta y 16 al cobro. Con una venta y un cobro por ciclo exigiría eliminar más del 47 % de las ventas (32/68) para ahorrar lecturas, incluso sin otras mutaciones. Invalidar añade 2 por operación más reconstrucciones sin medir. Mantener desactivado hasta medir tráfico y acreditar cobertura de escritores. Evaluar solapamiento de lecturas independientes sin perder revalidación. Sin publicación.
+
+### V4 local — resumen de Clientes y entrega OT
+
+Reproducción links165red 2 fallos. Excluir remito de OT con cabecera compartida y comprobar grupo de pago también desde las imputaciones. preview165 51/51 Node con interfaz de consulta condicionada a proveedor de lectura, sin activación. ot165 ensaya ausencia explícita, espejos, concurrencia y denegaciones en RAM. Pendiente vínculo de proveedor efectivo y prueba de reglas.

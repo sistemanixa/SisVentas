@@ -1202,6 +1202,9 @@ function renderTablaClientes(filtro) {
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" data-ckey="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();verClienteById(this)" title="Historial unificado"><i class="ti ti-history" style="font-size:15px"></i></button>' +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" data-ckey="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();abrirNuevaSedeCliente(this)" title="Agregar domicilio"><i class="ti ti-map-pin-plus" style="font-size:15px"></i></button>' +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();editarClienteById(this)" title="Editar cliente principal"><i class="ti ti-pencil" style="font-size:15px"></i></button>' +
+        (!principalUnificado && c.fbKey && typeof window!=='undefined' && typeof window.SVClientDeletePreviewV4?.preview==='function' &&
+         !window._impersonacionOriginal && esAdmin() && window.tienePermiso('clientes.eliminar')
+          ? '<button type="button" class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();revisarImpactoCliente(this)" title="Revisar impacto" aria-label="Revisar impacto"><i class="ti ti-list-check"></i></button>' : '') +
         '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();eliminarCliente(this)" title="' + escapeHTML(accionPrincipal) + '" aria-label="' + escapeHTML(accionPrincipal) + '" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ' + iconoPrincipal + '" style="font-size:15px"></i></button>' +
       '</td>' +
     '</tr>';
@@ -43253,6 +43256,57 @@ async function eliminarRegistro(coleccion, fbKey) {
   return eliminacion
     .then(function(){ if (vigente()) notify('Eliminado correctamente'); })
     .catch(function(e){ if (vigente()) notify('Error al eliminar: ' + e.message); });
+}
+
+async function revisarImpactoCliente(el) {
+  const port=window.SVClientDeletePreviewV4, db=window.fbDB, key=el.dataset.cid;
+  const url=db?.app?.options?.databaseURL, session=svCapturarContextoOperacion();
+  if(!url||!key||!/^[-A-Za-z0-9_]{1,128}$/.test(key)||typeof port?.preview!=='function'||el.disabled)return;
+  const ficha=clientesData.find(c=>c.fbKey===key);
+  function current(){
+    return session()&&window.fbAuth?.currentUser?.uid===currentUserUid&&db===window.fbDB&&db.app?.options?.databaseURL===url&&
+      window.SVClientDeletePreviewV4===port&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&!window._impersonacionOriginal&&
+      el.isConnected&&el.dataset.cid===key&&ficha?.fbKey===key&&clientesData.includes(ficha)&&
+      clientesData.filter(c=>c.fbKey===key).length===1&&!obtenerEstructuraClientePorLegacy(ficha);
+  }
+  if(!current())return;
+  const offline='Sin conexión. Revisá el impacto cuando vuelvas a conectarte.';
+  const review='Se requiere revisión. Verificá la ficha y sus movimientos antes de continuar.';
+  function resumen(v){
+    const record=x=>x&&typeof x==='object'&&!Array.isArray(x);
+    const valid=n=>Number.isSafeInteger(n)&&n>=0;
+    if(v?.readOnly!==true||!record(v.shared)||!record(v.ambiguous))return review;
+    if(Object.keys(v.shared).length)return 'Hay registros compartidos con otros clientes. Revisá los vínculos antes de continuar.';
+    if(v.complete===false||v.amountsVerified!==true||!Array.isArray(v.blocks)||v.blocks.length||
+       Object.keys(v.ambiguous).length||!record(v.summary)||!record(v.docs)||!valid(v.groups))return review;
+    const labels={ventas:'Ventas',pagos:'Pagos',anulados:'Pagos anulados',comisiones:'Comisiones'};
+    const docs={presupuestos:'Presupuestos',ordenes_trabajo:'Órdenes de trabajo',remitos:'Remitos',ordenes:'Órdenes de compra'};
+    if(Object.keys(v.docs).some(k=>!Object.hasOwn(docs,k)))return review;
+    const lines=['Solo consulta. No se eliminará ningún registro.'];
+    for(const [key,item] of Object.entries(v.summary)){
+      if(!Object.hasOwn(labels,key)||!valid(item?.count)||!valid(item.arsCents))return review;
+      const cents=String(item.arsCents).padStart(3,'0');
+      lines.push(labels[key]+': '+item.count+' · ARS '+cents.slice(0,-2)+','+cents.slice(-2));
+    }
+    for(const [key,label] of Object.entries(docs)){
+      if(key==='ordenes_trabajo'&&!Object.hasOwn(v.docs,key))continue;
+      if(!valid(v.docs[key]))return review;
+      lines.push(label+': '+v.docs[key]);
+    }
+    lines.push('Grupos de cobro: '+v.groups);
+    return lines.join('\n');
+  }
+  el.disabled=true;
+  try{
+    let text=offline;
+    if(navigator.onLine!==false){
+      try{text=resumen(await port.preview({clientKey:key}));}
+      catch(error){text=error?.code==='SV_CLIENT_DELETE_REVIEW'?review:'No se pudo verificar el impacto. Revisá la conexión y volvé a consultar.';}
+    }
+    // El diálogo puede quedar en cola detrás de otra operación.
+    if(current())await svAlert({toString:()=>!current()?'La consulta ya no está vigente.':navigator.onLine===false?offline:text},
+      {titulo:'Impacto de eliminación',textoAceptar:'Entendido',peligro:false});
+  }finally{el.disabled=false;}
 }
 
 async function eliminarCliente(el) {

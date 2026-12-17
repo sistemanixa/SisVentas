@@ -83,9 +83,13 @@ function preview({actor,clientKey,snapshot}){
   if(Object.keys(sale.pagos||{}).length&&!paid.has(id))issue('embedded-payments');
   if(sale.totalPagado!==undefined&&(!valid(sale.totalPagado)||BigInt(Money.cents(Money.decimal(sale.totalPagado)))!==(paid.get(id)||0n)))issue('paid-mismatch');
  }
+ // Check both directions, including payments outside this client's own sales.
+ const members=new Map();
+ for(const r of Object.values(moneyRows))if(groups.has(r.grupoPago))
+  members.set(r.grupoPago,(members.get(r.grupoPago)||0)+1);
  for(const id of groups){
   const g=rows('cobros_grupos')[id],keys=Object.keys(g?.pagoKeys||{});
-  if(!keys.length||keys.length!==g.cantidadImputaciones||keys.some(k=>g.pagoKeys[k]!==true||moneyRows[k]?.grupoPago!==id)||
+  if(!keys.length||keys.length!==members.get(id)||keys.length!==g.cantidadImputaciones||keys.some(k=>g.pagoKeys[k]!==true||moneyRows[k]?.grupoPago!==id)||
      keys.filter(k=>selected.has(k)).length!==groupCounts.get(id))flag('grupos',false);
   else {
    if(keys.some(k=>!selected.has(k))){flag('grupos',true);continue;}
@@ -112,7 +116,12 @@ function preview({actor,clientKey,snapshot}){
   for(const [op,delivery] of Object.entries(r.remitosEntrega||{}))countDelivery(op,delivery,true);
  }
  for(const [id,r] of Object.entries(rows('remitos'))){
-  if(related('remitos',id,r))countDelivery(r.operationId||r.id||id,r,false);
+  const op=r.operationId||r.id||id;
+  if(related('remitos',id,r))countDelivery(op,r,false);
+  else if(deliveryIds.delete(op)){
+   excluded.add(op);
+   if(!refs(r,clients).includes(clientKey)&&!refs(r,Match.TECHNICAL_FIELDS).some(k=>sales.has(k)))flag('remitos',false);
+  }
  }
  docs.remitos=deliveryIds.size;
  for(const d of ['presupuestos','ordenes']){

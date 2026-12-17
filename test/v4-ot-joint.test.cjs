@@ -301,7 +301,7 @@ async function wire(seed,observe=()=>{},httpTest,trial){
   return value;
  };
  const f=await setup('delivery',Date.now,seed),values=new Map(),app={options:{databaseURL:'https://demo.invalid'}};
- const readFresh=async p=>point('provider',p);
+ const readFresh=async p=>f.omitPoint===p?undefined:point('provider',p);
  set(f.t,'sv_chat_directorio/actor',{nombre:'Admin'});
  set(f.t,'sisventas/ventas/sale',{total:42});
  for(const [p,v]of Object.entries((await graph(f.t)).patch))set(f.t,p,v);
@@ -327,6 +327,7 @@ async function wire(seed,observe=()=>{},httpTest,trial){
   SVOTFirebaseRead:reader,SVStockCleanOTSession:require('../js/core/stock-clean-ot-session.v1'),
   fetch:async (url,request)=>{
    const u=new URL(url);
+   if(request.method==='GET'&&f.badRead?.path===u.pathname.slice(1,-5))return f.badRead.respond();
    if(request.method==='GET')return Response.json(point(f.calls?'recovery':'client',u.pathname.slice(1,-5)));
    f.calls++;a.equal(u.origin,'https://service.invalid');a.equal(request.redirect,'error');
    if(f.http){
@@ -1212,4 +1213,74 @@ test('OT opt-in · missing provider or expired identity never uses direct update
  await a.rejects(installAbsentTrial({fbApp:{options:{databaseURL:'https://demo.invalid'}}},{},absenceTrial),/OT_TRIAL_DISABLED/);
  const f=await absentWire();const before=structuredClone(f.t);f.root.currentUserUid='changed';
  await a.rejects(f.send);a.equal(f.calls,0);a.equal(f.writes,0);a.deepEqual(f.t,before);
+});
+
+// Distinguish the two successful null reads from missing evidence at each boundary.
+const registeredZero={general:0,stockFlowRevision:0,_svReadRevision:0};
+for(const point of [sku,absentMirror]){
+ for(const [name,status,body] of [['denied',403,'null'],['unavailable',503,'null'],['empty',204,null],
+  ['truncated',200,'nu'],['string',200,'"null"'],['false',200,'false'],['number',200,'0'],['empty record',200,'{}']]){
+  test('OT absence boundary · '+point+' '+name,async()=>{
+   const f=await absentWire(),old=structuredClone(f.t);let reads=0;
+   f.badRead={path:point,respond(){reads++;return new Response(body,{status});}};
+   await a.rejects(f.send);
+   a.equal(reads,1);a.equal(f.calls,0);a.equal(f.attempts,0);a.equal(f.writes,0);
+   a.deepEqual(f.t,old);
+  });
+ }
+ test('OT absence boundary · omitted server read '+point,async()=>{
+  const f=await absentWire(),old=structuredClone(f.t);f.omitPoint=point;
+  await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+  a.equal(f.calls,1);a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,old);
+ });
+ test('OT absence boundary · registered zero without counterpart '+point,async()=>{
+  const f=await absentWire();set(f.t,point,registeredZero);const old=structuredClone(f.t);
+  await a.rejects(f.send);a.equal(f.calls,0);a.equal(f.attempts,0);a.deepEqual(f.t,old);
+ });
+ test('OT absence boundary · one point disappears before Joint '+point,async()=>{
+  const f=await wire();let target;
+  f.change=()=>{set(f.t,point,null);target=structuredClone(f.t);};
+  await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+  a.equal(f.calls,1);a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,target);
+ });
+}
+for(const mode of ['zero','created','removed'])test('OT absence boundary · zero vs null '+mode,async()=>{
+ const f=await absentWire();
+ const pair=value=>{set(f.t,sku,value);set(f.t,absentMirror,value===null?null:Op.summary('inventario_operativo',value));};
+ if(mode!=='created')pair(registeredZero);
+ if(mode==='zero'){
+  a.equal((await f.send()).confirmed,true);
+  a.equal(f.writes,1);a.equal(f.attempts,1);
+  a.deepEqual(get(f.t,path).remitosEntrega.op.ajustesStock,[{productoKey:'product',disponible:0,regularizado:1,entregado:1,saldo:0,sinRegistro:false}]);
+  a.deepEqual(f.plan.preconditions[sku],registeredZero);
+  a.deepEqual(f.plan.preconditions[absentMirror],Op.summary('inventario_operativo',registeredZero));
+ }else{
+  let target;f.change=()=>{pair(mode==='created'?registeredZero:null);target=structuredClone(f.t);};
+  await a.rejects(f.send,{code:'SV_STOCK_WRITE_REJECTED'});
+  a.equal(f.attempts,0);a.equal(f.writes,0);a.deepEqual(f.t,target);
+ }
+ a.equal(f.calls,1);
+});
+for(const mode of ['valid','missing mirror','race mirror'])test('OT absence boundary · mixed batch '+mode,async()=>{
+ const f=await wire(o=>{o.materiales[1]={...o.materiales[0],productoKey:'second'};},undefined,undefined,absenceTrial);
+ const second=sku.replace(/product$/,'second'),mirror2=absentMirror.replace(/product$/,'second');
+ set(f.t,'sisventas/productos/second',{service:false,unidad:'Unidad'});
+ if(mode==='missing mirror')set(f.t,second,registeredZero);
+ let expected=structuredClone(f.t);
+ if(mode==='race mirror')f.between=t=>{set(t,mirror2,registeredZero);expected=structuredClone(t);};
+ const save=()=>f.root.SVOTLifecycle.save({...get(f.t,path),fbKey:'ot'},{entregas:[{index:0,qty:1},{index:1,qty:1}]},{kind:'delivery'});
+ if(mode==='valid'){
+  a.equal((await save()).confirmed,true);a.equal(f.writes,1);a.equal(f.attempts,1);a.equal(f.calls,1);
+  for(const k of [second,mirror2]){
+   a.ok(Object.hasOwn(f.plan.preconditions,k));a.equal(f.plan.preconditions[k],null);
+   a.equal(get(f.t,k).general,0);a.equal(get(f.t,k).stockFlowRevision,1);
+  }
+  a.equal(get(f.t,sku).general,10);a.equal(get(f.t,absentMirror).general,10);
+  const receipt=get(f.t,path).remitosEntrega.op;
+  a.equal(receipt.items.length,2);
+  a.deepEqual(receipt.ajustesStock,[{productoKey:'second',disponible:0,regularizado:1,entregado:1,saldo:0,sinRegistro:true}]);
+ }else{
+  await a.rejects(save);a.equal(f.writes,0);a.deepEqual(f.t,expected);
+  a.equal(f.calls,mode==='race mirror'?1:0);a.equal(f.attempts,f.calls);
+ }
 });
