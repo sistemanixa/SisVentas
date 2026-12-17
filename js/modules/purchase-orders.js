@@ -868,7 +868,7 @@
     var context=captureReadContext(),api=window.SVPurchaseExteriorDirect;
     function check(){if(!sameReadContext(context)||window.currentRole!=='admin'||!window.permisoModulo?.('balancecompra')||state.activeList!==list)throw Error('La sesión o la preparación cambiaron. Volvé a abrirla.');}
     check();if(typeof api?.resolvePending!=='function'||typeof api?.hasPending!=='function')throw Error('No está disponible la verificación del guardado. La preparación se conserva.');
-    var result=await api.resolvePending();check();
+    var result=await api.resolvePending({listKey:list.fbKey});check();
     if(result?.pending===false)return result;
     var expectedStatus={'exterior-draft-save':'draft','exterior-draft-discard':'discarded','exterior-close':'committed'}[result?.kind];
     if(!expectedStatus||result.listKey!==list.fbKey||result.committed!==true||result.projected!==true||typeof result.operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(result.operationId)||!Number.isSafeInteger(result.draftRevision))throw Error('No se pudo confirmar este intento y sus vínculos. La preparación se conserva.');
@@ -880,7 +880,9 @@
       state.lists=state.lists.map(function(row){return row.fbKey===list.fbKey?list:row;});
     }
     if(result.kind==='exterior-draft-discard'){if(list.origen==='conjunta')await restoreDiscardedJointSources(list,context);await deleteDiscardedPreparation(list,context);}
-    renderBalanceCompra();return {...result,simulator:structuredClone(captured.draft.simulator),documents:structuredClone(captured.draft.documents||{})};
+    renderBalanceCompra();
+    if(result.kind==='exterior-draft-discard')return result;
+    return {...result,simulator:structuredClone(captured.draft.simulator),documents:structuredClone(captured.draft.documents||{})};
   }
   async function saveExteriorPreparationDraft(list,snapshot,reviewRevision,expectedSourceRevision){
     if(snapshot?.version!==6)throw Error('Reabrí la preparación para guardar con el circuito actualizado.');
@@ -988,7 +990,10 @@
           return catalogProduct(Object.assign({},product,{fbKey:key}));
         }finally{clearTimeout(timer);controller.abort();}
       },
-      discardDraft:function(){return runExteriorDirect('discardDraft',list,undefined,reviewDraftRevision);},
+      discardDraft:function(){
+        if(!simulatorCurrent()||(list._svReadRevision??0)!==(reviewSourceRevision??0))throw Error('La preparación cambió. Volvé a abrirla antes de descartarla.');
+        return runExteriorDirect('discardDraft',list,undefined,reviewDraftRevision,undefined,reviewSourceRevision??0);
+      },
       reviewClose:function(snapshot){var model=window.SVPurchaseExteriorClosePlan;if(typeof model?.countBusinessRecords!=='function')throw Error('Falta revisar el alcance del cierre.');return model.countBusinessRecords({listKey:list.fbKey,list,simulator:snapshot});},
       closeExteriorPurchase:function(snapshot){if(!simulatorCurrent())throw Error('La preparación cambió. Volvé a abrirla.');return runExteriorDirect('closeExteriorPurchase',list,snapshot,reviewDraftRevision,undefined,reviewSourceRevision);},
       recoveryState:function(){var api=window.SVPurchaseExteriorDirect;if(typeof api?.hasPending!=='function'||typeof api?.resolvePending!=='function')return{pending:false,unavailable:true};try{return{pending:api.hasPending()};}catch(error){return{pending:false,unavailable:true};}},

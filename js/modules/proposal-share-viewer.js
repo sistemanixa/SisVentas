@@ -1,7 +1,8 @@
 (function(){
  'use strict';
  const content=document.getElementById('share-content'),status=document.getElementById('share-status'),back=document.getElementById('share-index'),expiry=document.getElementById('share-expiry');
- const token=location.hash.slice(1),assets=new Set(['cerradura-camara','cerradura-teclado','portero-pantalla','portero-teclado','videovigilancia','portero-columna']);
+ let token=location.hash.slice(1),suspended=false;
+ const assets=new Set(['cerradura-camara','cerradura-teclado','portero-pantalla','portero-teclado','videovigilancia','portero-columna']);
  let payload=null,current=-1,page=0,pending=0,touch=null;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
@@ -12,12 +13,25 @@
  function focus(){content.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
  function remember(target,nextPage,mode){if(mode==='none')return;const state={svProposalViewer:1,index:target,page:nextPage};history[mode==='push'?'pushState':'replaceState'](state,'');}
  function index(){if(history.state?.svProposalViewer===1&&history.state.index>=0)history.back();else load(-1,0,'replace');}
+ function clear(){
+  pending++;payload=null;touch=null;back.hidden=true;expiry.textContent='';
+  content.replaceChildren();content.setAttribute('aria-busy','false');
+ }
+ function pause(){suspended=true;clear();status.textContent='Presentación en pausa';}
+ function resume(){
+  if(!suspended||document.hidden)return;
+  suspended=false;load(current,page,'replace');
+ }
  async function load(target=-1,nextPage=0,mode='replace'){
+  clear();
+  const hash=location.hash.slice(1);
+  if(token!==hash){token=hash;target=current=-1;nextPage=page=0;mode='replace';}
+  if(document.hidden||suspended){pause();return;}
   remember(target,nextPage,mode);
-  const request=++pending;status.textContent='Comprobando presentación…';content.setAttribute('aria-busy','true');
+  const request=pending;status.textContent='Comprobando presentación…';content.setAttribute('aria-busy','true');
   try{if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw Error('El enlace está incompleto. Pedí el QR nuevamente.');
    const response=await fetch('./api/proposal-shares/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
-   const data=await response.json();if(request!==pending)return;
+   const data=await response.json();if(request!==pending||location.hash.slice(1)!==token||document.hidden)return;
    if(!response.ok||data.ok!==true||data.schema!==1||!Array.isArray(data.proposals)||!data.proposals.length||data.proposals.length>12)throw Error(data.message||data.mensaje||'El enlace venció o fue revocado. Pedí una presentación nueva.');
    payload=data;if(!valid())return;expiry.textContent='Disponible hasta '+new Date(data.expiresAt).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});status.textContent='';content.setAttribute('aria-busy','false');current=target>=0&&target<data.proposals.length?target:-1;page=current>=0?Math.max(0,Math.min(pages(data.proposals[current]).length-1,nextPage)):0;render();focus();
   }catch(error){if(request===pending)fail(error.name==='TimeoutError'?'No se pudo conectar. Volvé a abrir el enlace.':error.message||'No se pudo abrir la presentación.');}
@@ -34,6 +48,9 @@
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current>=0){e.preventDefault();index();}else if(current>=0&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();step(e.key==='ArrowRight'?1:-1);}});
  content.addEventListener('touchstart',e=>{const t=e.changedTouches?.[0];touch=t?{x:t.clientX,y:t.clientY}:null;},{passive:true});
  content.addEventListener('touchend',e=>{const t=e.changedTouches?.[0],start=touch;touch=null;if(!t||!start)return;const x=t.clientX-start.x,y=t.clientY-start.y;if(Math.abs(x)>70&&Math.abs(x)>Math.abs(y)*1.5)step(x<0?1:-1);},{passive:true});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){pending++;payload=null;content.replaceChildren();back.hidden=true;status.textContent='Presentación en pausa';}else load(current,page,'replace');});
+ window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==token)load();});
+ window.addEventListener('pagehide',pause);
+ window.addEventListener('pageshow',resume);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else resume();});
  load();
 })();

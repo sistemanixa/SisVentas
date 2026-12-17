@@ -134,3 +134,24 @@ test('Finalizar caller rejects a changed source revision before invoking the ada
 test('a gather awaiting canonical draft revision never forces a draft save to finalize',async()=>{const f=fixture({gathered:true}),ctx=await f.open(),{c,log}=actions(ctx);c.gatherPending=!!ctx.gatherReview;await c.save(true);assert.equal(f.calls.length,0);assert.equal(f.commercialCalls.length,0);assert.deepEqual(log,[]);});
 test('Finalizar caller rejects a revoked actor without changing reviewed grouping',async()=>{const f=fixture({gathered:true}),ctx=await f.open();f.root.currentRole='tecnico';await assert.rejects(ctx.closeExteriorPurchase(simulator()),/sesión|permisos/i);assert.equal(f.calls.length,0);assert.equal(f.list._svReadRevision,7);});
 test('Finalizar cannot replace a discordant draft source revision through a current gather view',async()=>{const initialDraft={schema:1,flow:'exterior-direct',status:'draft',revision:1,sourceReadRevision:6,operationId:'previous_draft_1',simulator:simulator()},f=fixture({gathered:true,initialDraft}),ctx=await f.open();assert(ctx.gatherReview);await assert.rejects(ctx.closeExteriorPurchase(simulator()),/misma revisión/);assert.equal(f.calls.length,0);assert.equal(f.commercialCalls.length,0);assert.deepEqual(f.draft(),initialDraft);});
+test('Descartar desde editor conserva la revisión de origen revisada al abrir',async()=>{
+ const f=fixture({gathered:true}),ctx=await f.open();
+ await ctx.discardDraft();
+ assert.equal(f.calls[0].input.expectedSourceRevision,7);
+ assert.equal(f.calls[0].input.expectedRevision,0);
+});
+test('Descartar desde editor rechaza la lista renovada sin tocar el guardado',async()=>{
+ const f=fixture({gathered:true}),ctx=await f.open();
+ f.state.lists[0]._svReadRevision=8;
+ await assert.rejects(async()=>ctx.discardDraft(),/cambió|revisión/);
+ assert.deepEqual(f.calls,[]);assert.deepEqual(f.commercialCalls,[]);
+});
+test('acuse de descarte recuperado con borrador nulo cierra una vez sin reenviar',async()=>{
+ const f=fixture(),ctx=await f.open(),original=f.api.discardDraft;
+ f.api.discardDraft=async input=>{const receipt=await original(input);f.setPending(receipt);throw Error('corte');};
+ await assert.rejects(ctx.discardDraft(),/corte/);
+ const reopened=await f.open(),{c,log}=actions(reopened);
+ await c.preparationAction('recover');
+ assert.deepEqual(log,[['close',true]]);assert.equal(f.draft(),null);
+ assert.equal(f.calls.length,1);assert.deepEqual(f.commercialCalls,['discard-preparation']);
+});

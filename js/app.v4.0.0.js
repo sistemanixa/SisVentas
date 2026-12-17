@@ -35248,17 +35248,44 @@ async function eliminarPptoDesdeTabla(pptoId) {
   return _eliminarPptoConConfirmacion(pptoId);
 }
 
+function pptoExtenderAuditoria(anterior,eventos) {
+  if(!anterior||Array.isArray(anterior))return (anterior||[]).concat(eventos);
+  if(typeof anterior!=='object')throw Error('Revisá la auditoría del presupuesto.');
+  var audit={...anterior},n=Object.keys(audit).length;
+  for(var evento of eventos){
+    while(Object.hasOwn(audit,'evento_'+n))n++;
+    audit['evento_'+n++]=evento;
+  }
+  return audit;
+}
+
 async function anularPptoDesdeTabla(pptoId) {
-  var p = buscarPptoPorRef(pptoId);
-  if (!p || !p.fbKey) return notify('No se encontro el presupuesto');
-  if (!await svConfirm('¿Anular el presupuesto ' + (p.id || pptoId) + '? Quedara registrado como anulado.')) return;
-  var upd = {
-    estado: 'anulado',
-    audit: (p.audit||[]).concat([{ accion:'Anulado', fecha: svFechaLocalISO(), user: currentUser||'Admin' }])
-  };
-  pptoPersistirActualizar(p.fbKey, upd)
-    .then(function(){ notify('Presupuesto anulado'); })
-    .catch(function(e){ notify('Error: ' + e.message); });
+  var p=buscarPptoPorRef(pptoId),own=window.SVCommercialOwnership;
+  if(!p?.fbKey)return notify('No se encontró el presupuesto');
+  if(!window.tienePermiso?.('presupuestos.anular'))return notify('No tenés permiso para anular presupuestos');
+  if(p.estado==='convertido'||p.estado==='anulado'||p.anulado===true)return notify('El presupuesto ya está convertido o anulado');
+  if(!own?.captureWriteContext||!window.SVGuardedWrites?.save)return notify('Recargá la aplicación para anular el presupuesto');
+  var contexto=own.captureWriteContext('presupuestos'),clave=p.fbKey;
+  var vigente=function(){return own.isWriteContext(contexto)&&window.tienePermiso('presupuestos.anular');};
+  if(!vigente())return;
+  var original=JSON.parse(JSON.stringify(p));
+  try{
+    if(!await svConfirm('¿Anular el presupuesto '+(original.id||pptoId)+'? Quedará registrado como anulado.')||!vigente())return;
+    var preparado=await own.prepare('presupuestos',clave,original);
+    if(!vigente())return;
+    var base=preparado.baseline;
+    if(!base||base.estado==='convertido'||base.estado==='anulado'||base.anulado===true)throw Error('Reabrí el presupuesto para verificar su estado.');
+    var audit=pptoExtenderAuditoria(base.audit,[{accion:'Anulado',fecha:svFechaLocalISO(),user:currentUser||'Admin'}]);
+    var guardado=await window.SVGuardedWrites.save(FB_PATHS.presupuestos+'/'+clave,base,{estado:'anulado',audit:audit},true);
+    if(!vigente())return;
+    own.confirmWrite('presupuestos',Object.assign({},guardado,{fbKey:clave}),contexto);
+  }catch(e){
+    if(vigente())notify('No se pudo confirmar la anulación: '+e.message);
+    return false;
+  }
+  own.refresh('presupuestos');
+  notify('Presupuesto anulado');
+  return true;
 }
 
 async function eliminarPpto(fbKey) {
@@ -48163,7 +48190,15 @@ async function pptoPersistirGuardar(registro, baseEdicion) {
  var own=window.SVCommercialOwnership;
  if(!own?.captureWriteContext||!own?.isWriteContext||!own?.confirmWrite)throw new Error('Recargá la aplicación para confirmar el presupuesto actualizado');
  var contextoGuardado=own.captureWriteContext();
- if(registro?.fbKey){var prepared=await own.prepare('presupuestos',registro.fbKey,baseEdicion);baseEdicion=prepared.baseline||prepared.record;registro=window.SVCommercialDocument.preserve(registro,baseEdicion);}else registro=own.stamp(registro);
+ if(registro?.fbKey){
+   var prepared=await own.prepare('presupuestos',registro.fbKey,baseEdicion);
+   baseEdicion=prepared.baseline||prepared.record;
+   registro=window.SVCommercialDocument.preserve(registro,baseEdicion);
+   // preserve antepone las entradas originales. Mantener sus claves RTDB al agregar las nuevas.
+   if(baseEdicion.audit&&!Array.isArray(baseEdicion.audit)&&Array.isArray(registro.audit)){
+     registro.audit=pptoExtenderAuditoria(baseEdicion.audit,registro.audit.slice(Object.keys(baseEdicion.audit).length));
+   }
+ }else registro=own.stamp(registro);
   return Promise.resolve().then(function() {
     if(!own.isWriteContext(contextoGuardado))throw new Error('La sesión cambió antes de guardar el presupuesto');
     if (registro && registro.fbKey && baseEdicion) {
@@ -50301,7 +50336,7 @@ async function guardarPresupuesto(modo) {
     nuevo.empleadoId = pptoOriginalEdit.empleadoId || '';
     nuevo.empFbKey = pptoOriginalEdit.empFbKey || '';
     nuevo.ventaId = pptoOriginalEdit.ventaId || '';
-    var auditEdit = (pptoOriginalEdit.audit || []).slice();
+    var auditEdit = Object.values(pptoOriginalEdit.audit || {});
     var auditNuevo = { fecha: new Date().toLocaleDateString('es-AR') + ' ' + new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}), usuario: currentUser || 'Admin', accion: modo === 'borrador' ? 'Presupuesto guardado como borrador' : (aprobacionDirectaAdmin ? 'Presupuesto editado y aprobado por administrador' : (estadoFinal === 'aprobado_int' ? 'Presupuesto editado dentro del límite configurado, sin requerir aprobación' : 'Presupuesto editado y enviado a revisión')) };
     var ultimoAudit = auditEdit.length ? auditEdit[auditEdit.length - 1] : null;
     if (!ultimoAudit || ultimoAudit.accion !== auditNuevo.accion || ultimoAudit.usuario !== auditNuevo.usuario || ultimoAudit.fecha !== auditNuevo.fecha) auditEdit.push(auditNuevo);

@@ -49,8 +49,9 @@ function open(file,seed){
    check(key(req.operationId));const signature=await sign(req);
    return transaction(t=>{auth(t);const saved=lookup(req.operationId);check(!saved||saved===signature);return saved?'committed':'unknown';});
   }
-  async function prepare(request){
+  async function prepare(request,expectedDiscard){
    const req=structuredClone(request),{kind,operationId,listKey}=req;
+   check(expectedDiscard===undefined||kind==='cancel');
    check(key(operationId)&&key(listKey)&&['close','cancel','draft'].includes(kind));
    const before=load(),scope=auth(before),signature=await sign(req);
    check(!lookup(operationId));
@@ -58,7 +59,36 @@ function open(file,seed){
    if(kind==='cancel'){
     const c=Cancel.create({readFresh:async p=>get(before,p),query:async spec=>empty(before,spec.equalTo),authenticatedActor:async()=>actor,current:i=>i===actor&&current(),now:Date.now});
     const plan=await c.prepare({operationId,listKey,expectedHashes:req.expectedHashes});
-    decide=t=>plan.decide(new Map(plan.paths.map(p=>[p,get(t,p)])),new Map(plan.queries.map(q=>[q.equalTo,empty(t,q.equalTo)])));
+    // Capture draft evidence separately. The list planner owns only lists and their projections.
+    const old=new Map(),read=p=>{const v=get(before,p);old.set(p,v);return v;};
+    const draftPath='sv_purchase_exterior_drafts/'+listKey,counterPath='sv_purchase_exterior_draft_counters/'+listKey;
+    const opPath='sv_purchase_exterior_draft_ops/'+operationId;
+    for(const {equalTo:id} of plan.queries){
+     const draft=read('sv_purchase_exterior_drafts/'+id),counter=read('sv_purchase_exterior_draft_counters/'+id);
+     check(counter===null);
+     if(id!==listKey)check(draft===null);
+    }
+    const draft=old.get(draftPath),revision=req.expectedRevision,sourceReadRevision=req.expectedSourceRevision;
+    const discard={};
+    if(draft!==null||revision!==undefined||sourceReadRevision!==undefined){
+     check(Number.isSafeInteger(revision)&&revision>=0&&Number.isSafeInteger(revision+1)&&
+      Number.isSafeInteger(sourceReadRevision)&&sourceReadRevision>=0&&
+      get(before,'sisventas/listas_materiales/'+listKey)?._svReadRevision===sourceReadRevision&&
+      (draft===null?revision===0:revision>0&&draft.schema===1&&draft.flow==='exterior-direct'&&
+       draft.status==='draft'&&draft.revision===revision&&draft.sourceReadRevision===sourceReadRevision)&&read(opPath)===null);
+     const kind='exterior-draft-discard',stamp={'.sv':'timestamp'};
+     const inputHash=await Snapshot.digest({kind,listKey,expectedRevision:revision,expectedSourceRevision:sourceReadRevision});
+     const metadata={schema:1,operationId,actorUid:uid,inputHash,sourceReadRevision};
+     discard[draftPath]=null;
+     discard[counterPath]={...metadata,status:'discarded',revision:revision+1,updatedAt:stamp};
+     discard[opPath]={...metadata,flow:'exterior-direct',kind,listKey,beforeRevision:revision,afterRevision:revision+1,at:stamp};
+    }
+    if(expectedDiscard!==undefined)check(Object.keys(discard).length===3&&eq(expectedDiscard,discard));
+    decide=t=>{
+     for(const [p,v] of old)check(eq(get(t,p),v));
+     const patch=plan.decide(new Map(plan.paths.map(p=>[p,get(t,p)])),new Map(plan.queries.map(q=>[q.equalTo,empty(t,q.equalTo)])));
+     return {...patch,...discard};
+    };
    }else{
     const old=new Map(),read=p=>{const v=get(before,p);old.set(p,v);return structuredClone(v);};
     const listPath='sisventas/listas_materiales/'+listKey,draftPath='sv_purchase_exterior_drafts/'+listKey;

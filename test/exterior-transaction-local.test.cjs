@@ -100,3 +100,17 @@ test('retiro de sesión entre lectura y aplicación bloquea el cierre y el acuse
  let active=true;const owner=first.client(who,()=>active),run=await owner.prepare(req),before=first.load();
  active=false;a.throws(run);await a.rejects(owner.resolve(req));a.deepEqual(first.load(),before);
 });
+for(const cancelFirst of [true,false])test('Finalizar y cancelar el mismo borrador con dos conexiones, cancelar primero '+cancelFirst,async t=>{
+ const {req,c,d,first,second}=await closeFixture(t),list=first.load().sisventas.listas_materiales.L;
+ const Graph=require('../cotizador/sale-delete-target-index'),before=first.load();
+ const graph=await Graph.prepare(Object.fromEntries(Graph.roots.map(p=>[p,p.split('/').reduce((o,k)=>o?.[k],before)??null])),{generation:'race-finalize'});
+ for(const [p,v] of Object.entries(graph.patch))first.edit(p,v);
+ const cancel={kind:'cancel',operationId:'cancel_same_001',listKey:'L',expectedHashes:{L:require('../js/core/stock-model-digest').sourceDigest(list)},expectedRevision:1,expectedSourceRevision:2};
+ const save=await c.prepare(req),discard=await d.prepare(cancel);
+ const [win,lose]=cancelFirst?[discard,save]:[save,discard];
+ win();const after=first.load();a.throws(lose);a.deepEqual(second.load(),after);
+ a.equal(await c.resolve(req),cancelFirst?'unknown':'committed');
+ a.equal(await d.resolve(cancel),cancelFirst?'committed':'unknown');
+ a.equal(Object.keys(after.sisventas.ordenes||{}).length,cancelFirst?0:1);
+ a.equal(after.sisventas.listas_materiales.L.estado==='cancelada',cancelFirst);
+});

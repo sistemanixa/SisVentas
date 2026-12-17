@@ -25,7 +25,7 @@ function writer(DB,db,{identity=uid,role='admin',onGet,onUpdate}={}){
   sessionStorage:{getItem:key=>save.get(key)??null,setItem:(key,value)=>save.set(key,value),removeItem:key=>save.delete(key)}
  };
  const sdk={
-  ref:DB.ref,onValue:DB.onValue,
+  ref:DB.ref,onValue:DB.onValue,query:DB.query,orderByChild:DB.orderByChild,equalTo:DB.equalTo,limitToFirst:DB.limitToFirst,
   get:ref=>onGet?onGet(ref,()=>DB.get(ref)):DB.get(ref),
   async update(ref,patch){
    patches.push(structuredClone(patch));

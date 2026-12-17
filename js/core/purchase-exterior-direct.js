@@ -73,6 +73,21 @@
   return retire;
  }
  function watchDraft({listKey},callback){if(!key(listKey)||typeof callback!=='function')throw fail('La lista no es válida.');const actor=capture(false);let stopped=false,unsubscribe=()=>{};function retire(){if(stopped)return;stopped=true;unsubscribe();root.document?.removeEventListener?.('sisventas:session-ended',retire);}root.document?.addEventListener?.('sisventas:session-ended',retire);try{const stop=sdk.onValue(sdk.ref(actor.db,'sv_purchase_exterior_drafts/'+listKey),snapshot=>{try{if(stopped)return;current(actor);const draft=snapshot.val();callback({draft,revision:draft?.revision??0});}catch(error){retire();if(error.code!=='SV_PURCHASE_SESSION')callback({error});}},error=>{if(stopped)return;try{current(actor);}catch(_){retire();return;}retire();callback({error});});unsubscribe=stop;if(stopped)unsubscribe();}catch(error){retire();throw error;}return retire;}
+ // Preflight only. A provider must repeat the absence checks at commit.
+ async function verifyDiscard(listKey,source,actor){
+  const joint=source.origen==='conjunta',sources=source.sources??[];
+  if(!Array.isArray(sources)||sources.length>20||(joint?sources.length<2:sources.length!==0)||
+     sources.some(s=>!key(s?.listId)||!key(s.ventaFbKey))||
+     new Set(sources.map(s=>s.listId)).size!==sources.length||
+     new Set(sources.map(s=>s.ventaFbKey)).size!==sources.length)
+   throw fail('Revisá los orígenes de la preparación antes de descartarla.');
+  const ids=new Set([listKey,...sources.map(s=>s.listId)]);
+  await Promise.all([...ids].map(async id=>{
+   const order=await query('sisventas/ordenes','listaMaterialesId',id,actor);
+   if(order!==null)throw fail('Hay órdenes vinculadas o no se pudo verificar su ausencia. Se conservó la preparación.');
+  }));
+  current(actor);
+ }
  async function buildDraft({kind,input,operationId,inputHash,actor}){
   const path='sv_purchase_exterior_drafts/'+input.listKey,[source,draft,counter]=await Promise.all([read('sisventas/listas_materiales/'+input.listKey,actor),read(path,actor),read('sv_purchase_exterior_draft_counters/'+input.listKey,actor)]);validateCounter(counter);
   const refs=value=>value!=null&&Object.keys(value).length>0;
@@ -83,7 +98,9 @@
   if(kind==='exterior-draft-discard'&&input.expectedSourceRevision!==undefined&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de descartarla.');
   if(kind==='exterior-draft-save'&&(source.gatherAdditions?.length||input.expectedSourceRevision!==undefined)&&input.expectedSourceRevision!==sourceReadRevision)throw fail('La preparación cambió. Volvé a abrirla antes de guardar.');
   const patch={};
-  if(kind==='exterior-draft-discard'){patch[path]=null;patch['sv_purchase_exterior_draft_counters/'+input.listKey]={schema:1,status:'discarded',revision:revision+1,operationId,actorUid:actor.uid,inputHash,sourceReadRevision,updatedAt:stamp};}
+  if(kind==='exterior-draft-discard'){
+   await verifyDiscard(input.listKey,source,actor);
+   patch[path]=null;patch['sv_purchase_exterior_draft_counters/'+input.listKey]={schema:1,status:'discarded',revision:revision+1,operationId,actorUid:actor.uid,inputHash,sourceReadRevision,updatedAt:stamp};}
   else{
    const document={...metadata};
    if(kind==='exterior-draft-save'){
@@ -115,12 +132,13 @@
   if(committed===null){if(['PERMISSION_DENIED','permission-denied','database/permission-denied'].includes(updateError?.code)){remove(actor,pending);throw updateError;}throw fail('Hay que verificar este mismo guardado antes de continuar.','SV_PURCHASE_EXTERIOR_UNCONFIRMED');}
   return await finish(pending,actor,committed);
  }finally{busy=false;}}
- async function resolvePending(){
+ async function resolvePending({listKey}={}){
   if(busy)throw fail('Ya se está verificando esta compra.','SV_PURCHASE_BUSY');
   busy=true;
   try{
    const actor=capture();actor.database=databaseId(actor.db,actor.app);
    const pending=saved(actor);if(!pending)return{pending:false};
+   if(listKey!==undefined&&listKey!==pending.listKey)throw unresolved();
    const intent=await read(resultPath(pending),actor);if(intent===null)throw unresolved();
    return await finish(pending,actor,intent);
   }finally{busy=false;}

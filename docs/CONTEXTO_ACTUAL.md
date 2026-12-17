@@ -7079,3 +7079,7 @@ Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserv
 ### V4: vincular acuses y diagnósticos a la sesión que los inició
 
 166/166 Node en integración. Cuenta, rol, revisión, base y sesión se vuelven a comprobar antes de exponer los resultados. Las pruebas no implican activación en Firebase ni interfaz de producción.
+
+### V4: conservar las relaciones al cancelar preparaciones y presupuestos
+
+123/123 casos locales combinados. Se comprueban revisión de pedido y orígenes, cambios en presupuesto y retiro del enlace al volver. El plan probado con SQLite no acredita la exclusión final de órdenes concurrentes en Firebase. Se conserva la activación existente.

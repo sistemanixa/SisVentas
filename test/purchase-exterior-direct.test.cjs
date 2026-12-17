@@ -1,17 +1,7 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),{create}=require('../js/core/purchase-exterior-direct');
-const Simulator=require('../js/core/purchase-simulator-dto.v1');
-const Snapshot=require('../js/core/purchase-source-snapshot.v1');
-function fixture(options={}){
- let subscribed;const reached=new Promise(resolve=>{subscribed=resolve;});
- const state=new Map([['sisventas/listas_materiales/list',{estado:'preparacion',origen:'venta',ventaFbKey:'sale'}],['sv_purchase_protocol/config',{schema:1,ready:true,exteriorDirectSchema:1}]]),storage=new Map(),listeners=new Map(),calls={updates:0,builds:0,reads:[],patches:[],inspections:0},user={uid:'admin',getIdTokenResult:async()=>({claims:{svAccessVersion:2}})};
- const root={fbDB:{app:{options:{databaseURL:'https://fixture-a.firebaseio.com'}}},fbAuth:{currentUser:user},currentUserUid:'admin',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:3}},_svOperacionesSesionEpoch:1,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},document:new EventTarget(),CustomEvent,sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}};
- const snapshot=path=>({val(){calls.inspections++;return structuredClone(state.get(path)??null);}});
- const sdk={ref:(_db,path='')=>path,get:async path=>{calls.reads.push(path);if(options.onRead)await options.onRead(path,root);return snapshot(path);},onValue(path,callback){listeners.set(path,callback);subscribed();queueMicrotask(()=>{if(listeners.get(path)===callback)callback(snapshot(path));});return()=>{if(listeners.get(path)===callback)listeners.delete(path);};},async update(_ref,patch){calls.updates++;calls.patches.push(structuredClone(patch));if(options.deny)throw Object.assign(Error('denied'),{code:'PERMISSION_DENIED'});if(options.dropBeforeCommit)throw Error('connection lost before commit');for(const[path,value]of Object.entries(patch)){const m=path.match(/^(sv_purchase_exterior_drafts\/[^/]+)\/(.+)$/);if(m){const doc=structuredClone(state.get(m[1])||{});let node=doc;const parts=m[2].split('/');for(const k of parts.slice(0,-1))node=node[k]??={};node[parts.at(-1)]=structuredClone(value);state.set(m[1],doc);}else state.set(path,structuredClone(value));}if(!options.hold)for(const path of state.keys())if(path.startsWith('sv_purchase_pending/'))state.set(path,null);if(options.loseAck)throw Error('lost acknowledgement');}};
- const plan={async build({kind,input,operationId,inputHash,actor}){calls.builds++;if(options.build)await options.build(root);return{patch:{['sv_purchase_changes/'+operationId]:{schema:kind==='exterior-close'?4:1,flow:'exterior-direct',kind,operationId,inputHash,actorUid:actor.uid,listKey:input.listKey,draft:{beforeRevision:input.expectedRevision,afterRevision:input.expectedRevision+1}},['sv_purchase_pending/'+operationId]:true}};}};
- const api=create(root,{plan,snapshot:Snapshot,simulator:Simulator,timeoutMs:options.timeoutMs??100});api.install(sdk);
- return{api,root,state,storage,calls,listeners,reached,project(){for(const[path,callback]of listeners)if(path.startsWith('sv_purchase_pending/')){state.set(path,null);callback(snapshot(path));}}};
-}
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const sharedFixture=require('./helpers/purchase-gather-direct-fixture.cjs');
+const fixture=options=>sharedFixture({...options,dbOnly:true});
 const input={listKey:'list',snapshot:{version:6,complete:false,rows:[],parameters:{usd:1000}},expectedRevision:0};
 for(const name of ['saveDraft','discardDraft','closeExteriorPurchase'])test(name+' performs one direct SDK commit without approval requests',async()=>{const f=fixture(),result=await f.api[name](input);assert.equal(result.committed,true);assert.equal(result.projected,true);assert.equal(f.calls.updates,1);assert.equal(f.storage.size,0);assert.equal(f.calls.reads.some(path=>/requests|approvals/.test(path)),false);assert.equal(f.listeners.size,0);});
 test('lost ACK is recovered through same durable intent without another business update',async()=>{const f=fixture({loseAck:true}),result=await f.api.closeExteriorPurchase(input);assert.equal(result.committed,true);assert.equal(f.calls.updates,1);assert.equal(f.storage.size,0);});
@@ -106,4 +96,14 @@ test('otra intención reservada durante la lectura no se pisa ni se envía',asyn
  }});
  await assert.rejects(f.api.saveDraft(input),{code:'SV_PURCHASE_EXTERIOR_UNCONFIRMED'});
  assert.equal(JSON.parse([...f.storage.values()][0]).operationId,'other');assert.equal(f.calls.updates,0);
+});
+test('otra lista no lee ni consume el comprobante de descarte correcto',async()=>{
+ const f=fixture({loseAck:true,onRead:p=>{if(p.startsWith('sv_purchase_exterior_draft_ops/')&&failRead){failRead=false;throw Error('corte');}}});
+ let failRead=true;
+ await assert.rejects(f.api.discardDraft(input),/corte/);
+ const before=structuredClone(f.storage),n=f.calls.reads.length;
+ await assert.rejects(f.api.resolvePending({listKey:'otra'}),{code:'SV_PURCHASE_EXTERIOR_UNCONFIRMED'});
+ assert.deepEqual(f.storage,before);assert.equal(f.calls.reads.length,n);
+ const result=await f.api.resolvePending({listKey:'list'});
+ assert.equal(result.committed,true);assert.equal(f.calls.updates,1);assert.equal(f.storage.size,0);
 });
