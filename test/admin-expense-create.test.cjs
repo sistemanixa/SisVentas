@@ -86,3 +86,27 @@ test('800 identidades sintéticas conservan el algoritmo activo y su redondeo le
  const c={};vm.runInNewContext(functionSource('_gastoIdentidad'),c);for(let i=0;i<800;i++){const g={fecha:'2026-10-'+String(1+i%28).padStart(2,'0'),descripcion:i%2?' Gasto ficticio '+i%20+' ':'Gasto ficticio '+i%20,monto:[10.004,10.005,10.006,0.1+0.2,100,-1,0,'10.00'][i%8],tipo:'Variable',categoria:'Servicios',proveedor:i%5?'Ficticio':'',empleadoId:i%4?'empleado_'+i%3:'',medio:i%3?'Efectivo':'',comprobante:'F-'+i%10,vencimiento:'',estado:i%2?'pagado':'pendiente',ts:i};assert.equal(identity(g),c._gastoIdentidad(g));assert.equal(Index.indexEntries('gastos','legacy-'+i,g)[Index.bucketPath('gastos','identity',c._gastoIdentidad(g))+'/legacy-'+i],true);}
 });
 for(const invalid of ['paid-permission','payment-total','overpaid','photo'])test('administrative create rejects invalid '+invalid+' without writing any account',async()=>{const f=fixture(),body=f.body();if(invalid==='paid-permission'){body.datos.montoPagado=10;body.datos.pagos={p:{monto:10}};f.state.sv_permisos.admin.acciones.gastos={administrar:true,pagar:false};}if(invalid==='payment-total'){body.datos.montoPagado=10;body.datos.pagos={p:{monto:11}};}if(invalid==='overpaid')body.datos.montoPagado=2000;if(invalid==='photo')body.foto='javascript:invalid';const before=copy(f.state.sisventas);await assert.rejects(f.api.create(await f.actor(),body));assert.deepEqual(f.state.sisventas,before);assert.equal(f.commits.length,0);});
+
+test('Fase acotada de autorización de gasto y revocación',async t=>{
+ const f=fixture(),actor=await f.actor();
+
+ let active=0,peak=0,count=0,bytes=0;
+ async function measured(get){
+  count++;peak=Math.max(peak,++active);
+  try{
+   await new Promise(resolve=>setTimeout(resolve,20));
+   const snap=await get();bytes+=Buffer.byteLength(JSON.stringify(snap.val()??null));return snap;
+  }finally{active--;}
+ }
+
+ const db={ref:path=>({get:()=>measured(()=>({val:()=>copy(f.get(path))}))})};
+ const api=createAdminExpenseCreate({authorize:f.gateway.authorize,db,guard:f.guard,enabled:true});
+ const req={method:'POST',url:'/laboral/gastos/crear-administrativo',headers:{authorization:'Bearer fixture-token'}};
+ const start=performance.now();
+ assert.equal((await api.authorize(req)).uid,actor.uid);
+ t.diagnostic(JSON.stringify({count,bytes,peak,ms:performance.now()-start}));
+ assert.equal(count,3);assert.equal(peak,2);
+ apply(f.state,{['sv_access_resets/'+actor.uid]:{required:true}});
+ await assert.rejects(api.authorize(req),{statusCode:403});
+ assert.equal(f.commits.length,0);
+});

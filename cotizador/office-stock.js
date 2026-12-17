@@ -5,16 +5,28 @@ const stockPath=k=>'sisventas/inventario_operativo/'+k,productPath=k=>'sisventas
 const alias=v=>String(v||'').replace(/[.#$\[\]\/]/g,'_').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120);
 async function resolve(productKey,product,read){const candidates=[...new Set([productKey,product?.id,product?.codigo,product?.cod].filter(Boolean).map(alias))].filter(key),values=await Promise.all(candidates.map(async k=>[k,await read(k)])),found=values.filter(([,v])=>v!==null);if(found.length>1)throw fail(409,'Hay más de un registro de stock para este producto. Revisá las referencias antes de ajustar.','SV_OFFICE_STOCK_AMBIGUOUS');return found.length?{inventoryKey:found[0][0],inventory:found[0][1]}:{inventoryKey:candidates[0],inventory:null};}
 const referenceHash=ref=>digest(ref);
+const allowedProfile=profile=>profile?.activo===true&&['admin','administrativo'].includes(profile.rol);
 function context(profile,cfg){
- const role=profile?.rol;if(profile?.activo!==true||!['admin','administrativo'].includes(role)||cfg?.indiceVersion!==2||cfg.indiceModulos?.stockoficina!==true||cfg.indiceModulos?.productos!==true||Object.values(cfg.bloqueados||{}).some(v=>['stockoficina','productos'].includes(v))||cfg.acciones?.stock?.ajustar===false)throw fail(403,'No tenés permiso para acceder a Stock de oficina.');
+ const role=profile?.rol;if(!allowedProfile(profile)||cfg?.indiceVersion!==2||cfg.indiceModulos?.stockoficina!==true||cfg.indiceModulos?.productos!==true||Object.values(cfg.bloqueados||{}).some(v=>['stockoficina','productos'].includes(v))||cfg.acciones?.stock?.ajustar===false)throw fail(403,'No tenés permiso para acceder a Stock de oficina.');
  return{role,permissionRevision:cfg.indiceRevision??null,permissionDigest:digest(cfg)};
 }
 function summary(inv){return inv&&Object.hasOwn(inv,'general')?{general:Model.quantity(inv.general),reservado:inv.reservado==null?null:Model.quantity(inv.reservado),revision:inv._svReadRevision??0}:null;}
 function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
- async function access(identity){if(!enabled)throw fail(503,'Stock de oficina todavía no está habilitado.','SV_OFFICE_STOCK_DISABLED');if(!identity?.uid||identity.claims?.uid!==identity.uid)throw fail(401,'Sesión requerida.');const ready=await store.read('sv_operational_read_config');if((await store.read('sv_labor_config/officeStockVersion'))!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);return context(profile,await store.read('sv_permisos/'+profile?.rol));}
- async function verify(identity,expected){const current=await access(identity);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}
+ async function access(identity,query=false){if(!enabled)throw fail(503,'Stock de oficina todavía no está habilitado.','SV_OFFICE_STOCK_DISABLED');if(!identity?.uid||identity.claims?.uid!==identity.uid)throw fail(401,'Sesión requerida.');
+  const config=()=>store.read('sv_operational_read_config'),version=()=>store.read('sv_labor_config/officeStockVersion');
+  // Drain both independent readiness reads before checking the current role.
+  let ready,revision;
+  if(query){
+   const pair=await Promise.allSettled([Promise.resolve().then(config),Promise.resolve().then(version)]);
+   for(const r of pair)if(r.status==='rejected')throw r.reason;
+   [ready,revision]=pair.map(r=>r.value);
+  }else{ready=await config();revision=await version();}
+  if(revision!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);
+  if(query&&!allowedProfile(profile))return context(profile,null);
+  return context(profile,await store.read('sv_permisos/'+profile?.rol));}
+ async function verify(identity,expected,query=false){const current=await access(identity,query);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}
  async function list(identity,body={}){
-  const actor=await access(identity),cursor=body.cursor;
+  const actor=await access(identity,true),cursor=body.cursor;
   if(Object.keys(body).some(k=>!['cursor','limit','compact'].includes(k))||cursor!=null&&(!cursor||typeof cursor!=='object'||Array.isArray(cursor)||Object.keys(cursor).sort().join(',')!=='key,value'||!key(cursor.key)||!['string','number'].includes(typeof cursor.value)||typeof cursor.value==='string'||typeof cursor.value==='number'&&(!Number.isFinite(cursor.value)||cursor.value< -1))||body.limit!==undefined&&![50,100].includes(body.limit))throw fail(400,'Página de stock inválida.');
   const pageSize=100;
   const records=await store.read('sisventas/compras_resumen/inventario_operativo');
@@ -33,7 +45,7 @@ function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
   async function productFor(inventoryKey,inventory){
    const direct=await store.read(productPath(inventoryKey));if(direct)return{productKey:inventoryKey,product:direct};
    const references=[...new Set([inventory.codigo,inventoryKey].filter(v=>typeof v==='string'||typeof v==='number'))],matches=new Map();
-   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2});for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);}}
+   for(const field of ['codigo','cod','id'])for(const value of references){const variants=field==='id'&&typeof value==='string'&&/^\d+$/.test(value)?[value,Number(value)]:[value];for(const equalTo of variants){const found=await queryPage('sisventas/productos',{orderBy:field,equalTo,limit:2});for(const[k,p]of Object.entries(found||{}))if(key(k)&&p)matches.set(k,p);if(matches.size>1)return{productKey:null,product:null};}}
    return matches.size===1?{productKey:[...matches.keys()][0],product:[...matches.values()][0]}:{productKey:null,product:null};
   }
   for(let start=0;start<entries.length;start+=12){
@@ -49,10 +61,18 @@ function create({authorize,store,guard,queryPage,enabled=false,now=Date.now}){
    rows.push(...values);
   }
   const last=entries.at(-1),next=hasMore&&last?{value:last.amount??-1,key:last.key}:null;
-  await verify(identity,actor);return{rows,cursor:next,ready:true,scanned:entries.length,complete:!hasMore,reviewRequired:rows.some(row=>row.review),continuation:hasMore};
+  await verify(identity,actor,true);return{rows,cursor:next,ready:true,scanned:entries.length,complete:!hasMore,reviewRequired:rows.some(row=>row.review),continuation:hasMore};
  }
- async function detail(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id)));await verify(identity,actor);return{inventory:summary(ref.inventory),expectedHash:referenceHash(ref),productKey};}
- async function history(identity,{productKey}={}){const actor=await access(identity);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id))),records=await queryPage(stockPath(ref.inventoryKey)+'/ajustesConteo',{orderBy:'fecha',last:true,limit:50});await verify(identity,actor);return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||'Usuario sin identificar',observacion:v.motivo||'',ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};}
+ async function detail(identity,{productKey}={}){const actor=await access(identity,true);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,id=>store.read(stockPath(id)));await verify(identity,actor,true);return{inventory:summary(ref.inventory),expectedHash:referenceHash(ref),productKey};}
+ // History only needs alias existence. Detail and adjustment still hash full originals.
+ async function historyAlias(id){
+  const path=stockPath(id);
+  if(typeof store.exists!=='function')return store.read(path);
+  const exists=await store.exists(path);
+  if(typeof exists!=='boolean')throw fail(503,'No se pudo verificar la referencia de stock.');
+  return exists?true:null;
+ }
+ async function history(identity,{productKey}={}){const actor=await access(identity,true);if(!key(productKey))throw fail(400,'Producto inválido.');const p=await store.read(productPath(productKey));if(!p||isService({},p))throw fail(404,'El producto ya no está disponible.');const ref=await resolve(productKey,p,historyAlias),records=await queryPage(stockPath(ref.inventoryKey)+'/ajustesConteo',{orderBy:'fecha',last:true,limit:50});await verify(identity,actor,true);return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||'Usuario sin identificar',observacion:v.motivo||'',ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};}
  async function save(identity,body){
   const actor=await access(identity);if(!body||Object.keys(body).some(k=>!['id','productKey','quantity','reason','expectedHash'].includes(k))||!key(body.id)||body.id.length<8||!key(body.productKey)||!/^[a-f0-9]{64}$/.test(body.expectedHash||''))throw fail(400,'Revisá el ajuste y su observación.');
   const runner={uid:identity.uid,claims:identity.claims,mode:'user',...actor,financialAction:'stock.ajustar',opId:body.id,operation:'office-stock-adjustment',transportDigest:digest(body),input:body};

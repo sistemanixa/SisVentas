@@ -753,8 +753,8 @@ function targetFingerprint(target) {
 async function uidsForTarget(target) {
   target = target || {};
   if (target.type === 'uid' && target.uid) return [target.uid];
-  var devices = (await db.ref('sisventas/push/dispositivos').once('value')).val() || {};
   if (target.type === 'roles') {
+    var devices = (await db.ref('sisventas/push/dispositivos').once('value')).val() || {};
     var roles = (target.roles || []).map(normalizeRole);
     var usersByEmail = {};
     var users = (await db.ref(require('./security-storage.cjs').usersPath()).once('value')).val() || {};
@@ -796,10 +796,11 @@ async function uidsForTarget(target) {
 }
 
 async function devicesForUids(uids) {
-  var snapshots = await Promise.all(Array.from(new Set(uids)).map(function(uid){ return db.ref('sisventas/push/dispositivos/' + uid).once('value'); }));
+  var uniqueUids = Array.from(new Set(uids));
+  var snapshots = await Promise.all(uniqueUids.map(function(uid){ return db.ref('sisventas/push/dispositivos/' + uid).once('value'); }));
   var devices = [];
   snapshots.forEach(function(snapshot, index) {
-    var uid = Array.from(new Set(uids))[index];
+    var uid = uniqueUids[index];
     var records = snapshot.val() || {};
     Object.keys(records).forEach(function(key) {
       var device = records[key] || {};

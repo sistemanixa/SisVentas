@@ -62,7 +62,7 @@ function createClientHistoryAccess({auth,db,readAsUser}={}){
  }
  const assignmentFields=['tecnicoFbKey','empleadoFbKey','tecnicoKey','tecnico','tecnicoNombre'];
  async function assignment(id){return Object.fromEntries(await Promise.all(assignmentFields.map(async field=>[field,await read('sisventas/ordenes_trabajo/'+id+'/'+field)])));}
- async function verifyContext(context){const identity=identities.get(context);if(!identity)throw fail(403,'Contexto de historial no verificado.');await assertAccessReady(db,identity.claims);const profile=await read('sv_chat_roles/'+context.uid),config=await read('sv_permisos/'+context.role);if(profile?.activo!==true||profile.rol!==context.role||!isDeepStrictEqual(config,identity.config))throw fail(403,'Los permisos del historial cambiaron.');return identity;}
+ async function verifyContext(context){const identity=identities.get(context);if(!identity)throw fail(403,'Contexto de historial no verificado.');await assertAccessReady(db,identity.claims);const [profile,config]=await Promise.all([read('sv_chat_roles/'+context.uid),read('sv_permisos/'+context.role)]);if(profile?.activo!==true||profile.rol!==context.role||!isDeepStrictEqual(config,identity.config))throw fail(403,'Los permisos del historial cambiaron.');return identity;}
  async function readHistoryOriginal(domain,id,context){
   if(domain!=='ordenes_trabajo'||!recordKey(id)||Audience.plan(context,domain)?.originals!=='assigned')throw fail(403,'La verificación de asignación no corresponde a esta consulta.');
   const identity=await verifyContext(context),metadata=await assignment(id);
@@ -74,8 +74,21 @@ function createClientHistoryAccess({auth,db,readAsUser}={}){
   const proof=Object.freeze({});assignmentProofs.set(proof,{id,metadata,uid:context.uid,revision:context.revision});
   return {status:assigned?'included':'excluded',reason:assigned?'assigned-self':'assigned-other',record,proof};
  }
- async function verifyHistoryOriginal(proof,context){await verifyContext(context);const saved=assignmentProofs.get(proof);if(!saved||saved.uid!==context.uid||saved.revision!==context.revision)throw fail(403,'Prueba de asignación no verificada.');if(!isDeepStrictEqual(await assignment(saved.id),saved.metadata))throw fail(409,'La asignación cambió al completar el historial.');return true;}
+ async function verifyAssignment(proof,context){const saved=assignmentProofs.get(proof);if(!saved||saved.uid!==context.uid||saved.revision!==context.revision)throw fail(403,'Prueba de asignación no verificada.');if(!isDeepStrictEqual(await assignment(saved.id),saved.metadata))throw fail(409,'La asignación cambió al completar el historial.');return true;}
+ async function verifyHistoryOriginal(proof,context){
+  await verifyContext(context);
+  return verifyAssignment(proof,context);
+ }
+ // Una ventana acotada de la misma consulta. Mantener las cinco lecturas
+ // puntuales por OT, incluidas las excluidas, sin reutilizar pruebas entre páginas.
+ async function verifyHistoryBatch(proofs,context){
+  if(!Array.isArray(proofs)||!proofs.length||proofs.length>6)throw fail(409,'Lote de asignaciones inválido.');
+  await verifyContext(context);
+  for(const proof of proofs)await verifyAssignment(proof,context);
+  await verifyContext(context);
+  return true;
+ }
  async function readClient(clientKey,context){if(!recordKey(clientKey))throw fail(400,'Cliente inválido.');const identity=await verifyContext(context);if(!Domains.allows('clientes',context.role,context.moduleAllowed,context.actionAllowed))throw fail(403,'Cliente no autorizado.');if(typeof readAsUser!=='function')throw fail(503,'Falta la lectura autorizada del cliente.');const record=await readAsUser('sisventas/clientes/'+clientKey,{uid:context.uid,claims:identity.claims});if(!record)throw fail(404,'Cliente no disponible.');return record;}
- return Object.freeze({authorize,readOriginal,original,readHistoryOriginal,verifyHistoryOriginal,readClient});
+ return Object.freeze({authorize,readOriginal,original,readHistoryOriginal,verifyHistoryOriginal,verifyHistoryBatch,readClient});
 }
 module.exports={create:createClientHistoryAccess,createClientHistoryAccess};

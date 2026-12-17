@@ -64,6 +64,15 @@ function createBudgetAuthority({auth,db}={}){
  }
  return Object.freeze({fresh});
 }
+// Sólo el primer acceso de badgeCounts usa la captura de esta consulta.
+ // El control posterior y la relectura exterior llegan siempre a la base.
+function badgePorts(ports,paths,before){
+ const initial=new Map(paths.map((path,i)=>[path,structuredClone(before[i])]));
+ return {...ports,raw:async path=>{
+  if(!initial.has(path))return ports.raw(path);
+  const value=initial.get(path);initial.delete(path);return value;
+ }};
+}
 function createDashboardBudgetReader({auth,db,enabled=false,getAsOfDay,maxBadgePages=100}={}){
  check(typeof getAsOfDay==='function','Falta fecha del servidor.',503);
  const ports=createIndexPorts(db),{fresh}=createBudgetAuthority({auth,db});
@@ -74,7 +83,7 @@ function createDashboardBudgetReader({auth,db,enabled=false,getAsOfDay,maxBadgeP
   check(coverage?.ready===true&&coverage.documentOrder===ORDER&&policy?.hash===coverage.policyHash&&stats?.generation===coverage.generation&&stats?.revision<=coverage.revision&&proof===hash(stats),'Metadata incompleta o desactualizada.');
   const authorize=async()=>{check(digest(actorPin(await fresh(req)))===digest(pin),'Actor o permisos cambiaron.');return {scope,policyHash:policy.hash};};
   const asOfDay=await getAsOfDay();
-  const [badge,children]=await Promise.all([Index.badgeCounts({...ports,authorize,asOfDay,pageSize:50,maxPages:maxBadgePages}),ports.query({path:ROOT+'/document/'+scope,orderBy:'key',limit:5})]);
+  const [badge,children]=await Promise.all([Index.badgeCounts({...badgePorts(ports,paths,before),authorize,asOfDay,pageSize:50,maxPages:maxBadgePages}),ports.query({path:ROOT+'/document/'+scope,orderBy:'key',limit:5})]);
   check(badge.generation===coverage.generation&&badge.revision===coverage.revision,'La generación cambió durante la lectura.');
   const rows=projectDocuments(children,stats,actor);
   const finalActor=await fresh(req),after=await Promise.all(paths.map(p=>ports.raw(p)));
@@ -91,4 +100,4 @@ function createDashboardBudgetReader({auth,db,enabled=false,getAsOfDay,maxBadgeP
  }
  return Object.freeze({read,handle});
 }
-module.exports={ROUTE,selection,actorPin,createIndexPorts,createBudgetAuthority,createDashboardBudgetReader};
+module.exports={badgePorts,ROUTE,selection,actorPin,createIndexPorts,createBudgetAuthority,createDashboardBudgetReader};

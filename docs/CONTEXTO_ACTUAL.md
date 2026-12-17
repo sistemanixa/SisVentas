@@ -1,3 +1,7 @@
+## 16/12/2026 · Optimización adicional V3
+
+Candidato local. Comisiones, gastos, historial, actividad de presupuestos, directorio y chat, catálogo de compras, stock de oficina, comprobantes y avisos. 149/149 pruebas dirigidas en cada versión. Se comparte la lectura inicial del Dashboard, se preservan el cierre y la revalidación de permisos de oficina. Sin despliegue de este lote. En Cloud Run cotizador-opt-cinco-1216 se publicaron cinco bloques de 03d619d3 conservando purchase-commercial-issuer.js original 4c3cf807. 436/436 dirigidas, tráfico 100 % y 401 sin autenticación.
+
 ## V3 · Servidor · 16/12/2026
 
 Seis optimizaciones sobre cebf1ce9. Lecturas acotadas de ventas y catálogo, paralelismo limitado en extractos, recibos, autorización de eliminación y revalidación de compras. 441/441 pruebas focalizadas con datos ficticios. Sin cambios en Hosting ni reglas. Se verifica Cloud Run por separado.

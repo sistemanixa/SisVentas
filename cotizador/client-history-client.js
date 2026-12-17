@@ -16,7 +16,15 @@ function create({access,read,readClientAsUser,queryClientMembers}){
   for(let index=0;index<before.length;index+=2){const config=before[index],coverage=before[index+1];if(config?.ready!==true||config.schema!==1||!config.generation||coverage?.ready!==true||coverage.schema!==1||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<1)throw fail('Falta la cobertura actual de identidad del cliente.');}
   if(before[1].dependencyManifest!==1)throw fail('Falta el manifiesto de Historial.');
   const dependencies=new Map();
-  const point=async path=>{if(!path.startsWith(Directory.ROOT+'/')||dependencies.size>=512)throw fail('La identidad requiere demasiadas referencias.');const value=structuredClone(await read(path));if(dependencies.has(path)&&!same(value,dependencies.get(path)))throw fail('La identidad cambió durante la consulta.');dependencies.set(path,value);return value;};
+  // Compartir sólo referencias del mismo recorrido. La segunda pasada relee todas.
+  const point=async path=>{
+   if(!path.startsWith(Directory.ROOT+'/'))throw fail('Referencia de cliente inválida.');
+   if(dependencies.has(path))return structuredClone(dependencies.get(path));
+   if(dependencies.size>=512)throw fail('La identidad requiere demasiadas referencias.');
+   const value=structuredClone(await read(path));
+   dependencies.set(path,value);
+   return structuredClone(value);
+  };
   const resolved=await Directory.resolve({clienteFbKey:clientKey,...(original.id!=null?{clienteId:original.id}:{})},{read:point});
   if(resolved.identity.status!=='linked'||!key(resolved.identity.recordKey))throw fail('La identidad del cliente es ambigua o incompleta.');
   const selected=dependencies.get(Directory.ROOT+'/clients/'+clientKey);

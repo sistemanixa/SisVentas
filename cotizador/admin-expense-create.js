@@ -40,7 +40,7 @@ function createAdminExpenseCreate({authorize:authorizeGateway,db,guard,enabled=f
   if(!actor?.uid||actor.claims?.uid!==actor.uid)throw fail(403,'Sesión requerida');
   const profile=await read('sv_chat_roles/'+actor.uid);
   if(profile?.activo!==true||!roles.includes(profile.rol))throw fail(403,'Usuario sin acceso');
-  const cfg=await read('sv_permisos/'+profile.rol),reset=await read('sv_access_resets/'+actor.uid);
+  const [cfg,reset]=await Promise.all([read('sv_permisos/'+profile.rol),read('sv_access_resets/'+actor.uid)]);
   if(actor.claims.svPasswordChangeRequired===true||reset?.required===true||reset?.version!=null&&reset.version!==actor.claims.svAccessVersion)throw fail(403,'Volvé a ingresar antes de guardar gastos');
   if(!allowed(profile.rol,cfg)||cfg?.acciones?.gastos?.crear===false)throw fail(403,'No tenés permiso para administrar gastos');
   return {role:profile.rol,permissionRevision:cfg?.indiceRevision??null,permissionDigest:digest(cfg||{})};

@@ -69,7 +69,7 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
  async function begin({data,provider,uid='',usuario=''}){
   data=Fiscal.normalizarSolicitudEmisionFiscal(data,true);
   if(provider.comprobante?.tipo!==data.tipoComprobante)throw fail(400,'El tipo del comprobante fiscal no coincide con la operación.');
-  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId;
+  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId,authorized;
   // El fence de preflight no abarca la llamada externa. Si el circuito no está
   // listo o está en revisión, no se contacta al proveedor fiscal.
   await guard.run({...actor('fiscal-preflight'),input:{ventaKey:key}},async scope=>{
@@ -79,6 +79,11 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
    cycle=kind==='nota_credito'?{facturaCae:prior}:{facturaAnteriorCae:prior,notaCreditoCae:String(sale.notaCredito?.cae||'')};
    operationId=hash({ventaKey:key,clase:kind,ciclo:cycle});
    const job=existing?null:await scope.get('sv_fiscal_emissions/'+operationId);
+   // complete() never replaces an authorized result; rejected() requires no result.
+   // Keep this snapshot within one request. Attachment still checks the current sale.
+   if(job?.estado==='autorizada'&&job.resultado?.cae&&job.operationId===operationId&&
+      job.ventaKey===key&&job.clase===kind&&job.facturaAnteriorCae===prior&&job.uid===uid)
+    authorized=job;
    if(!existing&&(!job||job.estado==='rechazada'))validateFiscalSource(sale,data,provider);
    // El recibo guarda únicamente el ack. La venta queda en memoria de esta
    // solicitud y nunca se duplica dentro de sv_labor_receipts.
@@ -89,7 +94,9 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   if(kind==='factura'&&prior&&!sale.facturaAnulada&&!sale.notaCredito?.cae)return {dispatch:false,result:{...copy(sale.factura),gestionFiscalServidor:true,persistenciaPendiente:false,reutilizada:true}};
   if(kind==='nota_credito'&&!prior)throw fail(409,'La factura original todavía no está vinculada a la venta');
   if(kind==='nota_credito'&&sale.notaCredito?.cae)return {dispatch:false,result:{...copy(sale.notaCredito),gestionFiscalServidor:true,persistenciaPendiente:false,reutilizada:true}};
-  const contractHash=hash(fiscalContract(data,provider,cycle)),claim=uuid();
+  const contractHash=hash(fiscalContract(data,provider,cycle));
+  if(authorized?.contractHash===contractHash)return {dispatch:false,result:await response(authorized,authorized.resultado)};
+  const claim=uuid();
   const proposed={operationId,ventaKey:key,clase:kind,facturaAnteriorCae:prior,contractHash,estado:'despachada',claim,uid,usuario,creadoTs:now()};
   const ref=jobRef(operationId),reserved=await ref.transaction(old=>!old||old.estado==='rechazada'?proposed:undefined);
   const job=reserved.snapshot?.val?reserved.snapshot.val():(await ref.get()).val();

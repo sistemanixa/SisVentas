@@ -12,3 +12,13 @@ test('complete indexed group includes root and selected address without exposing
 test('membership changes during point verification reject the complete address set',async()=>{const f=groupFixture();f.mutate(path=>{if(path===Directory.ROOT+'/clients/d')delete f.members.c;});await assert.rejects(f.api.resolve({},'c'),/membresías/);});
 test('over-limit and mismatched group memberships reject rather than truncate',async()=>{for(const mode of ['limit','foreign']){const f=groupFixture();if(mode==='limit')for(let index=0;index<101;index++)f.members['extra'+index]={clienteKey:'group'};else f.members.d={clienteKey:'other'};await assert.rejects(f.api.resolve({},'c'),/100|membresía/);}});
 for(const change of ['config','directory','original','auth'])test('concurrent '+change+' invalidates resolution',async()=>{const f=fixture();let seen=0;f.mutate(path=>{if(path===Directory.ROOT+'/clients/c'&&seen++===0){if(change==='config')f.data.sv_client_history_config.ready=false;if(change==='directory')f.data[Directory.ROOT+'/clients/c'].nombre='Changed';if(change==='original')f.clients.c.nombre='Changed';if(change==='auth')f.changeAuth();}});await assert.rejects(f.api.resolve({},'c'));});
+
+test('directorio compartido sólo durante una consulta, mantiene la verificación final',async()=>{
+ const f=groupFixture();
+ await f.api.resolve({},'d');
+ const paths=f.calls.filter(path=>path.startsWith(Directory.ROOT+'/'));
+ assert(paths.length>0);
+ for(const path of new Set(paths))assert.equal(paths.filter(p=>p===path).length,2,path);
+ f.data[Directory.ROOT+'/clients/d'].nombre='Cambio posterior';
+ await assert.rejects(f.api.resolve({},'d'));
+});

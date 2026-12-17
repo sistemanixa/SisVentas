@@ -21,9 +21,9 @@ function createUserDirectory({auth,db,enabled=false}){
  }
  async function directory(actor,administration=false){
   if(!internal.includes(actor.role))throw fail(403,'Directorio interno');
-  if(administration){const cfg=await get('sv_permisos/'+actor.role)||{};if(actor.role!=='admin'||Object.values(cfg.bloqueados||{}).includes('usuarios'))throw fail(403,'Solo administración autorizada');}
-  const [data,identities]=await Promise.all([get('sv_usuarios'),get('sv_chat_roles')]);
-  const counts={};for(const p of Object.values(data||{}))if(typeof p.uid==='string')counts[p.uid]=(counts[p.uid]||0)+1;
+  if(administration){if(actor.role!=='admin'||Object.values(await get('sv_permisos/admin/bloqueados')||{}).includes('usuarios'))throw fail(403,'Solo administración autorizada');}
+  const [data,identities]=await Promise.all([get('sv_usuarios'),administration?null:get('sv_chat_roles')]);
+  const counts={};if(!administration)for(const p of Object.values(data||{}))if(typeof p.uid==='string')counts[p.uid]=(counts[p.uid]||0)+1;
   const users=Object.entries(data||{}).filter(([,p])=>administration||(counts[p.uid]===1&&identities?.[p.uid]&&internal.includes(identities[p.uid].rol)&&identities[p.uid].rol===normalize(p.rol))).map(([key,p])=>{
    const v=project(key,p,administration?ownFields:directoryFields);
    if(!administration){v.activo=p.activo!==false&&identities[p.uid].activo===true;v.rol=identities[p.uid].rol;}return v;

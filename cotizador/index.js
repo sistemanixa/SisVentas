@@ -2182,7 +2182,7 @@ const server = http.createServer(async (req, res) => {
   if(pathname==='/chat/mensaje'){
     res.setHeader('Cache-Control','no-store');
     try{if(req.method!=='POST'){send(res,405,{ok:false,mensaje:'Método no permitido'});return;}
-      const body=await readBody(req,25000),actor=await chatOperations.authorize(req,body.channel);
+      const body=await readBody(req,25000),actor=await chatOperations.authorize(req,body.channel,body.action);
       send(res,200,{ok:true,...await chatOperations.modify(actor,body)});
     }catch(e){send(res,e.statusCode||503,{ok:false,mensaje:e.statusCode?e.message:'No se pudo confirmar el mensaje'});}return;
   }
