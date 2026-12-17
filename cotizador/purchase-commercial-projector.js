@@ -4,7 +4,7 @@ const plans=new WeakMap(),commits=new WeakMap(),OPERATION='purchase-commercial-p
 const SourceShape=require('./purchase-exterior-source-shape');
 const fail=()=>Object.assign(Error('La actualización de índices de compra no está autorizada.'),{code:'SV_PURCHASE_COMMERCIAL_CAPABILITY',statusCode:403});
 const opId=id=>'purchase_commercial_projection_'+crypto.createHash('sha256').update(id).digest('hex');
-function allowedPath(path,value,id){return SourceShape.isProjectionEntry(path,value)||['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/'].some(prefix=>path.startsWith(prefix))||['sv_sale_delete_relations/config/ready','sv_commercial_pages_config/ready','sv_client_accounts_config/ready'].includes(path)&&value===true||path==='sv_purchase_pending/'+id&&value===null||path==='sv_purchase_approval_sources/'+id&&value===null||path==='sv_purchase_commercial_active'&&value===null;}
+function allowedPath(path,value,id){return Plan.financialPath(path)||SourceShape.isProjectionEntry(path,value)||['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_client_accounts/v1/'].some(prefix=>path.startsWith(prefix))||['sv_sale_delete_relations/config/ready','sv_commercial_pages_config/ready','sv_client_accounts_config/ready'].includes(path)&&value===true||path==='sv_purchase_pending/'+id&&value===null||path==='sv_purchase_approval_sources/'+id&&value===null||path==='sv_purchase_commercial_active'&&value===null;}
 function consume(plan,scope){
  const proof=plans.get(plan);if(!proof||proof.scope!==scope)throw fail();plans.delete(plan);
  const commitProof={};commits.set(commitProof,{operationId:proof.operationId,patch:structuredClone(proof.patch),fence:scope.lease.fence,opId:scope.lease.opId,digest:scope.lease.digest});
@@ -27,9 +27,13 @@ function create({guard,store,enabled=false}){
   return guard.run(actor,async scope=>{
    const intent=await scope.get('sv_purchase_changes/'+operationId);
    const selected=intent?.schema===4&&intent.kind==='exterior-close'?ExteriorPlan:Plan;
-   const plan=await selected.prepare({operationId,read:path=>scope.get(path)});if(plan.alreadyProcessed)return{alreadyProcessed:true,projected:false};
+   let absent=false;
+   const plan=await selected.prepare({operationId,read:path=>scope.get(path),exists:async path=>{
+    if(path!==F.ROOT||typeof store.exists!=='function')throw fail();
+    absent=await store.exists(path)===false;return !absent;
+   }});if(plan.alreadyProcessed)return{alreadyProcessed:true,projected:false};
    const snapshots=structuredClone(plan.snapshots),patch=structuredClone(plan.patch);
-   scope.beforeCommit(async({readFresh})=>{for(const [path,before]of snapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();});
+   scope.beforeCommit(async({readFresh})=>{if(absent&&await store.exists(F.ROOT)!==false)throw fail();for(const [path,before]of snapshots)if(F.digest(await readFresh(path))!==F.digest(before))throw fail();});
    plans.set(plan,{scope,operationId,patch});
    try{scope.projectPurchaseCommercial(plan);if(plans.has(plan))throw fail();}finally{plans.delete(plan);}
    return{projected:true,operationId};

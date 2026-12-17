@@ -11,7 +11,7 @@ const OUTPUT=['sv_sale_delete_relations/v1/','sv_commercial_pages/v1/','sv_clien
 const validId=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,160}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fail=()=>Object.assign(Error('Los índices de la compra requieren revisión.'),{code:'SV_PURCHASE_COMMERCIAL_PROJECTION',statusCode:409});
 // Pure plan only. No stage/commit hook and no authority to change originals.
-async function prepare({operationId,read}){
+async function prepare({operationId,read,exists}){
  if(!validId(operationId)||typeof read!=='function')throw fail();
  const snapshots=new Map();
  async function capture(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await read(path)));return structuredClone(snapshots.get(path));}
@@ -40,8 +40,9 @@ async function prepare({operationId,read}){
  const get=path=>after.has(path)?structuredClone(after.get(path)):capture(path);
  await Pages.augment({patch,raw,get});await Accounts.augment({patch,raw,get,receipt:approval.purpose==='purchase-receipt'});await Relations.augment({patch,raw,get});
  if(approval.purpose==='purchase-receipt')await checkHistory({after,patch,capture,raw,get});
+ await refreshSales({before,after,capture,patch,exists});
  for(const path of after.keys())delete patch[path];
- if(Object.entries(patch).some(([path,value])=>!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();
+ if(Object.entries(patch).some(([path,value])=>!financialPath(path)&&!OUTPUT.some(prefix=>path.startsWith(prefix))&&!SourceShape.isProjectionEntry(path,value)))throw fail();
  patch['sv_purchase_pending/'+operationId]=null;
  patch.sv_purchase_commercial_active=null;
  patch['sv_purchase_approval_sources/'+operationId]=null;
@@ -61,4 +62,40 @@ async function checkHistory({after,patch,capture,raw,get}){
   }
  }
 }
-module.exports=Object.freeze({prepare,checkHistory});
+// A purchase can refresh a sale, never replace its financial identity.
+// Capture both old index images under the same fence as the approved sale.
+async function refreshSales({before,after,capture,patch,exists}){
+ const sales=[...after.keys()].filter(path=>path.startsWith('sisventas/ventas/'));
+ if(!sales.length)return;
+ const root=Financial.ROOT,coveragePath=root+'/coverage';
+ const stored=await capture(coveragePath);
+ if(stored===null){
+  if(exists){
+   if(await exists(root)!==false)throw fail();
+  }else if(await capture(root)!==null)throw fail();
+  return;
+ }
+ const coverage=Financial.validateCoverage(stored);
+ if(coverage.unresolved!==0)throw fail();
+ let changed=false;
+ for(const path of sales){
+  const old=Financial.image(path,before.get(path)),next=Financial.image(path,after.get(path));
+  if(!old||!next||!same({...old,sourceHash:next.sourceHash},next))throw fail();
+  const record=root+'/records/'+Financial.digest(path),summary=root+'/sales/'+old.saleKey;
+  const previous={generation:coverage.generation,sourceHash:old.sourceHash};
+  if(!same(await capture(record),old)||!same(await capture(summary),previous))throw fail();
+  if(old.sourceHash===next.sourceHash)continue;
+  patch[record]=next;
+  patch[summary]={...previous,sourceHash:next.sourceHash};
+  changed=true;
+ }
+ // Sales do not contribute to the counters for payments and commissions.
+ if(changed){
+  if(!Number.isSafeInteger(coverage.revision+1))throw fail();
+  patch[coveragePath]={...coverage,revision:coverage.revision+1};
+ }
+}
+function financialPath(path){
+ return /^sv_sale_financial_dependencies\/v1\/(?:coverage|sales\/[-A-Za-z0-9_]{1,160}|records\/[a-f0-9]{64})$/.test(path);
+}
+module.exports=Object.freeze({financialPath,prepare,checkHistory});

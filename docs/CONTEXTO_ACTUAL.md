@@ -7371,3 +7371,7 @@ La corrida d8d0db24 dio 17.533 aprobadas, 75 omisiones y dos diferencias de refe
 ### V4: registrar el ensayo aislado de domicilio y la incompatibilidad de auditoría OT
 
 41 pruebas locales de preparación y recuperación en address330. El emulador rechazó el lote de referencia y el candidato de laboratorio con dos OT. Contrato de revisión, hora de servidor e historial no acreditados en conjunto. No aplicar a la base original.
+
+### V4: mantener la huella financiera desde la preparación de compra
+
+El repro con índice previo fallaba en preparar, guardar materiales y confirmar. Las tres huellas coinciden ahora. Se cotejan las dos imágenes y se mantiene la revisión canónica bajo barrera, sin cambiar alias ni importes. 385/385 Node en controles locales, incluido diferencial con el delta financiero general. Sin autorización ni montaje remoto del proyector.

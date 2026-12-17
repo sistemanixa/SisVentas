@@ -40,3 +40,28 @@ test('real Guard stages only privately proven metadata, finishes after user revo
  assert.equal((await projector.process('operation1')).projected,true);assert.equal(commits,1);assert.deepEqual(await f.read(f.path),before);assert.equal(await f.read('sv_purchase_approval_sources/operation1'),null);assert.equal((await projector.process('operation1')).alreadyProcessed,true);assert.equal(commits,1);
  assert.throws(()=>Projector.consume({patch:{}},{}));assert.throws(()=>Projector.commitClaims({}, {}, {}, {}));
 });
+
+async function indexed(){
+ const f=await fixture(true);
+ const {patch}=await F.prepare({ventas:{sale:f.before},gastos:{},ctaemp:{},comisiones_generacion:{},sv_commission_generation:{}},{generation:'test-finance'});
+ for(const [path,value] of Object.entries(patch))put(f.state,path,value);
+ return f;
+}
+test('indexed purchase keeps exactly the canonical financial delta and fences both inputs',async()=>{
+ const f=await indexed(),plan=await Model.prepare({operationId:'operation1',read:f.read});
+ const expected=await require('../cotizador/sale-financial-dependencies-delta').delta({changes:[{path:f.path,before:f.before,after:f.after}],read:f.read});
+ const changed={};
+ for(const [path,value] of Object.entries(expected))if(F.sourceDigest(await f.read(path))!==F.sourceDigest(value))changed[path]=value;
+ assert.equal(Object.keys(changed).length,3);
+ assert.deepEqual(Object.fromEntries(Object.entries(plan.patch).filter(([p])=>p.startsWith(F.ROOT+'/'))),changed);
+ for(const path of Object.keys(changed))assert.deepEqual(plan.snapshots.get(path),await f.read(path));
+});
+for(const [kind,key] of [['sale','sales/sale/sourceHash'],['record','records/'+F.digest('sisventas/ventas/sale')+'/sourceHash'],['coverage','coverage'],['revision','coverage/revision']]){
+ test('rejects stale financial '+kind+' before restoring availability',async()=>{
+  const f=await indexed();
+  put(f.state,F.ROOT+'/'+key,kind==='coverage'?null:kind==='revision'?Number.MAX_SAFE_INTEGER:'stale');
+  const original=structuredClone(f.state);
+  await assert.rejects(Model.prepare({operationId:'operation1',read:f.read}),{code:'SV_PURCHASE_COMMERCIAL_PROJECTION'});
+  assert.deepEqual(f.state,original);
+ });
+}
