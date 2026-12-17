@@ -7003,3 +7003,7 @@ Se prueba una edición concurrente al releer el presupuesto tras optimizar la vi
 ### V4: verificar recuentos pendientes al reabrir sin repetir el ajuste
 
 90 pruebas locales en nueve archivos. Dos lecturas por producto pendiente. Requiere almacenamiento local persistente, bloqueo del navegador y contexto del administrador. No garantiza transacción global de todos los productos.
+
+### V4: rechazar eliminación desde una ficha de otro ciclo
+
+Se capturan las referencias visibles antes de la lectura. Cinco rechazos reproducidos y 31 pruebas de interfaz simulada aprobadas. Huella local de dependencias actualizada tras cotejar Oficina, única diferencia. El ensayo de recepción espera el estado comprobado con límite real en lugar de 100 vueltas de ejecución. 62 pruebas dirigidas en conjunto.

@@ -34610,13 +34610,19 @@ async function eliminarVenta(fbKey, soloVista) {
   }
   var mostrado = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
   if (!mostrado) return;
+  var ficha = window._ventaDetalleActual;
+  var referencias = [mostrado];
+  if (ficha?.fbKey === fbKey && ficha !== mostrado) referencias.push(ficha);
+  var identidades = referencias.map(function(row){
+    return {id:row.id, numero:row.numero, conversionId:row.conversionId, presupuestoFbKey:row.presupuestoFbKey};
+  });
   window._ventasEliminacionEnCurso = window._ventasEliminacionEnCurso || Object.create(null);
   if (window._ventasEliminacionEnCurso[fbKey]) return;
   window._ventasEliminacionEnCurso[fbKey] = true;
   try {
   var sesionInicial = window.svCapturarContextoOperacion ? window.svCapturarContextoOperacion() : function(){ return false; };
   var rutaInicial = window.location && window.location.hash;
-  var contextoInicial = function(){ return sesionInicial() && (!window.location || window.location.hash === rutaInicial); };
+  var contextoInicial = function(){ return window.fbDB === baseVista && sesionInicial() && (!window.location || window.location.hash === rutaInicial); };
   var v;
   try {
     if (!window.fbDB || !window.fbGet || !window.fbRef) throw Error('No se pudo comprobar la venta original.');
@@ -34625,6 +34631,9 @@ async function eliminarVenta(fbKey, soloVista) {
     var original = snapshotOriginal.val();
     if (!original) throw Error('La venta ya no está disponible. Actualizá el listado.');
     if (original.fbKey != null && original.fbKey !== fbKey) throw Error('La referencia de la venta requiere revisión.');
+    if (identidades.some(function(ref){
+      return Object.keys(ref).some(function(k){ return ref[k] != null && ref[k] !== '' && ref[k] !== original[k]; });
+    })) throw Error('La venta cambió. Abrí la ficha actual antes de eliminar.');
     v = Object.assign({}, original, { fbKey: fbKey });
   } catch (error) { if (contextoInicial()) notify(error.message); return; }
 

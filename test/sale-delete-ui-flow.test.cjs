@@ -153,3 +153,25 @@ test('aviso de eliminación distingue entrega no realizada, regularización y de
  assert.equal(f.calls.length,0);assert.equal(f.backend.commits.length,0);
  assert.deepEqual(f.backend.state,before);assert.deepEqual(f.ui,[]);
 });
+
+for(const field of ['id','conversionId','presupuestoFbKey','detail','database']){
+ test('delete refuses a different conversion before confirmation · '+field,async()=>{
+  const {root,calls,backend}=await fixture();
+  const current=structuredClone(backend.get('sisventas/ventas/s'));
+  const old={...current,fbKey:'s',conversionId:'first',presupuestoFbKey:'budget'};
+  root.ventasList=[old];root._ventaDetalleActual={...old};
+  if(field==='detail')root._ventaDetalleActual.conversionId='other';
+  let prompts=0;
+  root.svConfirm=async()=>{prompts++;return false;};
+  root.fbGet=async()=>{
+   const newer={...old};
+   if(field==='database')root.fbDB={};
+   else if(field!=='detail')newer[field]='other';
+   Object.assign(old,newer);
+   return {val:()=>newer};
+  };
+  await root.eliminarVenta('s');
+  assert.equal(prompts,0);assert.equal(calls.length,0);
+  assert.deepEqual(backend.get('sisventas/ventas/s'),current);
+ });
+}

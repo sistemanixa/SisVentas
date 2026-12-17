@@ -4,7 +4,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),Commercial=require('../../js/core/purchase-commercial');
 const backendFixture=require('./purchase-commercial-ui-fixture.cjs');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-async function until(predicate){for(let i=0;i<100;i++){if(predicate())return;await tick();}throw Error('Fictitious SDK stage did not settle');}
+async function until(predicate){const end=performance.now()+5000;do{if(predicate())return;await tick();}while(performance.now()<end);throw Error('Fictitious SDK stage did not settle');}
 function element(tag='button'){
  const attrs=new Map(),node={tagName:tag.toUpperCase(),dataset:{},style:{},disabled:false,isConnected:true,children:[],_html:'',_text:'',
   setAttribute(name,value){attrs.set(name,String(value));},getAttribute:name=>attrs.get(name)??null,removeAttribute:name=>attrs.delete(name),
