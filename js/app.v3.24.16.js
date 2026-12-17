@@ -28903,9 +28903,13 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
     dir:    (document.getElementById('cfg-empresa-dir')||{}).value || 'Patagones 390, Mar del Plata',
     cuit:   (document.getElementById('cfg-empresa-cuit')||{}).value || ''
   };
+  var esFactura = !!facturaVenta.cae;
   var logoImpresion = logoImpresionActualUrl();
+  if (esFactura && !logoImpresion) logoImpresion = logoActualUrl();
+  if (esFactura && logoImpresion === logoFallbackUrl()) logoImpresion = new URL(logoImpresion, document.baseURI).href;
+  var logoMenu = esFactura && !(window.logoImpresionUsarEmpresa === false && window.logoImpresionUrl);
   var logoHTML = logoImpresion
-    ? '<img src="'+logoImpresion+'" alt="'+escapeHTML(empresa.nombre)+'" class="empresa-logo">'
+    ? '<img src="'+escapeHTML(logoImpresion)+'" alt="'+escapeHTML(empresa.nombre)+'" class="empresa-logo'+(logoMenu?' logo-menu-fiscal':'')+'">'
     : '<div style="font-size:24px;font-weight:700;letter-spacing:-.5px">'+escapeHTML(empresa.nombre)+'</div>';
 
   // Datos del cliente desde clientesData por ID real; nombre solo como fallback dentro del resolvedor.
@@ -29049,7 +29053,7 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
     'tr:last-child td{border-bottom:none}' +
     '.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:16px;margin-bottom:16px;border-bottom:3px solid #1e293b}' +
     '.logo-area{display:flex;align-items:center;gap:13px;min-height:58px}' +
-    '.empresa-logo{display:block;width:auto;max-width:96px;height:auto;max-height:58px;object-fit:contain;flex:0 0 auto}' +
+    '.logo-menu-fiscal{background:#101c30;border-radius:7px;box-sizing:border-box;padding:4px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.empresa-logo{display:block;width:auto;max-width:96px;height:auto;max-height:58px;object-fit:contain;flex:0 0 auto}' +
     '.empresa-text{font-size:11px;color:#64748b;line-height:1.55;text-align:left;display:flex;flex-direction:column;justify-content:center}' +
     '.empresa-nombre{font-size:13px;font-weight:700;color:#1e293b;margin-bottom:2px}' +
     '.comp-area{text-align:right}' +
