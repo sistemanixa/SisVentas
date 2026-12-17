@@ -39,7 +39,7 @@ test('the actual claim modal displays an unlinked state and retains sparse histo
   _svResolverClienteDocumento:()=>null,_buscarOTCanonicaPorClave:()=>null,
   spFormatFecha:()=>'',escapeHTML:String,spTextoHistorialLegible:String,spRenderAcciones:()=>{}};
  vm.createContext(c);
- vm.runInContext(functionSource('spAbrirModal'),c);
+ vm.runInContext(functionSource('spLimpiarAdjunto')+'\n'+functionSource('spAbrirModal'),c);
  c.spAbrirModal('claim');
  a.equal(element('sp-modal-ot-link').textContent,'Sin OT ni venta vinculadas');
  a.match(element('sp-modal-historial').innerHTML,/Cerrado.*Retiradas/);

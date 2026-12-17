@@ -7083,3 +7083,7 @@ Contrato experimental sin montaje. Alcances domicilio y grupo, principal conserv
 ### V4: conservar las relaciones al cancelar preparaciones y presupuestos
 
 123/123 casos locales combinados. Se comprueban revisión de pedido y orígenes, cambios en presupuesto y retiro del enlace al volver. El plan probado con SQLite no acredita la exclusión final de órdenes concurrentes en Firebase. Se conserva la activación existente.
+
+### V4: conciliar el último centavo entre Cuenta y Cobranzas
+
+77/77 pruebas Node. Doble clic, dos operadores y dos vistas, una sola imputación. Una venta de otro ciclo no queda pendiente como si hubiera fallado la red. Un error de lectura posterior conserva el intento. El ensayo aislado de ARCA vuelve a terminar antes de Soporte y el de reclamo carga el retiro del adjunto. Sin cambios en sus aserciones.
