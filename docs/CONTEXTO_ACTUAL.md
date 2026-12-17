@@ -7131,3 +7131,7 @@ Corte funcional cbd070e8. Se cotejaron 510 fuentes, 49 con cambios respecto de c
 ### V4: registrar cierre de la ronda local del 17 de diciembre
 
 Seis entregas. Selección técnica de 1.786 archivos en 28 lotes con 16.985 pruebas aprobadas y 74 omitidas, sin fallos. Alcance, exclusiones y pendientes de Firebase en docs/v4/integracion-17-diciembre.md. Sin publicación.
+
+### V4: verificar cotizaciones pendientes al cambiar de proveedor
+
+V4-17. Ocho pruebas locales del controlador de cotización. Si cambia la URL general o de la fila, la clave del proveedor, el precio o el producto, la respuesta se descarta. Una respuesta o error de la consulta anterior no retira la solicitud nueva. Servicio sustituido, pendiente uso real. Pruebas adicionales de persistencia y recuperación 90/90 en round2durable.tap. Contratos adicionales 19 aprobadas y una omitida en round2contracts.tap.
