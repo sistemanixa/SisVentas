@@ -228,3 +228,33 @@ test('un cobro USD por saldo total conserva el redondeo y rechaza un saldo que c
  assert.equal(result.resultados[0].pago.saldoRestante,0);assert.equal(result.resultados[0].pago.ajusteRedondeoARS,.1);
  assert.equal(result.resultados[0].pago.montoUSD,.06);assert.equal(f.commits.length,1);
 });
+test('Recibo múltiple: lectura acotada, orden estable y nueva frontera al cambiar venta',async t=>{
+ const sales=Object.fromEntries(Array.from({length:12},(_,i)=>['v'+i,{id:'V-'+i,total:100,totalPagado:0}]));
+ const f=fixture({sales}),body=f.register(),o=body.opciones;
+ o.solicitudes=Object.keys(sales).map((ventaFbKey,i)=>({...o.solicitudes[0],ventaFbKey,pagoKey:'multi_'+i}));
+ o.montoTotal=480;
+ const first=await f.commands.execute(f.actor,body);
+ let active=0,peak=0,count=0,bytes=0,race=false,seen=0;
+ for(const method of ['read','readAsUser']){
+  const original=f.store[method].bind(f.store);
+  f.store[method]=async(path,...args)=>{
+   if(!path.startsWith('sisventas/'))return original(path,...args);
+   count++;peak=Math.max(peak,++active);
+   try{
+    await new Promise(resolve=>setTimeout(resolve,path.endsWith('_0')?16:10));
+    const value=await original(path,...args);
+    bytes+=Buffer.byteLength(JSON.stringify(value));
+    if(race&&path==='sisventas/ventas/v0'&&++seen===1)f.state.sisventas.ventas.v0.cliente='Cambio ficticio';
+    return value;
+   }finally{active--;}
+  };
+ }
+ const start=performance.now(),result=await f.commands.execute(f.actor,copy(body));
+ t.diagnostic(JSON.stringify({count,bytes,peak,elapsed:performance.now()-start}));
+ assert.deepEqual(result.resultados,first.resultados);
+ assert.equal(count,36);assert.ok(peak>1&&peak<=6);
+ race=true;
+ const retry=await f.commands.execute(f.actor,copy(body));
+ assert.equal(retry.resultados[0].venta.cliente,'Cambio ficticio');
+ assert.equal(seen,4);assert.equal(f.commits.length,1);
+});

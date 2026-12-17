@@ -1,7 +1,7 @@
 'use strict';
 const {digest}=require('./labor-guard');
 const Index=require('./payment-membership-index');
-const {createPaymentSnapshot}=require('./payment-snapshot');
+const {createPaymentSnapshot,pool}=require('./payment-snapshot');
 const Sales=require('./commercial-models/sales-read-model');
 const Money=require('./commercial-models/commercial-money');
 const {validate:validateJSON}=require('./labor-write-gateway');
@@ -68,15 +68,19 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
   // No financial operation is replayed and no hydration receipt is written.
   for(let attempt=0;attempt<3;attempt++){
    const before=Index.validateCoverage(await store.read(Index.COVERAGE_PATH)),out=[],saleDigests=[];
-   for(const link of result.links||[]){
+   // Keep the two read phases separate. The pool preserves receipt order
+   // and drains in-flight work on error before we exit this attempt.
+   const links=result.links||[];
+   const rows=await pool(links,async link=>{
     const payment=await store.readAsUser('sisventas/pagos/'+link.pagoKey,actor),sale=await store.read('sisventas/ventas/'+link.ventaKey);
     if(!payment||!sale)throw fail(409,'El cobro está confirmado, pero su venta o registro ya no está disponible');
-    saleDigests.push(digest(sale));out.push(collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined));
-   }
+    return {hash:digest(sale),view:collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined)};
+   });
+   for(const row of rows){saleDigests.push(row.hash);out.push(row.view);}
    let changed=false;
-   for(let i=0;i<(result.links||[]).length;i++){
-    const link=result.links[i],sale=await store.read('sisventas/ventas/'+link.ventaKey);
-    if(digest(sale)!==saleDigests[i]){changed=true;break;}
+   for(let i=0;i<links.length;i+=6){
+    const hashes=await pool(links.slice(i,i+6),async link=>digest(await store.read('sisventas/ventas/'+link.ventaKey)));
+    if(hashes.some((hash,j)=>hash!==saleDigests[i+j])){changed=true;break;}
    }
    const after=Index.validateCoverage(await store.read(Index.COVERAGE_PATH));
    if(!changed&&digest(before)===digest(after)){

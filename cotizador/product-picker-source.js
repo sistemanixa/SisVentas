@@ -25,8 +25,16 @@ function create({read,readAsUser,queryIndex,queryProductsAsUser,verifyActor,quot
  const pairs=Object.entries(block||{}).sort(([a],[b])=>compareKeys(a,b)).filter(([k])=>!last||compareKeys(k,last)>0||decoded?.offset&&k===last).slice(0,MAX_CANDIDATES+1);
  const candidates=pairs.slice(0,MAX_CANDIDATES),items=[],fetched=new Map(),masters=new Map();let scanned=0,lastScanned=last,offerContinuation=null,offerProductReads=target?1:0,masterBytes=0;
  async function captureMasters(choices){const ids=[...new Set(choices.map(c=>c.providerKey))].filter(k=>!masters.has(k));if(ids.length+masters.size>64)throw fail('SV_PRODUCT_PICKER_REVIEW','Afiná la búsqueda para reducir proveedores.');let position=0;await Promise.all(Array.from({length:Math.min(6,ids.length)},async()=>{while(position<ids.length){const id=ids[position++],value=await read('sisventas/proveedores/'+id);masterBytes+=Buffer.byteLength(M.canonical(value));if(masterBytes>MAX_PAGE_BYTES)throw fail('SV_PRODUCT_PICKER_REVIEW','Los proveedores exceden el límite de respuesta.');masters.set(id,value);}}));}
- if(q.gram){let position=0,bytes=Buffer.byteLength(M.canonical(block));await Promise.all(Array.from({length:Math.min(6,candidates.length)},async()=>{while(position<candidates.length){const [k,v]=candidates[position++];if(!M.key(k)||v!==true)throw fail('SV_PRODUCT_PICKER_INDEX','El índice requiere revisión.',503);const r=await read(lane+'/rows/'+k);bytes+=Buffer.byteLength(M.canonical(r));if(bytes>MAX_PAGE_BYTES)throw fail('SV_PRODUCT_PICKER_LIMIT','Los candidatos exceden el límite de bytes.',503);fetched.set(k,r);}}));}
- for(const [k,indexValue]of candidates){if(!M.key(k)||q.gram&&indexValue!==true)throw fail('SV_PRODUCT_PICKER_INDEX','El índice requiere revisión.',503);scanned++;lastScanned=k;
+ // Leer primero una página. Si el filtro descarta filas, completar con el mismo tope global.
+ let position=0,bytes=0;
+ async function fetchThrough(end){
+  await Promise.all(Array.from({length:Math.min(6,end-position)},async()=>{while(position<end){const [k,v]=candidates[position++];if(!M.key(k)||v!==true)throw fail('SV_PRODUCT_PICKER_INDEX','El índice requiere revisión.',503);const r=await read(lane+'/rows/'+k);bytes+=Buffer.byteLength(M.canonical(r));if(bytes>MAX_PAGE_BYTES)throw fail('SV_PRODUCT_PICKER_LIMIT','Los candidatos exceden el límite de bytes.',503);fetched.set(k,r);}}));}
+ if(q.gram){
+  for(const [key,entry] of candidates)if(!M.key(key)||entry!==true)throw fail('SV_PRODUCT_PICKER_INDEX','El índice requiere revisión.',503);
+  bytes=Buffer.byteLength(M.canonical(block));await fetchThrough(Math.min(limit,candidates.length));}
+ for(const [k,indexValue]of candidates){
+ if(q.gram&&scanned===position)await fetchThrough(candidates.length);
+ if(!M.key(k)||q.gram&&indexValue!==true)throw fail('SV_PRODUCT_PICKER_INDEX','El índice requiere revisión.',503);scanned++;lastScanned=k;
  const row=q.gram?fetched.get(k):indexValue;if(row==null)continue;if(row.productKey!==k||row.schema!==1)throw fail('SV_PRODUCT_PICKER_INDEX','Identidad de índice inválida.',503);
  const searchable=scope.identityOnly?{...row,fields:{...row.fields,principales:M.normalize(row.code+' '+row.name),codigo:M.normalize(row.code),nombre:M.normalize(row.name)}}:row;
  if(!eligible(row,scope)||!M.matches(searchable,q,scope.options))continue;

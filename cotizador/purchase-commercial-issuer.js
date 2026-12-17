@@ -67,11 +67,27 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
    const privateQueries=structuredClone(queries);
    scope.beforeCommit(async({readFresh,queryFresh})=>{
     const suppliers=new Map();
+    // Keep every final read. Only adjacent inventory points share a window.
+    const batch=[];
+    async function flush(){
+     const results=await Promise.allSettled(batch.splice(0).map(async([path,before])=>{
+      if(F.digest(await readFresh(path))!==F.digest(before))throw fail();
+     }));
+     const error=results.find(r=>r.status==='rejected');
+     if(error)throw error.reason;
+    }
     for(const [path,before]of privateSnapshots){
+     if(/^sisventas\/(?:compras_resumen\/)?inventario_operativo\/[-A-Za-z0-9_]{1,160}$/.test(path)){
+      batch.push([path,before]);
+      if(batch.length===4)await flush();
+      continue;
+     }
+     if(batch.length)await flush();
      const value=await readSupplierField(suppliers,path,readFresh);
      if(F.digest(value)!==F.digest(before))throw fail();
      if(/^sisventas\/proveedores\/[-A-Za-z0-9_]{1,160}$/.test(path))suppliers.set(path,structuredClone(value));
     }
+    if(batch.length)await flush();
     for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
    const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,resolutionTarget,patch:structuredClone(patch)});
    try{scope.issuePurchaseApproval(ticket);if(plans.has(ticket))throw fail();}finally{plans.delete(ticket);}

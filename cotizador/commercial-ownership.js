@@ -172,7 +172,10 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   const records=actor&&actor.role!=='admin'?Object.fromEntries(Object.entries(loaded||{}).filter(([,r])=>!Object.hasOwn(r,'responsableUid')||r.responsableUid===actor.uid)):loaded||{};
   // Only complete list reads opt into a wider bounded pool. Point lookups and
   // write validation retain their existing six-reader limit and fresh reads.
-  const budgets=domain==='ventas'?await linkedBudgets(records,useCollectionReader?listReadConcurrency:6):null;
+  const budgets=domain==='ventas'?await linkedBudgets(
+   // list también publica autor original y conversión. visibleRecords sólo resuelve propiedad.
+   useCollectionReader?records:actor.role==='admin'?{}:Object.values(records).filter(r=>!Object.hasOwn(r,'responsableUid')),
+   useCollectionReader?listReadConcurrency:6):null;
   if(c.scoped)for(const r of Object.values(records)){
    const source=domain==='ventas'?budgets?.[linkedBudgetKey(r?.presupuestoFbKey)]:null,candidate=Object.hasOwn(r,'responsableUid')?r:source||r;
    // Sólo la resolución histórica por nombre necesita el directorio completo
@@ -238,10 +241,10 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   }finally{if(listener)ref.off('value',listener);}
  }
  async function visibleRecords(actor,domain){const {c,records,budgets}=await recordsContext(domain,undefined,false,actor);return Object.fromEntries(Object.entries(records).filter(([,r])=>actor.role==='admin'||recordOwner(r,domain,c,budgets)===actor.uid));}
- async function authorizedRecord(actor,domain,record,c){
+ async function authorizedRecord(actor,domain,record,c,readSource=read){
   if(!record||typeof record!=='object'||Array.isArray(record))throw fail(404,'Registro no disponible');
   const budgets=Object.create(null),source=linkedBudgetKey(record.presupuestoFbKey);
-  if(actor.role!=='admin'&&domain==='ventas'&&!Object.hasOwn(record,'responsableUid')&&source)budgets[source]=await read('sisventas/presupuestos/'+source);
+  if(actor.role!=='admin'&&domain==='ventas'&&!Object.hasOwn(record,'responsableUid')&&source)budgets[source]=await readSource('sisventas/presupuestos/'+source);
   if(actor.role!=='admin')await legacyPeople(c,Object.hasOwn(record,'responsableUid')?record:budgets[source]||record);
   if(actor.role!=='admin'&&recordOwner(record,domain,c,budgets)!==actor.uid)throw fail(404,'Registro no disponible');
   return record;
@@ -275,16 +278,23 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   assertReadContext(actor,domain,c);
   return authorizedRecord(actor,domain,record,c);
  }
- async function selectedRecords(actor,domain,ids,c,asUser=false){
+ async function selectedRecords(actor,domain,ids,c,asUser=false,pointRead=read){
   if(!['ventas','presupuestos'].includes(domain)||!Array.isArray(ids))throw fail(404,'Registros no disponibles');
   const selected=[...new Set(ids.filter(recordKey))],result=Object.create(null);
   if(!selected.length)return result;
   // Un contexto fresco para este conjunto exacto, nunca para otra operación.
   assertReadContext(actor,domain,c);let cursor=0,error;
+  // Una sola promesa por origen en este lote de lectura. Nunca entre solicitudes
+  // ni para originales que se usan como evidencia de cobros.
+  const sources=new Map();
+  function readSource(path){
+   if(!sources.has(path))sources.set(path,read(path));
+   return sources.get(path);
+  }
   await Promise.all(Array.from({length:Math.min(6,selected.length)},async()=>{
    while(!error&&cursor<selected.length){
     const id=selected[cursor++];
-    try{const path='sisventas/'+domain+'/'+id,original=asUser?await readAsUser(path,actor):await read(path);result[id]=await authorizedRecord(actor,domain,original,c);if(asUser)authorizedOriginals.set(result[id],{actor,domain,id,binding:actorBinding(actor),hash:require('./labor-guard').digest(result[id])});}
+    try{const path='sisventas/'+domain+'/'+id,original=asUser?await readAsUser(path,actor):await pointRead(path);result[id]=await authorizedRecord(actor,domain,original,c,asUser?read:readSource);if(asUser)authorizedOriginals.set(result[id],{actor,domain,id,binding:actorBinding(actor),hash:require('./labor-guard').digest(result[id])});}
     catch(e){if(e.statusCode!==404)error=e;}
    }
   }));
@@ -294,6 +304,18 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
  async function visibleRecordsByIds(actor,domain,ids){
   if(!['ventas','presupuestos'].includes(domain)||!Array.isArray(ids))throw fail(404,'Registros no disponibles');
   if(!ids.some(recordKey))return Object.create(null);
+  // Sólo la ficha individual de una petición autenticada por esta instancia.
+  // Solapar las dos lecturas como assertRecord. Validar el contexto fresco
+  // antes de procesar el original. No reutilizar autorización ni datos.
+  if(domain==='ventas'&&ids.length===1&&actor.domain===domain&&requestContexts.has(actor)&&requestBindings.get(actor)===actorBinding(actor)){
+   const id=ids[0];
+   const [fresh,point]=await Promise.allSettled([context(scopedReads?actor.uid:undefined),read('sisventas/ventas/'+id)]);
+   if(fresh.status==='rejected')throw fresh.reason;
+   return selectedRecords(actor,domain,[id],fresh.value,false,async()=>{
+    if(point.status==='rejected')throw point.reason;
+    return point.value;
+   });
+  }
   return selectedRecords(actor,domain,ids,await context(scopedReads?actor.uid:undefined));
  }
  // Only an actor just issued by this exact authorizer can consume its private

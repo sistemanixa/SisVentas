@@ -23,15 +23,29 @@ function validate(value,depth=0){
 function specific(path){
  parts(path);if(['sisventas','sisventas/config'].includes(path)||forbidden(path))throw fail(400,'Esta operación requiere guardar registros individuales');
 }
-function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseCommercialWrites=false}){
+function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseCommercialWrites=false,parallelProfile=false}){
  const affectedPath=typeof guard?.affects==='function'?path=>guard.affects(path):affected;
  async function authorize(req){
   if(!enabled)throw fail(503,'El nuevo circuito todavía no está habilitado');
   if(req.method!=='POST')throw fail(405,'Método no permitido');
   if(new URL(req.url,'http://localhost').searchParams.has('verComo'))throw fail(403,'Volvé a tu cuenta para guardar');
   const match=String(req.headers?.authorization||'').match(/^Bearer\s+(\S+)$/i);if(!match)throw fail(401,'Sesión requerida');
-  let identity;try{identity=await auth.verifyIdToken(match[1],true);}catch(_){throw fail(401,'La sesión venció; volvé a ingresar');}
-  const role=(await db.ref('sv_chat_roles/'+identity.uid).get()).val();
+  // Only overlap reads within this authorization. Never reuse a prior decision.
+  const profile=async user=>(await db.ref('sv_chat_roles/'+user.uid).get()).val();
+  let identity,role;
+  if(parallelProfile&&typeof auth.verifyIdTokenWithContext==='function'){
+   let result;
+   try{
+    result=await auth.verifyIdTokenWithContext(match[1],async user=>{
+     try{return {value:await profile(user)};}catch(error){return {error};}
+    });
+   }catch(_){throw fail(401,'La sesión venció; volvé a ingresar');}
+   if('error' in result.context)throw result.context.error;
+   identity=result.identity;role=result.context.value;
+  }else{
+   try{identity=await auth.verifyIdToken(match[1],true);}catch(_){throw fail(401,'La sesión venció; volvé a ingresar');}
+   role=await profile(identity);
+  }
   if(role?.activo!==true||!['admin','administrativo','vendedor','tecnico','tecnico_vendedor','distribuidor'].includes(role.rol))throw fail(403,'Usuario sin acceso');
   return {uid:identity.uid,claims:identity};
  }

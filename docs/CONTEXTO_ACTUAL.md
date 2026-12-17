@@ -1,3 +1,7 @@
+## V3 · Servidor · 16/12/2026
+
+Seis optimizaciones sobre cebf1ce9. Lecturas acotadas de ventas y catálogo, paralelismo limitado en extractos, recibos, autorización de eliminación y revalidación de compras. 441/441 pruebas focalizadas con datos ficticios. Sin cambios en Hosting ni reglas. Se verifica Cloud Run por separado.
+
 ## 2026-12-16 · Instalación por renglón sobre f89e2a98
 
 Reutilizar filas primarias de otras OT de la misma venta, con consulta completa final y lectura puntual de destinos secundarios. Ensayo sintético de tres filas, una instalada y dos intactas, 47 a 45 GET con otra OT, rechazo por cambio concurrente. 186 pruebas focales aprobadas. Separado de Entregar. Candidato local sin desplegar.
