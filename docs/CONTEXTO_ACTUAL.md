@@ -7011,3 +7011,7 @@ Se capturan las referencias visibles antes de la lectura. Cinco rechazos reprodu
 ### V4: identificar cada conversión y retorno y rechazar fichas de otro ciclo
 
 UUID recuperable por sesión y base. El contacto automático y los eventos comparten identidad. Se conserva la clave determinista de venta. Auditoría en formato mapa o lista. 101 pruebas combinadas en Node, pendiente comprobación del candidato integrado en navegador. Sin acciones reales.
+
+### V4: comprobar reconversión, anticipos y recuperación del saldo
+
+13 casos del controlador y anticipo, parcial y saldo. 37 verificaciones adicionales de dependencias, impacto y retorno. Dos cambios revisados entre 108 fuentes del paquete aislado: retorno y modelo económico. Sello ajustado a cd04c12e. Uso real pendiente.
