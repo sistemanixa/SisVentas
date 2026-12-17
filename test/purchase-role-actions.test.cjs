@@ -47,3 +47,15 @@ test('Roles cancela antes de escribir cuando cambia la conexión',async()=>{
  const f=rolesFixture(w=>{w.fbDB={};});
  assert.equal(await f.w.guardarPermisosRoles(),false);assert.equal(f.saved,null);
 });
+test('Roles descarta propuesta ante revisión, retiro de la tabla o cambio de ruta',async()=>{
+ for(const change of [w=>w.PERMISOS_ROLES.admin.indiceRevision++,w=>w._svRolesListos=false,w=>w.svRutaPermisos=()=> 'otra']){
+  const f=rolesFixture(change);
+  assert.equal(await f.w.guardarPermisosRoles(),false);assert.equal(f.saved,null);assert.equal(f.applied,0);
+ }
+});
+test('Roles requiere recarga después de perder la confirmación de una edición',async()=>{
+ const f=rolesFixture(),tx=f.w.fbRunTransaction;let sent=0;
+ f.w.fbRunTransaction=async(...args)=>{sent++;await tx(...args);throw Error('ACK');};
+ assert.equal(await f.w.guardarPermisosRoles(),false);await f.w.guardarPermisosRoles();
+ assert.equal(sent,1);assert.equal(f.applied,0);assert.equal(f.actual.admin.indiceRevision,8);
+});

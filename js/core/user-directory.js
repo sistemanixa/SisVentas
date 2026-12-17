@@ -3,8 +3,8 @@
  let generation=0,own=null,watching=false,signalStop=null,roleStop=null,pending=null,contextKey='',again=false;
  const subscriptions=new Set(),enabled=root.SV_USER_DIRECTORY_V2===true;
  const reads=new Map();
- const session=()=>({user:root.fbAuth?.currentUser,view:root.currentUserUid||'',role:root.currentRole||'',epoch:generation});
- const valid=c=>c.epoch===generation&&c.user===root.fbAuth?.currentUser&&c.view===(root.currentUserUid||'')&&c.role===(root.currentRole||'');
+ const session=()=>({db:root.fbDB,user:root.fbAuth?.currentUser,view:root.currentUserUid||'',role:root.currentRole||'',epoch:generation});
+ const valid=c=>c.db===root.fbDB&&c.epoch===generation&&c.user===root.fbAuth?.currentUser&&c.view===(root.currentUserUid||'')&&c.role===(root.currentRole||'');
  function abortable(task,signal){
   if(!signal)return Promise.resolve(task);
   if(signal.aborted)return Promise.reject(Object.assign(Error('La preparación fue cancelada'),{name:'AbortError'}));
@@ -43,7 +43,9 @@
   }finally{if(controller){clearTimeout(timer);signal.removeEventListener('abort',abort);}}
  }
  async function profile(user,options){
-  const epoch=generation;const data=await request('perfil',user,()=>epoch===generation&&user===root.fbAuth?.currentUser,options);
+  const c=session(),current=()=>valid(c)&&user===root.fbAuth?.currentUser;
+  const data=await request('perfil',user,current,options);
+  if(!current())throw Error('La sesión cambió');
   if(data.profile?.uid!==user.uid)throw Error('Perfil de otra identidad');own=data.profile;watchRole(user);return data.profile;
  }
  const snapshot=users=>({exists:()=>users.length>0,val:()=>Object.fromEntries(users.map(p=>[p.fbKey,p]))});
@@ -53,11 +55,11 @@
  function stop(){generation++;reads.clear();own=null;pending=null;again=false;stopWatching();subscriptions.clear();}
  function ensureContext(){const next=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole].join('|');if(next!==contextKey){const previous=own;stop();own=previous?.uid===root.fbAuth?.currentUser?.uid?previous:null;contextKey=next;root.usuariosData=own&&own.uid===root.currentUserUid?[own]:[];}}
  function watchRole(user){
-  if(roleStop||!root.fbOnValue||!root.fbDB)return;const epoch=generation;
+  if(roleStop||!root.fbOnValue||!root.fbDB)return;const epoch=generation,db=root.fbDB;
   roleStop=root.fbOnValue(root.fbRef(root.fbDB,'sv_chat_roles/'+user.uid),snap=>{
-   if(epoch!==generation||user!==root.fbAuth?.currentUser)return;const i=snap.val();
+   if(db!==root.fbDB||epoch!==generation||user!==root.fbAuth?.currentUser)return;const i=snap.val();
    if(i?.activo!==true||(own&&i.rol!==own.rol)){stop();root.usuariosData=[];root._cancelarAutenticacionParcial?.('Tu acceso cambió. Volvé a ingresar.');}
-  },e=>{if(epoch!==generation)return;if(String(e.code||'').toLowerCase().includes('permission_denied')){stop();root.usuariosData=[];root._cancelarAutenticacionParcial?.('No se pudo validar tu acceso. Volvé a ingresar.');}});
+  },e=>{if(db!==root.fbDB||epoch!==generation||user!==root.fbAuth?.currentUser)return;if(String(e.code||'').toLowerCase().includes('permission_denied')){stop();root.usuariosData=[];root._cancelarAutenticacionParcial?.('No se pudo validar tu acceso. Volvé a ingresar.');}});
  }
  async function refresh({joinPending=false}={}){
   if(root.navigator?.onLine===false)return;if(pending){if(!joinPending)again=true;return pending;}if(!subscriptions.size)return;
@@ -102,7 +104,7 @@
   };
   appStop=release;return release;
  }
- document.addEventListener('sisventas:session-ended',()=>{stop();appStop?.();});
+ for(const event of ['sisventas:session-ended','sisventas:database-changed'])document.addEventListener(event,()=>{stop();appStop?.();root.usuariosData=[];});
  // Sólo estos avisos de regreso se unen a una lectura existente. La señal
  // RTDB del directorio y refresh explícito conservan una actualización nueva.
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh({joinPending:true});});

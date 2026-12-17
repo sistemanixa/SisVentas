@@ -7825,7 +7825,8 @@ function _cobroPrepararIntento(firma, datos, slot) {
   var user = window.fbAuth?.currentUser, rol = typeof currentRole === 'undefined' ? '' : currentRole;
   var revision = window.PERMISOS_ROLES?.[rol]?.indiceRevision, epoch = window._svOperacionesSesionEpoch || 0;
   var vista = window._impersonacionOriginal, contexto = svCapturarContextoOperacion();
-  function vigente() { return !!uid && !!user && user.uid === uid && contexto() && !vista && !window._impersonacionOriginal && uid === currentUserUid && user === window.fbAuth?.currentUser && rol === currentRole && revision === window.PERMISOS_ROLES?.[rol]?.indiceRevision && epoch === (window._svOperacionesSesionEpoch || 0); }
+  var db=window.fbDB,url=db?.app?.options?.databaseURL;
+  function vigente() { return db===window.fbDB && url===db?.app?.options?.databaseURL && !!uid && !!user && user.uid === uid && contexto() && !vista && !window._impersonacionOriginal && uid === currentUserUid && user === window.fbAuth?.currentUser && rol === currentRole && revision === window.PERMISOS_ROLES?.[rol]?.indiceRevision && epoch === (window._svOperacionesSesionEpoch || 0); }
   if (!vigente()) throw Object.assign(new Error('Volvé a tu cuenta para registrar el cobro.'), {code:'SV_LABOR_SESSION',svLaborAttempted:false});
   var payload = JSON.parse(JSON.stringify(typeof datos === 'function' ? datos() : datos));
   window[nombre] = {firma:firma,datos:payload,vigente:vigente,grupoPago:payload.grupoPago,grupo:payload.grupoPago,pagoKey:payload.solicitudes?.[0]?.pago?.fbKey};
@@ -15976,25 +15977,22 @@ function cerrarConfirmacionVenta() {
 
 // Abre el módulo de cobranzas con la venta precargada
 function abrirCobroRapido(ventaId, total, cliente) {
-  // Mostrar botón de volver al entrar desde una venta
-  setTimeout(function() {
-    var btnVolver = document.getElementById('cob-volver-venta');
-    if (btnVolver) btnVolver.style.display = '';
-  }, 200);
-  // Usar irACobranzasConVenta que precarga todos los campos correctamente
   irACobranzasConVenta(ventaId, 'venta');
 }
 
 function volverADetalleVenta() {
   var ventaId = window._cobOrigenVentaId;
+  var origen=window._svVueltaCobro;
+  window._svVueltaCobro=null;
+  if(origen && (!origen.vigente() || origen.key!==ventaId))ventaId=null;
   var btnVolver = document.getElementById('cob-volver-venta');
   if (btnVolver) btnVolver.style.display = 'none';
   window._cobOrigenVentaId = null;
   if (ventaId && typeof showPage === 'function') {
-    window._ventaDesdeHistorialOrigen = 'cobranzas';
     svNavegarDirecto('detalle', function() {
-      if (typeof verVenta === 'function') verVenta(ventaId);
+      if(origen && !origen.vigente())return;
       window._ventaDesdeHistorialOrigen = null;
+      if (typeof verVenta === 'function') verVenta(ventaId);
     });
   } else if (typeof showPage === 'function') {
     showPage('detalle');
@@ -24298,6 +24296,7 @@ function buscarVentaCob(v) {
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#page-cobranzas .sw'))_hide('cob-drop');});
 function selVentaCob(ventaId, cliente, total, cobrado, saldo) {
+  delete document.getElementById('cob-venta')._svCobroOrigen;
   document.getElementById('cob-venta').value = ventaId;
   document.getElementById('cob-cliente').value = cliente;
   document.getElementById('cob-total-venta').value = total;
@@ -24314,32 +24313,45 @@ function selVentaCob(ventaId, cliente, total, cobrado, saldo) {
 // Navega a Cobranzas y precarga el formulario con los datos reales de la venta,
 // para no tener que volver a buscarla y tipear todo de nuevo.
 function irACobranzasConVenta(ventaId, origen) {
+  if(window._cobroIntento?.datos&&!window._cobroIntento.confirmado){
+    notify('Hay un cobro pendiente. Verificá el guardado antes de abrir otro.');return;
+  }
   try { _cobroReiniciarIntento('cobranzas'); } catch (errorCobroPendiente) { notify(errorCobroPendiente.message);return; }
   var vid = String(ventaId||'').trim();
-  var num = vid.replace(/[^0-9]/g,'');
-  var venta = (ventasList||[]).find(function(v){
-    return v.id === vid || v.fbKey === vid ||
-      (num && (String(v.id).replace(/[^0-9]/g,'') === num || String(v.fbKey||'').replace(/[^0-9]/g,'') === num));
-  });
+  var registros=ventasList||[];
+  var exactas=registros.filter(v=>vid && [v.id,v.fbKey].some(k=>k!=null&&String(k).trim()===vid));
+  var posibles=exactas.length ? exactas : (/^[0-9]+$/.test(vid)
+    ? registros.filter(v=>String(v.id||'').replace(/[^0-9]/g,'')===vid) : []);
+  var venta=posibles.length===1?posibles[0]:null;
+  if(!venta?.fbKey || registros.some(v=>v!==venta&&v.fbKey!==venta.fbKey&&v.id===venta.id)){
+    notify('No se pudo identificar una única venta. Abrí la ficha desde el listado.');return;
+  }
+  var db=window.fbDB, url=db?.app?.options?.databaseURL, actual=svCapturarContextoOperacion();
+  function vigente(){return actual()&&db===window.fbDB&&url===db?.app?.options?.databaseURL&&!window._impersonacionOriginal;}
   showPage('cobranzas', document.querySelector('[onclick*=cobranzas]'));
-  window._cobOrigenVentaId = origen === 'venta' ? vid : null;
-  if (!venta) return;
-  setTimeout(function() {
-    var total   = _svTotalVentaCanonico(venta);
-    var cobrado = _svMontoPagadoVenta(venta);
-    var saldo   = Math.max(0, total - cobrado);
-    selVentaCob(
-      venta.id || '',
-      venta.cliente || '',
-      '$' + total.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}),
-      '$' + cobrado.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}),
-      '$' + saldo.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})
-    );
-    var elFecha = document.getElementById('cob-fecha');
-    if (elFecha && !elFecha.value) elFecha.value = svFechaLocalISO();
-    var elMonto = document.getElementById('cob-monto');
-    if (elMonto) elMonto.focus();
-  }, 150);
+  if(!vigente()||!_svEsPaginaActiva('cobranzas'))return;
+  window._cobOrigenVentaId=origen==='venta'?venta.fbKey:null;
+  window._svVueltaCobro=origen==='venta'?{key:venta.fbKey,vigente:vigente}:null;
+  var volver=document.getElementById('cob-volver-venta');
+  if(volver)volver.style.display=origen==='venta'?'':'none';
+  window._svPagedCollectionSelected=null;
+  var total   = _svTotalVentaCanonico(venta);
+  var cobrado = _svMontoPagadoVenta(venta);
+  var saldo   = Math.max(0, total - cobrado);
+  selVentaCob(
+    venta.id || venta.fbKey,
+    venta.cliente || '',
+    '$' + total.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}),
+    '$' + cobrado.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}),
+    '$' + saldo.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})
+  );
+  var campo=document.getElementById('cob-venta');
+  campo._svCobroOrigen={key:venta.fbKey,id:campo.value,vigente:vigente};
+  var elFecha = document.getElementById('cob-fecha');
+  if (elFecha && !elFecha.value) elFecha.value = svFechaLocalISO();
+  var elMonto = document.getElementById('cob-monto');
+  if (elMonto) elMonto.focus();
+
 }
 
 var _cobMonedaActual = 'ARS';
@@ -24823,7 +24835,7 @@ function showCfgTab(id, el) {
     notify('Solo el administrador puede modificar valores masivamente');
     return;
   }
-  if (id !== 'roles' && _svRolesCerrarCarga) { _svRolesCerrarCarga(); _svRolesCerrarCarga = null; }
+  if (id !== 'roles') svRetirarEditorRoles();
   var generalPanel = document.getElementById('cfg-general');
   if (generalPanel) generalPanel.classList.remove('cfg-dolar-only');
   document.querySelectorAll('.cfg-panel').forEach(function(p){ p.style.display = 'none'; });
@@ -26167,10 +26179,14 @@ function applyDashWidgets() {
 
 function cargarPermisosRoles(opciones) {
   if (!window.fbDB) return Promise.resolve(false);
-  var uidCarga = currentUserUid;
+  var uidCarga = currentUserUid, dbCarga=window.fbDB, authCarga=window.fbAuth?.currentUser;
+  var epochCarga=window._svOperacionesSesionEpoch, rolCarga=window.currentRole;
+  var revisionCarga=window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision;
   var vigenteCarga=opciones?.isCurrent;
   return window.fbGet(window.fbRef(window.fbDB, window.svRutaPermisos())).then(function(snap) {
-    if (uidCarga !== currentUserUid || (vigenteCarga && !vigenteCarga())) return false;
+    if (uidCarga !== currentUserUid || dbCarga!==window.fbDB || authCarga!==window.fbAuth?.currentUser ||
+        epochCarga!==window._svOperacionesSesionEpoch || rolCarga!==window.currentRole ||
+        revisionCarga!==window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision || (vigenteCarga && !vigenteCarga())) return false;
     var data = snap.val();
     aplicarPermisosRolesGuardados(data || {});
     if (typeof applyRole === 'function') applyRole();
@@ -26183,21 +26199,41 @@ var _svRolesCargaId = 0;
 var _svRolesListos = false;
 var _svRolesLoadedRaw = null, _svRolesGuardando = false;
 function _svRolesFingerprint(value){if(value==null)return 'null';if(typeof value!=='object')return JSON.stringify(value);return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+_svRolesFingerprint(value[key])).join(',')+'}';}
+function svRetirarEditorRoles() {
+  ++_svRolesCargaId;
+  _svRolesListos=false;
+  _svRolesLoadedRaw=null;
+  const cerrar=_svRolesCerrarCarga;
+  _svRolesCerrarCarga=null;
+  if (cerrar) cerrar();
+  const cont=document.getElementById('cfg-roles-tabla');
+  if (cont) { cont.textContent=''; cont.setAttribute('aria-busy','false'); }
+}
+['session-ended','role-changed','session-changed','database-changed','permissions-changed'].forEach(name=>{
+  document.addEventListener('sisventas:'+name,svRetirarEditorRoles);
+});
 function renderTablaRoles() {
   var cont = document.getElementById('cfg-roles-tabla');
   if (!cont) return;
+  const actual=svCapturarContextoOperacion(), db=window.fbDB;
+  if (!actual() || currentRole!=='admin' || window._impersonacionOriginal) { svRetirarEditorRoles(); return; }
   var cargaId = ++_svRolesCargaId;
   _svRolesListos = false;
   cont.setAttribute('aria-busy', 'true');
   cont.textContent = '';
   if (_svRolesCerrarCarga) _svRolesCerrarCarga();
   var cerrarCarga = window.SisVentas.carga.mostrar('Cargando roles…');
-  _svRolesCerrarCarga = cerrarCarga;
   var timer;
-  function vigente() { return cargaId === _svRolesCargaId; }
+  _svRolesCerrarCarga = function(){ clearTimeout(timer); cerrarCarga(); };
+  function vigente() {
+    if (cargaId!==_svRolesCargaId) return false;
+    if (!actual() || db!==window.fbDB || window._impersonacionOriginal) { svRetirarEditorRoles(); return false; }
+    return true;
+  }
   function fallo() {
     if (!vigente()) return;
     ++_svRolesCargaId;
+    _svRolesCerrarCarga=null;
     clearTimeout(timer);
     cerrarCarga();
     cont.setAttribute('aria-busy', 'false');
@@ -26217,6 +26253,7 @@ function renderTablaRoles() {
       _svRolesLoadedRaw = structuredClone(data);
       if (data) aplicarPermisosRolesGuardados(data);
       _renderTablaRolesUI();
+      _svRolesCerrarCarga=null;
       _svRolesListos = true;
       cerrarCarga();
       cont.setAttribute('aria-busy', 'false');
@@ -26370,36 +26407,65 @@ function guardarPermisosRoles() {
     nuevos[rol].acciones[grupo][accion] = !!chk.checked;
   });
   if (!window.fbDB) { notify('Sin conexión: no se guardaron los permisos.'); return; }
-  if(window.SVPermissionIndex)nuevos=window.SVPermissionIndex.build(nuevos,['stockoficina'],PERMISOS_ROLES);
+  if(!window.SVPermissionIndex){notify('Recargá para validar los permisos.');return;}
+  nuevos=window.SVPermissionIndex.build(nuevos,['stockoficina'],PERMISOS_ROLES);
   Object.keys(_svRolesLoadedRaw||{}).forEach(function(key){if(key!=='_version'&&!roles.includes(key))nuevos[key]=structuredClone(_svRolesLoadedRaw[key]);});
   if(typeof window.fbRunTransaction!=='function'){notify('Recargá para guardar los permisos con seguridad.');return;}
   var uid=currentUserUid,user=window.fbAuth?.currentUser,epoch=window._svOperacionesSesionEpoch||0,base=_svRolesFingerprint(_svRolesLoadedRaw),dbRoles=window.fbDB;
   _svRolesGuardando=true;
-  function vigente(){return dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser&&currentRole==='admin'&&!window._impersonacionOriginal&&epoch===(window._svOperacionesSesionEpoch||0);}
+  const tabla=_svRolesLoadedRaw,revision=PERMISOS_ROLES.admin?.indiceRevision,ruta=window.svRutaPermisos();
+  function vigente(){return _svRolesListos&&tabla===_svRolesLoadedRaw&&revision===PERMISOS_ROLES.admin?.indiceRevision&&ruta===window.svRutaPermisos()&&dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser&&currentRole==='admin'&&!window._impersonacionOriginal&&epoch===(window._svOperacionesSesionEpoch||0);}
   return svTransaccionConEstadoActual(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual){
     if(!vigente()||base!==_svRolesFingerprint(actual))return;
     return nuevos;
   },vigente).then(function(result){
-    if(!result.committed){if(dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser)notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');return false;}
+    if(!result.committed){if(dbRoles===window.fbDB&&uid===currentUserUid&&user===window.fbAuth?.currentUser&&tabla===_svRolesLoadedRaw){_svRolesListos=false;notify('Los permisos cambiaron o la sesión ya no está vigente. Recargá Roles antes de guardar.');}return false;}
     if(!vigente())return false;
     _svRolesLoadedRaw=structuredClone(result.snapshot.val());
     if(uid===currentUserUid&&user===window.fbAuth?.currentUser&&epoch===(window._svOperacionesSesionEpoch||0))aplicarPermisosRolesGuardados(_svRolesLoadedRaw);
     notify('✓ Permisos guardados');return true;
-  }).catch(function(){if(vigente())notify('No se pudieron confirmar los permisos. Volvé a cargar Roles antes de reintentar.');return false;}).finally(function(){_svRolesGuardando=false;});
+  }).catch(function(){if(vigente()){_svRolesListos=false;notify('No se pudieron confirmar los permisos. Volvé a cargar Roles antes de reintentar.');}return false;}).finally(function(){_svRolesGuardando=false;});
 }
 
 async function restaurarPermisosDefault() {
-  if (!await svConfirm('¿Restaurar los permisos de todos los roles a los valores por defecto del sistema?\nEsto descarta cualquier personalización guardada.')) return;
-  if (!window.fbDB) { notify('Sin conexión: no se restauraron los permisos.'); return; }
-  var nuevos = JSON.parse(JSON.stringify(PERMISOS_DEFAULT));
-  nuevos._version = PERMISOS_VERSION_ACTUAL;
-  return window.fbSet(window.fbRef(window.fbDB,window.svRutaPermisos()), nuevos)
-    .then(function(){
-      aplicarPermisosRolesGuardados(nuevos);
-      renderTablaRoles();
-      notify('✓ Permisos restaurados a los valores por defecto');
-    })
-    .catch(function(){ notify('No se pudieron restaurar los permisos. Se conserva la configuración anterior.'); });
+  if (window.currentRole!=='admin' || window._impersonacionOriginal) {
+    notify('Volvé a tu cuenta de Administrador para configurar Roles.'); return false;
+  }
+  if (_svRolesGuardando) return false;
+  if (!_svRolesListos || !window.fbDB || !window.SVPermissionIndex || !window.fbRunTransaction) {
+    notify('Volvé a cargar Roles antes de restaurar.'); return false;
+  }
+  const sesion=svCapturarContextoOperacion(), db=window.fbDB, anterior=_svRolesLoadedRaw;
+  const base=_svRolesFingerprint(anterior), ruta=window.svRutaPermisos();
+  function vigente() {
+    return sesion() && !window._impersonacionOriginal && db===window.fbDB &&
+      ruta===window.svRutaPermisos() && _svRolesListos && anterior===_svRolesLoadedRaw;
+  }
+  if (!vigente()) return false;
+  _svRolesGuardando=true;
+  try {
+    if (!await svConfirm('¿Restaurar los permisos de todos los roles a los valores por defecto del sistema?\nEsto descarta cualquier personalización guardada.') || !vigente()) return false;
+    const nuevos=window.SVPermissionIndex.build(PERMISOS_DEFAULT,['stockoficina'],anterior||{});
+    nuevos._version=PERMISOS_VERSION_ACTUAL;
+    for (const key of Object.keys(anterior||{})) {
+      if (!Object.hasOwn(nuevos,key)) nuevos[key]=structuredClone(anterior[key]);
+    }
+    const result=await svTransaccionConEstadoActual(window.fbRef(db,ruta),actual=>{
+      if (vigente() && base===_svRolesFingerprint(actual)) return nuevos;
+    },vigente);
+    if (!vigente()) return false;
+    if (!result.committed) {
+      notify('Los permisos cambiaron. Recargá Roles antes de restaurar.'); return false;
+    }
+    _svRolesLoadedRaw=structuredClone(result.snapshot.val());
+    aplicarPermisosRolesGuardados(_svRolesLoadedRaw);
+    renderTablaRoles();
+    notify('✓ Permisos restaurados a los valores por defecto');
+    return true;
+  } catch (error) {
+    if (vigente()) { _svRolesListos=false; notify('No se pudo confirmar la restauración. Recargá Roles antes de reintentar.'); }
+    return false;
+  } finally { _svRolesGuardando=false; }
 }
 const SIDEBAR_PIN_KEY = 'sisventas_sidebar_pinned';
 function sidebarDesktopActivo() {
@@ -35557,7 +35623,16 @@ function registrarPago() {
   if (!window.fbDB) { notify('Sin conexión'); return; }
 
   var ventaIdInput = venta.trim();
-  var ventaObj = _svResolverVentaRegistro({ venta:ventaIdInput, ventaId:ventaIdInput, idVenta:ventaIdInput });
+  var origenCobro=document.getElementById('cob-venta')._svCobroOrigen;
+  var ventaObj;
+  if(origenCobro){
+    var candidatas=(ventasList||[]).filter(v=>v.fbKey===origenCobro.key);
+    if(!origenCobro.vigente()||origenCobro.id!==ventaIdInput||candidatas.length!==1||
+        String(candidatas[0].id||candidatas[0].fbKey)!==ventaIdInput){
+      notify('La selección cambió. Volvé a abrir la venta antes de cobrar.');return;
+    }
+    ventaObj=candidatas[0];
+  }else ventaObj = _svResolverVentaRegistro({ venta:ventaIdInput, ventaId:ventaIdInput, idVenta:ventaIdInput });
   if (!ventaObj || !ventaObj.fbKey) { notify('No se encontró la venta a cobrar. Volvé a seleccionarla.'); return; }
 
   // Usar el ID correcto de la venta (el que está en Firebase, ya migrado)
@@ -35597,10 +35672,11 @@ function registrarPago() {
   // el mismo bloqueo que usa Cuenta Corriente.
   if (!ventaObj || !ventaObj.fbKey) { notify('No se encontró la clave interna de la venta. Volvé a seleccionarla.'); return; }
   window._cobroGuardadoEnCurso = true;
+  var dbCobro=window.fbDB,urlCobro=dbCobro.app?.options?.databaseURL;
   var contextoCobroBase = svCapturarContextoOperacion(), campoCobro = document.getElementById('cob-venta');
   var operacionCobro = {};
   window._cobroOperacionGuardado = operacionCobro;
-  function contextoConfirmacionCobro() { return contextoCobroBase() && window._cobroOperacionGuardado === operacionCobro && campoCobro === document.getElementById('cob-venta') && campoCobro?.isConnected !== false; }
+  function contextoConfirmacionCobro() { return contextoCobroBase() && dbCobro===window.fbDB && urlCobro===dbCobro.app?.options?.databaseURL && window._cobroOperacionGuardado === operacionCobro && campoCobro === document.getElementById('cob-venta') && campoCobro?.isConnected !== false; }
   _cobroBotonGuardar(true, archivoSeleccionado ? 'Preparando comprobante…' : 'Registrando cobro…');
   var documentoCobro = null;
   var medirCobro = ['127.0.0.1','localhost'].includes(window.location?.hostname) && window.performance;
@@ -35610,7 +35686,7 @@ function registrarPago() {
   var envioCobro = inicioCobro;
   return _leerDocumentoGestion(archivoSeleccionado)
     .then(function(documento) {
-      if (!contextoConfirmacionCobro()) throw Object.assign(new Error('La sesión cambió antes de registrar el cobro.'),{code:'SV_LABOR_SESSION',svLaborAttempted:false});
+      if (!contextoConfirmacionCobro() || campoCobro.value.trim()!==ventaIdInput || campoCobro._svCobroOrigen!==origenCobro) throw Object.assign(new Error('La sesión cambió antes de registrar el cobro.'),{code:'SV_LABOR_SESSION',svLaborAttempted:false});
       documentoCobro = documento;
       if (archivoSeleccionado) _cobroBotonGuardar(true, 'Registrando cobro…');
       var firmaIntento = JSON.stringify([
@@ -49010,10 +49086,10 @@ function svCrearProgresoBoton(boton, textoInicial) {
 
 async function _convertirPresupuestoEnVentaAtomico(p, ventaBase, datosAudit, onProgress) {
   var cerrarCarga = window.SisVentas.carga.mostrar('Convirtiendo presupuesto a venta…', {persistirAlNavegar:true});
-  var ownership = window.SVCommercialOwnership;
-  var ventaContext = ownership.captureWriteContext('ventas');
-  var presupuestoContext = ownership.captureWriteContext('presupuestos');
   try {
+    var ownership = window.SVCommercialOwnership;
+    var ventaContext = ownership.captureWriteContext('ventas');
+    var presupuestoContext = ownership.captureWriteContext('presupuestos');
     var inicioFase=Date.now(),faseActual='Preparación';
     function fase(mensaje){
       if(window.SVTracePhases===true)console.info('[V4 conversión]',faseActual,Date.now()-inicioFase);
@@ -49035,9 +49111,23 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     throw new Error('No hay conexión segura para convertir el presupuesto');
   }
   var coincide = window.SVGuardedWrites?.equal || function(a,b){return JSON.stringify(a)===JSON.stringify(b);};
+  var dbOrigen=window.fbDB, urlOrigen=dbOrigen.app?.options?.databaseURL, authOrigen=window.fbAuth;
+  var actor=authOrigen?.currentUser, uidOrigen=window.currentUserUid, rolOrigen=window.currentRole;
+  var revisionOrigen=window.PERMISOS_ROLES?.[rolOrigen]?.indiceRevision, epochOrigen=window._svOperacionesSesionEpoch;
+  function vigente(){
+    return dbOrigen===window.fbDB && urlOrigen===dbOrigen.app?.options?.databaseURL &&
+      authOrigen===window.fbAuth && actor===authOrigen?.currentUser && uidOrigen===window.currentUserUid &&
+      rolOrigen===window.currentRole && revisionOrigen===window.PERMISOS_ROLES?.[rolOrigen]?.indiceRevision &&
+      epochOrigen===window._svOperacionesSesionEpoch && !window._impersonacionOriginal;
+  }
+  function validar(){
+    if(!vigente())throw Object.assign(Error('La sesión cambió. Volvé a abrir el presupuesto.'),{code:'SV_SESSION_CHANGED'});
+  }
+  validar();
   var claveOrigen=p.fbKey;
   var revisado=JSON.parse(JSON.stringify(p));
   var vinculado=await window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true});
+  validar();
   ventaBase=window.SVBudgetConversionCosts.prepare(ventaBase);
   ventaBase=window.SVSaleWriter.prepare(ventaBase,null);
   var fbKey = String(claveOrigen);
@@ -49053,10 +49143,12 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   if (typeof vinculado.conversionOriginal === 'function') presupuestoInicial = vinculado.conversionOriginal();
   else {
     var snapInicial = await window.fbGet(presupuestoRef);
+    validar();
     presupuestoInicial = snapInicial && snapInicial.val ? snapInicial.val() : null;
   }
   if (!presupuestoInicial) throw new Error('El presupuesto ya no existe en la base de datos');
   var existente = await _resultadoConversionPresupuestoExistente(presupuestoInicial, ventaFbKeyDeterminista);
+  validar();
   if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
   // El formulario pudo quedar abierto mientras otro operador editaba el presupuesto.
@@ -49068,6 +49160,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   }
   progreso('Asegurando que no se duplique…');
   var resultadoLock = await window.fbRunTransaction(lockRef, function(lockActual) {
+    validar();
     var inicio = parseInt(lockActual && lockActual.iniciadaEn, 10) || 0;
     var esOtroLockVigente = lockActual && lockActual.token && lockActual.token !== token && (Date.now() - inicio) < 120000;
     if (esOtroLockVigente) return;
@@ -49076,8 +49169,10 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   var lockGuardado = resultadoLock && resultadoLock.snapshot && resultadoLock.snapshot.val ? resultadoLock.snapshot.val() : null;
   if (!resultadoLock || resultadoLock.committed === false || !lockGuardado || lockGuardado.token !== token) {
     var snapConcurrente = await window.fbGet(presupuestoRef);
+    validar();
     var presupuestoConcurrente = snapConcurrente && snapConcurrente.val ? snapConcurrente.val() : null;
     var conversionConcurrente = await _resultadoConversionPresupuestoExistente(presupuestoConcurrente, ventaFbKeyDeterminista);
+    validar();
     if (conversionConcurrente) return conversionConcurrente;
     throw new Error('Este presupuesto se está convirtiendo en otra sesión. Esperá unos segundos y volvé a abrirlo');
   }
@@ -49086,9 +49181,11 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
   try {
     progreso('Leyendo datos definitivos…');
     var snapActual = await window.fbGet(presupuestoRef);
+    validar();
     var presupuestoActual = snapActual && snapActual.val ? snapActual.val() : null;
     if (!presupuestoActual) throw new Error('El presupuesto ya no existe en la base de datos');
     existente = await _resultadoConversionPresupuestoExistente(presupuestoActual, ventaFbKeyDeterminista);
+    validar();
     if (existente) { progreso('Abriendo venta existente…'); return existente; }
 
     var presupuestoBloqueado = Object.assign({}, presupuestoInicial, {conversionEnCurso:lockGuardado});
@@ -49096,6 +49193,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     var numeroReservado = 0;
     progreso('Reservando número de venta…');
     var resultadoContador = await window.fbRunTransaction(window.fbRef(window.fbDB, 'sisventas/contadores/venta'), function(actual) {
+      validar();
       numeroReservado = Math.max(parseInt(actual, 10) || 0, _maxNumeroVentaLocal()) + 1;
       return numeroReservado;
     });
@@ -49131,12 +49229,14 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     updates['presupuestos/' + fbKey + '/audit'] = audit;
     updates['presupuestos/' + fbKey + '/conversionEnCurso'] = null;
     progreso('Creando y vinculando la venta…');
-    venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true});
+    venta = await window.SVSaleWriter.commit({record:venta,key:ventaFbKeyDeterminista,related:updates,conversionBaseline:presupuestoBloqueado,basePath:'sisventas',confirmLocal:true},validar);
+    validar();
     progreso('Verificando vínculo…');
     var verificacionConversion = await Promise.all([
       window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + ventaFbKeyDeterminista)),
       window.fbGet(presupuestoRef)
     ]);
+    validar();
     var ventaVerificada = verificacionConversion[0] && verificacionConversion[0].val ? verificacionConversion[0].val() : null;
     var presupuestoVerificado = verificacionConversion[1] && verificacionConversion[1].val ? verificacionConversion[1].val() : null;
     if (!ventaVerificada || !presupuestoVerificado
@@ -49158,9 +49258,9 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
     progreso('Venta creada. Abriendo detalle…');
     return { presupuesto:presupuestoVerificado, venta:Object.assign({},ventaVerificada,{fbKey:ventaFbKeyDeterminista}), ventaFbKey:ventaFbKeyDeterminista, reutilizada:false };
   } finally {
-    if (lockTomado) {
+    if (lockTomado && vigente()) {
       await window.fbRunTransaction(lockRef, function(lockActual) {
-        if (lockActual == null || coincide(lockActual,lockGuardado)) return null;
+        if (vigente() && coincide(lockActual,lockGuardado)) return null;
         return undefined;
       }).catch(function(){});
     }
@@ -49172,7 +49272,7 @@ async function pptoAccion(accion, opts) {
   const pOriginal = buscarPptoPorRef(pptoActualId);
   const p = pOriginal ? JSON.parse(JSON.stringify(pOriginal)) : null;
   if (!p) { notify('Presupuesto no encontrado'); return; }
-  if (!opts.skipPermission && !pptoAccionPermitidaParaRol(p, accion)) {
+  if (!pptoAccionPermitidaParaRol(p, accion)) {
     notify('Esta acción no está habilitada para tu rol en el estado actual del presupuesto');
     return;
   }
@@ -49201,14 +49301,23 @@ async function pptoAccion(accion, opts) {
     opts.aprobadoEn = ahora;
   }
 
-  if (accion === 'marcar_aceptado') {
-    if (!await svConfirm('¿Registrar la aceptación del cliente y convertir este presupuesto en venta?\n\nLa venta se creará con estado Pendiente de pago.')) return;
-    return pptoAccion('convertir_venta', {
-      skipConfirm: true,
-      skipPermission: true,
-      aceptadoPor: usuario,
-      aceptadoEn: ahora
-    });
+  if (accion === 'marcar_aceptado' || accion === 'convertir_venta') {
+    if(window._pptoConversionEnCurso || pptoAccion.confirmando)return;
+    const aceptar=accion==='marcar_aceptado';
+    const sesion=svCapturarContextoOperacion(),db=window.fbDB,url=db?.app?.options?.databaseURL;
+    const origen=pptoActualId, firma=JSON.stringify(p);
+    var contextoConversion=()=>sesion() && db===window.fbDB && url===db?.app?.options?.databaseURL &&
+      !window._impersonacionOriginal && origen===pptoActualId;
+    pptoAccion.confirmando=true;
+    try {
+      if(!await svConfirm(aceptar?'¿Registrar la aceptación del cliente y convertir este presupuesto en venta?\n\nLa venta se creará con estado Pendiente de pago.':'¿Convertir este presupuesto en venta? El estado de pago inicial será Pendiente de pago.'))return;
+    } finally { pptoAccion.confirmando=false; }
+    if(!contextoConversion())return;
+    if(firma!==JSON.stringify(buscarPptoPorRef(origen)) || !pptoAccionPermitidaParaRol(p,'convertir_venta')){
+      notify('El presupuesto o los permisos cambiaron. Volvé a abrir la ficha antes de convertir.');return;
+    }
+    if(aceptar)opts={aceptadoPor:usuario,aceptadoEn:ahora};
+    accion='convertir_venta';
   }
 
   const transiciones = {
@@ -49218,7 +49327,6 @@ async function pptoAccion(accion, opts) {
     rechazar:         { nuevoEstado:'rechazado',    msg:'Presupuesto rechazado',           auditMsg:'Rechazado' },
     enviar_cliente:   { nuevoEstado:'enviado',      msg:'Enviado al cliente',              auditMsg:'Enviado al cliente' },
     marcar_visto:     { nuevoEstado:'visto',        msg:'Marcado como visto por cliente',  auditMsg:'Cliente marcó como visto' },
-    marcar_aceptado:  { nuevoEstado:'aceptado',     msg:'Aceptación registrada',           auditMsg:'Aceptación del cliente registrada' },
     marcar_rechazado: { nuevoEstado:'rechazado',    msg:'Rechazo del cliente registrado',  auditMsg:'Rechazado por el cliente' },
     reactivar:        { nuevoEstado:'borrador',     msg:'Presupuesto reactivado',          auditMsg:'Reactivado como borrador' },
     modificar_precio: { nuevoEstado: p.estado,      msg:'',                                auditMsg:'' },
@@ -49226,7 +49334,6 @@ async function pptoAccion(accion, opts) {
 
   if (accion === 'convertir_venta') {
     if (!validarProductosActivosDocumento(p.items || p.detalle || p.productos || [], 'convertir el presupuesto en venta')) return;
-    if (!opts.skipConfirm && !await svConfirm('¿Convertir este presupuesto en venta? El estado de pago inicial será Pendiente de pago.')) return;
     if (!window.fbDB) { notify('Sin conexión'); return; }
     if (window._pptoConversionEnCurso) { notify('Ya se está convirtiendo este presupuesto'); return; }
     var clienteRefPpto = (typeof window._svResolverClienteRegistro === 'function')
@@ -49291,6 +49398,7 @@ async function pptoAccion(accion, opts) {
     venta.sinCargo = ventaEsSinCargo(venta);
     if (venta.sinCargo) venta.estadoPago = 'sin_cargo';
     var botonConversionPpto = document.querySelector('[data-ppto-accion="convertir_venta"]');
+    var disabledAntes=botonConversionPpto?.disabled;
     if(botonConversionPpto)botonConversionPpto.disabled=true;
     window._pptoConversionEnCurso = true;
     try {
@@ -49299,17 +49407,18 @@ async function pptoAccion(accion, opts) {
         usuario: opts.aceptadoPor || usuario,
         accion: 'Cliente considerado visto y aceptado al convertir a venta'
       });
+      if(!contextoConversion())return;
       var numeroVenta = (conversion.presupuesto && (conversion.presupuesto.ventaGeneradaId || conversion.presupuesto.ventaId)) || (conversion.venta && conversion.venta.id) || '';
       notify((conversion.reutilizada ? '✓ Venta ya existente ' : '✓ Venta ') + numeroVenta + ' vinculada a ' + p.id);
       svNavegarDirecto('detalle', function() {
-        if (typeof verDetalleVenta === 'function') verDetalleVenta(conversion.ventaFbKey || numeroVenta);
+        if (contextoConversion() && typeof verDetalleVenta === 'function') verDetalleVenta(conversion.ventaFbKey || numeroVenta);
       }, document.querySelector('[onclick*=detalle]'));
     } catch (e) {
-      notify('Error: ' + (e && e.message ? e.message : e));
+      if(contextoConversion())notify('Error: ' + (e && e.message ? e.message : e));
     } finally {
       window._pptoConversionEnCurso = false;
       if (botonConversionPpto && botonConversionPpto.isConnected) {
-        botonConversionPpto.disabled = false;
+        botonConversionPpto.disabled = disabledAntes;
       }
     }
     return;
@@ -55111,9 +55220,16 @@ function abrirVentaDesdeHistorialCliente(ventaRef) {
 // ══════════════════════════════════════════════════════════════════════════════
 
 async function moverVentaAPresupuesto(ventaId) {
-  var cerrarCarga = window.SisVentas.carga.mostrar('Moviendo venta a presupuesto…', {persistirAlNavegar:true});
-  try { return await _svCargaOperacion_moverVentaAPresupuesto.apply(this, arguments); }
-  finally { cerrarCarga(); }
+  if(moverVentaAPresupuesto.enCurso)return;
+  moverVentaAPresupuesto.enCurso=true;
+  var cerrarCarga;
+  try {
+    cerrarCarga=window.SisVentas.carga.mostrar('Moviendo venta a presupuesto…',{persistirAlNavegar:true});
+    return await _svCargaOperacion_moverVentaAPresupuesto.apply(this,arguments);
+  }finally{
+    moverVentaAPresupuesto.enCurso=false;
+    cerrarCarga?.();
+  }
 }
 
 async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
@@ -55124,8 +55240,10 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
   try{
     if(!window.SVSaleReturnCapability)throw Error('Recargá la aplicación para comprobar la actualización.');
     var inicio=Date.now(),dbRetorno=window.fbDB,usuarioRetorno=window.fbAuth?.currentUser;
+    var urlRetorno=dbRetorno.app?.options?.databaseURL, writer=window.SVLaborWrites, epoch=window._svOperacionesSesionEpoch;
     function vigente(){
-      return window.fbDB===dbRetorno&&window.fbAuth?.currentUser===usuarioRetorno&&own===window.SVCommercialOwnership&&
+      return writer===window.SVLaborWrites && epoch===window._svOperacionesSesionEpoch && !window._impersonacionOriginal &&
+        urlRetorno===dbRetorno.app?.options?.databaseURL && window.fbDB===dbRetorno&&window.fbAuth?.currentUser===usuarioRetorno&&own===window.SVCommercialOwnership&&
         own.isWriteContext(context)&&own.isWriteContext(saleContext)&&window.tienePermiso?.('ventas.moverPresupuesto',{args:[ventaId]});
     }
     async function compatible(){
@@ -55150,14 +55268,15 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
     inicio=Date.now();
     if ((v.pptoOrigen||v.presupuestoId)&&!originalKey) throw Error('No se pudo identificar el presupuesto original.');
     if (originalKey&&!capability.originalBudget) throw Error('El servidor todavía no puede reabrir el presupuesto original.');
+    window.SVLaborWriteRecovery?.assertAvailable?.();
     etapaRetorno='reservar_numero';
     var lists=(window.SisVentasCompras?.state?.lists||[]).filter(function(list){return _svRegistroPerteneceVenta(list,v);}),paths=[salePath,budgetPath].concat(lists.map(function(list){return 'sisventas/listas_materiales/'+list.fbKey;})),number=originalKey?null:await reservarSiguientePptoId(),stamp=Date.now(),days=parseInt(document.getElementById('cfg-dias-venc')?.value)||10,budget;
     etapaRetorno='guardar_conversion';
     if(!vigente())throw Error('La sesión o el permiso cambió.');
     if(window.SVTracePhases===true)console.info('[V4 retorno] Preparación (ms)',Date.now()-inicio);
     inicio=Date.now();
-    await window.SVLaborWrites.atomic({paths:paths,purpose:'sale-return-to-budget',originalBudgetPath:originalKey?budgetPath:undefined,build:function(records){
-      if(!own.isWriteContext(context)||!own.isWriteContext(saleContext))throw Error('La sesión cambió.');var original=records[salePath];if(!original)throw Error('La venta ya no está disponible. Volvé al listado.');if(!originalKey&&records[budgetPath])throw Error('Esta venta ya tiene un presupuesto recuperado. No se duplicó.');
+    var acuse=await writer.atomic({paths:paths,purpose:'sale-return-to-budget',originalBudgetPath:originalKey?budgetPath:undefined,build:function(records){
+      if(!vigente())throw Error('La sesión cambió.');var original=records[salePath];if(!original)throw Error('La venta ya no está disponible. Volvé al listado.');if(!originalKey&&records[budgetPath])throw Error('Esta venta ya tiene un presupuesto recuperado. No se duplicó.');
       if(originalKey){
         budget=window.SVSaleBudgetTransition.reopenOriginal(original,records[budgetPath],v.fbKey,window.currentUserUid,stamp);
         number=budget.id||budget.numero;
@@ -55170,11 +55289,17 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
       var changes={};changes[salePath]=null;changes[budgetPath]=budget;
       paths.slice(2).forEach(function(path){var list=records[path];if(!list)throw Error('La preparación cambió.');changes[path]=Object.assign({},list,{estado:'cancelada',exteriorCanceladoEn:stamp,ventaConvertidaPresupuesto:number,canceladaPorUid:window.currentUserUid});});return changes;
     }});
+    if(!vigente())return;
+    if(acuse?.committed!==true)throw Error('No se confirmó el retorno. Revisá el estado de la venta.');
     retornoConfirmado=true;
     if(window.SVTracePhases===true)console.info('[V4 retorno] Escritura (ms)',Date.now()-inicio);
     own.confirmWrite('presupuestos',Object.assign({},budget,{fbKey:budgetKey}),context);own.confirmDelete('ventas',v.fbKey,saleContext);
     notify('Presupuesto '+number+(originalKey?' reabierto.':' creado.'));showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));
-  }catch(error){console.warn('[Volver a presupuesto]',etapaRetorno,error.code||error.statusCode||'sin_codigo');if(retornoConfirmado){notify('El presupuesto '+number+' quedó guardado. Actualizá el listado para verlo; no repitas la conversión.');if(own.isWriteContext(context))showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));}else notify('No se pudo volver a presupuesto: '+error.message);}
+  }catch(error){console.warn('[Volver a presupuesto]',etapaRetorno,error.code||error.statusCode||'sin_codigo');if(window.fbDB!==dbRetorno||window.fbAuth?.currentUser!==usuarioRetorno)return;
+    if(['SV_LABOR_COMMIT_UNCONFIRMED','SV_LABOR_PENDING_OPERATION'].includes(error.code)){
+      notify('Retorno sin confirmar. Verificá el guardado pendiente antes de repetir la operación.');return;
+    }
+    if(retornoConfirmado){notify('El presupuesto '+number+' quedó guardado. Actualizá el listado para verlo; no repitas la conversión.');if(own.isWriteContext(context))showPage('presupuesto',document.querySelector('[onclick*="presupuesto"]'));}else notify('No se pudo volver a presupuesto: '+error.message);}
 }
 
 function ventaEstadoBadge(est) {
@@ -55982,6 +56107,7 @@ function abrirCobrosDesdeDetalleVenta(ventaId) {
   if (!venta) { notify('Venta no encontrada'); return; }
   var ref = venta.id || venta.fbKey || ventaId;
   showPage('cobranzas');
+  window._svVueltaCobro=null;
   window._cobOrigenVentaId = ref;
   setTimeout(function() {
     var volver = document.getElementById('cob-volver-venta');

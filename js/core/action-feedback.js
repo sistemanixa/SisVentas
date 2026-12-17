@@ -17,7 +17,7 @@
  function valid(c){return c.uid===root.currentUserUid&&c.user===root.fbAuth?.currentUser&&c.role===root.currentRole&&c.epoch===(root._svOperacionesSesionEpoch||0);}
  function scope(event){var c=scopes.get(event);if(c)return c;var button=trigger(event);if(!button)return null;c={button:button,context:capture(),disabled:button.disabled,pending:0,dialogs:0,close:null,name:'',stopped:false};scopes.set(event,c);return c;}
  function kind(c,name){var text=name+' '+(c.button.getAttribute?.('aria-label')||c.button.textContent||'');return /elimin|borr|anular/i.test(text)?'eliminar':/guardar|registr|save|crear|confirm|aprobar|aplicar|asignar|enviar|actualizar/i.test(text)?'guardar':/buscar|search|filtrar/i.test(text)?'buscar':/abrir|ver |cargar|mostrar|detalle|editar/i.test(text)?'cargar':'procesar';}
- function ownsIndicator(button){return button.getAttribute?.('aria-busy')==='true'||!!button.querySelector?.('.sv-operation-spinner,.ti-loader-2,.ti-spin,.spin');}
+ function ownsIndicator(button){return button.getAttribute?.('data-ppto-accion')==='convertir_venta'||button.getAttribute?.('aria-busy')==='true'||!!button.querySelector?.('.sv-operation-spinner,.ti-loader-2,.ti-spin,.spin');}
  function show(c){
   if(c.stopped||c.close||!c.pending||waitingDialogs||!valid(c.context))return;
   c.close=api.iniciar({tipo:c.kind,boton:c.button.isConnected&&c.button.tagName!=='FORM'?c.button:null,deshabilitadoInicial:c.disabled,conservarIndicador:ownsIndicator(c.button),persistirAlNavegar:c.kind==='guardar'||c.kind==='eliminar'});

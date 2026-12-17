@@ -136,3 +136,55 @@ for(const change of ['base','role'])test('conversion invalidates snapshot on '+c
  await a.rejects(v.convert(before),/sesión cambió/);
  a.deepEqual(b.get(path),before);a.equal(b.get(target),null);
 });
+
+for(const phase of ['lock','counter'])for(const change of ['role','base','auth','revision','epoch'])test('retiro '+change+' al confirmar '+phase+' no crea ni desvincula venta',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view(),c=v.c;
+ const tx=c.fbRunTransaction;let changed=false;
+ c.fbRunTransaction=async(ref,...args)=>{
+  const result=await tx(ref,...args);
+  if(!changed&&ref.path.endsWith(phase==='lock'?'/conversionEnCurso':'/contadores/venta')){
+   changed=true;
+   if(change==='role')c.currentRole='otro';
+   if(change==='base')c.fbDB={};
+   if(change==='auth')c.fbAuth.currentUser={...c.fbAuth.currentUser};
+   if(change==='revision')c.PERMISOS_ROLES={[c.currentRole]:{indiceRevision:999}};
+   if(change==='epoch')c._svOperacionesSesionEpoch=999;
+  }
+  return result;
+ };
+ await a.rejects(v.convert(b.get(path)),/sesión cambió/);
+ a.equal(changed,true);a.equal(b.get(target),null);a.equal(b.get(path).ventaFbKey,undefined);
+});
+
+test('conversion and original return verify both history coverages together with independent reads',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ await v.edit(b.get(path),'original',terms(100));
+ const read=b.store.read.bind(b.store),active=new Set(),pairs=[];
+ b.store.read=async p=>{
+  active.add(p);
+  if(p.startsWith('sv_client_history/v1/coverage/all/')&&active.has('sv_client_history/v1/coverage/all/ventas')&&active.has('sv_client_history/v1/coverage/all/pagos'))pairs.push(p);
+  try{return await read(p);}finally{active.delete(p);}
+ };
+ await v.convert(b.get(path));
+ const n=pairs.length;
+ b.store.query=async(p,k,v)=>Object.fromEntries(Object.entries(b.get(p)||{}).filter(([,row])=>row[k]===v));
+ const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const cmd={id:'return-paired-demo',kind:'atomic',purpose:'sale-return-to-budget',path:'',value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
+ await b.gateway.write({uid:'u',claims:{uid:'u'}},cmd);
+ a.equal(b.get(target),null);a.equal(b.get(path).total,100);
+ a.ok(n>0);a.ok(pairs.length>n);
+});
+test('inconsistent financial history coverage prevents returning a sale and preserves all original records',async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true),v=view();
+ await v.edit(b.get(path),'original',terms(100));
+ await v.convert(b.get(path));
+ b.store.query=async(p,k,v)=>Object.fromEntries(Object.entries(b.get(p)||{}).filter(([,row])=>row[k]===v));
+ const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const cmd={id:'return-paired-stale',kind:'atomic',purpose:'sale-return-to-budget',path:'',value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
+ const read=b.store.read.bind(b.store),before=structuredClone(b.state),count=b.commits.length;
+ b.store.read=async p=>p==='sv_client_history/v1/coverage/all/pagos'?{originalRecords:999}:read(p);
+ await a.rejects(b.gateway.write({uid:'u',claims:{uid:'u'}},cmd),{code:'SV_CLIENT_HISTORY_INCOMPLETE'});
+ a.equal(b.commits.length,count);a.deepEqual(b.state,before);
+});

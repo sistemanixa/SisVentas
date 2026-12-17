@@ -16,8 +16,17 @@ async function augment({patch,raw,get,enabled=false}){
  const {pool}=require('./payment-snapshot');
  const [state,cc,coverage]=await pool([H.ROOT+'/state','sv_client_accounts_config',P.ROOT+'/coverage/all'],raw);
  if(state?.schema!==1||state.ready!==true||state.dependencyManifest!==1||state.generation!==cfg.generation||!Number.isSafeInteger(state.revision)||cc?.ready!==true||cc.schema!==1||coverage?.ready!==true||coverage.generation!==cc.generation)throw fail('Falta una cobertura coordinada del historial.');
- for(const[domain,count]of [['ventas','salesRecords'],['pagos','paymentRecords']]){const old=await raw(H.ROOT+'/coverage/all/'+domain);if(old?.originalRecords!==coverage[count])throw fail('El historial financiero no coincide con sus fuentes completas.');}
- for(const dependency of directoryPaths){const dependents=await raw(H.ROOT+'/dependents/'+P.hash(dependency))||{};for(const[domain,rows]of Object.entries(dependents)){if(!H.domains.includes(domain))throw fail('Dependencia de historial inválida.');for(const[key,present]of Object.entries(rows||{})){if(!M.key(key)||present!==true)throw fail('Dependencia de historial inválida.');changed[domain].add(key);}}}
+ await pool([['ventas','salesRecords'],['pagos','paymentRecords']],async([domain,count])=>{
+  const old=await raw(H.ROOT+'/coverage/all/'+domain);
+  if(old?.originalRecords!==coverage[count])throw fail('El historial financiero no coincide con sus fuentes completas.');
+ });
+ // Read only the exact dependency buckets already selected by the staged patch.
+ // Merge in source order so completion order cannot change the resulting graph.
+ const paths=[...directoryPaths];
+ for(let i=0;i<paths.length;i+=6){
+  const buckets=await pool(paths.slice(i,i+6),path=>raw(H.ROOT+'/dependents/'+P.hash(path)));
+ for(const dependents of buckets){for(const[domain,rows]of Object.entries(dependents||{})){if(!H.domains.includes(domain))throw fail('Dependencia de historial inválida.');for(const[key,present]of Object.entries(rows||{})){if(!M.key(key)||present!==true)throw fail('Dependencia de historial inválida.');changed[domain].add(key);}}}
+ }
  const read=async path=>overlay(path,await raw(path),patch),originals=new Map(),previous=new Map(),processed=new Set(),financialOnly=new Map(),records=Object.fromEntries(H.domains.map(d=>[d,{}]));let loaded=0;
  const old=async(domain,key)=>{const name=domain+'/'+key;if(!previous.has(name))previous.set(name,await raw(H.ROOT+'/sources/'+name));return previous.get(name);};
  async function original(domain,key){const name=domain+'/'+key;if(originals.has(name))return originals.get(name);if(++loaded>5000)throw fail('La operación reúne demasiados vínculos. Revisá sus registros antes de continuar.');const before=await old(domain,key);if(domain==='pagos'&&!Object.keys(patch).some(path=>path==='sisventas/pagos/'+key||path.startsWith('sisventas/pagos/'+key+'/'))){const financial=await read(P.ROOT+'/sources/payments/'+key);if(financial){if(!before)throw fail('Falta un cobro en la cobertura del historial.');financialOnly.set(name,financial);records.pagos[key]={};originals.set(name,records.pagos[key]);return records.pagos[key];}}if(before?.row.embedded){originals.set(name,null);return null;}const prior=await raw('sisventas/'+name),next=await get('sisventas/'+name);if(prior&&!before)throw fail('Falta un registro original en la cobertura del historial.');if(before&&!prior)throw fail('El historial conserva un original que no pudo verificarse.');if(next)records[domain][key]=next;originals.set(name,next);return next;}

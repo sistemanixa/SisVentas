@@ -105,3 +105,35 @@ test('cerrar y abrir la ventana real de Cuenta corriente descarta sólo un inten
  f.c.abrirPagoCuentaCorriente();assert.ok(modal);assert.equal(f.c._ccPagoIntento,null);assert.ok(previous);
  const current=modal;f.c._ccPagoIntento=previous;f.c.SVLaborWriteRecovery={assertAvailable(){throw Error('Consultar operación');}};f.c.abrirPagoCuentaCorriente();assert.equal(modal,current);assert.equal(f.c._ccPagoIntento,previous);
 });
+
+function linkedSale(){
+ const f=fixture('cobranzas'),c=f.c;
+ const old={fbKey:'old42',id:'VF-42',cliente:'Anterior',total:500,totalPagado:20};
+ const selected={fbKey:'ppto_42',id:'V-42',cliente:'Elegido',total:100,totalPagado:10};
+ const opened=[];
+ Object.assign(c,{ventasList:[old,selected],showPage(){},_svEsPaginaActiva:id=>id==='cobranzas',_hide(){},
+  _setMontoInput(){},_svMontoPagadoVenta:v=>v.totalPagado,svNavegarDirecto:(_,fn)=>fn(),verVenta:key=>opened.push(key)});
+ c.document.getElementById('cob-volver-venta').style={};
+ load(c,['irACobranzasConVenta','abrirCobroRapido','selVentaCob','volverADetalleVenta']);
+ return {...f,opened};
+}
+for(const ref of ['V-42','ppto_42'])test('cobro y retorno usan una sola clave exacta '+ref,async()=>{
+ const f=linkedSale();f.c.abrirCobroRapido(ref);
+ assert.equal(f.nodes['cob-cliente'].value,'Elegido');assert.equal(f.nodes['cob-saldo'].value,'$90,00');
+ await Promise.all([f.start(),f.start()]);assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].solicitudes[0].ventaFbKey,'ppto_42');
+ f.c.volverADetalleVenta();assert.deepEqual(f.opened,['ppto_42']);
+});
+test('número ambiguo y retorno de otra base no eligen una venta',()=>{
+ const f=linkedSale();f.c.abrirCobroRapido('42');assert.match(f.notices.at(-1),/única/);
+ f.c.abrirCobroRapido('V-42');f.c.fbDB={};f.c.volverADetalleVenta();assert.deepEqual(f.opened,[]);
+});
+test('cambiar base al preparar el comprobante no envía ni reserva pago',async()=>{
+ const f=linkedSale();f.c.abrirCobroRapido('V-42');const pending=f.start();f.c.fbDB={};await pending;
+ assert.equal(f.calls.length,0);assert.equal(f.keysReserved,0);
+});
+test('otro acceso no descarta un intento de cobro incierto',async()=>{
+ const f=linkedSale();f.c.abrirCobroRapido('V-42');await f.start();
+ const pending=f.c._cobroIntento;assert.ok(pending?.datos);f.c.abrirCobroRapido('VF-42');
+ assert.equal(f.c._cobroIntento,pending);assert.equal(f.nodes['cob-venta'].value,'V-42');
+});

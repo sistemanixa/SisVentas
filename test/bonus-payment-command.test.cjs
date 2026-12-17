@@ -123,3 +123,26 @@ for(const mode of ['bonus','expense','reimbursement','adjust']){
   assert.equal(resets,3);assert.equal(f.calls.commits.length,0);
  });
 }
+for(const reimbursement of [false,true])test('pending linked approval blocks payment even if expense approved '+reimbursement,async()=>{
+ const f=fixture({reimbursement});
+ f.set('sisventas/ctaemp/e/m/requiereAprobacion',true);
+ const original=clone(f.read('sisventas'));
+ await assert.rejects(f.service.execute(f.actor,f.body()),{code:'SV_CAS_CONFLICT'});
+ assert.deepEqual(f.read('sisventas'),original);assert.equal(f.calls.commits.length,0);
+});
+test('two authorized operators review the same balance, only first payment survives and stale reimbursement cannot recost',async()=>{
+ const f=fixture({reimbursement:true}),second={uid:'v',claims:{uid:'v'}};
+ f.set('sv_chat_roles/v',{...f.read('sv_chat_roles/u'),nombre:'Operador dos'});
+ const oldRead=f.store.readAsUser;
+ f.store.readAsUser=(path,actor)=>actor.uid==='v'&&path==='sisventas/gastos/g'?Promise.resolve(f.read(path)):oldRead(path,actor);
+ const first=f.body(100),stale=f.body(90);
+ const sentinel={items:[{qty:2,costoUnitarioCompra:7,costoTotalCompra:14,punit:50}],total:100};
+ f.set('sisventas/ventas/s',clone(sentinel));
+ await f.service.execute(f.actor,first);
+ const after=clone(f.read('sisventas'));
+ await assert.rejects(f.service.execute(second,stale),{code:'SV_CAS_CONFLICT'});
+ await assert.rejects(f.service.execute(second,first),{statusCode:409});
+ assert.deepEqual(f.read('sisventas'),after);
+ assert.deepEqual(f.read('sisventas/ventas/s'),sentinel);
+ assert.equal(f.calls.commits.length,1);
+});

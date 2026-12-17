@@ -4,3 +4,11 @@ function fixture(){const handlers=new Map(),opened=[],calls=[],c={location:{hash
 
 test('resource integration reads lexical app identity and records instead of assuming window properties',()=>{const f=fixture();assert.equal(f.c.currentUserUid,undefined);assert.equal(f.c.empData,undefined);assert.equal(f.c.SVEmployeeResourcesIntegration.open('e'),true);const options=f.opened[0];assert.equal(options.employee.id,'e');assert.equal(options.context().uid,'fixture');assert.equal(options.context().role,'admin');assert.equal(options.manageStock,false);assert.equal(options.expenses[0].id,'expense');assert.equal(f.handlers.get('click')[0].capture,true);});
 test('permission change retires an open view without a data mutation',()=>{const f=fixture();f.c.SVEmployeeResourcesIntegration.open('e');f.c.tienePermiso=()=>false;for(const h of f.handlers.get('sisventas:data-state-changed'))h.fn();assert.ok(f.calls.includes('close'));assert.equal(f.c.SVEmployeeResourcesIntegration.open('e'),false);assert.equal(f.opened.length,1);});
+for(const event of ['permissions-changed','database-changed','session-changed']){
+ test('Retira recursos de empleado al recibir '+event+' sin esperar datos',()=>{
+  const f=fixture();assert.equal(f.c.SVEmployeeResourcesIntegration.open('e'),true);
+  f.c.tienePermiso=()=>false;
+  for(const h of f.handlers.get('sisventas:'+event)||[])h.fn();
+  assert.deepEqual(f.calls,['close']);assert.equal(f.c.SVEmployeeResourcesIntegration.open('e'),false);
+ });
+}

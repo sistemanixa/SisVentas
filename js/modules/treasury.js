@@ -22,11 +22,19 @@
   }
   function tesPagosArray(obj){
     var pagos=obj&&obj.pagos?obj.pagos:{};
-    var lista=Array.isArray(pagos)
-      ? pagos.map(function(item,index){return Object.assign({_idx:index},item||{});})
-      : Object.keys(pagos||{}).map(function(key){return Object.assign({_key:key},pagos[key]||{});});
-    lista=lista.filter(function(pago){return !(pago&&(pago.anulado===true||String(pago.estado||'').toLowerCase()==='anulado'));});
-    if(lista.length) return lista;
+    var lista=typeof _gastoPagosArray==='function'?_gastoPagosArray(obj):
+      Array.isArray(pagos)?pagos:Object.keys(pagos).map(function(key){
+        return Object.assign({},pagos[key],{_key:key});
+      }).sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+    if(lista.length){
+      var vigentes=[];
+      lista.forEach(function(pago,index){
+        if(!pago||(typeof pagoGastoEstaAnulado==='function'?pagoGastoEstaAnulado(pago):
+          pago.anulado===true||String(pago.estado||'').toLowerCase()==='anulado'))return;
+        vigentes.push(Object.assign({},pago,{_idx:index}));
+      });
+      return vigentes;
+    }
     // Compatibilidad con gastos creados por el acceso rapido anterior: se
     // guardaban como pagados, pero sin el nodo pagos que consume Tesoreria.
     var estado=String(obj&&obj.estado||'').toLowerCase();
@@ -45,19 +53,19 @@
   }
   window._tesoreriaPagos=function(){
     var out=[];
-    var gastoKeys={};
+    var gastoKeys=new Set();
     tesArray(window.gastosData).forEach(function(gasto){
-      if(gasto&&gasto.fbKey) gastoKeys[gasto.fbKey]=true;
+      if(gasto&&gasto.fbKey) gastoKeys.add(gasto.fbKey);
       tesPagosArray(gasto).forEach(function(pago,index){
-        out.push(Object.assign({},pago,tesMetadatosComision(gasto),{origen:'gasto',gastoKey:gasto.fbKey,gastoDesc:tesConceptoSeguro(gasto),categoria:gasto.categoria||'',montoGasto:gasto.monto||0,loteId:pago.loteId||pago.pagoId||pago.pgId||'',_idx:index,empleadoId:gasto.empleadoId||'',empleadoNombre:gasto.empleadoNombre||''}));
+        out.push(Object.assign({},pago,tesMetadatosComision(gasto),{origen:'gasto',gastoKey:gasto.fbKey,gastoDesc:tesConceptoSeguro(gasto),categoria:gasto.categoria||'',montoGasto:gasto.monto||0,loteId:pago.lotePagoKey||pago.loteId||pago.pagoId||pago.pgId||'',_idx:pago._idx??index,empleadoId:gasto.empleadoId||'',empleadoNombre:gasto.empleadoNombre||''}));
       });
     });
     tesArray(window.movsEmpData).forEach(function(movimiento){
       if(movimiento._fuente==='gastos') return;
       // Si el movimiento ya originó un gasto, Tesorería debe leer una sola fuente.
-      if(movimiento.gastoFbKey&&gastoKeys[movimiento.gastoFbKey]) return;
+      if(gastoKeys.has(movimiento.gastoFbKey||movimiento.gastoKey)) return;
       tesPagosArray(movimiento).forEach(function(pago,index){
-        out.push(Object.assign({},pago,tesMetadatosComision(movimiento),{origen:'ctaemp',gastoKey:movimiento.gastoFbKey||movimiento.fbKey,gastoDesc:tesConceptoSeguro(movimiento),categoria:movimiento.tipo||'',montoGasto:movimiento.monto||0,loteId:pago.loteId||pago.pagoId||pago.pgId||'',_idx:index,empleadoId:window.ctaEmpActual||'',empleadoNombre:''}));
+        out.push(Object.assign({},pago,tesMetadatosComision(movimiento),{origen:'ctaemp',gastoKey:movimiento.gastoFbKey||movimiento.fbKey,gastoDesc:tesConceptoSeguro(movimiento),categoria:movimiento.tipo||'',montoGasto:movimiento.monto||0,loteId:pago.lotePagoKey||pago.loteId||pago.pagoId||pago.pgId||'',_idx:pago._idx??index,empleadoId:window.ctaEmpActual||'',empleadoNombre:''}));
       });
     });
     var seen={};

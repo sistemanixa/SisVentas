@@ -159,3 +159,32 @@ test('V4-21 cambiar el rol de otra sesión retira la vista y cancela su operaci�
   assert.equal(r.isAuthenticated,false);
  }finally{finish();session.dispose();}
 });
+for(const path of ['perfil','administracion','directorio']){
+ test('Usuarios descarta lectura de '+path+' de otra base con el mismo UID',async()=>{
+  const f=client(),api=f.root.SVUserDirectory;
+  let release;
+  const sent=new Promise(resolve=>{f.ctx.fetch=async url=>{
+   resolve();return new Promise(r=>{release=()=>r({ok:true,json:async()=>({ok:true,profile:{uid:'worker'},users:[{fbKey:'w',uid:'worker'}]})});});
+  };});
+  const pending=path==='perfil'?api.profile(f.user):path==='administracion'?api.adminProfile('w'):api.read();
+  await sent;f.root.fbDB={};release();await assert.rejects(pending,/sesión cambió/);
+  assert.equal(f.listeners.length,0);
+ });
+}
+test('Revocar en sesión abierta retira Usuarios y bloquea la respuesta administrativa pendiente',async()=>{
+ const f=client(),api=f.root.SVUserDirectory;f.root.currentRole='admin';
+ f.ctx.fetch=async()=>({ok:true,json:async()=>({ok:true,profile:{fbKey:'w',uid:'worker',rol:'admin',activo:true}})});
+ await api.profile(f.user);let closed=0,calls=0,release;
+ f.root._cancelarAutenticacionParcial=()=>closed++;
+ f.root.usuariosData=[{uid:'worker'}];
+ const sent=new Promise(resolve=>{f.ctx.fetch=async url=>{
+  assert.ok(url.endsWith('/administracion'));calls++;resolve();
+  return new Promise(r=>{release=()=>r({ok:true,json:async()=>({ok:true,users:[{uid:'other',fbKey:'old'}]})});});
+ };});
+ let views=0;api.start(()=>views++);await sent;
+ f.listeners.filter(l=>l.p==='sv_chat_roles/worker').at(-1).fn({val:()=>({activo:true,rol:'admin'})});assert.equal(closed,0);
+ const pending=api.refresh({joinPending:true});
+ f.listeners.filter(l=>l.p==='sv_chat_roles/worker').at(-1).fn({val:()=>({activo:true,rol:'vendedor'})});
+ release();await pending;await api.refresh();
+ assert.equal(closed,1);assert.equal(views,0);assert.equal(calls,1);assert.equal(f.root.usuariosData.length,0);
+});

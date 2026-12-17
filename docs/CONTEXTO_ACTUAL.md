@@ -6935,3 +6935,7 @@ OC-ae 510/510 pruebas del responsable. Recontrol integrado oc183 154/154, incluy
 ### V4: eliminar comunicado y lecturas en un único update
 
 Se sustituyeron dos borrados independientes por un update multipath. notice184red 11 fallos frente al nuevo contrato, notice184 27/27 pruebas Node correctas. Cancelación, identidad o base retirada y doble gesto protegidos. No acredita que se detecte cambio remoto del texto aún no notificado, ni admisión Firebase real.
+
+### V4: proteger conversión, retorno, personal y pagos vinculados
+
+228 pruebas locales sin omisiones. Se integraron en la misma prueba los casos de sesión y de cobertura financiera. Las lecturas independientes de proyecciones se coordinan en paralelo. Pendiente medir en uso real y verificar interfaz con Firebase.
