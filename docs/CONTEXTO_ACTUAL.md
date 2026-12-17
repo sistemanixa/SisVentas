@@ -1,3 +1,7 @@
+## 2026-12-16 · Marcar instalado sobre 89b82563
+
+Solo servidor OT. En custodia de OT abierta se resuelven los productos modificados y los que compiten por stock. Cierre, OT cerrada y devoluciones conservan clasificación global. Consultas de venta y código se cotejan antes de confirmar. Ensayo una OT con 1, 3 y 37 filas, modificando una, 41/45/113 GET a 39 en los tres casos, más siete lecturas SDK. Medianas de tres muestras con demora sintética de 15 ms, 632/633/936 a 562/570/537 ms en V3. No mide clic ni red real. 265 pruebas focales sin omisiones. V3 aislada desde 89b82563 sin incluir el segundo bloque de Compras o Historial. V4 no publicada.
+
 ## 2026-12-16 · Servidor · Candidato aislado sobre d4086c32
 
 Entrega reutiliza órdenes completas consultadas por venta con validación final del conjunto. Compras manuales lee productos e inventario en grupos de hasta seis. Cuentas empareja cobertura y totales. Eliminación comparte metadatos solo dentro de cada fase. El prototipo de índice compacto queda fuera. 152 pruebas focales Node aprobadas, cero omitidas. En OT sintética de 1,39 MB, 37 llamadas y 6.956.122 bytes JSON frente a 40 y 8.346.942 en base V3. Sin medición de red real, publicación ni cambios de permisos. Pendiente contrastar imagen desplegada y ejecutar puerta completa antes de publicación.
