@@ -67,8 +67,13 @@ function create({auth, db, enabled = false}) {
     const match = String(req.headers?.authorization || '').match(/^Bearer\s+(\S+)$/i);
     if (!match) throw Object.assign(Error('Sesión requerida.'), {statusCode:401});
     const token = await verifySession(match[1]);
-    await assertAccessReady(db, token);
-    const profile = await read('sv_chat_roles/' + token.uid);
+    // Independent metadata only. Recheck both on exit before releasing any rows.
+    const [reset, roleRead] = await Promise.allSettled([
+      assertAccessReady(db, token), read('sv_chat_roles/' + token.uid)
+    ]);
+    if (reset.status === 'rejected') throw reset.reason;
+    if (roleRead.status === 'rejected') throw roleRead.reason;
+    const profile = roleRead.value;
     const role = profile?.rol;
     if (profile?.activo !== true || !['admin','administrativo'].includes(role)) throw forbidden();
     const roles = await read('sv_permisos/' + role);

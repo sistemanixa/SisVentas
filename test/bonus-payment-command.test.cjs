@@ -95,3 +95,31 @@ test('periodic employee expense remains directly payable without inventing a pri
 test('historical annulment spelling cannot be edited into a new payment',async()=>{const f=correctionFixture();f.set('sisventas/gastos/g/pagos/old/estado','ANULADO');f.set('sisventas/ctaemp/e/m/pagos/old/estado','ANULADO');const body=f.correction(),before=clone(f.read('sisventas'));await assert.rejects(f.adjust.execute(f.actor,body));assert.equal(f.calls.commits.length,0);assert.deepEqual(f.read('sisventas'),before);});
 for(const role of ['admin','administrativo'])test('monthly generated service pays without altering its template '+role,async()=>{const f=fixture({expense:true,role});f.set('sv_permisos/'+role,f.read('sv_permisos/administrativo'));const g={tipo:'Fijo',categoria:'Servicios',descripcion:'Servicio ficticio noviembre',esFijoBase:true,fijoGenerado:true,fijoBaseFbKey:'template',fijoMes:'2026-11',fecha:'2026-11-15',monto:5975.02,montoPagado:0,estado:'pendiente',pagos:{}};f.set('sisventas/gastos/g',g);f.set('sisventas/gastos/template',{tipo:'Fijo',esFijoBase:true,monto:5975.02});const before=clone(f.read('sisventas/gastos/template'));await f.service.execute(f.actor,f.body(5975.02));assert.equal(f.read('sisventas/gastos/g/montoPagado'),5975.02);assert.deepEqual(f.read('sisventas/gastos/template'),before);assert.equal(f.calls.user.some(p=>p.includes('ctaemp')),false);});
 test('fixed template is never a payable monthly expense',async()=>{const f=fixture({expense:true});f.set('sisventas/gastos/g',{tipo:'Fijo',esFijoBase:true,monto:100,montoPagado:0,estado:'pendiente'});await assert.rejects(f.service.execute(f.actor,f.body(100)));assert.equal(f.calls.commits.length,0);});
+
+for(const mode of ['bonus','expense','reimbursement','adjust']){
+ test('autorización independiente por fase y sin duplicar pago: '+mode,async()=>{
+  const f=mode==='adjust'?correctionFixture():fixture({expense:mode==='expense',reimbursement:mode==='reimbursement'});
+  const service=f.adjust||f.service,body=f.adjust?f.correction():f.body();
+  let active=0,peak=0,resets=0;
+  const read=f.store.read;
+  f.store.read=async path=>{
+   if(!/^sv_(permisos|access_resets)\//.test(path))return read(path);
+   if(path.startsWith('sv_access_resets/'))resets++;
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setImmediate(resolve));active--;
+   return read(path);
+  };
+  await service.execute(f.actor,body);
+  assert.equal(peak,2);assert.ok(resets>=3);
+  assert.equal(active,0);assert.equal(f.calls.commits.length,1);
+ });
+ test('reinicio de acceso tardío cancela sin commit: '+mode,async()=>{
+  const f=mode==='adjust'?correctionFixture():fixture({expense:mode==='expense',reimbursement:mode==='reimbursement'});
+  const service=f.adjust||f.service,body=f.adjust?f.correction():f.body();
+  let resets=0;
+  const read=f.store.read;
+  f.store.read=async path=>path==='sv_access_resets/u'&&++resets===3?{required:true}:read(path);
+  await assert.rejects(service.execute(f.actor,body));
+  assert.equal(resets,3);assert.equal(f.calls.commits.length,0);
+ });
+}

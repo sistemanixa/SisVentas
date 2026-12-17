@@ -1,3 +1,9 @@
+## 16/12/2026 · Servidor V4 · Inventario de consultas
+
+Se revisaron las 78 rutas pendientes de las 105 inventariadas. Candidato aislado sobre 4bf2b882. Pruebas de regresión seleccionadas con datos ficticios 698/698 sin omisiones. Extracto conserva la validación completa del saldo y paraleliza perfil y estado de acceso. Las mediciones de dobles locales no representan tráfico real. Sin despliegue de estos lotes.
+
+V3 publicada por separado en cotizador-opt-seis-1216, imagen verificada, tráfico 100 %, 401 anónimo. Los seis bloques de 03d619d3 incluyen la revalidación de compras sobre la base exacta 4c3cf807. Esto reemplaza el estado transitorio de cinco bloques. V4 sin publicar.
+
 ## 16/12/2026 · Optimización adicional V4
 
 Candidato local. Comisiones, gastos, historial, actividad de presupuestos, directorio y chat, catálogo de compras, stock de oficina, comprobantes y avisos. 149/149 pruebas dirigidas en cada versión. Se comparte la lectura inicial del Dashboard, se preservan el cierre y la revalidación de permisos de oficina. Sin despliegue de este lote. V4 sólo local.

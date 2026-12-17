@@ -5,12 +5,14 @@ const roles=['admin','administrativo','vendedor','tecnico_vendedor','tecnico'];
 const commercial=roles.filter(r=>r!=='tecnico');
 function createProjects({auth,db,enabled=false,collectionReader,scopedReads=false,queryReader,now=Date.now,uuid=crypto.randomUUID,storage,bucketName,listStore}){
  const read=async p=>(await db.ref(p).get()).val();
- async function authorize(req){
+ async function authorize(req,pathname){
   const token=String(req.headers.authorization||'').match(/^Bearer\s+(\S+)$/i);if(!token)throw fail(401,'Sesión requerida');
   let user;try{user=await auth.verifyIdToken(token[1],true);}catch(_){throw fail(401,'Sesión inválida');}
   Model.key(user.uid);const identity=await read('sv_chat_roles/'+user.uid);if(identity?.activo!==true||!roles.includes(identity.rol))throw fail(403,'Usuario sin acceso');
   if(!enabled)throw fail(503,'Proyectos todavía no está habilitado en el servidor');
-  const [stored,ownName]=await Promise.all([read('sv_permisos/'+identity.rol),read('sv_chat_directorio/'+user.uid+'/nombre')]);
+  // Activity attribution is required on writes, including photo recovery.
+  const readOnly=req.method==='GET'&&['/proyectos','/proyectos/detalle','/proyectos/fotos','/proyectos/opciones'].includes(pathname);
+  const [stored,ownName]=await Promise.all([read('sv_permisos/'+identity.rol),readOnly?null:read('sv_chat_directorio/'+user.uid+'/nombre')]);
   const cfg=stored||{},blocked=Object.values(cfg.bloqueados||{}),mod=m=>stored?!blocked.includes(m):['clientes','presupuesto'].includes(m)?commercial.includes(identity.rol):true;
   if(!mod('proyectos'))throw fail(403,'Proyectos está bloqueado para tu rol');
   const action=(name,defaults)=>typeof cfg.acciones?.proyectos?.[name]==='boolean'?cfg.acciones.proyectos[name]:defaults.includes(identity.rol);

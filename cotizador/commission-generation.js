@@ -58,7 +58,16 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   const expenses=Object.assign({},...await pool(filters,([field,value])=>queries('gastos',field,value)));
   const payments=paymentEvidence.payments;
   const existing=Object.entries(expenses).filter(([,g])=>M.linked(g,sale)&&['tipoPagable','origen','tipo'].some(k=>/comisi/i.test(g[k]||''))&&(!ownJob||g.generacionServidorId!==ownJob)).map(([key,g])=>({key,empleadoFbKey:g.empleadoFbKey||g.empleadoId||String(g.legacyKey||'').split('/')[1]||'sin-identidad'}));
-  for(const emp of M.employeesFor(sale,employees)||[]){const moves=await read('sisventas/ctaemp/'+emp.fbKey)||{};for(const [key,m]of Object.entries(moves))if(m.tipo==='comision'&&M.linked(m,sale)&&(!ownJob||m.generacionServidorId!==ownJob))existing.push({key,empleadoFbKey:emp.fbKey});const controls=await pool([...new Set([id,...aliases])],saleKey=>read('sisventas/comisiones_generacion/'+M.key('comision',[saleKey,emp.fbKey])));for(const control of controls){if(control&&(!ownJob||control.generacionServidorId!==ownJob))existing.push({key:'control',empleadoFbKey:emp.fbKey});}}
+  // At most two distinct employees. Keep movements before controls per employee
+  // and reduce in participant order, irrespective of completion order.
+  const checks=await pool(M.employeesFor(sale,employees)||[],async emp=>{
+   const found=[],moves=await read('sisventas/ctaemp/'+emp.fbKey)||{};
+   for(const [key,m]of Object.entries(moves))if(m.tipo==='comision'&&M.linked(m,sale)&&(!ownJob||m.generacionServidorId!==ownJob))found.push({key,empleadoFbKey:emp.fbKey});
+   const controls=await pool([...new Set([id,...aliases])],saleKey=>read('sisventas/comisiones_generacion/'+M.key('comision',[saleKey,emp.fbKey])),3);
+   for(const control of controls)if(control&&(!ownJob||control.generacionServidorId!==ownJob))found.push({key:'control',empleadoFbKey:emp.fbKey});
+   return found;
+  },2);
+  for(const group of checks)for(const record of group)existing.push(record);
   const data={sale,payments,employees:employees||{},config:config||{},existing};return {data,preview:M.preview(data),paymentEvidence};
  }
  async function inspect(actor,id){await commercial.assertRecord(actor,'ventas',id);const job=await read('sv_commission_generation/'+id);const p=(await load(id,job?.estado!=='completada'?job?.generacionServidorId:undefined)).preview;return job&&job.estado!=='completada'?{...p,status:'revision',motivo:job.estado==='revision'?'La generación incompleta requiere conciliación':'La generación está en curso o pendiente de reintento'}:p;}

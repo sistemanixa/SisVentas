@@ -75,17 +75,23 @@ function createPersonalHoursReader({auth, db}) {
       return value;
     } catch (_) { throw fail(503, 'No se pudo verificar la cuenta o sus horas'); }
   }
-  async function authority(uid) {
-    const role = await readValue('sv_chat_roles/'+uid);
+  async function authority(uid, role = undefined) {
+    if (role === undefined) role = await readValue('sv_chat_roles/'+uid);
     if (!object(role) || role.activo !== true || !INTERNAL.has(role.rol)) throw fail(403, 'Usuario sin acceso a horas personales');
     const config = await readValue('sv_permisos/'+role.rol);
     if (!object(config) || config.indiceVersion !== 2) throw fail(403, 'Los permisos actuales requieren verificación');
     return {role, config};
   }
   async function context(actor, viewProfile) {
-    const reset = await readValue('sv_access_resets/'+actor.uid);
+    // Sólo metadatos de la identidad autenticada. No adelantar perfiles ni horas.
+    const [access, roleRead] = await Promise.allSettled([
+      readValue('sv_access_resets/'+actor.uid), readValue('sv_chat_roles/'+actor.uid)
+    ]);
+    if (access.status === 'rejected') throw access.reason;
+    const reset = access.value;
     if (reset !== null && !object(reset) || actor.svPasswordChangeRequired === true || reset && (reset.required || reset.version !== actor.svAccessVersion)) throw fail(403, 'Actualizá tu acceso y volvé a ingresar');
-    const current = await authority(actor.uid);
+    if (roleRead.status === 'rejected') throw roleRead.reason;
+    const current = await authority(actor.uid, roleRead.value);
     let targetUid = actor.uid, targetAuthority = current, profile, profileKey;
     if (viewProfile !== null) {
       const admin = new Set(['admin']);

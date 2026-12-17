@@ -79,3 +79,29 @@ test('the protected route exposes only the ledger of a client already visible to
   await assert.rejects(handler.load(req,{accountId:'b'.repeat(64)}),{statusCode:403});
   await assert.rejects(handler.load(req,{accountId:id,revision:'1'}),{statusCode:409});
 });
+
+test('extracto comprueba perfil y bloqueo juntos, también al salir si se revoca el acceso',async()=>{
+ const id='a'.repeat(64), prefix='sv_client_accounts/v1', events=[], generation='g';
+ let checks=0;
+ const rows={
+  'sv_chat_roles/b':{activo:true,rol:'administrativo'},
+  'sv_client_accounts_config':{ready:true,schema:1,generation},
+  [prefix+'/coverage/all']:{ready:true,generation},
+  [prefix+'/records/u_b/'+id]:{generation},
+  [prefix+'/ledgers/all/'+id+'/meta']:{generation,accountId:id,revision:2,balanceCents:0,days:{}}
+ };
+ const db={ref:path=>({get:async()=>{
+  events.push(path);
+  if(path==='sv_access_resets/b'){
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(events.at(-1),'sv_chat_roles/b');
+   const revoked=++checks===2;
+   return {val:()=>revoked?{required:true}:null};
+  }
+  return {val:()=>rows[path]??null};
+ }})};
+ const api=require('../cotizador/client-account-statement').create({auth:{verifyIdToken:async()=>({uid:'b'})},db,enabled:true});
+ await assert.rejects(api.load({method:'GET',url:'/cuentas/extracto',headers:{authorization:'Bearer demo'}},{accountId:id}),{statusCode:403});
+ assert.equal(checks,2);
+ assert.equal(events.filter(k=>k==='sv_chat_roles/b').length,2);
+});

@@ -47,7 +47,15 @@ async function resolveExpenseMovement(g,expenseKey,scope){
 }
 function createBonusPayment({authorize,db,guard,store,enabled=false,now=Date.now,reimbursement=false,expense=false}={}){
  if(typeof authorize!=='function'||!db||!guard?.run||!store?.readAsUser)throw Error('Falta el circuito de pago');
- async function access(actor,read){if(actor?.claims?.uid!==actor?.uid||!actor?.uid)throw fail(403,'Sesión requerida');const profile=await read('sv_chat_roles/'+actor.uid),cfg=profile?.rol?await read('sv_permisos/'+profile.rol):null,reset=await read('sv_access_resets/'+actor.uid);if(actor.claims.svPasswordChangeRequired===true||reset?.required===true||reset?.version!=null&&actor.claims.svAccessVersion!==reset.version)throw fail(403,'La sesión requiere volver a ingresar','SV_BONUS_PAYMENT_DENIED');return allowed(profile,cfg);}
+ async function access(actor,read){if(actor?.claims?.uid!==actor?.uid||!actor?.uid)throw fail(403,'Sesión requerida');const profile=await read('sv_chat_roles/'+actor.uid);
+  // No compartir entre fases. Esperar ambas lecturas antes de abandonar el guard.
+  const results=await Promise.allSettled([
+   profile?.rol?read('sv_permisos/'+profile.rol):null,
+   read('sv_access_resets/'+actor.uid)
+  ]);
+  for(const result of results)if(result.status==='rejected')throw result.reason;
+  const [cfg,reset]=results.map(result=>result.value);
+  if(actor.claims.svPasswordChangeRequired===true||reset?.required===true||reset?.version!=null&&actor.claims.svAccessVersion!==reset.version)throw fail(403,'La sesión requiere volver a ingresar','SV_BONUS_PAYMENT_DENIED');return allowed(profile,cfg);}
  async function execute(actor,input){
   if(!enabled)throw fail(503,'El pago de bonificaciones todavía no está disponible','SV_BONUS_PAYMENT_DISABLED');
   const body=describe(input),captured=await access(actor,p=>store.read(p));

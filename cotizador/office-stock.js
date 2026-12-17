@@ -22,7 +22,7 @@ function create({authorize,store,guard,queryPage,projectedList=false,enabled=fal
    [ready,revision]=pair.map(r=>r.value);
   }else{ready=await config();revision=await version();}
   if(revision!==1||ready?.schema!==1||ready.ready!==true)throw fail(503,'Stock de oficina está pendiente de preparar.','SV_OFFICE_STOCK_NOT_READY');const profile=await store.read('sv_chat_roles/'+identity.uid);
-  if(query&&!allowedProfile(profile))return context(profile,null);
+  if(!allowedProfile(profile))return context(profile,null);
   return context(profile,await store.read('sv_permisos/'+profile?.rol));}
  async function verify(identity,expected,query=false){const current=await access(identity,query);if(digest(current)!==digest(expected))throw fail(409,'Los permisos cambiaron. Volvé a abrir el módulo.');}
  async function list(identity,body={}){

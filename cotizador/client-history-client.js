@@ -1,4 +1,5 @@
 'use strict';
+const {pool}=require('./payment-snapshot');
 const Directory=require('./client-account-directory'),Account=require('./client-account-projection'),Domains=require('./domain-read-policy');
 const {isDeepStrictEqual:same}=require('node:util');
 const fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_HISTORY_CLIENT_INCOMPLETE',statusCode:409});
@@ -43,7 +44,10 @@ function create({access,read,readClientAsUser,queryClientMembers}){
   const again=await readClientAsUser(clientKey,fresh);if(!same(again,original))throw fail('El cliente cambió durante la consulta.');
   for(const [member,record]of originals)if(member!==clientKey&&!same(await readClientAsUser(member,fresh),record))throw fail('Un domicilio cambió durante la consulta.');
   if(!same(await queryClientMembers(group,101),memberships))throw fail('Las membresías de domicilios cambiaron.');
-  for(const [path,value]of dependencies)if(!same(await read(path),value))throw fail('Las referencias del cliente cambiaron.');
+  // Recheck each captured point in this phase before the final coverage and auth checks.
+  await pool([...dependencies],async ([path,value])=>{
+   if(!same(await read(path),value))throw fail('Las referencias del cliente cambiaron.');
+  },4);
   if(!same(await snapshot(),before))throw fail('La cobertura del cliente cambió.');
   const finalContext=await access.authorize(req);if(finalContext.uid!==context.uid||finalContext.role!==context.role||finalContext.revision!==context.revision)throw fail('La autorización cambió al completar la consulta.');
   const scalar=value=>['string','number','boolean'].includes(typeof value)&&!(typeof value==='number'&&!Number.isFinite(value));
