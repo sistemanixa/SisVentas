@@ -52,7 +52,7 @@ for(const kind of ['cf','fv']){
   c.svConfirm=async()=>{
    f.prompts++;
    if(change==='sesión')c.fbAuth.currentUser={uid:c.currentUserUid};
-   if(change==='fecha')c.cfSelPeriodo('2026-10');
+   if(change==='fecha')c.factSelPeriodo('2026-10');
    if(change==='permisos')c.PERMISOS_ROLES.admin.indiceRevision++;
    return true;
   };

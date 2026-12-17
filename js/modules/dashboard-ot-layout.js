@@ -35,9 +35,6 @@
           font-size:12px!important;
           line-height:1.18!important;
         }
-        #dash-ot-pendientes td{
-          line-height:1.18!important;
-        }
         #dash-ot-pendientes .badge{
           font-size:10px!important;
           padding:2px 7px!important;
@@ -51,5 +48,4 @@
     document.head.appendChild(st);
   }
   css333();
-  document.addEventListener('DOMContentLoaded', css333);
 })();

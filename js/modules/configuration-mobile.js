@@ -171,7 +171,7 @@
   function refresh331(){ addCss331(); makeCargos331(); makeComisiones331(); makeActividad331(); }
   var _showCfg331 = window.showCfgTab;
   if(typeof _showCfg331==='function'){
-    window.showCfgTab=function(id,el){ var r=_showCfg331.apply(this,arguments); setTimeout(refresh331,80); return r; };
+    window.showCfgTab=function(id,el){ var r=_showCfg331.apply(this,arguments); clearTimeout(tabProgram); tabProgram=setTimeout(refresh331,80); return r; };
   }
   var _renderCargos331=window.renderCargosConfig;
   if(typeof _renderCargos331==='function') window.renderCargosConfig=function(){ var r=_renderCargos331.apply(this,arguments); setTimeout(makeCargos331,60); return r; };
@@ -183,21 +183,19 @@
   // anteriores todavía no existen y no se pueden envolver. Escuchar el clic
   // real de las solapas garantiza la vista móvil sin depender del orden de
   // carga de scripts ni de cuándo terminó de llegar Firebase.
+  var tabEarly,tabLate,tabProgram;
+  function refreshTab(){
+    refresh331();
+    if (window.SisVentas && typeof window.SisVentas.initResizableTables === 'function') window.SisVentas.initResizableTables();
+  }
   document.addEventListener('click', function(event){
     var tab = event.target && event.target.closest ? event.target.closest('#cfg-tabs-main .cfg-tab') : null;
     if (!tab) return;
-    setTimeout(function(){
-      refresh331();
-      if (window.SisVentas && typeof window.SisVentas.initResizableTables === 'function') {
-        window.SisVentas.initResizableTables();
-      }
-    }, 80);
-    setTimeout(function(){
-      refresh331();
-      if (window.SisVentas && typeof window.SisVentas.initResizableTables === 'function') {
-        window.SisVentas.initResizableTables();
-      }
-    }, 320);
+    clearTimeout(tabProgram);
+    clearTimeout(tabEarly);
+    clearTimeout(tabLate);
+    tabEarly=setTimeout(refreshTab,80);
+    tabLate=setTimeout(refreshTab,320);
   });
   var ancho331=window.innerWidth;
   window.addEventListener('resize', function(){

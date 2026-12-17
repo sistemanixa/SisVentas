@@ -28,7 +28,7 @@ test('La edición de un pago heredado en array conserva la misma clave e histori
 test('La aprobación de una comisión no deja sólo Gastos aprobado cuando falla la cuenta vinculada',async()=>{
  const g={...expense(),tipoPagable:'comision',estado:'pendiente_aprobacion',requiereAprobacion:true},m={...movement(),estado:'pendiente_aprobacion'};
  const f=createBackend({gastos:{g},ctaemp:{e:{m}}}),p=f.page();p.refresh();
- p.load(['_buscarCtaempMovimientoPorLegacyKey','aprobarComisionDesdeGasto']);p.context.svConfirm=async()=>true;
+ p.load(['aprobarComisionDesdeGasto']);p.context.svConfirm=async()=>true;
  f.setRejectPatch(patch=>{if(Object.keys(patch).some(path=>path.startsWith('sisventas/ctaemp/')))throw Object.assign(Error('Cuenta rechazada ficticia'),{statusCode:403});});
  await p.context.aprobarComisionDesdeGasto('g');
  for(let i=0;i<100&&!p.messages.length;i++)await new Promise(setImmediate);

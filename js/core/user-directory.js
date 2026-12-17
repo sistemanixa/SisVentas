@@ -49,7 +49,8 @@
  const snapshot=users=>({exists:()=>users.length>0,val:()=>Object.fromEntries(users.map(p=>[p.fbKey,p]))});
  async function read(){const c=session(),data=await request('directorio',c.user,()=>valid(c));return snapshot(data.users);}
  async function adminProfile(key){const c=session(),data=await request('administracion',c.user,()=>valid(c));const found=data.users.find(p=>p.fbKey===key);if(!found)throw Error('Usuario no encontrado');return found;}
- function stop(){generation++;reads.clear();own=null;pending=null;again=false;watching=false;signalStop?.();roleStop?.();signalStop=roleStop=null;subscriptions.clear();}
+ function stopWatching(){watching=false;signalStop?.();roleStop?.();signalStop=roleStop=null;}
+ function stop(){generation++;reads.clear();own=null;pending=null;again=false;stopWatching();subscriptions.clear();}
  function ensureContext(){const next=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole].join('|');if(next!==contextKey){const previous=own;stop();own=previous?.uid===root.fbAuth?.currentUser?.uid?previous:null;contextKey=next;root.usuariosData=own&&own.uid===root.currentUserUid?[own]:[];}}
  function watchRole(user){
   if(roleStop||!root.fbOnValue||!root.fbDB)return;const epoch=generation;
@@ -87,15 +88,21 @@
   }
   // Se programa después de registrar al suscriptor; un refresco compartido
   // entrega la respuesta a todos los interesados de la sesión vigente.
-  refresh();return ()=>{subscriptions.delete(s);if(!subscriptions.size){watching=false;signalStop?.();roleStop?.();signalStop=roleStop=null;}};
+  refresh();return ()=>{subscriptions.delete(s);if(!subscriptions.size){stopWatching();}};
  }
  let appStop=null;
  function start(callback,error){
   appStop?.();const loading=root.SVDataReadiness?.beginSource('usuarios');
   const unsubscribe=subscribe(snap=>{callback(snap);loading?.ready();},e=>{loading?.error();error?.(e);},root.currentRole==='admin'&&!!root.permisoModulo?.('usuarios'));
-  appStop=()=>{unsubscribe();loading?.cancel();};return appStop;
+  const release=()=>{
+   if(appStop!==release)return;
+   appStop=null;
+   unsubscribe();
+   loading?.cancel();
+  };
+  appStop=release;return release;
  }
- document.addEventListener('sisventas:session-ended',()=>{stop();appStop=null;});
+ document.addEventListener('sisventas:session-ended',()=>{stop();appStop?.();});
  // Sólo estos avisos de regreso se unen a una lectura existente. La señal
  // RTDB del directorio y refresh explícito conservan una actualización nueva.
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh({joinPending:true});});

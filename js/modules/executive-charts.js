@@ -67,16 +67,20 @@
       '<div class="sv334-mini" id="sv334-'+id+'-mini"></div><div class="sv334-quick" id="sv334-'+id+'-quick"></div></div>';
   }
   function ensureStats(){ var page=document.getElementById('page-estadisticas'); if(!page||document.getElementById('sv334-est-card')) return; var metrics=page.querySelector('.metrics'); if(metrics) metrics.insertAdjacentHTML('afterend',cardVentas('est')); else page.insertAdjacentHTML('afterbegin',cardVentas('est')); }
-  function calcSales(){
-    var vs=ventas(), d7=dias7(), m12=meses12();
+  function calcSales(report){
+    var d7=dias7(), m12=meses12();
     var porDia={}, porMes={};
-    vs.forEach(function(v){
+    if(report){
+      Object.entries(report.meta.days||{}).forEach(function(entry){
+        var fk=entry[0],mk=fk.slice(0,7),total=Number(entry[1].salesCents||0)/100;
+        porDia[fk]=total;
+        porMes[mk]=(porMes[mk]||0)+total;
+      });
+    }else ventas().forEach(function(v){
       var total=totalVenta(v), fk=fechaKey(v.fecha), mk=mesKey(v.fecha);
       porDia[fk]=(porDia[fk]||0)+total;
       porMes[mk]=(porMes[mk]||0)+total;
     });
-    var report=window.SVCommercialReportHost?.current('estadisticas');
-    if(report){porDia={};porMes={};Object.entries(report.meta.days||{}).forEach(function(entry){var fk=entry[0],mk=fk.slice(0,7),total=Number(entry[1].salesCents||0)/100;porDia[fk]=total;porMes[mk]=(porMes[mk]||0)+total;});}
     var daily=d7.map(function(d){return porDia[d.key]||0;});
     var monthly=m12.map(function(m){return porMes[m.key]||0;});
     var today=daily[daily.length-1]||0, week=daily.reduce(function(s,x){return s+x;},0), month=monthly[monthly.length-1]||0, prevMonth=monthly[monthly.length-2]||0;
@@ -94,8 +98,9 @@
     }, 80);
   }
   function renderStats334(){
-    if(window.SVCommercialReportHost&&!window.SVCommercialReportHost.current('estadisticas'))return;
-    ensureStats(); var x=calcSales();
+    var report=window.SVCommercialReportHost?.current('estadisticas');
+    if(!report && (window.SVCommercialReportHost || (typeof APP_CONFIG!=='undefined' && APP_CONFIG.READ_MODELS_REQUIRED)))return;
+    ensureStats(); var x=calcSales(report);
     drawBars('sv334-est-bars',x.daily,x.dailyLabels,'detalle'); drawLine('sv334-est-line',x.monthly,x.monthLabels);
     var e=function(id){return document.getElementById(id)};
     if(e('sv334-est-daily-total')) e('sv334-est-daily-total').textContent='Semana: '+money(x.week);
@@ -109,7 +114,8 @@
     var prevEst334=window.renderEstadisticas;
     window.renderEstadisticas=function(){ var r=prevEst334.apply(this,arguments); scheduleChart334('estadisticas',renderStats334); return r; };
   }
-  function refreshActive334() {
+  function refreshActive334(event) {
+    if(document.hidden || (event.detail?.page && event.detail.page!=='estadisticas')) return;
     scheduleChart334('estadisticas', renderStats334);
   }
   document.addEventListener('sisventas:page-changed', refreshActive334);

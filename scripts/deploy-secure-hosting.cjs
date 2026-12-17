@@ -19,9 +19,17 @@ function retainedApplications(){
  const number=name=>name.match(/app\.v(\d+)\.(\d+)\.(\d+)\.js/).slice(1).map(Number);
  const compare=(a,b)=>{const x=number(a),y=number(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;};
  const names=fs.readdirSync(path.join(root,'js')).filter(n=>/^app\.v\d+\.\d+\.\d+\.js$/.test(n)&&compare(n,active)<=0).sort((a,b)=>compare(b,a)).slice(0,3);
- return new Set(names.map(n=>'js/'+n));
+ // Keep each deployable application and its immutable marker together.
+ const files=new Set();
+ for(const name of names){
+  const marker='js/core/'+name.replace(/^app\./,'version.');
+  if(!fs.existsSync(path.join(root,marker)))throw Error('Falta el marcador de '+name);
+  files.add('js/'+name);
+  files.add(marker);
+ }
+ return files;
 }
-function files(){const out=[],retained=retainedApplications();for(const dir of ['js','css']){for(const item of fs.readdirSync(path.join(root,dir),{recursive:true,withFileTypes:true})){if(item.isFile()&&/\.(js|css|svg|png|jpg|jpeg|webp|woff2?|ttf|map|mjs)$/i.test(item.name)){const name=path.relative(root,path.join(item.parentPath,item.name)).replaceAll('\\','/');if(/^js\/app\.v\d+\.\d+\.\d+\.js$/.test(name)&&!retained.has(name))continue;out.push(name);}}}const scenes=path.join(root,'assets/proposal-scenes');if(fs.existsSync(scenes))for(const name of fs.readdirSync(scenes)){if(/^(?:cerradura-camara|cerradura-teclado|portero-pantalla|portero-teclado|videovigilancia|portero-columna)(?:-thumb)?\.jpg$|^cover-fade\.png$/.test(name)&&fs.statSync(path.join(scenes,name)).isFile())out.push('assets/proposal-scenes/'+name);}for(const name of ['index.html','personal-finance.html','catalogo.html','js/vendor/pdfjs/LICENSE','js/vendor/zxing/LICENSE','js/vendor/zxing/LICENSE-library','sw.js','push-sw.js','manifest.webmanifest','logo_blanco.jpg','nixa-icon-192.png','nixa-icon-512.png'])if(fs.existsSync(path.join(root,name)))out.push(name);return out;}
+function files(){const out=[],retained=retainedApplications();for(const dir of ['js','css']){for(const item of fs.readdirSync(path.join(root,dir),{recursive:true,withFileTypes:true})){if(item.isFile()&&/\.(js|css|svg|png|jpg|jpeg|webp|woff2?|ttf|map|mjs)$/i.test(item.name)){const name=path.relative(root,path.join(item.parentPath,item.name)).replaceAll('\\','/');if(name==='js/app.js')continue;if(/^js\/(?:app|core\/version)\.v\d+\.\d+\.\d+\.js$/.test(name)&&!retained.has(name))continue;out.push(name);}}}const scenes=path.join(root,'assets/proposal-scenes');if(fs.existsSync(scenes))for(const name of fs.readdirSync(scenes)){if(/^(?:cerradura-camara|cerradura-teclado|portero-pantalla|portero-teclado|videovigilancia|portero-columna)(?:-thumb)?\.jpg$|^cover-fade\.png$/.test(name)&&fs.statSync(path.join(scenes,name)).isFile())out.push('assets/proposal-scenes/'+name);}for(const name of ['index.html','personal-finance.html','catalogo.html','js/vendor/pdfjs/LICENSE','js/vendor/zxing/LICENSE','js/vendor/zxing/LICENSE-library','sw.js','push-sw.js','manifest.webmanifest','logo_blanco.jpg','nixa-icon-192.png','nixa-icon-512.png'])if(fs.existsSync(path.join(root,name)))out.push(name);return out;}
 // RTDB usa JSONP /.lp como respaldo tras fallar WebSocket. Autorizar sólo ese
 // endpoint, incluidos sus shards dinámicos, sin abrir scripts arbitrarios.
 const csp="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://*.firebaseio.com/.lp; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https: wss:; frame-src 'self' https: blob: data:; media-src 'self' https: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'self'";

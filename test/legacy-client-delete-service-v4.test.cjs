@@ -15,6 +15,7 @@ function fixture(mode){
   snapshot:{databaseId:'demo',cutId:'cut',exhaustive:true,originals}};
  let calls=0,published=0,staged=0,late;
  const service=create({provider:{
+  reserve:r=>mode==='occupied'?null:structuredClone(r),
   inspect:async()=>structuredClone(live),
   async conditionalCommit({clientKey,operationId,roots:required,decide}){
    calls++;a.deepEqual(required,roots);late=decide;
@@ -85,4 +86,10 @@ for(const mode of ['skip','offline','second','late','lost','wrong'])test('provid
 test('two independent preparations cannot both delete the same originals',async()=>{
  const f=fixture(),p=await f.service.prepare(input),q=await f.service.prepare(input);
  await f.service.commit(q);await a.rejects(f.service.commit(p),review);a.deepEqual(f.stats(),[2,5,1]);
+});
+
+test('occupied intention prevents dispatch',async()=>{
+ const f=fixture('occupied'),h=await f.service.prepare(input);
+ await a.rejects(f.service.commit(h),{...review,reason:'intent'});
+ a.deepEqual(f.stats(),[0,0,0]);
 });

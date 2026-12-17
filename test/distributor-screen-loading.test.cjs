@@ -106,3 +106,15 @@ test('Balance fallo tardío y cambio de UID no cambian la vista nueva ni reabren
  f.root.currentUserUid='otra-cuenta';f.directories[1].reject(Error('Error de otra sesión'));await flush();
  assert.equal(f.active().length,0);assert.equal(newHost.querySelector('[data-error]').textContent,'');assert.equal(f.directories.length,2);assert.equal(f.reads.length,0);
 });
+
+test('Balance renderiza una vez por cambio propio y retira el listener al desmontar',async()=>{
+ const f=balanceFixture(),host=new f.Host(),original=f.root.SVParaguayPortal.listSavings;
+ let runs=0;
+ f.root.SVParaguayPortal.listSavings=(...args)=>{runs++;return original(...args)};
+ f.api.mount(host,()=>{});f.directories[0].resolve(snapshot({}));await flush();
+ f.reads[0].resolve(snapshot({one:{nombre:'Lista ficticia'}}));await flush();
+ const [change]=f.listeners.keys(),state=host.querySelector('[data-state]');
+ runs=0;state.onchange();change({target:state});assert.equal(runs,1);
+ change({target:{matches:selector=>selector==='#screen-paraguay [data-display-currency]'}});assert.equal(runs,2);
+ assert.equal(f.reads.length,1);f.api.reset();assert.equal(f.listeners.size,0);
+});

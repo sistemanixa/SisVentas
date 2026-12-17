@@ -304,17 +304,6 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.22)
 #page-agenda.agenda-compact .ag-mes-lista-info{min-width:0;display:flex;flex-direction:column;gap:2px}
 #page-agenda.agenda-compact .ag-mes-lista-info strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
 #page-agenda.agenda-compact .ag-mes-lista-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#page-agenda.agenda-compact .ag-semana-movil{display:flex;min-width:0!important;flex-direction:column;gap:8px}
-#page-agenda.agenda-compact .ag-semana-dia{overflow:hidden;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-#page-agenda.agenda-compact .ag-semana-dia.es-hoy{border-color:var(--blue)}
-#page-agenda.agenda-compact .ag-semana-fecha{display:flex;width:100%;padding:9px 10px;align-items:center;justify-content:space-between;border:0;background:var(--bg3);color:var(--text);font:inherit;text-align:left;cursor:pointer}
-#page-agenda.agenda-compact .ag-semana-dia.es-hoy .ag-semana-fecha{background:var(--blue-bg);color:var(--blue)}
-#page-agenda.agenda-compact .ag-semana-fecha strong{text-transform:capitalize;font-size:13px}
-#page-agenda.agenda-compact .ag-semana-fecha span{color:var(--text3);font-size:10px}
-#page-agenda.agenda-compact .ag-semana-eventos{display:flex;flex-direction:column;gap:5px;padding:7px}
-#page-agenda.agenda-compact .ag-semana-evento{display:grid;grid-template-columns:52px minmax(0,1fr);gap:7px;width:100%;padding:7px 8px;border:0;border-left:3px solid;border-radius:4px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-#page-agenda.agenda-compact .ag-semana-evento span{font-size:10px}
-#page-agenda.agenda-compact .ag-semana-evento strong{min-width:0;overflow:hidden;font-size:11px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
 .sv-auto-grid-wrap,.table-wrap{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
 .sv-auto-grid-wrap>table,.table-wrap>table{width:max-content;min-width:100%;max-width:none!important}
 .sv-scroll-panel{max-width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
@@ -645,17 +634,6 @@ button.commercial-owner-badge:focus-visible {outline:2px solid var(--blue);outli
   .ag-mes-lista-info{min-width:0;display:flex;flex-direction:column;gap:2px}
   .ag-mes-lista-info strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
   .ag-mes-lista-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ag-semana-movil{display:flex;min-width:0!important;flex-direction:column;gap:8px}
-  .ag-semana-dia{overflow:hidden;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-  .ag-semana-dia.es-hoy{border-color:var(--blue)}
-  .ag-semana-fecha{display:flex;width:100%;padding:9px 10px;align-items:center;justify-content:space-between;border:0;background:var(--bg3);color:var(--text);font:inherit;text-align:left;cursor:pointer}
-  .ag-semana-dia.es-hoy .ag-semana-fecha{background:var(--blue-bg);color:var(--blue)}
-  .ag-semana-fecha strong{text-transform:capitalize;font-size:13px}
-  .ag-semana-fecha span{color:var(--text3);font-size:10px}
-  .ag-semana-eventos{display:flex;flex-direction:column;gap:5px;padding:7px}
-  .ag-semana-evento{display:grid;grid-template-columns:52px minmax(0,1fr);gap:7px;width:100%;padding:7px 8px;border:0;border-left:3px solid;border-radius:4px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-  .ag-semana-evento span{font-size:10px}
-  .ag-semana-evento strong{min-width:0;overflow:hidden;font-size:11px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
 
   /* ── TABLAS ── */
   .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;width:100%}
@@ -2789,8 +2767,6 @@ body:not(.dark-mode) .btn,body:not(.dark-mode) .search-input{border-color:rgba(0
 
 /* La semana se extiende hasta el fondo del calendario, como la vista mensual. */
 #page-agenda:not(.agenda-compact) #ag-calendario[data-view="semana"]{display:flex!important;flex-direction:column;overflow:auto!important}
-#page-agenda:not(.agenda-compact) #ag-calendario[data-view="semana"]>.ag-semana-desktop{flex:1 0 auto;min-height:100%;grid-template-rows:auto repeat(8,minmax(48px,1fr));}
-#page-agenda .ag-semana-desktop>div{min-width:0;overflow-wrap:anywhere}
 
 #pd-proveedores-box .pf-providers-inline{border:0;box-shadow:none;padding:0;margin:0}
 #pd-proveedores-box .pf-providers-inline>.card-head{display:flex!important}

@@ -199,8 +199,6 @@
   function set332(id,html){ var el=document.getElementById(id); if(el) el.innerHTML=html; }
   window.sv332UpdateDashSalesKpis=function(ventas){
     if(!ensure332()) return;
-    ventas = Array.isArray(ventas) ? ventas : (typeof window.obtenerVentasActivasSisVentas === 'function' ? window.obtenerVentasActivasSisVentas() : (window.ventasList || window.ventasData || []));
-    ventas = ventas.filter(function(v){ return typeof window.ventaValidaParaMetricas !== 'function' || window.ventaValidaParaMetricas(v); });
     var now=new Date(), today=startOfDay332(now), yesterday=new Date(today); yesterday.setDate(yesterday.getDate()-1);
     var weekStart=new Date(today); weekStart.setDate(weekStart.getDate()-((weekStart.getDay()+6)%7));
     var prevWeekStart=new Date(weekStart); prevWeekStart.setDate(prevWeekStart.getDate()-7);
@@ -221,7 +219,11 @@
     }
     var paged=window.SVCommercialPagesHost?.financialState();
     if(paged)Object.entries(paged.days||{}).forEach(function(entry){consumeDay(entry[0],entry[1].salesCents/100);});
-    else (ventas||[]).forEach(function(v){consumeDay(v&&v.fecha,parseFloat(v.total)||0);});
+    else {
+      ventas = Array.isArray(ventas) ? ventas : (typeof window.obtenerVentasActivasSisVentas === 'function' ? window.obtenerVentasActivasSisVentas() : (window.ventasList || window.ventasData || []));
+      ventas = ventas.filter(function(v){ return typeof window.ventaValidaParaMetricas !== 'function' || window.ventaValidaParaMetricas(v); });
+      ventas.forEach(function(v){consumeDay(v&&v.fecha,parseFloat(v.total)||0);});
+    }
     var bestDate=null,bestVal=-1; Object.keys(byDay).forEach(function(k){ if(byDay[k]>bestVal){bestVal=byDay[k]; bestDate=k;} });
     var bestLbl='—'; if(bestDate){ var bd=parseDate332(bestDate); bestLbl=dias[bd.getDay()]+' '+compact332(bestVal); }
     var elapsed=Math.max(1, today.getDate());
@@ -241,10 +243,7 @@
     var ventas=event.detail&&event.detail.ventas||[];
     setTimeout(function(){ window.sv332UpdateDashSalesKpis(ventas); },20);
   });
-  var _renderDash332=window.renderDashboard;
-  if(typeof _renderDash332==='function'){
-    window.renderDashboard=function(){ var r=_renderDash332.apply(this,arguments); setTimeout(function(){ window.sv332UpdateDashSalesKpis(typeof window.obtenerVentasActivasSisVentas === 'function' ? window.obtenerVentasActivasSisVentas() : (window.ventasList||window.ventasData||[])); },90); return r; };
-  }
-  document.addEventListener('DOMContentLoaded',function(){ setTimeout(function(){ window.sv332UpdateDashSalesKpis(); },800); });
-  setTimeout(function(){ window.sv332UpdateDashSalesKpis(); },1200);
+  function initial332(){ setTimeout(function(){ window.sv332UpdateDashSalesKpis(); },800); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',initial332,{once:true});
+  else initial332();
 })();

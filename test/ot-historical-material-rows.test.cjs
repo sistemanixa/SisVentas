@@ -1,4 +1,4 @@
-const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');const Rows=require('../js/modules/ot-material-rows.v1');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');const Rows=require('../js/core/ot-material-rows-model');
 const app=require('./helpers/active-app').readActiveApp().source;
 const original=()=>({cod:'M',desc:'Magnético original',vendida:1,instalada:0,entregada:1,custodiaActiva:true});
 const additional=()=>({codigo:'M',nombre:'Magnético adicional',cantidad:1,instalada:0,adicionalOT:true,destinoVenta:'original',agregadoPor:'Ficticio'});

@@ -1,5 +1,7 @@
 # Directiva de arquitectura de SisVentas V4
 
+[Retiro de código y criterio de cierre obligatorio para las ocho fases](V4_LIMPIEZA.md)
+
 [Volver al plan y a las mediciones](V4_ARQUITECTURA_OBJETIVO.md)
 
 Quiero incorporar una directiva general de arquitectura al

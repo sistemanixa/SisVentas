@@ -2,27 +2,6 @@
 (function(){
   'use strict';
 
-  function norm(v){
-    return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
-  }
-
-  function rolActual(){
-    var r = norm(window.currentRole || window.currentUserRole || '');
-    var badge = document.getElementById('role-badge-el');
-    var side = document.getElementById('s-urole-el');
-    var txt = norm([r, badge ? badge.textContent : '', side ? side.textContent : ''].join(' '));
-    // "administrativo" contiene la palabra "admin": comprobarlo primero.
-    if(txt.indexOf('administrativo') >= 0) return 'administrativo';
-    if(txt.indexOf('admin') >= 0 || txt.indexOf('administrador') >= 0) return 'admin';
-    if(txt.indexOf('vendedor') >= 0) return 'vendedor';
-    if(txt.indexOf('tecnico') >= 0) return 'tecnico';
-    return r;
-  }
-
-  function esAdmin(){
-    return rolActual() === 'admin';
-  }
-
   function pageDashboard(){
     return document.getElementById('page-dashboard');
   }

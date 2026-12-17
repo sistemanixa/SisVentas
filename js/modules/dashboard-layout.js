@@ -34,7 +34,13 @@
         return clamp(((point.clientX - rect.left) / rect.width) * 100);
       }
       function start(ev){
-        if(window.innerWidth < 1200) return;
+        if(window.innerWidth < 1200 || dragging) return;
+        window.addEventListener('mousemove', move, {passive:false});
+        window.addEventListener('touchmove', move, {passive:false});
+        window.addEventListener('mouseup', end);
+        window.addEventListener('touchend', end);
+        window.addEventListener('touchcancel', cancel);
+        window.addEventListener('blur', cancel);
         dragging = true;
         divider.classList.add('dragging');
         document.body.style.userSelect = 'none';
@@ -48,26 +54,35 @@
         applyPct(pct);
         ev.preventDefault();
       }
-      function end(ev){
-        if(!dragging) return;
+      function release(){
         dragging = false;
         divider.classList.remove('dragging');
         document.body.style.userSelect = '';
         document.body.style.cursor = '';
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('touchmove', move);
+        window.removeEventListener('mouseup', end);
+        window.removeEventListener('touchend', end);
+        window.removeEventListener('touchcancel', cancel);
+        window.removeEventListener('blur', cancel);
+      }
+      function cancel(){
+        release();
+        applyPct(getSaved());
+      }
+      function end(ev){
+        if(!dragging) return;
+        release();
         savePct(pctFromEvent(ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev));
       }
       divider.addEventListener('mousedown', start);
       divider.addEventListener('touchstart', start, {passive:false});
       divider.addEventListener('dblclick', function(){ applyPct(DEFAULT); savePct(DEFAULT); });
-      window.addEventListener('mousemove', move, {passive:false});
-      window.addEventListener('touchmove', move, {passive:false});
-      window.addEventListener('mouseup', end);
-      window.addEventListener('touchend', end);
     }
     applyPct(getSaved());
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensure); else ensure();
   document.addEventListener('firebase-ready', function(){ setTimeout(ensure, 300); });
   window.addEventListener('resize', function(){ applyPct(getSaved()); });
-  document.addEventListener('sisventas:page-changed', function(){ setTimeout(ensure, 80); });
+  document.addEventListener('sisventas:page-changed', function(event){ if(!event.detail || event.detail.page === 'dashboard') setTimeout(ensure, 80); });
 })();

@@ -2,14 +2,7 @@
   function arr(v){ return Array.isArray(v) ? v : Object.values(v || {}); }
   function norm(v){ return String(v == null ? '' : v).trim(); }
   function keyNorm(v){ return norm(v).toLowerCase(); }
-  function money(n){
-    return '$' + (parseFloat(n) || 0).toLocaleString('es-AR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-  }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
-  function setText(id, value){ var el=document.getElementById(id); if(el) el.textContent=value; }
   function hasAny(obj, keys){ return keys.some(function(k){ return !!norm(obj && obj[k]); }); }
   function baseRef(rec){
     if(!rec) return '';
@@ -537,25 +530,6 @@
     return res;
   };
 
-  function aplicarReportesReales(){
-    if(window.SVCommercialReportHost||(typeof APP_CONFIG!=='undefined'&&APP_CONFIG.READ_MODELS_REQUIRED))return;
-    if(typeof window.svResumenVentas !== 'function') return;
-    var mes = (typeof window._periodoActualReportes === 'function') ? window._periodoActualReportes() : null;
-    var r = window.svResumenVentas({mes:mes});
-    setText('rep-total', money(r.totalMes));
-    setText('rep-total-sub', r.cantidadMes + (r.cantidadMes===1 ? ' venta' : ' ventas'));
-    setText('rep-cant', r.cantidadMes);
-    setText('rep-ticket', money(r.ticketPromedioMes));
-    setText('rep-iva', money(r.ivaMes));
-    setText('est-total', money(r.totalMes));
-    setText('est-total-sub', r.cantidadMes + (r.cantidadMes===1 ? ' venta del mes' : ' ventas del mes'));
-  }
-  ['renderReportes','renderEstadisticas'].forEach(function(nombre){
-    var original=window[nombre];
-    if(typeof original !== 'function' || original._svHealth) return;
-    var wrapped=function(){ var res=original.apply(this,arguments); setTimeout(aplicarReportesReales,0); return res; };
-    wrapped._svHealth=true; wrapped._svOriginal=original; window[nombre]=wrapped;
-  });
   var prevAnalizar=window.mntAnalizarBase;
   if(typeof prevAnalizar === 'function' && !prevAnalizar._svHealth){
     window.mntAnalizarBase = async function(){ var r=await prevAnalizar.apply(this,arguments); setTimeout(window.svRenderAuditoriaRelaciones,0); return r; };

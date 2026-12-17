@@ -19,7 +19,7 @@ function fixture({cached=false,immediate=false,denied=false}={}){
  for(const file of ['js/core/access-control.js','js/core/domain-read-policy.js','js/core/data-query.js'])vm.runInContext(fs.readFileSync(file,'utf8'),c);
  load(c,['normalizarPermisosRolesGuardados','aplicarPermisosRolesGuardados','rolActualNormalizado','esAdmin','permisoModulo','svPuedeLeerDominio','applyRole','cargarPermisosRoles','_svAbrirRutaActual',
   'dashContextoAgendaInterna','dashPintarEstadoAgendaInterna','dashRetirarAgendaInterna','dashCargarAgendaInterna','dashFechaISO','dashSumarDiasISO','dashEventosAgenda','dashEtiquetaFecha','dashRenderAgendaResumen']);
- const source=readActiveApp().source,start=source.indexOf("document.addEventListener('sisventas:session-ended',function(){dashRetirarAgendaInterna();});"),end=source.indexOf('\nfunction dashEtiquetaFecha',start);assert.ok(start>=0&&end>start);vm.runInContext(source.slice(start,end),c);
+ const source=readActiveApp().source,start=source.indexOf("document.addEventListener('sisventas:session-ended',function(){try{dashRetirarAgendaInterna();}finally{delete window._svAgendaVista;}});"),end=source.indexOf('\nfunction dashEtiquetaFecha',start);assert.ok(start>=0&&end>start);vm.runInContext(source.slice(start,end),c);
  if(cached)c.aplicarPermisosRolesGuardados(payload(22));
  // Only unrelated primary data is fictitiously complete. The permission loader,
  // role event, startup coordinator, route and Agenda source are the active code.

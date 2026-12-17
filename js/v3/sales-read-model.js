@@ -5,7 +5,7 @@
   var economics = typeof module === 'object' && module.exports
     ? require('./budget-read-model.js')
     : root.SisVentas.V3.BudgetReadModel;
-  var money = typeof module === 'object' && module.exports ? require('./commercial-money.js') : root.SVCommercialMoney;
+  var money = typeof module === 'object' && module.exports ? require('../core/commercial-money.v1.js') : root.SVCommercialMoney;
   var api = factory(identity, economics, money);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else {

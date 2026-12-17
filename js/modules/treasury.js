@@ -88,9 +88,8 @@
     if(per==='anterior') return fecha.slice(0,7)===p.prev;
     return true;
   }
-  var _renderTesoreriaPrev = window.renderTesoreria;
   window.renderTesoreria = function(){
-    var el=document.getElementById('tes-lista'); if(!el){ if(typeof _renderTesoreriaPrev==='function') return _renderTesoreriaPrev(); return; }
+    var el=document.getElementById('tes-lista'); if(!el)return;
     var q=(typeof normTxt==='function'?normTxt((document.getElementById('tes-buscar')||{}).value||''):_tesNorm((document.getElementById('tes-buscar')||{}).value||''));
     var medio=(document.getElementById('tes-medio')||{}).value||'';
     var per=(document.getElementById('tes-periodo')||{}).value||'mes';
@@ -123,11 +122,4 @@
     }).join('');
     document.dispatchEvent(new CustomEvent('sisventas:treasury-rendered'));
   };
-  document.addEventListener('sisventas:page-changed',function(event){
-    if(!event.detail||event.detail.page!=='tesoreria') return;
-    setTimeout(function(){
-      var title=document.getElementById('page-title');
-      if(title) title.textContent='Tesorería';
-    },100);
-  });
 })();

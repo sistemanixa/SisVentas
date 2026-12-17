@@ -2,15 +2,14 @@
 // Local provider experiment only. No route, remote DB, credentials or user data.
 const assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
-const {createHash}=require('node:crypto');
+const {digest:hash}=require('../cotizador/labor-guard');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const {create}=require('../cotizador/legacy-client-delete-service-v4');
+const {create,createRecovery}=require('../cotizador/legacy-client-delete-service-v4');
 const {roots}=require('../cotizador/legacy-client-delete-plan-v4');
 const actor={uid:'fixtureAdmin',role:'admin',impersonating:false,canDeleteClient:true,permissionRevision:4};
-const scope={databaseId:'fixtureDB',cutId:'fixtureCut',clientKey:'old',uid:actor.uid};
+const scope={databaseId:'fixtureDB',cutId:'fixtureCut',clientKey:'old',uid:actor.uid,permissionRevision:actor.permissionRevision};
 const filename='synthetic.sqlite';
-const hash=object=>createHash('sha256').update(JSON.stringify(object)).digest('hex');
 const initial={
  'sisventas/clientes/old':{nombre:'Cliente de prueba'},'sisventas/clientes/other':{nombre:'Otro'},
  'sisventas/ventas/v':{clienteKey:'old',total:25},'sisventas/pagos/p':{ventaKey:'v',monto:25},
@@ -18,6 +17,7 @@ const initial={
 };
 function seed(db){
  db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE originals(path TEXT PRIMARY KEY, row TEXT NOT NULL); CREATE TABLE requests(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE receipts(id TEXT PRIMARY KEY REFERENCES requests(id), body TEXT NOT NULL)');
+ db.exec("CREATE UNIQUE INDEX one_slot ON requests(json_extract(body,'$.databaseId'),json_extract(body,'$.cutId'),json_extract(body,'$.clientKey'))");
  const insert=db.prepare('INSERT INTO originals VALUES(?,?)');
  for(const [p,row] of Object.entries(initial))insert.run(p,JSON.stringify(row));
 }
@@ -35,12 +35,17 @@ async function apply(stop){
  db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
  const service=create({provider:{
   inspect:()=>snapshot(db),
-  conditionalCommit({operationId,clientKey,decide}){
+  reserve(request){
+   db.prepare('INSERT INTO requests VALUES(?,?)').run(request.operationId,JSON.stringify(request));
+   return JSON.parse(byID(db,request.operationId).request);
+  },
+  conditionalCommit({operationId,clientKey,request:reserved,decide}){
    db.exec('BEGIN IMMEDIATE');
    try{
     const entry=byID(db,operationId);
     assert.ok(entry&&!entry.receipt);
     const request=JSON.parse(entry.request),state=snapshot(db);
+    assert.deepEqual(request,reserved);
     assert.deepEqual(request,{...scope,operationId,clientKey,sourceHash:hash(state)});
     const patch=decide(state);
     const remove=db.prepare('DELETE FROM originals WHERE path=?');
@@ -59,37 +64,50 @@ async function apply(stop){
   }
  }});
  const handle=await service.prepare({clientKey:scope.clientKey});
- const request={...scope,operationId:handle.operationId,sourceHash:hash(snapshot(db))};
- db.prepare('INSERT INTO requests VALUES(?,?)').run(handle.operationId,JSON.stringify(request));
  fs.writeFileSync(1,handle.operationId);
  await service.commit(handle);
  db.close();
 }
 // A fresh process has neither a proposal handle nor any write capability.
-function resolve(id,context){
+async function recover(){
  const db=new DatabaseSync(filename,{readOnly:true});
  try{
-  const entry=byID(db,id);
-  if(!entry)return 'unknown';
-  const req=JSON.parse(entry.request);
-  if(req.operationId!==id||Object.keys(scope).some(k=>context[k]!==req[k]))return 'review';
-  if(!entry.receipt)return 'unknown';
-  const ack=JSON.parse(entry.receipt);
-  return ack.operationId===id&&ack.clientKey===context.clientKey&&ack.requestHash===hash(req)&&
-    ack.status==='committed'&&ack.committed===true?'committed':'review';
+  let live={actor:{...actor},databaseId:scope.databaseId,cutId:scope.cutId},alter=()=>{};
+  const service=createRecovery({current:()=>live,readEntry:({databaseId,cutId,clientKey})=>{
+   const row=db.prepare("SELECT id FROM requests WHERE json_extract(body,'$.databaseId')=? AND json_extract(body,'$.cutId')=? AND json_extract(body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
+   if(!row)return null;
+   const raw=byID(db,row.id),entry={request:JSON.parse(raw.request),receipt:JSON.parse(raw.receipt)};
+   alter(entry);
+   return entry;
+  }});
+  assert.deepEqual(Object.keys(service),['resolve']);
+  const resolve=operationId=>service.resolve({clientKey:scope.clientKey,operationId});
+  const first=await resolve(),id=first.operationId;
+  const outcomes=[first.status,(await resolve(id)).status,(await resolve('other')).status];
+  for(const k of Object.keys(scope)){
+   alter=entry=>{entry.request[k]='different';};
+   outcomes.push((await resolve(id)).status);
+  }
+  for(const change of [
+   e=>{e.request.sourceHash='invalid';},
+   e=>{e.receipt={...e.receipt,requestHash:'different'};},
+   e=>{e.receipt={...e.receipt,operationId:'wrong'};},
+   ()=>{live.actor.permissionRevision++;},
+   ()=>{live.databaseId='changed';},
+   ()=>{live.actor.canDeleteClient=false;}
+  ]){
+   const prior=structuredClone(live);
+   alter=change;
+   assert.deepEqual(await resolve(id),{status:'review'});
+   live=prior;
+  }
+  fs.writeFileSync(1,JSON.stringify({id,outcomes}));
  }finally{db.close();}
 }
 if(process.argv[2]==='--fixture-commit'){
  apply(process.argv[3]).catch(e=>{console.error(e);process.exitCode=1;});
 }else if(process.argv[2]==='--fixture-read'){
- const reader=new DatabaseSync(filename,{readOnly:true});
- const pending=reader.prepare('SELECT id FROM requests').all();
- reader.close();
- assert.equal(pending.length,1);
- const id=pending[0].id;
- const outcomes=[resolve(id,scope),resolve(id,scope),resolve('other',scope)];
- for(const k of Object.keys(scope))outcomes.push(resolve(id,{...scope,[k]:'different'}));
- fs.writeFileSync(1,JSON.stringify({id,outcomes}));
+ recover().catch(e=>{console.error(e);process.exitCode=1;});
 }else{
  const test=require('node:test');
  for(const [stop,exit] of [['second',72],['staged',73],['ack',74],['normal',0]]){
@@ -117,7 +135,7 @@ if(process.argv[2]==='--fixture-commit'){
    const before=fs.readFileSync(file),expected=committed?'committed':'unknown';
    const recovered=JSON.parse(child(['--fixture-read'],0));
    assert.equal(recovered.id,id);
-   assert.deepEqual(recovered.outcomes,[expected,expected,'unknown','review','review','review','review']);
+   assert.deepEqual(recovered.outcomes,[expected,expected,'unknown','review','review','review','review','review']);
    assert.deepEqual(fs.readFileSync(file),before);
   });
  }

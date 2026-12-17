@@ -22,7 +22,7 @@ function fixture(text=source){
  const common=['svFechaLocalISO','dashFechaISO','dashSumarDiasISO','dashEventosAgenda','dashEtiquetaFecha','dashRenderAgendaResumen','dashCargarAgendaInterna'];
  const extra=text===source?['dashContextoAgendaInterna','dashPintarEstadoAgendaInterna','dashRetirarAgendaInterna']:[];
  vm.runInContext([...extra,...common].map(n=>fn(text,n)).join('\n'),c);
- if(text===source){const start=text.indexOf("document.addEventListener('sisventas:session-ended',function(){dashRetirarAgendaInterna();});");assert.ok(start>=0);vm.runInContext(text.slice(start,text.indexOf('\nfunction dashEtiquetaFecha',start)),c);}
+ if(text===source){const start=text.indexOf("document.addEventListener('sisventas:session-ended',function(){try{dashRetirarAgendaInterna();}finally{delete window._svAgendaVista;}});");assert.ok(start>=0);vm.runInContext(text.slice(start,text.indexOf('\nfunction dashEtiquetaFecha',start)),c);}
  function resolve(data,index=requests.length-1){const r=requests[index];r.resolve({val(){r.decoded++;return data;}});}
  return {c,nodes,requests,warnings,resolve,tick,clock:n=>clock=n,visible:v=>{visible=v;c.document.hidden=!v;},domain:v=>domain=v,module:v=>moduleAllowed=v,page:v=>page=v,emit:(name,detail={},windowTarget=false)=>{for(const f of (windowTarget?windowEvents:events).get(name)||[])f({detail});},metrics:()=>['hoy','manana','semana','internos'].map(n=>nodes['dash-agenda-'+n].textContent)};
 }

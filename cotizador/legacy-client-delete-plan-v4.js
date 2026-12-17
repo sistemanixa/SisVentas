@@ -42,9 +42,12 @@ function controlled(domain,r){
   if(['monto','total','subtotal','iva'].includes(k))requireThat(Number.isFinite(v)&&v>=0,'amount');
  }
 }
-function prepare({actor,clientKey,snapshot}){
+function assertActor(actor){
  requireThat(plain(actor)&&Object.keys(actor).length===5&&key(actor.uid)&&actor.role==='admin'&&actor.impersonating===false&&
   actor.canDeleteClient===true&&Number.isSafeInteger(actor.permissionRevision)&&actor.permissionRevision>=0,'authority');
+}
+function prepare({actor,clientKey,snapshot}){
+ assertActor(actor);
  requireThat(key(clientKey)&&plain(snapshot)&&Object.keys(snapshot).length===4&&key(snapshot.databaseId)&&key(snapshot.cutId)&&
   snapshot.exhaustive===true&&plain(snapshot.originals)&&same(Object.keys(snapshot.originals).sort(),roots),'coverage');
  const raw=snapshot.originals;
@@ -125,4 +128,4 @@ function revalidate({proposal,actor,snapshot}){
  requireThat(same(next,proposal),'proposal');
  return next.patch;
 }
-module.exports=Object.freeze({roots,prepare,revalidate});
+module.exports=Object.freeze({roots,prepare,revalidate,assertActor});
