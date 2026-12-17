@@ -10,6 +10,7 @@ const Accounts=require('../../cotizador/client-account-projections');
 const AccountModel=require('../../cotizador/client-account-projection');
 const Pages=require('../../cotizador/commercial-pages-model');
 const Ownership=require('../../cotizador/commercial-ownership');
+const Backup=require('./client-delete-backup.cjs');
 
 async function commercial(originals,generation){
  const sales=originals['sisventas/ventas'],payments=originals['sisventas/pagos'];
@@ -82,6 +83,7 @@ async function seed(db){
  db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; CREATE TABLE originals(path TEXT PRIMARY KEY, row TEXT NOT NULL); CREATE TABLE requests(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE receipts(id TEXT PRIMARY KEY REFERENCES requests(id), body TEXT NOT NULL)');
  db.exec("CREATE UNIQUE INDEX one_slot ON requests(json_extract(body,'$.databaseId'),json_extract(body,'$.cutId'),json_extract(body,'$.clientKey'))");
  db.exec('CREATE TABLE derived(path TEXT PRIMARY KEY,row TEXT NOT NULL); BEGIN IMMEDIATE');
+ Backup.installSchema(db);
  const insert=db.prepare('INSERT INTO originals VALUES(?,?)');
  for(const [p,row] of Object.entries(initial))insert.run(p,JSON.stringify(row));
  await publish(db);db.exec('COMMIT');
@@ -160,7 +162,8 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     assert.deepEqual(request,reserved);
     assert.deepEqual(request,{...scope,uid:state.actor.uid,permissionRevision:state.actor.permissionRevision,operationId,clientKey,sourceHash:hash(state)});
     checkpoint('locked');
-    assert.deepEqual(image(db),await derive(db));
+    const prior=image(db);
+    assert.deepEqual(prior,await derive(db));
     const patch=decide(state);
     function abort(){
      db.exec('ROLLBACK');
@@ -168,6 +171,7 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     }
     let expected;
     try{expected=expectedRows(state.snapshot.originals,patch);}catch{return abort();}
+    const backup=Backup.capture(db,request,patch,prior);
     const remove=db.prepare('DELETE FROM originals WHERE path=?');
     let count=0;
     for(const [p,v] of Object.entries(patch)){
@@ -177,6 +181,7 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     const projected=await publish(db);checkpoint('derived');
     const ack={operationId,clientKey,status:'committed',committed:true};
     const receipt=terminal(request,count,state.actor);
+    const seal=Backup.seal(db,backup,receipt,expected,projected);
     db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify(receipt));
     checkpoint('staged');
     // No await between the last readback and COMMIT.
@@ -184,6 +189,7 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
      assert.deepEqual(snapshot(db).snapshot.originals,expected);
      assert.deepEqual(image(db),projected);
      assert.deepEqual(readEntry(db,{...request,actor:state.actor}),{request,receipt});
+     Backup.verify(db,operationId,backup,seal);
     }catch{return abort();}
     assert.deepEqual(currentActor(),state.actor);
     db.exec('COMMIT');

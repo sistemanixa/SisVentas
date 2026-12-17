@@ -12,7 +12,7 @@ const fail=message=>{throw Object.assign(Error(message),{code:'SV_SALE_DELETE_RU
 function derive(input){
  if(!input?.sources||!input.expectedSourceHashes||Object.keys(input.sources).sort().join('|')!==[...SOURCES].sort().join('|')||Object.keys(input.expectedSourceHashes).sort().join('|')!==[...SOURCES].sort().join('|'))fail('Exact reviewed sources required.');
  for(const n of SOURCES)if(!Buffer.isBuffer(input.sources[n])||hash(input.sources[n])!==input.expectedSourceHashes[n])fail('Source hash changed: '+n);
- const allowed=new Set([...SOURCES,...HF.PRESERVED_DEPENDENCIES,'payment-snapshot.js','ot-delete-policy.js']);
+ const allowed=new Set([...SOURCES,...HF.PRESERVED_DEPENDENCIES,'ot-delete-policy.js']);
  for(const n of MODULES){const source=input.sources[n].toString(),imports=[...source.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];if(imports.length!==[...source.matchAll(/\brequire\s*\(/g)].length)fail('Dynamic dependency: '+n);for(const[,ref]of imports){if(!ref.startsWith('./')||!allowed.has(path.posix.normalize(ref.slice(2)+(ref.endsWith('.js')?'':'.js'))))fail('Dependency outside reviewed closure: '+ref);}}
  const select=(v,names)=>Object.fromEntries(names.map(n=>[n,v[n]]));
  const initial=HF.derive({...input,sources:select(input.sources,HF.SOURCES),expectedSourceHashes:select(input.expectedSourceHashes,HF.SOURCES)});

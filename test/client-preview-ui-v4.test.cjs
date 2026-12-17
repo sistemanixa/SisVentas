@@ -67,3 +67,46 @@ for(const change of [c=>c.currentRole='otro',c=>c.fbDB={},c=>c.fbAuth.currentUse
   assert.equal(f.calls.length,1);assert.deepEqual(f.messages,[]);assert.equal(f.el.disabled,false);
  });
 }
+
+function realDialog(c){
+ const events=new EventTarget(),frames=new Map();
+ let id=0;
+ function element(){
+  return {children:[],appendChild(node){this.children.push(node);},remove(){this.removed=true;},
+   setAttribute(){},focus(){},textContent:''};
+ }
+ Object.assign(c.document,{body:element(),querySelectorAll:()=>[],addEventListener:events.addEventListener.bind(events),
+  removeEventListener:events.removeEventListener.bind(events),createElement:element});
+ Object.assign(c,{_svDialogoCola:Promise.resolve(),svSincronizarPilaModales(){},setTimeout,
+  requestAnimationFrame(fn){frames.set(++id,fn);return id;},cancelAnimationFrame(key){frames.delete(key);}});
+ load(c,['svAlert','svDialogoSistema','_svCrearDialogoSistema']);
+ return {events,frames,tick(){for(const [k,fn] of [...frames]){frames.delete(k);fn();}}};
+}
+for(const [event,change] of [
+ ['sisventas:permissions-changed',c=>c.tienePermiso=()=>false],
+ ['sisventas:role-changed',c=>c.currentRole='otro'],
+ ['sisventas:session-ended',c=>c.fbAuth.currentUser=null],
+ ['frame',c=>c.fbDB={}],
+ ['offline',c=>c.navigator.onLine=false]
+]){
+ test('Importes retirados del aviso abierto · '+event,async t=>{
+  const f=await fixture(t),c=f.c,ui=realDialog(c),before=f.state();
+  const wait=f.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  const panel=c.document.body.children[0].children[0],message=panel.children[1];
+  assert.match(message.textContent,/ARS 25,00/);
+  change(c);
+  if(event==='frame')ui.tick();else ui.events.dispatchEvent(new Event(event));
+  assert.doesNotMatch(message.textContent,/ARS|25,00/);
+  assert.match(message.textContent,/vigente|Sin conexión/);
+  c.navigator.onLine=true;ui.tick();assert.doesNotMatch(message.textContent,/ARS/);
+  panel.children[2].children[0].onclick();await wait;
+  assert.equal(ui.frames.size,0);assert.equal(f.calls.length,1);assert.deepEqual(f.state(),before);
+  await Promise.resolve();
+  const other=c.svAlert('Otro aviso');await new Promise(resolve=>setImmediate(resolve));
+  const unrelated=c.document.body.children[1].children[0];
+  ui.events.dispatchEvent(new Event('sisventas:session-ended'));
+  assert.equal(unrelated.children[1].textContent,'Otro aviso');
+  unrelated.children[2].children[0].onclick();await other;
+ });
+}

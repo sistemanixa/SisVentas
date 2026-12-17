@@ -238,7 +238,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     await require('./record-list-projections').augment({patch,raw,get,enabled:operationalSummaries,actor,result,operationId:opId});
     if(clientAccounts&&!commercialPages)throw failure(503,'Las cuentas requieren el listado comercial coordinado.','SV_CLIENT_ACCOUNTS_INCOMPLETE');
     const pageSnapshots=new Map(),pageRaw=async path=>{const value=await raw(path);pageSnapshots.set(path,digest(value));return value;},pageGet=async path=>{await pageRaw(path);return get(path);};
-    if(commercialPages)await require('./commercial-pages-projections').augment({patch,raw:dashboardActivity?pageRaw:raw,get:dashboardActivity?pageGet:get});
+    if(commercialPages)await require('./commercial-pages-projections').augment({patch,raw:dashboardActivity?pageRaw:raw,get:dashboardActivity?pageGet:get,targetDelete:saleDeleteRelations&&actor.operation==='sale-delete'});
     if(dashboardActivity&&pageSnapshots.size)finalChecks.push(async({readFresh})=>{for(const[path,hash]of pageSnapshots)if(digest(await readFresh(path))!==hash)throw failure(409,'Las fuentes o estadísticas de Pages cambiaron antes del commit.','SV_COMMERCIAL_ACTIVITY_RECONCILE');});
     if(dashboardActivity)await dashboardActivity.augment({patch,raw,get,beforeCommit:fn=>finalChecks.push(fn)});
     if(dashboardBudgets)await dashboardBudgets.augment({patch,raw,get,beforeCommit:fn=>finalChecks.push(fn)});

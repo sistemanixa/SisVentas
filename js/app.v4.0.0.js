@@ -102,6 +102,7 @@ function _svCrearDialogoSistema(opciones) {
     var mensaje = document.createElement('div');
     mensaje.className = 'sv-system-dialog-message';
     mensaje.textContent = textoMensaje;
+    if (tipo === 'alert' && typeof opciones.onMessageNode === 'function') opciones.onMessageNode(mensaje);
     panel.appendChild(cabecera);
     panel.appendChild(mensaje);
     if (Array.isArray(opciones.enlaces) && opciones.enlaces.length) {
@@ -43263,10 +43264,13 @@ async function revisarImpactoCliente(el) {
   const url=db?.app?.options?.databaseURL, session=svCapturarContextoOperacion();
   if(!url||!key||!/^[-A-Za-z0-9_]{1,128}$/.test(key)||typeof port?.preview!=='function'||el.disabled)return;
   const ficha=clientesData.find(c=>c.fbKey===key);
-  function current(){
+  function acceso(){
     return session()&&window.fbAuth?.currentUser?.uid===currentUserUid&&db===window.fbDB&&db.app?.options?.databaseURL===url&&
       window.SVClientDeletePreviewV4===port&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&!window._impersonacionOriginal&&
-      el.isConnected&&el.dataset.cid===key&&ficha?.fbKey===key&&clientesData.includes(ficha)&&
+      el.isConnected&&el.dataset.cid===key&&ficha?.fbKey===key;
+  }
+  function current(){
+    return acceso()&&clientesData.includes(ficha)&&
       clientesData.filter(c=>c.fbKey===key).length===1&&!obtenerEstructuraClientePorLegacy(ficha);
   }
   if(!current())return;
@@ -43303,9 +43307,39 @@ async function revisarImpactoCliente(el) {
       try{text=resumen(await port.preview({clientKey:key}));}
       catch(error){text=error?.code==='SV_CLIENT_DELETE_REVIEW'?review:'No se pudo verificar el impacto. Revisá la conexión y volvé a consultar.';}
     }
-    // El diálogo puede quedar en cola detrás de otra operación.
-    if(current())await svAlert({toString:()=>!current()?'La consulta ya no está vigente.':navigator.onLine===false?offline:text},
-      {titulo:'Impacto de eliminación',textoAceptar:'Entendido',peligro:false});
+    if(!current())return;
+    const expired='La consulta ya no está vigente.';
+    const events=['sisventas:permissions-changed','sisventas:role-changed','sisventas:session-ended',
+      'sisventas:session-changed','sisventas:data-state-changed','visibilitychange','offline'];
+    let node,frame,retired=false;
+    function retire(reason){
+      retired=true;
+      text=reason;
+      if(node)node.textContent=reason;
+      if(frame!=null)window.cancelAnimationFrame(frame);
+    }
+    function check(event){
+      if(retired)return;
+      if(event.type==='sisventas:session-ended'||!current())retire(expired);
+      else if(event.type==='offline'||navigator.onLine===false)retire(offline);
+    }
+    function watch(){
+      if(retired)return;
+      if(!acceso())return retire(expired);
+      if(navigator.onLine===false)return retire(offline);
+      frame=window.requestAnimationFrame(watch);
+    }
+    events.forEach(name=>document.addEventListener?.(name,check,true));
+    window.addEventListener?.('offline',check);
+    try{
+      await svAlert({toString:()=>!current()?expired:navigator.onLine===false?offline:text},
+        {titulo:'Impacto de eliminación',textoAceptar:'Entendido',peligro:false,
+         onMessageNode(message){node=message;watch();}});
+    }finally{
+      if(frame!=null)window.cancelAnimationFrame(frame);
+      events.forEach(name=>document.removeEventListener?.(name,check,true));
+      window.removeEventListener?.('offline',check);
+    }
   }finally{el.disabled=false;}
 }
 

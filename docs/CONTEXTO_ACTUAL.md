@@ -6889,3 +6889,9 @@ Reproducción links165red 2 fallos. Excluir remito de OT con cabecera compartida
 ### V4 — lectura financiera para eliminación indexed
 
 Proveedor existente con lotes de hasta seis, 18/18 provider166. Rondas simuladas para 0, 14 y 100 dependencias de 5 a 4, 33 a 10 y 205 a 38. Misma cantidad de GET, sin afirmar velocidad de red. No cambia targeted ni activa el índice experimental por venta. Falta verificar empaquetados alternativos.
+
+### V4 — integración local de los seis equipos
+
+Regresión seleccionada reg167 en 67899197, 2621 aprobadas, 53 omitidas, 0 fallos. Posteriores controles de corrección por bloque sin sumar solapamientos. Retiro de importes de Clientes al revocar acceso, preview168 59/59. Respaldo y recuperación exclusivamente de ensayo SQLite, restore169 20/20. Lecturas agrupadas targeted y paquete de proveedor indexed, pairs169 25/25, guard169 171 con 12 omitidas y pack169 6/6. Candidato separado de eliminación bloqueado por cuatro dependencias fuera del contrato.
+
+Emulador guards4 entrega 5 menos 1, 1 menos 1 y 1 menos 2 admitidas. Cero inicial y deshacer rechazados sin cambios. Revisar revisión física cuando no varía saldo y contrato undoDelivery, transfer, adjustment y audit. No habilitar. Para validar uso y rendimiento sólo se acepta interfaz real con Firebase original, pendiente de autorización y aislamiento de escrituras incidentales. Sin publicación.
