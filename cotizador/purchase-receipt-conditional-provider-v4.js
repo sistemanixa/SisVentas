@@ -42,7 +42,10 @@ async function coordinate(r,expected,readFresh){
 // Memoization never crosses a transaction boundary.
 function once(view){
  const cache=new Map();
- return {...view,read(p){
+ const scoped={...view};
+ // A write can invalidate a cached parent or descendant as well as the leaf.
+ if(typeof view.write==='function')scoped.write=(p,v)=>{cache.clear();return view.write(p,v);};
+ return {...scoped,read(p){
   if(!cache.has(p)){
    const value=view.read(p);
    check(value!==undefined);
@@ -86,6 +89,10 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
     check(ack.targets.length>0 && ack.targets.length<=256);
     const values=new Map(ack.targets.map(p=>[p,tx.read(p)]));
     check(ack.after===digest([...values]));
+    if(ack.retained){
+     check(Array.isArray(ack.retained)&&ack.retained.length<=512);
+     check(ack.retainedHash===digest(ack.retained.map(p=>[p,tx.read(p)])));
+    }
     if(values.has(financialRoot+'/coverage'))check(ack.indexProof===indexProof(tx));
     return {ack,values};
    }
@@ -104,15 +111,26 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
      return {status:'replay',operationId};
     });
    }
+   const omitted=new Map();
    const conditionalDriver={
+    async retainSearchOld(p,value){
+     const old=await readFresh(p);
+     if(old===undefined||!same(old,value))return false;
+     omitted.set(p,old);
+     return true;
+    },
     async commit(r){
      check(r.kind===kind&&r.actorUid===actor.uid&&r.orderKey===orderKey&&r.operationId===operationId&&r.cutId===cutId);
      const expected=new Map(Object.entries(r.preconditions));
      const patch=await coordinate(r,expected,readFresh),targets=Object.keys(patch).sort();
      check(targets.length<=256);
+     for(const [p,old] of omitted){
+      check(!Object.hasOwn(patch,p)&&(!expected.has(p)||same(expected.get(p),old)));
+      expected.set(p,old);
+     }
      for(const p of targets)if(!expected.has(p))expected.set(p,await readFresh(p));
      view.close();
-     if(beforeApply)await beforeApply({targets:[...targets],readPaths:Object.keys(r.preconditions)});
+     if(beforeApply)await beforeApply({omitted:[...omitted.keys()],targets:[...targets],readPaths:Object.keys(r.preconditions)});
      live();
      return atomic(tx=>{
       const prior=tx.one(operationId);
@@ -127,6 +145,10 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
       const after=digest(targets.map(p=>[p,patch[p]]));
       const ack={...identity,bind,committed:true,targets,after,fingerprint:r.fingerprint};
       if(targets.includes(financialRoot+'/coverage'))ack.indexProof=indexProof(tx);
+      if(omitted.size){
+       ack.retained=[...omitted.keys()];
+       ack.retainedHash=digest([...omitted]);
+      }
       tx.insert(ack);
       const at=Date.now();
       live();

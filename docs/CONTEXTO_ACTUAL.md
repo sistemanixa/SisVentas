@@ -7359,3 +7359,7 @@ Seis pruebas locales sobre las tres entradas exactas. El emulador con a5af4d9c a
 ### V4: completar el paquete de bajas y verificar reconstrucción independiente del respaldo
 
 Casos 10 y 54 reproducidos con entradas de referencia y pruebas originales. 16/16 en overlay326, 69/69 por Integración en su copia. Reapertura aislada sin acceso al archivo principal usando sólo bóveda y recibo, huellas de originales y vistas iguales. No ejecuta una restauración comercial ni habilita el transporte.
+
+### V4: revalidar búsquedas sin reescribirlas y coordinar OT con historial
+
+305 pruebas locales aprobadas en joint328. En F8 se conservan los índices activos y el pago de $242. Se omiten 278 destinos iguales, validados al guardar y consultar. OT coordinada local con respaldo, reversión y concurrencia. Los contratos de ensayo en SQLite no habilitan ni sustituyen al transporte Firebase compartido.

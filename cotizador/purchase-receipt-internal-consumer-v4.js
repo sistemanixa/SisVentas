@@ -65,16 +65,25 @@ function create({readFresh,authenticatedActor,Adapter,Projection,Joint:binding,c
    if(!Object.hasOwn(patch,orderPath)||!Object.hasOwn(preconditions,orderPath)||!preconditions[marker]?.ready||!key(preconditions[marker].cutId)||!Object.hasOwn(preconditions,'sv_chat_roles/'+identity.uid)||!Object.hasOwn(preconditions,'sv_access_resets/'+identity.uid))throw conflict();
    const role=preconditions['sv_chat_roles/'+identity.uid]?.rol;
    if(!key(role)||!Object.hasOwn(preconditions,'sv_permisos/'+role))throw conflict();
+   const startedAt=now(),expiresAt=startedAt+windowMs;
+   const all=Object.keys(patch).sort();
+   // The trusted provider retains every omitted OLD under the same transaction.
+   if(kind==='receipt'&&all.length>256&&all.length<=512&&typeof conditionalDriver.retainSearchOld==='function'){
+    for(const p of all)if(!path(p)||patch[p]===undefined||all.some(q=>q.startsWith(p+'/')))throw conflict();
+    for(const p of all){
+     if(!/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\//.test(p))continue;
+     if(await conditionalDriver.retainSearchOld(p,structuredClone(patch[p]))===true)delete patch[p];
+    }
+   }
    const targets=Object.keys(patch).sort(),reads=Object.keys(preconditions);
    if(!targets.length||!reads.length||targets.length>256||reads.length>64||targets.some(p=>!path(p))||reads.some(p=>!path(p)&&!['sv_commercial_pages_config','sv_client_accounts_config'].includes(p))||targets.some(p=>p.startsWith('sv_labor_')||p.startsWith('sv_chat_roles/')||p.startsWith('sv_permisos/')||p.startsWith('sv_access_resets/')))throw conflict();
    for(let i=0;i<targets.length;i++)for(let j=i+1;j<targets.length;j++)if(targets[j].startsWith(targets[i]+'/'))throw conflict();
    if(reads.some(p=>preconditions[p]===undefined)||targets.some(p=>patch[p]===undefined))throw conflict();
    originSlots(plan,body.orderKey,identity.uid,kind==='annul');
-   const startedAt=now(),expiresAt=startedAt+windowMs;
    const values=await Promise.all(reads.map(p=>readFresh(p)));
    if(values.some((v,i)=>v===undefined||!same(v,preconditions[reads[i]]))||now()>=expiresAt)throw conflict();
    const request={schema:1,kind,operationId:body.operationId,orderKey:body.orderKey,actorUid:identity.uid,cutId:preconditions[marker].cutId,startedAt,expiresAt,preconditions,patch};
-   request.fingerprint=F.digest({kind,operationId:request.operationId,orderKey:request.orderKey,actorUid:request.actorUid,cutId:request.cutId,preconditions,patch});
+   request.fingerprint=F.digest({kind,operationId:request.operationId,orderKey:request.orderKey,actorUid:request.actorUid,cutId:request.cutId,preconditions,patch:input.patch});
    // The driver must compare ALL preconditions including unchanged/read-only
    // paths and expiry AT APPLY, and write every target plus its exact receipt
    // indivisibly. This reread is early rejection, never the CAS guarantee.
