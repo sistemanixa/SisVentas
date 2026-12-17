@@ -55,20 +55,39 @@ for(const change of ['missing','numericString','positive','trueCustody','unknown
  if(change==='missing')delete row.devuelta;if(change==='numericString')row.entregada='0';if(change==='positive')row.instalada=1;if(change==='trueCustody')row.custodiaActiva=true;if(change==='unknownPhysical')row.stockUnknown=0;if(change==='unknownField')row.legacyUnknown='';if(change==='stockRegistro')row.stockRegistro='';if(change==='stockRevision')row.stockRevision=0;if(change==='historicalItems')ot.items=[{...plannedMaterial(),devuelta:'0'}];
  const f=await fixture({ot}),before=structuredClone(f.state.sisventas);await a.rejects(f.run(),{code:'SV_SALE_DELETE_OT_PHYSICAL'});a.equal(f.commits.length,0);a.deepEqual(f.state.sisventas,before);
 });
-test('delivery reversal deletes only the scoped sale and OT and restores verified stock once', async()=>{
+for(const [general,change] of [[5],[0],[1],[1,'foreign'],[1,'missing'],[1,'orphan'],[1,'mixed'],[1,'hidden'],[1,'race']])
+test('delivery reversal deletes only the scoped sale and OT and restores verified stock once '+general+' '+(change||'ok'), async()=>{
  const {confirm}=require('../cotizador/ot-physical-confirmation-model');
- const original={general:5,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
+ const original={general,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
  const delivered=confirm({kind:'delivery',inventory:original,productKey:'x',otKey:'ot',rowKey:'0',allocation:'s',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
  const ot={id:'OT-FICTICIA',ventaFbKey:'s',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Técnico',
   materiales:[{productoKey:'x',cod:'P-X',desc:'Ficticio',vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:delivered.receipt,stockRevision:delivered.revision,entregadoEn:1}],
   remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-FICTICIA',items:[{index:0,productoKey:'x',ventaFbKey:'s',cantidad:2}]}},
   audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
  const f=await fixture({ot});
- apply(f.state,{'sisventas/inventario_operativo/x':delivered.inventory});
+ apply(f.state,{sv_operational_read_config:{schema:1,ready:true,generation:'fixture'},'sisventas/inventario_operativo/x':delivered.inventory});
  await a.rejects(f.run(),{code:'SV_SALE_DELETE_OT_PHYSICAL'});
  a.equal(f.commits.length,0);
  f.body.id+='-confirmed-undo';
  f.body.undoUnperformedDelivery=true;
+ const path='sisventas/inventario_operativo/x',inv=f.state.sisventas.inventario_operativo.x;
+ if(change){
+  const adjustment=inv.regularizacionesOT['delivery-1'].r0;
+  if(change==='foreign')adjustment.venta='otra';
+  if(change==='missing')delete inv.regularizacionesOT;
+  if(change==='orphan')inv.regularizacionesOT.extra={r0:structuredClone(adjustment)};
+  if(change==='mixed')inv.stockFlowRevision=1;
+  if(change==='hidden')inv.confirmacionesOT['delivery-1'].r0.regularization=0;
+  let reads=0;
+  const read=f.store.read.bind(f.store);
+  f.store.read=async p=>{if(change==='race'&&p===path&&++reads===2)inv.general=7;return read(p);};
+  const before=digest(f.state);
+  await a.rejects(f.run(),e=>e.statusCode===409);
+  if(change==='race'){a.equal(inv.general,7);inv.general=0;}
+  a.equal(f.commits.length,0);a.equal(digest(f.state),before);return;
+ }
+ const foreign={r0:{receipt:'foreign',venta:'other',ot:'other-ot',regularization:1}};
+ inv.regularizacionesOT??={};inv.regularizacionesOT.foreign=structuredClone(foreign);
  const {claims}=require('../cotizador/ot-delivery-commit-protocol');
  const reversal=require('../cotizador/sale-delete-delivery-reversal');
  const read=async path=>f.get(path);
@@ -87,11 +106,16 @@ test('delivery reversal deletes only the scoped sale and OT and restores verifie
  a.equal(f.get('sisventas/ventas/s'),null);
  a.equal(f.get('sisventas/ordenes_trabajo/ot'),null);
  const stock=f.get('sisventas/inventario_operativo/x');
- a.equal(stock.general,5);
+ a.equal(stock.general,general);
+ a.equal(f.get('sisventas/compras_resumen/inventario_operativo/x').general,general);
+ a.deepEqual(stock.regularizacionesOT,{foreign});
+ a.equal(f.commits[0][path].general,general);
  a.equal(stock.reservado,4);
  a.deepEqual(stock.asignaciones,original.asignaciones);
  a.equal(Object.keys(stock.rendicionesOT||{}).length,0);
+ const committed=digest(f.state);
  a.equal((await f.run()).body.committed,true);
+ a.equal(digest(f.state),committed);
  a.equal(f.commits.length,1);
 });
 

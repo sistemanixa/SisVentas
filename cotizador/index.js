@@ -2154,6 +2154,11 @@ const server = http.createServer(async (req, res) => {
     try{const result=await claimDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el borrado. Consultá la operación antes de repetirla.',...(error.code?{code:error.code}:{})});}return;
   }
+  if(pathname==='/comerciales/ventas/eliminacion/impacto'){
+    res.setHeader('Cache-Control','private, no-store');
+    try{const result=await saleDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
+    catch(error){send(res,error.statusCode||503,{ok:false,mensaje:'No se pudo verificar el impacto. No se eliminó la venta.'});}return;
+  }
   if(pathname==='/comerciales/ventas/eliminar'){
     res.setHeader('Cache-Control','private, no-store');
     try{const body=await readBody(req,2048),result=await saleDeleteService.handle(req,body);send(res,result.statusCode,result.body);}

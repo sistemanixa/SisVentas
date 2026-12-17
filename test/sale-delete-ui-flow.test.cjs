@@ -93,3 +93,47 @@ for(const existing of [true,false])test('sale checks the original claim and choo
   assert.equal(detaches[0][1].fbKey,'s');assert.equal(detaches[0][2],'sale');
  }else assert.equal(f.backend.get('sisventas/ventas/s'),null);
 });
+for(const answer of [true,false])test('impacto sin mutación, respuesta '+answer,async()=>{
+ const f=await fixture(),before=structuredClone(f.backend.state),dialogs=[],requests=[];
+ const adapter=createSaleDeleteHttpAdapter({authorize:async()=>({uid:'u',claims:{uid:'u'}}),guard:f.backend.guard,store:f.backend.store,enabled:true});
+ f.root.fetch=async(url,options)=>{
+  const path=new URL(url).pathname;requests.push(path);
+  assert.equal(path,'/comerciales/ventas/eliminacion/impacto');
+  const result=await adapter.handle({method:'POST',url:path},JSON.parse(options.body));
+  assert.deepEqual(Object.keys(result.body.impact).sort(),['agenda','expectedHash','ordenes','pagos','presupuestos','total','ventaKey']);
+  return Response.json(result.body);
+ };
+ f.root.svConfirm=async msg=>{dialogs.push(msg);return answer};
+ await f.root.previsualizarEliminacionVenta('s');
+ assert.equal(dialogs.length,1,JSON.stringify(f.messages));
+ for(const re of [/V-FIXTURE/,/Total registrado: 100/,/Cobros: 1/,/trabajo: 1/,/Agenda: 0/,/vinculados: 0/])assert.match(dialogs[0],re);
+ assert.equal(requests.length,1);assert.equal(f.backend.commits.length,0);
+ assert.deepEqual(f.backend.state,before);assert.deepEqual(f.ui,[]);
+});
+
+for(const change of ['base','sesion','vinculo','rol','incompleto'])test('impacto sin mutación rechaza '+change,async()=>{
+ const f=await fixture(),requests=[],dialogs=[];
+ const store=Object.create(f.backend.store);let lookups=0,auth=0;
+ store.read=async path=>{
+  const value=await f.backend.store.read(path);
+  if(path==='sisventas/pagos'&&change==='vinculo'&&++lookups===2)return {};
+  return value;
+ };
+ const adapter=createSaleDeleteHttpAdapter({authorize:async()=>{auth++;return {uid:change==='rol'&&auth>1?'otro':'u',claims:{uid:'u'}}},guard:f.backend.guard,store,enabled:true});
+ f.root.fetch=async(url,options)=>{
+  const path=new URL(url).pathname;requests.push(path);
+  if(path!=='/comerciales/ventas/eliminacion/impacto')throw Error('Operación inesperada');
+  const result=await adapter.handle({method:'POST',url:path},JSON.parse(options.body));
+  if(change==='base')f.root.fbDB={};
+  if(change==='sesion')f.root.currentUserUid='otro';
+  if(change==='incompleto')delete result.body.impact.pagos;
+  return Response.json(result.body);
+ };
+ f.root.svConfirm=async msg=>{dialogs.push(msg);return false};
+ await f.root.previsualizarEliminacionVenta('s');
+ assert.deepEqual(requests,['/comerciales/ventas/eliminacion/impacto']);
+ if(change==='vinculo')assert.equal(lookups,2);
+ if(change==='rol')assert.ok(auth>=2);
+ assert.equal(dialogs.length,0);assert.equal(f.backend.commits.length,0);
+ assert.deepEqual(f.ui,[]);
+});

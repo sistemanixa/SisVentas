@@ -34412,7 +34412,8 @@ function _preservarPresupuestoPorVentaRetirada(venta, tipo) {
   }));
 }
 
-async function eliminarVenta(fbKey) {
+async function eliminarVenta(fbKey, soloVista) {
+  const baseVista = window.fbDB;
   if (!window.tienePermiso('ventas.eliminar')) {
     notify('Solo el administrador puede eliminar definitivamente una venta');
     return;
@@ -34454,6 +34455,20 @@ async function eliminarVenta(fbKey) {
     ? '\n\nLa factura y su nota de crédito seguirán visibles en el historial fiscal, pero se quitará su vínculo con esta venta.'
     : '';
   var avisoReclamo = reclamoVinculado ? '\n\nEl reclamo y su historial se conservarán. Se retirarán la venta, la OT con sus registros de trabajo y su visita de Agenda.' : '';
+  if (soloVista === true) {
+    try {
+      if (baseVista !== window.fbDB) return;
+      if (reclamoVinculado) { notify('Revisá el retiro desde el reclamo de origen.'); return; }
+      const impact = await window.SVFinancialCommands.previewSaleDeletion(v);
+      if (!contextoInicial() || baseVista !== window.fbDB || !window.tienePermiso('ventas.eliminar')) return;
+      const moneda = ['ARS','USD'].includes(v.moneda) ? ' '+v.moneda : '';
+      const mensaje = ['Venta '+v.id, 'Total registrado: '+impact.total.toLocaleString('es-AR',{maximumFractionDigits:20})+moneda,
+        'Cobros: '+impact.pagos, 'Órdenes de trabajo: '+impact.ordenes, 'Visitas de Agenda: '+impact.agenda,
+        'Presupuestos vinculados: '+impact.presupuestos, 'Esta consulta no elimina ni modifica registros.'].join('\n');
+      await svConfirm(mensaje+avisoFiscalEliminacion,{titulo:'Revisar impacto de eliminación',textoAceptar:'Entendido'});
+    } catch(error) { if(contextoInicial() && baseVista === window.fbDB) notify('No se pudo verificar el impacto. No se eliminó la venta.'); }
+    return;
+  }
   if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea. Registrá la recepción cuando el material vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
   if (!contextoInicial()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
@@ -34480,6 +34495,8 @@ async function eliminarVenta(fbKey) {
   }
   } finally { delete window._ventasEliminacionEnCurso[fbKey]; }
 }
+// Entrada explícita de sólo lectura. No acepta el envío de la eliminación.
+async function previsualizarEliminacionVenta(fbKey) { return eliminarVenta(fbKey, true); }
 async function anularVenta(fbKey) {
   if (!window.tienePermiso('ventas.anular')) {
     notify('Solo Admin o Administrativo pueden anular una venta');

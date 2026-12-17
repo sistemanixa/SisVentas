@@ -1,5 +1,6 @@
 'use strict';
 
+const {isDeepStrictEqual}=require('node:util');
 const Delivery=require('./ot-delivery-model');
 const {quantitySum}=require('./commercial-models/commercial-money.v1.js');
 
@@ -38,7 +39,7 @@ function projectCommercialDescriptors(row){
 function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
  const next=structuredClone(inventory);
  const own=next?.asignaciones?.[saleKey];
- if(!own||!rows.length)throw fail();
+ if(!own||!rows.length||Object.hasOwn(next,'stockFlowRevision'))throw fail();
  const receipts=new Map();
  for(const {row,index} of rows){
   const id=row.stockRegistro,receipt=next.rendicionesOT?.[id];
@@ -67,10 +68,18 @@ function reverseDelivery({inventory,productKey,otKey,saleKey,rows,operations}){
    tracked.observed.add(entry.revision);
    const units=quantity(entry.regularization);
    const adjustment=next.regularizacionesOT?.[operation]?.[key];
-   if(units>0&&(!adjustment||adjustment.receipt!==entry.receipt||adjustment.regularization!==units))throw fail();
+   // Physical confirmation writes an exact copy only for a positive shortage.
+   // Reject conflicting attribution even if receipt and units happen to match.
+   if(units>0?!isDeepStrictEqual(adjustment,entry):adjustment!==undefined)throw fail();
    regularized=add(regularized,units);
    if(units>0)delete next.regularizacionesOT[operation][key];
    delete entries[key];
+  }
+ }
+ // Remaining entries may belong to other orders, never to this reversal.
+ for(const entries of Object.values(next.regularizacionesOT||{})){
+  for(const adjustment of Object.values(entries||{})){
+   if(adjustment&&(receipts.has(adjustment.receipt)||adjustment.ot===otKey||adjustment.venta===saleKey))throw fail();
   }
  }
  let backed=0;

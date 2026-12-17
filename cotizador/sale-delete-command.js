@@ -102,6 +102,9 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   for(const [budgetKey,budget]of Object.entries(budgets)){
    const path='sisventas/presupuestos/'+key(budgetKey);
    if(!budget)throw fail('No se encontró el presupuesto de origen.');
+   // The clean planner keeps the original and audit as evidence. A forward
+   // reference alone does not prove exclusive ownership of this budget.
+   if(archiveOT)continue;
    const audit=appendBudgetAudit(budget.audit,{fecha:new Date(timestamp).toLocaleDateString('es-AR'),usuario:actor.name,accion:'Presupuesto anulado porque la venta generada fue eliminada',motivo:'Venta '+(sale.id||sale.numero||saleKey)+' eliminada'},'sale-delete-'+digest({operationId,saleKey,budgetKey}).slice(0,32));
    patch[path]={...budget,estado:'anulado',anulado:true,motivoAnulacion:'La venta generada '+(sale.id||sale.numero||'')+' fue eliminada.',ventaRetiradaId:sale.id||sale.numero||'',ventaRetiradaFbKey:saleKey,ventaRetiradaTipo:'eliminada',ventaRetiradaTs:timestamp,ventaRetiradaPor:actor.name,audit};
   }
@@ -109,6 +112,10 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    const fiscalKey=sale.notaCredito.comprobanteEmitidoFbKey;
    if(fiscalKey){const path='sisventas/comprobantesVenta/'+key(fiscalKey),document=await read(path);if(!document)throw fail('No se encontró el comprobante fiscal externo.');snapshot.fiscal=document;
     if(document.ventaConciliadaFbKey&&document.ventaConciliadaFbKey!==saleKey)throw fail('El comprobante fiscal está vinculado a otra venta.');
+    // Targeted sale buckets do not cover inverse fiscal document ownership.
+    if(archiveOT&&(targeted||Object.entries(collections.ventas).some(([id,other])=>
+     id!==saleKey&&other?.notaCredito?.comprobanteEmitidoFbKey===fiscalKey)))
+     throw fail('Revisá si el comprobante pertenece a otra venta antes de retirar la conciliación.');
     patch[path]={...document,ventaEliminadaId:sale.id||'',ventaEliminadaTs:timestamp,ventaEliminadaPor:actor.name};
     for(const field of ['ventaConciliadaFbKey','ventaConciliadaId','conciliadaTs','conciliadaPor'])delete patch[path][field];
    }
@@ -124,6 +131,23 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   const result=await plan(input.read,input.query,input.saleKey,input.actor,input.timestamp,input.expectedHash,input.operationId,input.permissions,false,null,false,true);
   if(Object.keys(result.patch).some(p=>p==='sisventas/inventario_operativo'||p.startsWith('sisventas/inventario_operativo/')))throw fail('La eliminación limpia no puede modificar inventario.');
   return result;
+ }
+ async function preview(actor,{ventaKey,expectedHash}){
+  Fence.assertReady(guard,store);
+  if(!enabled)throw fail('El circuito de eliminación no está habilitado.');
+  const read=path=>store.read(path),captured=await access(read,actor);
+  if(Live.isProvider(store.saleDeleteFinancialEvidence))await Live.assertAbsent({read,exists:path=>store.exists(path)});
+  const timestamp=now();
+  const inspect=()=>plan(read,(...args)=>store.query(...args),key(ventaKey),actor,timestamp,expectedHash,'preview-'+expectedHash,captured.permissions,false);
+  const {snapshot,patch}=await inspect();
+  const total=snapshot.sale.total;
+  if(!Number.isFinite(total))throw fail('El total de la venta requiere revisión.');
+  const fresh=await inspect();
+  const currentAccess=await access(read,actor);
+  if(digest(fresh.snapshot)!==digest(snapshot)||digest(currentAccess)!==digest(captured))throw fail('La venta o los permisos cambiaron.');
+  return {ventaKey,expectedHash,total,pagos:Object.keys(snapshot.pagos).length,
+   ordenes:Object.keys(snapshot.ordenes_trabajo).length,presupuestos:Object.keys(snapshot.budgets).length,
+   agenda:Object.keys(patch).filter(path=>path.startsWith('sisventas/agenda/')).length};
  }
  async function execute(actor,body){
   Fence.assertReady(guard,store);
@@ -156,6 +180,6 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(!Targeted.isProvider(store.saleDeleteTargetedEvidence)&&digest(await access(path=>store.read(path),actor))!==digest(captured))throw fail('Los permisos cambiaron. Consultá la operación antes de repetirla.');
   return result;
  }
- return {prepareCascade:plan,prepareStockCleanCascade,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
+ return {preview,prepareCascade:plan,prepareStockCleanCascade,execute,capability:()=>enabled===true&&Fence.ready(guard,store)};
 }
 module.exports={createSaleDeleteCommand};
