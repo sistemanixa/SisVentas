@@ -7367,3 +7367,7 @@ Casos 10 y 54 reproducidos con entradas de referencia y pruebas originales. 16/1
 ### V4: cotejar los cambios de selector y las tres condiciones de compra contra las referencias anteriores
 
 La corrida d8d0db24 dio 17.533 aprobadas, 75 omisiones y dos diferencias de referencia. Se identificaron las seis líneas de anclaje móvil y las tres condiciones de venta agregadas para rechazar carreras. Se conservan las huellas anteriores y se comprueba el cambio exacto. 19/19 focales. El contrato V3 del caso 18 pasa en 57103b46 con su propio materializador y falla con el de V4. La ruta coordinada V4 exige revisión y operación.
+
+### V4: registrar el ensayo aislado de domicilio y la incompatibilidad de auditoría OT
+
+41 pruebas locales de preparación y recuperación en address330. El emulador rechazó el lote de referencia y el candidato de laboratorio con dos OT. Contrato de revisión, hora de servidor e historial no acreditados en conjunto. No aplicar a la base original.
