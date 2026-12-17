@@ -6,7 +6,7 @@ const Port=require('./helpers/commercial-budget-port.cjs');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const {apply}=require('./helpers/labor-ui-flow.cjs');
 const path='sisventas/presupuestos/demo',counter='sisventas/contadores/venta';
-const base={id:'PP-1',estado:'aprobado',fecha:'2026-12-01',cliente:'Cliente ficticio',clienteFbKey:'c',responsableUid:'u',creadorOriginalUid:'u',creadorOriginalNombre:'Autor original',audit:[{accion:'Alta'}]};
+const base={id:'PP-1',estado:'aprobado_int',fecha:'2026-12-01',cliente:'Cliente ficticio',clienteFbKey:'c',responsableUid:'u',creadorOriginalUid:'u',creadorOriginalNombre:'Autor original',audit:[{accion:'Alta'}]};
 async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommercialActor=false,source=base){
  const backend=await createCoordinatedBackend({ventas:{},presupuestos:empty?{}:{demo:source},contadores:{venta:9}},{secondCommercialActor});
  if(coordinated)Port.coordinate(backend);
@@ -21,6 +21,7 @@ async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommer
  }
  function view(lose=false,uid='u'){
   const {context:c}=backend.page(),read=c.fbGet,reads=[];
+  require('./helpers/transition-identity.cjs')(c);
   if(uid==='v'){c.fbAuth.currentUser={uid};c.currentUserUid=uid;c.currentUser='Segundo ficticio';c.SVServiceAuth.headers=async h=>({...h,Authorization:'Bearer fixture-second'});}
   const ref=(_,path)=>({path,toString:()=>'https://fixture.invalid/'+path});
   Object.assign(c,{fbRef:ref,fbGet:r=>{reads.push(r.path);return read(ref(null,r.path));},structuredClone,realFetch,
@@ -50,7 +51,7 @@ async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommer
   const send=c.fetch;
   c.fetch=async(...args)=>{const result=await send(...args);if(lose&&result.ok&&args[0].endsWith('/laboral/escritura')&&Port.isConversion(JSON.parse(args[1].body))){lose=false;throw Error('Lost ACK');}return result;};
   const sale=require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:[{cod:'P',qty:1,punit:100,costoUnitarioCompra:25}]});
-  return {budget,reads,c,edit:(old,obs,changes={})=>c.pptoPersistirGuardar({...old,...changes,obs,fbKey:'demo'},old),approve:()=>c.fbSet(c.fbRef(c.fbDB,path),structuredClone(base)),convert:(document=base)=>c._convertirPresupuestoEnVentaAtomico({...document,fbKey:'demo'},{...sale,...(document.items?require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:document.items}):{}),fecha:base.fecha,cliente:base.cliente,clienteFbKey:'c',responsableUid:'u'},{fecha:base.fecha,usuario:'u',accion:'Aceptado'})};
+  return {budget,reads,c,edit:(old,obs,changes={})=>c.pptoPersistirGuardar({...old,...changes,obs,fbKey:'demo'},old),approve:()=>c.fbSet(c.fbRef(c.fbDB,path),structuredClone(base)),convert:(document=base)=>c._convertirPresupuestoEnVentaAtomico({...document,fbKey:'demo'},{...sale,...(document.items?require('../js/core/sale-economics-model.v1').calculate({conIva:false,items:document.items}):{}),fecha:base.fecha,cliente:base.cliente,clienteFbKey:'c',responsableUid:'u'},{fecha:base.fecha,usuario:'u',accion:'Cliente considerado visto y aceptado al convertir a venta'})};
  }
  return {backend,view,writes};
 }
@@ -107,7 +108,7 @@ test('lost ACK, subsequent partial payment and audit survive replay from another
  apply(b.state,{'sisventas/pagos/p1':payment,[target+'/totalPagado']:25,[target+'/estadoPago']:'seniado',[target+'/audit']:[...(sale.audit||[]),{accion:'Pago parcial',uid:'v'}]});
  const before=structuredClone(b.state),count=b.commits.length,commands=b.commands.length;
  const retry=await view(false,'v').convert(b.get(path));
- a.equal(retry.reutilizada,true);a.equal(retry.venta.id,sale.id);
+ a.equal(retry.reutilizada,true);a.equal(retry.venta.id,sale.id);a.equal(retry.venta.conversionId,sale.conversionId);
  a.deepEqual(b.get('sisventas/pagos/p1'),payment);a.equal(retry.venta.totalPagado,25);a.deepEqual(retry.venta.audit,b.get(target).audit);a.deepEqual(b.state,before);a.equal(b.commits.length,count);a.equal(b.commands.length,commands);
 });
 test('conversion consumes the initial SDK snapshot only for the reviewed record',async()=>{
@@ -161,7 +162,7 @@ for(const record of [path,target])test('retorno conserva una edición posterior 
  await v.edit(b.get(path),'original',terms(100));
  await v.convert(b.get(path));
  const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
- const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now(),require('node:crypto').randomUUID());
  const cmd={id:'return-late-edit',kind:'atomic',purpose:'sale-return-to-budget',path:'',
   value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
  const expected=structuredClone(b.state),count=b.commits.length;
@@ -188,7 +189,7 @@ test('conversion and original return verify both history coverages together with
  const n=pairs.length;
  b.store.query=async(p,k,v)=>Object.fromEntries(Object.entries(b.get(p)||{}).filter(([,row])=>row[k]===v));
  const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
- const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now(),require('node:crypto').randomUUID());
  const cmd={id:'return-paired-demo',kind:'atomic',purpose:'sale-return-to-budget',path:'',value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
  await b.gateway.write({uid:'u',claims:{uid:'u'}},cmd);
  a.equal(b.get(target),null);a.equal(b.get(path).total,100);
@@ -200,7 +201,7 @@ test('inconsistent financial history coverage prevents returning a sale and pres
  await v.convert(b.get(path));
  b.store.query=async(p,k,v)=>Object.fromEntries(Object.entries(b.get(p)||{}).filter(([,row])=>row[k]===v));
  const sale=b.get(target),original=b.get(path),{digest}=require('../cotizador/labor-guard');
- const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now());
+ const budget=require('../js/core/sale-budget-transition.v1').reopenOriginal(sale,original,'ppto_demo','u',Date.now(),require('node:crypto').randomUUID());
  const cmd={id:'return-paired-stale',kind:'atomic',purpose:'sale-return-to-budget',path:'',value:{[target]:null,[path]:budget},expectedHashes:{[target]:digest(sale),[path]:digest(original)}};
  const read=b.store.read.bind(b.store),before=structuredClone(b.state),count=b.commits.length;
  b.store.read=async p=>p==='sv_client_history/v1/coverage/all/pagos'?{originalRecords:999}:read(p);

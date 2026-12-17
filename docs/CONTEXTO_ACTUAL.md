@@ -7007,3 +7007,7 @@ Se prueba una edición concurrente al releer el presupuesto tras optimizar la vi
 ### V4: rechazar eliminación desde una ficha de otro ciclo
 
 Se capturan las referencias visibles antes de la lectura. Cinco rechazos reproducidos y 31 pruebas de interfaz simulada aprobadas. Huella local de dependencias actualizada tras cotejar Oficina, única diferencia. El ensayo de recepción espera el estado comprobado con límite real en lugar de 100 vueltas de ejecución. 62 pruebas dirigidas en conjunto.
+
+### V4: identificar cada conversión y retorno y rechazar fichas de otro ciclo
+
+UUID recuperable por sesión y base. El contacto automático y los eventos comparten identidad. Se conserva la clave determinista de venta. Auditoría en formato mapa o lista. 101 pruebas combinadas en Node, pendiente comprobación del candidato integrado en navegador. Sin acciones reales.

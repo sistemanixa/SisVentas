@@ -43,14 +43,30 @@
   const cancel=document.createElement('button');cancel.className='btn';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();const save=document.createElement('button');save.className='btn btn-primary';save.textContent='Asignar';save.disabled=true;footer.append(cancel,save);dialog.append(title,info,label,status,footer);document.body.append(dialog);const overflow=document.body.style.overflow;document.body.style.overflow='hidden';let released=false;const release=()=>{if(!released){document.body.style.overflow=overflow;released=true;}};cancel.onclick=()=>{release();dialog.close();dialog.remove();};dialog.addEventListener('cancel',release);dialog.addEventListener('close',()=>{release();dialog.remove();});dialog.showModal();
   try{const users=await root.SVCommercialOwnership.options(domain);if(!dialog.isConnected)return;select.append(new Option('Seleccionar persona',''));for(const u of users)select.append(new Option(u.nombre+' · '+u.rol,u.uid));select.value=record.responsableUid||record._svOwnerUid||'';select.disabled=false;const actual=record.responsableUid||'';const selectionState=()=>{const same=!!select.value&&select.value===actual;save.disabled=!select.value||same;const selected=users.find(u=>u.uid===select.value);status.textContent=!users.length?'No hay personas habilitadas':same?(selected?.nombre||record.responsableNombre||'Esta persona')+' ya es responsable. Elegí otra persona para cambiar.':!select.value?'Elegí una persona para asignar.':'Se asignará a '+(selected?.nombre||'la persona seleccionada')+'.';};select.onchange=selectionState;selectionState();select.focus();save.onclick=async()=>{if(!select.value||select.value===actual){selectionState();return;}save.disabled=true;select.disabled=true;status.textContent='Guardando…';try{const saved=await root.SVCommercialOwnership.assign(domain,record,select.value);Object.assign(record,saved);root.notify('Responsable actualizado');cancel.onclick();}catch(e){status.textContent=e.message;save.disabled=false;select.disabled=false;}};}catch(e){status.textContent=e.message;}
  }
- function conversion(p,base,actor,stamp=Date.now()){
+ function transitionId(kind,key,cycle){
+  const uid=root.currentUserUid,db=root.fbDB?.app?.options?.databaseURL;
+  if(!db||!uid||root.fbAuth?.currentUser?.uid!==uid||!key||!['conversion','retorno'].includes(kind))throw Error('Revisá la sesión antes de continuar.');
+  const slot='sv.transition.v1:'+JSON.stringify([db,uid,kind,key]);
+  const scope=String(cycle||'');
+  const storage=root.sessionStorage;
+  if(!storage)throw Error('No se pudo conservar el intento.');
+  const prior=JSON.parse(storage.getItem(slot)||'null');
+  const id=prior?.cycle===scope?prior.id:root.crypto.randomUUID();
+  if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error('No se pudo identificar el intento.');
+  const value=JSON.stringify({cycle:scope,id});
+  storage.setItem(slot,value);
+  if(storage.getItem(slot)!==value)throw Error('No se pudo conservar el intento.');
+  return id;
+ }
+ function conversion(p,base,actor,stamp=Date.now(),intent){
   const author=root.SVCommercialOwnership.author(p),uid=p.creadorOriginalUid||p.creadaPorUid||p.creadoPorUid||p.empleadoUid||'',budgetId=p.id||base.presupuestoId||base.pptoOrigen||'Sin número';
   const event={tipo:'conversion_presupuesto_venta',fecha:new Date(stamp).toISOString(),ts:stamp,usuario:actor.nombre,actorUid:actor.uid||'',accion:'Presupuesto '+budgetId+' convertido en venta '+base.id+' · Creador original: '+author,presupuestoId:budgetId,presupuestoFbKey:base.presupuestoFbKey||'',ventaId:base.id,creadorOriginalNombre:author,creadorOriginalUid:uid};
   if(['aprobado_int','enviado','visto','aceptado'].includes(p.estado)){
    event.estadoPresupuestoAnterior=p.estado;
    event.camposConversion=['vistoEn','vistoPor','aceptadoEn','aceptadoPor'].filter(k=>!p[k]).join(',');
   }
-  const venta={...base,usuario:author,creadaPor:author,creadorOriginalNombre:author,creadorOriginalUid:uid,convertidaPor:actor.nombre,convertidaPorUid:actor.uid||'',convertidaEn:stamp,ts:stamp,creadoEn:stamp,audit:Object.values(base.audit||{}).concat([event])};
+  if(intent)Object.assign(event,{conversionId:intent.conversionId,ventaFbKey:intent.ventaFbKey});
+  const venta={...base,...(intent?{conversionId:intent.conversionId}:{}),usuario:author,creadaPor:author,creadorOriginalNombre:author,creadorOriginalUid:uid,convertidaPor:actor.nombre,convertidaPorUid:actor.uid||'',convertidaEn:stamp,ts:stamp,creadoEn:stamp,audit:Object.values(base.audit||{}).concat([event])};
   for(const k of ['responsableUid','responsableNombre','responsableRol','responsableRevision']){if(Object.hasOwn(p,k))venta[k]=p[k];}
   return {venta,event};
  }
@@ -67,6 +83,6 @@
    return '<div style="font-size:12px;color:var(--text3);padding:4px 0;border-bottom:.5px solid var(--border)">'+escape(date)+' · '+escape(e.usuario||'')+' — '+escape(e.accion||'')+'</div>';
   }).join(''):'<div style="font-size:12px;color:var(--text3)">Sin modificaciones registradas</div>';
  }
- root.SVCommercialDocument={iso,preserve,dateChoice,auditDate,assignDialog,conversion,auditEntries,auditHTML};
+ root.SVCommercialDocument={iso,preserve,dateChoice,auditDate,assignDialog,transitionId,conversion,auditEntries,auditHTML};
  root.abrirReasignacionComercial=assignDialog;
 })(window);

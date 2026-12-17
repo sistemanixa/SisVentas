@@ -116,8 +116,8 @@ async function validate({actor,patch,raw,query,beforeCommit,digest}){
  try{
   if(sale.presupuestoFbKey||sale.pptoOrigen||sale.presupuestoId){
    if(!sale.presupuestoFbKey||budgetPath!=='sisventas/presupuestos/'+sale.presupuestoFbKey)throw Error('No se pudo identificar el presupuesto original.');
-   stamp=Array.isArray(budget.audit)?budget.audit.at(-1)?.ts:Math.max(...Object.keys(budget.audit||{}).filter(k=>/^retorno_[0-9]+$/.test(k)).map(k=>Number(k.slice(8))));
-   if(digest(budget)!==digest(Transition.reopenOriginal(sale,original,key,actor.uid,stamp)))throw Error('El presupuesto original debe conservar sus datos e historial.');
+   stamp=sale.conversionId?Object.values(budget.audit||{}).find(e=>e?.retornoId===budget.retornoId)?.ts:Array.isArray(budget.audit)?budget.audit.at(-1)?.ts:Math.max(...Object.keys(budget.audit||{}).filter(k=>/^retorno_[0-9]+$/.test(k)).map(k=>Number(k.slice(8))));
+   if(digest(budget)!==digest(Transition.reopenOriginal(sale,original,key,actor.uid,stamp,sale.conversionId?budget.retornoId:undefined)))throw Error('El presupuesto original debe conservar sus datos e historial.');
   }else{
    if(original)throw Error('El destino del presupuesto no es válido.');
    Transition.validateEconomicTransition(sale,budget);

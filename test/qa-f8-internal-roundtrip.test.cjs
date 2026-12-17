@@ -30,7 +30,7 @@ test('F8 aprobación interna sin envío vuelve al mismo presupuesto y conserva a
  a.equal(sale.presupuestoFbKey,k.budget);a.equal(converted.ventaGeneradaFbKey,k.sale);
  a.deepEqual(converted.audit[0],approval);
  for(const field of ['enviadoEn','enviadoTs','fechaEnvio'])a.equal(converted[field],undefined);
- const stamp=Date.now(),ret=Transition.reopenOriginal(sale,converted,k.sale,f.actor.uid,stamp);
+ const stamp=Date.now(),ret=Transition.reopenOriginal(sale,converted,k.sale,f.actor.uid,stamp,require('node:crypto').randomUUID());
  const command={id:'qa-undo-internal',kind:'atomic',purpose:'sale-return-to-budget',path:'',
   value:{[sp]:null,[bp]:ret},expectedHashes:{[sp]:digest(sale),[bp]:digest(converted)}};
  const n=f.commits.length;
