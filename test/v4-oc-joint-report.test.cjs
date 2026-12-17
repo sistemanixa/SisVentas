@@ -93,16 +93,24 @@ for(const mode of ['ok','lost','deny','payment'])test('joint report '+mode,async
  const origin='sv_purchase_receipt_origins/v1/fixture-receipt-1';
  assert.deepEqual(paths.filter(p=>p.startsWith('sv_purchase_receipt_origins/')),[origin]);
  assert.deepEqual(targets.filter(p=>p.startsWith('sv_purchase_receipt_origins/')),[origin]);
- assert.equal(paths.filter(p=>p!==origin).length,52);assert.equal(targets.filter(p=>p!==origin).length,187);
+ assert.equal(paths.filter(p=>p!==origin).length,216);assert.equal(targets.filter(p=>p!==origin).length,187);
+ const {digest}=require('../cotizador/labor-guard');
+ assert.equal(digest([...paths].sort()),'f1ad7ea8cd43ed6a92835618554f9548cb07e09ff98c8b35f2b6d33d5c6aa18b');
+ assert.equal(digest([...targets].sort()),'20a3f7b7b569a021074853cadc83df8469f1b48168ad755ce53757cfe81f1c57');
+ assert.ok(targets.every(p=>paths.includes(p)));
 });
 module.exports={exercise};
 test('coverage of the actual linked frame includes every read-only dependency',async()=>{
  const {paths,targets}=await exercise('ok');
  const {coverage}=require('../scripts/lib/v4-oc-frame-coverage.cjs');
  const matrix=coverage(paths,targets);
- assert.equal(matrix.rows.filter(r=>r.family!=='receipt-origin').length,50);
+ assert.equal(matrix.rows.filter(r=>r.family!=='receipt-origin').length,214);
  assert.deepEqual(matrix.rows.filter(r=>r.family==='receipt-origin'),[{path:'sv_purchase_receipt_origins/v1/fixture-receipt-1',family:'receipt-origin',readonly:false,candidates:['ordenes.receipt','ordenes.order-cancel-received']}]);
- assert.equal(matrix.rows.filter(r=>r.readonly).length,17);
+ const extra=['sv_client_history_config','sv_client_history/v1/state','sv_client_history/v1','sv_sale_financial_dependencies/v1','sv_sale_financial_dependencies/v1/coverage'];
+ assert.equal(matrix.rows.filter(r=>r.readonly&&!extra.includes(r.path)).length,17);
+ for(const path of extra)assert.ok(matrix.rows.some(r=>r.path===path&&r.readonly&&r.family==='cutover'));
+ assert.deepEqual(matrix.rows.map(r=>r.path),paths.filter(p=>p!=='sv_labor_guard'&&!p.startsWith('sv_labor_receipts/')));
+ for(const path of ['sv_client_history/v1/unknown','sv_sale_financial_dependencies/v1/coverage/other','sv_client_history_config/other'])assert.throws(()=>coverage([...paths,path],targets));
  assert.equal(matrix.activation,false);
  assert.ok(matrix.rows.some(r=>r.path==='sisventas/pagos/pay'&&r.readonly));
  assert.throws(()=>coverage([...paths,'unknown/another'],targets));

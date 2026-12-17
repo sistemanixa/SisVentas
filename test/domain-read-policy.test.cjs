@@ -24,8 +24,14 @@ test('Cada cargador bloqueado retorna antes de consultar Firebase, incluso si se
  for(const [name,domain] of Object.entries(loaders)){
   const start=source.indexOf('function '+name+'('),ctx={Promise,svPuedeLeerDominio:d=>{assert.equal(d,domain);return false;}};
   if(name==='cfCargar'||name==='fvCargar'){ctx.FACT_ESTADOS={cf:'pending',fv:'pending'};ctx.factActualizarVista=()=>{};require('./helpers/app-functions.cjs').load(ctx,['factPuedeLeer']);}
+  if(name==='fbCargarCaja'){
+   ctx.window={fbDB:{},_cajaListenerStops:[()=>{ctx.retired=true;}],fbRef:()=>assert.fail('No leer Caja')};
+   ctx.document={getElementById:()=>null};
+   require('./helpers/app-functions.cjs').load(ctx,['svRetirarCajaVisible']);
+  }
   vm.runInNewContext(source.slice(start,source.indexOf('\n}',start)+2),ctx);
-  await ctx[name](); // Sin window: acceder a Firebase provocaría una excepción.
+  await ctx[name]();
+  if(name==='fbCargarCaja')assert.equal(ctx.retired,true);
  }
 });
 test('La política compartida se carga antes del cliente y está incluida en el shell offline',()=>{

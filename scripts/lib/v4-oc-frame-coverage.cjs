@@ -17,11 +17,17 @@ const rules=[
  ...['sv_sale_delete_relations/v1','sv_purchase_exterior_source_shapes','sv_client_accounts/v1','sv_commercial_pages/v1'].map(p=>[p,[...new Set([...orders,...sales,...payments])],'projection'])
 ];
 const registry=require('../../js/core/v4/operation-registry');
+const affected=[...new Set([...sales,...payments,'ordenes.order-cancel-received'])];
+function extended(path){
+ if(['sv_client_history_config','sv_client_history/v1/state','sv_client_history/v1','sv_sale_financial_dependencies/v1','sv_sale_financial_dependencies/v1/coverage'].includes(path))return [path,[],'cutover'];
+ if(/^sv_client_history\/v1\/(coverage\/all\/(ventas|pagos)|dependents\/[a-f0-9]{64}|sources\/(ventas|pagos)\/[-_a-zA-Z0-9]+)$/.test(path))return [path,affected,'history'];
+ if(/^sv_sale_financial_dependencies\/v1\/(records\/[a-f0-9]{64}|sales\/[-_a-zA-Z0-9]+|references\/(businessDigits|businessExact|technical)\/[a-f0-9]{64}(\/[a-f0-9]{64})?|aliases\/(businessDigits|businessExact|technical)\/[a-f0-9]{64}\/[-_a-zA-Z0-9]+)$/.test(path))return [path,affected,'financial'];
+}
 function coverage(paths,targets){
  const rows=[];
  for(const path of paths){
   if(path==='sv_labor_guard'||path.startsWith('sv_labor_receipts/'))continue;
-  const source=rules.find(([p])=>path===p||path.startsWith(p+'/'));
+  const source=rules.find(([p])=>path===p||path.startsWith(p+'/'))||extended(path);
   if(!source)throw Error('Unclassified receipt dependency');
   const [,ids,family]=source;
   for(const id of ids)registry.requireOperation(id);

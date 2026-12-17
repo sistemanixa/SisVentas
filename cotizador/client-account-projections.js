@@ -1,7 +1,8 @@
 'use strict';
 const Mode=require('./commercial-models/client-account-mode.v1');
 const P=require('./client-account-projection'),M=require('./commercial-pages-model'),Directory=require('./client-account-directory'),Ledger=require('./client-account-ledger');
-const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null),fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_ACCOUNTS_INCOMPLETE'}),copy=value=>value==null?null:structuredClone(value);
+const {isDeepStrictEqual}=require('node:util');
+const same=(a,b)=>isDeepStrictEqual(a??null,b??null),fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_ACCOUNTS_INCOMPLETE'}),copy=value=>value==null?null:structuredClone(value);
 function overlayEntries(path,value,entries){value=copy(value);for(const[p,v]of entries){if(p===path)value=copy(v);else if(p.startsWith(path+'/')){const parts=p.slice(path.length+1).split('/');let node=value||(value={});for(const k of parts.slice(0,-1))node=node[k]||(node[k]={});if(v===null)delete node[parts.at(-1)];else node[parts.at(-1)]=copy(v);}else if(path.startsWith(p+'/')){value=copy(v);for(const k of path.slice(p.length+1).split('/'))value=value?.[k]??null;}}return value;}
 const overlay=(path,value,patch)=>overlayEntries(path,value,Object.entries(patch));
 function compiledOverlay(patch){

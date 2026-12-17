@@ -7215,3 +7215,7 @@ Ver docs/v4/segunda-ronda-17-diciembre.md. Ocho pruebas de Caja aprobadas tras i
 ### V4: enlazar materiales de la venta convertida con la OT nueva
 
 Al crear una OT, sólo se toma el dato técnico de producto si ambas claves coinciden y ninguna otra referencia lo contradice. Sin inferencia por código ni número. 89/89 locales con venta pagada 242, costo 44, dos unidades entregadas sin ajuste, un remito, instalación, cierre y relectura. Pendiente transporte compartido.
+
+### V4: ignorar orden de propiedades al calcular cambios de cuenta
+
+45/45 en alcance de recepción, informe y cuentas con comparación por estructura y 14/14 de visibilidad y retiro al bloquear Caja. Falta regenerar paquete de proyecciones por labor-guard y comparador.
