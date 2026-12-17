@@ -6959,3 +6959,7 @@ Seis diferencias corregidas. Se cotejan huellas y equivalencia con Node. 8 prueb
 ### V4: validar revisiones de Exterior, transporte OT e inventario de impacto
 
 103 pruebas locales de Exterior e inventario, 42 de OT. Recuperación local y cobertura del camino de impacto de ventas. El emulador sigue rechazando la rendición completa. La última ejecución parcial de regresión previa arrojó 15955 aprobadas, nueve fallos corregidos en pruebas dirigidas y 74 omisiones. Pendiente validación acumulada.
+
+### V4: paralelizar comprobaciones independientes al eliminar una venta
+
+Dos pares de lecturas, preservando las barreras inicial y final. 23 pruebas locales dirigidas. No se atribuye reducción de lecturas ni latencia real.

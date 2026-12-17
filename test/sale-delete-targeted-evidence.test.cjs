@@ -25,3 +25,28 @@ test('target cardinality and H/financial namespace appearance fail closed',async
 
 // Native field changes do not rewrite the private relationship index.
 test('metadata SDK patch preserves targeted evidence while physical changes still require index maintenance',async()=>{const Fields=load('./ot-fields-model'),f=await fixture(),before=structuredClone(f.tree),row=get(f.tree,'sisventas/ordenes_trabajo/ot'),plan=Fields.plan(row,'obs',{obs:'Nota ficticia'},{id:'metadata_operation_01',uid:'u',at:1800000000000});for(const[p,value]of Object.entries(Fields.wire('ot',plan)))f.put(p,value);const result=await f.run();assert.equal(result.collections.ordenes_trabajo.ot.obs,'Nota ficticia');assert.deepEqual(get(f.tree,M.ROOT),get(before,M.ROOT));f.put('sisventas/ordenes_trabajo/ot/materiales',[{cod:'p',entregada:1}]);await assert.rejects(f.run(),{code:'SV_SALE_DELETE_TARGET_INDEX'});});
+test('both boundaries join separate coverage and configuration reads, repeated pass retains no stale evidence',async()=>{
+ const f=await fixture(),live=new Set(),events=[];
+ const evidence=()=>f.evidence({saleKey:'a',read:async path=>{
+  live.add(path);
+  if(live.has(M.CONFIG)&&live.has(M.ROOT+'/coverage'))events.push('pair');
+  try{return await f.read(path);}finally{live.delete(path);}
+ }});
+ const first=await evidence();
+ assert.equal(events.length,2);
+ const before=structuredClone(f.tree);
+ const second=await evidence();
+ assert.deepEqual(first,second);assert.equal(events.length,4);assert.deepEqual(f.tree,before);
+ for(const path of [M.CONFIG,M.ROOT+'/coverage',M.FINANCIAL_ROOT+'/coverage'])assert.equal(f.trace.filter(p=>p===path).length,4);
+ f.put(M.CONFIG,{...get(f.tree,M.CONFIG),ready:false});
+ await assert.rejects(evidence());
+});
+test('revoke config at closing boundary blocks, and unreadable opening config stops before originals',async()=>{
+ const f=await fixture();let seen=0;
+ f.setHook(p=>{if(p===M.CONFIG&&++seen===2)f.put(M.CONFIG,{...get(f.tree,M.CONFIG),ready:false});});
+ await assert.rejects(f.run());assert.equal(seen,2);
+ const g=await fixture();
+ g.setHook(p=>{if(p===M.CONFIG)throw Error('denied');});
+ await assert.rejects(g.run(),/denied/);
+ assert.equal(g.trace.some(p=>p.startsWith('sisventas/')),false);
+});

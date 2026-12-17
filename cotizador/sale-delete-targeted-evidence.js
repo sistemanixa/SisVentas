@@ -20,8 +20,14 @@ function create({store,maxRecords=2048}={}){
    if(!metadataReads.has(path))metadataReads.set(path,checkedRead(path));
    return metadataReads.get(path);
   }
-  const coverage=M.validateCoverage(await checkedRead(M.ROOT+'/coverage'));
-  const config=M.validateConfig(await checkedRead(M.CONFIG),coverage);
+  async function boundary(){
+   const [head,settings]=await Promise.allSettled([checkedRead(M.ROOT+'/coverage'),checkedRead(M.CONFIG)]);
+   if(head.status==='rejected')throw head.reason;
+   const coverage=M.validateCoverage(head.value);
+   if(settings.status==='rejected')throw settings.reason;
+   return {coverage,config:M.validateConfig(settings.value,coverage)};
+  }
+  const {coverage,config}=await boundary();
   async function load(path,{allowMissing=false}={}){
    M.classify(path);
    if(!recordPromises.has(path)){
@@ -58,7 +64,10 @@ function create({store,maxRecords=2048}={}){
   }
   const sale=(await load('sisventas/ventas/'+saleKey)).row;
   await candidates(M.bucketPathsForSale({...sale,fbKey:saleKey}));
+  let resolvedCount=-1;
   async function owners(){
+   if(recordPromises.size===resolvedCount)return;
+   resolvedCount=recordPromises.size;
    const images=await Promise.all(recordPromises.values()),paths=images.filter(value=>value.image).flatMap(value=>M.saleOwnerBucketPaths(value.image));
    const unique=[...new Set(paths)],values=await pool(unique,bucket),origins=new Map();
    values.forEach((rows,index)=>{for(const key of Object.keys(rows)){if(!origins.has(key))origins.set(key,new Set());origins.get(key).add(unique[index].slice((M.ROOT+'/saleAliases/').length));}});
@@ -81,8 +90,7 @@ function create({store,maxRecords=2048}={}){
    if(path===F.ROOT||path.startsWith(F.ROOT+'/'))return checkedRead(M.financialPath(path));
    return (await load(path)).row;
   }});
-  const finalCoverage=M.validateCoverage(await checkedRead(M.ROOT+'/coverage'));
-  const finalConfig=M.validateConfig(await checkedRead(M.CONFIG),finalCoverage);
+  const {coverage:finalCoverage,config:finalConfig}=await boundary();
   if(F.digest(finalCoverage)!==F.digest(coverage)||F.digest(finalConfig)!==F.digest(config))throw M.fail('Los vínculos cambiaron durante la consulta.');
   return {financial:financialResult,collections,snapshot:{coverage,config,reads:Object.fromEntries([...observed].sort(([a],[b])=>a<b?-1:a>b?1:0))}};
  };
