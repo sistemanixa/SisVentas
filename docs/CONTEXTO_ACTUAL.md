@@ -7043,3 +7043,7 @@ Se revisaron los tres modelos que cambiaron entre 108 dependencias y se fija el 
 ### V4: retirar datos de Dashboard e Informes al cambiar de contexto
 
 Cierre, cambio de cuenta, base, permisos o Ver como descartan respuestas de la sesión anterior. 45 pruebas de integración incluyendo edición de consumidor final. Pendiente validación real.
+
+### V4: identificar el ciclo de venta en los dos cobros de la prueba integral
+
+Prueba local con datos ficticios y comando de cobro real en memoria. El arnés omitía los identificadores obligatorios. Usa la venta original capturada al convertir y mantiene las aserciones. 24/24 sin omisiones. No acredita acceso remoto.

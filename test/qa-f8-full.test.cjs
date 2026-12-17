@@ -77,7 +77,7 @@ for(const [restart,interrupt,late,lost] of [[false,false],[true,false],[true,tru
  const service=()=>Payment.createPaymentCommands({authorize:f.gateway.authorize,db,store:f.store,guard:f.guard,enabled:true,now:()=>Date.UTC(2026,10,4,hour)});
  for(const [n,monto] of [[1,100],[2,200]]){
   const id='f8-payment-'+n,pagoKey='pago-'+n,grupoPago='group-'+n;
-  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,pagoKey,monto,pago:{fecha:'2026-11-04',...(lost?{medio:'Efectivo'}:{}),...(late?{ts:Date.UTC(2026,10,4,n===1?15:17)}:{})}}]}};
+  const command={id,kind:'registrar',opciones:{grupoPago,montoTotal:monto,solicitudes:[{ventaFbKey:k.sale,ventaId:initial.id,presupuestoFbKey:initial.presupuestoFbKey,conversionId:initial.conversionId,pagoKey,monto,pago:{fecha:'2026-11-04',...(lost?{medio:'Efectivo'}:{}),...(late?{ts:Date.UTC(2026,10,4,n===1?15:17)}:{})}}]}};
   if(late&&n===2){
    a.equal(sale().comisionHabilitada,true);
    a.equal((await commission(f)).status,'pendiente_cobro');
