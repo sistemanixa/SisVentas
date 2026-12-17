@@ -15,13 +15,35 @@ test('V4-22/23 create with photo, lose payment ACK, correct, reimburse remainder
 });
 test('V4-22/25 genuine account advance, expense photo, payment annulment and removal reload with one conserved audit',async()=>{
  const {f,p,c,reload}=fixture();p.load(['eliminarMovEmp']);
- const amount=30.15,advance={tipo:'adelanto',monto:amount,montoPagado:amount,estado:'pagado',fecha:'2026-12-13',periodoDescuento:'2027-01',medioPago:'Transferencia',empleadoNombre:'Persona ficticia',descripcion:'Adelanto ficticio combinado',pagos:{initial:{monto:amount,fecha:'2026-12-13',medio:'Transferencia',ts:1797163200000}}};
+ const other={tipo:'adelanto',periodoDescuento:'2026-11',monto:83.27,montoPagado:83.27,montoCompensado:13.11,estado:'pagado'};
+ f.state.sisventas.ctaemp.third={'advance-fixture':structuredClone(other)};
+ f.state.sisventas.ctaemp.e.previous=structuredClone(other);
+ async function reconcile(paid){
+  const page=reload(),ctx=page.context;
+  page.load(['_adelantoMontoEntregado','_adelantoEsEntregaLegacy','pagoGastoEstaAnulado']);
+  const read=async id=>(await ctx.fbGet(ctx.fbRef(ctx.fbDB,'sisventas/ctaemp/'+id))).val();
+  const account=await read('e');
+  assert.deepEqual(account.previous,other);
+  assert.deepEqual(await read('third'),{'advance-fixture':other});
+  if(paid===null)return;
+  const movement=account['advance-fixture'],expense=ctx.gastosData.find(row=>row.fbKey===key);
+  for(const row of [movement,expense]){
+   assert.equal(row.periodoDescuento,'2027-03');
+   assert.equal(row.monto,amount);
+   assert.equal(row.montoPagado,paid);
+  }
+  assert.equal(ctx._adelantoMontoEntregado(movement),paid);
+ }
+ const amount=30.15,advance={tipo:'adelanto',monto:amount,montoPagado:amount,estado:'pagado',fecha:'2026-12-13',periodoDescuento:'2027-03',medioPago:'Transferencia',empleadoNombre:'Persona ficticia',descripcion:'Adelanto ficticio combinado',pagos:{initial:{monto:amount,fecha:'2026-12-13',medio:'Transferencia',ts:1797163200000}}};
  const created=await c._guardarMovimientoVinculadoAtomico('e','advance-fixture',advance,{nuevo:true,clase:'adelanto'}),key=created.gastoKey;assert.ok(key);assert.equal(f.commits.length,1);
  const g=()=>f.get('sisventas/gastos/'+key),m=()=>f.get('sisventas/ctaemp/e/advance-fixture');assert.deepEqual(g().pagos,m().pagos);assert.equal(m().gastoFbKey,key);
+ await reconcile(amount);
  await c._guardarGastoCompletoAtomico(g(),key,{...g(),empleadoId:'e'},'data:image/png;base64,QQ==');assert.equal(f.commits.length,2);const before=structuredClone(f.state.sisventas);
  await c.eliminarMovEmp('advance-fixture','e');assert.equal(f.commits.length,2);assert.deepEqual(f.state.sisventas,before);assert.match(p.messages.at(-1),/vinculado a Gastos/);assert.deepEqual(f.direct,[]);
  p.refresh();const view=c.gastosData.find(g=>g.fbKey===key);await c.SVBonusPayments.adjust(view,view.pagos.initial,'initial',{},'anulacion','Reversión ficticia del adelanto recibido');assert.equal(f.commits.length,3);assert.equal(g().montoPagado,0);assert.equal(m().montoPagado,0);assert.deepEqual(g().pagos,m().pagos);assert.equal(g().pagos.initial.anulado,true);
+ await reconcile(0);
  const again=reload(),account=(await again.context.fbGet(again.context.fbRef(again.context.fbDB,'sisventas/ctaemp/e'))).val();assert.equal(account['advance-fixture'].montoPagado,0);assert.equal(again.context.gastosData.find(g=>g.fbKey===key).montoPagado,0);
  await c._eliminarAdelantoGastoVinculado(g(),key);assert.equal(f.commits.length,4);assert.equal(g(),null);assert.equal(m(),null);const audit=Object.values(f.get('sisventas/auditoria_pagos')).find(r=>r.accion==='eliminar_adelanto_vinculado');assert.ok(audit);assert.equal(audit.gastoAnterior.pagos.initial.anulado,true);assert.equal(audit.movimientosAnteriores[0].mov.monto,amount);assert.equal(f.get('sisventas/gastos_adjuntos/'+key+'/fotoBase64'),'data:image/png;base64,QQ==');
+ await reconcile(null);
  const final=reload(),empty=(await final.context.fbGet(final.context.fbRef(final.context.fbDB,'sisventas/ctaemp/e'))).val();assert.equal(empty?.['advance-fixture']??null,null);assert.equal(final.context.gastosData.some(g=>g.fbKey===key),false);assert.deepEqual(f.direct,[]);
 });

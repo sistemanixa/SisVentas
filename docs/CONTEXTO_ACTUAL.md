@@ -7063,3 +7063,7 @@ Integración Chrome 390 y 1280, revisión 9ae9114d, datos y transporte locales. 
 ### V4: proteger la baja de Agenda y la reapertura del remito correcto
 
 Integración 102/102 Node sin omisiones. Seguridad probó la baja de Agenda con escucha puntual hasta el acuse, 9/9 en emulador con reglas locales 17becd45. Se mantiene si la sesión o el evento cambia. Remitos se identifican por OT y operación, pendiente verificación en Firebase original.
+
+### V4: conservar reclamos, adjuntos y adelantos al reabrir
+
+125/125 pruebas locales combinadas de Soporte, Posventa, Cuenta y Gastos. Sesión, operación y cliente se comprueban al volver a un reclamo. Un acuse perdido no debe repetir la nota. La recuperación de Soporte en memoria no cubre el cierre del proceso. Pendientes navegador, admisión remota y recorrido de adelanto iniciado en Gastos.

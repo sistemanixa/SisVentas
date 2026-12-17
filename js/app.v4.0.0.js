@@ -37728,22 +37728,101 @@ function fvRenderCompensacion() {
     '</div>';
 }
 
+function spContextoVigente(dominio) {
+  var sesion=svCapturarContextoOperacion(),db=window.fbDB,url=db?.app?.options?.databaseURL,auth=window.fbAuth;
+  var epoch=window._svSoporteEpoch||0;
+  return function(){
+    return !!db&&window.fbDB===db&&url===db.app?.options?.databaseURL&&auth===window.fbAuth&&
+      !!auth?.currentUser&&auth.currentUser.uid===window.currentUserUid&&sesion()&&
+      !window._impersonacionOriginal&&window.isAuthenticated!==false&&(window._svSoporteEpoch||0)===epoch&&
+      window.svPuedeLeerDominio?.(dominio||'reclamos')===true;
+  };
+}
+function spRetirarDatos() {
+  window._svSoporteEpoch=(window._svSoporteEpoch||0)+1;
+  for(const name of ['tickets','reclamos'])window._svModuleListeners?.[name]?.();
+  SP_DATA={};SP_MODAL_KEY=null;window._historialTickets=null;window._spNotasPorClave?.clear();
+  for(const id of ['sp-modal','sp-modal-nuevo','sp-nuevo-cli-drop','sp-modal-evidencia-wrap']){
+    var el=document.getElementById(id);if(el)el.style.display='none';
+  }
+  for(const id of ['hc-tickets-body','sp-lista','sp-nuevo-cli-drop','sp-modal-cliente','sp-modal-desc','sp-modal-titulo','sp-modal-fecha','sp-modal-estado-badge','sp-modal-ot-link','sp-modal-historial','sp-modal-acciones']){
+    var panel=document.getElementById(id);if(panel)panel.innerHTML='';
+  }
+  for(const id of ['sp-busqueda','sp-nuevo-cli','sp-nuevo-cli-id','sp-nuevo-desc','sp-modal-nota']){
+    var input=document.getElementById(id);if(input){input.value='';delete input._svSupportNotePending;delete input._spClave;}
+  }
+  var guardar=document.getElementById('sp-nuevo-guardar');
+  if(guardar){delete guardar._spIntento;delete guardar._spGuardando;guardar.disabled=false;guardar.textContent='Registrar reclamo';}
+  document.getElementById('sp-modal-resolucion-visita')?.remove();
+  spLimpiarAdjunto();
+  spQuitarEvidenciaNueva();
+  spActualizarMetricas();
+}
+function spLimpiarAdjunto(){
+  var link=document.getElementById('sp-modal-evidencia');
+  if(!link)return;
+  var imagen=document.getElementById('ot-foto-ampliada');
+  if(link._spFoto&&imagen?.src===link._spFoto){
+    otCerrarFoto();
+    var original=document.getElementById('ot-foto-original');
+    if(original?.dataset?.blobUrl){URL.revokeObjectURL(original.dataset.blobUrl);delete original.dataset.blobUrl;}
+    original?.removeAttribute?.('href');
+  }
+  delete link._spFoto;
+  link.onclick=null;link.removeAttribute?.('href');
+  link.querySelector?.('img')?.removeAttribute?.('src');
+}
+for(const event of ['session-ended','database-changed','permissions-changed','session-changed','role-changed']){
+  document.addEventListener('sisventas:'+event,spRetirarDatos);
+}
+function spHistorialConNota(historial,nota) {
+  if(historial==null)return [nota];
+  if(Array.isArray(historial))return historial.concat([nota]);
+  var keys=Object.keys(historial);
+  if(typeof historial!=='object'||keys.some(k=>!/^(0|[1-9]\d*)$/.test(k)||!Number.isSafeInteger(Number(k)+1)))throw Error('Revisá el historial antes de continuar.');
+  var index=keys.reduce((max,k)=>Math.max(max,Number(k)+1),0);
+  return Object.assign({},historial,{[index]:nota});
+}
+function spCoincideRegistro(actual,esperado){
+  if(actual===esperado)return true;
+  if(!actual||!esperado||typeof actual!=='object'||typeof esperado!=='object')return false;
+  var keys=Object.keys(actual).filter(k=>actual[k]!=null);
+  return keys.length===Object.keys(esperado).filter(k=>esperado[k]!=null).length&&
+    keys.every(k=>Object.hasOwn(esperado,k)&&spCoincideRegistro(actual[k],esperado[k]));
+}
+async function spConfirmarCambio(key,original,changes,vigente){
+  if(!vigente()||!key||/[.#$\[\]\/]/.test(key)||original.fbKey!==key)throw Error('Revisá la sesión y el reclamo.');
+  var ref=window.fbRef(window.fbDB,'sisventas/reclamos/'+key);
+  var result=await window.fbRunTransaction(ref,function(actual){
+    if(!vigente()||!actual||actual.eliminado||actual.fbKey&&actual.fbKey!==key||
+       !spCoincideRegistro({...actual,fbKey:key},original))return;
+    return {...actual,...changes};
+  },{applyLocally:false});
+  if(!result.committed)throw Error('El reclamo cambió. Volvé a abrirlo antes de continuar.');
+  return result.snapshot.val();
+}
+
 function spCargar() {
   if (!svPuedeLeerDominio('reclamos')) return;
   if (!window.fbDB) return;
+  if(window._impersonacionOriginal)return;
+  var vigente=spContextoVigente('reclamos');
+  if(!vigente())return;
   _suscribirModuloUnaVez('reclamos', 'sisventas/reclamos', function(snap) {
+    if(!vigente())return;
     var data = snap.val() || {};
     SP_DATA = {};
-    Object.entries(data).forEach(function(e) { SP_DATA[e[0]] = Object.assign({ fbKey: e[0] }, e[1]); });
+    Object.entries(data).forEach(function(e) { SP_DATA[e[0]] = Object.assign({},e[1],{fbKey:e[0]}); });
     spRenderLista();
     spActualizarMetricas();
     refrescarHistorialClienteLectura();
     // Mantener el asistente abierto y sincronizado mientras cambia el estado.
+    if(SP_MODAL_KEY&&!SP_DATA[SP_MODAL_KEY])spCerrarModal();
     if (SP_MODAL_KEY && SP_DATA[SP_MODAL_KEY]) {
       var modalAbierto = document.getElementById('sp-modal');
       if (modalAbierto && modalAbierto.style.display === 'flex') spAbrirModal(SP_MODAL_KEY);
     }
-  });
+  },spRetirarDatos);
 }
 
 function spActualizarMetricas() {
@@ -37829,6 +37908,11 @@ function spFormatFecha(ts) {
   return d.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'}) + ' ' + d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
 }
 function spAbrirNuevo() {
+  var boton=document.getElementById('sp-nuevo-guardar');
+  if(boton?._spIntento||boton?._spGuardando){
+    document.getElementById('sp-modal-nuevo').style.display='flex';
+    return;
+  }
   document.getElementById('sp-nuevo-cli').value = '';
   document.getElementById('sp-nuevo-cli-id').value = '';
   document.getElementById('sp-nuevo-desc').value = '';
@@ -37842,7 +37926,7 @@ function spQuitarEvidenciaNueva() {
   var imagen = document.getElementById('sp-nuevo-evidencia-img');
   if (imagen && imagen.dataset.objectUrl) URL.revokeObjectURL(imagen.dataset.objectUrl);
   if (input) input.value = '';
-  if (imagen) { imagen.src = ''; imagen.dataset.objectUrl = ''; }
+  if (imagen) { imagen.removeAttribute?.('src'); imagen.dataset.objectUrl = ''; }
   if (preview) preview.style.display = 'none';
 }
 
@@ -37945,30 +38029,42 @@ async function spGuardarNuevo() {
   var desc = document.getElementById('sp-nuevo-desc').value.trim();
   var evidenciaInput = document.getElementById('sp-nuevo-evidencia');
   var evidenciaArchivo = evidenciaInput && evidenciaInput.files ? evidenciaInput.files[0] : null;
+  var previo=document.getElementById('sp-nuevo-guardar')?._spIntento;
   if (!cli) { notify('Ingresá el cliente'); return; }
   if (!desc) { notify('Ingresá la descripción del problema'); return; }
-  if (!evidenciaArchivo) { notify('Adjuntá una foto o captura de la falla antes de registrar el reclamo'); return; }
+  if (!evidenciaArchivo&&!previo) { notify('Adjuntá una foto o captura de la falla antes de registrar el reclamo'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
   var creadorUid = window.currentUserUid,authAt = window.fbAuth && window.fbAuth.currentUser;
   var contextAt = window.svCapturarContextoOperacion ? window.svCapturarContextoOperacion() : function(){ return false; };
   if (!creadorUid || !authAt || authAt.uid !== creadorUid || !contextAt()) { notify('La sesión cambió. Volvé a abrir el reclamo.'); return; }
   var botonGuardar = document.getElementById('sp-nuevo-guardar');
-  if (botonGuardar) { botonGuardar.disabled = true; botonGuardar.innerHTML = '<i class="ti ti-loader-2" style="animation:spin 1s linear infinite"></i> Preparando evidencia…'; }
-  var evidencia;
-  try {
-    evidencia = await spSubirEvidenciaNueva(evidenciaArchivo);
-  } catch (errorEvidencia) {
-    if (botonGuardar) { botonGuardar.disabled = false; botonGuardar.innerHTML = '<i class="ti ti-check"></i> Registrar reclamo'; }
-    notify('No se pudo preparar la evidencia: ' + errorEvidencia.message);
-    return;
+  var modal=document.getElementById('sp-modal-nuevo'),db=window.fbDB,sesion=spContextoVigente(),turno={};
+  if(!botonGuardar||botonGuardar._spGuardando||!sesion()||!modal)return;
+  botonGuardar._spGuardando=turno;botonGuardar.disabled=true;botonGuardar.textContent='Preparando evidencia…';
+  function vigente(){
+    return sesion()&&botonGuardar._spGuardando===turno&&modal===document.getElementById('sp-modal-nuevo')&&modal.style.display!=='none'&&
+      document.getElementById('sp-nuevo-cli').value.trim()===cli&&document.getElementById('sp-nuevo-cli-id').value===cliSel&&
+      document.getElementById('sp-nuevo-desc').value.trim()===desc&&(evidenciaInput.files[0]||null)===(evidenciaArchivo||null);
   }
+  try{
+  var pendiente=botonGuardar._spIntento;
+  if(pendiente){
+    if(pendiente.cli!==cli||pendiente.cliSel!==cliSel||pendiente.desc!==desc||evidenciaArchivo&&pendiente.file!==evidenciaArchivo){
+      notify('Comprobá el reclamo anterior antes de cambiar los datos.');return;
+    }
+    var actual=(await window.fbGet(window.fbRef(db,'sisventas/reclamos/'+pendiente.key))).val();
+    if(!vigente())return;
+    if(!spCoincideRegistro(actual,pendiente.record)){notify('Reclamo sin confirmar. Revisá el listado antes de continuar.');return;}
+    var reclamo=actual;
+  }else{
+  var evidencia=await spSubirEvidenciaNueva(evidenciaArchivo);
+  if(!vigente())return;
   var clienteRef = (typeof window._svResolverClienteRegistro === 'function')
     ? window._svResolverClienteRegistro({ cliente:cli, clienteId:cliSel, idCliente:cliSel, clienteFbKey:cliSel }, true)
     : null;
   var clienteIdReclamo = (clienteRef && (clienteRef.id || clienteRef.numero || '')) || cliSel || '';
   var clienteFbKeyReclamo = (clienteRef && clienteRef.fbKey) || cliSel || '';
 
-  if (!contextAt() || window.currentUserUid !== creadorUid || window.fbAuth.currentUser !== authAt) { if (botonGuardar) { botonGuardar.disabled = false; botonGuardar.innerHTML = '<i class="ti ti-check"></i> Registrar reclamo'; } return; }
   var reclamo = {
     creadorUid:creadorUid,
     cliente:     cli,
@@ -37989,37 +38085,55 @@ async function spGuardarNuevo() {
     historial:   [{ texto:'Reclamo registrado con evidencia adjunta', autor: currentUser||'sistema', ts: Date.now(), fotoUrl:evidencia.url }]
   };
 
-  window.fbPush(window.fbRef(window.fbDB, 'sisventas/reclamos'), reclamo)
-    .then(function(ref) {
-      reclamo.fbKey = ref.key;
-      SP_DATA[ref.key] = reclamo;
-      notify('✓ Reclamo registrado');
-      document.getElementById('sp-modal-nuevo').style.display = 'none';
-      spRenderLista();
-      spActualizarMetricas();
-      spAbrirModal(ref.key);
-    })
-    .catch(function(e){ notify('Error: '+e.message); })
-    .finally(function() {
-      if (botonGuardar) { botonGuardar.disabled = false; botonGuardar.innerHTML = '<i class="ti ti-check"></i> Registrar reclamo'; }
-    });
+    var escritura=window.fbPush(window.fbRef(db,'sisventas/reclamos'),reclamo);
+    if(escritura.key)botonGuardar._spIntento={key:escritura.key,record:reclamo,cli,cliSel,desc,file:evidenciaArchivo};
+    var ref=await escritura;
+    if(!vigente())return;
+    pendiente=botonGuardar._spIntento||{key:ref.key};
+  }
+  delete botonGuardar._spIntento;
+  SP_DATA[pendiente.key]={...reclamo,fbKey:pendiente.key};
+  notify('✓ Reclamo registrado');
+  modal.style.display='none';
+  spQuitarEvidenciaNueva();
+  spRenderLista();
+  spActualizarMetricas();
+  spAbrirModal(pendiente.key);
+  }catch(error){
+    if(vigente()){
+      if(error.svLaborAttempted===false)delete botonGuardar._spIntento;
+      notify(botonGuardar._spIntento?'Reclamo sin confirmar. Volvé a pulsar para verificar sin reenviar.':'No se pudo registrar: '+error.message);
+    }
+  }finally{
+    if(botonGuardar._spGuardando===turno){
+      delete botonGuardar._spGuardando;
+      botonGuardar.disabled=false;botonGuardar.textContent=botonGuardar._spIntento?'Verificar reclamo':'Registrar reclamo';
+    }
+  }
 }
+
 function spAbrirModal(fbKey) {
   var r = SP_DATA[fbKey];
   if (!r) return;
+  var nota=document.getElementById('sp-modal-nota');
+  if(nota&&nota._spClave!==fbKey){
+    nota.value=window._spNotasPorClave?.get(fbKey)?.texto||'';
+    nota._spClave=fbKey;
+  }
   SP_MODAL_KEY = fbKey;
 
   var est = SP_ESTADOS[r.estado] || SP_ESTADOS.nuevo;
   document.getElementById('sp-modal-titulo').textContent = 'Reclamo — ' + window.SVPostventaDemand.name(r,_svResolverClienteDocumento);
   document.getElementById('sp-modal-cliente').textContent = window.SVPostventaDemand.name(r,_svResolverClienteDocumento);
   document.getElementById('sp-modal-desc').textContent = r.descripcion||'—';
+  spLimpiarAdjunto();
   var evidenciaWrap = document.getElementById('sp-modal-evidencia-wrap');
   var evidenciaLink = document.getElementById('sp-modal-evidencia');
   var evidenciaImg = evidenciaLink ? evidenciaLink.querySelector('img') : null;
   var evidenciaUrl = String(r.evidenciaUrl || r.fotoUrl || '').trim();
   if (evidenciaWrap && evidenciaLink && evidenciaImg && evidenciaUrl) {
     evidenciaLink.href = evidenciaUrl;
-    evidenciaLink.onclick = function(event){event.preventDefault();otAbrirFoto(evidenciaUrl,'Imagen del reclamo');};
+    evidenciaLink.onclick = function(event){event.preventDefault();otAbrirFoto(evidenciaUrl,'Imagen del reclamo');evidenciaLink._spFoto=document.getElementById('ot-foto-ampliada')?.src;};
     evidenciaImg.src = evidenciaUrl;
     evidenciaWrap.style.display = 'flex';
   } else if (evidenciaWrap) {
@@ -38075,6 +38189,7 @@ function spAbrirModal(fbKey) {
 }
 
 function spCerrarModal() {
+  spLimpiarAdjunto();
   document.getElementById('sp-modal').style.display = 'none';
   SP_MODAL_KEY = null;
 }
@@ -38154,19 +38269,43 @@ function spAgregarNota() {
   var inp=document.getElementById('sp-modal-nota'), reclamoKey=SP_MODAL_KEY;
   if(!inp||!reclamoKey)return;
   if(inp._svSupportNotePending)return inp._svSupportNotePending;
-  var texto=inp.value.trim();if(!texto)return;
-  var r=SP_DATA[reclamoKey];if(!r)return;
-  var hist=r.historial?r.historial.slice():[];
-  hist.push({texto:texto,autor:currentUser||'sistema',ts:Date.now()});
+  var texto=inp.value.trim(),r=SP_DATA[reclamoKey],sesion=spContextoVigente();
+  function vigente(){return sesion()&&SP_MODAL_KEY===reclamoKey&&document.getElementById('sp-modal-nota')===inp;}
+  if(!texto||!r||!vigente())return;
   var boton=inp.parentElement&&inp.parentElement.querySelector('button');
-  var tarea=function(){return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/reclamos/'+reclamoKey),{historial:hist}).then(function(){
-    if(SP_MODAL_KEY===reclamoKey&&inp.value.trim()===texto)inp.value='';
-    notify('✓ Nota agregada');
-  }).catch(function(e){notify('Error: '+e.message);});};
+  async function tarea(){
+    if(!vigente())return;
+    var notas=window._spNotasPorClave||(window._spNotasPorClave=new Map());
+    var intento=notas.get(reclamoKey);
+    if(intento&&(intento.key!==reclamoKey||intento.texto!==texto)){notify('Comprobá la nota anterior antes de continuar.');return;}
+    try{
+      if(!intento){
+        var nota={texto:texto,autor:currentUser||'sistema',ts:Date.now(),notaId:window.crypto.randomUUID()};
+        var historial=spHistorialConNota(r.historial,nota);
+        intento={key:reclamoKey,texto:texto,nota:nota};
+        notas.set(reclamoKey,intento);
+        await spConfirmarCambio(reclamoKey,r,{historial:historial},vigente);
+      }else{
+        var fresh=(await window.fbGet(window.fbRef(window.fbDB,'sisventas/reclamos/'+reclamoKey))).val();
+        if(!fresh||!Object.values(fresh.historial||{}).some(n=>spCoincideRegistro(n,intento.nota)))throw Error('Nota sin confirmar. Revisá el historial.');
+      }
+      if(!vigente())return;
+      notas.delete(reclamoKey);
+      if(inp.value.trim()===texto)inp.value='';
+      notify('✓ Nota agregada');
+    }catch(e){
+      if(!vigente())return;
+      if(e.code==='SV_LABOR_COMMIT_UNCONFIRMED'||e.svLaborAttempted||e.code==='SV_LABOR_UNCONFIRMED'||intento?.incierto){
+        intento.incierto=true;
+        notify('Nota sin confirmar. Volvé a pulsar para verificar sin reenviar.');return;
+      }
+      notas.delete(reclamoKey);notify('Error: '+e.message);
+    }
+  }
   var carga=window.SisVentas&&window.SisVentas.carga;
   var pending=Promise.resolve().then(function(){return carga&&typeof carga.ejecutarAccion==='function'?carga.ejecutarAccion({tipo:'guardar',clave:'support-note:'+reclamoKey,boton:boton},tarea):tarea();});
-  inp._svSupportNotePending=pending.finally(function(){if(inp._svSupportNotePending===result)delete inp._svSupportNotePending;});
-  var result=inp._svSupportNotePending;return result;
+  var result=inp._svSupportNotePending=pending.finally(function(){if(inp._svSupportNotePending===result)delete inp._svSupportNotePending;});
+  return result;
 }
 
 function spCambiarEstado(nuevoEstado, extraDatos, reclamoKey, vinculo) {
@@ -38174,18 +38313,20 @@ function spCambiarEstado(nuevoEstado, extraDatos, reclamoKey, vinculo) {
   if (!rKey) return Promise.reject(new Error('No hay reclamo seleccionado'));
   var r = SP_DATA[rKey];
   if (!r) return Promise.reject(new Error('Reclamo no encontrado'));
-  var hist = r.historial ? r.historial.slice() : [];
+  var vigente=spContextoVigente();
+  if(!vigente())return Promise.resolve(false);
   var est = SP_ESTADOS[nuevoEstado];
   var textoHistorial = extraDatos && extraDatos.resolucion === 'remota' ? 'Reclamo resuelto de forma remota'
     : extraDatos && extraDatos.resolucion === 'visita_tecnica' ? 'Reclamo resuelto mediante visita técnica'
     : extraDatos && extraDatos.resolucion === 'sin_resolver' ? 'Reclamo cerrado sin resolver'
     : nuevoEstado === 'visita' ? 'Derivado a visita técnica; iniciando generación de OT'
     : 'Estado cambiado a: ' + (est?est.label:nuevoEstado);
-  hist.push({ texto: textoHistorial, autor: currentUser||'sistema', ts: Date.now() });
+  var hist=spHistorialConNota(r.historial,{texto:textoHistorial,autor:currentUser||'sistema',ts:Date.now()});
   var update = Object.assign({ estado: nuevoEstado, historial: hist }, extraDatos||{});
-  var guardado = vinculo ? _guardarVinculoReclamoExistente(r, vinculo.ot, vinculo.venta, { silencioso:true, reclamoCambios:update, omitirCoincidentes:vinculo.omitirCoincidentes===true }) : window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/reclamos/' + rKey), update);
+  var guardado = vinculo ? _guardarVinculoReclamoExistente(r, vinculo.ot, vinculo.venta, { silencioso:true, reclamoCambios:update, omitirCoincidentes:vinculo.omitirCoincidentes===true }) : spConfirmarCambio(rKey,r,update,vigente);
   return guardado
     .then(function(){
+      if(!vigente())return false;
       SP_DATA[rKey] = Object.assign({}, r, update, { fbKey:rKey });
       notify('✓ ' + (est?est.label:'Estado actualizado'));
       spRenderLista();
@@ -38193,17 +38334,18 @@ function spCambiarEstado(nuevoEstado, extraDatos, reclamoKey, vinculo) {
       if (SP_MODAL_KEY === rKey) spAbrirModal(rKey);
       return true;
     })
-    .catch(function(e){ notify('Error: '+e.message); return false; });
+    .catch(function(e){ if(vigente())notify('Error: '+e.message); return false; });
 }
 
 function spRegistrarFalloGeneracionOT(reclamoKey, error) {
   var reclamo = SP_DATA[reclamoKey];
   if (!reclamo || !window.fbDB) return Promise.resolve(false);
   var mensaje = String(error && error.message || error || 'Error desconocido');
-  var historial = Array.isArray(reclamo.historial) ? reclamo.historial.slice() : [];
-  historial.push({ texto:'No se pudo generar la OT: ' + mensaje, autor:currentUser || 'sistema', ts:Date.now() });
+  var vigente=spContextoVigente();
+  var historial=spHistorialConNota(reclamo.historial,{ texto:'No se pudo generar la OT: ' + mensaje, autor:currentUser || 'sistema', ts:Date.now() });
   var cambios = { historial:historial, generacionOTError:mensaje, generacionOTFalloEn:Date.now(), generacionOTPendiente:true };
-  return window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/reclamos/' + reclamoKey), cambios).then(function() {
+  return spConfirmarCambio(reclamoKey,reclamo,cambios,vigente).then(function() {
+    if(!vigente())return false;
     SP_DATA[reclamoKey] = Object.assign({}, reclamo, cambios, { fbKey:reclamoKey });
     spRenderLista();
     spActualizarMetricas();
@@ -39034,13 +39176,17 @@ function fbCargarGarantias() {
 function fbCargarTickets() {
   if (!svPuedeLeerDominio('tickets')) return;
   if (!window.fbDB) return;
+  if(window._impersonacionOriginal)return;
+  var vigente=spContextoVigente('tickets');
+  if(!vigente())return;
   _suscribirModuloUnaVez('tickets', 'sisventas/tickets', function(snap) {
+    if(!vigente())return;
     var data = snap.val();
-    var lista = data ? Object.entries(data).map(function(e){ return Object.assign({fbKey:e[0]},e[1]); })
+    var lista = data ? Object.entries(data).map(function(e){ return Object.assign({},e[1],{fbKey:e[0]}); })
                       .sort(function(a,b){ return (b.ts||0)-(a.ts||0); }) : [];
     window._historialTickets=lista;
     refrescarHistorialClienteLectura();
-  });
+  },spRetirarDatos);
 }
 
 function fbCargarRemitos() {
@@ -44274,6 +44420,8 @@ async function spCerrarReclamoRespetandoVenta(reclamoKey, venta, itemVisita, otK
         !matches(sale,claimKeys,reclamoKey)||!matches(sale,otKeys,otKey)||
         [sale.otId,sale.otNumero,sale.ordenTrabajoId].some(function(ref){return ref&&![otKey,ot.id,ot.numero].includes(ref);})||
         !spVentaTieneDefinicionComercial(sale)||spIntegrarMaterialesOT(sale,{...ot,fbKey:otKey}).length>(sale.items||[]).length)throw conflict();
+      if(venta.id!==sale.id||venta.conversionId!==sale.conversionId||venta.presupuestoFbKey!==sale.presupuestoFbKey)throw conflict();
+      window.SVPostventaDemand.assertLink({...sale,fbKey:venta.fbKey},claim,ot);
       if(venta.origen==='reclamo'||sale.origen==='reclamo'||ot.origen==='reclamo'){
         if(!window.SVClaimDeletePolicy?.assertGeneratedClaimGraph)throw conflict();
         try{window.SVClaimDeletePolicy.assertGeneratedClaimGraph({claimKey:reclamoKey,claim,saleKey:venta.fbKey,sale,otKey,ot});}
@@ -44283,8 +44431,7 @@ async function spCerrarReclamoRespetandoVenta(reclamoKey, venta, itemVisita, otK
       var visita=itemIndex<0?null:sale.items?.[itemIndex];
       if (itemIndex>=0 && (!visita||String(visita.cod||visita.codigo||'')!==String(itemVisita.cod||itemVisita.codigo||'')))throw conflict();
       var disc=parseFloat(visita?.disc ?? visita?.descuento)||0;
-      var history=Array.isArray(claim.historial)?claim.historial.slice():Object.values(claim.historial||{});
-      history.push({texto:'Reclamo resuelto mediante visita técnica',autor:currentUser||'Sistema',ts:stamp});
+      var history=spHistorialConNota(claim.historial,{texto:'Reclamo resuelto mediante visita técnica',autor:currentUser||'Sistema',ts:stamp});
       var changes={estado:'cerrado',resolucion:'visita_tecnica',resuelto:true,cerradoEn:stamp,
         manoObra:sale.manoObraPostVenta||(disc>=99.99?'bonificada_100':'con_cargo'),ventaComercialRespetada:true,historial:history};
       actualizado={...claim,...changes,fbKey:reclamoKey};
@@ -44359,6 +44506,7 @@ async function spAbrirResolucionVisita() {
   }
   var ventaKey=await lectura.saleKey(reclamo,ot);
   var venta=ventaKey?await lectura.financialByKey(ventaKey):null;
+  if(venta)window.SVPostventaDemand.assertLink(venta,reclamo,ot);
   lectura.assertCurrent();
   if(SP_MODAL_KEY!==rKey)return false;
   if (!venta || !venta.fbKey) { notify('No se encontró la venta de servicio vinculada'); return; }
@@ -44386,6 +44534,7 @@ async function spAbrirResolucionVisita() {
   if (anterior) anterior.remove();
   var modal = document.createElement('div');
   modal.id = 'sp-modal-resolucion-visita';
+  modal._spOrigen={ventaId:venta.id||venta.numero,ventaFbKey:venta.fbKey,conversionId:venta.conversionId,presupuestoFbKey:venta.presupuestoFbKey};
   modal.className = 'modal-overlay';
   modal.style.display = 'flex';
   modal.innerHTML = '<div class="modal" style="width:min(620px,calc(100vw - 24px))">' +
@@ -44447,6 +44596,10 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
     if (ot.eliminado===true || identificaOtraOT(reclamo) || !coincide(reclamo,otFields,ot.fbKey) ||
         !coincide(ot,ventaFields,ventaKey) || !coincide(ot,reclamoFields,reclamoKey)) throw revisarVinculo();
     venta = await lectura.financialByKey(ventaKey);
+    if(venta){
+      window.SVPostventaDemand.assertLink(venta,reclamo,ot);
+      if(modal._spOrigen)window.SVPostventaDemand.assertLink(venta,modal._spOrigen);
+    }
     if (!venta || venta.fbKey !== ventaKey || !coincide(venta,reclamoFields,reclamoKey) ||
         !coincide(venta,otFields,ot.fbKey) ||
         identificaOtraOT(venta)) throw revisarVinculo();
@@ -44494,8 +44647,7 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
       ventaARevisar.autorizacionDescuento = null;
     } else if(!await svAutorizarDescuentoVenta(ventaARevisar,venta))return;
     ventaUpdate.autorizacionDescuento=ventaARevisar.autorizacionDescuento;ventaUpdate.audit=ventaARevisar.audit;
-    var historial = Array.isArray(reclamo.historial) ? reclamo.historial.slice() : [];
-    historial.push({texto:'Reclamo resuelto mediante visita técnica; materiales de OT incorporados a la venta',autor:currentUser||'Sistema',ts:Date.now()});
+    var historial=spHistorialConNota(reclamo.historial,{texto:'Reclamo resuelto mediante visita técnica; materiales de OT incorporados a la venta',autor:currentUser||'Sistema',ts:Date.now()});
     var reclamoUpdate = {estado:'cerrado',resolucion:'visita_tecnica',resuelto:true,cerradoEn:Date.now(),manoObra:bonificada?'bonificada_100':'con_cargo',historial:historial};
     var updates = {};
     // Venta y resolución se confirman juntas mediante el escritor común.

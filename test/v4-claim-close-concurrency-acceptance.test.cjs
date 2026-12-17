@@ -10,7 +10,8 @@ function fixture(){
   const originals=Object.fromEntries(Array.from(paths,path=>[path,structuredClone(path.split('/').slice(1).reduce((row,key)=>row?.[key],state))]));
   const patch=build(originals);attempts.push({patch});return {committed:true};
  }};
- load(c,['_redondearPrecioActual','spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spCerrarReclamoRespetandoVenta']);
+ c.SVPostventaDemand=require('../js/core/postventa-demand-proposal');
+ load(c,['spHistorialConNota','_redondearPrecioActual','spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spCerrarReclamoRespetandoVenta']);
  return{state,c,attempts,notes,input,cached,before};
 }
 for(const change of ['inverse-link','unbilled-additional'])test('V4-32 acceptance: '+change+' after preparation must block the active visit-close writer',async()=>{

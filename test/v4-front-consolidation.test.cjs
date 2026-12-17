@@ -22,9 +22,10 @@ test('Asistente: entrada y pasos comparten límites y protección de precio',()=
 });
 for(const domain of ['tickets','servicios'])test(domain+' conserva permiso, escucha única y destino vigente',()=>{
  const nodes={'sv-encurso':{},'sv-fin':{}},table={};let allowed=false,updates=0,callback;
- const c=load('fbCargarTickets fbCargarServicios',{window:{fbDB:{},tienePermiso:()=>false},document:{getElementById:k=>nodes[k],querySelector:q=>{assert.equal(q,'#page-servicios tbody');return table}},
+ const c=load('svCapturarContextoOperacion spContextoVigente spRetirarDatos fbCargarTickets fbCargarServicios',{currentUserUid:'u',window:{currentUserUid:'u',fbAuth:{currentUser:{uid:'u'}},fbDB:{},tienePermiso:()=>false},document:{getElementById:k=>nodes[k],querySelector:q=>{assert.equal(q,'#page-servicios tbody');return table}},
  svPuedeLeerDominio:k=>allowed&&k===domain,refrescarHistorialClienteLectura(){updates++},escapeHTML:String,nombreClienteVigente:()=>'-',
  _suscribirModuloUnaVez(k,p,fn){assert.equal(k,domain);assert.equal(p,'sisventas/'+k);assert(!callback);callback=fn}});
+ c.window.svPuedeLeerDominio=c.svPuedeLeerDominio;
  const open=domain==='tickets'?c.fbCargarTickets:c.fbCargarServicios;
  open();assert(!callback);allowed=true;open();
  callback({val:()=>({a:{estado:'En curso',ts:1},b:{estado:'Finalizado',ts:2}})});

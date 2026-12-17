@@ -10,13 +10,13 @@ async function fixture(){
  vm.runInContext(fs.readFileSync('js/modules/commercial-document-controls.js','utf8'),r);
  r.SVCommercialOwnership={clean:v=>structuredClone(v),refresh(){}};r.SVSaleCosts=Costs.create(r);r.SVSaleWriter=Writer.create(r);
  r.SP_MODAL_KEY='r';r.SP_DATA={r:structuredClone(claim)};r.FB_PATHS={ordenesTrabajo:'sisventas/ordenes_trabajo',ventas:'sisventas/ventas'};
- r.SVPostventaDemand={perform:fn=>fn({financialByKey:async()=>({...b.get('sisventas/ventas/v'),fbKey:'v'}),assertCurrent(){},current:()=>true})};
+ r.SVPostventaDemand={assertLink:require('../js/core/postventa-demand-proposal').assertLink,perform:fn=>fn({financialByKey:async()=>({...b.get('sisventas/ventas/v'),fbKey:'v'}),assertCurrent(){},current:()=>true})};
  r.svCrearProgresoBoton=button=>{button.disabled=true;return{finalizar(){button.disabled=false;}};};
  r._buscarOTCanonicaPorClave=()=>({...b.get('sisventas/ordenes_trabajo/ot'),fbKey:'ot'});r.otEstaCerrada=v=>v.estado==='cerrada';
  r._svMontoPagadoVenta=()=>0;r._redondearPrecioActual=n=>Math.round(n*100)/100;
  r.SVCommercialApproval={recalculateSale:()=>({})};r.svAutorizarDescuentoVenta=async()=>true;
  r._svResolverVentaRegistro=()=>null;r.spRenderLista=()=>{};r.spActualizarMetricas=()=>{};r.spAbrirModal=()=>{};
- p.load(['spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spConfirmarResolucionVisita','spCerrarReclamoRespetandoVenta']);
+ p.load(['spHistorialConNota','spVentaTieneDefinicionComercial','spIntegrarMaterialesOT','spConfirmarResolucionVisita','spCerrarReclamoRespetandoVenta']);
  const button={disabled:false},modal={removed:false,querySelector:s=>s.includes('input')?{value:'cobrada'}:button,remove(){this.removed=true;}};
  return{b,r,claim,ot,sale,button,modal,messages:p.messages,run:()=>r.spConfirmarResolucionVisita('r','v','VISITA',modal)};
 }
