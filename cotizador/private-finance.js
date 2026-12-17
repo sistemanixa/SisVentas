@@ -8,7 +8,7 @@ function createPrivateFinance({auth,db,ownerUid='',enabled=false,documents=null,
   let user;try{user=await auth.verifyIdToken(token[1],true);}catch(_){throw fail(401,'Sesión inválida');}
   if(!enabled||!ownerUid)throw fail(503,'Gastos personales todavía no está habilitado');
   if(user.uid!==ownerUid)throw fail(403,'Espacio privado no disponible');M.key(user.uid);
-  const identity=await read('sv_chat_roles/'+user.uid);if(identity?.activo!==true)throw fail(403,'Usuario inactivo');
+  const active=await read('sv_chat_roles/'+user.uid+'/activo');if(active!==true)throw fail(403,'Usuario inactivo');
   // Ver como conserva Auth del administrador. La interfaz lo bloquea además;
   // el servidor nunca acepta identidad, UID propietario ni privilegios del body.
   if(req.headers['x-sisventas-view-as'])throw fail(403,'Volvé a tu sesión propia');

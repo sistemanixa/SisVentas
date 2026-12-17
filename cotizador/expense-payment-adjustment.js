@@ -19,7 +19,15 @@ function request(body){
 function createExpensePaymentAdjustment({authorize,guard,store,enabled=false,now=Date.now}){
  async function access(actor,read){
   if(!actor?.uid||actor.claims?.uid!==actor.uid)throw fail(403,'Sesión requerida');
-  const profile=await read('sv_chat_roles/'+actor.uid),cfg=profile?.rol?await read('sv_permisos/'+profile.rol):null,reset=await read('sv_access_resets/'+actor.uid);
+  const profile=await read('sv_chat_roles/'+actor.uid);
+  // No compartir entre fases. Esperar ambas lecturas antes de abandonar el guard.
+  const results=await Promise.allSettled([
+   profile?.rol?read('sv_permisos/'+profile.rol):null,
+   read('sv_access_resets/'+actor.uid)
+  ]);
+  for(const result of results)if(result.status==='rejected')throw result.reason;
+  const [cfg,reset]=results.map(result=>result.value);
+
   if(actor.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==actor.claims.svAccessVersion)throw fail(403,'Volvé a iniciar sesión');
   return allowed(profile,cfg,['administrar','corregirPago']);
  }

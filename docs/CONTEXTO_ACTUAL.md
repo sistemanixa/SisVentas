@@ -1,3 +1,9 @@
+## 16/12/2026 · Servidor V3 · Inventario de consultas
+
+Se revisaron las 78 rutas pendientes de las 105 inventariadas. Candidato aislado sobre 8222e234. Pruebas de regresión seleccionadas con datos ficticios 684/684 sin omisiones. Extracto conserva la validación completa del saldo y paraleliza perfil y estado de acceso. Las mediciones de dobles locales no representan tráfico real. Sin despliegue de estos lotes.
+
+V3 publicada por separado en cotizador-opt-seis-1216, imagen verificada, tráfico 100 %, 401 anónimo. Los seis bloques de 03d619d3 incluyen la revalidación de compras sobre la base exacta 4c3cf807. Esto reemplaza el estado transitorio de cinco bloques. V4 sin publicar.
+
 ## 16/12/2026 · Optimización adicional V3
 
 Candidato local. Comisiones, gastos, historial, actividad de presupuestos, directorio y chat, catálogo de compras, stock de oficina, comprobantes y avisos. 149/149 pruebas dirigidas en cada versión. Se comparte la lectura inicial del Dashboard, se preservan el cierre y la revalidación de permisos de oficina. Sin despliegue de este lote. En Cloud Run cotizador-opt-cinco-1216 se publicaron cinco bloques de 03d619d3 conservando purchase-commercial-issuer.js original 4c3cf807. 436/436 dirigidas, tráfico 100 % y 401 sin autenticación.

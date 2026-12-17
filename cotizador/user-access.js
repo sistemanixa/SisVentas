@@ -43,8 +43,9 @@ function createUserAccess({auth, db, sendResetEmail, enabled = false, emailConfi
     const actor = await identity(req);
     await assertAccessReady(db, actor);
     const role = (await db.ref('sv_chat_roles/' + actor.uid).get()).val();
+    if (role?.activo !== true || role.rol !== 'admin') throw fail(403, 'Solo un administrador con permiso puede gestionar el acceso');
     const cfg = (await db.ref('sv_permisos/admin').get()).val() || {};
-    if (role?.activo !== true || role.rol !== 'admin' || Object.values(cfg.bloqueados || {}).includes('usuarios') || cfg.acciones?.usuarios?.gestionarClave === false) {
+    if (Object.values(cfg.bloqueados || {}).includes('usuarios') || cfg.acciones?.usuarios?.gestionarClave === false) {
       throw fail(403, 'Solo un administrador con permiso puede gestionar el acceso');
     }
     // A stolen old admin session cannot issue credentials. Reauthentication is
@@ -61,7 +62,8 @@ function createUserAccess({auth, db, sendResetEmail, enabled = false, emailConfi
     if (profile.uid === actor.uid) throw fail(400, 'Para tu propia cuenta usá el cambio de contraseña personal');
     const role = (await db.ref('sv_chat_roles/' + profile.uid).get()).val();
     if (role?.activo !== true || role.rol !== profile.rol) throw fail(400, 'El acceso y la ficha no coinciden');
-    const matches = (await db.ref('sv_usuarios').orderByChild('uid').equalTo(profile.uid).get()).val() || {};
+    const linked=db.ref('sv_usuarios').orderByChild('uid').equalTo(profile.uid);
+    const matches=(await (typeof linked.limitToFirst==='function'?linked.limitToFirst(2):linked).get()).val()||{};
     if (Object.keys(matches).length !== 1) throw fail(409, 'La identidad tiene fichas duplicadas; requiere revisión');
     let user;
     try { user = await auth.getUser(profile.uid); }

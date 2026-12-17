@@ -15,7 +15,8 @@ function createUserDirectory({auth,db,enabled=false}){
   if(!enabled)throw fail(503,'El directorio protegido todavía no está habilitado');return {uid:u.uid,role:identity.rol};
  }
  async function profile(actor){
-  const records=(await db.ref('sv_usuarios').orderByChild('uid').equalTo(actor.uid).get()).val()||{},matches=Object.entries(records).filter(([,u])=>u.uid===actor.uid);
+  const linked=db.ref('sv_usuarios').orderByChild('uid').equalTo(actor.uid);
+    const records=(await (typeof linked.limitToFirst==='function'?linked.limitToFirst(2):linked).get()).val()||{},matches=Object.entries(records).filter(([,u])=>u.uid===actor.uid);
   if(matches.length!==1||matches[0][1].activo===false||normalize(matches[0][1].rol)!==actor.role)throw fail(403,'La ficha y la identidad de acceso no coinciden. Contactá al administrador.');
   const [key,p]=matches[0];return {profile:{...project(key,p,ownFields),rol:actor.role}};
  }

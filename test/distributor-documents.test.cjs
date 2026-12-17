@@ -30,3 +30,14 @@ test('selector recibe foto y marca publicadas solo de productos habilitados, sin
  const before=structuredClone(f.db.root),o=await f.api.options();assert.deepEqual(o.products.map(p=>p.id),['one']);assert.equal(o.products[0].image,'https://img.example.test/publica.png');assert.equal(o.products[0].brand,'Marca pública');assert.equal(o.products[0].description,'Descripción pública');assert.equal(o.products[0].usd,70.23);assert.equal(o.products[0].compra,undefined);assert.equal(o.products[0].costo,undefined);assert.equal(o.products[0].proveedorPrivado,undefined);assert.deepEqual(f.db.root,before);
 });
 test('foto inválida no expone URLs inseguras y no elimina un producto del selector',async()=>{const f=fixture();for(const image of ['javascript:alert(1)','http://inseguro.example/a','data:image/png,x','https://user:secret@example.test/a','x'.repeat(2401)]){f.db.root.sv_catalogo_publico.one.imagenUrl=image;const o=await f.api.options();assert.equal(o.products.length,1);assert.equal(o.products[0].image,'');assert.equal(o.products[0].usd,70.23);}});
+
+test('omit only unused general grants, preserve current role and revocation checks',async()=>{
+ const f=fixture(),read=f.db.ref.bind(f.db),paths=[];
+ f.db.ref=p=>{paths.push(p);return read(p);};
+ await f.auth('admin');await f.auth('dist');
+ assert.ok(!paths.some(p=>p.startsWith('sv_permisos/')));
+ f.db.root.sv_distribuidora_permisos.comprobantes=false;
+ await assert.rejects(f.auth('dist'),{statusCode:403});
+ await assert.rejects(f.auth('seller'),{statusCode:403});
+ assert.ok(paths.includes('sv_permisos/vendedor'));
+});

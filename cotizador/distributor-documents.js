@@ -35,7 +35,9 @@ function createDistributorDocuments({auth,db,enabled=false,now=Date.now}){
   let user;try{user=await auth.verifyIdToken(bearer[1],true);}catch(_){throw fail(401,'Sesión inválida');}key(user.uid);
   const identity=await read('sv_chat_roles/'+user.uid);if(identity?.activo!==true)throw fail(403,'Usuario inactivo');
   if(!enabled)throw fail(503,'Comprobantes todavía no está habilitado en el servidor');
-  const role=identity.rol,cfg=await read('sv_permisos/'+role);
+  const role=identity.rol;
+  // Only custom roles use the general permission document.
+  const cfg=role==='admin'||role==='distribuidora'?null:await read('sv_permisos/'+role);
   const allowed=role==='admin'||(role==='distribuidora'?(await read('sv_distribuidora_permisos/comprobantes'))===true:cfg?.distribuidora===true&&cfg?.acciones?.distribuidora?.comprobantes===true);
   if(!allowed)throw fail(403,'Sin permiso para emitir comprobantes de Distribuidora');
   return {uid:user.uid,role,name:String(await read('sv_chat_directorio/'+user.uid+'/nombre')||'Usuario').slice(0,160)};

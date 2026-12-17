@@ -41,8 +41,16 @@ function create({authorize,readAsUser,queryPageAsUser,cursorKey,now=Date.now}){
   if(!plain(body)||Object.keys(body).sort().join(',')!=='source'||!plain(body.source)||body.source.kind!=='sale'||Object.keys(body.source).sort().join(',')!=='key,kind,sourceHash'||!key(body.source.key)||!/^[a-f0-9]{64}$/.test(body.source.sourceHash))throw fail(400);
   const ctx=await context(req,'sale'),path=ROOT.sale+body.source.key,sale=await readAsUser(path,ctx.actor,req.signal);if(!plain(sale)||F.sourceDigest(sale)!==body.source.sourceHash||['instalado','con_garantia'].includes(String(sale.estadoInst||'').toLowerCase())||sale.eliminado||sale.anulada||sale.anulado)throw fail();
   const listKey=sale.listaMaterialesId||'venta_'+body.source.key;if(!key(listKey))throw fail();const listPath='sisventas/listas_materiales/'+listKey,list=await readAsUser(listPath,ctx.actor,req.signal),listState=await currentList(listKey,list,ctx.actor,req.signal);if(list.origen!=='venta'||list.ventaFbKey!==body.source.key)throw fail();
-  const metadata=['sv_purchase_exterior_drafts/'+listKey+'/revision','sv_purchase_exterior_drafts/'+listKey+'/status','sv_purchase_exterior_draft_counters/'+listKey+'/revision'],values=await Promise.all(metadata.map(p=>readAsUser(p,ctx.actor,req.signal)));const[revision,status,counter]=values;if(revision!==null&&(!Number.isSafeInteger(revision)||status!=='draft')||counter!==null&&(revision===null||counter>=revision))throw fail();
-  if(F.sourceDigest(await readAsUser(path,ctx.actor,req.signal))!==body.source.sourceHash||F.sourceDigest(await readAsUser(listPath,ctx.actor,req.signal))!==F.sourceDigest(list)||F.digest(await Promise.all(metadata.map(p=>readAsUser(p,ctx.actor,req.signal))))!==F.digest(values))throw fail();await freshLists([listState],ctx.actor,req.signal);await fresh(req,'sale',ctx);
+  // One snapshot per call. Keep the counter last in the final verification.
+  const draft='sv_purchase_exterior_drafts/'+listKey,counterPath='sv_purchase_exterior_draft_counters/'+listKey+'/revision';
+  const revision=listState.get(draft+'/revision'),counter=listState.get(counterPath);
+  if(!listState.has(draft+'/status')){
+   listState.delete(counterPath);
+   listState.set(draft+'/status',await readAsUser(draft+'/status',ctx.actor,req.signal));
+   listState.set(counterPath,counter);
+  }
+  if(revision!==null&&(!Number.isSafeInteger(revision)||listState.get(draft+'/status')!=='draft')||counter!==null&&(revision===null||counter>=revision))throw fail();
+  if(F.sourceDigest(await readAsUser(path,ctx.actor,req.signal))!==body.source.sourceHash||F.sourceDigest(await readAsUser(listPath,ctx.actor,req.signal))!==F.sourceDigest(list))throw fail();await freshLists([listState],ctx.actor,req.signal);await fresh(req,'sale',ctx);
   return{ok:true,committed:true,reused:true,preparationKey:listKey,preparationHash:F.sourceDigest(list)};
  }
  return Object.freeze({list,reuse});

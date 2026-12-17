@@ -5,18 +5,21 @@ const key=v=>typeof v==='string'&&v.length>0&&v.length<=128&&!/[.#$\[\]\/\x00-\x
 function project(employees,cargos,own){const staff={},rates={};for(const [key,e] of Object.entries(employees||{})){staff[key]=key===own?{...e}:Object.fromEntries(fields.filter(f=>e[f]!==undefined).map(f=>[f,e[f]]));}const cargo=employees?.[own]?.cargoId;for(const [key,c]of Object.entries(cargos||{}))rates[key]=key===cargo?{...c}:{nombre:c.nombre||''};return {empleados:staff,cargos:rates};}
 function createEmployeeDirectory({auth,db,queryReader}){
  const read=async path=>(await db.ref(path).get()).val();
- async function authority(claims){
+ async function authority(claims, supplierOnly=false){
   if(!key(claims?.uid)||claims.svPasswordChangeRequired===true)throw fail(403,'Actualizá tu acceso y volvé a ingresar');
   const [role,reset]=await Promise.all([read('sv_chat_roles/'+claims.uid),read('sv_access_resets/'+claims.uid)]);
   if(role?.activo!==true||!['admin','administrativo','vendedor','tecnico','tecnico_vendedor'].includes(role.rol)||reset?.required===true||reset?.version!==undefined&&reset?.version!==null&&claims.svAccessVersion!==reset.version)throw fail(403,'Usuario sin acceso');
+  // SupplierDirectory.read reloads the role and enforces its own module rights.
+  // No employee-account capability is granted or needed here.
+  if(supplierOnly)return {uid:claims.uid};
   const cfg=await read('sv_permisos/'+role.rol)||{},blocked=Object.values(cfg.bloqueados||{});
   const ownAccess=!blocked.includes('ctaemp')||(!blocked.includes('dashboard')&&(typeof cfg.acciones?.dashboard?.miCuenta==='boolean'?cfg.acciones.dashboard.miCuenta:role.rol!=='admin'));
   return {uid:claims.uid,role:role.rol,ownAccess,claims};
  }
- async function authorize(req){
+ async function authenticate(req,supplierOnly){
   const match=String(req.headers.authorization||'').match(/^Bearer\s+(\S+)$/i);if(!match)throw fail(401,'Sesión requerida');
   let claims;try{claims=await auth.verifyIdToken(match[1],true);}catch(_){throw fail(401,'Sesión inválida');}
-  return authority(claims);
+  return authority(claims,supplierOnly);
  }
  async function profile(identity){
   if(!key(identity?.uid))throw fail(403,'Perfil no verificado');
@@ -47,6 +50,6 @@ function createEmployeeDirectory({auth,db,queryReader}){
   if(conflict||result.snapshot?.val()?.perfilFbKey!==p.key)throw fail(409,'El vínculo personal cambió. Volvé a consultar');
   return {ready:true,created:result.committed===true};
  }
- return {authorize,read:readDirectory,prepare};
+ return {authorize:req=>authenticate(req,false),authorizeSupplier:req=>authenticate(req,true),read:readDirectory,prepare};
 }
 module.exports={createEmployeeDirectory,project};

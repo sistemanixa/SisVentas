@@ -1,4 +1,5 @@
 'use strict';
+const {pool}=require('./payment-snapshot');
 const ClaimPolicy=require('./claim-delete-policy');
 const {digest}=require('./labor-guard'),Fence=require('./sale-delete-fence'),Links=require('./claim-delete-links'),Activity=require('./sale-delete-activity'),Documentary=require('./claim-child-documentary-removal');
 const fail=(message,statusCode=409)=>Object.assign(Error(message),{statusCode,code:'SV_CLAIM_DELETE_BLOCKED'});
@@ -63,7 +64,9 @@ function create({guard,store,verifyActor,enabled=false,now=Date.now}){
     }
     const visiblePaths=new Set(['sisventas/reclamos/'+body.reclamoKey,...Object.keys(patch).filter(p=>/^sisventas\/(ventas|ordenes_trabajo)\//.test(p))]);
     if(detachedKind==='ot')visiblePaths.add('sisventas/ventas/'+current.saleKey);
-    for(const path of visiblePaths)if(digest(await store.readAsUser(path,actor))!==digest(await read(path)))throw fail('No se pudo comprobar el acceso a un original de la cascada.',403);
+    await pool([...visiblePaths],async path=>{
+     if(digest(await store.readAsUser(path,actor))!==digest(await read(path)))throw fail('No se pudo comprobar el acceso a un original de la cascada.',403);
+    },3);
     if(detachedKind==='sale'&&Object.keys(patch).some(path=>!/^sisventas\/(reclamos|ventas|ordenes_trabajo|agenda)\//.test(path)))throw fail('La venta conserva movimientos o documentos vinculados. No se eliminó ningún registro.');
     const checklists={};if(detachedKind)for(const id of Object.keys(current.orders)){checklists[id]=await read('sv_ot_checklists/'+id);require('./ot-checklist-model').validate(checklists[id]);}
     const audit={uid:actor.uid,name:captured.profile.nombre||captured.profile.login,at:timestamp,...(detachedKind?{evidenciaOTRetirada:Documentary.evidence(current.orders,checklists)}:{})};

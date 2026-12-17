@@ -85,8 +85,9 @@ function create({store,guard,verifyActor,reserveNumber,enabled=false,now=Date.no
     const refs=[sale.clienteFbKey,sale.clienteKey].map(text).filter(Boolean);if(!refs.length||refs.some(v=>v!==refs[0])||!key(refs[0]))throw fail(409,'La venta necesita una ficha de cliente inequívoca.');
     const customer=await userRead('sisventas/clientes/'+refs[0]);if(!plain(customer))throw fail(409,'La ficha de cliente de la venta no existe.');
     const number=await reserveNumber(max);if(!Number.isSafeInteger(number)||number<=max)throw fail(409,'No se pudo reservar un número único de OT.');
-    otKey='ot_'+digest([actor.uid,body.saleKey,body.id]).slice(0,40);if(await read('sisventas/ordenes_trabajo/'+otKey)!==null)throw fail(409,'La identidad de la nueva OT ya está ocupada.');
-    const directory=await read('sv_chat_directorio/'+actor.uid);
+    otKey='ot_'+digest([actor.uid,body.saleKey,body.id]).slice(0,40);
+    const [existing,directory]=await pool(['sisventas/ordenes_trabajo/'+otKey,'sv_chat_directorio/'+actor.uid],read);
+    if(existing!==null)throw fail(409,'La identidad de la nueva OT ya está ocupada.');
     const dir=address(sale)||address(customer),visits=Object.values(summaries).filter(row=>(row.clienteFbKey===refs[0]||row.clienteKey===refs[0])&&address(row)===dir&&dir).length;
     record=build({sale,saleKey:body.saleKey,customer,customerKey:refs[0],visits,number:'OT-'+String(number).padStart(3,'0'),at:stamp,user:text(directory?.nombre)||'Usuario'});created=true;
     creations.set(otSaleCreation,{uid:actor.uid,id:body.id,saleKey:body.saleKey,key:otKey,recordHash:digest(record)});

@@ -118,7 +118,7 @@ const employeeAvailability = require('./employee-availability').createEmployeeAv
 const employeeDirectory = require('./employee-directory').createEmployeeDirectory({auth:businessAuth,db,queryReader:laborRuntime.store.query});
 const personalHoursReader = require('./personal-hours-reader').createPersonalHoursReader({auth:businessAuth,db});
 const personalExpenses = require('./personal-expenses').createPersonalExpenses({authorize:laborSubmissions.authorize,transaction:laborTransaction});
-const supplierDirectory = require('./supplier-directory').createSupplierDirectory({authorize:employeeDirectory.authorize,db});
+const supplierDirectory = require('./supplier-directory').createSupplierDirectory({authorize:employeeDirectory.authorizeSupplier,db});
 const commissionOperations = require('./commission-operations').createCommissionOperations({auth:businessAuth,db,transaction:laborTransaction});
 const commissionGenerationBase = require('./commission-generation').createCommissionGeneration({db,commercial:commercialOwnership,beforeCommit:fn=>{const scope=laborRuntime.guard.current();if(!scope)throw Object.assign(Error('Falta el contexto de cobro confirmado'),{statusCode:503});scope.beforeCommit(fn);},enabled:process.env.COMMISSION_GENERATION_ENABLED==='true',from:Date.parse(process.env.COMMISSION_GENERATION_FROM||''),logger:status=>console.log(JSON.stringify(status))});
 const commissionGeneration={...commissionGenerationBase,
@@ -188,7 +188,7 @@ async function verificarProveedor(body) {
     let estado;
     try {
       const tipo = tipoProveedor(proveedor, '');
-      let resultado = tipo && url ? await cotizar({proveedorKey:key,url,incluirFicha:true,altaProducto:true}) : await consultarAutomatico(proveedor,url);
+      let resultado = tipo && url ? await cotizar({proveedorKey:key,url,incluirFicha:true,altaProducto:true},proveedor) : await consultarAutomatico(proveedor,url);
       if (resultado.requiereConversion) {
         try { resultado=await convertirMonedaProveedor(resultado); } catch(e) { resultado.conversionPendiente=e.message; }
       }
@@ -205,7 +205,7 @@ async function verificarProveedor(body) {
       estado = {estado:'requiere_revision',mensaje:String(e.message || 'No se pudo verificar el proveedor').slice(0,500),urlPrueba:url,verificadoEn:Date.now(),firma:firmaAcceso(proveedor)};
     }
     const actual = (await ref.get()).val();
-    if (!actual || firmaAcceso(actual) !== firmaAcceso(proveedor)) throw new Error('Los accesos cambiaron durante la prueba. Volvé a verificar');
+    if (!actual || actual.activo === false || tipoProveedor(actual,'') !== tipoProveedor(proveedor,'') || firmaAcceso(actual) !== firmaAcceso(proveedor)) throw new Error('Los accesos cambiaron durante la prueba. Volvé a verificar');
     await ref.child('conexionAutomatica').set(estado);
     return {ok:true,conexion:estado};
   })();
@@ -2227,7 +2227,7 @@ const server = http.createServer(async (req, res) => {
   if(['/proyectos','/proyectos/detalle','/proyectos/opciones','/proyectos/guardar','/proyectos/fotos','/proyectos/fotos/recuperar'].includes(pathname)){
     res.setHeader('Cache-Control','no-store');
     try{
-      const actor=await projects.authorize(req);let result;
+      const actor=await projects.authorize(req,pathname);let result;
       if(req.method==='GET'&&pathname==='/proyectos')result=await projects.list(actor,requestUrl.searchParams.get('cursor')||'',requestUrl.searchParams.get('resumen')==='1');
       else if(req.method==='GET'&&pathname==='/proyectos/detalle')result=await projects.detail(actor,requestUrl.searchParams.get('id')||'');
       else if(req.method==='POST'&&pathname==='/proyectos/fotos/recuperar')result=await projects.recoverPhoto(actor,await readBody(req,10000));
