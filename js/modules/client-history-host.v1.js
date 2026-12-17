@@ -1,7 +1,7 @@
 (function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SVClientHistoryHost=api;})(typeof window==='object'?window:null,function(){
  'use strict';
  const bodies={ventas:'hc-ventas-body',pagos:'hc-pagos-body',presupuestos:'hc-ppto-body',tickets:'hc-tickets-body',equipos:'hc-eq-body',timeline:'hc-timeline-body'};
- function install(root,{reader,resolveClient,navigateOriginal,getAllowedDomains=()=>[],onReset=()=>{},onResolved=()=>{},openCredentials,canReadCredentials=()=>false,canRetainCredentials=canReadCredentials,timelineReader,ticketReader,canNavigateOriginal=domain=>['ventas','presupuestos'].includes(domain)}={}){
+ function install(root,{reader,resolveClient,navigateOriginal,getAllowedDomains=()=>[],onReset=()=>{},onResolved=()=>{},openCredentials,canReadCredentials=()=>false,canRetainCredentials=canReadCredentials,returnCredentialScope=canRetainCredentials,timelineReader,ticketReader,canNavigateOriginal=domain=>['ventas','presupuestos'].includes(domain)}={}){
   if(root.SV_CLIENT_HISTORY_ROLLOUT?.schema!==1||root.SV_CLIENT_HISTORY_ROLLOUT.enabled!==true)return {claimed:false};
   if(typeof reader?.page!=='function'||typeof reader?.reset!=='function'||typeof resolveClient!=='function')throw Error('Falta la consulta autorizada del historial.');
   const document=root.document,previous={open:root.verHistorialCliente,tab:root.switchHistTab,address:root.seleccionarDomicilioHistorial};
@@ -44,10 +44,12 @@
   function publishError(error){if(error?.name==='AbortError')return;const token=root.SVDataReadiness?.beginSource?.('historialcliente','client-history/error');token?.error(error.message||'No se pudo verificar el historial.');token?.cancel();}
   function select(name){document.querySelectorAll('.hist-sec').forEach(element=>element.classList.toggle('active',element.id==='hist-'+name));document.querySelectorAll('.hist-tab-btn').forEach(element=>element.classList.toggle('active',String(element.getAttribute('onclick')||'').includes("'"+name+"'")));}
   let returnPoint=null,openSequence=0;
+  // El retorno se valida antes de cambiar de pantalla. La lectura sigue exigiendo Historial activo.
+  function returnSession(){return {...session(),credentials:returnCredentialScope()};}
   function follow(domain,key){
    const content=document.querySelector?.('.content'),body=node(bodies[tab]);
    const page=pages[tab];
-   returnPoint={actor:session(),clientId,accountId:client.accountId,address,tab,domain,key,
+   returnPoint={actor:returnSession(),clientId,accountId:client.accountId,address,tab,domain,key,
     page:page?.cursors?{...page,cursors:page.cursors.slice()}:null,
     scroll:content?.scrollTop,top:document.scrollingElement?.scrollTop,left:body?.parentElement?.parentElement?.scrollLeft};
    return navigateOriginal(domain,key,{clientId,address,tab});
@@ -98,7 +100,7 @@
   }
   async function performOpen(id){
    const point=returnPoint;
-   const now=session(),same=clientId===id&&(!point||(!root._impersonacionOriginal&&point.actor.uid&&Object.keys(now).every(k=>k==='route'||now[k]===point.actor[k])));
+   const now=returnSession(),same=clientId===id&&(!point||(!root._impersonacionOriginal&&point.actor.uid&&Object.keys(now).every(k=>k==='route'||now[k]===point.actor[k])));
    if(!same)returnPoint=null;
    reset({keepAvailability:true});let at;client=null;root.clienteActualId=null;if(!same){address=undefined;tab='ventas';}clientId=id;let token;
    document.querySelectorAll('.hist-tab-btn').forEach(element=>{const action=String(element.getAttribute('onclick')||'');for(const name of Object.keys(bodies))if(action.includes("'"+name+"'"))element.style.display=allowed().includes(name)?'':'none';if(action.includes("'timeline'"))element.style.display=timelineReader?'':'none';if(action.includes("'credenciales'"))element.style.display=canReadCredentials()?'':'none';});
@@ -151,7 +153,19 @@
    const result=await open(clientId);
    if(result&&restoreFocus&&address===value&&valid(actor,epoch)&&(!document.activeElement||document.activeElement===document.body||document.activeElement===source)){
     const button=Array.from(node('hc-sedes')?.children||[]).find(el=>el.getAttribute('data-sede-key')===(value??''));
-    button?.focus?.({preventScroll:true});
+    // La cabecera puede seguir oculta durante la transición de carga.
+    const captured=actor,at=epoch,sequence=openSequence;
+    let framesLeft=60;
+    function focusSeat(){
+     if(!button||button.isConnected===false||sequence!==openSequence||address!==value||
+        (document.activeElement&&document.activeElement!==document.body&&document.activeElement!==source)||!valid(captured,at))return;
+     if(root.getComputedStyle?.(button)?.visibility==='hidden'){
+      if(framesLeft-- > 0)root.requestAnimationFrame?.(focusSeat);
+      return;
+     }
+     button.focus?.({preventScroll:true});
+    }
+    focusSeat();
    }
    return result;
   }

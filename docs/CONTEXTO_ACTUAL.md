@@ -7327,3 +7327,7 @@ OT y disponibilidad. 336/336 locales en ot312, transportes ficticios explícitos
 ### V4: compartir preparación de ventas y pagos para anulación y cotejar costos recuperados
 
 QA de Compras. Ensayos locales con comprobante de $24, costo recuperado $14 y margen 86%, pagos sin cambios. Seis casos Chrome informados por QA y tres comprobaciones Node de composición y recepción en qa315. Otros controles locales separados en annul313 (52) y durable314 (63). Sin validación remota.
+
+### V4: conservar sede, solapa y foco al regresar al historial de cliente
+
+Historia de cliente. Integración del ajuste de sede con la verificación de contexto al retornar de Presupuestos. 83/83 locales en hist316. Recontrol de las 74 omisiones documentado por separado, con ocho fallos conservados.

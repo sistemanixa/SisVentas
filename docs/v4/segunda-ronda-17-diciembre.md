@@ -51,3 +51,16 @@ Desde 60acf31b a e79c9138 hay 39 cambios registrados localmente. El circuito com
 - **Entrega parcial y devolución**. En memoria, entregar dos unidades con una recibida regulariza sólo una y deja cero. Instalar una no genera otro descuento. Devolver la otra deja una disponible y el reinicio recupera el acuse sin repetir el movimiento. La custodia rendida impide deshacer la entrega. Pruebas en 153613d7.
 - **Clientes**. 003d2c63 incorpora el ensayo de auditoría indivisible, sólo en memoria. El contrato de escritura coordinada exige un servicio y la auditoría individual de OT lo excluye. La escritura conjunta queda bloqueada. 72bac67f muestra la dirección en la fila de sede y evita usar la calle de la principal cuando falta la de otra sede.
 - **Límites**. Continúan pendientes la entrega de OT y su reversión en el árbol integrado, la recepción vinculada con índices activos, la baja administrativa persistente con autoridad efectiva y el uso real con consentimiento. No se habilitó un transporte alternativo ni se usaron registros comerciales.
+
+## Recontrol de omisiones y entregas posteriores
+
+Se ejecutaron por separado los 74 casos omitidos en las 28 tandas. Integración verificó 65 positivos y ocho fallos. QA completó en Chrome la retirada del editor de Dashboard al cambiar el contexto de datos. Son 66 positivos y ocho fallos en revisiones distintas, entre ellos pruebas de compatibilidad histórica. El resultado original de las tandas se conserva sin sumar estos casos.
+
+| Casos fallidos | Evidencia y condición pendiente |
+| --- | --- |
+| Cinco fiscales | Tres de las cinco fuentes cambiaron respecto de 6cb0e515. Con las cinco originales pasan las cinco pruebas. Falta validar y versionar la combinación nueva, sin emisión. |
+| Relaciones de Compras | OC49 carece de purchase-exterior-source-shape. Requiere un paquete con sus dependencias exactas. |
+| Eliminación de venta | sale-delete-delivery-reversal queda fuera del listado cerrado de la prueba de montaje. Verificar el paquete compatible y su reversibilidad. |
+| Mapa histórico de recepción vinculada | El generador histórico rechaza _svReadRevision y _svReadOperation de venta. El primer rechazo es el destino 17 de 81. La solicitud y el comprobante válidos no lo corrigen. No ampliar permisos para pasar el caso. |
+
+En 0f20f1b1 se exige al proveedor de OT acreditar entrega, faltante, stock ausente, reversión y auditoría. En 20f403ff se unificó la preparación de pruebas de anulación y se comprobó la conservación del costo histórico y los pagos. Los controles de persistencia local pasaron 63/63. Ver también [admisión por operación](matriz-admision-5d8894cb.md) y [compatibilidad del paquete anterior](revision-7b840e3c.md). No se autoriza la activación de los proveedores experimentales.
