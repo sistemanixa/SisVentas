@@ -164,6 +164,13 @@ test('Revisión corrupta o agotada no admite baja',async()=>{
   await f.run();a.equal(f.calls.length+f.legacy.length,0);
  }
 });
+test('La baja de la ficha no corrige silenciosamente un domicilio inactivo o ambiguo',async()=>{
+ for(const value of [false,'false',0,null]){
+  const f=removal();f.records[group].sedes.office.activo=value;
+  const before=structuredClone(f.records);
+  await f.run();a.equal(f.calls.length+f.legacy.length,0);a.deepEqual(f.records,before);
+ }
+});
 async function inactiveOffice(){
  const f=removal();await f.run();
  const {box,host,records}=f;

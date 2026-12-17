@@ -3,7 +3,7 @@
 const Plan=require('./legacy-client-delete-plan-v4');
 const Match=require('./payment-membership-matcher');
 const Money=require('./commercial-models/commercial-money');
-const roots=Object.freeze([...Plan.roots,'sisventas/cobros_grupos']);
+const roots=Plan.roots;
 const map=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const valid=v=>typeof v==='number'&&v>=0&&Money.isAmount(v);
 const refs=(r,fields)=>[...new Set(fields.map(k=>r[k]).filter(v=>v!=null&&v!==''))];
@@ -48,13 +48,14 @@ function preview({actor,clientKey,snapshot}){
   }else entry.arsCents+=Money.cents(Money.decimal(amount));
  }
  const sales=new Map(),clients=['clienteFbKey','clienteKey','fbKeyCliente'];
- function related(d,id,r){
+ function related(d,id,r,inverse=false){
   const owners=refs(r,clients),links=refs(r,Match.TECHNICAL_FIELDS);
   const direct=owners.includes(clientKey),linked=links.some(v=>sales.has(v));
   const alias=refs(r,['clienteId','idCliente','idClienteOriginal','id_cli']).map(String);
   const ids=[clientKey,client.id].filter(Boolean).map(String);
   if(!direct&&!linked){
-   if(alias.some(x=>ids.includes(x))||(!links.length&&refs(r,Match.BUSINESS_FIELDS).length&&
+   if(inverse)flag(d,owners.length>0);
+   else if(alias.some(x=>ids.includes(x))||(!links.length&&refs(r,Match.BUSINESS_FIELDS).length&&
      [...sales.values()].some(s=>Match.belongsToSale(r,s))))flag(d,false);
    return false;
   }
@@ -87,6 +88,9 @@ function preview({actor,clientKey,snapshot}){
  const members=new Map();
  for(const r of Object.values(moneyRows))if(groups.has(r.grupoPago))
   members.set(r.grupoPago,(members.get(r.grupoPago)||0)+1);
+ for(const [id,g] of Object.entries(rows('cobros_grupos'))){
+  if(!groups.has(id)&&Object.keys(g.pagoKeys||{}).some(k=>selected.has(k)))flag('grupos',false);
+ }
  for(const id of groups){
   const g=rows('cobros_grupos')[id],keys=Object.keys(g?.pagoKeys||{});
   if(!keys.length||keys.length!==members.get(id)||keys.length!==g.cantidadImputaciones||keys.some(k=>g.pagoKeys[k]!==true||moneyRows[k]?.grupoPago!==id)||
@@ -124,8 +128,14 @@ function preview({actor,clientKey,snapshot}){
   }
  }
  docs.remitos=deliveryIds.size;
- for(const d of ['presupuestos','ordenes']){
-  docs[d]=Object.entries(rows(d)).filter(([id,r])=>related(d,id,r)).length;
+ docs.ordenes=Object.entries(rows('ordenes')).filter(([id,r])=>related('ordenes',id,r)).length;
+ const referencesOwner=Plan.budgetReferences(sales);
+ const referencesOther=Plan.budgetReferences(Object.entries(rows('ventas')).filter(([id])=>!sales.has(id)));
+ docs.presupuestos=0;
+ for(const [id,r] of Object.entries(rows('presupuestos'))){
+  const own=related('presupuestos',id,r,referencesOwner(id,r));
+  if(own&&referencesOther(id,r))flag('presupuestos',true);
+  else if(own)docs.presupuestos++;
  }
  const evidence=new Map();
  function collect(type,id,r){

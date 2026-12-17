@@ -7,8 +7,8 @@ const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const {apply}=require('./helpers/labor-ui-flow.cjs');
 const path='sisventas/presupuestos/demo',counter='sisventas/contadores/venta';
 const base={id:'PP-1',estado:'aprobado',fecha:'2026-12-01',cliente:'Cliente ficticio',clienteFbKey:'c',responsableUid:'u',creadorOriginalUid:'u',creadorOriginalNombre:'Autor original',audit:[{accion:'Alta'}]};
-async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommercialActor=false){
- const backend=await createCoordinatedBackend({ventas:{},presupuestos:empty?{}:{demo:base},contadores:{venta:9}},{secondCommercialActor});
+async function fixture(enabled=true,coordinated=enabled,empty=false,secondCommercialActor=false,source=base){
+ const backend=await createCoordinatedBackend({ventas:{},presupuestos:empty?{}:{demo:source},contadores:{venta:9}},{secondCommercialActor});
  if(coordinated)Port.coordinate(backend);
  const writes=[],handle=Port.create({backend,enabled,writes});
  async function realFetch(url,options){
@@ -187,4 +187,37 @@ test('inconsistent financial history coverage prevents returning a sale and pres
  b.store.read=async p=>p==='sv_client_history/v1/coverage/all/pagos'?{originalRecords:999}:read(p);
  await a.rejects(b.gateway.write({uid:'u',claims:{uid:'u'}},cmd),{code:'SV_CLIENT_HISTORY_INCOMPLETE'});
  a.equal(b.commits.length,count);a.deepEqual(b.state,before);
+});
+for(const uid of ['u','v'])test('conversión aceptada mantiene trazas, cobertura y correlativo · '+uid,async()=>{
+ const {backend:b,view}=await fixture(true,true,false,true,{...base,estado:'aceptado'});
+ await view().edit(b.get(path),'original',terms(100));
+ const reviewed=b.get(path),previous=b.get(counter);
+ a.equal(reviewed.estado,'aceptado');a.equal(previous,9);
+ let commits=0;
+ b.setRejectPatch(patch=>{
+  if(!Object.hasOwn(patch,target))return;
+  commits++;
+  const guard=b.get('sv_labor_guard'),receipt=patch['sv_labor_receipts/'+guard.opId];
+  a.equal(guard.actorUid,uid);a.equal(receipt.actorUid,uid);
+  a.equal(receipt.fence,guard.fence);a.equal(receipt.digest,guard.digest);
+  a.equal(patch.sv_labor_guard,null);
+  a.ok(!b.get(target));a.equal(b.get(counter),previous+1);
+  a.equal(Object.hasOwn(patch,counter),false);
+  const sale=patch[target];
+  a.equal(sale.id,'#V-000010');a.equal(sale.convertidaPorUid,uid);
+  a.equal(sale.total,reviewed.total);a.equal(sale.presupuestoFbKey,'demo');
+  a.ok(sale.audit.length);a.equal(patch[path+'/estado'],'convertido');
+  a.equal(patch[path+'/ventaFbKey'],'ppto_demo');
+  a.equal(patch[path+'/ventaId'],sale.id);
+  a.deepEqual(patch[path+'/audit'].slice(0,reviewed.audit.length),reviewed.audit);
+  const keys=Object.keys(patch);
+  for(const group of ['sv_commercial_pages/v1/budgetSales','sv_commercial_pages/v1/collectionTotals',
+   'sv_client_accounts/v1/dependents','sv_client_accounts/v1/coverage','sv_client_history/v1/coverage'])
+   a.ok(keys.some(k=>k===group||k.startsWith(group+'/')),group);
+ });
+ await view(false,uid).convert(reviewed);
+ a.equal(commits,1);
+ const before=structuredClone(b.state);
+ a.equal((await view(false,uid==='u'?'v':'u').convert(b.get(path))).reutilizada,true);
+ a.deepEqual(b.state,before);a.equal(commits,1);
 });

@@ -2,9 +2,9 @@
 // One host-owned SQLite connection and one authenticated session per bridge.
 // No HTTP handler or fallback to the active SDK cascade.
 const {isDeepStrictEqual:same}=require('node:util');
-const {create,createRecovery,createPreview}=require('../../cotizador/legacy-client-delete-service-v4');
+const {createRecoverable,createPreview}=require('../../cotizador/legacy-client-delete-service-v4');
 const {assertActor}=require('../../cotizador/legacy-client-delete-plan-v4');
-const {scope,provider,readEntry,snapshot}=require('./client-delete-sqlite.cjs');
+const {scope,recoverableProvider,snapshot}=require('./client-delete-sqlite.cjs');
 function review(){throw Object.assign(Error('Revisar la solicitud.'),{code:'SV_CLIENT_DELETE_REVIEW'});}
 function closed(input,keys){
  if(!input||Object.getPrototypeOf(input)!==Object.prototype||
@@ -26,8 +26,8 @@ function bridge({db,current,checkpoint}){
   }
  }
  context();
- const service=create({provider:provider(db,checkpoint,()=>context().actor)});
- const recovery=createRecovery({current:context,readEntry:args=>readEntry(db,{...args,actor:context().actor})});
+ const provider=recoverableProvider({db,checkpoint,current:context});
+ const service=createRecoverable({current:context,provider});
  const readPreview=createPreview({current:context,inspect:({roots})=>snapshot(db,roots).snapshot});
  async function preview(input){
   closed(input,['clientKey']);
@@ -54,7 +54,7 @@ function bridge({db,current,checkpoint}){
   try{
    const live=context();
    let existing;
-   try{existing=readEntry(db,{...live,clientKey});}catch{review();}
+   try{existing=provider.readEntry({...live,clientKey});}catch{review();}
    if(existing)review();
    const handle=await service.prepare({clientKey});
    context();
@@ -84,7 +84,7 @@ function bridge({db,current,checkpoint}){
   // Even an overlapping lookup must observe a revoked session before COMMIT.
   try{context();}catch{return {status:'review'};}
   if(busy||db.isTransaction)return {status:'unknown'};
-  const result=await recovery.resolve({...input});
+  const result=await service.resolve({...input});
   try{context();}catch{return {status:'review'};}
   return result;
  }

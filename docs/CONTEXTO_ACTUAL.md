@@ -6963,3 +6963,7 @@ Seis diferencias corregidas. Se cotejan huellas y equivalencia con Node. 8 prueb
 ### V4: paralelizar comprobaciones independientes al eliminar una venta
 
 Dos pares de lecturas, preservando las barreras inicial y final. 23 pruebas locales dirigidas. No se atribuye reducción de lecturas ni latencia real.
+
+### V4: proteger documentos compartidos y probar conversión en un solo comando
+
+210 pruebas de integración locales. Respaldo, enlaces y recuperación con proveedor de ensayo. Clientes complejos quedan protegidos. El comando experimental no está conectado y necesita proveedor atómico y autorización. El SDK directo fue rechazado incluso con lote legítimo en el emulador. No habilitar estas rutas en producción.

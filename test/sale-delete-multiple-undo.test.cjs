@@ -129,3 +129,104 @@ test('definitive deletion preserves shared budget and excludes other sale from b
  a.deepEqual(f.get('sisventas/ventas/t'),other);
  a.deepEqual(Object.keys(records.get(f.body.id).originals).sort(),[order,'sisventas/ventas/s']);
 });
+
+const Archive=require('../cotizador/sale-delete-backup-v4');
+const Sql=require('./helpers/delete-immutable-sqlite.cjs');
+const {DatabaseSync}=require('node:sqlite');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+function storage(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sv-sale-archive-'));
+ const file=path.join(dir,'archive.sqlite');
+ const connections=new Set();
+ function open(){const db=new DatabaseSync(file);connections.add(db);return db;}
+ function close(db){db.close();connections.delete(db);}
+ t.after(()=>{for(const db of connections)db.close();fs.rmSync(dir,{recursive:true,force:true});});
+ const db=open();
+ Sql.install(db,'sale');
+ const access=(db,change={})=>Archive.create({databaseId:'fixture',cutId:'cut1',storage:Sql.saleStorage(db),...change});
+ return {db,open,close,access};
+}
+function definitive(f,provider){
+ return require('../cotizador/sale-delete-command').createSaleDeleteCommand({guard:f.guard,store:f.store,
+  enabled:true,verifyActor:actor=>a.equal(actor.uid,'u'),definitiveBackup:provider});
+}
+const operator={uid:'u',claims:{uid:'u'}},badArchive={code:'SV_SALE_DELETE_BACKUP'};
+test('Respaldo durable de venta, pérdida de acuse, reinicio del proveedor y lectura sin reenvío',async t=>{
+ const f=await setup(2,[...pre,1,2],true),{db,access,open,close}=storage(t);
+ const before=f.get('sisventas'),writes=f.commits.length,commit=f.store.commit;
+ f.store.commit=async(...args)=>{await commit(...args);throw Error('lost ACK');};
+ const provider=access(db);
+ await a.rejects(definitive(f,provider).execute(operator,f.body),/lost ACK/);
+ a.equal(f.commits.length,writes+1);
+ const after=f.get('sisventas');
+ a.deepEqual(after.presupuestos,before.presupuestos);
+ a.deepEqual(after.ventas,{t:before.ventas.t});
+ a.equal(after.inventario_operativo.p.general,2);
+ a.deepEqual(after.inventario_operativo.p.asignaciones,{foreign:before.inventario_operativo.p.asignaciones.foreign});
+ a.equal(after.inventario_operativo.p.enCompra,before.inventario_operativo.p.enCompra);
+ a.equal(after.inventario_operativo.p.reservado,5);
+ close(db);
+ const fresh=open(),reader=access(fresh),record=await reader.read(f.body.id);
+ a.deepEqual(record.originals,{[stock]:before.inventario_operativo.p,[order]:before.ordenes_trabajo.ot,
+  'sisventas/ventas/s':before.ventas.s});
+ const status=()=>definitive(f,reader).resolve(operator,f.body);
+ a.equal((await status()).status,'committed');
+ record.originals[stock].general=91;
+ await a.rejects(reader.putIfAbsent(f.body.id,record),badArchive);
+ a.deepEqual((await reader.read(f.body.id)).originals[stock],before.inventario_operativo.p);
+ for(const change of [{databaseId:'other'},{cutId:'cut2'}]){
+  const other=access(fresh,change);
+  a.equal(await other.read(f.body.id),null);
+  await a.rejects(definitive(f,other).resolve(operator,f.body),/respaldo/);
+ }
+ const second=open();
+ for(const sql of ['UPDATE sale_backups SET raw=raw','DELETE FROM sale_backups',
+  'INSERT OR REPLACE INTO sale_backups SELECT * FROM sale_backups']){
+  a.throws(()=>second.exec(sql),/immutable/);
+ }
+ a.equal((await status()).status,'committed');
+ a.equal(second.prepare('SELECT count(*) n FROM sale_backups').get().n,1);
+ a.deepEqual(f.get('sisventas'),after);a.equal(f.commits.length,writes+1);
+});
+test('Una reserva de respaldo no acredita el borrado si la venta cambió antes de confirmar',async t=>{
+ const f=await setup(5,[3]),{db,access}=storage(t);
+ const arch=access(db),prior=f.get('sisventas'),count=f.commits.length;
+ const command=definitive(f,{...arch,async putIfAbsent(id,record){
+  await arch.putIfAbsent(id,record);
+  f.state.sisventas.ventas.s.total=105;prior.ventas.s.total=105;
+ }});
+ await a.rejects(command.execute(operator,f.body),/cambi/);
+ a.deepEqual(f.get('sisventas'),prior);
+ a.equal((await command.resolve(operator,f.body)).status,'pending');
+ a.equal((await arch.read(f.body.id)).originals['sisventas/ventas/s'].total,100);
+ a.equal(f.commits.length,count);
+});
+test('Dos proveedores y un ID, sólo gana un original exacto y se admite el mismo contenido reordenado',async t=>{
+ const {db,access,open}=storage(t),one=access(db),two=access(open()),id='fixture-delete-02';
+ const record={id,actorUid:'u',request:'b'.repeat(64),schema:1,saleKey:'s',originals:{'sisventas/ventas/s':{total:23,id:'S'}}};
+ const other={...record,actorUid:'v'};
+ const outcomes=await Promise.allSettled([one.putIfAbsent(id,record),two.putIfAbsent(id,other)]);
+ a.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+ a.equal(outcomes.find(x=>x.status==='rejected').reason.code,badArchive.code);
+ const saved=await two.read(id);
+ a.ok([record.actorUid,other.actorUid].includes(saved.actorUid));
+ await one.putIfAbsent(id,Object.fromEntries(Object.entries(saved).reverse()));
+ a.equal(db.prepare('SELECT count(*) n FROM sale_backups').get().n,1);
+ for(const change of [{originals:{}},{saleKey:'x'},{request:'x'},{id:'other'},{extra:true},
+  {originals:{...saved.originals,'sisventas/ventas/t':{}}},{originals:{...saved.originals,'sisventas/presupuestos/b':{}}}]){
+  await a.rejects(one.putIfAbsent(id,{...saved,...change}),badArchive);
+ }
+ a.deepEqual(await one.read(id),saved);
+});
+test('El proveedor no acepta una copia en memoria, una tabla sin defensas o una copia cambiada',async t=>{
+ const mem=new DatabaseSync(':memory:');
+ try{a.throws(()=>Sql.saleStorage(mem));}finally{mem.close();}
+ const f=await setup(0,[3]),{db,access}=storage(t),provider=access(db);
+ db.exec('DROP TRIGGER lock_sale_backups_DELETE');
+ const before=f.get('sisventas'),count=f.commits.length;
+ await a.rejects(definitive(f,provider).execute(operator,f.body),badArchive);
+ a.deepEqual(f.get('sisventas'),before);a.equal(f.commits.length,count);
+ const broken=access(db,{storage:{insertOnce:()=>true,lookup:()=>'{bad'}});
+ await a.rejects(definitive(f,broken).execute(operator,f.body),badArchive);
+ a.equal(f.commits.length,count);a.deepEqual(f.get('sisventas'),before);
+});

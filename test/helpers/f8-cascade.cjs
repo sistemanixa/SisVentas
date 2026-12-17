@@ -16,7 +16,7 @@ module.exports=async function verifyCascade(t,f,k,after){
  const actor={uid:f.actor.uid,role:'admin',canDeleteClient:true,impersonating:false,permissionRevision:1};
  const snapshot={databaseId:'synthetic',cutId:'trial',exhaustive:true,originals};
  const Preview=require('../../cotizador/client-dependencies-preview-v4');
- const view=Preview.preview({actor,clientKey:k.client,snapshot:{...snapshot,originals:{...originals,'sisventas/cobros_grupos':f.get('sisventas/cobros_grupos')}}});
+ const view=Preview.preview({actor,clientKey:k.client,snapshot});
  t.diagnostic(JSON.stringify(view));
  assert.equal(view.amountsVerified,true);
  assert.equal(view.groups,2);
@@ -51,6 +51,31 @@ module.exports=async function verifyCascade(t,f,k,after){
  await reject('F8 sin evidencia de pagos',incomplete,/^coverage$/);
  await reject('F8 corte sin cobertura completa',{...snapshot,exhaustive:false},/^coverage$/);
  await reject('F8 comisión generada y venta completa',snapshot,/^unsupported:ventas:pagos$/);
+ await t.test('F8 proveedor recuperable, sin reserva, respaldo ni escritura al faltar garantías',async()=>{
+  const {DatabaseSync}=require('node:sqlite');
+  const {seed,scope,recoverableProvider}=require('./client-delete-sqlite.cjs');
+  const {createRecoverable}=require('../../cotizador/legacy-client-delete-service-v4');
+  const db=new DatabaseSync(':memory:');
+  try{
+   await seed(db);
+   // Import only the closed synthetic originals. The rich F8 dependencies
+   // must veto preparation before this legacy projection writer is called.
+   db.exec('DELETE FROM originals; DELETE FROM derived');
+   const put=db.prepare('INSERT INTO originals VALUES(?,?)');
+   for(const [path,rows] of Object.entries(originals)){
+    for(const [id,row] of Object.entries(rows))put.run(path+'/'+id,JSON.stringify(row));
+   }
+   const current=()=>({actor,epoch:1,databaseId:scope.databaseId,cutId:scope.cutId});
+   const provider=recoverableProvider({db,current});
+   const service=createRecoverable({provider,current});
+   const before=db.prepare('SELECT total_changes() AS writes').get().writes;
+   await assert.rejects(service.prepare({clientKey:k.client}),{code:'SV_CLIENT_DELETE_REVIEW',reason:'unsupported:ventas:pagos'});
+   assert.equal(db.prepare('SELECT total_changes() AS writes').get().writes,before);
+   for(const table of ['requests','receipts','delete_backups','restore_receipts'])assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,0);
+   assert.deepEqual(f.state,image);
+   assert.equal(f.commits.length,count);
+  }finally{db.close();}
+ });
  // Control independiente. El esquema completo se detiene antes de evaluar
  // referencias externas. Usar sólo una venta mínima para aislar ese veto.
  const minimal=Object.fromEntries(roots.map(p=>[p,{}]));
@@ -64,4 +89,34 @@ module.exports=async function verifyCascade(t,f,k,after){
   cut.originals[path]=structuredClone(originals[path]);
   await reject('F8 control de referencia '+path,cut,new RegExp('^external:'+path+'$'));
  }
+ for(const path of ['sisventas/cobros_grupos','sisventas/inventario_operativo','sisventas/ordenes_trabajo','sisventas/ordenes']){
+  const cut=structuredClone(snapshot);delete cut.originals[path];
+  await reject('F8 cobertura ausente '+path,cut,/^coverage$/);
+ }
+ const ot=originals['sisventas/ordenes_trabajo'][k.ot];
+ const stock=originals['sisventas/inventario_operativo'][k.product];
+ const [delivery]=Object.values(ot.remitosEntrega);
+ assert.equal(stock.general,0);assert.equal(ot.materiales[0].instalada,3);
+ assert.equal(delivery.items[0].ventaFbKey,k.sale);
+ const plainOT={ventaFbKey:k.sale,clienteFbKey:k.client};
+ for(const key of ['remitosEntrega','materiales']){
+  const cut=structuredClone(control);
+  cut.originals['sisventas/ordenes_trabajo'][k.ot]={...plainOT,[key]:structuredClone(ot[key])};
+  await reject('F8 conservar OT con '+key,cut,new RegExp('^unsupported:ordenes_trabajo:'+key+'$'));
+ }
+ const external=structuredClone(control);
+ external.originals['sisventas/remitos'].copy=structuredClone(delivery);
+ await reject('F8 copia de remito con línea vinculada',external,/^external:sisventas\/remitos$/);
+ const purchase=structuredClone(control);
+ purchase.originals['sisventas/ordenes']=structuredClone(originals['sisventas/ordenes']);
+ await reject('F8 orden recibida vinculada',purchase,/^external:sisventas\/ordenes$/);
+ const paid=structuredClone(control),paymentKey=Object.keys(originals['sisventas/pagos'])[0];
+ paid.originals['sisventas/pagos'][paymentKey]={ventaFbKey:k.sale,monto:originals['sisventas/pagos'][paymentKey].monto};
+ paid.originals['sisventas/cobros_grupos']=structuredClone(originals['sisventas/cobros_grupos']);
+ await reject('F8 cabecera de pago con imputación inversa',paid,/^external:sisventas\/cobros_grupos$/);
+ const movement=structuredClone(control);
+ movement.originals['sisventas/ordenes_trabajo'][k.ot]=plainOT;
+ movement.originals['sisventas/inventario_operativo'][k.product]=structuredClone(stock);
+ assert.equal(stock.stockTransition.otKey,k.ot);
+ await reject('F8 movimiento físico enlazado a la OT',movement,/^external:sisventas\/inventario_operativo$/);
 };

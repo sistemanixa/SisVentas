@@ -89,3 +89,19 @@ test('Un identificador de cliente que coincide con la clave de otro nunca elige 
   a.match(f.notes.at(-1),/identificar/i);
  }
 });
+test('La baja reversible no interpreta un estado mal formado como activo',async()=>{
+ for(const invalid of [{activo:'false'},{activo:0},{activo:null},{activo:true,activoRevision:0}]){
+  const f=setup({id:'C',...invalid});
+  await f.run();a.equal(f.prompts.length,0);a.deepEqual(f.counts(),[0,0,0,0]);
+ }
+});
+test('Una ficha histórica sin activo explícito conserva la secuencia de revisión',async()=>{
+ const f=setup({id:'C',activoRevision:2});
+ await f.run();a.equal(f.row.activo,false);a.equal(f.row.activoRevision,3);a.equal(f.counts()[1],1);
+});
+test('Si la revisión o el estado pierden validez entre lectura y decisión no se corrigen al vuelo',async()=>{
+ for(const invalid of [{activo:'false'},{activo:0},{activo:null},{activo:true,activoRevision:0}]){
+  const f=setup();f.c.svConfirm=async()=>{Object.assign(f.row,invalid);return true;};
+  await f.run();a.equal(f.counts()[1],0);a.match(f.notes.at(-1),/cambió/);
+ }
+});

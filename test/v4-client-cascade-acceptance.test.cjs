@@ -134,3 +134,19 @@ test('Reemplazar el proveedor durante respuesta incierta no consulta bajo identi
  await f.run();assert.equal(f.sent.length,1);assert.equal(reads,0);assert.equal(f.slots.size,1);
  assert.deepEqual(f.notes,[]);
 });
+test('Sustituir un método del mismo puerto durante el diálogo invalida el intento',async()=>{
+ for(const name of ['prepare','confirm','resolve']){
+  const f=fixture();
+  f.confirm(()=>{f.port[name]=async()=>{assert.fail('Puerto cambiado');};return true;});
+  await f.run();
+  assert.equal(f.prompts.length,1);assert.equal(f.slots.size,0);
+  assert.deepEqual([f.sent,f.attempts],[[],[]]);
+ }
+});
+test('Una confirmación ajena sobre el mismo objeto no libera un pendiente previo',async()=>{
+ const f=fixture();
+ f.port.confirm=async x=>{f.sent.push(x);f.port.resolve=async()=>f.receipt;throw Error('lost');};
+ await f.run();
+ assert.equal(f.sent.length,1);assert.equal(f.slots.size,1);
+ assert.deepEqual(f.notes,[]);
+});

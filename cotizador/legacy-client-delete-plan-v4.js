@@ -4,10 +4,12 @@
 const {isDeepStrictEqual:same}=require('node:util');
 const Graph=require('./sale-delete-target-index');
 const Match=require('./payment-membership-matcher');
+const Money=require('./commercial-models/commercial-money');
 const base='sisventas/';
 const domains=['clientes','ventas','presupuestos','ordenes_trabajo','pagos'];
 const roots=Object.freeze([...new Set([...Graph.roots,...domains.map(d=>base+d),
- base+'clientes_unificados',base+'clientes_unificados_indice',base+'inventario_operativo','sv_fiscal_emissions'])].sort());
+ base+'clientes_unificados',base+'clientes_unificados_indice',base+'inventario_operativo',
+ base+'cobros_grupos',base+'comprobantesVenta','sv_fiscal_emissions'])].sort());
 const clientRefs=['clienteFbKey','clienteKey','fbKeyCliente'];
 const aliases=['clienteId','idCliente','idClienteOriginal','id_cli'];
 const names=['cliente','clienteNombre','nombreCliente'];
@@ -16,8 +18,23 @@ const plain=o=>o!==null&&typeof o==='object'&&Object.getPrototypeOf(o)===Object.
 const text=v=>String(v??'').trim();
 const num=v=>text(v).replace(/^0+(?=\d+$)/,'');
 const name=v=>text(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toLowerCase();
+const budgetID=v=>text(v).replace(/^#/,'').toUpperCase();
 const vals=(r,fields)=>fields.map(f=>r[f]).filter(v=>v!==undefined&&v!==null&&v!=='');
 const refs=(r,fields)=>[...new Set(vals(r,fields))];
+// Mirror the origin aliases used by _presupuestosOrigenDeVenta. A hit can
+// only veto a removal. No display reference is proof of sole ownership.
+function budgetReferences(sales){
+ const keys=new Set(),numbers=new Set(),origins=new Set();
+ for(const [key,sale] of sales){
+  for(const v of vals(sale,['presupuestoFbKey','pptoFbKey']))keys.add(text(v));
+  for(const v of vals(sale,['presupuestoId','pptoOrigen','presupuestoOrigen','pptoId']))numbers.add(budgetID(v));
+  for(const v of [key,...vals(sale,['id','numero'])])origins.add(budgetID(v));
+ }
+ numbers.delete('');origins.delete('');
+ return (key,budget)=>keys.has(key)||
+  vals(budget,['id','numero','nro']).some(v=>numbers.has(budgetID(v)))||
+  vals(budget,['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId']).some(v=>origins.has(budgetID(v)));
+}
 function requireThat(ok,reason){
  if(!ok)throw Object.assign(Error('Revisá las dependencias del cliente.'),{code:'SV_CLIENT_DELETE_REVIEW',reason});
 }
@@ -36,9 +53,14 @@ const allowed={
  pagos:['monto','moneda','metodo','fechaPago',...Match.TECHNICAL_FIELDS,...Match.BUSINESS_FIELDS]
 };
 function controlled(domain,r){
+ if(domain==='pagos'||domain==='ventas'){
+  requireThat(!Object.hasOwn(r,'moneda')||r.moneda==='ARS','currency');
+  requireThat(Object.hasOwn(r,domain==='pagos'?'monto':'total'),'amount');
+ }
  // La revisión persistida comienza en 1. La ausencia identifica fichas antiguas.
- if(domain==='clientes'&&Object.hasOwn(r,'activoRevision')){
-  requireThat(Number.isSafeInteger(r.activoRevision)&&r.activoRevision>0&&typeof r.activo==='boolean','status-revision');
+ if(domain==='clientes'){
+  if(Object.hasOwn(r,'activo'))requireThat(typeof r.activo==='boolean','status-revision');
+  if(Object.hasOwn(r,'activoRevision'))requireThat(Number.isSafeInteger(r.activoRevision)&&r.activoRevision>0&&typeof r.activo==='boolean','status-revision');
  }
  if(domain==='ventas'&&Object.hasOwn(r,'monedaOperativa')){
   requireThat(r.monedaOperativa==='ARS'&&(!Object.hasOwn(r,'moneda')||r.moneda==='ARS'),'currency');
@@ -46,7 +68,7 @@ function controlled(domain,r){
  const accept=new Set([...common,...allowed[domain]]);
  for(const [k,v] of Object.entries(r)){
   requireThat(accept.has(k)&&(!v||typeof v!=='object'),'unsupported:'+domain+':'+k);
-  if(['monto','total','subtotal','iva'].includes(k))requireThat(Number.isFinite(v)&&v>=0,'amount');
+  if(['monto','total','subtotal','iva'].includes(k))requireThat(Number.isFinite(v)&&v>=0&&Money.isAmount(v),'amount');
  }
 }
 function assertActor(actor){
@@ -71,13 +93,14 @@ function prepare({actor,clientKey,snapshot}){
  const clientNames=new Set(vals(client,['nombre','empresa','razonSocial','cliente']).map(name).filter(Boolean));
  requireThat(!clientIDs.has(''),'client-id');
  const patch={},counts=Object.fromEntries(domains.map(d=>[d,0])),tokens=new Set(clientIDs);
- const sales=new Map();
+ const sales=new Map(),budgetIDs=new Set();
  function include(d,k,r){
   controlled(d,r);
   const path=base+d+'/'+k;
   requireThat(!Object.hasOwn(patch,path),'duplicate');
   patch[path]=null;counts[d]++;tokens.add(k);
   if(text(r.id))tokens.add(text(r.id));
+  if(d==='presupuestos'&&budgetID(r.id))budgetIDs.add(budgetID(r.id));
  }
  for(const [k,r] of rows('clientes')){
   requireThat(plain(r)&&(!Object.hasOwn(r,'fbKey')||r.fbKey===k),'source-key');
@@ -108,10 +131,18 @@ function prepare({actor,clientKey,snapshot}){
  }
  // Additional references, including keys in assignment maps, may veto only.
  // Never use a textual or numeric coincidence to authorize a deletion.
+ const referencesOwner=budgetReferences(sales);
+ const referencesOther=budgetReferences(rows('ventas').filter(([k])=>!sales.has(k)));
+ for(const [k,r] of rows('presupuestos')){
+  const own=Object.hasOwn(patch,base+'presupuestos/'+k);
+  requireThat(!(own?referencesOther:referencesOwner)(k,r),'shared');
+ }
  const visibleSales=new Set([...sales.values()].flatMap(s=>Match.saleKeys(s).nums));
  function intersects(value,field=''){
   if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>tokens.has(k)||intersects(v,k));
   if(typeof value!=='string'&&typeof value!=='number')return false;
+  // Preserve the budget when an outside sale only carries its display number.
+  if(/ppto|presupuesto|budget/i.test(field)&&budgetIDs.has(budgetID(value)))return true;
   if(/venta|sale/i.test(field)&&visibleSales.has(text(value).replace(/\D/g,'')))return true;
   return tokens.has(text(value))||clientIDs.has(num(value))||clientNames.has(name(value));
  }
@@ -135,4 +166,4 @@ function revalidate({proposal,actor,snapshot}){
  requireThat(same(next,proposal),'proposal');
  return next.patch;
 }
-module.exports=Object.freeze({roots,prepare,revalidate,assertActor});
+module.exports=Object.freeze({roots,prepare,revalidate,assertActor,budgetReferences});

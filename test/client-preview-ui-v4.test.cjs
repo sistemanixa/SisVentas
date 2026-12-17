@@ -61,7 +61,8 @@ test('Desconexión, bloqueo y resumen incompleto no ofrecen totales',async t=>{
  p.preview=async()=>{throw Error('private');};await f.click();assert.match(f.messages.at(-1),/conexión/);
  assert.doesNotMatch(f.messages.join(''),/ARS|private/);
 });
-for(const change of [c=>c.currentRole='otro',c=>c.fbDB={},c=>c.fbAuth.currentUser=null,c=>c.tienePermiso=()=>false]){
+for(const change of [c=>c.currentRole='otro',c=>c.fbDB={},c=>c.fbAuth.currentUser=null,c=>c.tienePermiso=()=>false,
+ c=>c.SVClientDeletePreviewV4.preview=()=>{throw Error('reemplazado');}]){
  test('Retira respuesta tardía '+change,async t=>{
   const f=await fixture(t);const wait=f.click();change(f.c);await wait;
   assert.equal(f.calls.length,1);assert.deepEqual(f.messages,[]);assert.equal(f.el.disabled,false);

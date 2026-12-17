@@ -98,6 +98,8 @@ test('altered count, legacy receipt and actor mismatch cannot prove success',asy
  const id=ref(await p.prepare(input));
  await p.confirm(id);
  const receipt=JSON.parse(db.prepare('SELECT body FROM receipts').get().body);
+ // Simulate privileged storage corruption beyond the writer's SQL guards.
+ db.exec('DROP TRIGGER lock_receipts_UPDATE');
  const update=db.prepare('UPDATE receipts SET body=? WHERE id=?');
  for(const changed of [{...receipt,count:8},{...receipt,contextHash:undefined},{...receipt,contextHash:'0'.repeat(64)}]){
   update.run(JSON.stringify(changed),id.operationId);
@@ -110,6 +112,7 @@ test('altered count, legacy receipt and actor mismatch cannot prove success',asy
 });
 test('receipt corruption within transaction aborts business and projections',async t=>{
  const {port,db,data}=await fixture(t);
+ db.exec('DROP TRIGGER lock_receipts_UPDATE');
  db.exec("CREATE TRIGGER invalid AFTER INSERT ON receipts BEGIN UPDATE receipts SET body=json_set(body,'$.count',9); END");
  const p=port(),before=data(),id=ref(await p.prepare(input));
  await a.rejects(p.confirm(id),{...review,reason:'aborted'});

@@ -79,7 +79,12 @@ if(process.argv[2]==='--restore'){
   await port.confirm(ref);
   const other=new DatabaseSync(file);
   try{
-   other.exec('BEGIN IMMEDIATE');other.exec(sql);
+   other.exec('BEGIN IMMEDIATE');
+   // Corrupt the archive out of band to exercise the independent integrity check.
+   if(name==='respaldo incompleto')other.exec('DROP TRIGGER lock_delete_backups_UPDATE');
+   if(name==='respaldo ausente')other.exec('DROP TRIGGER lock_delete_backups_DELETE');
+   if(name==='acuse adulterado')other.exec('DROP TRIGGER lock_receipts_UPDATE');
+   other.exec(sql);
    if(name==='cobro posterior')await publish(other);
    other.exec('COMMIT');
   }finally{other.close();}
@@ -107,6 +112,7 @@ if(process.argv[2]==='--restore'){
  });
  test('Respaldo ausente antes del commit aborta la baja completa',async t=>{
   const {db,ref,before,port,open}=await setup(t);
+  db.exec('DROP TRIGGER lock_delete_backups_DELETE');
   db.exec('CREATE TRIGGER lose AFTER INSERT ON receipts BEGIN DELETE FROM delete_backups; END');
   await a.rejects(port.confirm(ref),{code:'SV_CLIENT_DELETE_REVIEW',reason:'aborted'});
   a.deepEqual(business(db),before);

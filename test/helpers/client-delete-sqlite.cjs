@@ -9,8 +9,10 @@ const Payments=require('../../cotizador/payment-membership-index');
 const Accounts=require('../../cotizador/client-account-projections');
 const AccountModel=require('../../cotizador/client-account-projection');
 const Pages=require('../../cotizador/commercial-pages-model');
+const History=require('../../cotizador/client-history-model');
 const Ownership=require('../../cotizador/commercial-ownership');
 const Backup=require('./client-delete-backup.cjs');
+const Proof=require('../../cotizador/legacy-client-delete-proof-v4');
 
 async function commercial(originals,generation){
  const sales=originals['sisventas/ventas'],payments=originals['sisventas/pagos'];
@@ -19,15 +21,15 @@ async function commercial(originals,generation){
  const budgets=originals['sisventas/presupuestos'];
  // The synthetic directory has no aliases. Keep unassigned sales unassigned.
  // Reject unresolved attribution rather than assigning the deleting administrator.
- function owner(sale){
-  const source=Ownership.ownerSource(sale,'ventas',budgets);
-  if(sale.presupuestoFbKey)assert.ok(budgets[sale.presupuestoFbKey]);
+ function responsible(sale,domain){
+  const source=Ownership.ownerSource(sale,domain,budgets);
+  if(domain==='ventas'&&sale.presupuestoFbKey)assert.ok(budgets[sale.presupuestoFbKey]);
   const uid=Ownership.owner(source.record,source.domain,[]);
   if(!uid)for(const field of ['responsableUid','creadaPorUid','creadoPorUid','usuarioUid','empleadoUid',
    'creadaPor','creadoPor','createdBy','usuario','empleado'])assert.ok(!Object.hasOwn(source.record,field));
   return uid||'';
  }
- const input={sales,payments,customers,budgets,owner,generation,nativeCollections:true};
+ const input={sales,payments,customers,budgets,owner:r=>responsible(r,'ventas'),generation,nativeCollections:true};
  const {patch:accounts}=await Accounts.prepare(input);
  const {patch:pages}=await Pages.build(input);
  const sources=AccountModel.ROOT+'/sources/';
@@ -50,7 +52,19 @@ async function commercial(originals,generation){
    }
   }
  }
- return {...accounts,...pages};
+ const records=Object.fromEntries(History.domains.map(domain=>[domain,originals['sisventas/'+domain]]));
+ const {patch:history}=await History.prepare({records,customers,generation,owner:responsible});
+ for(const [domain,kind] of [['ventas','sales'],['pagos','payments']]){
+  for(const id of Object.keys(records[domain])){
+   const item=history[History.ROOT+'/sources/'+domain+'/'+id],account=accounts[sources+kind+'/'+id];
+   assert.equal(item.row.accountId,account.accountId);
+   assert.equal(item.ownerUid,account.ownerUid);
+   for(const field of domain==='ventas'?['totalCents','paidCents','balanceCents']:['amountCents','saleKey']){
+    assert.equal(item.row[field],account.public[field]);
+   }
+  }
+ }
+ return {...accounts,...pages,...history};
 }
 async function derive(db){
  const {originals}=snapshot(db).snapshot;
@@ -87,6 +101,7 @@ async function seed(db){
  const insert=db.prepare('INSERT INTO originals VALUES(?,?)');
  for(const [p,row] of Object.entries(initial))insert.run(p,JSON.stringify(row));
  await publish(db);db.exec('COMMIT');
+ require('./delete-immutable-sqlite.cjs').install(db,'client');
 }
 function snapshot(db,required=roots){
  const originals=Object.fromEntries(required.map(r=>[r,{}]));
@@ -100,16 +115,7 @@ const byID=(db,id)=>db.prepare('SELECT requests.body AS request, receipts.body A
 
 // Integrity check inside the trusted fixture store, not a signature. The
 // request binds the cut, actor UID, permission revision and original snapshot.
-function terminal(request,count,principal){
- assertActor(principal);
- assert.equal(principal.uid,request.uid);
- assert.equal(principal.permissionRevision,request.permissionRevision);
- assert.ok(Number.isSafeInteger(count)&&count>0);
- const body={operationId:request.operationId,clientKey:request.clientKey,status:'committed',
-  committed:true,count,requestHash:hash(request)};
- return {...body,contextHash:hash({principal,body})};
-}
-function readEntry(db,{databaseId,cutId,clientKey,actor:principal}){
+function readEntry(db,{databaseId,cutId,clientKey,actor:principal},withBackup=false){
  assertActor(principal);
  const row=db.prepare("SELECT q.id,q.body AS request,r.body AS receipt FROM requests q LEFT JOIN receipts r USING(id) WHERE json_extract(q.body,'$.databaseId')=? AND json_extract(q.body,'$.cutId')=? AND json_extract(q.body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
  if(!row)return null;
@@ -117,7 +123,10 @@ function readEntry(db,{databaseId,cutId,clientKey,actor:principal}){
  assert.equal(row.id,request.operationId);
  assert.equal(request.uid,principal.uid);
  assert.equal(request.permissionRevision,principal.permissionRevision);
- if(row.receipt!==null)assert.deepEqual(receipt,terminal(request,receipt.count,principal));
+ if(row.receipt!==null){
+  const verified=Backup.readVerified(db,request,receipt,principal);
+  if(withBackup)return {request,receipt,...verified};
+ }
  return {request,receipt};
 }
 // A technical sale reference takes priority in the ordinary matcher. For
@@ -144,12 +153,19 @@ function expectedRows(originals,patch){
 }
 
 function provider(db,checkpoint=()=>{},currentActor=()=>actor){
- function inspect(){return {...snapshot(db),actor:structuredClone(currentActor())};}
+ function inspect(){
+  const witness=Backup.clock(db),state=snapshot(db);
+  assert.deepEqual(witness,Backup.clock(db));
+  return {...state,actor:structuredClone(currentActor()),witness};
+ }
  db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
  return {
   inspect,
   reserve(request){
-   assert.equal(currentActor().uid,request.uid);
+   const live=currentActor();
+   assertActor(live);
+   assert.equal(live.uid,request.uid);
+   assert.equal(live.permissionRevision,request.permissionRevision);
    db.prepare('INSERT INTO requests VALUES(?,?)').run(request.operationId,JSON.stringify(request));
    return JSON.parse(byID(db,request.operationId).request);
   },
@@ -160,17 +176,20 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     assert.ok(entry&&!entry.receipt);
     const request=JSON.parse(entry.request),state=inspect();
     assert.deepEqual(request,reserved);
-    assert.deepEqual(request,{...scope,uid:state.actor.uid,permissionRevision:state.actor.permissionRevision,operationId,clientKey,sourceHash:hash(state)});
+    const {witness,...original}=state;
+    assert.deepEqual(request,{...scope,uid:state.actor.uid,permissionRevision:state.actor.permissionRevision,operationId,clientKey,
+     sourceHash:hash(original),witness});
     checkpoint('locked');
     const prior=image(db);
     assert.deepEqual(prior,await derive(db));
+    assert.deepEqual(Backup.clock(db),witness);
     const patch=decide(state);
     function abort(){
      db.exec('ROLLBACK');
      return {operationId,clientKey,status:'aborted',committed:false};
     }
     let expected;
-    try{expected=expectedRows(state.snapshot.originals,patch);}catch{return abort();}
+    try{Backup.checkProtections(db);expected=expectedRows(state.snapshot.originals,patch);}catch{return abort();}
     const backup=Backup.capture(db,request,patch,prior);
     const remove=db.prepare('DELETE FROM originals WHERE path=?');
     let count=0;
@@ -180,12 +199,13 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     }
     const projected=await publish(db);checkpoint('derived');
     const ack={operationId,clientKey,status:'committed',committed:true};
-    const receipt=terminal(request,count,state.actor);
-    const seal=Backup.seal(db,backup,receipt,expected,projected);
+    const seal=Backup.seal(db,backup,expected,projected);
+    const receipt=Proof.receiptFor(request,count,state.actor,seal);
     db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify(receipt));
     checkpoint('staged');
     // No await between the last readback and COMMIT.
     try{
+     Backup.checkProtections(db);
      assert.deepEqual(snapshot(db).snapshot.originals,expected);
      assert.deepEqual(image(db),projected);
      assert.deepEqual(readEntry(db,{...request,actor:state.actor}),{request,receipt});
@@ -199,4 +219,37 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
   }
  };
 }
-module.exports={readEntry,provider,seed,snapshot,actor,scope,byID,initial,derive,image,publish};
+function recoverableProvider({db,current,checkpoint}){
+ const live=()=>{
+  const state=structuredClone(current());
+  assertActor(state.actor);
+  assert.equal(state.databaseId,scope.databaseId);
+  assert.equal(state.cutId,scope.cutId);
+  return state;
+ };
+ const bound=live();
+ function context(){
+  const value=live();
+  assert.deepEqual(value,bound);
+  return value;
+ }
+ const base=provider(db,checkpoint,()=>context().actor);
+ const restore=Backup.recovery({db,current:context,checkpoint});
+ return Object.freeze({...base,
+  readEntry:({clientKey,databaseId,cutId})=>{
+   assert.ok(!db.isTransaction);
+   const live=context();
+   assert.equal(databaseId,live.databaseId);
+   assert.equal(cutId,live.cutId);
+   db.exec('BEGIN');
+   try{
+    const result=readEntry(db,{...live,clientKey});
+    context();
+    db.exec('COMMIT');
+    return result;
+   }catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}
+  },
+  conditionalRestore:restore.restore,readRestore:restore.readRestore
+ });
+}
+module.exports={readEntry,provider,recoverableProvider,seed,snapshot,actor,scope,byID,initial,derive,image,publish};

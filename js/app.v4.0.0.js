@@ -42901,7 +42901,11 @@ async function toggleActivoCliente(cid) {
   if(typeof svCapturarContextoOperacion!=='function'||typeof svTransaccionConEstadoActual!=='function'){notify('Actualizá SisVentas para comprobar el cambio de estado.');return;}
   var db=window.fbDB,sesion=svCapturarContextoOperacion(),clave=cli.fbKey,estado=cli.activo!==false,nuevoEstado=!estado;
   var revision=cli.activoRevision===undefined?0:cli.activoRevision;
-  if(!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER){notify('Revisá el estado del cliente antes de continuar.');return;}
+  function estadoValido(ficha){
+    if(ficha.activo!==undefined&&typeof ficha.activo!=='boolean')return false;
+    return ficha.activoRevision===undefined||(Number.isSafeInteger(ficha.activoRevision)&&ficha.activoRevision>0&&ficha.activoRevision<Number.MAX_SAFE_INTEGER);
+  }
+  if(!estadoValido(cli)){notify('Revisá el estado del cliente antes de continuar.');return;}
   function vigente(){return sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&esAdminOAdministrativo()&&window.tienePermiso('clientes.editar');}
   var indice=typeof clientesUnificadosIndice==='object'&&clientesUnificadosIndice;
   var enlace=indice&&(indice[clave]||indice[cli.id]);
@@ -42910,7 +42914,7 @@ async function toggleActivoCliente(cid) {
   var base=JSON.parse(JSON.stringify(cli));
   delete base.fbKey;
   function estadoVigente(actual){
-    return vigente()&&actual&&typeof actual==='object'&&!Array.isArray(actual)&&
+    return vigente()&&actual&&typeof actual==='object'&&!Array.isArray(actual)&&estadoValido(actual)&&
       (actual.activo!==false)===estado&&(actual.activoRevision===undefined?0:actual.activoRevision)===revision;
   }
   var pendientes=toggleActivoCliente.pendientes||(toggleActivoCliente.pendientes=new Map());
@@ -42942,7 +42946,8 @@ async function toggleActivoCliente(cid) {
             var domicilio=values[grupoPath]?.sedes?.[sede],ficha=Object.assign({},actual);
             delete ficha.fbKey;
             if(vinculo?.clienteKey!==grupo||vinculo.sedeKey!==sede||domicilio?.legacyFbKey!==clave||
-               !window.SVGuardedWrites.equal(ficha,base)||(domicilio.activo!==false)!==estado||
+               !window.SVGuardedWrites.equal(ficha,base)||(domicilio.activo!==undefined&&typeof domicilio.activo!=='boolean')||
+               (domicilio.activo!==false)!==estado||
                String(domicilio.direccion||'').trim()!==String(base.dir||base.direccion||'').trim())return;
             cambios[grupoPath+'/sedes/'+sede+'/activo']=nuevoEstado;
             cambios[grupoPath+'/actualizadoEn']=Date.now();
@@ -43414,12 +43419,13 @@ async function eliminarRegistro(coleccion, fbKey) {
 
 async function revisarImpactoCliente(el) {
   const port=window.SVClientDeletePreviewV4, db=window.fbDB, key=el.dataset.cid;
+  const preview=port?.preview;
   const url=db?.app?.options?.databaseURL, session=svCapturarContextoOperacion();
-  if(!url||!key||!/^[-A-Za-z0-9_]{1,128}$/.test(key)||typeof port?.preview!=='function'||el.disabled)return;
+  if(!url||!key||!/^[-A-Za-z0-9_]{1,128}$/.test(key)||typeof preview!=='function'||el.disabled)return;
   const ficha=clientesData.find(c=>c.fbKey===key);
   function acceso(){
     return session()&&window.fbAuth?.currentUser?.uid===currentUserUid&&db===window.fbDB&&db.app?.options?.databaseURL===url&&
-      window.SVClientDeletePreviewV4===port&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&!window._impersonacionOriginal&&
+      window.SVClientDeletePreviewV4===port&&port.preview===preview&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&!window._impersonacionOriginal&&
       el.isConnected&&el.dataset.cid===key&&ficha?.fbKey===key;
   }
   function current(){
@@ -43457,7 +43463,7 @@ async function revisarImpactoCliente(el) {
   try{
     let text=offline;
     if(navigator.onLine!==false){
-      try{text=resumen(await port.preview({clientKey:key}));}
+      try{text=resumen(await preview.call(port,{clientKey:key}));}
       catch(error){text=error?.code==='SV_CLIENT_DELETE_REVIEW'?review:'No se pudo verificar el impacto. Revisá la conexión y volvé a consultar.';}
     }
     if(!current())return;
@@ -43524,7 +43530,8 @@ async function eliminarCliente(el) {
       var escritor=window.SVLaborWrites,host=window.SVClientAccountHost;
       var base=JSON.parse(JSON.stringify(cli));
       delete base.fbKey;
-      if(![clave,grupo,sede].every(claveValida)||cli.activo===false||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||
+      if(![clave,grupo,sede].every(claveValida)||(cli.activo!==undefined&&cli.activo!==true)||
+         (cli.activoRevision!==undefined&&revision===0)||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||
          typeof escritor?.atomic!=='function'||typeof window.SVGuardedWrites?.equal!=='function'||!host){
         notify('No se pudo verificar el domicilio. Volvé a abrir la ficha.');return;
       }
@@ -43542,6 +43549,7 @@ async function eliminarCliente(el) {
           if(!vigente()||escritor!==window.SVLaborWrites||host!==window.SVClientAccountHost||host.coordinated?.()!==true||
              !actual||actual.activo===false||cli.fbKey!==clave||!window.SVGuardedWrites.equal(ficha,base)||
              vinculo?.clienteKey!==grupo||vinculo.sedeKey!==sede||domicilio?.legacyFbKey!==clave||
+             (domicilio.activo!==undefined&&domicilio.activo!==true)||
              String(domicilio.direccion||'').trim()!==String(base.dir||base.direccion||'').trim())return;
           var updatesBaja={};
           updatesBaja[FB_PATHS.clientes + '/' + cli.fbKey + '/activo'] = false;
@@ -43568,10 +43576,12 @@ async function eliminarCliente(el) {
     notify('La eliminación definitiva no está disponible. Podés dar de baja al cliente y conservar su historial.');
     return;
   }
+  var preparar=port.prepare,confirmar=port.confirm,resolver=port.resolve;
   var url=db.app?.options?.databaseURL, uid=window.fbAuth?.currentUser?.uid;
   if(!url||!uid||uid!==currentUserUid){notify('Revisá la sesión antes de eliminar.');return;}
   var slot='sv.client.delete.v4:'+JSON.stringify([url,uid]);
-  function actual(){return vigente()&&window.SVLegacyClientDeleteV4===port&&db.app?.options?.databaseURL===url&&window.fbAuth?.currentUser?.uid===uid;}
+  function actual(){return vigente()&&window.SVLegacyClientDeleteV4===port&&port.prepare===preparar&&
+    port.confirm===confirmar&&port.resolve===resolver&&db.app?.options?.databaseURL===url&&window.fbAuth?.currentUser?.uid===uid;}
   function idValido(id){return typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);}
   function claveValida(key){return typeof key==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(key)&&!['constructor','prototype','__proto__'].includes(key);}
   var enCurso=eliminarCliente.enCurso||(eliminarCliente.enCurso=new Set());
@@ -43590,7 +43600,7 @@ async function eliminarCliente(el) {
   async function verificar(t){
     if(!actual())return;
     var r;
-    try{r=await port.resolve({clientKey:t.clientKey,operationId:t.operationId});}catch(_){}
+    try{r=await resolver.call(port,{clientKey:t.clientKey,operationId:t.operationId});}catch(_){}
     if(!actual())return;
     if(confirmado(r,t))finalizar(t);
     else notify('Eliminación sin confirmar. Usá Verificar eliminación pendiente en Clientes. No se reenviará.',10000);
@@ -43623,7 +43633,7 @@ async function eliminarCliente(el) {
     }
     var revisado=alcanceActual();
     if(!revisado)throw Error();
-    var plan=await port.prepare({clientKey:clave});
+    var plan=await preparar.call(port,{clientKey:clave});
     if(!actual())return;
     var counts=plan?.counts,campos=['clientes','ventas','presupuestos','ordenes_trabajo','pagos'];
     if(plan?.clientKey!==clave||!idValido(plan.operationId)||counts?.clientes!==1||
@@ -43639,7 +43649,7 @@ async function eliminarCliente(el) {
     if(storage.getItem(slot)!==token)throw Error();
     if(!actual())return;
     var ack;
-    try{ack=await port.confirm({clientKey:intent.clientKey,operationId:intent.operationId});}
+    try{ack=await confirmar.call(port,{clientKey:intent.clientKey,operationId:intent.operationId});}
     catch(err){
       if(!actual())return;
       if(err?.code==='SV_CLIENT_DELETE_REVIEW'){
