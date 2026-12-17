@@ -7287,3 +7287,7 @@ Se conserva la clave técnica del cliente elegido y se descartan asignaciones am
 ### V4: auditar la actualización coordinada del domicilio de OT
 
 207/207 Node. Se exige la autorización del campo y se preservan los domicilios personalizados. Verificación estructural del contrato, sin dar por admitida la escritura nativa.
+
+### V4: registrar las tandas y los límites de la segunda ronda
+
+Se consolidan resultados por archivo y revisión sin sumar repeticiones. Continúan los controles de admisión en laboratorio. Sin publicación.
