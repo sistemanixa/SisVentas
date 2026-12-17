@@ -6999,3 +6999,7 @@ La ficha activa consulta nuevamente el historial ante rechazo definitivo del gua
 ### V4: comprobar nueva lectura antes de borrar y retiro de Relevamientos
 
 Se prueba una edición concurrente al releer el presupuesto tras optimizar la vista previa. Se exige retiro completo al cambiar rol. 23 aprobadas en los dos archivos afectados.
+
+### V4: verificar recuentos pendientes al reabrir sin repetir el ajuste
+
+90 pruebas locales en nueve archivos. Dos lecturas por producto pendiente. Requiere almacenamiento local persistente, bloqueo del navegador y contexto del administrador. No garantiza transacción global de todos los productos.

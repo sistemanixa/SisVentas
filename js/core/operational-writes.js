@@ -145,7 +145,8 @@
   async function multi(domain,ids,fn,options={}){if(!M.domains.includes(domain)||new Set(ids).size!==ids.length||ids.some(id=>!M.key(id)))throw Error('Selección inválida.');const paths=ids.map(id=>'sisventas/'+domain+'/'+id),result=await records(paths,records=>{const map=Object.fromEntries(ids.map((id,i)=>[id,records[paths[i]]]));const next=fn(map);if(next===undefined)return undefined;if(!next||typeof next!=='object'||Array.isArray(next)||ids.some(id=>!Object.hasOwn(next,id)||next[id]===undefined))throw Error('Falta un registro seleccionado; no se guardaron cambios.');return Object.fromEntries(ids.map((id,i)=>[paths[i],next[id]]));},{},options);const value=Object.fromEntries(ids.map((id,i)=>[id,result.values[paths[i]]]));return {committed:result.committed,snapshot:{val:()=>M.clone(value)}};}
   function install(options){if(installed)return;sdk=options.sdk;Object.assign(root,{fbSet:set,fbUpdate:update,fbPush:push,fbRemove:reference=>set(reference,null),fbRunTransaction:(reference,fn,options)=>{const path=M.path(reference);return M.recordPath(path)||isCollection(path)?transaction(reference,fn):sdk.runTransaction(reference,fn,options);}});installed=true;}
   // Solo saldos existentes. Las reglas verifican ambas revisiones en el mismo update.
-  async function recount(id,intent){
+  function recount(id,intent){return recountTracked(id,intent,()=>{});}
+  async function recountTracked(id,intent,beforeSend){
    const check=capture(),db=root.fbDB,command=M.clone(intent);
    const session=root.SVV4Session.bind(root),actor=session.capture();
    function current(){
@@ -189,6 +190,8 @@
    const patch={[source+'/actualizadoEn']:command.ts,[source+'/'+path+'/'+command.id]:event};
    for(const p of [source,mirror])for(const [k,value] of Object.entries(fields))patch[p+'/'+k]=value;
    current();
+   beforeSend();
+   current();
    try{await sdk.update(sdk.ref(db),patch);}
    catch(error){
     const fresh=await read();
@@ -199,6 +202,6 @@
    current();
    return result({...before,...fields});
   }
-  return Object.freeze({install,recount,transaction,purchaseTransaction,purchaseCreateStock,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
+  return Object.freeze({install,recount,recountTracked,transaction,purchaseTransaction,purchaseCreateStock,waitPurchaseProjection,multi,records,intersects:reference=>!!M.recordPath(reference)});
  };
 });
