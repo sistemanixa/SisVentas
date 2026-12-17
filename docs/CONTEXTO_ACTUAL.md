@@ -7383,3 +7383,7 @@ El repro con índice previo fallaba en preparar, guardar materiales y confirmar.
 ### V4: comprobar preparación, recepción y reversión con índices desde el inicio
 
 3/3 casos del recorrido local con traspaso entre dos SQLite, incluidos en 47/47 con comprobaciones de respuestas de comisiones, bajas y stock. Sin reconstruir los índices, conserva $242 pagados o $100 con saldo $142. Sin red, activación ni afirmación de exclusión entre almacenes.
+
+### V4: reproducir fechas de domicilio V2 en emulador aislado
+
+Seguridad comprobó cuatro tiempos de servidor iguales, dos recuperaciones y siete controles negativos con reglas a5af4d9c. Es una prueba de serialización técnica. No demuestra autorización de las 34 escrituras comerciales.
