@@ -3,8 +3,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const Volume=require('./historical-reference-volume.cjs'),{apply,load}=require('./labor-ui-flow.cjs'),{digest}=require('../../cotizador/labor-guard');
 const Policy=require('../../js/core/permission-index'),Op=require('../../cotizador/operational-read-model'),Lists=require('../../cotizador/record-list-model');
 const keys={client:'syn_chain_client',product:'syn_chain_product',budget:'syn_chain_budget',sale:'ppto_syn_chain_budget',ot:'syn_chain_ot',order:'syn_chain_order'};
-async function create(options){
- const f=await Volume.createFixture(options),steps=[],requests=[];let sequence=0;
+async function create(options,backend){
+ const f=backend??await Volume.createFixture(options),steps=[],requests=[];let sequence=0;
  const record=step=>steps.push({step,commits:f.commits.length,at:performance.now()});
  const baseline=Object.fromEntries(Object.entries(f.synthetic.data).filter(([k])=>Object.hasOwn(Volume.profile.collections,k)).map(([k,v])=>[k,digest(v)]));
  // Bootstrap reduced operational views with actual model summaries and hashes

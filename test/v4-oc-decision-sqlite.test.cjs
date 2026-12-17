@@ -11,6 +11,8 @@ const Consumer=require('../cotizador/purchase-receipt-internal-consumer-v4');
 const Adapter=require('../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../js/core/v4/receipt-joint');
+const Independent=require('./helpers/oc-independent.cjs');
+const Durable=require('./helpers/oc-durable-client.cjs');
 const conflict=()=>{throw Object.assign(Error('stale'),{code:'SV_OC_RECEIPT_CONFLICT'});};
 const json=x=>JSON.parse(JSON.stringify(x));
 function identity({operationId,actorUid,cutId,fingerprint}){
@@ -20,7 +22,7 @@ function resolveExact(one,q){
   const saved=one(q.operationId);
   return saved&&same(identity(saved),identity(q))?saved:null;
 }
-async function trial(t,kind,mode,cut){
+async function trial(t,kind,mode,cut,durable){
   const {before,after,plan}=await capture(kind);
   const f=await fixture();
   if(kind==='linked'){
@@ -34,8 +36,22 @@ async function trial(t,kind,mode,cut){
   else t.after(()=>{try{db.close();}finally{fs.rmSync(dir,{recursive:true,force:true});}});
   db.exec('CREATE TABLE state(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE ack(id TEXT PRIMARY KEY, body TEXT NOT NULL)');
   db.prepare('INSERT INTO state VALUES(1,?)').run(JSON.stringify(before));
+  const local=durable?Durable.local(dir,true):null;
+  if(local)db.exec('CREATE TABLE correlation(id TEXT PRIMARY KEY,base TEXT,uid TEXT,oc TEXT,cut TEXT,event TEXT,fp TEXT)');
   const snapshot=()=>JSON.parse(db.prepare('SELECT body FROM state WHERE id=1').get().body);
-  const readFresh=async p=>get(snapshot(),p);
+  const independent=durable==='independent';
+  const meter=()=>({reads:0,pointBytes:0,rowBytes:0});
+  const metrics={client:meter(),consumer:meter()};
+  let phase=metrics.client;
+  const readFresh=async p=>{
+    const tree=snapshot(),value=get(tree,p);
+    if(independent){
+      phase.reads++;
+      phase.pointBytes+=Buffer.byteLength(JSON.stringify(value));
+      phase.rowBytes+=Buffer.byteLength(JSON.stringify(tree));
+    }
+    return value;
+  };
   const save=tree=>db.prepare('UPDATE state SET body=? WHERE id=1').run(JSON.stringify(tree));
   const one=id=>JSON.parse(db.prepare('SELECT body FROM ack WHERE id=?').get(id)?.body??'null');
   const expected=json(before);
@@ -60,6 +76,7 @@ async function trial(t,kind,mode,cut){
       if(mode==='fault')throw Error('fault before receipt');
       const ack={committed:true,...identity(r)};
       db.prepare('INSERT INTO ack VALUES(?,?)').run(r.operationId,JSON.stringify(ack));
+      if(local)Durable.bind(db,r);
       if(cut==='before')stopAtCut(cut,db);
       db.exec('COMMIT');
       if(cut==='after')stopAtCut(cut,db);
@@ -86,6 +103,13 @@ async function trial(t,kind,mode,cut){
         // Test oracle and correlation key only. Never read these as an ACK.
         fs.writeFileSync('oracle.json',JSON.stringify({before,after,query:identity(r)}),{flag:'wx'});
       }
+      if(local){
+        const pending=JSON.parse(local.pending());
+        a.equal(pending.operationId,r.operationId);
+        a.equal(pending.schema,2);
+      }
+      if(independent)fs.writeFileSync('counts.json',JSON.stringify({...metrics,
+        old:Object.keys(r.preconditions).length,targets:Object.keys(r.patch).length,calls}));
       decide(r);
       db.close();
       db=new DatabaseSync(file);
@@ -99,8 +123,14 @@ async function trial(t,kind,mode,cut){
   const consumer=Consumer.create({Adapter,Projection,Joint,conditionalDriver,readFresh,now:f.options.now,
     authenticatedActor:async()=>({uid:'actor',claims:{uid:'actor',svAccessVersion:8}})});
   let failure;
-  const port=Joint.client(body=>consumer.confirm(body).catch(e=>{failure=e.code;throw e;})).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
-  const client=Adapter.create({...f.options,readFresh,...port,projectSale:Projection.create()});
+  const port=Joint.client(body=>{
+    if(independent){
+      Independent.handoff(dir,body,JSON.parse(local.pending()));
+      phase=metrics.consumer;
+    }
+    return consumer.confirm(body).catch(e=>{failure=e.code;throw e;});
+  }).create({current:()=>true,actor:f.options.capture(),cutId:'fixture-cut'});
+  const client=Adapter.create({...f.options,...local,readFresh,...port,projectSale:Projection.create()});
   const attempt=client.commit(await client.prepare(f.request));
   if(mode==='lost')a.equal((await attempt).status,'committed');
   else await a.rejects(attempt);
@@ -142,11 +172,112 @@ function stopAtCut(cut,db){
   throw Error('missing termination');
 }
 
-async function restart(t,kind,cut){
+async function recover(t,dir,db,ok,mode){
+  const client=Durable.local(dir);
+  try{
+    const raw=client.pending();
+    const {orderKey,operationId}=JSON.parse(raw);
+    const stats={sends:0,reads:0};
+    const session={uid:'actor',databaseId:Durable.base,cutId:'fixture-cut',allowed:true,
+      identity:{uid:'actor',claims:{uid:'actor',svAccessVersion:8}}};
+    const read=(overrides={})=>Durable.reader(db,client,{...session,...overrides},stats).resolve(orderKey);
+    for(const invalid of [{uid:'other'},{databaseId:'synthetic-B'}]){
+      a.equal((await read(invalid)).status,'none');
+    }
+    await a.rejects(read({allowed:false}),{code:'SV_OC_RECEIPT_SESSION'});
+    a.equal(stats.reads,0);
+    for(const identity of [{uid:'other',claims:{uid:'other'}},{uid:'actor',claims:{uid:'actor',svAccessVersion:7}}]){
+      await a.rejects(read({identity}),{code:'SV_PURCHASE_AUTH_CHANGED'});
+    }
+    a.equal((await read({cutId:'other'})).status,'unknown');
+    a.equal(client.pending(),raw);
+    a.equal(db.prepare('SELECT COUNT(*) AS n FROM correlation').get().n,Number(ok));
+    if(mode==='replacement'){
+      const competitor=new DatabaseSync(path.join(dir,'client.sqlite'));
+      try{
+        const newer=JSON.stringify({...JSON.parse(raw),operationId:'another-attempt'});
+        const remove=client.pendingStorage.removeItem;
+        client.pendingStorage.removeItem=k=>{
+          // Swap after the adapter's last lookup and before the conditional DELETE.
+          a.equal(competitor.prepare('UPDATE pending SET v=? WHERE k=? AND v=?').run(newer,k,raw).changes,1);
+          remove(k);
+        };
+        await a.rejects(read(),{code:'SV_OC_RECEIPT_CLEANUP_REQUIRED',operationId,committed:true});
+        a.equal(client.pending(),newer);
+        a.equal(stats.sends,0);
+        t.diagnostic(JSON.stringify({operationId,replacementPreserved:true,...stats}));
+        return;
+      }finally{competitor.close();}
+    }
+    if(mode==='race'){
+      const other=Durable.local(dir);
+      const second=new DatabaseSync(path.join(dir,'synthetic.sqlite'),{readOnly:true});
+      try{
+        let release,arrivals=0;
+        const gate=new Promise(resolve=>{release=resolve;});
+        const rendezvous=async()=>{if(++arrivals===2)release();await gate;};
+        const left=Durable.reader(db,client,session,stats,rendezvous);
+        const right=Durable.reader(second,other,structuredClone(session),stats,rendezvous);
+        const both=await Promise.all([left.resolve(orderKey),right.resolve(orderKey)]);
+        a.equal(arrivals,2);
+        for(const r of both){
+          a.equal(r.operationId,operationId);
+          a.equal(r.status,'committed');
+          a.equal(r.recovered,true);
+        }
+        a.equal((await left.resolve(orderKey)).status,'none');
+        a.equal((await right.resolve(orderKey)).status,'none');
+        a.equal(second.prepare('SELECT total_changes() AS n').get().n,0);
+        a.equal(client.pending(),undefined);
+        a.equal(stats.sends,0);
+        t.diagnostic(JSON.stringify({operationId,arrivals,confirmed:both.length,...stats}));
+        return;
+      }finally{second.close();other.close();}
+    }
+    if(mode==='negative'){
+      // Separate fixture connection simulates revocation and damaged evidence.
+      const admin=new DatabaseSync(path.join(dir,'synthetic.sqlite'));
+      try{
+        const original=admin.prepare('SELECT body FROM state WHERE id=1').get().body;
+        const revoked=JSON.parse(original);
+        revoked.sv_permisos.administrativo.acciones.ordenes.registrarRecepcion=false;
+        const change=admin.prepare('UPDATE state SET body=? WHERE id=1');
+        change.run(JSON.stringify(revoked));
+        await a.rejects(read(),{code:'SV_PURCHASE_AUTH_CHANGED'});
+        a.equal(client.pending(),raw);
+        change.run(original);
+        const swap=admin.prepare('UPDATE correlation SET fp=? WHERE id=?');
+        const fp=admin.prepare('SELECT fp FROM correlation WHERE id=?').get(operationId).fp;
+        swap.run('wrong',operationId);
+        a.equal((await read()).status,'unknown');
+        a.equal(client.pending(),raw);
+        swap.run(fp,operationId);
+        const revokedAtEnd=Durable.reader(db,client,session,stats,async()=>{
+          change.run(JSON.stringify(revoked));
+        });
+        a.equal((await revokedAtEnd.resolve(orderKey)).status,'unknown');
+        a.equal(client.pending(),raw);
+        change.run(original);
+      }finally{admin.close();}
+    }
+    const result=await read();
+    a.equal(result.operationId,operationId);
+    a.equal(result.status,ok?'committed':'unknown');
+    if(ok){
+      a.equal(result.recovered,true);
+      a.equal((await read()).status,'none');
+    }
+    a.equal(client.pending(),ok?undefined:raw);
+    a.equal(stats.sends,0);
+    t.diagnostic(JSON.stringify({operationId,status:result.status,...stats}));
+  }finally{client.close();}
+}
+
+async function restart(t,kind,cut,durable=''){
   const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'joint-cut-'));
   const env={...process.env};
   delete env.NODE_TEST_CONTEXT;
-  const child=require('node:child_process').fork(__filename,['oc-cut',kind,cut],{
+  const child=require('node:child_process').fork(__filename,['oc-cut',kind,cut,durable],{
     cwd:dir,env,execArgv:[],stdio:['ignore','ignore','inherit','ipc']
   });
   const exit=require('node:events').once(child,'exit');
@@ -173,6 +304,16 @@ async function restart(t,kind,cut){
       a.deepEqual(tree,ok?after:before);
       a.equal(tree.sisventas.inventario_operativo.product.general,ok?11:10);
       a.equal(db.prepare('SELECT COUNT(*) AS n FROM ack').get().n,Number(ok));
+      if(durable){
+        fs.unlinkSync(path.join(dir,'oracle.json'));
+        if(durable==='independent'){
+          const counts=JSON.parse(fs.readFileSync(path.join(dir,'counts.json'),'utf8'));
+          a.equal(counts.calls,1);
+          t.diagnostic(JSON.stringify({kind,ok,...counts}));
+          await Independent.verify(t,dir,db,ok,kind);
+        }else await recover(t,dir,db,ok,durable);
+        a.deepEqual(JSON.parse(db.prepare('SELECT body FROM state WHERE id=1').get().body),tree);
+      }
       for(let i=0;i<2;i++)a.deepEqual(resolveExact(one,query),ok?{committed:true,...query}:null);
       for(const k of Object.keys(query))a.equal(resolveExact(one,{...query,[k]:'other'}),null);
       a.equal(db.prepare('SELECT total_changes() AS n').get().n,0);
@@ -186,9 +327,14 @@ async function restart(t,kind,cut){
 }
 
 if(require.main===module&&process.send&&process.argv[2]==='oc-cut'){
-  trial(null,process.argv[3],'lost',process.argv[4]).catch(e=>{console.error(e);process.exitCode=1;});
+  trial(null,process.argv[3],'lost',process.argv[4],process.argv[5]).catch(e=>{console.error(e);process.exitCode=1;});
 }else for(const kind of ['standalone','linked']){
+  for(const mode of ['negative','race','replacement']){
+    test('Joint durable '+mode+' '+kind,t=>restart(t,kind,'after',mode));
+  }
   for(const cut of ['before','after']){
+    test('Joint independent '+kind+' '+cut,t=>restart(t,kind,cut,'independent'));
+    test('Joint durable restart '+kind+' '+cut,t=>restart(t,kind,cut,'client'));
     test('Joint process cut '+kind+' '+cut,t=>restart(t,kind,cut));
   }
   for(const mode of ['lost','nested','origin','role','expired','fault',...(kind==='linked'?['derived']:[])]){

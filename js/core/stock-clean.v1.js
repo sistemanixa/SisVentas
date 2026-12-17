@@ -144,7 +144,7 @@
 
   const wire = values => Object.fromEntries(FIELDS.map(name => [name, Number(values[name])]));
 
-  function plan({ operationId, otKey, expectedOTRevision, kind, rows, stocks = {}, lines } = {}) {
+  function plan({ operationId, otKey, expectedOTRevision, kind, rows, stocks = {}, lines, regularizeDelivery = false } = {}) {
     if (!key(operationId) || !key(otKey) || !own(KINDS, kind) || !plain(rows) || !plain(stocks) ||
         !Array.isArray(lines) || lines.length < 1 || lines.length > MAX_SLOTS) {
       fail('INPUT', 'La operación no tiene un lote de materiales válido.');
@@ -197,7 +197,10 @@
       const group = { operationId, index: groupIndex, productKey, first, last: slots.length - 1,
         denominator: Number(d), ...(custody ? {} : { total: Number(prefix) }) };
       if (stock) {
-        const oldN = exactNumerator(oldGeneral, d), newN = oldN + BigInt(stockDirection) * prefix;
+        const oldN = exactNumerator(oldGeneral, d), rawN = oldN + BigInt(stockDirection) * prefix;
+        const shortfall = regularizeDelivery === true && kind === 'delivery' && rawN < 0n ? -rawN : 0n;
+        if (shortfall) originalNumber(shortfall, d);
+        const newN = rawN + shortfall;
         if (newN < 0n) {
           const available = originalNumber(oldN, d), requested = originalNumber(prefix, d);
           const fmt = n => n.toLocaleString('es-AR', { maximumFractionDigits: 15 });
@@ -210,7 +213,7 @@
         }
         bounded(newN);
         const oldRevision = revision(stock.revision);
-        group.stock = { beforeGeneral: Number(oldN), afterGeneral: Number(newN), beforeRevision: oldRevision,
+        group.stock = { ...(shortfall ? {regularized: Number(shortfall)} : {}), beforeGeneral: Number(oldN), afterGeneral: Number(newN), beforeRevision: oldRevision,
           afterRevision: oldRevision + 1 };
         nextStocks[productKey] = { general: originalNumber(newN, d), revision: oldRevision + 1 };
       }

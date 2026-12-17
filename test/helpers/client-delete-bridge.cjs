@@ -14,16 +14,20 @@ function bridge({db,current,checkpoint}){
  let retired=false,busy=false,proposal=null;
  const bound=structuredClone(current());
  function context(){
-  const live=current();
-  if(retired||!same(live,bound)||live.databaseId!==scope.databaseId||live.cutId!==scope.cutId){
+  if(retired)review();
+  try{
+   const live=structuredClone(current());
+   if(!same(live,bound)||live.databaseId!==scope.databaseId||live.cutId!==scope.cutId)review();
+   assertActor(live.actor);
+   return live;
+  }catch{
+   // Losing the host's authority witness invalidates this bridge permanently.
    retired=true;proposal=null;review();
   }
-  assertActor(live.actor);
-  return live;
  }
  context();
  const service=create({provider:provider(db,checkpoint,()=>context().actor)});
- const recovery=createRecovery({current:context,readEntry:args=>readEntry(db,args)});
+ const recovery=createRecovery({current:context,readEntry:args=>readEntry(db,{...args,actor:context().actor})});
  async function prepare(input){
   closed(input,['clientKey']);
   const {clientKey}=input;
@@ -31,7 +35,10 @@ function bridge({db,current,checkpoint}){
   busy=true;
   proposal=null;
   try{
-   if(readEntry(db,{...context(),clientKey}))review();
+   const live=context();
+   let existing;
+   try{existing=readEntry(db,{...live,clientKey});}catch{review();}
+   if(existing)review();
    const handle=await service.prepare({clientKey});
    context();
    proposal=handle;
@@ -57,8 +64,12 @@ function bridge({db,current,checkpoint}){
  }
  async function resolve(input){
   closed(input,Object.hasOwn(input||{},'operationId')?['clientKey','operationId']:['clientKey']);
+  // Even an overlapping lookup must observe a revoked session before COMMIT.
+  try{context();}catch{return {status:'review'};}
   if(busy||db.isTransaction)return {status:'unknown'};
-  return recovery.resolve({...input});
+  const result=await recovery.resolve({...input});
+  try{context();}catch{return {status:'review'};}
+  return result;
  }
  return Object.freeze({prepare,confirm,resolve});
 }

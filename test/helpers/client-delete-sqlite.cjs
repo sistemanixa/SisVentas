@@ -2,7 +2,8 @@
 // Synthetic SQLite only. Each transaction owns its connection until completion.
 const assert=require('node:assert/strict');
 const {digest:hash}=require('../../cotizador/labor-guard');
-const {roots}=require('../../cotizador/legacy-client-delete-plan-v4');
+const {roots,assertActor}=require('../../cotizador/legacy-client-delete-plan-v4');
+const Match=require('../../cotizador/payment-membership-matcher');
 const Graph=require('../../cotizador/sale-delete-target-index');
 const Payments=require('../../cotizador/payment-membership-index');
 const Accounts=require('../../cotizador/client-account-projections');
@@ -68,6 +69,7 @@ async function publish(db){
  db.exec('DELETE FROM derived');
  const put=db.prepare('INSERT INTO derived VALUES(?,?)');
  for(const [p,value] of Object.entries(next))put.run(p,JSON.stringify(value));
+ return next;
 }
 const actor={uid:'fixtureAdmin',role:'admin',impersonating:false,canDeleteClient:true,permissionRevision:4};
 const scope={databaseId:'fixtureDB',cutId:'fixtureCut',clientKey:'old',uid:actor.uid,permissionRevision:actor.permissionRevision};
@@ -94,10 +96,51 @@ function snapshot(db){
 }
 const byID=(db,id)=>db.prepare('SELECT requests.body AS request, receipts.body AS receipt FROM requests LEFT JOIN receipts USING(id) WHERE requests.id=?').get(id);
 
-function readEntry(db,{databaseId,cutId,clientKey}){
- const row=db.prepare("SELECT q.body AS request,r.body AS receipt FROM requests q LEFT JOIN receipts r USING(id) WHERE json_extract(q.body,'$.databaseId')=? AND json_extract(q.body,'$.cutId')=? AND json_extract(q.body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
- return row?{request:JSON.parse(row.request),receipt:JSON.parse(row.receipt)}:null;
+// Integrity check inside the trusted fixture store, not a signature. The
+// request binds the cut, actor UID, permission revision and original snapshot.
+function terminal(request,count,principal){
+ assertActor(principal);
+ assert.equal(principal.uid,request.uid);
+ assert.equal(principal.permissionRevision,request.permissionRevision);
+ assert.ok(Number.isSafeInteger(count)&&count>0);
+ const body={operationId:request.operationId,clientKey:request.clientKey,status:'committed',
+  committed:true,count,requestHash:hash(request)};
+ return {...body,contextHash:hash({principal,body})};
 }
+function readEntry(db,{databaseId,cutId,clientKey,actor:principal}){
+ assertActor(principal);
+ const row=db.prepare("SELECT q.id,q.body AS request,r.body AS receipt FROM requests q LEFT JOIN receipts r USING(id) WHERE json_extract(q.body,'$.databaseId')=? AND json_extract(q.body,'$.cutId')=? AND json_extract(q.body,'$.clientKey')=?").get(databaseId,cutId,clientKey);
+ if(!row)return null;
+ const request=JSON.parse(row.request),receipt=JSON.parse(row.receipt);
+ assert.equal(row.id,request.operationId);
+ assert.equal(request.uid,principal.uid);
+ assert.equal(request.permissionRevision,principal.permissionRevision);
+ if(row.receipt!==null)assert.deepEqual(receipt,terminal(request,receipt.count,principal));
+ return {request,receipt};
+}
+// A technical sale reference takes priority in the ordinary matcher. For
+// destructive operations, a secondary business alias shared by two sales
+// must not silently select either one.
+function expectedRows(originals,patch){
+ const expected=structuredClone(originals);
+ const sales=Object.entries(originals['sisventas/ventas']).map(([fbKey,r])=>({...r,fbKey}));
+ for(const path of Object.keys(patch)){
+  const slash=path.lastIndexOf('/'),domain=path.slice(0,slash),key=path.slice(slash+1);
+  const row=expected[domain][key];
+  assert.ok(row);
+  if(['sisventas/pagos','sisventas/ordenes_trabajo'].includes(domain)){
+   for(const field of Match.BUSINESS_FIELDS){
+    if(!Match.txtKey(row[field]))continue;
+    const matches=sales.filter(s=>Match.belongsToSale({[field]:row[field]},s));
+    assert.equal(matches.length,1,'shared sale reference');
+    assert.ok(Object.hasOwn(patch,'sisventas/ventas/'+matches[0].fbKey));
+   }
+  }
+  delete expected[domain][key];
+ }
+ return expected;
+}
+
 function provider(db,checkpoint=()=>{},currentActor=()=>actor){
  function inspect(){return {...snapshot(db),actor:structuredClone(currentActor())};}
  db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
@@ -119,16 +162,29 @@ function provider(db,checkpoint=()=>{},currentActor=()=>actor){
     checkpoint('locked');
     assert.deepEqual(image(db),await derive(db));
     const patch=decide(state);
+    function abort(){
+     db.exec('ROLLBACK');
+     return {operationId,clientKey,status:'aborted',committed:false};
+    }
+    let expected;
+    try{expected=expectedRows(state.snapshot.originals,patch);}catch{return abort();}
     const remove=db.prepare('DELETE FROM originals WHERE path=?');
     let count=0;
     for(const [p,v] of Object.entries(patch)){
      assert.equal(v,null);assert.equal(remove.run(p).changes,1);
      if(++count===2)checkpoint('second');
     }
-    await publish(db);checkpoint('derived');
+    const projected=await publish(db);checkpoint('derived');
     const ack={operationId,clientKey,status:'committed',committed:true};
-    db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify({...ack,count,requestHash:hash(request)}));
+    const receipt=terminal(request,count,state.actor);
+    db.prepare('INSERT INTO receipts VALUES(?,?)').run(operationId,JSON.stringify(receipt));
     checkpoint('staged');
+    // No await between the last readback and COMMIT.
+    try{
+     assert.deepEqual(snapshot(db).snapshot.originals,expected);
+     assert.deepEqual(image(db),projected);
+     assert.deepEqual(readEntry(db,{...request,actor:state.actor}),{request,receipt});
+    }catch{return abort();}
     assert.deepEqual(currentActor(),state.actor);
     db.exec('COMMIT');
     checkpoint('ack');

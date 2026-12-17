@@ -81,7 +81,13 @@
     var current=(window.otData||[]).find(function(row){return row?.fbKey===view.key;});
     if (!current) return null; // Never recreate a record removed by a later update.
     var revision=function(row){return Number.isSafeInteger(row?._svListRevision)&&row._svListRevision>=0?row._svListRevision:0;};
-    if (revision(current)<=revision(ot)) Object.assign(current,ot);
+    if (revision(current)<=revision(ot)) {
+      if(ot.stockTransition?.kind==='undoDelivery' && ot.stockTransition.operationId===ot._svListOperation){
+        if(!ot.remitosEntrega)delete current.remitosEntrega;
+        if(!ot.custodiaTecnico)delete current.custodiaTecnico;
+      }
+      Object.assign(current,ot);
+    }
     updateGlobal();
     if (view.visible()) render(current,controllableMaterials(current));
     return current;
@@ -496,20 +502,30 @@
     return next;
   }
   function undoTarget(ot,index) {
-    if (!ot?.deshacerEntrega || window.currentRole !== 'admin' || !deliveryAllowed(ot) || ot.eliminado || ot.custodiaRendida ||
+    if (!ot || window.currentRole !== 'admin' || !deliveryAllowed(ot) || ot.eliminado || ot.custodiaRendida ||
         !['pendiente','en_curso','en_proceso','asignada'].includes(ot.estado) || !Number.isSafeInteger(index)) return;
+    try {
+      if(window.SVOTLifecycle?.route('delivery')==='direct'){
+        if(!window.SVOTLifecycle.canUndoDelivery?.())return;
+        var proof=window.SVStockCleanOTPatch?.undoTarget(ot,ot._svListOperation,ot.fbKey);
+        return proof?.rowKey===String(index)?proof:undefined;
+      }
+      if(window.SVOTLifecycle?.route('delivery')!=='service'||!ot.deshacerEntrega)return;
+    }catch(_){return;}
     var receipts=Object.values(ot.remitosEntrega||{}), r=receipts[0], m=ot.materiales?.[index];
     if (receipts.length!==1 || r?.items?.length!==1 || r.items[0].index!==index || !m?.custodiaActiva ||
-        m.entregada!==r.items[0].cantidad || m.instalada || m.devuelta || m.stockRevision!==1 || ot._svListOperation!==r.id) return;
-    try { if (window.SVOTLifecycle?.route('delivery')==='service') return r; } catch (_) {}
+        m.entregada!==r.items[0].cantidad || m.instalada || m.devuelta || m.devueltaPendiente || m.cantidadInstalada ||
+        m.enTecnico || m.faltante || m.danada || m.stockRevision!==1 || ot._svListOperation!==r.id) return;
+    return {receipt:r,transfer:ot.deshacerEntrega.transfer,adjustment:ot.deshacerEntrega.adjustment};
   }
   window.otCustodiaDeshacerEntrega = async function(index) {
-    var ot=currentOT(),r=undoTarget(ot,index);
+    var ot=currentOT(),proof=undoTarget(ot,index),r=proof?.receipt;
     if (!r || deliveryBusy || renditionBusy || additionalBusy) return;
-    var view=confirmedView(ot,'ot.entregarMateriales'),baseline=JSON.stringify([ot._svListRevision,r,ot.deshacerEntrega,ot.materiales[index]]);
-    function valid(){return view.session() && view.visible() && currentOT()===ot && undoTarget(ot,index)===r &&
-      JSON.stringify([ot._svListRevision,r,ot.deshacerEntrega,ot.materiales[index]])===baseline;}
-    var item=r.items[0], proof=ot.deshacerEntrega,finish;
+    var view=confirmedView(ot,'ot.entregarMateriales');
+    function signature(target){return JSON.stringify([ot._svListRevision,target,ot.stockTransition,ot.deshacerEntrega,ot.materiales[index]]);}
+    var baseline=signature(proof);
+    function valid(){return view.session() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index))===baseline;}
+    var item=r.items[0],finish;
     deliveryBusy=true;
     try {
       if (!await window.svConfirm('¿Deshacer la entrega de '+item.cantidad+' × '+(item.codigo||item.descripcion)+' del remito '+r.numero+'? Volverán a quedar pendientes. Vuelven al stock general '+proof.transfer+' unidades y se anula el ajuste de '+proof.adjustment+'.')) return;
@@ -521,7 +537,21 @@
       if (!view.session()) return;
       reconcileConfirmed(result.ot,view);
       if (view.visible()) window.notify('Entrega deshecha. El material quedó pendiente.');
-    } catch(error) { if (view.session() && view.visible()) window.notify('Revisá la entrega antes de reintentar. '+error.message); }
+    } catch(error) {
+      if(!view.session()||!view.visible())return;
+      if(error?.code==='SV_STOCK_WRITE_UNCONFIRMED'){
+        try{
+          var recovered=await window.SVOTLifecycle.resolve(ot);
+          if(!view.session()||!view.visible())return;
+          if(recovered?.confirmed&&recovered.ot?.stockTransition?.undoDelivery===r.id){
+            reconcileConfirmed(recovered.ot,view);
+            window.notify('Entrega deshecha. El material quedó pendiente.');
+            return;
+          }
+        }catch(_){}
+        if(view.session()&&view.visible())window.notify('No se pudo verificar el remito '+r.numero+'. Revisá la operación pendiente. No vuelvas a enviarla.');
+      }else window.notify('Revisá la entrega antes de reintentar. '+error.message);
+    }
     finally { deliveryBusy=false;if(typeof finish==='function')finish(); }
   };
   async function deliver(itemIndex) {

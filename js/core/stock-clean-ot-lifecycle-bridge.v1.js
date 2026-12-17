@@ -20,6 +20,10 @@
   function linesFor(baseline,draft,kind){
    const rows=baseline.materiales;
    if(kind==='delivery'){
+    if(draft&&Object.hasOwn(draft,'undoDelivery')){
+     if(!key(draft.undoDelivery)||Object.keys(draft).length!==1||baseline._svListOperation!==draft.undoDelivery)throw review();
+     return [{undoDelivery:draft.undoDelivery}];
+    }
     if(!Array.isArray(draft?.entregas))throw review();
     return draft.entregas.map(({index,qty})=>{
      if(!Number.isSafeInteger(index)||index<0||!rows[index])throw review();

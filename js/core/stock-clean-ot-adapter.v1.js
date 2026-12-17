@@ -11,7 +11,11 @@
  const kinds=new Set(['delivery','installation','returnPending','returnReceived','custody']);
  const moving=new Set(['delivery','returnReceived']);
  const fail=(code,message)=>Object.assign(Error(message),{code});
- function create({readFresh,update,joint,capture,current,operationId,isService,now=Date.now,pendingStorage,databaseId}){
+ function create({readFresh,update,joint,conditionalUpdate,capture,current,operationId,isService,now=Date.now,pendingStorage,databaseId}){
+  if(conditionalUpdate!==undefined){
+   if(typeof conditionalUpdate!=='function'||joint!==undefined||update!==undefined)throw TypeError('El puerto condicional debe ser exclusivo.');
+   update=conditionalUpdate;
+  }
   if([readFresh,update,capture,current,operationId,isService,now].some(fn=>typeof fn!=='function'))throw TypeError('Faltan los puertos de OT.');
   if(joint!==undefined&&typeof joint!=='function')throw TypeError('Falta la confirmación conjunta de OT.');
   const prepared=new WeakMap(),busy=new Set(),memory=new Map();
@@ -71,7 +75,17 @@
    busy.add(scopeKey);
    try{
     const input=structuredClone(lines),inventory=Object.create(null);
-    const products=[...new Set(input.map(line=>line?.productKey))];
+    let selected=input;
+    if(input.some(l=>l&&Object.hasOwn(l,'undoDelivery'))){
+     if(kind!=='delivery'||actor.role!=='admin'||(!conditionalUpdate&&(!joint||!pendingStorage))||
+        input.length!==1||Object.keys(input[0]).length!==1)throw review();
+     const target=Patch.undoTarget(original,input[0].undoDelivery,otKey);
+     if(!target)throw review();
+     selected=[target];
+    }
+    const absentStocks=new Set();
+    const regularizeDelivery=kind==='delivery'&&selected===input&&!!(joint||conditionalUpdate);
+    const products=[...new Set(selected.map(line=>line?.productKey))];
     if(!products.every(key))throw review();
     // Verify using canonical products, never a catalogue root or cached rows.
     const catalog=Object.create(null);
@@ -82,6 +96,12 @@
      catalog[sku]=product;
      if(moving.has(kind)){
       [stock,summary]=await Promise.all([read(actor,stockPath+sku),read(actor,mirrorPath+sku)]);
+      // Una ausencia doble comprobada se protege con ambas precondiciones en Joint.
+      if(regularizeDelivery&&stock===null&&summary===null){
+       absentStocks.add(sku);
+       inventory[sku]={general:0,stockFlowRevision:0,_svReadRevision:0};
+       continue;
+      }
       if(!stock||!summary||stock.general!==summary.general||!Number.isSafeInteger(stock.stockFlowRevision)||
        stock.stockFlowRevision<0||stock.stockFlowRevision>=Number.MAX_SAFE_INTEGER||
        stock.stockFlowRevision!==summary.stockFlowRevision||
@@ -91,10 +111,10 @@
       inventory[sku]=stock;
      }
     }
-    if(input.some(line=>!key(line.rowKey)||!original.materiales?.[line.rowKey]||
+    if(selected.some(line=>!key(line.rowKey)||!original.materiales?.[line.rowKey]||
      isService(original.materiales[line.rowKey],catalog[line.productKey])!==false))throw review();
     const op=operationId(),at=now();
-    const patch=Patch.build({model:Model,operationId:op,otKey,original,inventory,kind,lines:input,cutId,authority:actor,actorName:actor.name,at,catalog});
+    const patch=Patch.build({model:Model,regularizeDelivery,absentStocks,operationId:op,otKey,original,inventory,kind,lines:input,cutId,authority:actor,actorName:actor.name,at,catalog});
     const pointers={};
     for(const [sku,stock] of Object.entries(inventory)){
      for(const field of ['general','stockFlowRevision'])patch[mirrorPath+sku+'/'+field]=patch[stockPath+sku+'/'+field];
@@ -107,6 +127,7 @@
     const intent={operationId:op,expected:{certificate:patch[otPath+otKey+'/stockTransition'],pointers}};
     // Persist before dispatch so reloading during a write cannot lose the intent.
     remember(scopeKey,intent);
+    if(intent.expected.certificate.kind==='undoDelivery'&&JSON.stringify(lookup(scopeKey))!==JSON.stringify(intent))throw uncertain();
     let result;
     try{
      const writer=joint===undefined?io:Commit.create({readFresh,current:()=>current(actor),update:async()=>{

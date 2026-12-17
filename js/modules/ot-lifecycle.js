@@ -53,7 +53,7 @@ return function create(root){
     checkActive();
    },capture,current,isService,operationId:()=>root.crypto.randomUUID(),
    readConfirmed});
-  const installed=Object.freeze({
+  const installed=Object.freeze({canUndo:typeof joint==='function',
    prepare:async (...args)=>{await refreshAccess?.();checkActive();const result=await session.prepare(...args);checkActive();return result;},
    save:async (ot,draft,options)=>{if(!options?.prepared)await refreshAccess?.();checkActive();return session.save(ot,draft,options);},
    resolve:async (...args)=>{await refreshAccess?.();checkActive();return session.resolve(...args);}
@@ -83,7 +83,7 @@ return function create(root){
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
   if(route(kind)==='direct'){
-   if(draft?.undoDelivery)throw Error('La entrega directa requiere revisión.');
+   if(draft?.undoDelivery&&(!direct.canUndo||root.currentRole!=='admin'||!root.tienePermiso?.('ot.entregarMateriales')))throw Error('La entrega directa requiere revisión.');
    const installed=direct;
    const actor=identity();
    const result=await installed.save(context,draft,{kind,prepared});
@@ -141,6 +141,6 @@ return function create(root){
   return result;
  }
  for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
- return Object.freeze({save,prepare,resolve,route,snapshotStatus,rememberSnapshot,installDirect,uninstallDirect,startDirectTest});
+ return Object.freeze({canUndoDelivery:()=>direct?.canUndo===true,save,prepare,resolve,route,snapshotStatus,rememberSnapshot,installDirect,uninstallDirect,startDirectTest});
 };
 });

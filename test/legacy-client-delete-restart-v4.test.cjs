@@ -23,7 +23,7 @@ async function recover(){
  try{
   let live={actor:{...actor},databaseId:scope.databaseId,cutId:scope.cutId},alter=()=>{};
   const service=createRecovery({current:()=>live,readEntry:({databaseId,cutId,clientKey})=>{
-   const entry=readEntry(db,{databaseId,cutId,clientKey});
+   const entry=readEntry(db,{databaseId,cutId,clientKey,actor:live.actor});
    if(!entry)return null;
    alter(entry);
    return entry;

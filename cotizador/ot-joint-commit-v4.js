@@ -52,11 +52,12 @@ function create({Adapter,authenticatedActor,authorize,readFresh,isService,atomic
    const original=await raw(path);
    const access=await authorize({actor,kind:kinds.get(kind),otKey,original:structuredClone(original),readFresh:raw});
    if(access?.allowed!==true||typeof access.closed!=='boolean')reject();
+   if(lines?.some(l=>l&&Object.hasOwn(l,'undoDelivery'))&&(access.closed||actor.role!=='admin'||kind!=='delivery'))reject();
    Policy.authority(profile,permissions,kinds.get(kind),access.closed);
    const marker=await raw('sisventas/config/stockFlow');
    if(marker?.cutId!==cutId||original?.stockTransition?.operationId===operationId)reject();
    const adapter=Adapter.create({readFresh:raw,capture:()=>actor,current:a=>a===actor,
-    operationId:()=>operationId,now:()=>at,isService,update:async patch=>{
+    operationId:()=>operationId,now:()=>at,isService,conditionalUpdate:async patch=>{
      if(F.digest(patch)!==hash||submitted)reject();
      const oldMirror=await raw(mirror);
      const equal=(x,y)=>same(F.normalizeRtdb(x),F.normalizeRtdb(y));
@@ -66,8 +67,9 @@ function create({Adapter,authenticatedActor,authorize,readFresh,isService,atomic
      for(const p of Object.keys(preconditions).filter(p=>p.startsWith('sisventas/inventario_operativo/'))){
       const summary=p.replace('sisventas/','sisventas/compras_resumen/');
       const previous=await raw(summary);
-      if(!equal(previous,Operational.summary('inventario_operativo',preconditions[p]))||
-         !equal(applyLeaves(previous,summary,patch),Operational.summary('inventario_operativo',applyLeaves(preconditions[p],p,patch))))reject();
+      const empty=kind==='delivery'&&preconditions[p]===null&&previous===null;
+      if((!empty&&!equal(previous,Operational.summary('inventario_operativo',preconditions[p])))||
+         !equal(applyLeaves(empty?{}:previous,summary,patch),Operational.summary('inventario_operativo',applyLeaves(empty?{}:preconditions[p],p,patch))))reject();
      }
      const graph=await Relations.augment({patch,raw});
      if(!graph.maintained||!patch[Graph.recordPath(path)]||!patch[Graph.ROOT+'/coverage'])reject();
