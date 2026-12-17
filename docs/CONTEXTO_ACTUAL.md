@@ -7347,3 +7347,7 @@ Selector móvil y Soporte. Cuatro casos corregidos en Chrome 390 y 75 pruebas lo
 ### V4: coordinar índices de recepción, recuperar bajas integrales y comprobar stock neto de OT
 
 225/225 locales en int320. Recepción y anulación en SQLite con historial y finanzas activos, revisión e identidad. Baja de venta con respaldo independiente y constancias del anfitrión ficticio. OT validada en emulador especializado 9958cfbc con stock 5, cero, ausente y faltante parcial. Sin activación sobre el contrato de todos los módulos ni validación en base original.
+
+### V4: comprobar dos paquetes fiscales idénticos desde Git sin emitir
+
+QA a1d4e456 verificó 134 archivos idénticos incluidos 124 laborales. 80 casos aprobados por recontroles separados. El verificador exige un checkout limpio y destino nuevo. No se autorizó emisión ni publicación.
