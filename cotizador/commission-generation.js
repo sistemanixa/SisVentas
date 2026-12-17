@@ -53,11 +53,12 @@ function createCommissionGeneration({db,commercial,enabled=false,from=0,now=Date
   const queries=async(node,field,value)=>(await db.ref('sisventas/'+node).orderByChild(field).equalTo(value).get()).val()||{};
   const aliases=[...new Set([sale.id,String(sale.id||'').replace(/^#/,''),'#'+String(sale.id||'').replace(/^#/,'')].filter(Boolean))];
   const paymentEvidence=await readPayments(sale);
-  const expenses=Object.assign({},await queries('gastos','ventaFbKey',id));
-  for(const alias of aliases){Object.assign(expenses,await queries('gastos','ventaId',alias),await queries('gastos','venta',alias));}
+  // Bounded independent lookups. Preserve the previous merge order for aliases.
+  const filters=[['ventaFbKey',id],...aliases.flatMap(alias=>[['ventaId',alias],['venta',alias]])];
+  const expenses=Object.assign({},...await pool(filters,([field,value])=>queries('gastos',field,value)));
   const payments=paymentEvidence.payments;
   const existing=Object.entries(expenses).filter(([,g])=>M.linked(g,sale)&&['tipoPagable','origen','tipo'].some(k=>/comisi/i.test(g[k]||''))&&(!ownJob||g.generacionServidorId!==ownJob)).map(([key,g])=>({key,empleadoFbKey:g.empleadoFbKey||g.empleadoId||String(g.legacyKey||'').split('/')[1]||'sin-identidad'}));
-  for(const emp of M.employeesFor(sale,employees)||[]){const moves=await read('sisventas/ctaemp/'+emp.fbKey)||{};for(const [key,m]of Object.entries(moves))if(m.tipo==='comision'&&M.linked(m,sale)&&(!ownJob||m.generacionServidorId!==ownJob))existing.push({key,empleadoFbKey:emp.fbKey});for(const saleKey of new Set([id,...aliases])){const control=await read('sisventas/comisiones_generacion/'+M.key('comision',[saleKey,emp.fbKey]));if(control&&(!ownJob||control.generacionServidorId!==ownJob))existing.push({key:'control',empleadoFbKey:emp.fbKey});}}
+  for(const emp of M.employeesFor(sale,employees)||[]){const moves=await read('sisventas/ctaemp/'+emp.fbKey)||{};for(const [key,m]of Object.entries(moves))if(m.tipo==='comision'&&M.linked(m,sale)&&(!ownJob||m.generacionServidorId!==ownJob))existing.push({key,empleadoFbKey:emp.fbKey});const controls=await pool([...new Set([id,...aliases])],saleKey=>read('sisventas/comisiones_generacion/'+M.key('comision',[saleKey,emp.fbKey])));for(const control of controls){if(control&&(!ownJob||control.generacionServidorId!==ownJob))existing.push({key:'control',empleadoFbKey:emp.fbKey});}}
   const data={sale,payments,employees:employees||{},config:config||{},existing};return {data,preview:M.preview(data),paymentEvidence};
  }
  async function inspect(actor,id){await commercial.assertRecord(actor,'ventas',id);const job=await read('sv_commission_generation/'+id);const p=(await load(id,job?.estado!=='completada'?job?.generacionServidorId:undefined)).preview;return job&&job.estado!=='completada'?{...p,status:'revision',motivo:job.estado==='revision'?'La generación incompleta requiere conciliación':'La generación está en curso o pendiente de reintento'}:p;}

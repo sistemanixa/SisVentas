@@ -203,3 +203,29 @@ test('editar un legado sin costo no transforma el costo actual del catálogo en 
 });
 
 test('el reparto conserva el total de comisión cuando dos porcentajes generan medio centavo',()=>{const Model=require('../cotizador/commission-generation-model');const result=Model.preview({sale:{fbKey:'s',id:'V-FICTICIA',conIva:false,comisionHabilitada:true,empleadoFbKey:'a',empleado2FbKey:'b',subtotal:.1,total:.1,items:[{qty:1,punit:.1,sub:.1,costoUnitarioPresupuestado:0}],descuentoGeneral:0,iva:0},payments:[{ventaFbKey:'s',monto:.1}],employees:{a:{nombre:'A'},b:{nombre:'B'}},config:{maxComisionPct:50,comisionesEmpleados:{a:25,b:25}}});assert.equal(result.status,'lista');assert.deepEqual(result.participantes.map(p=>p.monto),[.03,.02]);assert.equal(result.participantes.reduce((s,p)=>s+Math.round(p.monto*100),0),5);});
+
+test('Fase acotada de gastos y controles de comisión',async t=>{
+ const s=setup(),actor=await s.actor(),expected=await s.svc.inspect(actor,'sale'),ref=s.db.ref.bind(s.db);
+
+ let active=0,peak=0,count=0,bytes=0;
+ async function measured(get){
+  count++;peak=Math.max(peak,++active);
+  try{
+   await new Promise(resolve=>setTimeout(resolve,20));
+   const snap=await get();bytes+=Buffer.byteLength(JSON.stringify(snap.val()??null));return snap;
+  }finally{active--;}
+ }
+
+ s.db.ref=path=>{
+  const r=ref(path);
+  if(path==='sisventas/gastos')return {...r,orderByChild:field=>({equalTo:value=>({get:()=>measured(()=>r.orderByChild(field).equalTo(value).get())})})};
+  if(path.startsWith('sisventas/comisiones_generacion/'))return {...r,get:()=>measured(()=>r.get())};
+  return r;
+ };
+ const start=performance.now();
+ assert.deepEqual(await s.svc.inspect(actor,'sale'),expected);
+ t.diagnostic(JSON.stringify({count,bytes,peak,ms:performance.now()-start}));
+ assert.equal(count,8);assert.ok(peak>1&&peak<=6);
+ s.db.root.sisventas.gastos.late={ventaFbKey:'sale',tipo:'comision',empleadoFbKey:'e'};
+ assert.notEqual((await s.svc.inspect(actor,'sale')).status,'lista');
+});

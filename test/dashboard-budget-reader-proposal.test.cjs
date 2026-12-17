@@ -41,3 +41,11 @@ test('inactive HTTP transport emits no-store bounded JSON and sanitized errors w
  const f=fixture(),capture=()=>({headers:{},setHeader(k,v){this.headers[k]=v;},end(body){this.body=body;}}),success=capture();await f.reader.handle(request(),success);assert.equal(success.statusCode,200);assert.equal(success.headers['Cache-Control'],'no-store');assert.equal(JSON.parse(success.body).recent.rows.length,1);
  const invalid=capture();await f.reader.handle(request({url:Reader.ROUTE+'?scope=all'}),invalid);assert.equal(invalid.statusCode,400);assert(!invalid.body.includes('counts'));assert(!invalid.body.includes('fixture-token'));
 });
+
+test('avisos comparten captura inicial y mantienen los dos controles posteriores',async()=>{
+ const f=fixture({p:budget({})});
+ await f.reader.read(request());
+ for(const suffix of ['/coverage','/stats/u_u','/scopeProof/u_u'])
+  assert.equal(f.reads.filter(r=>r.path===I.ROOT+suffix).length,3,suffix);
+ assert.equal(f.auth.calls.length,4);
+});

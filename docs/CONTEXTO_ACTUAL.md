@@ -1,3 +1,7 @@
+## 16/12/2026 · Optimización adicional V4
+
+Candidato local. Comisiones, gastos, historial, actividad de presupuestos, directorio y chat, catálogo de compras, stock de oficina, comprobantes y avisos. 149/149 pruebas dirigidas en cada versión. Se comparte la lectura inicial del Dashboard, se preservan el cierre y la revalidación de permisos de oficina. Sin despliegue de este lote. V4 sólo local.
+
 ## V4 · Optimización del servidor · 16/12/2026
 
 Seis bloques integrados en rama aislada. Visibilidad de 50 ventas 58→8 lecturas y búsqueda de 12 productos 59→21. Paralelismo limitado en saldos, recibos múltiples, autorización de borrado y validación de compras. Mediciones sintéticas, sin despliegue. 145 pruebas focalizadas aprobadas. En la selección ampliada cuatro fallos de dependencias locales resueltos al reponer scripts y Playwright, 21/21 en los cuatro archivos al repetir. No sumar corridas superpuestas. Pendiente prueba bajo carga y validación de versión V3 vigente antes de portar.

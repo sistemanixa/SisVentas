@@ -66,7 +66,7 @@ function createUserAccess({auth, db, sendResetEmail, enabled = false, emailConfi
     let user;
     try { user = await auth.getUser(profile.uid); }
     catch (_) { throw fail(400, 'No se encontró la cuenta de acceso'); }
-    const state = (await db.ref('sv_access_resets/' + profile.uid).get()).val();
+    const state = user.disabled ? (await db.ref('sv_access_resets/' + profile.uid).get()).val() : null;
     if (user.disabled && !(state?.required && state.disabledByReset && state.phase === 'failed')) throw fail(400, 'La cuenta está deshabilitada');
     if (!user.email || String(user.email).toLowerCase() !== String(profile.mail || '').toLowerCase()) throw fail(409, 'El correo de la ficha no coincide con la cuenta de acceso');
     return {uid: profile.uid, user};

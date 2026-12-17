@@ -2,7 +2,7 @@
 const Audience=require('./commercial-models/client-history-audience.v1.js'),{digest}=require('./labor-guard');
 const ROOT='sv_client_history/v1',fields=['rows','totalCents','paidCents','balanceCents','receivedCents','unknownAmounts'];
 const fail=message=>Object.assign(Error(message),{code:'SV_CLIENT_HISTORY_QUERY_INCOMPLETE'});
-function create({read,query,trustedAuthorize,readOriginal,readHistoryOriginal,verifyHistoryOriginal}){
+function create({read,query,trustedAuthorize,readOriginal,readHistoryOriginal,verifyHistoryOriginal,verifyHistoryBatch}){
  async function page(input){
   if(!input||Object.keys(input).some(key=>!['accountId','domain','address','cursor','expectedRevision','expectedGeneration','expectedSnapshotRevision'].includes(key))||Object.hasOwn(input,'expectedRevision')&&(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)||Object.hasOwn(input,'expectedSnapshotRevision')&&(!Number.isSafeInteger(input.expectedSnapshotRevision)||input.expectedSnapshotRevision<1)||Object.hasOwn(input,'expectedGeneration')&&(typeof input.expectedGeneration!=='string'||!input.expectedGeneration||input.expectedGeneration.length>128||!/^[A-Za-z0-9_-]+$/.test(input.expectedGeneration))||!/^[a-f0-9]{64}$/.test(input.accountId||'')||!['ventas','pagos','presupuestos','ordenes_trabajo','reclamos','tickets','equipos'].includes(input.domain)||input.address!=null&&(typeof input.address!=='string'||/[.#$\[\]\/]/.test(input.address))||input.cursor!=null&&!/^\d{8}_[a-f0-9]{64}$/.test(input.cursor))throw fail('Consulta inválida.');
   const context=await trustedAuthorize(),audience=Audience.plan(context,input.domain);if(!audience)throw fail('Esta solapa no está autorizada.');
@@ -45,7 +45,11 @@ function create({read,query,trustedAuthorize,readOriginal,readHistoryOriginal,ve
   }
   const current=await trustedAuthorize();if(!Audience.plan(current,input.domain)||current.uid!==context.uid||current.role!==context.role||current.revision!==context.revision||digest(Audience.plan(current,input.domain))!==digest(audience))throw fail('La autorización cambió.');
   if(audience.originals==='assigned'&&!current.employeeDirectoryVerified||proofs.some(proof=>!Audience.allows(current,input.domain,proof)))throw fail('La asignación o autorización cambió.');
-  for(const proof of assignmentProofs)if(await verifyHistoryOriginal(proof,current)!==true)throw fail('La asignación cambió al completar el historial.');
+  if(typeof verifyHistoryBatch==='function'&&assignmentProofs.length>2){
+   for(let i=0;i<assignmentProofs.length;i+=6){
+    if(await verifyHistoryBatch(assignmentProofs.slice(i,i+6),current)!==true)throw fail('La asignación cambió al completar el historial.');
+   }
+  }else for(const proof of assignmentProofs)if(await verifyHistoryOriginal(proof,current)!==true)throw fail('La asignación cambió al completar el historial.');
   if(digest(await snapshot())!==digest(before))throw fail('Las fuentes cambiaron durante la consulta.');
   function sum(records){const totals=Object.fromEntries(fields.map(field=>[field,0]));for(const row of records)for(const field of fields){const value=field==='rows'?1:field==='unknownAmounts'?Number(row.amountKnown===false):row.metrics?.[field]??row[field]??0;if(!Number.isSafeInteger(value)||!Number.isSafeInteger(totals[field]+value))throw fail('Importe incompleto.');totals[field]+=value;}return totals;}
   const domainTotals=sum(authorized),filtered=authorized.filter(row=>input.address==null||row.addressKey===input.address),totals=sum(filtered);

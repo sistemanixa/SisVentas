@@ -222,3 +222,45 @@ test('El puente fiscal también impide una clase contradictoria antes de reserva
 });
 
 module.exports={fixture,request,sale,authorized};
+for(const nc of [false,true])test('Reintento fiscal con CAE durable sin reservar otra vez '+(nc?'NC':'factura'),async t=>{
+ const original=originalFiscal(),f=fixture(nc?{ventas:{v:{...sale(),factura:original}}}:{}),body=request();
+ if(nc)Object.assign(body,{esNotaCredito:true,tipoComprobante:'NOTA DE CREDITO B',comprobante_asociado:{tipo:'FACTURA B',punto_venta:1,numero:100,fecha:'01/10/2026'}});
+ f.setRejectPatch(patch=>{if(Object.keys(patch).some(p=>p.startsWith('sisventas/ventas/')))throw Error('Fallo ficticio');});
+ const first=await f.send(body);
+ assert.equal(first.code,200);assert.equal(first.body.persistenciaPendiente,true);
+ const path='sv_fiscal_emissions/'+first.body.emisionOperacionId,job=f.get(path);
+ assert.equal(job.estado,'autorizada');
+ const ref=f.db.ref.bind(f.db);let attempts=0,snapshotBytes=0;
+ f.db.ref=p=>{
+  const r=ref(p);if(p!==path)return r;
+  return {...r,transaction:async fn=>{
+   attempts++;await new Promise(resolve=>setTimeout(resolve,30));
+   const result=await r.transaction(fn);
+   snapshotBytes+=Buffer.byteLength(JSON.stringify(result.snapshot.val()));return result;
+  }};
+ };
+ f.setRejectPatch(null);
+ const start=performance.now(),retry=await f.send(body);
+ t.diagnostic(JSON.stringify({nc,attempts,snapshotBytes,ms:performance.now()-start}));
+ assert.equal(retry.code,200);assert.equal(retry.body.persistenciaPendiente,false);
+ assert.equal(retry.body.cae,first.body.cae);assert.equal(f.providerCalls,1);
+ assert.deepEqual(f.get(path),job);
+ assert.equal(f.get('sisventas/ventas/v/'+(nc?'notaCredito':'factura')).cae,first.body.cae);
+ if(nc)assert.deepEqual(f.get('sisventas/ventas/v/factura'),original);
+ assert.equal(attempts,0);
+});
+test('El reintento con CAE guardado no pisa otra factura entre preflight y vinculación',async()=>{
+ const f=fixture();
+ f.setRejectPatch(patch=>{if(Object.keys(patch).some(p=>p.startsWith('sisventas/ventas/')))throw Error('Vínculo pendiente');});
+ const first=await f.send();assert.equal(first.body.persistenciaPendiente,true);
+ f.setRejectPatch(null);
+ const run=f.guard.run.bind(f.guard);let calls=0;
+ f.guard.run=async(...args)=>{
+  if(++calls===2)f.state.sisventas.ventas.v.factura={cae:'CAE-OTRO'};
+  return run(...args);
+ };
+ const retry=await f.send();
+ assert.equal(calls,2);assert.equal(retry.body.persistenciaPendiente,true);
+ assert.equal(f.get('sisventas/ventas/v/factura').cae,'CAE-OTRO');
+ assert.equal(f.providerCalls,1);
+});

@@ -9,7 +9,8 @@ const fail=(message,statusCode=409)=>Object.assign(Error(message),{statusCode,co
 function createAdminExpenseEdit({authorize,store,guard,enabled=false,clothingEnabled=process.env.EMPLOYEE_RESOURCES_ENABLED==='true',now=Date.now}){
  async function access(actor,read){
   if(actor?.claims?.uid!==actor?.uid||!actor?.uid)throw fail('Sesión requerida',403);
-  const profile=await read('sv_chat_roles/'+actor.uid),cfg=profile?.rol?await read('sv_permisos/'+profile.rol):null,reset=await read('sv_access_resets/'+actor.uid);
+  const profile=await read('sv_chat_roles/'+actor.uid);
+  const [cfg,reset]=await Promise.all([profile?.rol?read('sv_permisos/'+profile.rol):null,read('sv_access_resets/'+actor.uid)]);
   if(profile?.activo!==true||!Create.allowed(profile.rol,cfg)||(typeof cfg?.acciones?.gastos?.editar==='boolean'?!cfg.acciones.gastos.editar:!['admin','administrativo'].includes(profile.rol))||actor.claims.svPasswordChangeRequired===true||reset?.required===true||reset?.version!=null&&reset.version!==actor.claims.svAccessVersion)throw fail('No tenés permiso para editar gastos',403);
   return {role:profile.rol,permissionRevision:cfg?.indiceRevision??null,permissionDigest:digest(cfg||{}),name:String(profile.nombre||'')};
  }
