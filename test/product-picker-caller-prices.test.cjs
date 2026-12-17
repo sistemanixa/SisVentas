@@ -50,3 +50,26 @@ test('Exterior conserva la oferta actual hasta recibir una verificada para el mi
   assert.equal(row.offerCode,'PY-4');
   dto.validate({version:6,parameters:{},complete:false,rows:[row]});
 });
+
+for(const captured of [true,false])for(const rate of [0,1000]) test('El evento input previo a change sólo publica una moneda convertida, TC '+rate+', precio capturado '+captured,()=>{
+ const currency={dataset:{bind:'currency'}},message={},controls={'[data-message]':message,'[data-bind="currency"]':currency,'[data-warranty-check]':{},'[data-bind="type"]':{}};
+ const draft={currency:'USD',type:'remito',warrantyReport:true,items:[{id:'p',unitPrice:12.35,qty:1,serials:['TEST'],warranty:{state:'no'}}]};
+ const before=structuredClone(draft),published=[];
+ const context=vm.createContext({draft,options:{rate},host:{querySelectorAll:()=>[currency],querySelector:q=>controls[q]},
+   closeProductPicker(){},renderLines(){},update(){published.push(structuredClone(draft));}});
+ const source=readFileSync(join(__dirname,'../js/modules/distributor-documents.js'),'utf8');
+ const part=(a,b)=>{const start=source.indexOf(a),end=source.indexOf(b,start);assert.ok(start>=0&&end>start);return source.slice(start,end);};
+ vm.runInContext(part('  const agreedPrices=','  function closeProductPicker(')+part('  function read(){','  function renderForm(')+
+  part("   host.querySelectorAll('[data-bind]').forEach","   host.querySelector('[data-back]').onclick"),context);
+ if(captured)context.capturePrice(draft.items[0],draft.currency,rate);
+ currency.value='ARS';currency.oninput?.();currency.onchange({currentTarget:currency});
+ if(!rate){
+  assert.deepEqual(draft,before);assert.equal(currency.value,'USD');assert.match(message.textContent,/cotización/);
+  assert.ok(published.every(d=>d.currency==='USD'));
+ }else{
+  assert.equal(draft.currency,'ARS');assert.equal(draft.items[0].unitPrice,12350);
+  assert.ok(published.every(d=>d.currency==='USD'||d.items[0].unitPrice===12350));
+  currency.value='USD';currency.oninput?.();currency.onchange({currentTarget:currency});
+  assert.deepEqual(draft,before);
+ }
+});

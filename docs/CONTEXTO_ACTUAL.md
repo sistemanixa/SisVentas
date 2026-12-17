@@ -6983,3 +6983,7 @@ El presupuesto anulado por el comando administrativo de eliminación conserva el
 ### V4: aislar Finanzas personales y reutilizar presupuesto dentro de la revisión inicial
 
 74 pruebas en integración. Se retira la lectura repetida dentro de la primera revisión sin reutilizarla al confirmar. Se retiran datos personales al invalidar el contexto y se preserva la referencia de reintento de tarjeta. Datos ficticios.
+
+### V4: verificar comprobantes y dependencias del paquete aislado
+
+Se revisaron las seis fuentes cambiadas del paquete de 108 dependencias de eliminación. Huella asociada a d4dc05b4. 61 pruebas de comprobantes, paquete y relaciones de retorno. El índice nuevo está sólo en ensayos hasta acreditar todos los escritores.

@@ -37,15 +37,19 @@
       offerKey:item.selection.offerKey,offerLink:offerLink(detail.offerLink),offerCode:detail.offerCode,localReference:localReference(detail.localReference),
       reference:{amount,currency:item.quote.currency,provider:detail.providerName,providerKey:detail.providerKey,...(detail.priceDate===null?{}:{date:detail.priceDate}),converted:detail.converted}};
   }
-  function documentLine(item,detail,currency){
-    const warranty=detail?.warranty;
-    if(!keys(detail,['warranty'])||!keys(warranty,['state','months','start','serialRequired'])||
-      !['si','no','sin_definir'].includes(warranty.state)||!item.quote||item.quote.currency!==currency)throw new Error('El comprobante requiere precio y garantía verificados.');
+  function documentWarranty(warranty){
+    if(!keys(warranty,['state','months','start','serialRequired'])||
+      !['si','no','sin_definir'].includes(warranty.state))throw new Error('El comprobante requiere precio y garantía verificados.');
     if(warranty.state==='si'&&(!Number.isSafeInteger(warranty.months)||warranty.months<1||warranty.months>120||!['entrega','instalacion'].includes(warranty.start)||typeof warranty.serialRequired!=='boolean')||
       warranty.state!=='si'&&Object.keys(warranty).length!==1)throw new Error('Garantía inválida.');
+    return {...warranty};
+  }
+  function documentLine(item,detail,currency){
+    if(!keys(detail,['warranty'])||!item.quote||item.quote.currency!==currency)throw new Error('El comprobante requiere precio y garantía verificados.');
+    const warranty=documentWarranty(detail.warranty);
     const unitPrice=Number(item.quote.amount);
     if(!Number.isFinite(unitPrice)||unitPrice<=0)throw new Error('Precio de comprobante inválido.');
-    return {id:item.selection.productKey,code:item.code,name:item.name,qty:1,unitPrice,warranty:{...warranty},serials:[]};
+    return {id:item.selection.productKey,code:item.code,name:item.name,qty:1,unitPrice,warranty,serials:[]};
   }
   function distributorList(item,detail,currency){
     if(!keys(detail,['providerReference'])||!item.quote||item.quote.currency!==currency)throw new Error('El precio público no está verificado.');
@@ -63,7 +67,7 @@
       (expected!==undefined&&detail.itemType!==expected))throw new Error('El tipo de ítem no coincide con la selección.');
     return {itemType:detail.itemType};
   }
-  const api={manual,exterior,distributorList,documentLine,itemType};
+  const api={manual,exterior,distributorList,documentLine,documentWarranty,itemType};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.SVProductPickerBindings=api;
 })(typeof window==='object'?window:globalThis);

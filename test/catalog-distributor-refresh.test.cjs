@@ -19,3 +19,15 @@ test('filter and brand reuse one normalized document per product',()=>{
  a.equal(reads,120);
  queries.forEach((q,i)=>a.deepEqual(results[i],rows.filter(row=>matches(row,...q))));
 });
+
+test('La actualización incompleta no borra condiciones verificadas ni entrega precios parciales',()=>{
+ const warranty={state:'si',months:12,start:'entrega',serialRequired:true};
+ const draft={currency:'USD',items:['a','b'].map(id=>({id,qty:1,serials:[id],unitPrice:12,warranty}))};
+ const before=structuredClone(draft);
+ for(const incomplete of [undefined,null,{}, {state:'si'}, {...warranty,months:0}, {...warranty,serialRequired:undefined}, {...warranty,start:'otro'}]){
+  a.throws(()=>quoteRefresh(draft,{products:[{id:'a',usd:11,warranty},{id:'b',usd:13,warranty:incomplete}]}),/garantía/);
+ }
+ const next=quoteRefresh(draft,{products:[{id:'a',usd:11,warranty},{id:'b',usd:13,warranty:{state:'no'}}]});
+ a.deepEqual(next,[{unitPrice:11,warranty},{unitPrice:13,warranty:{state:'no'}}]);
+ a.deepEqual(draft,before);
+});

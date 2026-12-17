@@ -75,13 +75,28 @@ test('el comprobante incorpora garantía y precio en la moneda del borrador',asy
   const env={epoch:3,draft,owner:'fixture',saving:false,productPicker:null,options:{rate:1000,products:[{id:'p',code:'P',name:'Producto',usd:101}]},host:{querySelector:()=>button},
     root:{currentUserUid:'fixture',verificarSeleccionProductoClasico:options=>fixture.verify(options),SVCatalogProductPicker:{open(options){catalog=options;},close(){}},SVDistribuidora:{allowed:()=>true}},renderLines(){},update(){}};
   const priceHelpers=block('distributor-documents.js','  const agreedPrices=','  function closeProductPicker(');
-  const addHandler=block('distributor-documents.js',"   host.querySelector('[data-add]').onclick=event=>","   host.querySelector('[data-refresh]')");
+  const addHandler=block('distributor-documents.js',"   host.querySelector('[data-add]').onclick=event=>","   const refresh=host.querySelector('[data-refresh]')");
   vm.runInNewContext(priceHelpers+addHandler,env);
   button.onclick({currentTarget:button});
   await catalog.onSelect('p');
   assert.equal(fixture.requests[0].context.options.currency,'USD');
   assert.equal(draft.items[0].unitPrice,101);
   assert.deepEqual(draft.items[0].warranty,warranty);
+  assert.equal(draft.items[0].id,'p');
+  assert.equal(draft.items[0].code,'P');
+  draft.items[0].serials.push('TEST-1');
+  const original=structuredClone(draft.items[0]);
+  await catalog.onSelect('p');
+  assert.equal(draft.items.length,1);
+  assert.deepEqual(structuredClone(draft.items[0]),{...original,qty:2});
+  env.changeCurrency(draft,'ARS',1000);
+  assert.equal(draft.items[0].unitPrice,101000);
+  env.changeCurrency(draft,'USD',2000);
+  assert.deepEqual(structuredClone(draft.items[0]),{...original,qty:2});
+  env.epoch++;
+  await catalog.onSelect('p');
+  assert.equal(fixture.requests.length,2);
+  assert.deepEqual(structuredClone(draft.items[0]),{...original,qty:2});
 });
 test('la lista registra PVP y referencia, y conserva la captura de una cantidad existente',async()=>{
   const fixture=selector('distribuidora-lista',101,{providerReference:{amount:65,currency:'USD',providerKey:'py',providerName:'PY',priceDate:''}},

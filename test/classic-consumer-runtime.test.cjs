@@ -6,7 +6,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const root=process.env.SV_CLASSIC_MODULE_ROOT||path.resolve(__dirname,'..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-const app=process.env.SV_CLASSIC_BRIDGE_APP?fs.readFileSync(process.env.SV_CLASSIC_BRIDGE_APP,'utf8'):read('js/app.v3.24.2.js');
+const app=process.env.SV_CLASSIC_BRIDGE_APP?fs.readFileSync(process.env.SV_CLASSIC_BRIDGE_APP,'utf8'):require('./helpers/active-app').readActiveApp().source;
 const bridge=app.slice(app.indexOf('async function _svRunClassicVerification('),app.indexOf('function _svClassicResultHTML('));
 const runtime=require(process.env.SV_CLASSIC_BRIDGE_RUNTIME||path.join(root,'js/modules/product-picker-runtime.js'));
 const core=require(path.join(root,'js/core/product-picker.js')),bindings=require(path.join(root,'js/core/product-picker-bindings.js'));
@@ -49,7 +49,7 @@ test('Stock Oficina abre una sesión core de identidad, verifica y no incorpora 
 });
 
 function block(file,first,last){
- const js=read(file),start=js.indexOf(first),end=js.indexOf(last,start);
+ const js=file===null?app:read(file),start=js.indexOf(first),end=js.indexOf(last,start);
  assert(start>=0&&end>start,first);
  return js.slice(start,end);
 }
@@ -63,12 +63,22 @@ test('Comprobantes abre su catálogo original y el clic incorpora garantía veri
  // The production module aliases its window as root.
  s.context.root=s.context.window;
  const file='js/modules/distributor-documents.js';
- vm.runInContext(block(file,'  const agreedPrices=','  function closeProductPicker(')+block(file,"   host.querySelector('[data-add]').onclick=event=>","   host.querySelector('[data-refresh]')"),vm.createContext(s.context));
+ vm.runInContext(block(file,'  const agreedPrices=','  function closeProductPicker(')+block(file,"   host.querySelector('[data-add]').onclick=event=>","   const refresh=host.querySelector('[data-refresh]')"),vm.createContext(s.context));
  button.onclick({currentTarget:button});
  assert.equal(request.products[0].id,'prod');assert.equal(draft.items.length,0);
  await request.onSelect('prod');
  assert.equal(s.points.length,2);assert.equal(draft.items.length,1);assert.equal(draft.items[0].unitPrice,103);
  assert.deepEqual(draft.items[0].warranty,warranty);
+ const {warrantyIssues,printable,total}=require('../js/modules/distributor-documents');
+ const doc={...draft,type:'remito',number:'REM-TEST',client:{name:'Cliente de prueba'},createdAt:1,warrantyReport:true,total:total(draft.items)};
+ assert.equal(doc.items[0].id,'prod');assert.equal(doc.items[0].code,'CAM');
+ assert.match(warrantyIssues(doc).join(' '),/series/);
+ doc.items[0].serials=['TEST-001'];
+ assert.deepEqual(warrantyIssues(doc),[]);
+ const before=JSON.stringify(doc);
+ const html=printable(doc);
+ for(const expected of ['REM-TEST','CAM','TEST-001','12 meses','entrega confirmada','US$ 103','Guardar como PDF'])assert.ok(html.includes(expected),expected);
+ assert.equal(JSON.stringify(doc),before);
 });
 test('Listas verifica el clic de su grilla y conserva el PVP capturado al cambiar cantidad',async()=>{
  const s=prepare('distribuidora-lista',{documentId:'lista',currency:'USD'},{amount:104,currency:'USD',basis:'unit-sale'},{providerReference:reference});
@@ -95,7 +105,7 @@ for(const kind of ['kits','ot-adicional'])test(kind+' incorpora desde el control
   otData:[{fbKey:'ot'}],otActualId:'ot',_otCarritoAdicional:entries,_otGuardandoDestinoAdicional:false});
  s.context.window.verificarSeleccionProductoClasico=s.context.verificarSeleccionProductoClasico;
  const name=kit?'agregarComponenteKit':'otAgregarAlCarrito',tail=kit?'function guardarKit(':'function otRenderCarritoAdicional(';
- vm.runInContext(block('js/app.v3.24.2.js','async function '+name+'(',tail),vm.createContext(s.context));
+ vm.runInContext(block(null,'async function '+name+'(',tail),vm.createContext(s.context));
  await s.context[name]('prod');
  assert.equal(entries.length,1);assert.equal(entries[0].pid,'prod');
  assert.equal(entries[0][kit?'costo':'precio'],103);assert.equal(s.points.length,2);

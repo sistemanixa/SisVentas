@@ -227,7 +227,22 @@ test('Detalle, Cobranzas y Cuenta Corriente muestran el comprobante mediante el 
 
 test('el origen identifica Detalle, Cobranzas y Cuenta Corriente sin cambiar el modelo',()=>{
   assert.match(source,/irACobranzasConVenta\(this\.dataset\.vid,\\'venta\\'\)/);
-  assert.match(source,/window\._cobOrigenVentaId = origen === 'venta' \? vid : null/);
+  const nodes={},sale={fbKey:'ppto_42',id:'V-42',cliente:'Elegido',total:100,totalPagado:10};
+  const c={ventasList:[{...sale,fbKey:'otro42',id:'VF-42'},sale],currentUserUid:'a',fbAuth:{currentUser:{uid:'a'}},fbDB:{},
+    document:{querySelector:()=>null,getElementById:id=>nodes[id]??={value:'',style:{},focus(){}}},
+    showPage(){},_svEsPaginaActiva:id=>id==='cobranzas',_hide(){},_setMontoInput(){},iniciarMonedaCobranza(){},
+    _cobroReiniciarIntento(){},_svTotalVentaCanonico:v=>v.total,_svMontoPagadoVenta:v=>v.totalPagado,svFechaLocalISO:()=>'2026-12-17'};
+  c.window=c;
+  require('./helpers/app-functions.cjs').load(c,['svCapturarContextoOperacion','irACobranzasConVenta','selVentaCob']);
+  c.irACobranzasConVenta(sale.id,'venta');
+  assert.equal(c._cobOrigenVentaId,sale.fbKey);
+  assert.equal(c._svVueltaCobro.key,sale.fbKey);
+  assert.equal(nodes['cob-venta']._svCobroOrigen.key,sale.fbKey);
+  assert.equal(nodes['cob-venta'].value,sale.id);
+  c.irACobranzasConVenta(sale.fbKey,'cobranzas');
+  assert.equal(c._cobOrigenVentaId,null);
+  assert.equal(c._svVueltaCobro,null);
+  assert.equal(nodes['cob-venta']._svCobroOrigen.key,sale.fbKey);
   assert.match(source,/origen:\s+window\._cobOrigenVentaId \? 'venta' : 'cobranzas'/);
   assert.match(source,/origen:'cuenta_corriente'/);
 });
