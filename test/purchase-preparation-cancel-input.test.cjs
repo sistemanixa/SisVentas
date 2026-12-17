@@ -100,3 +100,34 @@ test('cancel reads distinct supplier keys once with bounded concurrency',async()
  assert.ok(result.records.length);assert.equal(peak,6);
  assert.equal(f.reads.filter(path=>path.startsWith('sisventas/proveedores/')).length,9);
 });
+
+test('cancelar conserva OLD de venta, costo, lista y espejo aunque el índice no haya avanzado',async()=>{
+ const f=await fixture(),tree={sisventas:{listas_materiales:{list:f.input.list}}};
+ for(const [p,value] of Object.entries(f.data)){
+  if(!p.startsWith('sisventas/'))continue;
+  const parts=p.split('/'),key=parts.pop();let parent=tree;
+  for(const k of parts)parent=parent[k]??={};
+  parent[key]=value;
+ }
+ for(const root of Graph.roots){let row=tree;for(const k of root.split('/'))row=row[k]??={};}
+ tree.sisventas.ventas.sale.compraEstado='preparacion';
+ const flow=await require('./helpers/purchase-planned-flow.cjs')(tree.sisventas);
+ const before=structuredClone(flow.state),id='fixture_cancellation_old';
+ await assert.rejects(flow.commit('cancel-preparation',{listKey:'list'},{operationId:id,loseAckBeforeProjection:true}),/lost before projection/);
+ const approval=flow.get('sv_purchase_approvals/'+id),proof=flow.get('sv_purchase_receipts/'+id+'/proofs/preconditions');
+ const expected=new Set(Object.values(approval.targets).map(t=>t.path));
+ assert(expected.has('sisventas/ventas/sale/items/0/costoUnitarioCompra'));
+ assert(expected.has('sisventas/listas_materiales/list/estado'));
+ assert(expected.has('sisventas/compras_resumen/listas_materiales/list/estado'));
+ expected.add('sisventas/ventas/sale/compraEstado');
+ expected.add('sisventas/ventas/sale/listaMaterialesId');
+ const conditions=Object.entries(approval.preconditions);
+ for(const p of expected){
+  const entries=conditions.filter(([,c])=>c.path===p);
+  assert.equal(entries.length,1,p);
+  const [slot,c]=entries[0],old=p.split('/').reduce((v,k)=>v?.[k],before)??null;
+  assert.equal(c.present,old!==null,p);assert.equal(c.value??null,old,p);assert(proof[slot]);
+ }
+ assert.equal(flow.get('sisventas/ventas/sale/costoTotal'),20);
+ assert.equal(flow.commits.length,1);
+});

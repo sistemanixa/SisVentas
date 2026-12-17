@@ -161,3 +161,51 @@ test('la cancelación conserva cambios de lista y venta con formas distintas seg
     ...review,path:'recuperacionesCompra.journal.steps.1.changes.simuladorParaguay'
   });
 });
+
+for(const value of [0,'12.75',null,undefined])test('venta compuesta y cinco ramas de materiales con porcentaje '+String(value),async()=>{
+ const Manifest=require('../cotizador/purchase-scalar-manifest');
+ const Op=require('../cotizador/operational-read-model');
+ const snapshot={...saleItem,imagenUrl:'foto-ficticia',monedaOriginal:'USD',cotizacionTipo:'venta',precioUsdOriginal:0,cotizacionUsada:1250.25,descripcionPersonalizada:'Artículo ficticio',orden:1,precioActualizadoEn:0,precioVigencia:'vigente'};
+ if(value!==undefined)snapshot.porcentajeVentaCompra=value;
+ const row={...material,origenVentaItem:snapshot};
+ const journal={id:operation,stamp,actor:'Operador ficticio',locks:['A'],steps:[
+  {path:'sisventas/listas_materiales/A',baseline:{items:[row],estado:'preparacion'},changes:{items:[row],estado:'cancelada'}}
+ ]};
+ const record=archiveRecord('exterior-cancellation',journal);
+ Shape.validateRecords([record]);
+ const path=record.path;
+ const rootsData={sisventas:{listas_materiales:{[listKey]:record.before}}};
+ for(const root of require('../cotizador/sale-delete-target-index').roots){let obj=rootsData;for(const key of root.split('/'))obj=obj[key]??={};}
+ const flow=await Flow(rootsData.sisventas);
+ const {approval}=await require('../cotizador/purchase-approval-materializer').prepare({
+  operationId:'fixture_archive_001',actorUid:'fixture_admin',authority:{role:'admin',permissionRevision:1,accessVersion:null},
+  purpose:'purchase-costs',records:[{...record,before:flow.get(path)}],read:flow.read,stamp,approvalSchema:2
+ });
+ const wire=require('../js/core/purchase-approved-wire.v1').buildPatch(approval);
+ const old=new Map(Object.values(approval.preconditions).map(c=>[c.path,c]));
+ const plain=Manifest.diff(path,null,{items:[row]},4096);
+ const targets=Manifest.diff(path,record.before,record.after,4096);
+ const mirror=Op.summary('listas_materiales',{items:[row],...record.before,...record.after});
+ assert.equal(mirror.cancelacionExteriorPendiente,true);
+ assert(!Object.hasOwn(mirror,'recuperacionesCompra'));
+ assert(!Object.hasOwn(mirror.items[0].origenVentaItem,'imagenUrl'));
+ const roots=[['items',plain,true]];
+ for(const field of ['baseline','changes']){
+  roots.push(['cancelacionExteriorPendiente/steps/0/'+field+'/items',targets,false]);
+  roots.push(['recuperacionesCompra/'+operation+'/journal/steps/0/'+field+'/items',targets,true]);
+ }
+ for(const [prefix,source,present] of roots){
+  for(const field of ['imagenUrl','monedaOriginal','cotizacionTipo','precioUsdOriginal','cotizacionUsada','descripcionPersonalizada','orden','precioActualizadoEn','precioVigencia','porcentajeVentaCompra','garantiaConfig/meses','correccionMaterialId']){
+   const expected=field.split('/').reduce((x,k)=>x?.[k],snapshot);
+   const p=path+'/'+prefix+'/0/origenVentaItem/'+field;
+   if(source===targets&&expected!=null){
+    const {previousSlot,...condition}=old.get(p);
+    assert.deepEqual(condition,present?{path:p,present:false}:{path:p,present:true,value:expected});
+    assert.equal(wire[p],present?expected:null);
+   }
+   const rows=source.filter(t=>t.path===p);
+   assert.equal(rows.length,expected==null?0:1,p);
+   if(expected!=null)assert.deepEqual(rows[0],present?{path:p,present,value:expected}:{path:p,present:false});
+  }
+ }
+});

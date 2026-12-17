@@ -7311,3 +7311,7 @@ Recontrol de QA 2/2 Chromium aislado, 390 y 1280. Se comprueba la ficha antes de
 ### V4: conservar la sede elegida en la lista y el historial de Clientes
 
 86/86 Node. Se conserva la sede al cambiar de solapa y el enlace de ubicación usa la dirección de esa sede. Sin confirmación visual de esta revisión.
+
+### V4: verificar los valores de venta y costos antes de cancelar compras
+
+96/96 Node. Se prueban cinco ramas de materiales y los cambios concurrentes de costo. La revisión previa D5178D4C pasó 7/7 en emulador para preparación de venta. Ese control no acredita cancelación ni recepción vinculada.

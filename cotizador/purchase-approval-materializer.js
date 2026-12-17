@@ -5,6 +5,8 @@ function scalarAt(root,relative){let value=root;for(const part of relative.split
 async function prepare({operationId,actorUid,authority,purpose,records,preconditions=[],read,stamp,approvalSchema=1}){
  if(!Array.isArray(records)||!records.length||records.length>(approvalSchema===2?64:21)||typeof read!=='function')throw fail();
  const limit=approvalSchema===2?4096:512;
+ const cancellation=purpose==='purchase-costs'&&records.some(r=>typeof r?.path==='string'&&r.path.startsWith('sisventas/listas_materiales/')&&
+  (r.after?.cancelacionExteriorAplicada===operationId||r.before?.cancelacionExteriorPendiente&&r.after?.recuperacionesCompra?.[r.before.cancelacionExteriorPendiente.id]));
  const originals=[],sources={},targets=[],coordinates=[],conditions=new Map(),seen=new Set();
  const config=await read(Graph.CONFIG),coverage=await read(Graph.ROOT+'/coverage');Graph.validateConfig(config,Graph.validateCoverage(coverage));
  if(preconditions.length)Manifest.conditions(preconditions,limit);
@@ -36,8 +38,12 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   const ownTargets=Manifest.diff(record.path,before,after,limit);targets.push(...ownTargets);sources[record.path]=before;
   const coordinate={path:record.path,kind:operational?'operational':'graph',graphKey:operational?null:Graph.recordPath(record.path).split('/').at(-1),beforePresent:before!==null,beforeSourceHash:before===null?null:F.sourceDigest(before),afterSourceHash:after===null?null:F.sourceDigest(after)};
   // A concurrent link may change sale metadata before its graph image advances.
-  if(operational||(domain==='ventas'&&purpose==='purchase-sale-link')){
+  if(operational||(domain==='ventas'&&purpose!=='purchase-receipt')){
    for(const target of ownTargets)conditions.set(target.path,{path:target.path,...scalarAt(before,target.path.slice(record.path.length+1))});
+  }
+  if(cancellation&&domain==='ventas'){
+   // The cancellation reads these links without necessarily overwriting them.
+   for(const field of ['listaMaterialesId','compraEstado'])conditions.set(record.path+'/'+field,{path:record.path+'/'+field,...scalarAt(before,field)});
   }
   if(operational){
    coordinate.beforeRevision=before?.[Operational.revision]??0;coordinate.afterRevision=coordinate.beforeRevision+1;
@@ -46,9 +52,9 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   coordinates.push(coordinate);
  }
  for(const target of targets.filter(target=>target.path.startsWith('sisventas/compras_resumen/inventario_operativo/'))){const recordPath=target.path.split('/').slice(0,4).join('/');conditions.set(target.path,{path:target.path,...scalarAt(sources[recordPath],target.path.slice(recordPath.length+1))});}
- // Bind every scalar replaced by a clean receipt, including order status,
+ // Bind every scalar replaced by a cancellation or clean receipt, including
  // sale costs and mirrors. Graph evidence still covers the original records.
- if(purpose==='purchase-receipt'&&coordinates.some(c=>c.kind==='operational'&&Object.hasOwn(sources[c.path]||{},'stockFlowRevision'))){
+ if(cancellation||(purpose==='purchase-receipt'&&coordinates.some(c=>c.kind==='operational'&&Object.hasOwn(sources[c.path]||{},'stockFlowRevision')))){
   for(const {path} of targets){
    if(conditions.has(path))continue;
    const parts=path.split('/'),depth=parts[1]==='compras_resumen'?4:3;
