@@ -433,18 +433,6 @@
   function valoresIguales(a,b){
     return String(a == null ? '' : a) === String(b == null ? '' : b);
   }
-  async function verificarPlanAplicado(plan){
-    if(!window.fbGet || !window.fbRef || !window.fbDB) return { ok:false, pendientes:['Firebase get no disponible'] };
-    var pendientes = [];
-    var entries = Object.entries((plan && plan.updates) || {});
-    for(var i=0;i<entries.length;i++){
-      var ruta = entries[i][0], esperado = entries[i][1];
-      var snap = await window.fbGet(window.fbRef(window.fbDB, ruta)).catch(function(e){ return { _error:e, val:function(){ return undefined; } }; });
-      var actual = snap && typeof snap.val === 'function' ? snap.val() : undefined;
-      if(!valoresIguales(actual, esperado)) pendientes.push({ ruta:ruta, esperado:esperado, actual:actual == null ? null : actual });
-    }
-    return { ok: pendientes.length === 0, pendientes: pendientes };
-  }
   window.svDescargarAuditoriaRelaciones = function(){ descargarJSON('sisventas-auditoria-relaciones', window._svUltimaAuditoriaRelaciones || window.svAuditarRelaciones()); };
   window.svDescargarPlanNormalizacionRelaciones = function(){
     var plan = window.svGenerarPlanNormalizacionRelaciones();

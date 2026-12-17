@@ -9,15 +9,7 @@
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   }
-  function _sv348Arr(obj){
-    return Object.keys(obj || {}).map(function(k){ var v = obj[k] || {}; if (v && typeof v === 'object' && !v.fbKey) v.fbKey = k; return v; });
-  }
   function _sv348Norm(v){ return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
-  function _sv348EmpleadoSeleccionado(key){
-    if (window.aguSelKeys322 && typeof window.aguSelKeys322.has === 'function') return window.aguSelKeys322.has(key);
-    var chk = document.querySelector('.agu-check-322[data-key="' + String(key || '').replace(/"/g,'\\"') + '"]');
-    return !chk || chk.checked;
-  }
   function _sv348EsSacGasto(g, empKey, semKey, semLbl){
     if (!g || g.anulado === true || _sv348Norm(g.estado) === 'anulado') return false;
     var emp = String(g.empleadoFbKey || g.empleadoId || g.empFbKey || '');

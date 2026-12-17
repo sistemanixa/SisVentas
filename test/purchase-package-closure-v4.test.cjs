@@ -73,7 +73,8 @@ test('Docker local cierra importaciones del arranque y workers, falla si falta u
  a.equal(require('../cotizador/package.json').scripts.start,'node index.js');
  const files=copies(),start=closure(files,['index.js']),all=closure(files,[...files].filter(f=>f.endsWith('.js')));
  console.log('Docker local',start.size,all.size);
- for(const leaf of ['payment-snapshot.js','labor-guard.js','client-account-projections.js']){
+ a.equal(files.has('ot-stock-link-trial-v4.js'),false);
+ for(const leaf of ['ot-stock-origin-v4.js','ot-stock-wire-v4.js','payment-snapshot.js','labor-guard.js','client-account-projections.js']){
   a.ok(start.has(leaf));files.delete(leaf);
   a.throws(()=>closure(files,['index.js']),e=>e.message.includes('Falta COPY de '+leaf));
   files.add(leaf);

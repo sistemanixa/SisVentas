@@ -527,11 +527,6 @@ function normalizarUrl(url) {
   return /^https?:\/\//i.test(u) ? u : `https://${u}`;
 }
 
-function esBiosegur(proveedor, url) {
-  const txt = `${proveedor.nombre || ''} ${proveedor.web || ''} ${url || ''}`.toLowerCase();
-  return txt.includes('biosegur');
-}
-
 function tipoProveedor(proveedor, url) {
   const txt = `${proveedor.nombre || ''} ${proveedor.web || ''} ${url || ''}`.toLowerCase();
   if (txt.includes('biosegur')) return 'biosegur';

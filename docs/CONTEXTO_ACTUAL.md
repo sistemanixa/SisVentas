@@ -7235,3 +7235,7 @@ El detalle distingue importe contratado y costo recibido, incluso recepción par
 ### V4: verificar dependencias de baja y controles de recepción y ARCA
 
 El paquete aislado sigue inactivo. Mismas 108 dependencias más ot-stock-origin-v4. Pruebas de baja y cobertura conjunta 8/8. Móvil F8 local verificó importes previstos y recibidos en dos recorridos con datos ficticios. No acredita admisión real de la recepción vinculada.
+
+### V4: completar paquete de OT y retirar funciones privadas sin consumidores
+
+Se incorporan dos dependencias al paquete y se comprueban las 316 fuentes locales. Retiradas funciones de nómina y comisiones sin llamadas, manteniendo fecha, eliminación y extracción de proveedores. 9/9 controles focales Node sobre la composición. Sin construir ni publicar imagen.

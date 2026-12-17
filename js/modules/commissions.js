@@ -316,18 +316,6 @@
   function conflictoDetalleComision(error){return (error?.statusCode||error?.httpStatus)===409;}
   function confirmacionInciertaComision(error){var status=error?.statusCode||error?.httpStatus;return error?.svLaborAttempted!==false&&!status&&(['AbortError','TypeError'].includes(error?.name)||/UNCONFIRMED|TIMEOUT|PENDING/.test(error?.code||''))||error?.svLaborAttempted===true&&status>=500;}
 
-  function registroComparable(record){
-    var copy=Object.assign({},record||{});delete copy.fbKey;delete copy.empFbKey;delete copy.movFbKey;return copy;
-  }
-  function detalleVigente(raiz,grupo,movimientos){
-    var actuales=Object.entries(raiz.gastos||{}).map(function(e){return Object.assign({},e[1],{fbKey:e[0]});}).filter(function(g){return esComision(g)&&claveGrupo(g)===grupo.clave;});
-    return actuales.length===grupo.items.length && grupo.items.every(function(g){
-      var actual=actuales.find(function(x){return x.fbKey===g.fbKey;});
-      if(!actual||!window.SVGuardedWrites.equal(registroComparable(actual),registroComparable(g)))return false;
-      var mov=movimientos[g.fbKey];
-      return !mov||window.SVGuardedWrites.equal(registroComparable(((raiz.ctaemp||{})[mov.empFbKey]||{})[mov.movFbKey]),registroComparable(mov));
-    });
-  }
   function comprobarDetalleAbierto(){
     if(!detalleActual||guardandoDetalle||!window.SVGuardedWrites)return;
     if(contextoCargaComision&&!contextoDetalleComisionVigente(contextoCargaComision)){cerrarDetalleComision();return;}
