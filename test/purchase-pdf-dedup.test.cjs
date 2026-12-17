@@ -77,7 +77,7 @@ function element(){
  return {style:{},hidden:false,files:[],textContent:'',isConnected:true,innerHTML:'',
   classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),
    toggle:(x,on)=>on?classes.add(x):classes.delete(x)},
-  setAttribute(){},appendChild(){},addEventListener(){},
+  setAttribute(){},appendChild(){},addEventListener(){},showModal(){this.open=true;},
   querySelector(name){if(!children.has(name))children.set(name,element());return children.get(name);}
  };
 }
@@ -93,13 +93,14 @@ for(const scenario of ['epoch','database','permissions','externalGuard','unchang
   extract('js/modules/exterior-preparation.js','    const priorFocus=document.activeElement;','    const el=document.createElement',context);
   let release,started;
   const pending=new Promise(resolve=>{release=resolve;}),requestStarted=new Promise(resolve=>{started=resolve;});
-  const sandbox={window:root,document:{createElement:element},URL:{createObjectURL:()=> 'blob:fake'},
+  const sandbox={window:root,document:Object.assign(new EventTarget(),{createElement:element}),URL:{createObjectURL:()=> 'blob:fake'},
    crypto:crypto.webcrypto,TextDecoder,AbortController,Uint8Array,btoa,setTimeout,clearTimeout,
    fetch:async()=>{throw Error('No se permite red');}};
   root.SVServiceAuth={headers:async h=>h};
   vm.runInNewContext(read('js/modules/purchase-pdf-import.js'),sandbox,{filename:path.join(source,'js/modules/purchase-pdf-import.js'),importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   const ui=root.SVPurchasePDF.mount({host:element(),currencyAware:true,isCurrent:context.current,
    rows:()=>[{code:'P1',key:'p',description:'Ficticio',usd:10,currency:'ARS'}],apply:async()=>{applyCalls++;}});
+  ui.open();
   const bytes=new Uint8Array(pdfBytes);
   await ui.querySelector('[data-pdf-file]').onchange({target:{files:[{name:'prueba.pdf',type:'application/pdf',size:bytes.length,arrayBuffer:async()=>{started();await pending;return bytes.buffer;}}]}});
   const analysis=ui.querySelector('[data-pdf-analyze]').onclick();

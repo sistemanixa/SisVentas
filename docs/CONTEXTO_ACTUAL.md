@@ -7051,3 +7051,7 @@ Prueba local con datos ficticios y comando de cobro real en memoria. El arnés o
 ### V4: condicionar la baja a ficha, cuenta y haberes del empleado
 
 Se fija la ficha antes de confirmar y se incluyen los dos saldos en las condiciones del guardado coordinado. 68/68 Node, transporte de prueba, sin cambios reales. Ventas y OT todavía dependen de los vínculos cargados. No acredita ausencia global de relaciones ni admisión remota. Referencia separada de Clientes del auditor en skin/clients.cjs: exige identidad, teléfono y dirección, historial por pestaña, 8 a 4 cargas iniciales. Pendiente verificar altas, movimientos y permisos. Sin traslado de la vista ni activación.
+
+### V4: conservar producto y proveedor durante la revisión de PDF
+
+44/44 pruebas Node en la integración. Evita aplicar el archivo a otro destino al cambiar producto o sesión y evita doble guardado. Pendiente navegador y primera carga offline.

@@ -279,7 +279,7 @@
   function revisePDF(draft,changes){
     const next=copy(draft),rows=[...next.rows,...next.extras],seen=new Set();
     if(!changes.length)throw Error('Marcá al menos un precio revisado.');
-    changes.forEach(c=>{const r=rows.find(r=>r.key===c.key),currency=r?.method==='exterior'?'USD':'ARS';
+    changes.forEach(c=>{const matches=rows.filter(r=>r.key===c.key),r=matches.length===1?matches[0]:null,currency=r?.method==='exterior'?'USD':'ARS';
       if(!r||r.method==='stock'||!purchaseQuantity(r)||seen.has(c.key)||String(r.agreed)!==String(c.before)||c.currency!==currency)throw Error('La preparación cambió. Volvé a analizar el comprobante.');
       if(typeof c.after!=='number'||!Number.isFinite(c.after)||c.after<=0)throw Error('Precio revisado inválido');seen.add(c.key);r.agreed=c.after;r.manualPrice=true;
     });return next;
