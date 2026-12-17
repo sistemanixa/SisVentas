@@ -7395,3 +7395,7 @@ Seguridad comprobó cuatro tiempos de servidor iguales, dos recuperaciones y sie
 ### V4: probar la vinculación fiscal sobre el paquete ensamblado
 
 Con SV_V4_VERIFIED_FISCAL se usa el puente empaquetado y se cotejan los bytes del puente, guard y almacén con las fuentes. Dos casos en fuente y dos en paquete local 40613155. Con relaciones incompletas no se adjunta. La referencia histórica 6cb0e515 conserva su prueba separada. Datos ficticios sin emisión.
+
+### V4: enfrentar recepción y entrega sobre las mismas filas SQLite
+
+34/34 controles combinados. Una sola base desde OC emitida. Recepción, entrega y reversión recuperan sus tres comprobantes sin reenviar. Con dos conexiones gana una revisión y la perdedora no mueve stock. Ante entrega sin acuse comprobable el estado sigue incierto. Laboratorio aislado, sin activación.

@@ -1,8 +1,8 @@
 'use strict';
 // F8 local. Parte de una venta con un pago y una OT abierta. El único arranque de índices
-// ocurre antes de preparar la compra. Los tres escenarios comparten el circuito, nunca datos.
-// El proveedor de OC guarda filas y el de OT guarda imágenes. Se traspasa exactamente
-// la imagen de negocio reabierta (sin volver a indexar). No representa un motor compartido.
+// ocurre antes de preparar la compra. Los escenarios comparten el circuito, nunca datos.
+// Ambas operaciones se confirman sobre las mismas filas SQLite. En este laboratorio
+// la tabla local del cliente está separada de oc_data y oc_ack en el mismo archivo.
 const {test}=require('node:test'),a=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
@@ -22,7 +22,8 @@ const Receipt=require('../js/core/purchase-order-receipt-adapter.v1');
 const Joint=require('../js/core/v4/receipt-joint');
 const Projection=require('../js/core/purchase-order-sale-projection.v1');
 const otPath='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p0';
-const OTStore=require('./helpers/ot-history-sqlite.cjs');
+const OTStore=require('./helpers/f8-coordinated-sqlite.cjs');
+const fileFor=dir=>path.join(dir,'client.sqlite');
 const OTService=require('../cotizador/ot-coordinated-delivery-local-v4');
 const OTJoint=require('../js/core/v4/ot-joint-session');
 const OTAdapter=require('../js/core/stock-clean-ot-adapter.v1');
@@ -153,38 +154,46 @@ function check(state,orderKey,quantity,general,paid){
  a.deepEqual(get(state,shape.recordPath(salePath)),shape.image(salePath,data.ventas.s));
 }
 
-async function receive(dir,before,request,lost){
- const file=path.join(dir,'business.sqlite'),{orderKey}=request;
- let sends=0,receiptAckLost=false;
- function session(seed){
-  const db=open(file,seed),client=local(dir,!!seed);
+function receiptSession(dir,orderKey,{submit=false,beforeApply,onSend=()=>{},onResult=()=>{}}={}){
+  const db=open(fileFor(dir)),client=local(dir);
   let proof;
-  const port=db.connect({identity,databaseId,cutId,current});
+  const port=db.connect({identity,databaseId,cutId,current,beforeApply});
   async function readFresh(p){
-   if(seed)return db.point(p);
+   if(submit)return db.point(p);
    proof??=await port.evidence('receipt',orderKey,'receipt01');
    return proof.readFresh(p);
   }
   const joint=Joint.client(async intent=>{
-   sends++;
+   onSend(intent);
    const ack=await port.send('receipt',intent);
    a.equal(ack.committed,true);
+   onResult(ack);
+   return ack;
+  },q=>readFresh('sv_purchase_receipt_origins/v1/'+q.operationId)).create({actor:identity,current,cutId});
+  const pendingStorage={...client.pendingStorage,removeItem:k=>submit?client.pendingStorage.removeItem(k):
+   proof.clear(()=>client.pendingStorage.removeItem(k))};
+  const adapter=Receipt.create({...joint,current,databaseId,cutId,capture:()=>identity,
+   operationId:()=>'receipt01',canReceive:current,pendingStorage,readFresh,projectSale:Projection.create()});
+  const pending=()=>client.pendingStorage.getItem('sv.oc.receipt.pending.v1:'+databaseId+':u:'+orderKey);
+  return {db,pending,adapter,close(){db.close();client.close();}};
+}
+
+async function receive(dir,before,request,lost){
+ const {orderKey}=request;
+ let sends=0,receiptAckLost=false;
+ const s=receiptSession(dir,orderKey,{
+  submit:true,onSend(){sends++;},onResult(){
    if(lost){
     receiptAckLost=true;
     throw Error('ACK de recepción perdido');
    }
-   return ack;
-  },q=>readFresh('sv_purchase_receipt_origins/v1/'+q.operationId)).create({actor:identity,current,cutId});
-  const pendingStorage={...client.pendingStorage,removeItem:k=>seed?client.pendingStorage.removeItem(k):
-   proof.clear(()=>client.pendingStorage.removeItem(k))};
-  const adapter=Receipt.create({...joint,current,databaseId,cutId,capture:()=>identity,
-   operationId:()=>'receipt01',canReceive:current,pendingStorage,readFresh,projectSale:Projection.create()});
-  return {db,client,adapter,close(){db.close();client.close();}};
- }
- const s=session(before);
+  }
+ });
  let committed;
  try{
-  a.deepEqual(s.db.load(),before);
+  const {_f8,...original}=s.db.load();
+  a.equal(_f8.version,1);
+  a.deepEqual(original,before);
   account(s.db.load(),before.sisventas.pagos.p.monto);
   const h=await s.adapter.prepare(request);
   const save=s.adapter.commit(h);
@@ -192,10 +201,10 @@ async function receive(dir,before,request,lost){
   else a.deepEqual(await save,{status:'committed',operationId:'receipt01',orderKey});
   a.equal(receiptAckLost,lost);
   a.equal(s.db.count(),1);
-  a.equal(!!s.client.pending(),lost);
+  a.equal(!!s.pending(),lost);
   committed=s.db.load();
  }finally{s.close();}
- const r=session();
+ const r=receiptSession(dir,orderKey,{onSend:a.fail});
  try{
   a.deepEqual(r.db.load(),committed);
   if(lost){
@@ -203,45 +212,55 @@ async function receive(dir,before,request,lost){
    a.deepEqual(await r.adapter.resolve(orderKey),{status:'committed',operationId:'receipt01',orderKey,recovered:true});
   }
   a.equal((await r.adapter.resolve(orderKey)).status,'none');
-  a.equal(r.client.pending(),undefined);
+  a.equal(r.pending(),null);
   a.equal(sends,1);
   a.equal(r.db.count(),1);
   const ack=r.db.one('receipt01');
   a.ok(ack.committed&&ack.indexProof);
   a.deepEqual([ack.actorUid,ack.orderKey,ack.cutId],['u',orderKey,cutId]);
   a.deepEqual(r.db.load(),committed);
-  return r.db.load();
+  const {_f8,...data}=r.db.load();
+  a.equal(_f8.version,2);
+  return data;
  }finally{r.close();}
 }
 
-async function deliverAndUndo(dir,state,orderKey,quantity,lost){
- const file=path.join(dir,'ot.sqlite');
- const actor={uid:'u',role:'admin',name:'QA',permissionRevision:1,accessVersion:null};
- const isService=(_,product)=>product.service;
- const commands=new Map(),receipts=new Map();
- let sends=0;
- function session(seed,operationId){
-  const store=OTStore.open({file,seed});
+function otSession(dir,operationId,{checkpoint,onSend=()=>{},onResult=()=>{}}={}){
+  const actor={uid:'u',role:'admin',name:'QA',permissionRevision:1,accessVersion:null};
+  const isService=(_,product)=>product.service;
+  const store=OTStore.open(fileFor(dir),{checkpoint});
   const service=OTService.create({mode:'v4-fictional',store,session:()=>identity,isService});
   const client=local(dir);
   const adapter=OTAdapter.create({pendingStorage:client.pendingStorage,databaseId,readFresh:store.read,
    capture:()=>actor,current:who=>who===actor,operationId:()=>operationId,isService,update:a.fail,
    joint:OTJoint.create(async body=>{
-    sends++;
-    commands.set(body.operationId,structuredClone(body));
+    onSend(body);
     const result=await service.execute(body);
     a.equal(result.committed,true);
-    receipts.set(body.operationId,result);
-    if(lost)throw Error('ACK de OT perdido');
+    onResult(body,result);
     return result;
    })});
   return {store,service,adapter,client,close(){client.close();store.close();}};
+}
+
+async function deliverAndUndo(dir,state,orderKey,quantity,lost){
+ const file=fileFor(dir);
+ const commands=new Map(),receipts=new Map();
+ let sends=0;
+ function session(operationId){
+  return otSession(dir,operationId,{
+   onSend(body){sends++;commands.set(body.operationId,structuredClone(body));},
+   onResult(body,result){
+    receipts.set(body.operationId,result);
+    if(lost)throw Error('ACK de OT perdido');
+   }
+  });
  }
  const original=state;
  const delivery='delivery-f8-01',undo='undo-f8-01';
  for(const id of [delivery,undo]){
   const forward=id===delivery;
-  const s=session(forward?state:undefined,id);
+  const s=session(id);
   const before=s.store.inspect();
   let saved;
   try{
@@ -316,20 +335,29 @@ async function deliverAndUndo(dir,state,orderKey,quantity,lost){
  const last=session();
  try{
   const before=last.store.inspect();
-  a.equal(before.seq,3);
+  a.equal(before.seq,4);
   a.deepEqual(before.data,state);
   for(const [id,command] of commands)a.deepEqual(await last.service.resolve(command),receipts.get(id));
   a.equal((await last.adapter.resolve({otKey:'ot'})).status,'none');
   a.deepEqual(last.store.inspect(),before);
   a.equal(sends,2);
+  const oc=open(file);
+  try{
+   const {_f8,...data}=oc.load();
+   a.equal(_f8.version,4);
+   a.deepEqual(data,before.data);
+   a.deepEqual(Object.keys(_f8.archive).sort(),[delivery,undo].sort());
+   a.equal(_f8.guard,undefined);
+   a.equal(oc.count(),1);
+   a.equal(oc.one('receipt01').committed,true);
+  }finally{oc.close();}
  }finally{last.close();}
 }
 
 for(const [quantity,lost,paid] of [[1,true,242],[2,false,242],[2,true,100]]){
  test('F8 venta con pago de $'+paid+', OC y OT, revertir entrega tras recepción '+(quantity===1?'parcial':'total')+(lost?' con acuses perdidos':''),async t=>{
   const {before,request}=await purchase(t,quantity,paid);
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'v4-oc-ot-'));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=workspace(t,before);
   const state=await receive(dir,before,request,lost);
   a.equal(state.sv_sale_financial_dependencies.v1.coverage.revision,before.sv_sale_financial_dependencies.v1.coverage.revision+1);
   a.deepEqual(state.sisventas.pagos,before.sisventas.pagos);
@@ -340,3 +368,112 @@ for(const [quantity,lost,paid] of [[1,true,242],[2,false,242],[2,true,100]]){
    adjustment:2-quantity,receipts:1,deliveries:1,reversals:1,lost}));
  });
 }
+
+function workspace(t,before){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'v4-oc-ot-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ OTStore.init(fileFor(dir),before);
+ local(dir,true).close();
+ return dir;
+}
+
+test('F8 dos conexiones: gana la recepción, la entrega preparada en revisión 1 no toca la 2',async t=>{
+ const {before,request}=await purchase(t,2,100);
+ const dir=workspace(t,before),id='delivery-concurrent-01';
+ let winner,command,sends=0;
+ const stale=otSession(dir,id,{
+  onSend(body){sends++;command=structuredClone(body);},
+  async checkpoint(stage){
+   a.equal(stage,'ready');
+   a.equal(stale.store.read(sku).general,0);
+   // La instantánea OT ya fijó su revisión y su ajuste desde saldo cero.
+   // La otra conexión confirma la OC, pierde el acuse y se recupera por lectura.
+   winner=await receive(dir,before,request,true);
+   a.equal(stale.store.read(sku).general,0);
+   a.equal(get(winner,sku).general,2);
+  }
+ });
+ try{
+  const h=await stale.adapter.prepare({otKey:'ot',kind:'delivery',expectedRevision:1});
+  await a.rejects(stale.adapter.save(h,[{rowKey:'0',productKey:'p0',quantity:2}]),err=>{
+   a.equal(err.code,'SV_STOCK_WRITE_UNCONFIRMED');
+   a.equal(err.cause?.code,'F8_STALE');
+   a.deepEqual([err.cause.expected,err.cause.actual],[1,2]);
+   return true;
+  });
+  a.ok(winner);
+  a.equal(stale.store.readBackup(id),null);
+  a.deepEqual(stale.store.inspect(),{seq:2,data:winner});
+ }finally{stale.close();}
+ const r=otSession(dir,undefined,{onSend:a.fail});
+ try{
+  a.deepEqual(await r.service.resolve(command),{operationId:id,committed:false,status:'unconfirmed'});
+  a.deepEqual(await r.adapter.resolve({otKey:'ot'}),{status:'unknown',operationId:id});
+  await a.rejects(r.adapter.prepare({otKey:'ot',kind:'delivery',expectedRevision:1}),{code:'SV_STOCK_WRITE_UNCONFIRMED'});
+  a.equal(JSON.parse(r.client.pending()).operationId,id);
+  a.equal(r.store.read('sv_labor_receipts/'+id),null);
+  a.equal(r.store.readBackup(id),null);
+  a.deepEqual(r.store.read(otPath),get(before,otPath));
+  a.deepEqual(r.store.inspect(),{seq:2,data:winner});
+  a.equal(sends,1);
+  check(winner,request.orderKey,2,2,100);
+ }finally{r.close();}
+ const peer=open(fileFor(dir));
+ try{
+  a.deepEqual(peer.load(),{...winner,_f8:{version:2}});
+  a.equal(peer.count(),1);
+ }finally{peer.close();}
+});
+
+test('F8 dos conexiones: gana la entrega regularizada y la OC rechaza su plan anterior',async t=>{
+ const {before,request}=await purchase(t,2,100);
+ const dir=workspace(t,before),id='delivery-before-receipt';
+ let winner,sends=0,deliveries=0;
+ const stale=receiptSession(dir,request.orderKey,{
+  submit:true,onSend(){sends++;},
+  async beforeApply(){
+   const other=otSession(dir,id,{onSend(){deliveries++;}});
+   try{
+    a.equal(other.store.inspect().seq,1);
+    const h=await other.adapter.prepare({otKey:'ot',kind:'delivery',expectedRevision:1});
+    a.deepEqual(await other.adapter.save(h,[{rowKey:'0',productKey:'p0',quantity:2}]),
+     {status:'committed',operationId:id});
+    a.equal(other.store.inspect().seq,2);
+    winner=stale.db.load();
+   }finally{other.close();}
+  }
+ });
+ try{
+  const h=await stale.adapter.prepare(request);
+  await a.rejects(stale.adapter.commit(h),err=>{
+   a.equal(err.code,'SV_STOCK_WRITE_REJECTED');
+   a.equal(err.cause?.cause?.code,'SV_OC_RECEIPT_CONFLICT');
+   return true;
+  });
+  a.equal(sends,1);
+  a.equal(deliveries,1);
+  a.deepEqual(stale.db.load(),winner);
+  a.equal(stale.db.count(),0);
+  a.equal(stale.pending(),null);
+ }finally{stale.close();}
+ const reopened=receiptSession(dir,request.orderKey,{onSend:a.fail});
+ try{
+  a.equal((await reopened.adapter.resolve(request.orderKey)).status,'none');
+  a.deepEqual(reopened.db.load(),winner);
+  a.equal(reopened.db.point('sv_purchase_receipt_origins/v1/receipt01'),null);
+  a.equal(reopened.db.one('receipt01'),null);
+ }finally{reopened.close();}
+ const {_f8,...data}=winner;
+ a.equal(_f8.version,2);
+ a.equal(_f8.guard,undefined);
+ a.deepEqual(Object.keys(_f8.archive),[id]);
+ account(data,100);
+ for(const key of ['ventas','pagos','ordenes','listas_materiales'])a.deepEqual(data.sisventas[key],before.sisventas[key],key);
+ const stock=get(data,sku),ot=get(data,otPath);
+ a.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision],[0,2,1]);
+ a.equal(ot.materiales[0].entregada,2);
+ a.equal(ot.remitosEntrega[id].ajustesStock[0].regularizado,2);
+ a.deepEqual(data.sisventas.compras_resumen.inventario_operativo.p0,Op.summary('inventario_operativo',stock));
+ a.deepEqual(F.normalizeRtdb(get(data,listOT)),F.normalizeRtdb(Lists.summary('ordenes_trabajo',ot)));
+ Graph.validateRecord(otPath,ot,get(data,Graph.recordPath(otPath)));
+});
