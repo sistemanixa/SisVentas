@@ -25,7 +25,7 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "06979af5cef92f79e757167df5126e5326051b293a1d5d6647e651f3a813214c",
+    "inputs": "27d60d9fdf38b92442f27756196aac6920fed6c355cb47d65c5d3d046b80bb96",
     "tables": "08ca9596e4eeb930285b5e770f057571bdd73cffddf58de388e21e2f6987985d"
   },
   "pins": {
@@ -44,7 +44,7 @@
     "docs/OPTIMIZACION_SERVIDOR_20261125.json": "bc8bc6c6279a7b5c4a1a57033ee8bdc0c7c86419b13a6ffd6785948e6f23cd01",
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
-    "index.html": "69ae356cf496e4505121364cf7496c7285c28bef0ec99a514fb5132f6e71c5f2",
+    "index.html": "f487ece6a1f5b6da228e84cfe85f691af849c60ffb77b9765923a151a150e02c",
     "js/app.v4.0.0.js": "b9c9315983428cfdb558f6b5c88a65ce29b069c97a44376aa0642546c3ed282c",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
@@ -487,7 +487,6 @@
     "js/modules/paraguay-shopping-access.js": "754545cc7b79076d2ccb032cb1cd4bf97b74cdd961f94453d358bf52bc7a5bdd",
     "js/modules/partial-invoices.js": "3565f0690d195020ced53669ae2d5efc3095fcd883157e5c023cd8c639a73b17",
     "js/modules/payment-actor-labels.v1.js": "828883b77ac824fdec000a9cd36a15c29990bd5ffed578edd030881d947b9707",
-    "js/modules/payroll-duplicate-guard.js": "3afe9a95b51512dc32506fbb0e8673a5d53d665e84947eec5cadba9b0ae56824",
     "js/modules/payroll-legacy-migration.js": "c0ba7e4a79d66d505f7653aa68acee7430b736543d7ac24920c0a38b4ba5e7b6",
     "js/modules/payroll-legacy-sac.js": "d78f833d78307ae64e1df80fe9b5fa18b379b7c7ecd7ba0c9fa77d092b82f64e",
     "js/modules/payroll-pending-review.js": "c2bf391ea8d521c6add3cb88ed30a77e5fc6c10d3700b87894b043ece6889a4f",

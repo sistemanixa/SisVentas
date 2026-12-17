@@ -7259,3 +7259,7 @@ SQLite local con evidencia externa independiente de la petición, respaldo y rev
 ### V4: conservar identidad histórica y comprobar los campos de Clientes y Relevamientos
 
 195/195 Node. Los formularios nuevos requieren apellido y nombre o razón social, teléfono y dirección. Se conservan nombres compuestos y campos de clientes históricos al editar otros datos. Relevamientos exporta los cálculos antes de instalar manejadores. La huella de baja se verificó con 109 dependencias.
+
+### V4: retirar el módulo huérfano de nómina de la carga y la caché
+
+238/238 Node. El módulo retirado no exportaba funciones ni registraba acciones. Los controles de nómina permanecen. Se actualizó la referencia de la acción V4 para los campos de Clientes sin cambiar la comprobación histórica.

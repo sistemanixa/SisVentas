@@ -17,7 +17,8 @@ const v4Reviewed={
  imprimirComprobanteVentaActual:'5ccd566d3eb3b809b3fb963b2346d16b39943520e6c360ed14dbf5daac6a9984',
  // La respuesta tardía ya no repone el mensaje en otra sesión o carga del canal.
  chatEnviar:'65ef71098ec33408b88fa2e2f7d9278fc5044b668feaad88fbe069eade87f0fc',
- guardarNuevoGenerico:'4f6b73d474c0a8b3308b7798d924c0bef5a99f158bbb6662413004ac13d4e13b',
+ // V4 valida campos y conserva la identidad previa antes de delegar en guardarClienteDesdeModal.
+ guardarNuevoGenerico:'3f7c1d3db5c13d573d33f408a6cc8283174f5e483526e010fdd2ab68015d99f0',
  guardarGarantia:'ac6fbf2b94ace3758c1d99b5c9cf8be14cf236bc229ad571af4d8de684ea4dcb'
 };
 for(const change of changes.filter(change=>!['registrarMovCaja','toggleChecklistFase'].includes(change.name)))test(change.name+' active action retains the reviewed acknowledged operation',()=>{
