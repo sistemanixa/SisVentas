@@ -38,10 +38,10 @@ test('abrir OT legada resuelve cliente/dirección en memoria sin persistir; vinc
  const app=readActiveApp().source,start=app.indexOf('  // Las OT manuales antiguas guardaban sólo el nombre.'),end=app.indexOf('  // Mostrar/ocultar botón de Maps según si hay dirección',start);
  assert.ok(start>0&&end>start);const writes=[],input={value:'',dataset:{},style:{}};
  const c={console,Date,Promise,ot:{fbKey:'legacy',cliente:'Cliente ficticio'},esOTManual:true,document:{getElementById:()=>input},
-  _svResolverClienteRegistro:()=>({fbKey:'client',id:'C-DEMO',nombre:'Cliente ficticio',dir:'Domicilio verificado'}),
-  _otResolverDireccionCliente:ot=>ot.dir||'Domicilio verificado',clienteVinculoOperacion:()=>({clientePrincipalKey:'client',domicilioFbKey:'address',domicilioCategoria:'principal'}),
+  clientesData:[{fbKey:'client',id:'C-DEMO',nombre:'Cliente ficticio',dir:'Domicilio verificado'}],ventasList:null,
+  clienteVinculoOperacion:()=>({clientePrincipalKey:'client',domicilioFbKey:'address',domicilioCategoria:'principal'}),
   fbGuardarOT:async ot=>{writes.push(JSON.parse(JSON.stringify(ot)));}};
- c.window=c;c.CHECKLISTS={};load(c,['normalizarChecklistOT','otHuellaDetalle','_otAplicarClienteVinculado']);vm.runInContext(app.slice(start,end),c);await Promise.resolve();
+ c.window=c;c.CHECKLISTS={};load(c,['_svTxtNombre','svNombreClienteRapido','svClienteRapidoUnico','_otResolverDireccionCliente','normalizarChecklistOT','otHuellaDetalle','_otAplicarClienteVinculado']);vm.runInContext(app.slice(start,end),c);await Promise.resolve();
  assert.equal(writes.length,0);assert.equal(c.ot.dir,'Domicilio verificado');assert.equal(c.ot.clienteFbKey,'client');assert.equal(input.value,'Domicilio verificado');
  await c._otAplicarClienteVinculado(c.ot,{fbKey:'client',nombre:'Cliente ficticio',dir:'Cambio explícito'},true);
  assert.equal(writes.length,1);assert.equal(writes[0].dir,'Cambio explícito');
@@ -49,6 +49,8 @@ test('abrir OT legada resuelve cliente/dirección en memoria sin persistir; vinc
 
 test('una OT ambigua no recibe vínculo ni domicilio inventado al abrir',()=>{
  const app=readActiveApp().source,start=app.indexOf('  // Las OT manuales antiguas guardaban sólo el nombre.'),end=app.indexOf('  // Mostrar/ocultar botón de Maps según si hay dirección',start);
- const input={value:''},c={ot:{fbKey:'ambiguous',cliente:'Nombre compartido'},esOTManual:true,document:{getElementById:()=>input},_svResolverClienteRegistro:()=>null,_otResolverDireccionCliente:()=>'',_otAplicarClienteVinculado:assert.fail,fbGuardarOT:assert.fail};
- vm.runInNewContext(app.slice(start,end),c);assert.equal(input.value,'');assert.equal(c.ot.clienteFbKey,undefined);assert.equal(c.ot.dir,undefined);
+ const input={value:''},c={ot:{fbKey:'ambiguous',cliente:'Nombre compartido'},esOTManual:true,document:{getElementById:()=>input},ventasList:null,_otAplicarClienteVinculado:assert.fail,fbGuardarOT:assert.fail};
+ c.clientesData=[{fbKey:'a',nombre:'Nombre compartido'},{fbKey:'b',nombre:'Nombre compartido'}];
+ load(c,['_svTxtNombre','svNombreClienteRapido','svClienteRapidoUnico','_otResolverDireccionCliente']);
+ vm.runInContext(app.slice(start,end),c);assert.equal(input.value,'');assert.equal(c.ot.clienteFbKey,undefined);assert.equal(c.ot.dir,undefined);
 });

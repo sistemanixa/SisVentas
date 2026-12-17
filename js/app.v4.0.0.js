@@ -2316,38 +2316,68 @@ function _ocultarDropGlobal() {
   if(_gDropInputRef){_gDropInputRef.setAttribute('aria-expanded','false');_gDropInputRef.removeAttribute('aria-activedescendant');}
 }
 
+function svNombreClienteRapido(c) {
+  var nombre = String(c.nombre || '').trim();
+  var ap = String(c.apellidos || c.apellido || '').trim();
+  if (ap && !(' '+_svTxtNombre(nombre)).endsWith(' '+_svTxtNombre(ap))) nombre = (nombre+' '+ap).trim();
+  return nombre || c.razonSocial || c.razon_social || c.empresa || '';
+}
+
+function svBuscarClientesRapidos(valor, limite) {
+  var palabras = _svTxtNombre(valor).split(' ');
+  var resultados = [];
+  for (var c of clientesData || []) {
+    if (!c || c.activo === false || !(c.fbKey || c.id)) continue;
+    var texto = _svTxtNombre([svNombreClienteRapido(c),c.empresa,c.razonSocial,c.razon_social,c.id,c.dir,c.direccion,c.domicilio].join(' '));
+    if (palabras.every(function(p){ return texto.includes(p); })) resultados.push(c);
+    if (resultados.length === limite) break;
+  }
+  return resultados;
+}
+
+function svClienteRapidoUnico(clave, nombre) {
+  var key = String(clave || '').trim(), texto = _svTxtNombre(nombre);
+  if (!key && !texto) return null;
+  var encontrado = null;
+  for (var c of clientesData || []) {
+    if (!c || c.activo === false) continue;
+    if (key ? String(c.fbKey || c.id || '') !== key :
+        ![svNombreClienteRapido(c),c.empresa,c.razonSocial,c.razon_social].some(function(n){return _svTxtNombre(n) === texto;})) continue;
+    if (encontrado) return null;
+    encontrado = c;
+  }
+  return encontrado;
+}
+
 function filterCli(val) {
   var v = (typeof val === 'string' ? val : '').trim().toLowerCase();
   var inp = document.getElementById('cli-inp');
   if (!inp) return;
   var fbSeleccionado = String((document.getElementById('cli-fbkey') || {}).value || '');
-  var clienteSeleccionado = (clientesData || []).find(function(c){ return String(c.fbKey || '') === fbSeleccionado; });
-  if (fbSeleccionado && (!clienteSeleccionado || String(clienteSeleccionado.nombre || '').trim().toLowerCase() !== v)) {
+  var clienteSeleccionado = svClienteRapidoUnico(fbSeleccionado);
+  if (fbSeleccionado && (!clienteSeleccionado || String(svNombreClienteRapido(clienteSeleccionado)).trim().toLowerCase() !== v)) {
     var fbLimpiar = document.getElementById('cli-fbkey'); if (fbLimpiar) fbLimpiar.value = '';
     var idLimpiar = document.getElementById('id-cli'); if (idLimpiar) idLimpiar.value = '';
     var dirLimpiar = document.getElementById('cli-dir-hidden'); if (dirLimpiar) dirLimpiar.value = '';
     mostrarDomicilioOperacionSeleccionado('cli-domicilio-seleccion', null);
   }
-  var lista = (clientesData || []).filter(function(c){ return c && c.activo !== false; });
-  var matches = v
-    ? lista.filter(function(c){ return (c.nombre||'').toLowerCase().includes(v)||(c.empresa||'').toLowerCase().includes(v)||String(c.id||'').includes(v); })
-    : lista.slice(0,8);
+  var matches = svBuscarClientesRapidos(v,v?10:8);
   if (!matches.length) { _ocultarDropGlobal(); return; }
   var html = matches.slice(0,10).map(function(c) {
     var empresa = c.empresa ? '<div style="font-size:11px;color:var(--text3)">'+escapeHTML(c.empresa)+'</div>' : '';
     var categoria = _clienteCategoriaSede(c) || 'Domicilio';
     return '<div class="di" style="padding:8px 12px;cursor:pointer;border-bottom:0.5px solid var(--border)" onmousedown="_gSelCliById(\''+String(c.fbKey||c.id)+'\')">' +
-      '<div style="font-weight:500;font-size:13px">'+escapeHTML(c.nombre)+'</div>'+empresa+
-      '<div style="font-size:11px;color:var(--text3)"><strong>'+escapeHTML(categoria)+'</strong>'+(c.dir?' · '+escapeHTML(c.dir):'')+(clienteTelefono(c)?' · '+escapeHTML(clienteTelefono(c)):'')+'</div>'+
+      '<div style="font-weight:500;font-size:13px">'+escapeHTML(svNombreClienteRapido(c))+'</div>'+empresa+
+      '<div style="font-size:11px;color:var(--text3)"><strong>'+escapeHTML(categoria)+'</strong>'+((c.dir||c.direccion||c.domicilio)?' · '+escapeHTML(c.dir||c.direccion||c.domicilio):'')+(clienteTelefono(c)?' · '+escapeHTML(clienteTelefono(c)):'')+'</div>'+
     '</div>';
   }).join('');
   _mostrarDropGlobal(inp, html);
 }
 
 function _gSelCliById(id) {
-  var c = (clientesData||[]).find(function(x){ return String(x.fbKey||'')===String(id) || String(x.id)===String(id); });
-  if (!c) return;
-  selCli(c.id, c.nombre, c.dir||c.direccion||c.domicilio||'', c.fbKey||c.id||'');
+  var c = svClienteRapidoUnico(id);
+  if (!c) { selCli(null, '', '', ''); return; }
+  selCli(c.id, svNombreClienteRapido(c), c.dir||c.direccion||c.domicilio||'', c.fbKey||c.id||'');
 }
 
 function selCli(id, nombre, dir, fbKey) {
@@ -2356,10 +2386,10 @@ function selCli(id, nombre, dir, fbKey) {
   var dirEl= document.getElementById('cli-dir-hidden');
   var fbEl = document.getElementById('cli-fbkey');
   if (inp)  inp.value  = nombre;
-  if (idEl) idEl.value = String(id).padStart(4,'0');
+  if (idEl) idEl.value = id == null ? '' : String(id).padStart(4,'0');
   if (dirEl)dirEl.value= dir || '';
   if (fbEl) fbEl.value = fbKey || '';
-  var cliente = (clientesData || []).find(function(c){ return String(c.fbKey || c.id || '') === String(fbKey || id || ''); });
+  var cliente = svClienteRapidoUnico(fbKey || id);
   mostrarDomicilioOperacionSeleccionado('cli-domicilio-seleccion', cliente);
   _ocultarDropGlobal();
 }
@@ -32468,6 +32498,12 @@ function abrirFichaEquipo(fbKey) {
   svPostventaFormulario('equipos',true,fbKey,eq);
   equipoActual = fbKey;
   eqFotosTemp = [];
+  var inputCliente = document.getElementById('eq-f-cliente');
+  if (inputCliente?.dataset) {
+    delete inputCliente.dataset.clienteKey;
+    delete inputCliente.dataset.clienteNombre;
+    delete inputCliente.dataset.clienteDir;
+  }
   document.getElementById('eq-ficha-titulo').textContent = eq.descripcion || 'Ficha de equipo';
   // Llenar campos
   var _v = function(id, val){ var el=document.getElementById(id); if(el) el.value=val||''; };
@@ -32505,6 +32541,12 @@ function abrirNuevoEquipo() {
   svPostventaFormulario('equipos',true);
   equipoActual = null;
   eqFotosTemp = [];
+  var inputCliente = document.getElementById('eq-f-cliente');
+  if (inputCliente?.dataset) {
+    delete inputCliente.dataset.clienteKey;
+    delete inputCliente.dataset.clienteNombre;
+    delete inputCliente.dataset.clienteDir;
+  }
   var _c = function(id){ var el=document.getElementById(id); if(el) el.value=''; };
   ['eq-f-cat','eq-f-modelo','eq-f-desc','eq-f-serie','eq-f-serie2','eq-f-cliente','eq-f-dir','eq-f-fecha','eq-f-venta','eq-f-obs'].forEach(_c);
   document.getElementById('eq-f-fecha').value = svFechaLocalISO();
@@ -51327,22 +51369,19 @@ function _otResolverDireccionCliente(ot) {
 
   // 1) La ficha actual del cliente es la fuente principal para las OT vinculadas.
   var clientesArr = Array.isArray(clientesData) ? clientesData : Object.values(clientesData||{});
-  var referencias = [
-    ot && (ot.clienteFbKey || ot.clienteKey || ot.clienteId || ot.idCliente || ot.id_cli),
-    ventaOrigen && (ventaOrigen.clienteFbKey || ventaOrigen.clienteKey || ventaOrigen.clienteId || ventaOrigen.idCliente)
-  ].filter(Boolean).map(String);
-  var cliRelacionado = referencias.length ? clientesArr.find(function(c){
-    return [c.id,c.fbKey,c.key,c.codigo].filter(Boolean).map(String).some(function(valor){ return referencias.indexOf(valor) >= 0; });
-  }) : null;
-  if (!cliRelacionado) {
-    var nombreOT = String((ot && (ot.cliente || ot.clienteNombre)) || (ventaOrigen && ventaOrigen.cliente) || '').trim();
-    // Una OT manual recién creada no tiene cliente. Nunca debe hacer coincidir
-    // ese valor vacío con campos opcionales vacíos de la primera ficha.
-    if (nombreOT) {
-      cliRelacionado = typeof _svResolverClienteRegistro === 'function'
-        ? _svResolverClienteRegistro({ cliente:nombreOT }, true)
-        : null;
-    }
+  var fuente = ot && (ot.clienteFbKey || ot.clienteKey || ot.clienteId || ot.idCliente || ot.id_cli) ? ot : ventaOrigen;
+  var clave = fuente && (fuente.clienteFbKey || fuente.clienteKey);
+  var id = fuente && (fuente.clienteId || fuente.idCliente || fuente.id_cli);
+  var cliRelacionado = null;
+  if (clave || id) {
+    var fichas = clientesArr.filter(function(c) {
+      if (clave) return String(c.fbKey || c.key || '') === String(clave);
+      return [c.id,c.codigo].filter(Boolean).map(String).includes(String(id));
+    });
+    if (fichas.length === 1) cliRelacionado = fichas[0];
+  } else {
+    var nombreOT = (ot && (ot.cliente || ot.clienteNombre)) || (ventaOrigen && ventaOrigen.cliente);
+    if (nombreOT) cliRelacionado = svClienteRapidoUnico('',nombreOT);
   }
   var dir = leerDir(cliRelacionado);
   if (dir) return dir;
@@ -51358,18 +51397,14 @@ function _otResolverDireccionCliente(ot) {
 function _otClientePorClave(clave) {
   var buscada = String(clave || '').trim();
   if (!buscada) return null;
-  return (clientesData || []).find(function(cliente) {
-    return typeof _svClienteClaves === 'function'
-      ? _svClienteClaves(cliente).indexOf(buscada) >= 0
-      : [cliente.fbKey, cliente.id, cliente.codigo].filter(Boolean).map(String).indexOf(buscada) >= 0;
-  }) || null;
+  return svClienteRapidoUnico(buscada);
 }
 
 function _otAplicarClienteVinculado(ot, cliente, guardar) {
   if (!ot || !cliente) return Promise.resolve(null);
   var claveFirebase = String(cliente.fbKey || cliente.key || '').trim();
   var claveVisible = String(cliente.id || cliente.codigo || claveFirebase).trim();
-  var nombre = String(cliente.nombre || cliente.razonSocial || cliente.empresa || '').trim();
+  var nombre = svNombreClienteRapido(cliente);
   var direccion = String(cliente.direccion || cliente.dir || cliente.domicilio || cliente.address || '').trim();
   var vinculo = clienteVinculoOperacion(cliente);
 
@@ -51409,24 +51444,23 @@ function _otAplicarClienteVinculado(ot, cliente, guardar) {
 function otClienteManualEscribiendo(inp) {
   if (!inp || inp.readOnly) return;
   var nombreSeleccionado = String(inp.dataset.clienteNombre || '').trim();
-  if (String(inp.value || '').trim() !== nombreSeleccionado) inp.dataset.clienteKey = '';
+  if (String(inp.value || '').trim() !== nombreSeleccionado) { inp.dataset.clienteKey = ''; delete inp.dataset.clienteAplicado; }
   filterDrop('ot-det-cliente', 'ot-det-cliente-drop');
 }
 
 function otClienteManualConfirmar(inp) {
   if (!inp || inp.readOnly) return;
   var clave = String(inp.dataset.clienteKey || '').trim();
-  var cliente = _otClientePorClave(clave);
-  if (!cliente && String(inp.value || '').trim()) {
-    cliente = _svResolverClienteRegistro({ cliente:String(inp.value || '').trim() }, true);
-  }
+  var cliente = svClienteRapidoUnico(clave,inp.value);
   if (cliente) {
+    if (clave && inp.dataset.clienteAplicado === clave && inp.dataset.clienteNombre === inp.value) return;
     otSeleccionarClienteManual(cliente.fbKey || cliente.id || cliente.codigo || '', cliente.nombre || '');
     return;
   }
   var ot = (otData || []).find(function(actual) {
     return actual && (actual.id === otActualId || actual.fbKey === otActualId);
   });
+  inp.dataset.clienteKey = '';
   inp.value = ot ? (ot.cliente || '') : '';
   inp.dataset.clienteNombre = inp.value;
   notify('Seleccioná un cliente cargado desde la lista');
@@ -51437,19 +51471,21 @@ function otSeleccionarClienteManual(clave, nombre) {
     return actual && (actual.id === otActualId || actual.fbKey === otActualId);
   });
   if (!ot || otResolverOrigen(ot) !== 'manual') return;
-  var cliente = _otClientePorClave(clave) ||
-    _svResolverClienteRegistro({ cliente:nombre || '' }, true);
+  var cliente = svClienteRapidoUnico(clave,nombre);
   if (!cliente) {
     notify('No se encontró la ficha del cliente');
     return;
   }
   _ocultarDropGlobal();
+  var campo = document.getElementById('ot-det-cliente');
+  if (campo) campo.dataset.clienteAplicado = String(cliente.fbKey || cliente.id);
   _otAplicarClienteVinculado(ot, cliente, true)
     .then(function() {
       notify('✓ Cliente y dirección vinculados a la OT');
       if (!String(ot.dir || '').trim()) notify('El cliente no tiene una dirección cargada en su ficha');
     })
     .catch(function(error) {
+      if (campo) delete campo.dataset.clienteAplicado;
       notify('No se pudo vincular el cliente: ' + error.message);
     });
 }
@@ -51783,6 +51819,7 @@ async function verOT(id) {
   if (clienteInp) {
     clienteInp.value = ot.cliente||'';
     clienteInp.dataset.clienteKey = String(ot.clienteFbKey || ot.clienteKey || ot.clienteId || ot.idCliente || '');
+    delete clienteInp.dataset.clienteAplicado;
     clienteInp.dataset.clienteNombre = ot.cliente || '';
     clienteInp.readOnly = !puedeEditarOrigen;
     clienteInp.style.background = puedeEditarOrigen ? '' : 'var(--bg3)';
@@ -51793,7 +51830,8 @@ async function verOT(id) {
   document.getElementById('ot-det-hora').value = ot.hora||'';
   // Las OT manuales antiguas guardaban sólo el nombre. Si coincide exactamente
   // con una ficha, se completa el vínculo canónico y se toma su domicilio real.
-  var clienteOTResuelto = _svResolverClienteRegistro(ot, true);
+  var clienteOTResuelto = esOTManual && !ot.clienteFbKey && !ot.clienteKey &&
+    !ot.clienteId && !ot.idCliente && !ot.id_cli && svClienteRapidoUnico('',ot.cliente || ot.clienteNombre);
   if (esOTManual && clienteOTResuelto && !(ot.clienteFbKey || ot.clienteKey)) {
     _otAplicarClienteVinculado(ot, clienteOTResuelto, false);
   }
@@ -59231,22 +59269,29 @@ function filterDrop(inputId, dropId) {
   if (!inp) return;
   var v = inp.value.trim().toLowerCase();
   if (inp.dataset.clienteNombre && inp.dataset.clienteNombre.trim().toLowerCase() !== v) {
+    if (inputId === 'eq-f-cliente') {
+      var dirEquipo = document.getElementById('eq-f-dir');
+      if (dirEquipo && dirEquipo.value === inp.dataset.clienteDir) dirEquipo.value = '';
+      delete inp.dataset.clienteDir;
+    }
     inp.dataset.clienteKey = '';
     inp.dataset.clienteNombre = '';
   }
   if (!v) { _ocultarDropGlobal(); return; }
-  var matches = (clientesData||[]).filter(function(c){ return c && c.activo !== false && (c.nombre||'').toLowerCase().includes(v); });
+  var rapido = ['pp-cli','eq-f-cliente','ot-det-cliente'].includes(inputId);
+  var matches = rapido ? svBuscarClientesRapidos(v,10) : (clientesData||[]).filter(function(c){ return c && c.activo !== false && (c.nombre||'').toLowerCase().includes(v); });
   var btnAgregar = '<div style="padding:10px 12px;cursor:pointer;border-top:0.5px solid var(--border);font-size:13px;color:var(--blue);display:flex;align-items:center;gap:8px;font-weight:500" onmousedown="event.preventDefault();_abrirAltaRapidaCliente(\''+inputId+'\',\''+inp.value.trim().replace(/'/g,"\\'")+'\')"><i class="ti ti-user-plus"></i> Agregar cliente nuevo</div>';
   if (!matches.length) {
     _mostrarDropGlobal(inp, '<div style="padding:8px 12px;font-size:12px;color:var(--text3)">Sin resultados</div>' + btnAgregar);
     return;
   }
   var html = matches.slice(0,10).map(function(c) {
-    var dir = c.direccion || c.dir || c.domicilio || '';
+    var nombre = rapido ? svNombreClienteRapido(c) : c.nombre;
+    var dir = (inputId === 'eq-f-cliente' && c.dir) || c.direccion || c.dir || c.domicilio || '';
     var subtext = dir ? '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+escapeHTML(dir)+'</div>' : '';
     return '<div style="padding:8px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);font-size:13px" ' +
-      'onmousedown="_gFilterDropSel(\''+inputId+'\',\''+escapeHTML(c.nombre).replace(/'/g,"\\'")+'\',\''+escapeHTML(c.fbKey||c.id||'').replace(/'/g,"\\'")+'\')">'+
-      '<div>'+escapeHTML(c.nombre)+'</div>'+subtext+
+      'onmousedown="event.preventDefault();_gFilterDropSel(\''+inputId+'\',\''+escapeHTML(nombre).replace(/'/g,"\\'")+'\',\''+escapeHTML(c.fbKey||c.id||'').replace(/'/g,"\\'")+'\')">'+
+      '<div>'+escapeHTML(nombre)+'</div>'+subtext+
       '</div>';
   }).join('') + btnAgregar;
   _mostrarDropGlobal(inp, html);
@@ -59403,6 +59448,26 @@ async function garantiaVentaSeleccionada(select) {
 
 function _gFilterDropSel(inputId, valor, fbKey) {
   var inp = document.getElementById(inputId);
+  if (['pp-cli','eq-f-cliente','ot-det-cliente'].includes(inputId)) {
+    var elegido = svClienteRapidoUnico(fbKey,valor);
+    if (!inp || !elegido || svNombreClienteRapido(elegido) !== valor) {
+      if (inp) { inp.value = ''; inp.dataset.clienteKey = ''; inp.dataset.clienteNombre = ''; }
+      if (inputId === 'pp-cli') {
+        var idPpto = document.getElementById('pp-cli-id');
+        if (idPpto) idPpto.value = '';
+        actualizarAccesoVentasClientePpto(null);
+        mostrarDomicilioOperacionSeleccionado('pp-domicilio-seleccion',null);
+      }
+      _ocultarDropGlobal();
+      return;
+    }
+    fbKey = elegido.fbKey || elegido.id;
+    if (inputId === 'eq-f-cliente') {
+      var dirEquipo = document.getElementById('eq-f-dir');
+      inp.dataset.clienteDir = elegido.dir || elegido.direccion || elegido.domicilio || '';
+      if (dirEquipo) dirEquipo.value = inp.dataset.clienteDir;
+    }
+  }
   if (inp) {
     inp.value = valor;
     inp.dataset.clienteKey = fbKey || '';
@@ -59424,9 +59489,7 @@ function _gFilterDropSel(inputId, valor, fbKey) {
   }
   // Callback especial para presupuesto
   if (inputId === 'pp-cli') {
-    var cli = fbKey
-      ? (clientesData||[]).find(function(c){ return String(c.fbKey||c.id||'') === String(fbKey||''); })
-      : _svResolverClienteRegistro({ cliente: valor }, true);
+    var cli = elegido;
     if (cli) {
       var idEl = _get('pp-cli-id');
       if (idEl) idEl.value = cli.fbKey || cli.id || '';
@@ -59461,11 +59524,7 @@ function ventasValidasDeCliente(cli, fuente) {
 function clienteSeleccionadoPpto() {
   var key = String((document.getElementById('pp-cli-id') || {}).value || '').trim();
   var nombre = String((document.getElementById('pp-cli') || {}).value || '').trim();
-  if (key) {
-    var porKey = (clientesData || []).find(function(c){ return _svClienteClaves(c).indexOf(key) >= 0; });
-    if (porKey) return porKey;
-  }
-  return _svResolverClienteRegistro({ cliente:nombre }, true);
+  return svClienteRapidoUnico(key,nombre);
 }
 
 function actualizarAccesoVentasClientePpto(cli) {

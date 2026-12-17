@@ -7267,3 +7267,7 @@ SQLite local con evidencia externa independiente de la petición, respaldo y rev
 ### V4: guardar Clientes y domicilios en un comando y recuperar el resultado
 
 Ficha, vínculo, grupo y OT aplicables bajo la misma decisión. Sin coordinación se detiene el intento. Retirados dos escritores secundarios. 223/223 en pruebas de formulario y regresión más 52/52 de integración Node. Prueba de 1280 con dos domicilios en la variante previa al ajuste de lectura tardía, sin escritura real.
+
+### V4: unificar la selección por cliente y sede en venta, presupuesto, equipos y OT
+
+Se conserva la clave técnica del cliente elegido y se descartan asignaciones ambiguas. 153/153 Node, incluyendo el circuito de Clientes. Pendiente recontrol en navegador del conjunto exacto.
