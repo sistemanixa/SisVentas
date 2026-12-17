@@ -7143,3 +7143,7 @@ Compras. Se validan ficha, sesión, permiso y proveedor antes del envío y despu
 ### V4: verificar condición fiscal del receptor por identidad y conservarla en notas de crédito
 
 QA 157 pruebas técnicas. Integración 77/77 incluyendo control de inventario, cambios de referencias sólo de línea. Ficha individual y titular del grupo. Cliente y servicio deben validarse y habilitarse juntos. Faltan homologación, interfaz autorizada y datos históricos incompletos. Sin emisión ni despliegue.
+
+### V4: confirmar compras vinculadas sin reservar ni descontar existencias
+
+Opción interna clean-v1 para confirmaciones de compra vinculadas. Se cotejan stock y revisiones sin reservar. Sólo la recepción suma a General. 37 pruebas locales aprobadas. El cuerpo solicitado por el usuario no activa el modo. Pendiente proveedor autorizado. Revisión transversal anterior de Facturación y Compras en 43 archivos, 264 aprobadas, ocho omitidas.

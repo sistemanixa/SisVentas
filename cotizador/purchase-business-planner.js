@@ -11,6 +11,7 @@ const condition=(path,value)=>value==null?{path,present:false}:{path,present:tru
 async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,stockMode='legacy'}){
  if(!request||request.schema!==1||!key(request.operationId)||!key(actor)||!Number.isSafeInteger(stamp)||stamp<=0||!request.input||typeof request.input!=='object')throw fail();
  const body=request.input,preconditions=[];
+ if(['confirm','receipt'].includes(request.kind)&&(!['legacy','clean-v1'].includes(stockMode)||Object.hasOwn(body,'stockMode')||Object.hasOwn(request,'stockMode')))throw fail();
  if(request.kind==='gather-sources'){if(gatherEnabled!==true)throw fail();const {expectedHash,...raw}=body;const gather=require('./purchase-gather-plan').input(raw);if(expectedHash!==F.sourceDigest(null)&&gather.preparationKey===null||gather.preparationKey!==null&&expectedHash!==gather.expectedPreparationHash)throw fail();const result=await require('./purchase-gather-plan').plan({request:{...request,input:gather},read,query,actor,stamp});if(result.reused)throw Object.assign(fail(),{code:'SV_PURCHASE_GATHER_REUSED',preparationKey:result.preparationKey});return result;}
  if(typeof body.expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedHash))throw fail();
  if(require('./purchase-split-recovery-input').KINDS.includes(request.kind))return require('./purchase-split-recovery-input').plan({request,read,query,actor,stamp});
@@ -73,6 +74,11 @@ async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,s
   }
   const protocol=await read('sv_purchase_protocol/config');
   const result=await Request.plan({request:normalized,read,query,actor,stamp,maxTargets:protocol?.approvalSchema===2?4096:512});
+  if(request.kind==='receipt'&&stockMode==='clean-v1'){
+   const stocks=result.records.filter(row=>row.path.startsWith('sisventas/inventario_operativo/'));
+   if(!stocks.length||stocks.some(row=>!Confirmation.cleanStock(row.before))||
+      F.sourceDigest(result.dependencySources['sisventas/ordenes/'+body.orderKey])!==body.expectedHash)throw fail();
+  }
   // Request captures its own order. Bind that snapshot to the operator's reviewed version.
   if((request.kind==='order-status'||request.kind==='order-delete')&&
      F.sourceDigest(result.dependencySources['sisventas/ordenes/'+body.orderKey])!==body.expectedHash)throw fail();
@@ -122,7 +128,17 @@ async function planChecked({request,read,query,actor,stamp,gatherEnabled=false,s
  const date=new Date(stamp).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}),planned=list.simuladorParaguay?Generate.plan({...list,fbKey:body.listKey},sim,{stamp,date,actor}):Local.plan({...list,fbKey:body.listKey},{stamp,date,actor}),orders={},inventory={};
  for(const order of planned){orders[order.fbKey]=await read('sisventas/ordenes/'+order.fbKey);for(const item of order.items){const product=item.productoKey||item.codigo;if(!key(product))throw fail();if(!Object.hasOwn(inventory,product))inventory[product]=await read('sisventas/inventario_operativo/'+product);}}
  for(const row of sim.rows||[])if(row.purchaseExcluded!==true&&Number(row.existing)>0){const product=row.productKey||row.code;if(!key(product))throw fail();if(!Object.hasOwn(inventory,product))inventory[product]=await read('sisventas/inventario_operativo/'+product);}
- const result=Confirmation.plan({operationId:request.operationId,listKey:body.listKey,list,children,sales,inventory,orders,stamp,date,actor});
+ const confirm=stockMode==='clean-v1'?Confirmation.planClean:Confirmation.plan;
+ const result=confirm({operationId:request.operationId,listKey:body.listKey,list,children,sales,inventory,orders,stamp,date,actor});
+ if(stockMode==='clean-v1'){
+  // Los artículos cubiertos sólo por existencias no generan una escritura de stock.
+  // Conservar sus condiciones y la revisión física incluso cuando no hay movimiento.
+  for(const [id,before] of Object.entries(inventory)){
+   if(before===null)continue;
+   for(const field of ['general','enCompra','stockFlowRevision','_svReadRevision','reservado','consumido','asignaciones','rendicionesOT'])
+    preconditions.push(condition('sisventas/inventario_operativo/'+id+'/'+field,before[field]));
+  }
+ }
  records.push({path:listPath,before:list,after:result.list});
  for(const [domain,rows,before]of [['listas_materiales',result.children,children],['ventas',result.sales,sales],['inventario_operativo',result.inventory,inventory],['ordenes',result.orders,orders]])for(const [id,after]of Object.entries(rows))records.push({path:'sisventas/'+domain+'/'+id,before:before[id],after});
  return{purpose:'purchase-order',records,preconditions};
