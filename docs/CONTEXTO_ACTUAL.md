@@ -7291,3 +7291,7 @@ Se conserva la clave técnica del cliente elegido y se descartan asignaciones am
 ### V4: registrar las tandas y los límites de la segunda ronda
 
 Se consolidan resultados por archivo y revisión sin sumar repeticiones. Continúan los controles de admisión en laboratorio. Sin publicación.
+
+### V4: condicionar preparación al vínculo anterior y verificar devolución parcial
+
+La aprobación añade las tres precondiciones de venta sin más lecturas, pendiente recontrol nativo. Prueba parcial en memoria y SQLite conserva pago, costo y remito, instalación no descuenta dos veces y recuperar el acuse de devolución no reenvía.

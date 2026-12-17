@@ -35,9 +35,12 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   }
   const ownTargets=Manifest.diff(record.path,before,after,limit);targets.push(...ownTargets);sources[record.path]=before;
   const coordinate={path:record.path,kind:operational?'operational':'graph',graphKey:operational?null:Graph.recordPath(record.path).split('/').at(-1),beforePresent:before!==null,beforeSourceHash:before===null?null:F.sourceDigest(before),afterSourceHash:after===null?null:F.sourceDigest(after)};
+  // A concurrent link may change sale metadata before its graph image advances.
+  if(operational||(domain==='ventas'&&purpose==='purchase-sale-link')){
+   for(const target of ownTargets)conditions.set(target.path,{path:target.path,...scalarAt(before,target.path.slice(record.path.length+1))});
+  }
   if(operational){
    coordinate.beforeRevision=before?.[Operational.revision]??0;coordinate.afterRevision=coordinate.beforeRevision+1;
-   for(const target of ownTargets)conditions.set(target.path,{path:target.path,...scalarAt(before,target.path.slice(record.path.length+1))});
    for(const field of ['general','reservado','enCompra',Operational.revision])conditions.set(record.path+'/'+field,{path:record.path+'/'+field,...scalarAt(before,field)});
   }else if(F.sourceDigest(await read(Graph.recordPath(record.path)))!==F.sourceDigest(Graph.image(record.path,before)))throw fail();
   coordinates.push(coordinate);
