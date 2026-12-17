@@ -8689,18 +8689,91 @@ function _svCrearRetornoVenta() {
 }
 window.SVSaleReturnV4 = _svCrearRetornoVenta();
 
-function abrirEditorVenta(fbKey, button) {
+function _svCicloVenta(v,marca) {
+  const key=v.fbKey, id=v.id||v.numero, ciclo=v.conversionId, origen=v.presupuestoFbKey;
+  const firma=encodeURIComponent(JSON.stringify([id,ciclo,origen])).replace(/'/g,'%27');
+  const sesion=svCapturarContextoOperacion(), db=window.fbDB, url=db?.app?.options?.databaseURL;
+  const coincide=x=>x&&(x.id||x.numero)===id&&x.conversionId===ciclo&&x.presupuestoFbKey===origen&&(!x.fbKey||x.fbKey===key);
+  function vigente(){
+    const rows=(ventasList||[]).filter(x=>x.fbKey===key);
+    return !!db&&sesion()&&!window._impersonacionOriginal&&db===window.fbDB&&url===db.app?.options?.databaseURL&&
+      !!id&&(!marca||marca===firma)&&rows.length===1&&coincide(rows[0]);
+  }
+  function exigir(actual){
+    if(!vigente()||!coincide(v)||!coincide(actual))throw Error('La venta o la sesión cambió. Volvé a abrir la ficha.');
+  }
+  async function leer(){
+    const ruta=window.location?.hash;
+    exigir(v);
+    const snap=await window.fbGet(window.fbRef(db,FB_PATHS.ventas+'/'+key));
+    const actual=snap.val();
+    exigir(actual);
+    if(ruta!==window.location?.hash)throw Error('Cambió la pantalla. Volvé a abrir la venta.');
+    return {...actual,fbKey:key};
+  }
+  return {vigente,exigir,leer,firma};
+}
+
+async function _svAnularVentaConvertida(v,ciclo,cambios){
+  const key=v.fbKey, origen=v.presupuestoFbKey, venta=FB_PATHS.ventas+'/'+key, presupuesto=FB_PATHS.presupuestos+'/'+origen;
+  if(typeof origen!=='string'||!origen||/[.#$\[\]\/]/.test(origen)||key!=='ppto_'+origen.replace(/[^A-Za-z0-9_-]/g,'_')||!window.SVLaborWrites?.atomic||!window.SVGuardedWrites?.equal)throw Error('Revisá el vínculo y el guardado autorizado de la venta.');
+  const {fbKey,...base}=v;
+  const ahora=Date.now(), usuario=currentUser||'';
+  const ack=await window.SVLaborWrites.atomic({paths:[venta,presupuesto],build(records){
+    const actual=records[venta], p=records[presupuesto];
+    ciclo.exigir(actual);
+    if(!window.tienePermiso('ventas.anular')||ventaEstaAnulada(actual)||!window.SVGuardedWrites.equal(base,actual))
+      throw Error('La venta o el permiso cambió. Volvé a revisar la ficha.');
+    if(window.currentRole!=='admin'&&[actual,p].some(row=>!row?.responsableUid||row.responsableUid!==window.currentUserUid))
+      throw Error('Revisá la asignación de la venta y del presupuesto antes de anular.');
+    const links=[p?.ventaFbKey,p?.ventaGeneradaFbKey].filter(Boolean);
+    const ids=[p?.ventaId,p?.ventaGeneradaId].filter(Boolean);
+    if(!p||p.estado!=='convertido'||p.conversionEnCurso||!links.length||links.some(k=>k!==key)||
+       !ids.length||ids.some(n=>n!==v.id)||[v.presupuestoId,v.pptoOrigen].filter(Boolean).some(n=>n!==p.id&&n!==p.numero)||
+       (Object.hasOwn(p,'conversionId')&&p.conversionId!==v.conversionId))
+      throw Error('El vínculo con el presupuesto cambió. Revisá ambos documentos.');
+    if(v.conversionId){
+      const matches=e=>e?.tipo==='conversion_presupuesto_venta'&&e.ventaId===v.id;
+      const a=Object.values(p.audit||{}).filter(matches), b=Object.values(actual.audit||{}).filter(matches);
+      if(a.length!==1||b.length!==1||a[0].conversionId!==v.conversionId||a[0].ventaFbKey!==key||
+         a[0].presupuestoFbKey!==origen||!window.SVGuardedWrites.equal(a[0],b[0]))
+        throw Error('Revisá la auditoría de la conversión.');
+    }
+    const patch={};
+    for(const [field,value] of Object.entries(cambios))patch[venta+'/'+field]=value;
+    const audit=Object.values(p.audit||{}).concat([{fecha:cambios.fechaAnulacion,usuario,
+      accion:'Presupuesto anulado porque la venta generada fue anulada',motivo:'Venta '+v.id+' anulada'}]);
+    for(const [field,value] of Object.entries({estado:'anulado',anulado:true,
+      motivoAnulacion:'La venta generada '+v.id+' fue anulada.',ventaRetiradaId:v.id,ventaRetiradaFbKey:key,
+      ventaRetiradaTipo:'anulada',ventaRetiradaTs:ahora,ventaRetiradaPor:usuario,audit}))patch[presupuesto+'/'+field]=value;
+    return patch;
+  }});
+  if(!ack?.committed)throw Error('No se confirmó la anulación. Verificá ambos documentos antes de continuar.');
+  if(ciclo.vigente()){
+    window.SVCommercialOwnership?.refresh?.('ventas');
+    window.SVCommercialOwnership?.refresh?.('presupuestos');
+  }
+}
+
+function abrirEditorVenta(fbKey, button, marca) {
   var v = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
   if (!v) { notify('Venta no encontrada'); return; }
   if (ventaEstaAnulada(v)) { notify('Una venta anulada no se puede editar. Podés duplicarla para generar una nueva venta.'); return; }
   if (!puedeEditarVentaPermiso(v)) { notify('Sin permisos o venta con pago total realizado'); return; }
-  window.SVSaleReturnV4?.editing(fbKey,button);
-  svNavegarDirecto('venta', function(){
-    cargarRegistroVentaEnEditor(v);
-    if (window.svDrafts) window.svDrafts.begin('venta');
-    window.SVSaleReturnV4?.baseline();
-    notify('Editando venta ' + (v.id||fbKey) + ' con sus importes históricos — confirmá para guardar cambios');
-  }, document.querySelector('[onclick*="venta"]'));
+  var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
+  if(!ciclo)return abrir(v);
+  return ciclo.leer().then(abrir).catch(error=>notify(error.message));
+  function abrir(v){
+    if(ciclo&&(!ciclo.vigente()||ventaEstaAnulada(v)||!puedeEditarVentaPermiso(v)))return notify('Revisá la venta y los permisos.');
+    window.SVSaleReturnV4?.editing(fbKey,button);
+    svNavegarDirecto('venta', function(){
+      if(ciclo&&(!ciclo.vigente()||!puedeEditarVentaPermiso(v)))return;
+      cargarRegistroVentaEnEditor(v);
+      if (window.svDrafts) window.svDrafts.begin('venta');
+      window.SVSaleReturnV4?.baseline();
+      notify('Editando venta ' + (v.id||fbKey) + ' con sus importes históricos — confirmá para guardar cambios');
+    }, document.querySelector('[onclick*="venta"]'));
+  }
 }
 
 function _svPrepararDuplicadoVenta(original) {
@@ -8728,7 +8801,11 @@ function _svPrepararDuplicadoVenta(original) {
   return {items:actuales,actualizada:true,sinReferencia:faltantes};
 }
 
-function duplicarVenta(fbKey) {
+function duplicarVenta(fbKey, marca) {
+  var v=(ventasList||[]).find(x=>x.fbKey===fbKey);
+  if(!v)return notify('Venta original no encontrada');
+  var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
+  if(ciclo&&!ciclo.vigente())return notify('La venta cambió. Volvé a abrir la ficha.');
   // Un catálogo pendiente no significa que todos los productos carezcan de referencia.
   if (window.SVDataReadiness && !window.SVDataReadiness.status(['productos']).ready) {
     if (window._svDuplicadoEsperandoProductos) return;
@@ -8746,7 +8823,7 @@ function duplicarVenta(fbKey) {
       if (actorDuplicado !== currentUserUid || rutaDuplicado !== location.hash) { terminarEsperaDuplicado(); return; }
       var estado = window.SVDataReadiness.status(['productos']);
       if (estado.errors.length) { terminarEsperaDuplicado(); notify('No se pudieron cargar los productos. Reintentá duplicar.'); return; }
-      if (estado.ready) { terminarEsperaDuplicado(); duplicarVenta(fbKey); }
+      if (estado.ready) { terminarEsperaDuplicado(); if(!ciclo||ciclo.vigente())duplicarVenta(fbKey,ciclo?.firma); }
     }
     document.addEventListener('sisventas:data-state-changed', comprobarCatalogoDuplicado);
     document.addEventListener('sisventas:session-ended', cancelarDuplicado);
@@ -8755,16 +8832,16 @@ function duplicarVenta(fbKey) {
     comprobarCatalogoDuplicado();
     return;
   }
-  var original = (ventasList || []).find(function(v) {
-    return String(v.fbKey || '') === String(fbKey || '');
-  });
-  if (!original) { notify('Venta original no encontrada'); return; }
+  if(!ciclo)return preparar(v);
+  return ciclo.leer().then(preparar).catch(error=>notify(error.message));
+  function preparar(original){
   var duplicado;
   try { duplicado = _svPrepararDuplicadoVenta(original); } catch (error) { notify(error.message); return; }
 
-  window._ventaEditandoFbKey = null;
-  window._ventaEditandoOriginal = null;
   svNavegarDirecto('venta', function() {
+    if(ciclo&&!ciclo.vigente())return;
+    window._ventaEditandoFbKey = null;
+    window._ventaEditandoOriginal = null;
     if (typeof inicializarFilasVenta === 'function') inicializarFilasVenta();
     var tbody = document.getElementById('det-body');
     if (tbody) tbody.innerHTML = '';
@@ -8800,6 +8877,7 @@ function duplicarVenta(fbKey) {
     if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
     notify(duplicado.sinReferencia.length ? 'Copia actualizada. Quedaron con precio y costo $0: ' + duplicado.sinReferencia.join(', ') + '. Revisá antes de confirmar.' : 'Copia actualizada con precios de venta y costos actuales · seleccioná el cliente y confirmá');
   }, document.querySelector('[onclick*="venta"]'));
+  }
 }
 window.duplicarVenta = duplicarVenta;
 
@@ -15644,8 +15722,16 @@ async function confirmarVenta() {
   _svProductContinuationEpoch++;
   _svCloseProductSelection();
   var contextoConfirmacionVenta = svCapturarContextoOperacion();
+  var fichaEdicion=window._ventaEditandoOriginal, claveEdicion=window._ventaEditandoFbKey;
+  var cicloEdicion=claveEdicion&&(fichaEdicion?.conversionId||String(claveEdicion).startsWith('ppto_'))
+    ? _svCicloVenta(fichaEdicion||{fbKey:claveEdicion}) : null;
+  function mismaEdicion(){
+    return contextoConfirmacionVenta()&&window._ventaEditandoFbKey===claveEdicion&&
+      (!cicloEdicion||(window._ventaEditandoOriginal===fichaEdicion&&cicloEdicion.vigente()));
+  }
   var fechaElegidaComercial = await window.SVCommercialDocument.dateChoice('venta');
   if (!fechaElegidaComercial || !contextoConfirmacionVenta()) return;
+  if(!mismaEdicion())return notify('La venta cambió. Volvé a abrir la ficha.');
   if (window._ventaGuardadoEnCurso) {
     notify('La venta ya se está guardando');
     return;
@@ -15898,7 +15984,7 @@ async function confirmarVenta() {
     nuevaVenta.ventaEditada = true;
     nuevaVenta.editadaPor = currentUser || '';
     nuevaVenta.fechaEdicion = new Date().toISOString();
-    nuevaVenta.audit = (ventaOriginalEdit.audit || []).concat([{ fecha: fechaHoy, usuario: currentUser || 'Sistema', accion: 'Venta editada' }]);
+    nuevaVenta.audit = Object.values(ventaOriginalEdit.audit || {}).concat([{ fecha: fechaHoy, usuario: currentUser || 'Sistema', accion: 'Venta editada' }]);
     if (nuevaVenta.empleadoFbKey !== (ventaOriginalEdit.empleadoFbKey || '') || nuevaVenta.comisionado2FbKey !== (ventaOriginalEdit.comisionado2FbKey || '')) {
       nuevaVenta.audit.push({fecha:new Date().toISOString(), usuario:currentUser || 'Sistema', accion:'Responsables de comisión actualizados', anterior:{empleado:ventaOriginalEdit.empleado || '',comisionado2:ventaOriginalEdit.comisionado2 || ''}, nuevo:{empleado:nuevaVenta.empleado || '',comisionado2:nuevaVenta.comisionado2 || ''}});
     }
@@ -15920,6 +16006,13 @@ async function confirmarVenta() {
   var resultadoGuardado;
   if (typeof fbGuardarVenta === 'function') {
     _svAssertProductPoints(productPointsVenta);
+    if(!mismaEdicion())throw Error('La venta o la sesión cambió. Volvé a abrir la ficha.');
+    if(cicloEdicion){
+      var vigenteEdicion=await cicloEdicion.leer();
+      _svAssertProductPoints(productPointsVenta);
+      if(!puedeEditarVentaPermiso(vigenteEdicion)||ventaEstaAnulada(vigenteEdicion)||!mismaEdicion())
+        throw Error('La venta o el permiso cambió. Volvé a abrir la ficha.');
+    }
     resultadoGuardado = await fbGuardarVenta(nuevaVenta, ventaEditandoFbKey ? ventaOriginalEditar : null, productPointsVenta);
   } else {
     ventasList.unshift(nuevaVenta);
@@ -34700,7 +34793,7 @@ async function eliminarVenta(fbKey, soloVista) {
 }
 // Entrada explícita de sólo lectura. No acepta el envío de la eliminación.
 async function previsualizarEliminacionVenta(fbKey) { return eliminarVenta(fbKey, true); }
-async function anularVenta(fbKey) {
+async function anularVenta(fbKey, marca) {
   if (!window.tienePermiso('ventas.anular')) {
     notify('Solo Admin o Administrativo pueden anular una venta');
     return;
@@ -34708,6 +34801,11 @@ async function anularVenta(fbKey) {
   var v = (ventasList || []).find(function(x){ return x.fbKey === fbKey; });
   if (!v) { notify('Venta no encontrada'); return; }
   if (ventaEstaAnulada(v)) { notify('La venta ya está anulada'); return; }
+  var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
+  if(ciclo){
+    if(!ciclo.vigente())return notify('La venta cambió. Volvé a abrir la ficha.');
+    v=JSON.parse(JSON.stringify(v));
+  }
   var tieneFacturaFiscal = !!(v.factura && v.factura.cae);
   var notaCreditoActiva = ventaTieneNotaCreditoActiva(v) ? v.notaCredito : null;
   if (tieneFacturaFiscal && !notaCreditoActiva) {
@@ -34728,14 +34826,23 @@ async function anularVenta(fbKey) {
       : 'Venta sin factura fiscal emitida.\n\n') +
     'La venta quedará en el historial como anulada y se conservarán sus comprobantes. ¿Continuar?';
   if (!await svConfirm(msg)) return;
+  if(!window.tienePermiso('ventas.anular')||(ciclo&&!ciclo.vigente()))return notify('La venta o el permiso cambió. Volvé a abrir la ficha.');
   if (!window.fbDB) { notify('Sin conexión'); return; }
   window._ventasEliminacionEnCurso = window._ventasEliminacionEnCurso || {};
   if (window._ventasEliminacionEnCurso[fbKey]) { notify('Esta venta ya se está procesando'); return; }
   window._ventasEliminacionEnCurso[fbKey] = true;
   var procesoAnulacion = _ventaMostrarProcesoPantalla('Marcando ' + (v.id || 'la venta') + ' como anulada…');
   try {
+    if(ciclo){
+      var original=await ciclo.leer();
+      if(!window.tienePermiso('ventas.anular')||ventaEstaAnulada(original)||
+         !window.SVGuardedWrites?.equal(v.factura||null,original.factura||null)||
+         !window.SVGuardedWrites.equal(v.notaCredito||null,original.notaCredito||null))
+        throw Error('La venta cambió. Volvé a revisar los comprobantes.');
+      v=original;
+    }
     var fechaAnulacion = new Date().toLocaleDateString('es-AR');
-    var auditAnulacion = Array.isArray(v.audit) ? v.audit.slice() : [];
+    var auditAnulacion = Object.values(v.audit||{});
     auditAnulacion.push({
       fecha: fechaAnulacion,
       usuario: currentUser || '',
@@ -34751,7 +34858,10 @@ async function anularVenta(fbKey) {
       audit: auditAnulacion
     };
     if (documentoRespaldo) cambiosAnulacion.documentoAnulacion = documentoRespaldo;
-    await Promise.all([
+    if(ciclo){
+      await _svAnularVentaConvertida(v,ciclo,cambiosAnulacion);
+      if(!ciclo.vigente())return;
+    }else await Promise.all([
       _preservarPresupuestoPorVentaRetirada(v, 'anulada'),
       window.SVSaleWriter.save(Object.assign({},cambiosAnulacion,{fbKey:fbKey}),v)
     ]);
@@ -56579,6 +56689,7 @@ function renderDetalleVenta(v) {
     '<div class="metric sv-action-metric" role="button" tabindex="0" onclick="verModificacionesDesdeKpiVenta()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" title="Ir al historial de modificaciones"><div class="m-label">Última modif.</div><div class="m-value" style="font-size:18px">' + escapeHTML(String(ultimaModificacionVentaVisible(v))) + '</div><div class="m-sub">Ver auditoría</div></div>' +
   '</div>';
 
+  var marcaCiclo=(v.conversionId||String(v.fbKey).startsWith('ppto_'))?encodeURIComponent(JSON.stringify([v.id||v.numero,v.conversionId,v.presupuestoFbKey])).replace(/'/g,'%27'):'';
   var accionesVentaDetalleHtml = svAvisoAprobacionVenta(v)+'<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">' +
     (window.tienePermiso('equipos.confirmarInstalacion') ? '<button class="btn btn-sm" data-venta="'+escapeHTML(v.fbKey||'')+'" onclick="garantiaPrepararVenta(this.dataset.venta)">Equipos y garantías</button>' : '') +
     (v.factura
@@ -56591,7 +56702,7 @@ function renderDetalleVenta(v) {
     (ventaTieneNotaCreditoActiva(v)
       ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirResumenFactura(this.dataset.vid)" data-vid="'+escapeHTML(v.id||v.fbKey||'')+'"><i class="ti ti-file-invoice"></i> Facturar nuevamente</button>'
       : '') +
-    '<button class="btn btn-sm" onclick="duplicarVenta(\'' + escapeHTML(v.fbKey||'') + '\')"><i class="ti ti-copy"></i> Duplicar</button>' +
+    '<button class="btn btn-sm" onclick="duplicarVenta(\'' + escapeHTML(v.fbKey||'') + '\',\''+marcaCiclo+'\')"><i class="ti ti-copy"></i> Duplicar</button>' +
     '<button class="btn btn-sm" id="venta-detalle-toggle" onclick="toggleVentaDetalle()"><i class="ti '+(_ventaImpConDetalle?'ti-eye':'ti-eye-off')+'" id="venta-detalle-icon"></i> <span id="venta-detalle-label">'+(_ventaImpConDetalle?'Con detalle':'Sin detalle')+'</span></button>' +
     botonImagenComprobante('venta') +
     '<button class="btn btn-sm" onclick="imprimirComprobanteVentaActual()"><i class="ti ti-printer"></i> Imprimir comprobante</button>' +
@@ -56599,7 +56710,7 @@ function renderDetalleVenta(v) {
     '<button class="btn btn-sm" style="color:var(--green2,var(--green));border-color:var(--green2,var(--green))" onclick="pdfYWhatsappVenta(\'' + jsStringAttr(v.fbKey||'') + '\')"><i class="ti ti-brand-whatsapp"></i> PDF / WhatsApp</button>' +
   '</div>';
   var accionesRiesgoVentaDetalleHtml =
-    (puedeAnularVentaDetalle ? '<button class="btn btn-sm" style="color:var(--amber);border-color:var(--amber)" onclick="anularVenta(\'' + escapeHTML(v.fbKey||'') + '\')"><i class="ti ti-ban"></i> Anular venta</button>' : '') +
+    (puedeAnularVentaDetalle ? '<button class="btn btn-sm" style="color:var(--amber);border-color:var(--amber)" onclick="anularVenta(\'' + escapeHTML(v.fbKey||'') + '\',\''+marcaCiclo+'\')"><i class="ti ti-ban"></i> Anular venta</button>' : '') +
     (puedeEliminarVentaDetalle ? '<button class="btn btn-sm" style="color:var(--red);border-color:var(--red)" onclick="eliminarVenta(\'' + escapeHTML(v.fbKey||'') + '\')"><i class="ti ti-trash"></i> Eliminar definitivamente</button>' : '');
   var accionesContextualesKpiDetalleHtml = (puedeMoverVentaAPptoDetalle || accionesRiesgoVentaDetalleHtml)
     ? '<div id="venta-detalle-acciones-kpi" class="venta-detalle-acciones-kpi">' +
@@ -56608,7 +56719,7 @@ function renderDetalleVenta(v) {
       '</div>'
     : '';
   var accionesEdicionVentaDetalleHtml = '<div style="display:flex;justify-content:flex-end;align-items:flex-start;gap:8px;margin:-4px 0 12px;flex-wrap:wrap;width:100%">' +
-    (puedeEditarVentaPermiso(v) ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" data-sv-sale-edit onclick="abrirEditorVenta(\'' + escapeHTML(v.fbKey||'') + '\',this)"><i class="ti ti-edit"></i> Editar</button>' : '') +
+    (puedeEditarVentaPermiso(v) ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" data-sv-sale-edit onclick="abrirEditorVenta(\'' + escapeHTML(v.fbKey||'') + '\',this,\''+marcaCiclo+'\')"><i class="ti ti-edit"></i> Editar</button>' : '') +
   '</div>';
 
   dv.innerHTML =
@@ -57548,6 +57659,7 @@ function imprimirVentaDesdeListado(ref) {
 
 function renderVentasAccionesTabla(v) {
   if (!v) return '';
+  var marcaCiclo=(v.conversionId||String(v.fbKey).startsWith('ppto_'))?encodeURIComponent(JSON.stringify([v.id||v.numero,v.conversionId,v.presupuestoFbKey])).replace(/'/g,'%27'):'';
   var ref = jsStringAttr(v.fbKey || v.id || '');
   var rol = String(currentRole || '').toLowerCase();
   var facturaFiscal = !!(v.factura && v.factura.cae);
@@ -57559,8 +57671,8 @@ function renderVentasAccionesTabla(v) {
   }
   var html = boton('Imprimir', 'ti-printer', "imprimirVentaDesdeListado('"+ref+"')");
   if (v.fbKey && !ventaEstaAnulada(v)) html += boton('PDF / WhatsApp','ti-brand-whatsapp',"pdfYWhatsappVenta('"+ref+"')");
-  html += boton('Duplicar', 'ti-copy', "duplicarVenta('"+ref+"')");
-  if (puedeAnular) html += boton('Anular', 'ti-ban', "anularVenta('"+ref+"')", 'is-warning');
+  html += boton('Duplicar', 'ti-copy', "duplicarVenta('"+ref+"','"+marcaCiclo+"')");
+  if (puedeAnular) html += boton('Anular', 'ti-ban', "anularVenta('"+ref+"','"+marcaCiclo+"')", 'is-warning');
   if (puedeEliminar) html += boton('Eliminar', 'ti-trash', "eliminarVenta('"+ref+"')", 'is-danger');
   return '<div class="ppto-row-actions ventas-row-actions">'+html+'</div>';
 }

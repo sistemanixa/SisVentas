@@ -36,11 +36,27 @@ function memory(initial){const root=structuredClone(initial);const read=p=>p.spl
 
 test('convertir genérico y editar después conserva su misma venta sin requerir ficha ni domicilio ficticio',async()=>{
  const c=context(),db=memory({sisventas:{ventas:{},presupuestos:{budget:{id:'PP-FICTICIO',cliente:'CONSUMIDOR FINAL',creadorOriginalNombre:'Autor ficticio',creadorOriginalUid:'author',responsableUid:'assigned',audit:[]}},contadores:{venta:9}}});
- Object.assign(c,{fbDB:{},fbRef:db.ref,fbGet:db.get,fbUpdate:db.update,fbRunTransaction:db.transaction});c.SVCommercialOwnership.prepare=async()=>({record:{}});c._maxNumeroVentaLocal=()=>9;
+ Object.assign(c,{fbDB:{},fbRef:db.ref,fbGet:db.get,fbUpdate:db.update,fbRunTransaction:db.transaction});c.SVCommercialOwnership.prepare=async()=>({record:{}});c._maxNumeroVentaLocal=()=>9;require('./helpers/transition-identity.cjs')(c);
  const first=app.slice(app.indexOf('async function _resultadoConversionPresupuestoExistente('),app.indexOf('// Comportamiento común',app.indexOf('async function _resultadoConversionPresupuestoExistente(')));
  const second=app.slice(app.indexOf('async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico('),app.indexOf('async function pptoAccion('));vm.runInNewContext(first+'\n'+second,c);
  const base={cliente:'CONSUMIDOR FINAL',clienteId:'',idCliente:'',clienteFbKey:'',clienteKey:'',total:200,subtotal:200,conIva:false,fecha:'2026-10-26',items:[{cod:'P-TEST',desc:'Producto ficticio',qty:2,punit:100,costoUnitarioCompra:40}],empleado:'Comisionado ficticio'};
  const result=await c._svCargaOperacion__convertirPresupuestoEnVentaAtomico({fbKey:'budget',id:'PP-FICTICIO'},base,{fecha:'26/10/2026',usuario:'Operador ficticio',accion:'Aceptado'});
  const converted=db.root.sisventas.ventas[result.ventaFbKey];assert.equal(converted.cliente,'CONSUMIDOR FINAL');assert.equal(generic()(converted),true);assert.equal(converted.domicilioFbKey,undefined);
- const f=fixture();f.c._ventaEditandoFbKey=result.ventaFbKey;f.c._ventaEditandoOriginal={...clone(converted),fbKey:result.ventaFbKey};f.c.ventasList=[f.c._ventaEditandoOriginal];await f.c.confirmarVenta();assert.equal(f.captured.length,1,f.notices.join('|'));assert.equal(f.captured[0].record.fbKey,result.ventaFbKey);assert.equal(f.captured[0].record.id,converted.id);assert.equal(f.captured[0].record.clienteFbKey,'');assert.equal(f.captured[0].record.domicilioFbKey,'');assert.equal(f.reservations(),0);assert.equal(Object.keys(db.root.sisventas.ventas).length,1);
+ const f=fixture();
+ Object.assign(f.c,{fbDB:c.fbDB,fbAuth:c.fbAuth,currentUserUid:c.currentUserUid,fbRef:db.ref,fbGet:db.get,FB_PATHS:c.FB_PATHS,permisoModulo:n=>n==='detalle',ventaTienePagoTotal:v=>v.totalPagado>=v.total});
+ load(f.c,['_svCicloVenta','ventaEstaAnulada','puedeEditarVentaPermiso','svCapturarContextoOperacion']);
+ f.c._ventaEditandoFbKey=result.ventaFbKey;f.c._ventaEditandoOriginal={...clone(converted),fbKey:result.ventaFbKey};f.c.ventasList=[f.c._ventaEditandoOriginal];await f.c.confirmarVenta();assert.equal(f.captured.length,1,f.notices.join('|'));assert.equal(f.captured[0].record.fbKey,result.ventaFbKey);assert.equal(f.captured[0].record.id,converted.id);assert.equal(f.captured[0].record.clienteFbKey,'');assert.equal(f.captured[0].record.domicilioFbKey,'');assert.equal(f.reservations(),0);assert.equal(Object.keys(db.root.sisventas.ventas).length,1);
+});
+test('editar una venta reconvertida durante autorización no envía ni reserva otro número',async()=>{
+ const f=fixture(),c=f.c,key='ppto_demo',id=require('node:crypto').randomUUID();
+ const venta={...f.original,fbKey:key,presupuestoFbKey:'demo',conversionId:id};
+ let current=clone(venta);
+ Object.assign(c,{fbDB:{},fbAuth:{currentUser:{uid:'fixture'}},currentUserUid:'fixture',_ventaEditandoFbKey:key,
+  _ventaEditandoOriginal:venta,ventasList:[venta],FB_PATHS:{ventas:'sisventas/ventas'},fbRef:(_,path)=>path,
+  fbGet:async path=>{assert.equal(path,'sisventas/ventas/'+key);return {val:()=>clone(current)};},
+  svAutorizarDescuentoVenta:async()=>{current.conversionId=require('node:crypto').randomUUID();return true;}});
+ load(c,['_svCicloVenta','svCapturarContextoOperacion']);
+ await c.confirmarVenta();
+ assert.notEqual(current.conversionId,id);assert.equal(f.captured.length,0);assert.equal(f.reservations(),0);
+ assert.match(f.notices.join('|'),/venta o la sesión cambió/);
 });

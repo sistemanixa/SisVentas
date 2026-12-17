@@ -7035,3 +7035,7 @@ Se conservan las fuentes usadas por los ensayos. La selección local distingue l
 ### V4: conservar prueba del circuito y verificar modelos de cobro del paquete local
 
 Se revisaron los tres modelos que cambiaron entre 108 dependencias y se fija el corte 676b399d. 57 casos dirigidos. La prueba de navegador se ejecutó a 390 y 1280 con el candidato anterior a77b4dd0 y servidor de ensayo. No se atribuye al último cambio de lectores.
+
+### V4: vincular edición y anulación al ciclo abierto y ensayar reconstrucción de índices
+
+101 pruebas combinadas. Fichas antiguas bloqueadas al editar, duplicar o anular. El ensayo de reconstrucción de generaciones es sólo local y requiere exclusión y revisión común para activarse. No se realizó ninguna migración.
