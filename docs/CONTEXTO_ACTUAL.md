@@ -7135,3 +7135,7 @@ Seis entregas. Selección técnica de 1.786 archivos en 28 lotes con 16.985 prue
 ### V4: verificar cotizaciones pendientes al cambiar de proveedor
 
 V4-17. Ocho pruebas locales del controlador de cotización. Si cambia la URL general o de la fila, la clave del proveedor, el precio o el producto, la respuesta se descarta. Una respuesta o error de la consulta anterior no retira la solicitud nueva. Servicio sustituido, pendiente uso real. Pruebas adicionales de persistencia y recuperación 90/90 en round2durable.tap. Contratos adicionales 19 aprobadas y una omitida en round2contracts.tap.
+
+### V4: retirar recepción y anulación al cambiar de ficha
+
+Compras. Se validan ficha, sesión, permiso y proveedor antes del envío y después de esperar. Se distingue confirmación con limpieza pendiente. 207/207 del responsable y 43/43 de navegación. Revisión integrada de 77 pruebas aprobadas, inventario actualizado sólo para purchase-orders.js y cotejado con tablas idénticas. Pendiente aceptación nativa.
