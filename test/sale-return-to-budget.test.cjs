@@ -151,3 +151,15 @@ test('si falla la lectura final del destino se drena la otra lectura y no se con
  }}),/denegado/);
  assert.equal(finished,true);
 });
+
+test('only an authorized sale deletion with a matching retained budget link is distinct from a return',async()=>{
+ const actor={uid:'a',mode:'user',operation:'sale-delete',financialAction:'ventas.eliminar',role:'admin'};
+ const retained={estado:'anulado',anulado:true,ventaRetiradaTipo:'eliminada',ventaRetiradaFbKey:'s',ventaOrigenFbKey:'s'};
+ let reads=0;
+ function run(who,record){return R.validate({actor:who,patch:{'sisventas/presupuestos/b':record,'sisventas/ventas/s':null},raw:async()=>{reads++;return null;}});}
+ await run(actor,retained);assert.equal(reads,0);
+ for(const change of [{role:'vendedor'},{mode:'system'},{operation:'x'},{financialAction:'x'}])
+  await assert.rejects(run({...actor,...change},retained),/presupuesto cambió/);
+ for(const change of [{estado:'activo'},{anulado:false},{ventaRetiradaTipo:'devuelta'},{ventaRetiradaFbKey:'otro'}])
+  await assert.rejects(run(actor,{...retained,...change}),/presupuesto cambió/);
+});

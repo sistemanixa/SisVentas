@@ -103,7 +103,12 @@ async function checkPayments(read,sale,key,coverage){
 }
 
 async function validate({actor,patch,raw,query,beforeCommit,digest}){
- const budgets=Object.entries(patch).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v?.ventaOrigenFbKey&&patch['sisventas/ventas/'+v.ventaOrigenFbKey]===null);
+ // A deletion retains the origin link on the annulled budget for audit.
+ const deleting=actor?.mode==='user'&&actor.operation==='sale-delete'&&actor.financialAction==='ventas.eliminar'&&actor.role==='admin';
+ function deletionRecord(v){
+  return deleting&&v.estado==='anulado'&&v.anulado===true&&v.ventaRetiradaTipo==='eliminada'&&v.ventaRetiradaFbKey===v.ventaOrigenFbKey;
+ }
+ const budgets=Object.entries(patch).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v?.ventaOrigenFbKey&&!deletionRecord(v)&&patch['sisventas/ventas/'+v.ventaOrigenFbKey]===null);
  if(!budgets.length)return;if(budgets.length!==1)throw fail('Mové una venta por vez.');
  const [budgetPath,budget]=budgets[0],key=budget.ventaOrigenFbKey,salePath='sisventas/ventas/'+key,[sale,original]=await points(raw,[salePath,budgetPath]);
  if(!sale)throw fail('La venta o el presupuesto cambió. Volvé a abrir el detalle.');if(hasFlow(sale))throw fail('La venta ya tiene actividad. Revisá sus cobros, factura u OT antes de volver a presupuesto.');

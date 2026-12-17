@@ -6975,3 +6975,7 @@ Dos pares de lecturas, preservando las barreras inicial y final. 23 pruebas loca
 ### V4: comprobar vigencia al volver a presupuesto y agrupar historial
 
 96 verificaciones combinadas. Lecturas finales de venta y presupuesto, cobertura de vínculos, acceso a detalle recuperable, Compras con SQLite de prueba y PDF local. No se acredita CAS remoto ni tiempos de usuario. El SDK directo continúa bloqueado.
+
+### V4: distinguir baja administrativa de retorno al presupuesto
+
+El presupuesto anulado por el comando administrativo de eliminación conserva el vínculo para trazabilidad. La identificación exige actor, rol, acción, estado y clave exactos. Caso reproducido antes, 72 pruebas aprobadas después. No se habilita una ruta de escritura.
