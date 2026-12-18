@@ -7447,3 +7447,7 @@ Integración de Arquitectura. Paridad de referencias y huella en ambos índices 
 ### V4 Cuenta de empleado protege el movimiento confirmado
 
 110 pruebas combinadas de sesión, identificación, selección y cuenta. Comparación condicional de movimiento y rechazo de gastos vinculados. Comprobación local con datos ficticios.
+
+### V4 Domicilio con dos OT y perfil de laboratorio mínimo
+
+34/34 pruebas de preparación y referencias. Sólo ensayos, sin modificar usuarios existentes. El cambio de domicilio no crea stock. Falta confirmar el lote en el contrato integral.
