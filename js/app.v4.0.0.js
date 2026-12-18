@@ -9933,20 +9933,31 @@ function abrirModalFactura(ventaId, opciones) {
   var html = '<div style="background:var(--bg2);border-radius:var(--radius-lg);padding:24px;width:100%;max-width:380px;box-shadow:0 8px 32px rgba(0,0,0,.15)">';
   var tituloModal = opciones.refacturar ? 'Refacturar factura' : 'Emitir factura';
   tituloModal+=' · Producción 00003';
-  var ctaModal = opciones.refacturar ? 'Refacturar' : 'Emitir';
+  var ctaModal = opciones.refacturar ? 'Refacturar' : 'Emitir factura';
   html += '<div style="font-size:16px;font-weight:600;margin-bottom:16px">' + tituloModal + ' — ' + venta.id + '</div>';
   html += '<div style="font-size:13px;color:var(--text2);margin-bottom:6px">Cliente: ' + venta.cliente + '</div>';
   html += '<div id="modal-factura-total-estimado" style="font-size:13px;color:var(--text2);margin-bottom:' + (tieneCuit ? '16' : '4') + 'px">Total fiscal estimado: ' + totalFmt + '</div>';
   if(receptor.nombre)html+='<div>Titular fiscal · '+escapeHTML(receptor.nombre)+'</div>';
   html+='<div style="margin:12px 0">Condición frente al IVA · <strong>'+escapeHTML(receptor.label)+'</strong></div>';
-  html+='<div style="margin-bottom:16px"><strong>'+escapeHTML(receptor.type)+'</strong></div>';
+  html+='<div style="margin-bottom:16px"><strong>'+escapeHTML(receptor.type)+'</strong> · Productos y servicios</div>';
   html += '<div style="display:flex;gap:8px">';
+  html += '<button type="button" id="sv-detalle-fiscal" class="btn btn-sm" aria-pressed="'+(_ventaImpConDetalle?'true':'false')+'" style="width:100%;margin-bottom:8px;justify-content:center"></button></div>';
+  html += '<div id="sv-explica-detalle" style="font-size:12px;color:var(--text2);margin-bottom:16px"></div><div style="display:flex;gap:8px">';
   html += '<button onclick="document.getElementById(&quot;modal-factura&quot;).remove()" class="btn" style="flex:1">Cancelar</button>';
-  html += '<label>Concepto <select id="sv-concepto" required><option value="">Elegir…</option><option value="1">Productos</option><option value="2">Servicios</option><option value="3">Productos y servicios</option></select></label>';
   html += '<button onclick="confirmarEmisionFactura(&quot;' + ventaId + '&quot;)" class="btn btn-primary" style="flex:1" id="btn-emitir-factura">' + ctaModal + '</button>';
   html += '</div></div>';
 
   overlay.innerHTML = html;
+  const opcionDetalle=overlay.querySelector('#sv-detalle-fiscal');
+  if(opcionDetalle){
+   const pintar=activo=>{
+    opcionDetalle.setAttribute('aria-pressed',String(activo));
+    opcionDetalle.innerHTML='<i class="ti '+(activo?'ti-eye':'ti-eye-off')+'"></i> '+(activo?'Con detalle':'Sin detalle');
+    overlay.querySelector('#sv-explica-detalle').textContent=activo?'Imprimir con precios por ítem.':'Resumen sin precios por ítem. La factura fiscal completa queda disponible.';
+   };
+   pintar(_ventaImpConDetalle);
+   opcionDetalle.onclick=()=>pintar(opcionDetalle.getAttribute('aria-pressed')!=='true');
+  }
   overlay.dataset.ventaId = ventaId;
   document.body.appendChild(overlay);
   overlay.dataset.tipoFiscal=receptor.type;
@@ -10292,7 +10303,13 @@ function _abrirFuentePdfFactura(pdfUrl, nombre, ventanaPreabierta) {
   return true;
 }
 
-function verFacturaEmitida(pdfUrl, cae, ventaId) {
+function verFacturaEmitida(pdfUrl, cae, ventaId, conDetalle) {
+  if(ventaId&&conDetalle===false){
+    const venta=_svResolverVentaRegistro(ventaId);
+    if(venta?.factura?.fuente==='arca'&&cae&&String(venta.factura.cae)===String(cae)&&!ventaTieneNotaCreditoActiva(venta)){
+      return imprimirVentaActual(true,null,venta,true);
+    }
+  }
   if (ventaId) {
     verComprobanteFacturaVenta(ventaId);
     return;
@@ -10482,6 +10499,10 @@ async function verComprobanteFacturaVenta(ventaId, botonOrigen) {
   // La ventana se abre antes de consultar ARCA para no ser bloqueada por el
   // navegador. Si queda sin título, Chromium la muestra como "about:blank"
   // durante toda la consulta y en algunos casos conserva ese nombre.
+  if(venta.factura?.fuente==='arca'&&venta.factura.cae&&venta.factura.datos_fiscales?.cae===venta.factura.cae&&venta.factura.datos_fiscales?.detalle?.length){
+    imprimirVentaActual(true,ventana,venta,false);
+    return true;
+  }
   var tituloConsulta = 'SisVentas · Consultando comprobante';
   try { ventana.document.title = tituloConsulta; } catch (_) {}
   var boton = botonOrigen || null;
@@ -11253,7 +11274,9 @@ async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
   if(!modalFiscal||modalFiscal.dataset.receptor!==selloReceptorV4(venta,receptor)||modalFiscal.dataset.tipoFiscal!==receptor.type){
     notify('Cambió el receptor. Volvé a abrir Facturar.');return;
   }
-  opcionesEmision.concepto=Number(document.getElementById('sv-concepto')?.value);if(!opcionesEmision.concepto){notify('Elegí el concepto de facturación.');return;}
+  opcionesEmision.concepto=3;
+  const imprimirDetalle=modalFiscal.querySelector('#sv-detalle-fiscal')?.getAttribute('aria-pressed')==='true';
+  if(imprimirDetalle!==_ventaImpConDetalle)toggleVentaDetalle();
   var tipoSeleccionado=receptor.type;
   document.getElementById('modal-factura').remove();
   if (window._facturaEmisionPendiente) {
@@ -11340,14 +11363,14 @@ async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
           window._ventaDetalleActual.factura = facturaObj;
           verVenta(ventaId);
         }
-        verFacturaEmitida(facturaObj.pdf_url || '', facturaObj.cae || (data.cae||''), venta.id || venta.fbKey || ventaId);
+        verFacturaEmitida(facturaObj.pdf_url || '', facturaObj.cae || (data.cae||''), venta.id || venta.fbKey || ventaId, imprimirDetalle);
         return;
       }
     } catch (error) {
       console.warn('[facturacion] No se pudo completar el número fiscal de la respuesta', error);
     }
   }
-  verFacturaEmitida(data.pdf_url||'', data.cae||'', venta.id || venta.fbKey || ventaId);
+  verFacturaEmitida(data.pdf_url||'', data.cae||'', venta.id || venta.fbKey || ventaId, imprimirDetalle);
 }
 function chatLimpiarPresencia() {
   if (!window.fbDB || !currentUser) return;
@@ -29921,6 +29944,7 @@ function imprimirComprobanteVentaActual(registro) {
   var venta = registro || window._ventaDetalleActual;
   if (!venta) { notify('Sin venta activa'); return; }
   if (venta.factura && (venta.factura.cae || venta.factura.tipo)) {
+    if(!_ventaImpConDetalle&&venta.factura.cae&&venta.factura.fuente==='arca'&&!ventaTieneNotaCreditoActiva(venta))return imprimirVentaActual(false,null,venta,true);
     return verComprobanteFacturaVenta(venta.fbKey || venta.id);
   }
   return imprimirVentaActual(false, null, venta);
@@ -29937,11 +29961,12 @@ function qrFiscalLocal(texto){
  return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Verificación fiscal ARCA" width="112" height="112" viewBox="0 0 '+lado+' '+lado+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="'+d+'"/></svg>';
 }
 
-function imprimirVentaActual(soloVista, ventanaExistente, registro) {
+function imprimirVentaActual(soloVista, ventanaExistente, registro, resumenComercial) {
   var v = registro || window._ventaDetalleActual;
+  if(resumenComercial&&v)v=Object.assign({},v,{factura:null,notaCredito:null});
   if (!v) { notify('Sin venta activa'); return; }
   if (!svValidarSalidaComercial(v,'venta')) return;
-  var conDetalle = _ventaImpConDetalle;
+  var conDetalle = !resumenComercial && (!!v.factura?.cae || _ventaImpConDetalle);
   var facturaVenta = v.factura || {};
   var datosFiscal = (facturaVenta.datos_fiscales && facturaVenta.datos_fiscales.cae) ? facturaVenta.datos_fiscales : null;
   // Las facturas antiguas pueden tener CAE pero no el detalle estructurado.
@@ -30041,6 +30066,7 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro) {
       ? v.notaCredito.tipo
       : 'Comprobante de venta';
 
+  if(resumenComercial)tipoComp='Resumen comercial';
   // Datos adicionales para comprobante
   const letraFiscal=esFactura && /^FACTURA [AB]$/i.test(tipoComp)?tipoComp.slice(-1).toUpperCase():'';
   var formaPago = (v.pagos && v.pagos.length) ? v.pagos.map(function(p){ return p.medio||p.forma||''; }).filter(Boolean).join(', ') : (v.formaPago||'');
@@ -30234,7 +30260,7 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro) {
         '</div>' +
       '</div>'
     :
-      '<div class="no-comprobante">Comprobante interno — sin CAE electrónico emitido ante AFIP</div>'
+      (resumenComercial?'<div class="no-comprobante">Resumen comercial · No reemplaza la factura fiscal</div>':'<div class="no-comprobante">Comprobante interno — sin CAE electrónico emitido ante AFIP</div>')
     ) +
     '<div class="footer">' +
       '<div class="footer-legal">' +
@@ -57129,6 +57155,8 @@ function reintentarHistorialPagosVenta() {
 }
 
 function renderDetalleVenta(v) {
+  const anterior=window._ventaDetalleActual;
+  if(!anterior||anterior.fbKey!==v.fbKey||anterior.id!==v.id||anterior.conversionId!==v.conversionId)_ventaImpConDetalle=!!v.factura?.cae;
   window._ventaDetalleActual = v;
   window.SVSaleCostEditor?.schedule();
   var clienteActualDetalle = _svResolverClienteDocumento(v);

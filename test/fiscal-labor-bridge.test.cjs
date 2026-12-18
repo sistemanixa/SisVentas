@@ -149,8 +149,8 @@ test('emitirFactura del frontend conserva200 pendiente y no lo convierte en un e
 test('La confirmación pendiente se detiene antes de refacturar/reescribir la venta y ofrece la vinculación',async()=>{
  const f=fixture(),b=browser(f);let writes=0;
  const pending={cae:'CAE-FICTICIO',pdf_url:'https://provider.invalid/original.pdf',persistenciaPendiente:true,vinculacionDisponible:true,emisionOperacionId:'a'.repeat(64)};
- Object.assign(b.c,{ventasList:[sale()],_svTxtClave:value=>String(value||''),document:{},emitirFactura:async()=>pending,_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
- load(b.c,['receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']); b.c.document.getElementById=()=>({value:'1',remove(){},dataset:{receptor:b.c.selloReceptorV4(sale(),b.c.receptorVentaV4(sale())),tipoFiscal:'FACTURA B'}});await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
+ Object.assign(b.c,{ventasList:[sale()],_svTxtClave:value=>String(value||''),document:{},_ventaImpConDetalle:false,emitirFactura:async(_venta,_tipo,opciones)=>{assert.equal(opciones.concepto,3);return pending},_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
+ load(b.c,['receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']); b.c.document.getElementById=()=>({querySelector:()=>({getAttribute:()=>'false'}),remove(){},dataset:{receptor:b.c.selloReceptorV4(sale(),b.c.receptorVentaV4(sale())),tipoFiscal:'FACTURA B'}});await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
 });
 
 test('Una venta cambiada en precio, cantidad, descuento o descripción se rechaza antes de despachar',async()=>{
