@@ -12,5 +12,8 @@
     "node-forge": "1.4.0",
     "google-auth-library": "9.15.1"
   },
-  "private": true
+  "private": true,
+  "scripts": {
+    "gcp-build": "node padron.cjs"
+  }
 }
