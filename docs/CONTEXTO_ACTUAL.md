@@ -7491,3 +7491,7 @@ Dos casos de incompatibilidad comprobados con el contrato a5af4d9c. Ver docs/v4/
 ### V4 contrato firmado de laboratorio para compras y OT
 
 Gate optativo sólo loopback demo con receptor explícito. 45/45 pruebas de contrato y paquete tras incluir dependencia de verificación. Paquete visor 24 y 2 pruebas de enlaces en segunda ejecución. Aún falta admisión de escritura en el contrato RTDB con índices activos.
+
+### V4 entrega y reversión de OT con autorización de lote exacto en demo
+
+64/64 comprobaciones combinadas. Se conserva la observación independiente de Seguridad. La prueba de lote firmado y persistencia SQLite no demuestra autorización en el árbol comercial de Firebase.

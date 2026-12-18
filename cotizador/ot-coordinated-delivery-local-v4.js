@@ -70,7 +70,8 @@ function deliveryLeaves(patch,expected,originals){
   !Object.hasOwn(expected,p.slice(0,p.lastIndexOf('/')))),'wire-empty');
  return wire;
 }
-function create({mode,store,session,isService,leafWire=false}){
+function create({mode,store,session,isService,leafWire=false,exactTrial=false}){
+ check(exactTrial===false||exactTrial===true&&leafWire===true,'exact-host');
  check(mode==='v4-fictional'&&store?.kind===mode&&typeof session==='function'&&typeof isService==='function'&&
   typeof store.commitWithBackup==='function'&&typeof store.readBackup==='function','host');
  async function run(request,resolveOnly){
@@ -110,6 +111,18 @@ function create({mode,store,session,isService,leafWire=false}){
    otLifecycle:Policy.issue({uid,otKey,saleKey,operationId,kind,...access})};
   let expected,backup,originalsByPath;
   const port=Object.create(store);
+  // Sólo ensayo. Capturar lo leído por los proyectores bajo exclusión,
+  // incluidos los resultados nulos. Nunca aceptar OLD en el pedido del usuario.
+  const observed=new Map();
+  function record(p,v){
+   check(v!==undefined&&(!observed.has(p)||digest(observed.get(p))===digest(v)),'changed-old');
+   if(!observed.has(p))observed.set(p,structuredClone(v));
+   return v;
+  }
+  if(exactTrial){
+   port.read=async p=>record(p,await store.read(p));
+   port.readAsUser=async(p,user)=>record(p,await store.readAsUser(p,user));
+  }
   port.commit=async(patch,lease,writer)=>{
    current();
    check(expected&&backup&&writer.clientHistoryWriterVersion===1&&writer.saleDeleteRelationsWriterVersion===1&&
@@ -123,6 +136,25 @@ function create({mode,store,session,isService,leafWire=false}){
     check(digest(actual)===digest(v),'parity:'+p);
    }
    const wire=leafWire===true?deliveryLeaves(patch,expected,originalsByPath):patch;
+   if(exactTrial){
+    for(const [p,v] of Object.entries(originalsByPath))record(p,v);
+    const missing=new Set(['sv_labor_guard','sv_labor_receipts/'+operationId,'sv_labor_config',
+     'sv_operational_read_config','sv_record_list_config','sv_commercial_pages_config','sv_commercial_pages/v1/coverage']);
+    for(const p of Object.keys(wire)){
+     let root=p;
+     while(!observed.has(root)&&root.includes('/'))root=root.slice(0,root.lastIndexOf('/'));
+     if(!observed.has(root))missing.add(p);
+    }
+    const extra=[...missing].filter(p=>!observed.has(p));
+    for(let i=0;i<extra.length;i+=6)await Promise.all(extra.slice(i,i+6).map(port.read));
+    current();
+    check(digest(observed.get('sv_labor_guard'))===digest(lease)&&observed.get('sv_labor_receipts/'+operationId)===null,'lease');
+    const frame=structuredClone({schema:1,purpose:lines[0]?.undoDelivery?'undoDelivery':'delivery',
+     actorUid:uid,role:access.role,permissionRevision:access.permissionRevision,accessVersion:identity.claims.svAccessVersion??null,
+     operationId,cutId,otKey,lease,preconditions:Object.fromEntries(observed),patch:wire});
+    frame.frameHash=digest(frame);
+    return store.commitWithBackup(wire,lease,writer,backup,current,frame);
+   }
    await store.commitWithBackup(wire,lease,writer,backup,current);
   };
   const guard=createLaborGuard({store:port,operationalSummaries:true,commercialPages:true,clientAccounts:true,
@@ -133,6 +165,8 @@ function create({mode,store,session,isService,leafWire=false}){
    check(saved.actorUid===uid&&saved.digest===actor.transportDigest&&saved.result?.operationId===operationId,'receipt');
    return saved.result;
   }
+  const binding={role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,
+   accessVersion:identity.claims.svAccessVersion??null,otKey,saleKey};
   const result=resolveOnly?await receipt():await guard.run(actor,async scope=>{
    const before=await scope.getAsUser(path);
    check(digest(before)===digest(initial),'stale');
@@ -167,6 +201,7 @@ function create({mode,store,session,isService,leafWire=false}){
       if(!/\/(_svListRevision|_svListOperation|_svReadRevision|_svReadOperation)$/.test(p))delta[p]=value;
      }
      backup={uid,operationId,cutId,requestHash:actor.transportDigest,originals};
+     if(exactTrial)backup.binding=binding;
      await scope.update(delta);
      scope.beforeCommit(async({readFresh,readFreshAsUser})=>{
       check(digest(await auth())===digest(access)&&digest(await readFreshAsUser(path))===digest(before),'stale');
@@ -186,6 +221,7 @@ function create({mode,store,session,isService,leafWire=false}){
   const archived=await store.readBackup(operationId);
   check(result.operationId===operationId&&result.committed===true&&archived?.requestHash===actor.transportDigest&&
    archived.uid===uid&&digest(archived)===result.backupHash,'backup');
+  if(exactTrial||archived.binding)check(digest(archived.binding)===digest(binding),'binding');
   current();return result;
  }
  return Object.freeze({execute:body=>run(body,false),resolve:body=>run(body,true)});

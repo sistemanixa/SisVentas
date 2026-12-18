@@ -36,17 +36,22 @@ async function seed(general=2){
  for(const patch of [financial.patch,graph.patch])for(const [p,v] of Object.entries(patch))state=put(state,parts(p),v);
  return F.normalizeRtdb(state);
 }
-async function intent(before,kind,operationId=randomUUID()){
+async function intent(before,kind,operationId=randomUUID(),{uid='u',capturePatch}={}){
  a.ok(['delivery','undoDelivery'].includes(kind));
  const original=get(before,path),previous=original.stockTransition?.operationId;
  if(kind==='undoDelivery')a.ok(previous&&original.remitosEntrega?.[previous]);
- const actor={uid:'u',role:'admin',name:'QA',permissionRevision:before.sv_permisos.admin.indiceRevision,accessVersion:null};
+ const role=before.sv_chat_roles[uid].rol;
+ const actor={uid,role,name:before.sv_chat_directorio[uid].nombre,permissionRevision:before.sv_permisos[role].indiceRevision,
+  accessVersion:before.sv_access_resets?.[uid]?.version??null};
  const pending=new Map();
  const pendingStorage={getItem:k=>pending.get(k)??null,setItem:(k,v)=>pending.set(k,v),removeItem:k=>pending.delete(k)};
  let request;
  const adapter=Adapter.create({pendingStorage,databaseId:'demo',capture:()=>actor,current:value=>value===actor,
   readFresh:p=>get(before,p),isService,operationId:()=>operationId,update:a.fail,
-  joint:Client.create(body=>{request=body;throw Error('Sólo preparar');})});
+  joint:draft=>{
+   capturePatch?.(structuredClone(draft.expectedPatch));
+   return Client.create(body=>{request=body;throw Error('Sólo preparar');})(draft);
+  }});
  const handle=await adapter.prepare({otKey:'ot',kind:'delivery',expectedRevision:original.stockFlowRevision});
  await a.rejects(adapter.save(handle,kind==='delivery'?[{rowKey:'0',productKey:'p',quantity:3}]:[{undoDelivery:previous}]),
   {code:'SV_STOCK_WRITE_UNCONFIRMED'});
