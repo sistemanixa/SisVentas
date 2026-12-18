@@ -4,12 +4,12 @@ const {verify,KeyObject}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {observe}=require('./demo-frame-observer-399.cjs');
 const check=(ok,reason)=>{if(!ok)throw Object.assign(Error(reason),{code:'SV_DEMO_FRAME_MISMATCH',reason})};
-function receiver({databaseURL,purpose,publicKey,current}){
+function receiver({databaseURL,purpose,publicKey,current,clients=false}){
  const url=new URL(databaseURL);
  check(url.protocol==='http:'&&url.hostname==='127.0.0.1'&&url.port&&
   !['4173','8080','8766','53490'].includes(url.port)&&/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns'))&&
   databaseURL===url.origin+'/?ns='+url.searchParams.get('ns'),'demo');
- check(['receipt','annul','delivery','undoDelivery'].includes(purpose),'purpose');
+ check(['receipt','annul','delivery','undoDelivery'].includes(purpose)||(clients&&['clientAddress','clientDelete'].includes(purpose)),'purpose');
  check(publicKey instanceof KeyObject&&publicKey.type==='public'&&publicKey.asymmetricKeyType==='ed25519','authority');
  check(typeof current==='function','session');
  let consumed=false;
@@ -23,7 +23,7 @@ function receiver({databaseURL,purpose,publicKey,current}){
   const binding=Buffer.from(JSON.stringify(['demo-joint-exact-v1',databaseURL,frame.frameHash]));
   const bytes=Buffer.from(signature,'base64');
   check(bytes.length===64&&bytes.toString('base64')===signature&&verify(null,binding,publicKey,bytes),'signature');
-  const inspectFrame=observe(frame);
+  const inspectFrame=observe(frame,{clients});
   const claims=structuredClone(current());
   check(claims?.uid===frame.actorUid&&(claims.svAccessVersion??null)===frame.accessVersion,'identity');
   const override=target.searchParams.getAll('auth_variable_override');check(override.length===1,'override');

@@ -3,13 +3,14 @@
 const {generateKeyPairSync,sign,verify}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {createLaborRtdbStore}=require('../../cotizador/labor-rtdb-store');
-const {digest,parts}=require('../../cotizador/labor-guard');
+const {digest,parts,child}=require('../../cotizador/labor-guard');
+const {normalizeRtdb:normalize}=require('../../cotizador/payment-membership-index');
 const Policy=require('../../cotizador/ot-lifecycle-policy');
 const Service=require('../../cotizador/ot-coordinated-delivery-local-v4');
 const {isService}=require('../../js/core/ot-firebase-read.v1');
 const {open}=require('./ot-history-sqlite.cjs');
 const databaseURL='http://127.0.0.1:9909/?ns=demo-ot-contract';
-const message=hash=>Buffer.from(JSON.stringify(['demo-joint-exact-v1',databaseURL,hash]));
+const message=(hash,url=databaseURL)=>Buffer.from(JSON.stringify(['demo-joint-exact-v1',url,hash]));
 const must=v=>{if(!v)throw Object.assign(Error('Falta evidencia vigente de OT'),{code:'SV_OT_EXACT'});};
 function inspect(frame,purpose,claims,read){
  const {frameHash,...body}=frame;
@@ -70,24 +71,59 @@ function receiver({purpose,publicKey,current,read,db,lease,writer,request,url,ba
  db.commitWithBackup(patch,lease,writer,backup,validate);
  return new Response(null,{status:204});
 }
-function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe}){
- const keys=new Map(['delivery','undoDelivery'].map(k=>[k,generateKeyPairSync('ed25519')]));
+function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe,lab,pairs}){
+ const purposes=['delivery','undoDelivery'];
+ const keys=new Map(purposes.map(k=>[k,lab?pairs[k]:generateKeyPairSync('ed25519')]));
+ const target=lab?lab.databaseURL:databaseURL;
+ const base=new URL(target);
+ if(lab)must(!file&&!checkpoint&&!beforeSign&&!atReceiver&&!inspectWire&&
+  typeof lab.commit==='function'&&typeof lab.read==='function'&&typeof lab.recover==='function'&&
+  !pairs.delivery.publicKey.equals(pairs.undoDelivery.publicKey));
  async function run(input,resolveOnly){
   const body=structuredClone(input),purpose=body.lines[0]?.undoDelivery?'undoDelivery':'delivery';
   const {publicKey,privateKey}=keys.get(purpose);
   const claims=structuredClone(current()),actor={uid:claims.uid,claims};
-  const db=open({file,checkpoint,normalizeCommit:true});
+  let snapshot=lab?await lab.read():null;
+  // Una lectura consistente por intención. La exclusión efectiva pertenece
+  // al commit de la base compartida, nunca al objeto de preparación.
+  const db=lab?{
+   read:p=>child(snapshot.data,parts(p)),
+   readBackup:async id=>(await lab.recover(id))?.backup??null,
+   acquire:g=>must(!snapshot.data.sv_labor_guard&&!snapshot.data.sv_labor_receipts?.[g.opId]),
+   abort:g=>must(g.fence===lease.fence)
+  }:open({file,checkpoint,normalizeCommit:true});
   let lease,pending,signed=false;
   const read=p=>p==='sv_labor_guard'?structuredClone(lease??null):db.read(p);
-  const assertURL=url=>must(url.origin===new URL(databaseURL).origin&&url.searchParams.get('ns')==='demo-ot-contract');
-  const session=()=>{must(same(current(),claims));return actor;};
+  const assertURL=url=>must(url.origin===base.origin&&url.searchParams.get('ns')===base.searchParams.get('ns'));
+  const session=()=>{must(same(current(),claims)&&(!lab||lab.databaseURL===target));return actor;};
   const demoFrame={purpose,publicKey,current,proof(frame){
    must(!signed&&pending&&same(pending.frame,frame)&&frame.operationId===body.operationId&&frame.otKey===body.otKey);
    inspect(frame,purpose,current(),read);
    signed=true;
-   return {frame,signature:sign(null,message(frame.frameHash),privateKey).toString('base64')};
+   return {frame,signature:sign(null,message(frame.frameHash,target),privateKey).toString('base64')};
   },backupPort:{read:db.readBackup,async commit(url,request,backup){
    assertURL(url);must(url.pathname==='/.json'&&pending&&signed);
+   if(lab){
+    session();
+    const cfg={databaseURL:target,purpose,publicKey,current};
+    let next;
+    try{next=await lab.commit({revision:snapshot.revision,cfg,url,init:request,backup});}
+    catch(error){
+     // El receptor puede haber persistido el lote y perdido la respuesta.
+     // Sólo se relee. No se vuelve a adquirir ni a transmitir.
+     next=await lab.read();
+     if(!same(next.data.sv_labor_receipts?.[lease.opId],pending.frame.patch['sv_labor_receipts/'+lease.opId]))throw error;
+    }
+    session();
+    must(Number.isSafeInteger(snapshot.revision)&&next.revision===snapshot.revision+1&&same(next.data.sv_labor_receipts?.[lease.opId],
+     pending.frame.patch['sv_labor_receipts/'+lease.opId]));
+    for(const [p,v] of Object.entries(pending.frame.patch)){
+     must(same(child(next.data,parts(p)),normalize(v)));
+    }
+    snapshot=next;
+    lease=null;
+    return new Response(null,{status:204});
+   }
    const packet={request,url,backup};
    atReceiver?.(packet);
    await inspectWire?.({databaseURL,purpose,publicKey,current},packet.url,packet.request,{...db.inspect().data,sv_labor_guard:read('sv_labor_guard')},structuredClone(backup));
@@ -95,7 +131,7 @@ function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe
    lease=null;
    return response;
   }}};
-  const port=createLaborRtdbStore({databaseURL,accessToken:async()=>'synthetic',demoFrame,
+  const port=createLaborRtdbStore({databaseURL:target,accessToken:async()=>'synthetic',demoFrame,
    verifyOTDeliveryFence:async()=>({schema:1,verified:true,canonicalOT:true,inventory:true,rulesDigest:'f'.repeat(64)}),
    fetchImpl:async(url,init)=>{
     assertURL(url);
@@ -127,7 +163,7 @@ function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe
   try{
    const service=Service.create({mode:store.kind,store,session,isService,leafWire:true,exactTrial:true});
    return await (resolveOnly?service.resolve(body):service.execute(body));
-  }finally{db.close();}
+  }finally{db.close?.();}
  }
  return {execute:body=>run(body,false),resolve:body=>run(body,true)};
 }

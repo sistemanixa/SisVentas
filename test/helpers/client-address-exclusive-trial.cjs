@@ -146,7 +146,7 @@ function open({kind,store,session,capture,checkpoint=()=>{}}){
    const original=b.store[action];
    b.store[action]=async(...args)=>{await capture(action,args);return original.apply(b.store,args);};
   }
-  const guard=createLaborGuard({store:b.store,clientAccounts:true,clientHistory:true,commercialPages:true,saleFinancialDependencies:true,operationalSummaries:true,uuid:randomUUID});
+  const guard=createLaborGuard({store:b.store,clientAccounts:true,clientHistory:true,commercialPages:true,saleFinancialDependencies:true,saleDeleteRelations:source.sv_sale_delete_relations?.config?.ready===true,operationalSummaries:true,uuid:randomUUID});
   const result=await guard.run(actor,async scope=>{
    recheck();
    for(const path of [cp,gp,'sisventas/clientes_unificados_indice/'+clientKey,...orders.flatMap(k=>[

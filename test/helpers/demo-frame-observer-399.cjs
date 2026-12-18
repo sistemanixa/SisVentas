@@ -5,9 +5,9 @@ const {isDeepStrictEqual:same}=require('node:util');
 const existsPaths=new Set([require('../../cotizador/client-history-model').ROOT,require('../../cotizador/sale-financial-dependencies-model').ROOT]);
 const check=(ok,reason)=>{if(!ok)throw Object.assign(Error(reason),{code:'SV_DEMO_FRAME_MISMATCH',reason})};
 const own=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k);
-function observe(input){
+function observe(input,{clients=false}={}){
  const {frameHash,...f}=structuredClone(input),{lease,patch,preconditions:old}=f;
- const key=['receipt','annul'].includes(f.purpose)?'orderKey':['delivery','undoDelivery'].includes(f.purpose)?'otKey':null;
+ const key=['receipt','annul'].includes(f.purpose)?'orderKey':['delivery','undoDelivery'].includes(f.purpose)?'otKey':clients&&['clientAddress','clientDelete'].includes(f.purpose)?'clientKey':null;
  check(key&&f.schema===1&&typeof f[key]==='string'&&f[key]&&f.operationId&&f.cutId,'schema');
  check(frameHash===digest(f),'hash');
  check(lease.actorUid===f.actorUid&&lease.mode==='user'&&lease.fence&&lease.digest&&lease.opId,'lease');

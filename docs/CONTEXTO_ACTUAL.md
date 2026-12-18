@@ -7511,3 +7511,7 @@ Tres pruebas locales de una URL demo, escritura con versión leída y cadena de 
 ### V4 controla la permanencia de comprobantes entre revisiones RTDB
 
 Cuatro pruebas del observador. La revisión sellada debe avanzar de a uno y conservar las entradas previas del archivo.
+
+### V4 integra seis operaciones en un solo árbol RTDB de laboratorio
+
+86/86 casos Node, dos índices activos, misma identidad, siembra única. El primer control nativo completó 6 escrituras y 6 conflictos con revisiones 1 a 7. Se comprobará nuevamente el conjunto consolidado por cambios de 4 auxiliares. Sin activación ni datos reales.
