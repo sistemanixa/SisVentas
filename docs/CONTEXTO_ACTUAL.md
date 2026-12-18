@@ -7459,3 +7459,7 @@ Integración de Arquitectura. Paridad de referencias y huella en ambos índices 
 ### V4 Bajas integrales condicionadas en proveedor de ensayo
 
 Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el proveedor condicional con ETag simulado. Sólo demo, sin cambiar el montaje de producción.
+
+### V4 ensayos condicionales de bajas de productos y compensación integral
+
+89/89 pruebas de catálogo y regresiones, 2/2 de bajas integrales. La ruta optativa compara ficha y revisión, conserva la ruta anterior sin proveedor. ETag preparado para emulador aislado. Sin habilitar transportes.

@@ -20900,9 +20900,7 @@ async function eliminarProductosNoDisponiblesActualizador() {
   if (!contextoEliminarProductoVigente(contextoEliminacion)) { notify('La sesión o tus permisos cambiaron. Volvé a abrir la lista de productos.'); return; }
   if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return; }
   try {
-    var updates = {};
-    ids.forEach(function(id) { updates[id] = null; });
-    await window.fbUpdate(window.fbRef(window.fbDB, FB_PATHS.productos), updates);
+    await seleccionVigente.eliminar(contextoEliminacion, true);
     if (!contextoEliminarProductoVigente(contextoEliminacion)) return;
     ids.forEach(function(id) {
       _actualizadorSesionPrecios.candidatos = (_actualizadorSesionPrecios.candidatos || []).filter(function(c) { return String(c && c.item && c.item.producto && c.item.producto.fbKey || '') !== id; });
@@ -44397,9 +44395,10 @@ function eliminarProducto(el) {
 function capturarContextoEliminarProducto() {
   var user = window.fbAuth && window.fbAuth.currentUser;
   if (window._impersonacionOriginal || !window.fbDB || !user || !window.currentUserUid || user.uid !== window.currentUserUid) return null;
+  var provider = window.SVProductDeleteAtomic;
   function fijarSeleccion(productos) {
     var originales = new Map(productos.map(function(p){return [String(p.fbKey),JSON.stringify(p)];}));
-    return function(){
+    function vigente(){
       var vistos = new Set();
       for (var actual of Object.values(prodData || {})) {
         var clave = String(actual?.fbKey || '');
@@ -44408,7 +44407,31 @@ function capturarContextoEliminarProducto() {
         vistos.add(clave);
       }
       return vistos.size === originales.size;
+    }
+    // El ensayo se selecciona antes del diálogo. Nunca cambiar de vía tras iniciarlo.
+    vigente.eliminar = async function(contexto, lote) {
+      function current(){
+        return provider === window.SVProductDeleteAtomic && contextoEliminarProductoVigente(contexto) && vigente();
+      }
+      if (!current()) throw Error('Cambió el contexto de eliminación.');
+      var keys=Array.from(originales.keys());
+      if (keys.some(function(k){return !k || /[.#$\[\]\/\u0000-\u001f\u007f]/.test(k) ||
+          ['constructor','prototype','__proto__'].includes(k);})) throw Error('Revisá la clave del producto.');
+      if (provider === undefined) {
+        if (!lote) return window.fbRemove(window.fbRef(contexto.db, FB_PATHS.productos + '/' + keys[0]));
+        var updates = {};
+        keys.forEach(function(id){ updates[id]=null; });
+        return window.fbUpdate(window.fbRef(contexto.db, FB_PATHS.productos), updates);
+      }
+      if (!provider?.transactProducts || !window.crypto?.randomUUID) throw Error('El coordinador de productos no está disponible.');
+      var operationId=window.crypto.randomUUID();
+      var result=await provider.transactProducts({operationId:operationId,current:current,batch:lote,
+        products:Array.from(originales.values(),function(value){return JSON.parse(value);})});
+      if (result?.committed===false) throw Error('El catálogo cambió. No se eliminó ningún producto.');
+      if (result?.committed!==true || result.operationId!==operationId)
+        throw Error('No se confirmó la eliminación. Verificá el catálogo antes de continuar.');
     };
+    return vigente;
   }
   return {fijarSeleccion:fijarSeleccion, db:window.fbDB, epoch:window._svOperacionesSesionEpoch, user:user, uid:window.currentUserUid, role:window.currentRole, revision:((window.PERMISOS_ROLES || {})[window.currentRole] || {}).indiceRevision || 0};
 }
@@ -44480,7 +44503,7 @@ async function eliminarProductoPorId(pid, desdeDetalle) {
   if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return false; }
 
   try {
-    await window.fbRemove(window.fbRef(window.fbDB, FB_PATHS.productos + '/' + prod.fbKey));
+    await seleccionVigente.eliminar(contextoEliminacion, false);
     if (!contextoEliminarProductoVigente(contextoEliminacion)) return true;
     // Firebase confirma primero el borrado, pero el listener remoto puede tardar
     // unos instantes. Depuramos la copia local para que ninguna grilla conserve
