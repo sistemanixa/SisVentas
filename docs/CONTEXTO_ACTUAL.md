@@ -7499,3 +7499,7 @@ Gate optativo sólo loopback demo con receptor explícito. 45/45 pruebas de cont
 ### V4 persistencia condicional en emulador de recepción, anulación, entrega y reversión
 
 Tres pruebas nativas de Seguridad en namespace demo vacío. Cuatro lotes firmados 101/77/42/40 destinos. Un 200 y un 412 por lote, respaldo y comprobante recuperados. Documento por escenario sin admisión del árbol compartido ni cambios de reglas reales.
+
+### V4 consolida pruebas nativas y límites de la integración de 114 operaciones
+
+Corte de código 7ff43c1a con 228/228 focales, 452 activos y cobertura verificados. Tres pruebas RTDB de lotes en documentos independientes. Pendiente admitir el mismo árbol compartido con índices activos. Sin publicación, cambios de perfiles ni datos reales.
