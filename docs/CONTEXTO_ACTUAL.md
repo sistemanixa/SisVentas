@@ -7467,3 +7467,7 @@ Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el 
 ### V4 vigencia de aprobaciones y vínculos de movimientos
 
 112/112 pruebas combinadas de cuentas de empleados, comisiones y catálogo. Se reconocen referencias históricas al gasto. Sin escrituras reales.
+
+### V4 paridad de recepción y anulación y comprobación de lote
+
+18/18 pruebas con entrega por hojas y recuperación. El sello de ensayo comprueba el alcance esperado sin atribuir permisos de escritura. Sólo datos ficticios.
