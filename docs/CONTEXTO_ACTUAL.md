@@ -7487,3 +7487,7 @@ Dos casos de incompatibilidad comprobados con el contrato a5af4d9c. Ver docs/v4/
 ### V4 factura externa y períodos con confirmación coordinada
 
 21 focales y 60 en copia de Backend con datos ficticios. Revisar admisión en Firebase antes de activar. No se emitieron comprobantes. Regresión anterior 5a785f6b en 29 tandas aisladas, 18186 aprobadas y 13 omitidas de 18199.
+
+### V4 contrato firmado de laboratorio para compras y OT
+
+Gate optativo sólo loopback demo con receptor explícito. 45/45 pruebas de contrato y paquete tras incluir dependencia de verificación. Paquete visor 24 y 2 pruebas de enlaces en segunda ejecución. Aún falta admisión de escritura en el contrato RTDB con índices activos.

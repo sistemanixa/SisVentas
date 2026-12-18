@@ -3,7 +3,8 @@ const {parts}=require('./labor-guard');
 const FinancialProtocol=require('./sale-financial-dependencies-protocol');
 const AccountsProtocol=require('./client-account-writer-protocol');
 const fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code});
-function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,otStockWireLab=false,now=Date.now,requestMs=20000,verifyOTDeliveryFence}){
+function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,otStockWireLab=false,now=Date.now,requestMs=20000,verifyOTDeliveryFence,demoFrame}){
+ const demo=demoFrame===undefined?null:require('./labor-demo-frame').gate(databaseURL,fetchImpl,demoFrame);
  // Explicit constructor-only experiment. Never infer admission from hostname or claims.
  const wireTrial=otStockWireLab===true&&databaseURL==='http://127.0.0.1:9064/?ns=demo-ot-lifecycle';
  const base=new URL(databaseURL);if(base.protocol!=='https:'&&!(base.protocol==='http:'&&['127.0.0.1','localhost'].includes(base.hostname)))throw Error('Destino de datos inválido');
@@ -29,7 +30,8 @@ function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,otStockWi
   // La exclusión la aplican las reglas en un PUT pequeño; no hay lectura raíz.
   let response;try{response=await request('PUT','sv_labor_guard',lease,{override:service('acquire',lease,{clientAccountsWriterVersion:writer.clientAccountsWriterVersion===1?1:0,clientHistoryWriterVersion:writer.clientHistoryWriterVersion===1?1:0,saleFinancialWriterVersion:writer.saleFinancialWriterVersion===1?1:0})});}catch(error){if(error.statusCode===403){const current=await read('sv_labor_guard');if(current?.expiresAt>now())throw fail(423,'Hay otro guardado en curso. Reintentá en unos segundos.','SV_LABOR_BUSY');}throw error;}await response.body?.cancel();
  }
- async function commit(patch,lease,actor){
+ async function commit(patch,lease,actor,backup,session,frame){
+  if(demo&&actor?.compoundOTDeleteStockVersion===1)throw fail(409,'Fuera del ensayo.');
   if(actor?.commercialContext===true){
    const checked=await Promise.allSettled([read('sv_chat_roles/'+actor.uid),read('sv_permisos/'+actor.role)]),failed=checked.find(result=>result.status==='rejected');if(failed)throw failed.reason;
    require('./commercial-ownership').validateCommercialActor(actor,checked[0].value,checked[1].value);
@@ -66,12 +68,14 @@ function createLaborRtdbStore({databaseURL,accessToken,fetchImpl=fetch,otStockWi
   if(compoundStock){require('./ot-delete-stock-transport').assertSDKBudget({patch,override,actorClaims:actor.claims});const sent=await stockRuntime.transport.commit({patch,override,lease,readReceipt:id=>read('sv_labor_receipts/'+id)});if(sent?.confirmed!==true)throw fail(503,'No se confirmó el envío SDK. Consultá el mismo intento.','SV_LABOR_COMMIT_UNCONFIRMED');return;}
   if(otPath&&otBefore)patch=require('./ot-stock-wire-v4').compact({patch,actor,lease,before:otBefore});
   const token=await accessToken(),destination=target('.json');destination.searchParams.set('auth_variable_override',JSON.stringify(override));destination.searchParams.set('print','silent');
-  const response=await fetchImpl(destination,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(patch),signal:AbortSignal.timeout(requestMs)});
+  const send=demo?(url,init)=>demo.send({patch,lease,actor,override,read,backup,session,frame,url,init}):fetchImpl;
+  const response=await send(destination,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(patch),signal:AbortSignal.timeout(requestMs)});
   if(response.ok){await response.body?.cancel();return;}
   await response.body?.cancel();throw fail(response.status===401||response.status===403?409:503,'No se pudo confirmar la operación. Revisá su estado antes de reintentar.','SV_LABOR_COMMIT_UNCONFIRMED');
  }
  async function abort(lease){const r=await request('DELETE','sv_labor_guard',undefined,{override:service('abort',lease)});await r.body?.cancel();}
  const api={createSaleDeletePreparationReader:()=>require('./sale-delete-preparation-reader').create({databaseURL,accessToken,fetchImpl,requestMs}),createSaleDeleteSourceReader:()=>require('./sale-delete-source-reader').create({databaseURL,accessToken,fetchImpl,requestMs}),read,readQuery,acquire,commit,abort,verifyOTDeliveryFence:async()=>verifyOTDeliveryFence?.({read})??null,exists:async(path)=>{parts(path);const response=await request('GET',path,undefined,{query:{shallow:true}});return await response.json()!==null;},query:async(path,field,value)=>{const r=await request('GET',path,undefined,{query:{orderBy:field,equalTo:value}});return r.json();},queryFrom:async(path,field,value)=>{parts(field);if(typeof value!=='string')throw fail(400,'Límite de consulta inválido');const r=await request('GET',path,undefined,{query:{orderBy:field,startAt:value}});return r.json();},readAsUser:async(path,actor)=>{const r=await request('GET',path,undefined,{override:{uid:actor.uid,token:actor.claims||{}}});return r.json();}};
+ if(demo?.backupPort)Object.assign(api,{commitWithBackup:commit,readBackup:id=>demo.backupPort.read(id)});
  return api;
 }
 module.exports={createLaborRtdbStore};

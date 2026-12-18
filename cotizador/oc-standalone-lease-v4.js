@@ -91,14 +91,15 @@ function inventoryFields(patch,verified,indexed=false){
  if(Object.keys(out).length>256||Buffer.byteLength(JSON.stringify(out))>MAX_BYTES)throw conflict();
  return out;
 }
-function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,inventoryLeaves=false,verifiedOperator=false,indexedLeaves=false,authorizeFrame,conditionalTrial}){
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,inventoryLeaves=false,verifiedOperator=false,indexedLeaves=false,demoFrame,authorizeFrame,conditionalTrial}){
  const url=new URL(databaseURL);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
    url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
    typeof accessToken!=='function'||typeof businessAuth?.verifyIdToken!=='function')throw Error('Sólo ensayo local.');
+ if(demoFrame!==undefined&&(!indexedLeaves||!fetchImpl||fetchImpl===globalThis.fetch))throw conflict();
  if(indexedLeaves&&(!authorizeFrame||indexedLeaves!==true))throw conflict();
  if(authorizeFrame!==undefined&&(typeof authorizeFrame!=='function'||verifiedOperator!==true||inventoryLeaves!==true||conditionalTrial!==undefined))throw conflict();
- const store=createLaborRtdbStore({databaseURL,accessToken,now,requestMs:1500,
+ const store=createLaborRtdbStore({databaseURL,accessToken,now,demoFrame,requestMs:1500,
   fetchImpl:(url,opts)=>fetchImpl(url,{...opts,redirect:'error'})});
  return async function handle(req,pathname,input){
   const annul=allowAnnul===true&&pathname==='/v4/purchase/receipt/annul';
