@@ -610,14 +610,14 @@
   },
   {
     "id": "detalle.comision",
-    "reader": "SVLaborWrites.atomic",
+    "reader": "read",
     "writer": "guardarComisionManualVenta",
-    "transport": "server",
+    "transport": "mixed",
     "sources": [
       "js/app.v4.0.0.js",
       "js/core/labor-writes.js"
     ],
-    "evidence": "app:47262 y 47358 _generarComisionVentaAtomica coordina venta, cuenta, gasto y control.",
+    "evidence": "app:47262 y 47358 _generarComisionVentaAtomica coordina venta, cuenta, gasto y control. labor-writes.js:208-225 lee originales por SDK antes de enviar el comando al servidor.",
     "blocker": null
   },
   {
@@ -636,13 +636,13 @@
     "id": "clientes.guardar",
     "reader": "SVClientAddressCoordinator.resolve",
     "writer": "fbGuardarCliente",
-    "transport": "server",
+    "transport": "mixed",
     "sources": [
       "js/app.v4.0.0.js",
       "js/core/v4/client-address-edit.js",
       "js/core/labor-writes.js"
     ],
-    "evidence": "app:7098 y client-address-edit:157-195. Ficha, índice y grupo por atomic. Dirección vinculada vía prepareAddress, confirm y resolve.",
+    "evidence": "app:7098 y client-address-edit:157-195. Ficha, índice y grupo por atomic. Dirección vinculada vía prepareAddress, confirm y resolve. labor-writes.js:208-225 lee originales por SDK antes de enviar el comando al servidor.",
     "blocker": "Con OT afectadas exige coordinador y auditoría conjunta verificada."
   },
   {
@@ -689,7 +689,7 @@
       "js/app.v4.0.0.js",
       "js/core/labor-writes.js"
     ],
-    "evidence": "app:10747-10900 verifica venta, vincula con fbRunTransaction y registra comprobante fiscal.",
+    "evidence": "app:10747-10900 verifica venta, vincula con fbRunTransaction y registra comprobante fiscal. app:10796 y 10883 fbGet y fbSet en comprobantesVenta.",
     "blocker": "El registro fiscal posterior puede fallar con la venta ya vinculada."
   },
   {
@@ -754,7 +754,8 @@
     "writer": null,
     "transport": "firebase",
     "sources": [
-      "js/modules/client-account-host.v1.js"
+      "js/modules/client-account-host.v1.js",
+      "js/core/client-account-reader.v1.js"
     ],
     "evidence": "client-account-host.v1.js:223-226 lee reader.members con revisión y aplica pendingSales.",
     "blocker": null

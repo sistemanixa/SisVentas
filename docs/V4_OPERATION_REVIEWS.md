@@ -7,8 +7,8 @@ Corte de fuentes 39963ca1. La revisión comprueba cobertura y referencias textua
 - Firebase · 39
 - Local · 6
 - Externo · 2
-- Mixto · 52
-- Servidor · 15
+- Mixto · 54
+- Servidor · 13
 
 Los [casos de aceptación](V4_PENDING_CASES.md) detallan las pruebas por responsable.
 
@@ -73,13 +73,13 @@ Los [casos de aceptación](V4_PENDING_CASES.md) detallan las pruebas por respons
 |V4-01 P0|presupuesto.guardar|Mixto|SVCommercialOwnership.prepare|pptoPersistirGuardar|app:48552 prepara titularidad, tryBudget o SVGuardedWrites.save con revisión.|—|
 |V4-01 P0|presupuesto.eliminar|Mixto|—|pptoPersistirEliminar|app:48618 SVGuardedWrites.removeRecord y confirmDelete con contexto vigente.|—|
 |V4-03 P0|venta.guardar|Mixto|SVCommercialOwnership.prepare|ventasPagosPersistirGuardarVenta|app:7862 trySale o SVSaleWriter.save. sale-writer:145 prepara la base de edición.|—|
-|V4-05 P0|detalle.comision|Servidor|SVLaborWrites.atomic|guardarComisionManualVenta|app:47262 y 47358 _generarComisionVentaAtomica coordina venta, cuenta, gasto y control.|—|
+|V4-05 P0|detalle.comision|Mixto|read|guardarComisionManualVenta|app:47262 y 47358 _generarComisionVentaAtomica coordina venta, cuenta, gasto y control. labor-writes.js:208-225 lee originales por SDK antes de enviar el comando al servidor.|—|
 |V4-06 P0|cuentacorriente.guardar-pago|Servidor|—|_ccGuardarPagoAcotado|app:29310 registrarCobrosCanonicos delega en SVFinancialCommands.register por /cobranzas/operacion.|—|
-|V4-10 P0|clientes.guardar|Servidor|SVClientAddressCoordinator.resolve|fbGuardarCliente|app:7098 y client-address-edit:157-195. Ficha, índice y grupo por atomic. Dirección vinculada vía prepareAddress, confirm y resolve.|Con OT afectadas exige coordinador y auditoría conjunta verificada.|
+|V4-10 P0|clientes.guardar|Mixto|SVClientAddressCoordinator.resolve|fbGuardarCliente|app:7098 y client-address-edit:157-195. Ficha, índice y grupo por atomic. Dirección vinculada vía prepareAddress, confirm y resolve. labor-writes.js:208-225 lee originales por SDK antes de enviar el comando al servidor.|Con OT afectadas exige coordinador y auditoría conjunta verificada.|
 |V4-10 P0|clientes.eliminar|Mixto|SVLegacyClientDeleteV4.prepare|eliminarCliente|app:44194-44295 distingue desactivación de sede y baja bajo proveedor con recuperación.|La baja integral con respaldo sólo se demostró en laboratorio.|
 |V4-28 P0|creditofiscal.eliminar-periodo|Firebase|—|cfEliminarPeriodo|app:37143 delega en factEliminarPeriodo:37073, transacción de comprobantesCompra con comparación previa.|—|
 |V4-29 P0|facturas.eliminar-periodo|Firebase|—|fvEliminarPeriodo|app:37466 delega en factEliminarPeriodo:37073 para comprobantesVenta.|—|
-|V4-29 P0|facturas.factura-externa|Mixto|fbGet|guardarFacturaExterna|app:10747-10900 verifica venta, vincula con fbRunTransaction y registra comprobante fiscal.|El registro fiscal posterior puede fallar con la venta ya vinculada.|
+|V4-29 P0|facturas.factura-externa|Mixto|fbGet|guardarFacturaExterna|app:10747-10900 verifica venta, vincula con fbRunTransaction y registra comprobante fiscal. app:10796 y 10883 fbGet y fbSet en comprobantesVenta.|El registro fiscal posterior puede fallar con la venta ya vinculada.|
 |V4-03 P0|venta.confirmar-cambios|Mixto|SVStockPurchaseCosts.load|commit|sale-writer.v1.js:57-95 prepara costos y confirma según rama transaccional o SVLaborWrites.atomic.|—|
 |V4-04 P1|venta.asignar-responsable|Servidor|—|assign|commercial-ownership.js:197 request a reasignar con revisión y titular anterior.|—|
 |V4-02 P1|presupuesto.generar-enlace|Servidor|—|generate|proposal-share.js:24 solicita /api/proposal-shares.|—|

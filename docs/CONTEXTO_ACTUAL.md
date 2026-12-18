@@ -7451,3 +7451,7 @@ Integración de Arquitectura. Paridad de referencias y huella en ambos índices 
 ### V4 Domicilio con dos OT y perfil de laboratorio mínimo
 
 34/34 pruebas de preparación y referencias. Sólo ensayos, sin modificar usuarios existentes. El cambio de domicilio no crea stock. Falta confirmar el lote en el contrato integral.
+
+### V4 Compras prepara lotes por campo con índices y autorización
+
+27/27 pruebas locales. La variante exige autorización explícita, revisión correlativa e historial vigente. Se actualizan referencias y se distinguen 54 rutas mixtas. Sin habilitación ni admisión nativa.

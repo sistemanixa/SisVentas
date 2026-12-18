@@ -59,7 +59,7 @@ function scope(plan,orderKey,uid,annul){
  return reads;
 }
 // Laboratory only. Keep the entire verified OLD record and service actor.
-function inventoryFields(patch,verified){
+function inventoryFields(patch,verified,indexed=false){
  const out={};
  function delta(path,old,value){
   if(same(old,value))return;
@@ -71,6 +71,18 @@ function inventoryFields(patch,verified){
   }else out[path]=value;
  }
  for(const [path,value] of Object.entries(patch)){
+  if(indexed&&verified.has(path)){
+   const old=verified.get(path);
+   // Never remove operation proof, graph references or the lease release.
+   if(/^sv_(commercial_pages|client_accounts)\/v1\//.test(path)&&same(old,value))continue;
+   if(/^sisventas\/(compras_resumen\/)?(ventas|ordenes|inventario_operativo)\/[^/]+$/.test(path)||
+      path.startsWith('sv_sale_financial_dependencies/v1/')){
+    if(same(old,value))continue;
+    if(!old||!value||typeof old!=='object'||typeof value!=='object'||Array.isArray(old)||Array.isArray(value))throw conflict();
+    delta(path,old,value);
+    continue;
+   }
+  }
   if(!/^sisventas\/inventario_operativo\/[^/]+$/.test(path)){out[path]=value;continue;}
   const old=verified.get(path);
   if(!old||!value||typeof old!=='object'||typeof value!=='object'||Array.isArray(old)||Array.isArray(value))throw conflict();
@@ -79,11 +91,12 @@ function inventoryFields(patch,verified){
  if(Object.keys(out).length>256||Buffer.byteLength(JSON.stringify(out))>MAX_BYTES)throw conflict();
  return out;
 }
-function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,inventoryLeaves=false,verifiedOperator=false,authorizeFrame,conditionalTrial}){
+function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:binding,fetchImpl,accessToken,now=Date.now,allowAnnul=false,inventoryLeaves=false,verifiedOperator=false,indexedLeaves=false,authorizeFrame,conditionalTrial}){
  const url=new URL(databaseURL);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||
    url.searchParams.size!==1||!/^demo-[a-z0-9-]+$/.test(url.searchParams.get('ns')||'')||typeof fetchImpl!=='function'||
    typeof accessToken!=='function'||typeof businessAuth?.verifyIdToken!=='function')throw Error('Sólo ensayo local.');
+ if(indexedLeaves&&(!authorizeFrame||indexedLeaves!==true))throw conflict();
  if(authorizeFrame!==undefined&&(typeof authorizeFrame!=='function'||verifiedOperator!==true||inventoryLeaves!==true||conditionalTrial!==undefined))throw conflict();
  const store=createLaborRtdbStore({databaseURL,accessToken,now,requestMs:1500,
   fetchImpl:(url,opts)=>fetchImpl(url,{...opts,redirect:'error'})});
@@ -131,8 +144,16 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
     const result=structuredClone(patch);
     const sale=[...after.keys()].find(p=>p.startsWith('sisventas/ventas/'));
     if(sale){
+     if(indexedLeaves){
+      const cfg=await read('sv_client_history_config'),state=await read(history+'/state');
+      const old=await read(sale),rev=old?._svReadRevision??0,next=after.get(sale);
+      if(cfg?.ready!==true||cfg.writerSchema!==1||state?.ready!==true||cfg.generation!==state.generation||
+        !Number.isSafeInteger(rev)||rev<0||rev>=Number.MAX_SAFE_INTEGER||next?._svReadRevision!==rev+1||
+        next._svReadOperation!==operationId)throw conflict();
+     }
      if(await read('sv_client_history_config')===null && await exists(history)!==false)throw conflict();
      const coverage=await read(financial.ROOT+'/coverage');
+     if(indexedLeaves&&coverage===null)throw conflict();
      if(coverage!==null){
       const key=sale.split('/')[2],source=financial.image(sale,await read(sale));
       const record=await read(financial.ROOT+'/records/'+financial.digest(sale));
@@ -142,6 +163,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
      }
      await require('./sale-financial-dependencies-projections').augment({patch:result,raw:read,get,exists});
     }
+    if(indexedLeaves&&!sale)throw conflict();
     return result;
    }
    // The global financial index is distinct from the embedded graph.
@@ -228,7 +250,7 @@ function createLocalTrial({databaseURL,businessAuth,Adapter,Projection,Joint:bin
       if(submitted||!same(next,plan))throw conflict();
       const receipt={fence:lease.fence,digest:hash,actorUid:lease.actorUid,result:ack,confirmedAt:now()};
       const full={...await recompute(next.patch),[receiptPath]:receipt,sv_labor_guard:null};
-      const patch=inventoryLeaves===true?inventoryFields(full,verified):full;
+      const patch=inventoryLeaves===true?inventoryFields(full,verified,indexedLeaves):full;
       const Shape=require('./purchase-exterior-source-shape-authority');
       actor.purchaseSourceShapeProof=Shape.prepare(Shape.entries(plan.patch),patch,lease);
       if(authorizeFrame){

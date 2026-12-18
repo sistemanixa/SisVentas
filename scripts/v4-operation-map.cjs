@@ -24,6 +24,7 @@ function build(){
  'El lector indica el punto de consulta, preparación o presentación. El escritor indica la función de entrada que solicita un cambio. Las referencias apuntan a declaraciones y no demuestran ejecución ni autorización. Las dependencias son dominios, servicios o puertos relevantes. No forman una lista de permisos.','',
  'Local describe la presentación con datos en memoria. Firebase y server identifican el canal observado o previsto para un adaptador pendiente. External conserva la integración externa. Mixed incluye rutas alternativas y flujos cuyo canal final falta resolver. Un guion indica que no se catalogó ese extremo.','',
  'Mapped identifica una ruta localizada. Pending requiere verificar el enlace, el transporte o la recuperación. Ningún estado habilita escrituras. Mantener operaciones privilegiadas y proveedores externos en sus servicios. El motor resuelve los enlaces explícitamente y conserva la confirmación de cada operación.','',
+ 'La [revisión por operación](V4_OPERATION_REVIEWS.md) distingue la vía observada del canal previsto para los casos pendientes. Consultá allí las condiciones de uso y el equipo responsable antes de decidir una activación.','',
  '## Cobertura','','Se relevaron '+rows.length+' entradas en '+modules.length+' grupos, incluidos los '+permissions.modules.length+' módulos de permisos y sesión. El conteo mide entradas inventariadas. La cobertura funcional completa sigue pendiente.','',
  '|Módulo|Entradas|Con escritor|Pendientes|','|---|---:|---:|---:|'];
  for(const m of modules){
