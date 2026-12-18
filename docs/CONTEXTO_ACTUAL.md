@@ -7443,3 +7443,7 @@ Integración de Arquitectura. Paridad de referencias y huella en ambos índices 
 ### V4 Productos y proveedores revisan la selección y sesión antes de enviar
 
 99/99 focales. Renovado manifiesto y referencias de líneas. Pendiente exclusión de cambios remotos no hidratados al eliminar productos.
+
+### V4 Cuenta de empleado protege el movimiento confirmado
+
+110 pruebas combinadas de sesión, identificación, selección y cuenta. Comparación condicional de movimiento y rechazo de gastos vinculados. Comprobación local con datos ficticios.

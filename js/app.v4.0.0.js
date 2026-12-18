@@ -34975,16 +34975,33 @@ async function confirmarAprobacionAdelanto() {
 }
 
 async function eliminarMovEmp(movKey, empKey) {
-  if (!window.tienePermiso('empleados.eliminarMovimiento')) { notify('Solo el administrador puede eliminar movimientos'); return; }
-  var snap = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/ctaemp/' + empKey + '/' + movKey));
-  var mov = snap.val();
-  if (mov && mov.tipo === 'adelanto' && mov.gastoFbKey) {
-    notify('Este adelanto está vinculado a Gastos. Anulá sus pagos y eliminá el gasto para actualizar ambas cuentas.');
-    return;
+  const permiso = () => !window._impersonacionOriginal && window.tienePermiso('empleados.eliminarMovimiento');
+  if (!permiso()) { notify('Solo el administrador puede eliminar movimientos'); return false; }
+  if (![empKey,movKey].every(key=>typeof key==='string' && key.trim() && !/[.#$[\]\/]/.test(key))) return false;
+  const db=window.fbDB, sesion=svCapturarContextoOperacion(), api=window.SVLaborWrites;
+  const vigente=()=>sesion() && db===window.fbDB && api===window.SVLaborWrites && permiso();
+  const path='sisventas/ctaemp/'+empKey+'/'+movKey;
+  try {
+    const mov=(await window.fbGet(window.fbRef(db,path))).val();
+    if (!vigente()) return false;
+    if (!mov || typeof mov!=='object' || Array.isArray(mov)) { notify('El movimiento ya no está disponible.'); return false; }
+    if (mov.gastoFbKey) {
+      notify('Este movimiento está vinculado a Gastos. Anulá sus pagos y eliminá el gasto para actualizar ambas cuentas.');
+      return false;
+    }
+    const original=api.canonical(mov);
+    if (!await svConfirm('¿Eliminar este movimiento?') || !vigente()) return false;
+    const result=await api.atomic({paths:[path],build(values){
+      if (!vigente() || api.canonical(values[path])!==original) return;
+      return {[path]:null};
+    }});
+    if (!vigente()) return false;
+    notify(result.committed?'Movimiento eliminado':'El movimiento cambió. Revisá la cuenta antes de continuar.');
+    return result.committed;
+  } catch (_) {
+    if (vigente()) notify('No se pudo confirmar la eliminación. Verificá la cuenta antes de reintentar.');
+    return false;
   }
-  if (!await svConfirm('¿Eliminar este movimiento?')) return;
-  window.fbRemove(window.fbRef(window.fbDB, 'sisventas/ctaemp/' + empKey + '/' + movKey))
-    .then(function(){ notify('Movimiento eliminado'); });
 }
 
 function _ctaEmpTotalAdelantosRegistradosEnMes(todosMovimientos, mes) {
