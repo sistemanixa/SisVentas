@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const app = fs.readFileSync('js/app.v3.24.16.js', 'utf8');
+const app = fs.readFileSync('js/'+require('./helpers/active-app.js').readActiveApp().filename, 'utf8');
 const servidor = fs.readFileSync('cloud-functions/emitir-factura/direct.cjs', 'utf8');
 
 function cargarComparador() {

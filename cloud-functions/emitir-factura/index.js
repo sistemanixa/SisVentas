@@ -11,6 +11,7 @@ admin.initializeApp({
   databaseURL: 'https://nixa-sisventas-default-rtdb.firebaseio.com'
 });
 const db = admin.database();
+if(process.env.SV_ARCA_SESION==='privada')api.conectarSesion(db);
 let fiscalLaborBridge;
 function fiscalBridge() {
   if (!fiscalLaborBridge) fiscalLaborBridge=require('./labor-bridge.cjs').runtime(admin);

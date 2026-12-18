@@ -1,3 +1,7 @@
+## ARCA directa · 17/12/2026
+
+Emisor editable en Configuración, domicilio del punto de venta independiente y datos históricos conservados. Integración con emitirArca y firma KMS. 127 pruebas fiscales locales aprobadas. La verificación de numeración en la nube no acredita emisión. V4 queda sin publicar. Verificar padrón externo por separado.
+
 ## V3.24.16 · Próximo cierre de tarjetas
 
 Resumen muestra nextClose junto al vencimiento. Si falta la fecha se indica Sin dato. Sin cambios de cálculo ni persistencia. Comprobar versión y tabla tras publicar.

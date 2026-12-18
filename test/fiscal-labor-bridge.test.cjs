@@ -284,7 +284,7 @@ for(const [condicionImpositiva,code,letter] of [['Monotributista','M','A'],['Res
 }
 test('Paridad IVA entre interfaz y servicio',()=>{
  const source=file=>fs.readFileSync(file,'utf8').split('function receptorIvaV4(){')[1].split('\n}')[0];
- assert.equal(source('js/app.v3.24.16.js'),source('cloud-functions/emitir-factura/labor-bridge.cjs'));
+ assert.equal(source('js/'+require('./helpers/active-app.js').readActiveApp().filename),source('cloud-functions/emitir-factura/labor-bridge.cjs'));
 });
 
 for(const code of ['M','RI'])test('NC A conserva '+code+' de la factura aunque la ficha actual cambió',async()=>{
