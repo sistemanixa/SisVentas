@@ -7439,3 +7439,7 @@ Seis entregas para 39963ca1. Referencias y cobertura 16/16 Node. 36 condiciones 
 ### V4 Compras valida la imagen financiera antes de recibir y anular
 
 Integración de Arquitectura. Paridad de referencias y huella en ambos índices con las lecturas existentes. 10 pruebas locales sin omisiones, cobertura verificada. SQLite sin activación Firebase.
+
+### V4 Productos y proveedores revisan la selección y sesión antes de enviar
+
+99/99 focales. Renovado manifiesto y referencias de líneas. Pendiente exclusión de cambios remotos no hidratados al eliminar productos.

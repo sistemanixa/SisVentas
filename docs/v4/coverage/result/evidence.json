@@ -25,8 +25,8 @@
     "pendingRegistry": 114,
     "added": [],
     "removed": [],
-    "inputs": "c939339f45bdd8cc5aedf94634ef4fd71ea3f141e44d9c47fd9e2374c46d923c",
-    "tables": "3af90e3d6e14ef0de2db6d65540c8d91635957cec303bf6ee30762f1355fc77f"
+    "inputs": "2039923431e46f1de431fec4d9cb02c0da47cfcc1e6eda399aa23196501b958c",
+    "tables": "14c2c8430f5c206fd66fde13293115f89c924a3115327c8935dbc55f71e70ce2"
   },
   "pins": {
     "cloud-functions/asistente/index.js": "92b372e3cc41c8d3c2aa99d1514a4cd48edcf1921e03564bc9952787aefa1ac0",
@@ -45,7 +45,7 @@
     "docs/V4_OPERACIONES_SERVIDOR.md": "86feae1386677d3fac517428bea528d9fba48b7dbb2a839a6ebb1759aa1e4210",
     "docs/V4_SERVER_ACTIONS.json": "ece12c36b395e63dc95dbb6f0ae92e06bfa0bceefe9e404b71620c0bf2dc064c",
     "index.html": "f487ece6a1f5b6da228e84cfe85f691af849c60ffb77b9765923a151a150e02c",
-    "js/app.v4.0.0.js": "3887271600a7394adb4926f9fad372cc5a2ba1588d13153e3c9066b65bcf831d",
+    "js/app.v4.0.0.js": "21eda3778271d25727da61a5eaa90c5651f26d0a4286f9e4bc3b71ee63d482b0",
     "js/core/access-control.js": "77294d4b23cbbd20ea3edb93da493f6f8194f09818d748602e2cf7cc2ce533aa",
     "js/core/action-feedback.js": "141a8580c930caaab7851be043d252b25309d32aed02e23614526f7ea2106be6",
     "js/core/activity-period.v1.js": "bb7f6f1180a3042d8229841e06df578cf048c02063bf14b9ad348eacb93cb00a",
@@ -170,7 +170,7 @@
     "js/core/proposal-deck-model.js": "214fe21af6c1668c3d3dce86d31d3f34ec35cb6a808da7eac2df03aa4eba3234",
     "js/core/proposal-presentation-context.js": "82ac11219a616be0303c02d319ca151218fb049d6531490d09e8da48e3c97d26",
     "js/core/proposal-slide.js": "6b69a19ddebf373106ea7ab375978b712c76f4423c62a47771506157ac9f2b12",
-    "js/core/provider-writes.js": "8e4217078c2c17b7ee9a0c3d54e669eb69d10632baf37b601b73a2361d4a8f00",
+    "js/core/provider-writes.js": "514bd3b91475dcdf9f35fcc70e19c97f42eac1f46f4e1546a2d0c71cbf3ff9ea",
     "js/core/public-catalog-entry.js": "602771aec0f17fceeb078f2cb1630d831056a88ef1ec0be0e99fac4143c3ee5a",
     "js/core/purchase-action-policy.v1.js": "db25da6414c06f96911f88d09842eee170ed41672f7dddf918bea92e1b96e2dc",
     "js/core/purchase-approved-wire.v1.js": "351e43be195828b4c7317fb7b4a0eb4fc69e88dd39d56970b5c95346a90976c1",

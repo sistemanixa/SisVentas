@@ -18332,8 +18332,16 @@ function productosProveedoresV3Invocar(metodo, argumentos, fallback) {
   return bridge.invoke('productosProveedores', metodo, argumentos || [], fallback);
 }
 
-function proveedorPersistirGuardar(proveedor) {
+function conSesionCatalogoVigente(accion) {
+  var db=window.fbDB, vigente=svCapturarContextoOperacion();
   return Promise.resolve().then(function() {
+    if (!vigente() || db!==window.fbDB || window._impersonacionOriginal) throw new Error('Cambió la sesión. Volvé a abrir la ficha.');
+    return accion();
+  });
+}
+
+function proveedorPersistirGuardar(proveedor) {
+  return conSesionCatalogoVigente(function() {
     return productosProveedoresV3Invocar('saveProvider', [proveedor], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
       var datos = Object.assign({}, proveedor || {});
@@ -18350,7 +18358,7 @@ function proveedorPersistirGuardar(proveedor) {
 }
 
 function proveedorPersistirActualizar(fbKey, cambios) {
-  return Promise.resolve().then(function() {
+  return conSesionCatalogoVigente(function() {
     return productosProveedoresV3Invocar('updateProvider', [fbKey, cambios], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
       return window.SVProviderWrites.update(window,fbKey,cambios);
@@ -18359,7 +18367,7 @@ function proveedorPersistirActualizar(fbKey, cambios) {
 }
 
 function proveedorPersistirEliminar(fbKey) {
-  return Promise.resolve().then(function() {
+  return conSesionCatalogoVigente(function() {
     return productosProveedoresV3Invocar('removeProvider', [fbKey], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
       return window.SVProviderWrites.remove(window,fbKey);
@@ -18399,7 +18407,7 @@ function productoPersistirGuardar(producto, baseEdicion, vigente) {
 }
 
 function productoPersistirActualizar(fbKey, cambios) {
-  return Promise.resolve().then(function() {
+  return conSesionCatalogoVigente(function() {
     return productosProveedoresV3Invocar('updateProduct', [fbKey, cambios], function() {
       if (!window.fbDB) throw new Error('Sin conexión Firebase');
       return window.fbUpdate(window.fbRef(window.fbDB, FB_PATHS.productos + '/' + fbKey), cambios);
@@ -20884,10 +20892,13 @@ async function eliminarProductosNoDisponiblesActualizador() {
   ids = productos.map(function(p){return String(p.fbKey);});
   var ventasConHistorial = productos.filter(function(producto){return ventasCargadasParaAdvertenciaProducto(producto).length > 0;}).length;
   var detalle = productos.slice(0, 8).map(function(p) { return '• ' + (p.codigo || p.nombre || p.fbKey); }).join('\n');
+  var seleccionVigente = contextoEliminacion.fijarSeleccion(productos);
   if (!await svConfirm('Se eliminarán ' + productos.length + ' producto' + (productos.length === 1 ? '' : 's') + ' que el proveedor confirmó inexistente' + (productos.length === 1 ? '' : 's') + '.\n\n' + detalle + (productos.length > 8 ? '\n• … y ' + (productos.length - 8) + ' más' : '') + '\n\nNo se modifican las ventas ni los presupuestos guardados.' + (ventasConHistorial ? '\n' + ventasConHistorial + ' aparecen en las ventas que tenés cargadas.' : '') + '\n\n¿Continuar?')) return;
   if (!contextoEliminarProductoVigente(contextoEliminacion)) { notify('La sesión o tus permisos cambiaron. Volvé a abrir la lista de productos.'); return; }
+  if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return; }
   if (!await svConfirm('Confirmación final: se quitarán del catálogo y no podrán usarse en nuevas ventas. Esta acción no se puede deshacer.')) return;
   if (!contextoEliminarProductoVigente(contextoEliminacion)) { notify('La sesión o tus permisos cambiaron. Volvé a abrir la lista de productos.'); return; }
+  if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return; }
   try {
     var updates = {};
     ids.forEach(function(id) { updates[id] = null; });
@@ -44368,12 +44379,25 @@ function eliminarProducto(el) {
 
 function capturarContextoEliminarProducto() {
   var user = window.fbAuth && window.fbAuth.currentUser;
-  if (!user || !window.currentUserUid || user.uid !== window.currentUserUid) return null;
-  return {user:user, uid:window.currentUserUid, role:window.currentRole, revision:((window.PERMISOS_ROLES || {})[window.currentRole] || {}).indiceRevision || 0};
+  if (window._impersonacionOriginal || !window.fbDB || !user || !window.currentUserUid || user.uid !== window.currentUserUid) return null;
+  function fijarSeleccion(productos) {
+    var originales = new Map(productos.map(function(p){return [String(p.fbKey),JSON.stringify(p)];}));
+    return function(){
+      var vistos = new Set();
+      for (var actual of Object.values(prodData || {})) {
+        var clave = String(actual?.fbKey || '');
+        if (!originales.has(clave)) continue;
+        if (vistos.has(clave) || originales.get(clave) !== JSON.stringify(actual)) return false;
+        vistos.add(clave);
+      }
+      return vistos.size === originales.size;
+    };
+  }
+  return {fijarSeleccion:fijarSeleccion, db:window.fbDB, epoch:window._svOperacionesSesionEpoch, user:user, uid:window.currentUserUid, role:window.currentRole, revision:((window.PERMISOS_ROLES || {})[window.currentRole] || {}).indiceRevision || 0};
 }
 
 function contextoEliminarProductoVigente(contexto) {
-  return !!contexto && contexto.user === (window.fbAuth && window.fbAuth.currentUser) && contexto.uid === window.currentUserUid && contexto.role === window.currentRole && contexto.revision === (((window.PERMISOS_ROLES || {})[window.currentRole] || {}).indiceRevision || 0) && typeof window.tienePermiso === 'function' && window.tienePermiso('productos.eliminar');
+  return !!contexto && !window._impersonacionOriginal && contexto.db === window.fbDB && contexto.epoch === window._svOperacionesSesionEpoch && contexto.user === (window.fbAuth && window.fbAuth.currentUser) && contexto.uid === window.currentUserUid && contexto.role === window.currentRole && contexto.revision === (((window.PERMISOS_ROLES || {})[window.currentRole] || {}).indiceRevision || 0) && typeof window.tienePermiso === 'function' && window.tienePermiso('productos.eliminar');
 }
 
 function ventasCargadasParaAdvertenciaProducto(producto) {
@@ -44430,10 +44454,13 @@ async function eliminarProductoPorId(pid, desdeDetalle) {
     var cliente=venta.clienteNombre || (typeof venta.cliente==='string'?venta.cliente:venta.cliente&&venta.cliente.nombre) || 'Sin cliente';
     return {texto:(venta.id||venta.numero||venta.fbKey)+' · '+cliente+' · '+String(venta.fecha||'Sin fecha')+' →',abrir:function(){abrirVentaDesdeAdvertenciaProducto(venta);}};
   });
+  var seleccionVigente = contextoEliminacion.fijarSeleccion([prod]);
   if (!await svConfirm(primeraAdvertencia+(enlacesVentas.length?'\n\nPodés abrir una venta para revisarla. Esto cancela la eliminación; al volver podrás retomarla.':''),{enlaces:enlacesVentas})) return false;
   if (!contextoEliminarProductoVigente(contextoEliminacion)) { notify('La sesión o tus permisos cambiaron. Volvé a abrir la lista de productos.'); return false; }
+  if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return false; }
   if (!await svConfirm('ADVERTENCIA 2 de 2\n\n¿Estás seguro de eliminar definitivamente "' + nombre + '"?\n\nEsta acción no se puede deshacer.')) return false;
   if (!contextoEliminarProductoVigente(contextoEliminacion)) { notify('La sesión o tus permisos cambiaron. Volvé a abrir la lista de productos.'); return false; }
+  if (!seleccionVigente()) { notify('Cambió el catálogo. Revisá la selección antes de eliminar.'); return false; }
 
   try {
     await window.fbRemove(window.fbRef(window.fbDB, FB_PATHS.productos + '/' + prod.fbKey));

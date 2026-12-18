@@ -76,3 +76,22 @@ for(const cancel of [1,2])test('cancelar el lote en paso '+cancel+' no borra',as
 test('el lote exige permiso y revalida la sesión después de cada confirmación',async()=>{
  for(const at of [0,1,2]){const f=setup({allowed:at!==0,confirm:(number,c)=>{if(number===at)c.currentRole='admin';}});await f.c.eliminarProductosNoDisponiblesActualizador();assert.equal(f.calls.updates.length,0);assert.ok(f.business.productos.p);f.assertHistory();}
 });
+
+for(const [name,change] of [
+ ['otra base',c=>{c.fbDB={}}],
+ ['otra sesión',c=>{c._svOperacionesSesionEpoch=2}],
+ ['suplantación',c=>{c._impersonacionOriginal={}}],
+ ['precio actualizado',c=>{c.prodData.p.precio=47}],
+ ['otra ficha',c=>{c.prodData.p={fbKey:'p',nombre:'Reemplazo'}}],
+ ['clave ambigua',c=>{c.prodData.extra={...c.prodData.p}}],
+ ['retirada de la lista',c=>{delete c.prodData.p}]
+])for(const batch of [true,false])for(const step of [1,2]){
+ test('no borra ante '+name+' en paso '+step+(batch?' lote':' individual'),async()=>{
+  const f=setup({confirm(n,c){if(step===n)change(c)}});
+  if(batch)await f.c.eliminarProductosNoDisponiblesActualizador();
+  else assert.equal(await f.c.eliminarProductoPorId('p',true),false);
+  assert.equal(f.calls.confirmations.length,step);
+  assert.deepEqual(f.calls.removes,[]);assert.deepEqual(f.calls.updates,[]);
+  assert.equal(f.calls.audit.length,0);f.assertHistory();
+ });
+}

@@ -30,10 +30,14 @@
     var paths=Object.keys(patch).sort();for(var i=1;i<paths.length;i++)if(paths[i].startsWith(paths[i-1]+'/'))throw Error('Cambios de proveedor superpuestos');
     return patch;
   }
-  function batch(root,entries){return Promise.resolve().then(function(){
-    var patch=plan(entries);if(!Object.keys(patch).length)return;
-    if(!root.fbDB||typeof root.fbRef!=='function'||typeof root.fbUpdate!=='function')throw Error('Sin conexión Firebase');
-    return root.fbUpdate(root.fbRef(root.fbDB),patch);
-  });}
+  function batch(root,entries){
+    const db=root.fbDB,current=root.svCapturarContextoOperacion?.();
+    return Promise.resolve().then(function(){
+      if(db!==root.fbDB||root._impersonacionOriginal||(current&&!current()))throw Error('Cambió la sesión del proveedor.');
+      var patch=plan(entries);if(!Object.keys(patch).length)return;
+      if(!root.fbDB||typeof root.fbRef!=='function'||typeof root.fbUpdate!=='function')throw Error('Sin conexión Firebase');
+      return root.fbUpdate(root.fbRef(root.fbDB),patch);
+    });
+  }
   return Object.freeze({fields:fields,plan:plan,batch:batch,update:function(root,id,changes){return batch(root,[{fbKey:id,changes:changes}]);},remove:function(root,id){return batch(root,[{fbKey:id,remove:true}]);}});
 });
