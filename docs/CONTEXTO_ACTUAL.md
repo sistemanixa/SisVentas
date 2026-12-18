@@ -7435,3 +7435,7 @@ Sobre 39e63237 pasaron 21/21 controles de los archivos actualizados después de 
 ### V4 revisión de 114 operaciones por vía de acceso
 
 Seis entregas para 39963ca1. Referencias y cobertura 16/16 Node. 36 condiciones o bloqueos registrados. Sin activación ni acceso real.
+
+### V4 Compras valida la imagen financiera antes de recibir y anular
+
+Integración de Arquitectura. Paridad de referencias y huella en ambos índices con las lecturas existentes. 10 pruebas locales sin omisiones, cobertura verificada. SQLite sin activación Firebase.

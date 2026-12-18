@@ -482,3 +482,77 @@ test('F8 dos conexiones: gana la entrega regularizada y la OC rechaza su plan an
  a.deepEqual(F.normalizeRtdb(get(data,listOT)),F.normalizeRtdb(Lists.summary('ordenes_trabajo',ot)));
  Graph.validateRecord(otPath,ot,get(data,Graph.recordPath(otPath)));
 });
+
+for(const [quantity,paid,scenario] of [[1,100,'partial'],[2,242,'full'],[1,100,'stale'],[2,242,'race'],[1,100,'tokens']])test('F8 anulación vinculada con ambos índices '+scenario,async t=>{
+ const {before,request}=await purchase(t,quantity,paid),{orderKey}=request;
+ const dir=workspace(t,before),received=await receive(dir,before,request,true);
+ const field=scenario==='tokens'?F.ROOT+'/records/'+F.digest('sisventas/ventas/s')+'/tokens':F.ROOT+'/sales/s/sourceHash';
+ const invalid=['stale','tokens','race'].includes(scenario);
+ const id='annul01',order=received.sisventas.ordenes[orderKey];
+ let sends=0;
+ const reads=new Map();
+ function connect(submit){
+  const db=open(fileFor(dir)),client=local(dir);
+  const port=db.connect({identity,databaseId,cutId,current,observe(phase,path){
+   if(submit&&path.startsWith(F.ROOT+'/')){
+    const name=phase+':'+path;
+    reads.set(name,(reads.get(name)||0)+1);
+   }
+  },beforeApply(){
+   if(scenario==='race')db.mutate(field,'concurrent');
+  }});
+  let proof;
+  const session=require('../js/core/v4/receipt-annul-session').create({
+   databaseId,cutId,current,capture:()=>identity,operationId:()=>id,
+   storage:{...client.pendingStorage,removeItem:key=>submit?client.pendingStorage.removeItem(key):proof.clear(()=>client.pendingStorage.removeItem(key))},
+   async readFresh(p){
+    if(submit)return db.point(p);
+    proof??=await port.evidence('annul',orderKey,id);
+    return proof.readFresh(p);
+   },
+   async sendIntent(body){
+    a.ok(submit);a.equal(++sends,1);
+    const result=await port.send('annul',body);
+    a.equal(result.status,'committed');throw Error('lost');
+   }
+  });
+  return {db,session,close(){client.close();db.close();}};
+ }
+ const first=connect(true),snapshot=first.db.load();
+ try{
+  if(invalid&&scenario!=='race')first.db.mutate(field,'concurrent');
+  await a.rejects(first.session.submit({orderKey,expectedHash:F.sourceDigest(order),declaration:{
+   kind:'incorrect-entry',reason:'Ingreso equivocado de prueba',receiptIds:['receipt01'],
+   quantities:[{index:0,quantity}],custody:'none-affected',priorEffect:'not-reversed'
+  }}),e=>{
+   if(invalid)a.equal(e.code,'SV_OC_RECEIPT_CONFLICT',e.cause?.stack||e.stack);
+   else a.equal(e.cause?.message,'lost',e.cause?.stack||e.stack);
+   return true;
+  });
+  if(invalid){
+   const expected=structuredClone(snapshot);
+   apply(expected,{[field]:'concurrent'});
+   a.equal(sends,1);a.equal(first.db.count(),1);a.deepEqual(first.db.load(),expected);
+   return;
+  }
+ }finally{first.close();}
+ const next=connect(false);
+ try{
+  const state=next.db.load(),sale=state.sisventas.ventas.s;
+  for(const phase of ['snapshot','atomic'])for(const point of ['sales/s','records/'+F.digest('sisventas/ventas/s')]){
+   a.equal(reads.get(phase+':'+F.ROOT+'/'+point),1,phase+' '+point);
+  }
+  account(state,paid);
+  a.deepEqual(state.sisventas.compras_resumen.inventario_operativo.p0,Op.summary('inventario_operativo',get(state,sku)));
+  a.deepEqual(state.sisventas.compras_resumen.ordenes[orderKey],Op.summary('ordenes',state.sisventas.ordenes[orderKey]));
+  a.equal(sale.costoTotal,40);a.equal(sale._svReadOperation,id);
+  a.equal(sale._svReadRevision,received.sisventas.ventas.s._svReadRevision+1);
+  a.deepEqual(state.sisventas.pagos,before.sisventas.pagos);
+  a.deepEqual(get(state,otPath),get(before,otPath));
+  a.equal(get(state,sku).general,0);a.equal(get(state,sku).enCompra,0);
+  a.equal(state.sv_purchase_receipt_origins.v1.receipt01.reversedBy,id);
+  a.equal((await next.session.resolve(orderKey)).status,'committed');
+  a.equal((await next.session.resolve(orderKey)).status,'none');
+  a.equal(sends,1);a.equal(next.db.count(),2);a.deepEqual(next.db.load(),state);
+ }finally{next.close();}
+});
