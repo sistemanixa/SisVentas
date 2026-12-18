@@ -10483,6 +10483,30 @@ async function _guardarSnapshotFiscalVenta(venta, snapshot) {
 
 // SisVentas conserva su propio comprobante. ARCA se utiliza únicamente
 // como fuente fiscal estructurada para completar el diseño con datos de ARCA.
+function svVistaFiscalIntegrada(titulo){
+  const anterior=document.getElementById('sv-visor-comprobante');
+  if(anterior){anterior.close();anterior.remove();}
+  const visor=document.createElement('dialog');
+  visor.id='sv-visor-comprobante';
+  visor.setAttribute('aria-label',titulo);
+  visor.style.cssText='width:min(940px,97vw);height:95dvh;max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--bg2);color:var(--text);box-shadow:0 16px 70px #0006;overflow:hidden';
+  const barra=document.createElement('div');
+  barra.style.cssText='display:flex;align-items:center;gap:12px;justify-content:space-between;height:54px;padding:0 16px;font-weight:600';
+  const nombre=document.createElement('span');
+  nombre.textContent=titulo;
+  const cerrar=document.createElement('button');
+  cerrar.type='button';cerrar.className='btn btn-sm';cerrar.textContent='Cerrar';
+  cerrar.onclick=()=>visor.close();
+  const marco=document.createElement('iframe');
+  marco.title=titulo;
+  marco.style.cssText='display:block;width:100%;height:calc(100% - 54px);background:white;border:0';
+  barra.append(nombre,cerrar);visor.append(barra,marco);
+  visor.addEventListener('close',()=>visor.remove(),{once:true});
+  document.body.appendChild(visor);
+  try{visor.showModal();if(!marco.contentWindow)throw Error('visor');return marco.contentWindow;}
+  catch(e){visor.remove();return null;}
+}
+
 async function verComprobanteFacturaVenta(ventaId, botonOrigen) {
   var venta = _svResolverVentaRegistro(ventaId);
   if (!venta) { notify('No se encontró la venta asociada al comprobante'); return; }
@@ -10493,16 +10517,15 @@ async function verComprobanteFacturaVenta(ventaId, botonOrigen) {
     notify('Esta factura externa histórica no conserva un archivo adjunto. Revisá su auditoría antes de usarla.');
     return;
   }
+  if(venta.factura?.fuente==='arca'&&venta.factura.cae&&venta.factura.datos_fiscales?.cae===venta.factura.cae&&venta.factura.datos_fiscales?.detalle?.length){
+    return imprimirVentaActual(true,null,venta,false);
+  }
   var datos = _datosPdfFiscalFactura(venta);
   var ventana = window.open('', '_blank', 'width=860,height=850');
   if (!ventana) { notify('El navegador bloqueó la ventana del comprobante'); return false; }
   // La ventana se abre antes de consultar ARCA para no ser bloqueada por el
   // navegador. Si queda sin título, Chromium la muestra como "about:blank"
   // durante toda la consulta y en algunos casos conserva ese nombre.
-  if(venta.factura?.fuente==='arca'&&venta.factura.cae&&venta.factura.datos_fiscales?.cae===venta.factura.cae&&venta.factura.datos_fiscales?.detalle?.length){
-    imprimirVentaActual(true,ventana,venta,false);
-    return true;
-  }
   var tituloConsulta = 'SisVentas · Consultando comprobante';
   try { ventana.document.title = tituloConsulta; } catch (_) {}
   var boton = botonOrigen || null;
@@ -30149,7 +30172,9 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro, resumenComer
     filasResumenHTML += '<tr class="tfoot-row tfoot-total"><td colspan="'+(nCols-2)+'" style="border:none"></td><td style="text-align:right">TOTAL</td><td style="text-align:right">'+importeComprobanteVenta(resumenEconomico.total)+'</td></tr>';
   }
 
-  var w = ventanaExistente || window.open('','_blank','width=860,height=850');
+  const integrada=!ventanaExistente&&(resumenComercial||facturaVenta.fuente==='arca');
+  var w = ventanaExistente || (integrada?svVistaFiscalIntegrada(resumenComercial?'Resumen comercial':String(facturaVenta.tipo||'Factura')+' · '+String(facturaVenta.numero||v.id)):window.open('','_blank','width=860,height=850'));
+  if(integrada&&!w){notify('No se pudo mostrar la vista. El comprobante sigue guardado. No vuelvas a emitir.');return false;}
   if (!w) { notify('El navegador bloqueó la ventana del comprobante'); return; }
   // Si reutilizamos la ventana temporal de "Consultando...", hay que reemplazar
   // el documento completo. De otro modo sus estilos (display:grid) deforman la factura.
@@ -30307,6 +30332,7 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro, resumenComer
   // Forzamos el título luego de cerrar el documento: evita que algunas
   // ventanas preabiertas conserven el nombre técnico "about:blank".
   try { w.document.title = 'SisVentas · ' + tipoComp + ' ' + String(v.id || 'Comprobante'); } catch (_) {}
+  if (integrada){w.document.addEventListener('keydown',function(e){if(e.key==='Escape')document.getElementById('sv-visor-comprobante')?.close();});return true;}
   if (!soloVista) setTimeout(function(){ if (!w.closed && typeof w.imprimirVistaVenta === "function") w.imprimirVistaVenta(); }, 0);
 }
 
