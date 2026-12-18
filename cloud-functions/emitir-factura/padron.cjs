@@ -78,4 +78,4 @@ async function preparar(){
  }finally{fs.closeSync(fd)}
  try{install(filename)}finally{fs.unlinkSync(filename)}
 }
-if(require.main===module)preparar().catch(e=>{console.error(e.message,e.cause?.code||'');process.exitCode=1});
+if(process.argv[1]&&path.resolve(process.argv[1])===__filename)preparar().catch(e=>{console.error(e.message,e.cause?.code||'');process.exitCode=1});
