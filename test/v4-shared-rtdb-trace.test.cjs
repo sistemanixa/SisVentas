@@ -36,3 +36,17 @@ test('exige continuidad y relectura final',async()=>{
   a.throws(f.observer.report);
  }
 });
+
+test('el último cambio no puede reemplazar un comprobante confirmado',async()=>{
+ let doc=null;
+ const o=trace(url,async(_,init)=>{
+  if(init.method==='PUT')doc=JSON.parse(init.body);
+  return Response.json(doc,{headers:{etag:String(doc?.revision||0)}});
+ });
+ await o.request(url);
+ for(const [i,archive] of [{},{a:{backup:'uno'}},{a:{backup:'otro'},b:{backup:'dos'}}].entries()){
+  await o.request(url,{method:'PUT',headers:{'If-Match':String(i)},body:JSON.stringify({seal:'demo',revision:i+1,archive})});
+  await o.request(url);
+ }
+ a.throws(o.report,/comprobante/);
+});

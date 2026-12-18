@@ -10,7 +10,7 @@ function trace(url,send=globalThis.fetch){
  assert.match(db.search,/^\?ns=demo-[a-z0-9-]+$/);
  assert.match(db.pathname,/^\/[\w/-]+\.json$/);
  assert.ok(!db.username&&!db.password&&!db.hash);
- const readings=new Map(),accepted=new Map();
+ const readings=new Map(),accepted=new Map(),journal=new Map();
  let totalSent=0,totalReceived=0,reads=0,conflicts=0,inflight=0,failed=false,empty=null,last=null;
  async function request(target,options={}){
   inflight++;
@@ -38,6 +38,11 @@ function trace(url,send=globalThis.fetch){
     assert.ok(etag);
     const data=JSON.parse(bytes.toString());
     const value=hash(data);
+    if(data?.seal){
+     const entries=Object.entries(data.archive||{});
+     assert.ok(Number.isSafeInteger(data.revision)&&data.revision===entries.length+1,'El archivo no coincide con la revisión');
+     journal.set(etag,{revision:data.revision,entries:new Map(entries.map(([id,e])=>[id,hash(e)]))});
+    }
     if(reads===0){assert.equal(data,null);empty=etag}
     else if(data===null)assert.ok(!accepted.size,'Se vació el árbol');
     if(readings.has(etag))assert.equal(readings.get(etag),value);
@@ -61,7 +66,13 @@ function trace(url,send=globalThis.fetch){
   const seen=new Set();
   while(accepted.has(cursor)){
    assert.ok(!seen.has(cursor));seen.add(cursor);
+   const prior=journal.get(cursor);
    cursor=next.get(accepted.get(cursor));
+   if(journal.size){
+    const current=journal.get(cursor);
+    assert.equal(current?.revision,seen.size,'Salto de revisión');
+    if(prior)for(const [id,signature] of prior.entries)assert.ok(current.entries.get(id)===signature,'Cambió un comprobante o respaldo anterior');
+   }
    assert.ok(cursor,'Falta releer una imagen confirmada');
   }
   assert.equal(seen.size,accepted.size);

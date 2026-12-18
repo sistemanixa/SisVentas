@@ -7507,3 +7507,7 @@ Corte de código 7ff43c1a con 228/228 focales, 452 activos y cobertura verificad
 ### V4 verifica continuidad de escrituras en una base RTDB de ensayo
 
 Tres pruebas locales de una URL demo, escritura con versión leída y cadena de imágenes confirmadas. El observador cuenta sólo cuerpos HTTP. Pendiente corrida conjunta en emulador.
+
+### V4 controla la permanencia de comprobantes entre revisiones RTDB
+
+Cuatro pruebas del observador. La revisión sellada debe avanzar de a uno y conservar las entradas previas del archivo.
