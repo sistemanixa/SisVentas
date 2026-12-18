@@ -7427,3 +7427,7 @@ Base de regresión 3f916389. 18.098 aprobadas, 13 omitidas en la tanda y revisad
 ### V4: cerrar la trazabilidad de la revisión local
 
 Sobre 39e63237 pasaron 21/21 controles de los archivos actualizados después de la regresión. Se verificó la sintaxis de los 55 JS modificados y el manifiesto sin conexión. El registro incluye 69 operaciones mapped y 114 pending. No equivale a cobertura de pruebas ni a disponibilidad remota.
+
+### V4: asignar los 61 casos de aceptación a seis equipos
+
+114 operaciones con responsable único, 56 de prioridad P0. Registro y matriz 14/14. La asignación no acredita ejecución real, disponibilidad ni permiso de escritura.

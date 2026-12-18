@@ -1,6 +1,63 @@
 'use strict';
 const registry=require('../js/core/v4/operation-registry');
 const groups=[];
+const assignment={
+ "Arquitectura": [
+  "balancecompra",
+  "ordenes"
+ ],
+ "Frontend": [
+  "actualizadorprecios",
+  "catalogo",
+  "distribuidora",
+  "kits",
+  "productos",
+  "proveedores"
+ ],
+ "Backend": [
+  "clientes",
+  "creditofiscal",
+  "cuentacorriente",
+  "detalle",
+  "facturas",
+  "presupuesto",
+  "venta"
+ ],
+ "QA": [
+  "asistente",
+  "caja",
+  "ctaemp",
+  "dashboard",
+  "empleados",
+  "gastos",
+  "informes",
+  "proyectos",
+  "vacaciones"
+ ],
+ "Seguridad": [
+  "agenda",
+  "configuracion",
+  "notificaciones",
+  "procesos",
+  "sesion",
+  "tareas",
+  "usuarios"
+ ],
+ "Integración": [
+  "equipos",
+  "garantias",
+  "ordentrabajo",
+  "relevamientos",
+  "remitos",
+  "servicios",
+  "soporte"
+ ]
+};
+const ownerByModule=new Map();
+for(const [team,modules] of Object.entries(assignment))for(const name of modules){
+ if(ownerByModule.has(name))throw Error('Módulo asignado dos veces '+name);
+ ownerByModule.set(name,team);
+}
 function define(owner,module,actions,caseText,priority='P1'){
  groups.push({owner,ids:actions.split(' ').map(x=>module+'.'+x),caseText,priority});
 }
@@ -78,7 +135,9 @@ function build(entries=registry.list()){
    const o=left.get(id);if(!o)throw Error('Repetida o fuera de estado pendiente '+id);
    left.delete(id);return o;
   });
-  return {...g,caseId:'V4-'+String(i+1).padStart(2,'0'),operations};
+  const team=ownerByModule.get(operations[0].module);
+  if(!team||operations.some(o=>ownerByModule.get(o.module)!==team))throw Error('Caso sin equipo único '+g.ids);
+  return {...g,team,caseId:'V4-'+String(i+1).padStart(2,'0'),operations};
  });
  if(left.size)throw Error('Sin caso '+[...left.keys()].join(', '));
  return result;
@@ -86,10 +145,11 @@ function build(entries=registry.list()){
 module.exports={build};
 if(require.main===module){
  const cases=build(),p0=cases.filter(c=>c.priority==='P0');
+ const summary=Object.keys(assignment).map(team=>{const rows=cases.filter(c=>c.team===team);return '|'+[team,rows.length,rows.flatMap(c=>c.ids).length,rows.filter(c=>c.priority==='P0').flatMap(c=>c.ids).length].join('|')+'|';});
  const lines=['# Casos de aceptación pendientes de SisVentas v4','',
  'El registro compartido conserva '+cases.flatMap(c=>c.ids).length+' entradas pendientes. Se agrupan en '+cases.length+' casos. Los '+p0.length+' casos P0 reúnen '+p0.flatMap(c=>c.ids).length+' entradas con riesgo económico, de stock, identidad o confirmación. Las prioridades son una propuesta de Arquitectura. P1 también requiere resolución antes de la publicación conjunta.','',
  'Los estados del registro no constituyen resultados de prueba. Cada caso necesita evidencia y versión. Un caso sin evidencia no demuestra un defecto. Los nombres de funciones, fuentes y dependencias se consultan por ID en V4_OPERATION_MAP.md.','',
- '|Caso|Prioridad|Frente propuesto|Operaciones|Verificación pendiente|','|---|---|---|---|---|'];
- for(const c of [...cases].sort((a,b)=>a.priority.localeCompare(b.priority)))lines.push('|'+[c.caseId,c.priority,c.owner,c.ids.join(', '),c.caseText].join('|')+'|');
+ '## Responsables por operación','','|Equipo|Casos|Operaciones|Operaciones P0|','|---|---:|---:|---:|',...summary,'','## Pruebas por caso','','|Caso|Prioridad|Frente|Operaciones|Verificación pendiente|Equipo|','|---|---|---|---|---|---|'];
+ for(const c of [...cases].sort((a,b)=>a.priority.localeCompare(b.priority)))lines.push('|'+[c.caseId,c.priority,c.owner,c.ids.join(', '),c.caseText,c.team].join('|')+'|');
  require('node:fs').writeFileSync(require('node:path').join(__dirname,'../docs/V4_PENDING_CASES.md'),lines.join('\n')+'\n');
 }
