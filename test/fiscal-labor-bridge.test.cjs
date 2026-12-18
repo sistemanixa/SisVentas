@@ -404,3 +404,38 @@ test('una segunda condición contradictoria de sede bloquea ambos extremos',asyn
  const res=await f.send({...request(),venta:{...v,clienteCuit:info.cuit,clienteRazonSocial:info.nombre},tipoComprobante:info.type,condicionIvaReceptor:info.code});
  assert.equal(res.code,409);assert.equal(f.providerCalls,0);assert.throws(()=>context().receptorVentaV4(v));
 });
+function coldCache(f){
+ const ref=f.db.ref.bind(f.db),listeners=new Set();
+ f.db.ref=path=>{
+  const r=ref(path);
+  if(!path.startsWith('sv_fiscal_emissions/'))return r;
+  let hot=false;
+  return {...r,on(event,fn){listeners.add(fn);queueMicrotask(()=>{hot=true;fn()})},
+   off(event,fn){assert.ok(listeners.delete(fn));hot=false},
+   transaction(update){
+    if(!hot&&update(null)===undefined)return Promise.resolve({committed:false,snapshot:{val:()=>null}});
+    return r.transaction(update);
+   }};
+ };
+ return listeners;
+}
+test('Caché vacía al reservar y registrar CAE conserva un solo envío y libera escuchas',async()=>{
+ const f=fixture(),listeners=coldCache(f);
+ const first=await f.send();assert.equal(first.code,200);assert.equal(first.body.persistenciaPendiente,false);
+ assert.equal((await f.send()).body.cae,first.body.cae);assert.equal(f.providerCalls,1);assert.equal(listeners.size,0);
+});
+test('Caché vacía antes del envío permite recuperar sólo un intento sin reserva',async()=>{
+ const f=fixture(),listeners=coldCache(f),ref=f.db.ref.bind(f.db);
+ let error=true;
+ f.db.ref=path=>path==='sisventas/config/empresa'&&error?{get:async()=>{throw Error('offline')}}:ref(path);
+ const result=await f.send();assert.equal(result.code,409);assert.match(result.body.mensaje,/configuración/);
+ assert.equal(f.providerCalls,0);assert.equal(Object.values(f.get('sv_fiscal_emissions'))[0].estado,'rechazada');
+ error=false;assert.equal((await f.send()).code,200);assert.equal(f.providerCalls,1);assert.equal(listeners.size,0);
+});
+test('Caché vacía no libera un envío incierto ni permite reservar dos veces',async()=>{
+ const f=fixture(),listeners=coldCache(f);f.setProvider(()=>{throw Error('sin acuse')});
+ await f.send();const job=Object.values(f.get('sv_fiscal_emissions'))[0];assert.ok(job.arca);
+ assert.equal(await f.bridge.reserve(job,job.arca),false);
+ await f.bridge.rejected({...job,arca:undefined});assert.equal((await f.send()).code,409);
+ assert.equal(f.providerCalls,1);assert.equal(listeners.size,0);
+});

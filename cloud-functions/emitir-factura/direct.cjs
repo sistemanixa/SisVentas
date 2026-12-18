@@ -21,24 +21,27 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
  const claim=await bridge.begin({data,provider:body,uid:actor.uid,usuario:actor.email||actor.uid});
  if(!claim.dispatch)return claim.result;
  const job=claim.job;
- const slot=db.ref('sv_fiscal_emissions/'+job.operationId);
+ let phase='conexion';
  let sent=false,n;
  try{
   build(1);
   const estado=await api.estado();
   if(!estado.conectado)fail('Punto 00003 no disponible.');
+  phase='configuracion';
   const empresa=(await db.ref('sisventas/config/empresa').get()).val();
   const info=empresa?.fiscal;
   if(!estado.cuit||estado.cuit!==String(empresa?.cuit||'').replace(/\D/g,'')||info?.cuit!==estado.cuit||!info.razon||info.iva!=='Responsable inscripto'||!info.iibb||!info.inicio||!(info.domicilio||empresa.dir))fail('Revisá CUIT, domicilio y datos fiscales del emisor en Configuración.');
   const emisor={cuit:estado.cuit,razon:info.razon,dir:info.domicilio||empresa.dir,iva:info.iva,iibb:info.iibb,inicio:info.inicio};
+  phase='numeracion';
   n=estado.ultimos[tipo]??await api.ultimo(tipo);
   const req=build(n+1);
-  const saved=await slot.transaction(old=>old?.claim===job.claim&&!old.resultado&&!old.arca?{...old,arca:{pv,tipo,numero:n+1,fecha:f.fecha,concepto,total:prep.total}}:undefined);
-  if(!saved.committed)throw Error('reserva');
+  phase='reserva';
+  const arca={pv,tipo,numero:n+1,fecha:f.fecha,concepto,total:prep.total};
+  if(!await bridge.reserve(job,arca))throw Error('reserva');
   sent=true;
   const respuesta=validar(await api.emitir(req),req);
   if(respuesta.rechazo){
-   await bridge.rejected(job);
+   await bridge.rejected({...job,arca});
    fail('ARCA rechazó el comprobante. '+respuesta.avisos.map(o=>o.codigo+' '+o.mensaje).join(' '));
   }
   const {cae,vencimiento,avisos}=respuesta,numero=String(pv).padStart(5,'0')+'-'+String(n+1).padStart(8,'0');
@@ -48,9 +51,12 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
   const result={emisor,fuente:'arca',ambiente:'produccion',cae,cae_vencimiento:vencimiento,vencimiento_cae:vencimiento,numero,numero_comprobante:numero,numeroComprobante:numero,nroComprobante:numero,punto_venta:pv,puntoVenta:pv,tipo:f.tipo,tipoComprobante:f.tipo,fecha:f.fecha,neto,neto_gravado:neto,iva,importe_iva:iva,importe_total:total,importeTotal:total,totalFiscal:total,totalFiscalEsperado:total,totalComercialAlEmitir:Number(data.venta.totalComercialAlEmitir||0),contratoIntegridadFiscal:'v2',integridadFiscalCompleta:true,estadoIntegridadFiscal:'completa',datos_fiscales};
   try{return await bridge.complete(job,result)}catch{return {...result,gestionFiscalServidor:true,emisionOperacionId:job.operationId,persistenciaPendiente:true,vinculacionDisponible:false}}
  }catch(e){
-  if(!sent)await bridge.rejected(job);
+  if(!sent){
+   console.warn('[Fiscal] Sin envío de comprobante',phase);
+   await bridge.rejected(job);
+  }
   if(e.statusCode===422)throw e;
-  throw Object.assign(Error(sent?'Resultado pendiente. No vuelvas a emitir. Verificá en ARCA el número '+(n+1):'No se pudo reservar la emisión.'),{statusCode:409});
+  throw Object.assign(Error(sent?'Resultado pendiente. No vuelvas a emitir. Verificá en ARCA el número '+(n+1):('No se envió el comprobante a ARCA. '+({conexion:'Falló la consulta de conexión.',configuracion:'No se pudo leer la configuración fiscal.',numeracion:'No se pudo verificar la numeración.',reserva:'Revisá el estado de la reserva antes de reintentar.'})[phase])),{statusCode:409});
  }
 }
 module.exports={emitir,validar,tipos,iso};
