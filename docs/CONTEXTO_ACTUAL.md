@@ -7503,3 +7503,7 @@ Tres pruebas nativas de Seguridad en namespace demo vacío. Cuatro lotes firmado
 ### V4 consolida pruebas nativas y límites de la integración de 114 operaciones
 
 Corte de código 7ff43c1a con 228/228 focales, 452 activos y cobertura verificados. Tres pruebas RTDB de lotes en documentos independientes. Pendiente admitir el mismo árbol compartido con índices activos. Sin publicación, cambios de perfiles ni datos reales.
+
+### V4 verifica continuidad de escrituras en una base RTDB de ensayo
+
+Tres pruebas locales de una URL demo, escritura con versión leída y cadena de imágenes confirmadas. El observador cuenta sólo cuerpos HTTP. Pendiente corrida conjunta en emulador.
