@@ -18,7 +18,7 @@ function retainedApplications(){
  if(!active)throw Error('No se encontró la aplicación activa del índice');
  const number=name=>name.match(/app\.v(\d+)\.(\d+)\.(\d+)\.js/).slice(1).map(Number);
  const compare=(a,b)=>{const x=number(a),y=number(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;};
- const names=fs.readdirSync(path.join(root,'js')).filter(n=>/^app\.v\d+\.\d+\.\d+\.js$/.test(n)&&compare(n,active)<=0).sort((a,b)=>compare(b,a)).slice(0,3);
+ const names=fs.readdirSync(path.join(root,'js')).filter(n=>/^app\.v\d+\.\d+\.\d+\.js$/.test(n)&&compare(n,active)<=0).sort((a,b)=>compare(b,a)).slice(0,1);
  // Keep each deployable application and its immutable marker together.
  const files=new Set();
  for(const name of names){

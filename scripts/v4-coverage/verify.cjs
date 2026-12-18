@@ -38,7 +38,7 @@ proveedores|E|/compras/proveedores /cotizar|Preservar alcance de compra y consul
 balancecompra|C|/internal/purchase-commercial-approval-event /internal/purchase-commercial-projection-event /internal/purchase-projection-event|Borrador directo. Confirmación y cierre dependen de pruebas y proyecciones. Separar compra retirada como acción.
 ordenes|C|/purchase-import /internal/purchase-commercial-approval-event /internal/purchase-commercial-projection-event /compras/ordenes/eliminar|Recepción aprobada con opt-in, anulación requiere proveedor. Mantener origen y comprobante. PDF requiere importador independiente.
 creditofiscal|B|-|El período fiscal requiere permisos vigentes. No confundir con emitir.
-facturas|E|emitirFactura testTFApp|Emisión y conciliación por proveedor fiscal con número y CAE. Nunca reenviar ante resultado incierto.
+facturas|E|emitirArca|Emisión y conciliación por proveedor fiscal con número y CAE. Nunca reenviar ante resultado incierto.
 garantias|B|-|Conservar revisión y vinculación. No trasladar a garantía la escritura del reclamo.
 soporte|D|/laboral/escritura /comerciales/reclamos/eliminar|Las escrituras interceptadas coordinan los vínculos con OT y venta.
 remitos|D|/laboral/escritura|Comparación y recuperación del manual. El remito físico integrado a entrega no se vuelve a escribir.
@@ -165,7 +165,7 @@ for(const [m,,routes,reason] of decisions){
   if(id==='usuarios.administrar-acceso')server='/usuarios/administracion o /usuarios/acceso según acción'
   if(id==='facturas.factura-externa'){sdk='Comprobante fiscal después de vincular venta';server='Transacción de venta interceptada. Verificar ambos efectos'}
   if(id==='facturas.emitir')server='emitirFactura'
-  if(id==='facturas.probar-tfapp')server='testTFApp'
+  if(id==='facturas.probar-arca')server='emitirArca'
   if(id==='asistente.aprendizaje')server='/learn'
   if(id==='asistente.dictado')server='/transcribe'
   if(id==='notificaciones.preferencias-push')server='configuracionPush y registro según activación'

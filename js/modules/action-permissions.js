@@ -305,7 +305,7 @@
     ['limpiarLogActividad','actividad.limpiar'],
     ['fbSeedDatos','datos.seedDemo'],
     ['eliminarRegistro','registros.eliminar'],
-    ['guardarConfigTFApp','configuracion.editar'],
+    ['svGuardarEmisor','configuracion.editar'],
     ['guardarTipoCambio','configuracion.editar'],
     ['guardarPreferenciasSistema','configuracion.editar'],
     ['guardarAlicuotaIVA','configuracion.editar'],

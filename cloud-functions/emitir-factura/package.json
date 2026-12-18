@@ -1,13 +1,16 @@
 {
   "name": "sisventas-functions",
-  "description": "Cloud Functions intermedias para SisVentas — facturación AFIP/ARCA vía TusFacturasApp",
+  "description": "SisVentas · ARCA directo",
   "engines": {
     "node": "22"
   },
   "main": "index.js",
   "dependencies": {
     "firebase-admin": "^12.1.0",
-    "firebase-functions": "^5.0.0"
+    "firebase-functions": "^5.0.0",
+    "fast-xml-parser": "5.10.1",
+    "node-forge": "1.4.0",
+    "google-auth-library": "9.15.1"
   },
   "private": true
 }

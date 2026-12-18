@@ -75,7 +75,7 @@
  screen('ordenes','fbCargarOrdenes','ordenes proveedores');
  screen('creditofiscal','cfRenderTodo','comprobantesCompra',{'eliminar-periodo':'cfEliminarPeriodo'});
  screen('facturas','fvRenderTodo','comprobantesVenta',{'eliminar-periodo':'fvEliminarPeriodo'});
- group('facturas','cargarConfigTFAppProtegida','TFApp comprobantesVenta',[app],[['factura-externa','mixed','guardarFacturaExterna','pending'],['emitir','external','confirmarEmisionFactura'],['probar-tfapp','external','testTFApp']]);
+ group('facturas','svAfCargar','ARCA comprobantesVenta',[app],[['factura-externa','mixed','guardarFacturaExterna','pending'],['emitir','external','confirmarEmisionFactura'],['probar-arca','external','svConexionEmisor']]);
  screen('garantias','fbCargarGarantias','garantias',{guardar:'guardarGarantia'});
  screen('soporte','spRenderLista','reclamos',{crear:'spGuardarNuevo',vincular:'_guardarVinculoReclamoExistente','cerrar-visita':'spCerrarReclamoRespetandoVenta'});
  screen('remitos','fbCargarRemitos','remitos',{guardar:'guardarRemito'});

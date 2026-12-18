@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const app = fs.readFileSync('js/app.js', 'utf8');
-const servidor = fs.readFileSync('cloud-functions/emitir-factura/index.js', 'utf8');
+const app = fs.readFileSync('js/app.v4.0.0.js', 'utf8');
+const servidor = fs.readFileSync('cloud-functions/emitir-factura/direct.cjs', 'utf8');
 
 function cargarComparador() {
   const inicio = app.indexOf('function compararFacturaConVenta');
@@ -61,7 +61,7 @@ test('la interfaz informa el histórico sin recomendar una corrección fiscal', 
 
 test('las emisiones nuevas guardan ambos totales y la versión del contrato', () => {
   assert.match(app, /totalComercialAlEmitir: resumen\.total/);
-  assert.match(servidor, /totalFiscalEsperado:\s+totalFiscal/);
+  assert.match(servidor, /totalFiscalEsperado:\s*total\b/);
   assert.match(servidor, /totalComercialAlEmitir:/);
-  assert.match(servidor, /contratoIntegridadFiscal:\s+'v2'/);
+  assert.match(servidor, /contratoIntegridadFiscal:\s*'v2'/);
 });
