@@ -9942,7 +9942,7 @@ function abrirModalFactura(ventaId, opciones) {
   html+='<div style="margin-bottom:16px"><strong>'+escapeHTML(receptor.type)+'</strong> · Productos y servicios</div>';
   html += '<div style="display:flex;gap:8px">';
   html += '<button type="button" id="sv-detalle-fiscal" class="btn btn-sm" aria-pressed="'+(_ventaImpConDetalle?'true':'false')+'" style="width:100%;margin-bottom:8px;justify-content:center"></button></div>';
-  html += '<div id="sv-explica-detalle" style="font-size:12px;color:var(--text2);margin-bottom:16px"></div><div style="display:flex;gap:8px">';
+  html += '<div role="alert" hidden style="margin-bottom:12px;color:var(--red)"></div><div id="sv-explica-detalle" style="font-size:12px;color:var(--text2);margin-bottom:16px"></div><div style="display:flex;gap:8px">';
   html += '<button onclick="document.getElementById(&quot;modal-factura&quot;).remove()" class="btn" style="flex:1">Cancelar</button>';
   html += '<button onclick="confirmarEmisionFactura(&quot;' + ventaId + '&quot;)" class="btn btn-primary" style="flex:1" id="btn-emitir-factura">' + ctaModal + '</button>';
   html += '</div></div>';
@@ -11248,12 +11248,29 @@ function _parcheFacturaDesdeRespuestaApi(respuesta, facturaActual, puntoVenta) {
 async function confirmarEmisionFactura(ventaId) {
   var cerrarCarga = window.SisVentas.carga.mostrar('Procesando factura…', {persistirAlNavegar:true});
   try { return await _svCargaOperacion_confirmarEmisionFactura.apply(this, arguments); }
+  catch(error){
+    const alerta=document.querySelector('#modal-factura [role="alert"]');
+    if(alerta){alerta.textContent='No se pudo preparar la factura. Revisá la venta antes de continuar.';alerta.hidden=false;}
+    else notify('No se pudo confirmar la emisión. Verificá el comprobante antes de volver a emitir.');
+  }
   finally { cerrarCarga(); }
 }
 
 async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
-  var venta = ventasList ? ventasList.find(function(v){ return String(v.id||'') === String(ventaId||'') || String(v.fbKey||'') === String(ventaId||''); }) : null;
-  if (!venta) return;
+  const modalFiscal=document.getElementById('modal-factura');
+  if(!modalFiscal)return;
+  const avisar=mensaje=>{
+    const alerta=modalFiscal.querySelector('[role="alert"]');
+    if(alerta){alerta.textContent=mensaje;alerta.hidden=false;}
+    else notify(mensaje);
+  };
+  const refFiscal=String(ventaId||'');
+  const venta=_svResolverVentaRegistro(ventaId);
+  if(!venta||!refFiscal||modalFiscal.dataset.ventaId!==refFiscal||!venta.fbKey||
+     (String(venta.id)!==refFiscal&&String(venta.fbKey)!==refFiscal)){
+    avisar('No se pudo verificar la venta seleccionada. Cerrá esta ventana y volvé a abrir la venta. No se envió la factura.');
+    return;
+  }
   var ventaIdRef = _svTxtClave(ventaId);
   var ventaKeyPrimaria = _svTxtClave(venta.id);
   var ventaKeySecundaria = _svTxtClave(venta.fbKey);
@@ -11268,11 +11285,10 @@ async function _svCargaOperacion_confirmarEmisionFactura(ventaId) {
       return false;
     });
   }
-  const modalFiscal=document.getElementById('modal-factura');
   let receptor;
-  try{receptor=receptorVentaV4(venta);}catch(error){notify(error.message);return;}
-  if(!modalFiscal||modalFiscal.dataset.receptor!==selloReceptorV4(venta,receptor)||modalFiscal.dataset.tipoFiscal!==receptor.type){
-    notify('Cambió el receptor. Volvé a abrir Facturar.');return;
+  try{receptor=receptorVentaV4(venta);}catch(error){avisar(error.message);return;}
+  if(modalFiscal.dataset.receptor!==selloReceptorV4(venta,receptor)||modalFiscal.dataset.tipoFiscal!==receptor.type){
+    avisar('Cambió la venta o el receptor. Volvé a abrir Facturar.');return;
   }
   opcionesEmision.concepto=3;
   const imprimirDetalle=modalFiscal.querySelector('#sv-detalle-fiscal')?.getAttribute('aria-pressed')==='true';
