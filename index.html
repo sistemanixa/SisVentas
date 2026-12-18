@@ -2314,8 +2314,8 @@
         <!-- TAB: FACTURACIÓN -->
         <div id="cfg-facturacion" class="cfg-panel" style="display:none">
 <div class="card" id="sv-arcad">
- <div class="card-head"><span class="card-title">ARCA Directo</span><strong style="color:var(--text2);font-size:12px">Homologación</strong></div>
- <p style="margin:0 0 15px;color:var(--text2)">Pruebas sin validez fiscal. Producción pendiente de habilitación.</p>
+ <div class="card-head"><span class="card-title">ARCA Directo</span><strong style="color:var(--text2);font-size:12px">Producción · 00003</strong></div>
+ <p style="margin:0 0 15px;color:var(--text2)">Verificá el certificado y la numeración antes de emitir.</p>
  <div class="form-grid">
   <div class="fg"><label>CUIT de la empresa</label><input id="af-cuit" readonly></div>
   <div class="fg"><label>Domicilio comercial de General</label><input id="af-dir" readonly></div>
@@ -2330,30 +2330,7 @@
  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn" onclick="svConexionEmisor(this)">Probar conexión</button><span id="af-estado" role="status">Conexión sin verificar</span></div>
  <div id="af-cert" style="margin-top:10px;color:var(--text2)">Certificado y punto de venta pendientes de verificar.</div>
 </div>
-<details class="card"><summary style="cursor:pointer">Integración anterior · TusFacturasApp</summary><p>Las ventas actuales conservan su proveedor hasta habilitar ARCA en producción.</p><div class="form-grid">
-              <div class="fg"><label>Punto de venta</label>
-                <input id="cfg-tfapp-pv" type="number" value="2" min="1"
-                  oninput="guardarConfigTFApp()"></div>
-              <div class="fg"><label>Código de provincia (AFIP)</label>
-                <input id="cfg-tfapp-provincia" placeholder="Ej: 2"
-                  oninput="guardarConfigTFApp()">
-                <div style="font-size:11px;color:var(--text3);margin-top:4px">Buenos Aires = 2. Verificalo en TusFacturasApp → tablas de referencia → provincias</div>
-              </div>
-              <div class="fg"><label>Rubro</label>
-                <input id="cfg-tfapp-rubro" placeholder="Seguridad y domótica"
-                  oninput="guardarConfigTFApp()"></div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
-              <button class="btn btn-sm btn-primary" onclick="testTFApp()">
-                <i class="ti ti-plug"></i> Probar conexión
-              </button>
-              <a href="https://www.tusfacturas.app" target="_blank" class="btn btn-sm">
-                <i class="ti ti-external-link"></i> Ir a TusFacturasApp
-              </a>
-              <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" class="btn btn-sm" title="Acceder al portal de ARCA/AFIP">
-                <i class="ti ti-building-bank"></i> ARCA / AFIP
-              </a>
-            </div></details>
+
         </div>
 
         <!-- TAB: MEDIOS DE PAGO -->
@@ -2878,7 +2855,7 @@
           <div class="card-head" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
             <div>
               <span class="card-title"><i class="ti ti-arrows-exchange" style="margin-right:6px;color:var(--blue)"></i>Conciliación de notas de crédito externas</span>
-              <div style="font-size:12px;color:var(--text3);margin-top:5px;max-width:720px">Herramienta secundaria para reflejar en SisVentas notas de crédito ya emitidas desde TusFacturasApp o ARCA, sin generar un comprobante nuevo.</div>
+              <div style="font-size:12px;color:var(--text3);margin-top:5px;max-width:720px">Herramienta secundaria para reflejar en SisVentas notas de crédito ya emitidas desde ARCA, sin generar un comprobante nuevo.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn btn-sm" onclick="fvRepararEstadosComercialesConciliacionExterna()"><i class="ti ti-tool"></i> Reparar estados comerciales</button>

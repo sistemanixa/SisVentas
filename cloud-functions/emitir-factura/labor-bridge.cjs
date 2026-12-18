@@ -8,6 +8,97 @@ const hash=value=>crypto.createHash('sha256').update(canonical(value)).digest('h
 function saleKey(value){if(typeof value!=='string'||!value||Buffer.byteLength(value)>768||/[.#$\[\]\/\x00-\x1f\x7f]/.test(value))throw fail(400,'Guardá la venta antes de emitir su comprobante');return value;}
 const round=value=>Math.round((Number(value)+Number.EPSILON)*100)/100;
 function fiscalType(value){const text=String(value||'').toUpperCase().replace(/\s+/g,' ').trim();return {'1':'FACTURA A','6':'FACTURA B','11':'FACTURA C','3':'NOTA DE CREDITO A','8':'NOTA DE CREDITO B','13':'NOTA DE CREDITO C'}[text.replace(/^0+/,'')]||text;}
+function receptorIvaV4(){
+ const norm=v=>String(v??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ');
+ const aliases=new Map([['RESPONSABLE INSCRIPTO','RI'],['IVA RESPONSABLE INSCRIPTO','RI'],['MONOTRIBUTO','M'],['MONOTRIBUTISTA','M'],['RESPONSABLE MONOTRIBUTO','M'],['CONSUMIDOR FINAL','CF'],['IVA EXENTO','E'],['EXENTO','E'],['IVA SUJETO EXENTO','E'],['NO ALCANZADO','IVNA'],['IVA NO ALCANZADO','IVNA']]);
+ const labels=new Map([['RI','Responsable inscripto'],['M','Monotributista'],['CF','Consumidor final'],['E','Exento'],['IVNA','IVA no alcanzado']]);
+ const code=v=>aliases.get(norm(v))||(labels.has(norm(v))?norm(v):'');
+ const digits=v=>String(v??'').replace(/\D/g,'');
+ const error=message=>{throw Object.assign(new Error(message),{statusCode:409});};
+ function key(sale){
+  const ids=[...new Set([sale.clienteFbKey,sale.clienteKey,sale.fbKeyCliente].filter(Boolean).map(String))];
+  if(ids.length>1||ids.some(k=>!/^[-a-zA-Z0-9_]{1,128}$/.test(k)||['constructor','prototype','__proto__'].includes(k)))error('Revisá el vínculo fiscal de la venta.');
+  return ids[0]||'';
+ }
+ function checked(id){
+  if(typeof id!=='string'||!id||key({clienteKey:id})!==id)error('Revisá la referencia del cliente.');
+  return id;
+ }
+ function owner(sale,site,index,group){
+  const id=key(sale);
+  if(!site||site.activo===false||site.fbKey&&site.fbKey!==id||sale.domicilioFbKey&&sale.domicilioFbKey!==id)error('Revisá el domicilio de la venta.');
+  let primary=site.clientePrincipalFbKey||id;
+  if(index){
+   const siteRecord=group?.sedes?.[index.sedeKey];
+   if(group?.esquema!==1||!Array.isArray(group.legacyFbKeys)||!group.legacyFbKeys.includes(id)||
+      !group.legacyFbKeys.includes(group.principalLegacyFbKey)||siteRecord?.legacyFbKey!==id||siteRecord.activo===false||
+      site.clientePrincipalFbKey&&site.clientePrincipalFbKey!==group.principalLegacyFbKey)
+    error('Revisá el titular y el domicilio agrupado.');
+   primary=group.principalLegacyFbKey;
+  }
+  const ref=sale.clientePrincipalKey;
+  if(ref&&ref!==id&&ref!==primary&&ref!==index?.clienteKey)error('Cambió el titular del domicilio.');
+  return checked(primary);
+ }
+ function fiscalSale(sale,site,primary,client){
+  if(!client||client.activo===false||client.clientePrincipalFbKey||client.fbKey&&client.fbKey!==primary)error('Revisá la ficha del titular.');
+  const result=resolve({...sale,clienteFbKey:primary,clienteKey:primary,fbKeyCliente:primary},client);
+  const siteCodes=[site.condicionImpositiva,site.condicionIva,site.condicionIVA].filter(Boolean);
+  if(site!==client&&(siteCodes.some(v=>code(v)!==result.code)||[site.cuit,site.CUIT,site.cuitDni,site.documentoFiscal,site.dniFiscal].some(v=>v&&digits(v)!==result.cuit)))
+   error('Los datos fiscales del domicilio y el titular no coinciden.');
+  return result;
+ }
+ function documentType(v){
+  const t=norm(v);
+  return ({'CUIT (80)':'CUIT','DNI (96)':'DNI','OTRO (99)':'OTRO'})[t]||t;
+ }
+ function resolve(sale,client){
+  const id=key(sale);
+  if(!id){
+   if(norm(sale.cliente)==='CONSUMIDOR FINAL'&&![sale.clienteId,sale.idCliente,sale.clientePrincipalKey,sale.domicilioFbKey,sale.clienteCuit,sale.cuitCliente,sale.cuit].some(Boolean))
+    return {id:'',code:'CF',label:labels.get('CF'),type:'FACTURA B',cuit:'',nombre:'Consumidor Final'};
+   error('Vinculá la venta con la ficha del cliente antes de facturar.');
+  }
+  if(!client||client.fbKey&&client.fbKey!==id)error('Falta la ficha vinculada a la venta. Actualizá Clientes.');
+  const conditions=[client.condicionImpositiva,client.condicionIva,client.condicionIVA].filter(Boolean).map(code);
+  const fiscal=conditions[0];
+  if(conditions.some(c=>c!==fiscal))error('Revisá las condiciones de IVA contradictorias del cliente.');
+  if(!fiscal)error('Completá la condición frente al IVA en Clientes antes de facturar.');
+  const documents=[client.cuit,client.CUIT,client.cuitDni,client.documentoFiscal,client.dniFiscal].filter(Boolean).map(digits);
+  const cuit=documents[0]||'';
+  if(documents.some(d=>!d||d!==cuit))error('Revisá los documentos fiscales contradictorios del cliente.');
+  const nombre=String(client.razonSocial||client.razon_social||'').trim();
+  if(fiscal!=='CF'&&(!/^\d{11}$/.test(cuit)||!nombre))error('Completá el CUIT y el nombre fiscal en Clientes.');
+  if(cuit&&!/^(?:[0-9]{7,8}|[0-9]{11})$/.test(cuit))error('Revisá el documento fiscal.');
+  if(cuit&&cuit.length===11){
+   const n=11-[5,4,3,2,7,6,5,4,3,2].reduce((s,w,i)=>s+w*Number(cuit[i]),0)%11;
+   if((n===11?0:n===10?9:n)!==Number(cuit[10]))error('Revisá el CUIT del cliente.');
+  }
+  if([sale.clienteCuit,sale.cuitCliente].some(v=>v&&digits(v)!==cuit))error('El CUIT de la venta no coincide con el cliente. Revisá el vínculo.');
+  return {id,code:fiscal,label:labels.get(fiscal),type:['RI','M'].includes(fiscal)?'FACTURA A':'FACTURA B',cuit,nombre};
+ }
+ function validate(sale,info,data,provider){
+  const receptor=provider.cliente;
+  if(!receptor)error('Falta el receptor fiscal.');
+  let actual;
+  if(data.esNotaCredito){
+   const original=sale.factura?.datos_fiscales?.cliente;
+   actual=code(original?.condicion_iva_operacion||original?.condicion_iva);
+   if(!actual)error('Verificá la condición de IVA del comprobante original antes de emitir la nota de crédito.');
+   if(digits(original.documento_nro)!==digits(receptor.documento_nro)||documentType(original.documento_tipo)!==documentType(receptor.documento_tipo))error('El receptor no coincide con el comprobante original.');
+   if(original.razon_social)receptor.razon_social=original.razon_social;
+  }else{
+
+   actual=info.code;
+   if(data.tipoComprobante!=='FACTURA C'&&info.type!==data.tipoComprobante)error('La condición de IVA requiere '+info.type+'. Revisá la venta.');
+   if(info.cuit.length===11&&(receptor.documento_tipo!=='CUIT'||digits(receptor.documento_nro)!==info.cuit||norm(receptor.razon_social)!==norm(info.nombre)))error('El receptor fiscal cambió. Volvé a abrir la venta.');
+   if(info.cuit.length!==11&&(info.cuit?receptor.documento_tipo!=='DNI'||digits(receptor.documento_nro)!==info.cuit:receptor.documento_tipo!=='OTRO'||String(receptor.documento_nro)!=='0'))error('El documento no coincide con la ficha.');
+  }
+  if(receptor.condicion_iva!==actual||receptor.condicion_iva_operacion!==actual)error('La condición de IVA cambió. Volvé a abrir el comprobante.');
+ }
+ return {key,checked,owner,fiscalSale,documentType,resolve,validate,code,label:v=>labels.get(code(v))||''};
+}
+const iva=receptorIvaV4();
 function validateFiscalSource(sale,data,provider){
  let expected;
  try{
@@ -16,6 +107,7 @@ function validateFiscalSource(sale,data,provider){
    if(!original?.cae||!Array.isArray(original.detalle)||!original.detalle.length||!(Number(original.total)>0))throw Error('Actualizá la información fiscal de la factura original');
    const associated=data.comprobante_asociado||{},number=String(original.numero||sale.factura?.numero||'').split('-').pop();
    if(fiscalType(associated.tipo)!==fiscalType(original.tipo||sale.factura.tipo)||Number(associated.punto_venta)!==Number(original.punto_venta||sale.factura.punto_venta||sale.factura.puntoVenta)||Number(associated.numero)!==Number(number))throw Error('La factura asociada cambió');
+   if(String(original.cae)!==String(sale.factura.cae)||data.tipoComprobante!==fiscalType(original.tipo||sale.factura.tipo).replace(/^FACTURA /,'NOTA DE CREDITO '))throw Error('La nota no corresponde a la factura.');
    expected=Fiscal.prepararVentaParaNotaCredito(sale,original);
   }else expected=Fiscal.prepararVentaParaFacturacion(sale,data.tipoComprobante).venta;
  }catch(error){throw fail(409,'La venta o su información fiscal cambió. Actualizá la pantalla antes de emitir. '+error.message);}
@@ -69,7 +161,7 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
  async function begin({data,provider,uid='',usuario=''}){
   data=Fiscal.normalizarSolicitudEmisionFiscal(data,true);
   if(provider.comprobante?.tipo!==data.tipoComprobante)throw fail(400,'El tipo del comprobante fiscal no coincide con la operación.');
-  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId;
+  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId,authorized;
   // El fence de preflight no abarca la llamada externa. Si el circuito no está
   // listo o está en revisión, no se contacta al proveedor fiscal.
   await guard.run({...actor('fiscal-preflight'),input:{ventaKey:key}},async scope=>{
@@ -79,7 +171,27 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
    cycle=kind==='nota_credito'?{facturaCae:prior}:{facturaAnteriorCae:prior,notaCreditoCae:String(sale.notaCredito?.cae||'')};
    operationId=hash({ventaKey:key,clase:kind,ciclo:cycle});
    const job=existing?null:await scope.get('sv_fiscal_emissions/'+operationId);
-   if(!existing&&(!job||job.estado==='rechazada'))validateFiscalSource(sale,data,provider);
+   // complete() never replaces an authorized result; rejected() requires no result.
+   // Keep this snapshot within one request. Attachment still checks the current sale.
+   if(job?.estado==='autorizada'&&job.resultado?.cae&&job.operationId===operationId&&
+      job.ventaKey===key&&job.clase===kind&&job.facturaAnteriorCae===prior&&job.uid===uid)
+    authorized=job;
+   if(!existing&&(!job||job.estado==='rechazada')){
+    if(String(sale.id||'')!==String(data.venta.id||'')||String(sale.conversionId||'')!==String(data.venta.conversionId||''))throw fail(409,'La venta cambió. Volvé a abrir el comprobante.');
+    validateFiscalSource(sale,data,provider);
+    const receptorKey=data.esNotaCredito?'':iva.key(sale);
+    if(!data.esNotaCredito&&iva.key(data.venta)!==receptorKey)throw Object.assign(Error('El cliente de la venta cambió.'),{statusCode:409});
+    let info;
+    if(receptorKey){
+     const site=await scope.get('sisventas/clientes/'+receptorKey);
+     const index=await scope.get('sisventas/clientes_unificados_indice/'+receptorKey);
+     const group=index?await scope.get('sisventas/clientes_unificados/'+iva.checked(index.clienteKey)):null;
+     const primary=iva.owner(sale,site,index,group);
+     const client=primary===receptorKey?site:await scope.get('sisventas/clientes/'+primary);
+     info=iva.fiscalSale(sale,site,primary,client);
+    }else if(!data.esNotaCredito)info=iva.resolve(sale);
+    iva.validate(sale,info,data,provider);
+   }
    // El recibo guarda únicamente el ack. La venta queda en memoria de esta
    // solicitud y nunca se duplica dentro de sv_labor_receipts.
    return {ready:true};
@@ -89,7 +201,9 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   if(kind==='factura'&&prior&&!sale.facturaAnulada&&!sale.notaCredito?.cae)return {dispatch:false,result:{...copy(sale.factura),gestionFiscalServidor:true,persistenciaPendiente:false,reutilizada:true}};
   if(kind==='nota_credito'&&!prior)throw fail(409,'La factura original todavía no está vinculada a la venta');
   if(kind==='nota_credito'&&sale.notaCredito?.cae)return {dispatch:false,result:{...copy(sale.notaCredito),gestionFiscalServidor:true,persistenciaPendiente:false,reutilizada:true}};
-  const contractHash=hash(fiscalContract(data,provider,cycle)),claim=uuid();
+  const contractHash=hash(fiscalContract(data,provider,cycle));
+  if(authorized?.contractHash===contractHash)return {dispatch:false,result:await response(authorized,authorized.resultado)};
+  const claim=uuid();
   const proposed={operationId,ventaKey:key,clase:kind,facturaAnteriorCae:prior,contractHash,estado:'despachada',claim,uid,usuario,creadoTs:now()};
   const ref=jobRef(operationId),reserved=await ref.transaction(old=>!old||old.estado==='rechazada'?proposed:undefined);
   const job=reserved.snapshot?.val?reserved.snapshot.val():(await ref.get()).val();

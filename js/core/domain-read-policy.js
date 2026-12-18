@@ -35,7 +35,6 @@
     gastos: {modules:['gastos','comisiones','tesoreria','reportes','rentabilidad'],actions:['empleados.verCuentas','dashboard.metricasGlobales']},
     comprobantesCompra: {modules:['creditofiscal','facturas'],actions:['dashboard.metricasGlobales']},
     comprobantesVenta: {modules:['creditofiscal','facturas'],actions:['dashboard.metricasGlobales']},
-    'config/tfapp': {modules:['configuracion','facturas']},
     caja: {modules:['caja','tesoreria','gastos']},
     ordenes: {modules:['ordenes','balancecompra']},
     ordenes_compra: {modules:['ordenes','balancecompra']},

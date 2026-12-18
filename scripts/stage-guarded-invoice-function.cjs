@@ -18,7 +18,7 @@ function git(root,args,options={}){
 function cleanSource(source,expectedCommit){
  if(!/^[a-f0-9]{40}$/.test(expectedCommit||''))fail('Indicar --expected-commit con el SHA completo revisado.');
  const root=fs.realpathSync(path.resolve(source));
- if(fs.realpathSync(git(root,['rev-parse','--show-toplevel']).trim())!==root)fail('--source debe ser la raíz del checkout revisado.');
+ if(fs.realpathSync.native(git(root,['rev-parse','--show-toplevel']).trim())!==fs.realpathSync.native(root))fail('--source debe ser la raíz del checkout revisado.');
  if(git(root,['rev-parse','HEAD']).trim()!==expectedCommit)fail('El SHA revisado no coincide con HEAD.');
  if(git(root,['status','--porcelain=v1','--untracked-files=all','--ignore-submodules=none']).trim())fail('El checkout debe estar completamente limpio; no se excluyen cambios locales.');
  return root;
@@ -55,7 +55,7 @@ function trackedFiles(root,commit){
   if(!entry)continue;
   const match=entry.match(/^(\d+) (\w+) ([a-f0-9]+)\t([\s\S]+)$/);
   if(!match)fail('Inventario Git inválido.');
-  result.set(match[4],{mode:match[1],type:match[2]});
+  result.set(match[4],{mode:match[1],type:match[2],oid:match[3]});
  }
  return result;
 }
@@ -112,7 +112,7 @@ function buildPlan({source,expectedCommit,destination}){
   if(!info||info.type!=='blob'||!['100644','100755'].includes(info.mode))fail('Falta un archivo regular versionado: '+name);
   let current=root;
   for(const part of name.split('/')){current=path.join(current,part);if(fs.lstatSync(current).isSymbolicLink())fail('No se permiten enlaces en la fuente: '+name);}
-  return git(root,['show',expectedCommit+':'+name],{encoding:null});
+  return git(root,['cat-file','blob',info.oid],{encoding:null});
  }
  const packageBytes=blob(FUNCTION_ROOT+'/package.json'),packageInfo=JSON.parse(packageBytes.toString('utf8'));
  const declared={...packageInfo.dependencies};

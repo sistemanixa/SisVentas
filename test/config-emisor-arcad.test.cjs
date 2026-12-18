@@ -4,7 +4,7 @@ const app=fs.readFileSync(html.match(/js\/app\.v[\d.]+js/)[0],'utf8');
 const script=app.slice(app.indexOf('function svAf('),app.indexOf('function cargarConfigGeneral()'));
 function setup(){
  const fields={};const db={cuit:'20-11111111-2',nombre:'Comercial',dir:'Local 1'};
- const ctx={document:{getElementById(id){return fields[id]??={value:'',style:{}}}},window:{fbDB:{},fbAuth:{currentUser:{uid:'a'}},fbRef:()=>1,fbGet:async()=>({val:()=>db}),fbUpdate:async(_,d)=>Object.assign(db,d)},AbortSignal};
+ const ctx={SISVENTAS_FUNCTIONS:{emitirFactura:'/api/emitirArca'},document:{getElementById(id){return fields[id]??={value:'',style:{}}}},window:{SVServiceAuth:{headers:async h=>h},fbDB:{},fbAuth:{currentUser:{uid:'a'}},fbRef:()=>1,fbGet:async()=>({val:()=>db}),fbUpdate:async(_,d)=>Object.assign(db,d)},AbortSignal};
  vm.runInNewContext(script,ctx);ctx.svAfCargar(db);
  return {ctx,db,f:ctx.svAf};
 }
