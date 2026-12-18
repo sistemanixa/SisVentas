@@ -9874,7 +9874,7 @@ async function verComprobanteFacturaVenta(ventaId, botonOrigen) {
   }
   var datos = _datosPdfFiscalFactura(venta);
   var ventana = window.open('', '_blank', 'width=860,height=850');
-  if (!ventana) { notify('El navegador bloqueó la ventana del comprobante'); return; }
+  if (!ventana) { notify('El navegador bloqueó la ventana del comprobante'); return false; }
   // La ventana se abre antes de consultar ARCA para no ser bloqueada por el
   // navegador. Si queda sin título, Chromium la muestra como "about:blank"
   // durante toda la consulta y en algunos casos conserva ese nombre.
@@ -9916,7 +9916,8 @@ async function verComprobanteFacturaVenta(ventaId, botonOrigen) {
       return;
     }
     try { ventana.close(); } catch (_) {}
-    notify('No se pudo completar el comprobante: ' + (error.message || 'error desconocido'));
+    notify('No se pudo recuperar la copia fiscal. Si tenés el PDF original, podés consultarlo sin volver a emitir.');
+    return false;
   } finally {
     if (boton) {
       boton.disabled = false;
@@ -10263,6 +10264,21 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
 // Resumen fiscal reutilizado por el indicador del listado y por el detalle.
 // Mantiene visible la información de la factura antes de abrir el PDF y
 // devuelve el acceso a la nota de crédito cuando corresponde.
+function svOriginalDeFactura(f){
+  if(!f||f.fuente==='externa'||f.manual===true)return '';
+  const snapshot=f.datos_fiscales;
+  const fuentes=snapshot?.cae&&f.cae&&String(snapshot.cae)===String(f.cae)?[f,snapshot]:[f];
+  for(const dato of fuentes){
+    for(const raw of [dato.comprobante_pdf_url,dato.pdf_url,dato.pdfUrl]){
+      if(typeof raw!=='string')continue;
+      try{
+        const u=new URL(raw);
+        if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/(^|\.)tusfacturas\.(app|com\.ar)$/i.test(u.hostname))return u.href;
+      }catch{}
+    }
+  }
+  return '';
+}
 function abrirResumenFactura(ventaId) {
   var v = _svResolverVentaRegistro(ventaId);
   if (v && (v.facturacionParcial || Object.keys(v.facturasAdicionales||{}).length)) { abrirFacturasParciales(ventaId); return; }
@@ -10290,12 +10306,7 @@ function abrirResumenFactura(ventaId) {
   var facturaNoCoincide = !nc && comparacionImportes.verificable && !comparacionImportes.coincide;
   var facturaHistoricaNoComparable = !nc && comparacionImportes.historica === true;
   var puedeCompletarNumeroFiscal = window.tienePermiso('facturas.recuperarDatos') && !!cae && (!numero || importeFiscal === null);
-  if (puedeCompletarNumeroFiscal && !v._recuperacionFiscalIntentada) {
-    v._recuperacionFiscalIntentada = true;
-    setTimeout(function() {
-      recuperarDatosFiscalesFactura(v.id || v.fbKey || ventaId, { silencioso:true, reabrir:true });
-    }, 0);
-  }
+  const originalProveedor=svOriginalDeFactura(f);
   var overlay = document.createElement('div');
   overlay.id = 'modal-resumen-factura';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(3,6,14,.76);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px';
@@ -10335,7 +10346,8 @@ function abrirResumenFactura(ventaId) {
         (puedeRefacturar ? '<button class="btn btn-sm" data-factura-action="refacturar"><i class="ti ti-file-invoice"></i> Facturar nuevamente</button>' : '') +
         (puedeCompletarNumeroFiscal ? '<button class="btn btn-sm" data-factura-action="completar-numero"><i class="ti ti-refresh"></i> Recuperar datos fiscales</button><button class="btn btn-sm" data-factura-action="completar-manual"><i class="ti ti-file-description"></i> Completar desde comprobante</button>' : '') +
         (puedeEmitirNC ? '<button class="btn btn-sm" data-factura-action="nota-credito" style="color:var(--red);border-color:var(--red)"><i class="ti ti-file-minus"></i> Emitir nota de crédito</button>' : '') +
-        '<button class="btn btn-sm btn-primary" data-factura-action="ver-factura"' + (esFacturaExterna && !nombreAdjuntoExterno ? ' disabled title="La carga histórica no conserva archivo"' : '') + '><i class="ti ti-file-invoice"></i> ' + (esFacturaExterna ? 'Ver PDF original' : 'Ver comprobante') + '</button>' +
+        (originalProveedor ? '<a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(originalProveedor)+'">PDF original de TusFacturasApp</a>' : '') +
+        '<button class="btn btn-sm btn-primary" data-factura-action="ver-factura"' + (esFacturaExterna && !nombreAdjuntoExterno ? ' disabled title="La carga histórica no conserva archivo"' : '') + '><i class="ti ti-file-invoice"></i> ' + (esFacturaExterna ? 'Ver PDF original' : 'Vista de SisVentas') + '</button>' +
       '</div>' +
     '</div>';
 
@@ -10350,8 +10362,8 @@ function abrirResumenFactura(ventaId) {
       notify('CAE copiado');
     }
     if (accion === 'ver-factura') {
-      await verComprobanteFacturaVenta(v.id || v.fbKey || ventaId, boton);
-      overlay.remove();
+      const abierto=await verComprobanteFacturaVenta(v.fbKey || v.id || ventaId, boton);
+      if(abierto!==false)overlay.remove();
     }
     if (accion === 'completar-numero') {
       overlay.remove();
@@ -29088,15 +29100,15 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
     '.no-print{position:sticky;bottom:0;padding:12px;background:rgba(255,255,255,.96);border-top:1px solid #e2e8f0}' +
     '@media(max-width:600px){body{padding:0}#sisventas-area-trabajo{max-height:100vh;border-radius:0}#sisventas-comprobante-pdf{padding:18px 14px}}' +
     '@media print{html,body{background:#fff}body{display:block;padding:0}#sisventas-area-trabajo{width:auto;max-height:none;overflow:visible;box-shadow:none;border-radius:0}#sisventas-comprobante-pdf{padding:10px 14px}button,.no-print{display:none}tr{page-break-inside:avoid}}' +
+    '.header{align-items:center;gap:16px;flex-wrap:wrap}.logo-area{align-items:center;gap:15px}.empresa-text{line-height:1.55}.empresa-nombre{font-size:15px}.tipo-badge{font-size:17px;border:0;padding:0;color:#175a5e;letter-spacing:1px}.comp-num{font-size:21px;font-variant-numeric:tabular-nums}.comp-fecha{font-size:12px}.cae-section{align-items:center;background:white;border:1px solid #cbd5e1;break-inside:avoid}.cae-title{color:#175a5e}.footer-legal{color:#526376}.info-box{background:#f5f8fa}.info-sub{line-height:1.5}@page{size:A4;margin:12mm}' +
     '</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>' + (window.SVPrintLayout ? '<style>'+window.SVPrintLayout.css()+'</style><script>'+window.SVPrintLayout.source()+'</script>' : '') + '</head><body><div id="sisventas-area-trabajo"><main id="sisventas-comprobante-pdf">' +
     '<div class="header">' +
       '<div class="logo-area">' +
         logoHTML +
         '<div class="empresa-text">' +
-          '<div class="empresa-nombre">'+escapeHTML(empresa.nombre)+'</div>' +
+          '<div class="empresa-nombre">'+escapeHTML(fiscalEmpresa.razon||empresa.nombre)+'</div>' +
           '<div>'+escapeHTML(empresa.dir)+'</div>' +
           (empresa.cuit ? '<div>CUIT: ' + escapeHTML(empresa.cuit) + '</div>' : '') +
-          (fiscalEmpresa.razon ? '<div>'+escapeHTML(fiscalEmpresa.razon)+'</div>' : '') +
           '<div>Condición IVA: '+escapeHTML(fiscalEmpresa.iva||'Sin verificar')+'</div>' +
           (fiscalEmpresa.iibb ? '<div>Ingresos Brutos: '+escapeHTML(fiscalEmpresa.iibb)+'</div>' : '') +
           (fiscalEmpresa.inicio ? '<div>Inicio de actividades: '+escapeHTML(fiscalEmpresa.inicio.split('-').reverse().join('/'))+'</div>' : '') +
@@ -29104,8 +29116,8 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
       '</div>' +
       '<div class="comp-area">' +
         '<div class="tipo-badge">'+escapeHTML(tipoComp)+'</div>' +
-        (nroComp ? '<div style="font-size:11px;color:#64748b;margin-bottom:4px">PDV <strong>'+pdv+'</strong> — Nro. <strong>'+nroComp+'</strong></div>' : '') +
-        '<div class="comp-num">#'+escapeHTML(String(v.id||''))+'</div>' +
+        '<div class="comp-num">'+(nroComp?pdv+'-'+nroComp:'#'+escapeHTML(String(v.id||'')))+'</div>' +
+        (nroComp && /^FACTURA [AB]$/i.test(tipoComp)?'<div class="info-sub">Código '+(/A$/i.test(tipoComp)?'001':'006')+'</div>':'') +
         '<div class="comp-fecha">'+_mostrarFecha(fechaComprobante)+'</div>' +
       '</div>' +
     '</div>' +
@@ -29121,7 +29133,8 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
       '</div>' +
       '<div class="info-box">' +
         '<div class="info-lbl">Datos de la operación</div>' +
-        '<div class="info-sub">Estado de pago: <strong>'+estadoPagoLbl+'</strong></div>' +
+        (nroComp && v.id ? '<div class="info-sub">Venta <strong>'+escapeHTML(String(v.id))+'</strong></div>' : '') +
+        (estadoPagoLbl && estadoPagoLbl!=='—'?'<div class="info-sub">Estado de pago: <strong>'+escapeHTML(estadoPagoLbl)+'</strong></div>':'') +
         (formaPago ? '<div class="info-sub">Forma de pago: <strong>'+escapeHTML(formaPago)+'</strong></div>' : '') +
         (v.empleado ? '<div class="info-sub">Vendedor: <strong>'+escapeHTML(v.empleado)+'</strong></div>' : '') +
         (v.ot ? '<div class="info-sub">OT asociada: <strong>'+escapeHTML(v.ot)+'</strong></div>' : '') +
@@ -30203,7 +30216,7 @@ function svConexionEmisor(btn){
  return svAfLeer('estado',btn,'estado',(r,cuit)=>{
   if(r.ambiente!=='homologacion'||r.cuit!==cuit||!r.vencimiento)throw Error();
   svAf('estado').textContent=r.conectado?'Conexión verificada en homologación':'Sin conexión confirmada';
-  svAf('cert').textContent='Vencimiento del certificado '+r.vencimiento+' · Puntos de venta de prueba '+(r.puntos.join(', ')||'sin habilitar');
+  svAf('cert').textContent='Vencimiento del certificado '+r.vencimiento+(r.numeracion?' · Numeración consultada en el punto de prueba 00003. Listado no disponible.':' · Puntos de venta de prueba '+(r.puntos.join(', ')||'sin confirmar'));
  });
 }
 async function svGuardarEmisor(btn){
