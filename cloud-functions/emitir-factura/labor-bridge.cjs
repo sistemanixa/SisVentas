@@ -213,13 +213,31 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   // de respuesta no demuestra que ARCA no haya autorizado el comprobante.
   throw fail(409,'Esta emisión está pendiente de verificación. No vuelvas a emitirla; revisá el comprobante original.','SV_FISCAL_PENDING');
  }
+ // Mantener la escucha hasta el fin de la transacción. Con la caché fría
+ // Firebase puede entregar null y devolver undefined aborta sin consultar al servidor.
+ async function updateJob(job,update){
+  const ref=jobRef(job.operationId);
+  if(typeof ref.on!=='function')return ref.transaction(update);
+  let listener;
+  try{
+   await new Promise((resolve,reject)=>{
+    listener=()=>resolve();
+    ref.on('value',listener,reject);
+   });
+   return await ref.transaction(update);
+  }finally{ref.off('value',listener)}
+ }
+ async function reserve(job,arca){
+  const saved=await updateJob(job,old=>old?.claim===job.claim&&old.estado==='despachada'&&!old.resultado&&!old.arca?{...old,arca}:undefined);
+  return saved.committed;
+ }
  async function rejected(job){
-  await jobRef(job.operationId).transaction(old=>old?.claim===job.claim&&!old.resultado?{...old,estado:'rechazada',actualizadoTs:now()}:undefined);
+  await updateJob(job,old=>old?.claim===job.claim&&!old.resultado&&old.estado==='despachada'&&(!old.arca||job.arca)?{...old,estado:'rechazada',actualizadoTs:now()}:undefined);
  }
  async function complete(job,result){
   let durable=false;
   for(let attempt=0;attempt<2&&!durable;attempt++)try{
-   const saved=await jobRef(job.operationId).transaction(old=>{
+   const saved=await updateJob(job,old=>{
     if(old?.resultado){if(canonical(old.resultado)!==canonical(result))throw fail(409,'La emisión ya conserva otro resultado fiscal');return;}
     if(old?.claim!==job.claim)throw fail(409,'La reserva fiscal cambió');
     return {...old,estado:'autorizada',resultado:copy(result),autorizadoTs:now()};
@@ -234,7 +252,7 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   await authorize(job);
   return response(job,job.resultado);
  }
- return {begin,complete,rejected,resume};
+ return {begin,reserve,complete,rejected,resume};
 }
 function runtime(admin){
  const commercialPages=process.env.COMMERCIAL_PAGES_ENABLED==='true',clientAccounts=process.env.CLIENT_ACCOUNTS_ENABLED==='true',clientHistory=process.env.CLIENT_HISTORY_ENABLED==='true';
