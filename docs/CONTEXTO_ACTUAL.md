@@ -7463,3 +7463,7 @@ Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el 
 ### V4 ensayos condicionales de bajas de productos y compensación integral
 
 89/89 pruebas de catálogo y regresiones, 2/2 de bajas integrales. La ruta optativa compara ficha y revisión, conserva la ruta anterior sin proveedor. ETag preparado para emulador aislado. Sin habilitar transportes.
+
+### V4 vigencia de aprobaciones y vínculos de movimientos
+
+112/112 pruebas combinadas de cuentas de empleados, comisiones y catálogo. Se reconocen referencias históricas al gasto. Sin escrituras reales.

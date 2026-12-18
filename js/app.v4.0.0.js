@@ -34670,6 +34670,9 @@ function _guardarMovimientoVinculadoAtomico(empKey, movKey, vista, opciones) {
     if(opciones.nuevo){if(actual)throw new Error('El movimiento ya existe. Se conservaron sus datos.');actual=JSON.parse(JSON.stringify(seleccionado));}
     else if(!actual)throw new Error('El movimiento ya no está disponible. Actualizá la pantalla.');
     if((actual.gastoFbKey||actual.gastoKey||'')!==enlace&&!opciones.nuevo)throw new Error('El vínculo del movimiento cambió. Actualizá la pantalla.');
+    var comparable=Object.assign({},actual);delete comparable.fbKey;delete comparable._fuente;
+    if((opciones.estado||opciones.corregirMedio)&&window.SVLaborWrites.canonical(comparable)!==window.SVLaborWrites.canonical(seleccionado))
+      throw new Error('El movimiento cambió. Revisá la cuenta antes de continuar.');
     if(actual.tipo!==vista.tipo)throw new Error('El tipo de movimiento cambió. Actualizá la pantalla.');
     var salida=opciones.transformar?opciones.transformar(JSON.parse(JSON.stringify(actual))):JSON.parse(JSON.stringify(actual));
     var elegida=gastoKey,gasto=valores[gastoPath];
@@ -34682,6 +34685,13 @@ function _guardarMovimientoVinculadoAtomico(empKey, movKey, vista, opciones) {
     }
     var destino='sisventas/gastos/'+elegida,updates={},tieneGasto=!!gasto;
     if(reglaPath){if(valores[reglaPath])throw new Error('La regla periódica ya existe. No se reemplazaron sus datos.');updates[reglaPath]=opciones.reglaPeriodica.data;}
+    if(opciones.estado||opciones.corregirMedio){
+      if(enlace&&!gasto)throw new Error('El gasto vinculado cambió. Revisá la cuenta.');
+      if(gasto&&(!Number.isFinite(Number(actual.monto))||Number(actual.monto)!==Number(gasto.monto)||
+        [gasto.empleadoFbKey,gasto.empleadoId].some(key=>key!=null&&key!==''&&String(key)!==String(empKey))||
+        (gasto.movimientoCtaKey&&gasto.movimientoCtaKey!==movKey)))
+        throw new Error('El vínculo del gasto o su importe cambió. Revisá ambas cuentas.');
+    }
     if(gasto&&opciones.nuevo)throw new Error('El gasto de destino ya existe. Se conservaron sus pagos y datos.');
     if(gasto&&!legacyCompleto&&gasto.legacyKey&&gasto.legacyKey!==legacyKey)throw new Error('El gasto está vinculado a otro movimiento. Se conservaron sus datos.');
     if(opciones.estado){
@@ -34695,7 +34705,7 @@ function _guardarMovimientoVinculadoAtomico(empKey, movKey, vista, opciones) {
       if(pago){
         var original=Object.assign({},pago);delete original._key;delete original._idx;
         if(!actual.pagos?.[token]||window.SVLaborWrites.canonical(actual.pagos[token])!==window.SVLaborWrites.canonical(original))throw new Error('El pago cambió. Actualizá la pantalla antes de corregirlo.');
-        if(gasto&&(!gasto.pagos?.[token]||Number(gasto.pagos[token].monto)!==Number(actual.pagos[token].monto)))throw new Error('El historial del gasto y del movimiento requiere revisión. No se modificó ningún pago.');
+        if(gasto&&(!gasto.pagos?.[token]||Number(gasto.pagos[token].monto)!==Number(actual.pagos[token].monto)||gasto.pagos[token].medio!==actual.pagos[token].medio))throw new Error('El historial del gasto y del movimiento requiere revisión. No se modificó ningún pago.');
         salida.pagos[token]=Object.assign({},salida.pagos[token],{medio:ctx.medio});
         if(gasto){gasto=JSON.parse(JSON.stringify(gasto));gasto.pagos[token]=Object.assign({},gasto.pagos[token],{medio:ctx.medio});}
       }else if(_movEmpPagosArray(actual).length)throw new Error('El historial cambió. Seleccioná el pago que querés corregir.');
@@ -34889,9 +34899,15 @@ window.sincronizarComisionesLegacyConModulo = sincronizarComisionesLegacyConModu
 
 async function aprobarComision(movFbKey, empFbKey) {
   if(!window.tienePermiso('empleados.aprobarMovimiento')){notify('Solo el administrador puede aprobar comisiones');return;}
-  if(!await svConfirm('¿Aprobar esta comisión?'))return;
+  const db=window.fbDB, sesion=svCapturarContextoOperacion();
+  const vigente=()=>sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&window.tienePermiso('empleados.aprobarMovimiento');
   try{
-    var mov=(await window.fbGet(window.fbRef(window.fbDB,'sisventas/ctaemp/'+empFbKey+'/'+movFbKey))).val();if(!mov)throw new Error('Movimiento no encontrado');
+    if(!vigente())return;
+    var mov=(await window.fbGet(window.fbRef(db,'sisventas/ctaemp/'+empFbKey+'/'+movFbKey))).val();
+    if(!vigente())return;
+    if(!mov||mov.tipo!=='comision')throw new Error('Comisión no encontrada');
+    if(!await svConfirm('¿Aprobar esta comisión?'))return;
+    if(!vigente())return;
     var cambios={estado:'aprobado',requiereAprobacion:false,aprobadoPor:currentUser||'',fechaAprobacion:svFechaLocalISO(),aprobadoTs:Date.now()};
     await _guardarMovimientoVinculadoAtomico(empFbKey,movFbKey,mov,{clase:'comision',estado:true,movCambios:cambios,gastoCambios:Object.assign({},cambios,{estado:'pendiente_pago'})});
     notify('✓ Comisión aprobada — gasto generado y pendiente de pago');if(typeof fbCargarGastos==='function')fbCargarGastos();if(typeof cargarCtaEmp==='function')cargarCtaEmp();
@@ -34900,9 +34916,15 @@ async function aprobarComision(movFbKey, empFbKey) {
 
 async function rechazarComision(movFbKey, empFbKey) {
   if(!window.tienePermiso('empleados.aprobarMovimiento')){notify('Solo el administrador puede rechazar comisiones');return;}
-  var motivo=await svPrompt('Motivo del rechazo (opcional):');if(motivo===null)return;
+  const db=window.fbDB, sesion=svCapturarContextoOperacion();
+  const vigente=()=>sesion()&&window.fbDB===db&&!window._impersonacionOriginal&&window.tienePermiso('empleados.aprobarMovimiento');
   try{
-    var mov=(await window.fbGet(window.fbRef(window.fbDB,'sisventas/ctaemp/'+empFbKey+'/'+movFbKey))).val();if(!mov)throw new Error('Movimiento no encontrado');
+    if(!vigente())return;
+    var mov=(await window.fbGet(window.fbRef(db,'sisventas/ctaemp/'+empFbKey+'/'+movFbKey))).val();
+    if(!vigente())return;
+    if(!mov||mov.tipo!=='comision')throw new Error('Comisión no encontrada');
+    var motivo=await svPrompt('Motivo del rechazo (opcional):');if(motivo===null)return;
+    if(!vigente())return;
     var cambios={estado:'rechazado',requiereAprobacion:false,rechazadoPor:currentUser||'',motivoRechazo:motivo,fechaRechazo:svFechaLocalISO(),aprobadoPor:null,fechaAprobacion:null,aprobadoTs:null};
     await _guardarMovimientoVinculadoAtomico(empFbKey,movFbKey,mov,{clase:'comision',estado:true,movCambios:cambios,gastoCambios:cambios});notify('Comisión rechazada');
   }catch(error){notify('No se pudo rechazar la comisión: '+error.message);}
@@ -34983,7 +35005,7 @@ async function eliminarMovEmp(movKey, empKey) {
     const mov=(await window.fbGet(window.fbRef(db,path))).val();
     if (!vigente()) return false;
     if (!mov || typeof mov!=='object' || Array.isArray(mov)) { notify('El movimiento ya no está disponible.'); return false; }
-    if (mov.gastoFbKey) {
+    if (mov.gastoFbKey || mov.gastoKey) {
       notify('Este movimiento está vinculado a Gastos. Anulá sus pagos y eliminá el gasto para actualizar ambas cuentas.');
       return false;
     }
