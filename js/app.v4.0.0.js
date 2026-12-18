@@ -30165,6 +30165,7 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro) {
       : 'Comprobante de venta';
 
   // Datos adicionales para comprobante
+  const letraFiscal=esFactura && /^FACTURA [AB]$/i.test(tipoComp)?tipoComp.slice(-1).toUpperCase():'';
   var formaPago = (v.pagos && v.pagos.length) ? v.pagos.map(function(p){ return p.medio||p.forma||''; }).filter(Boolean).join(', ') : (v.formaPago||'');
   const receptorImpreso=clienteFiscal;
   var condIVA=receptorIvaV4().label(receptorImpreso?.condicion_iva_operacion||receptorImpreso?.condicion_iva)||'Sin verificar';
@@ -30281,25 +30282,29 @@ function imprimirVentaActual(soloVista, ventanaExistente, registro) {
     '.no-print{position:sticky;bottom:0;padding:12px;background:rgba(255,255,255,.96);border-top:1px solid #e2e8f0}' +
     '@media(max-width:600px){body{padding:0}#sisventas-area-trabajo{max-height:100vh;border-radius:0}#sisventas-comprobante-pdf{padding:18px 14px}}' +
     '@media print{html,body{background:#fff}body{display:block;padding:0}#sisventas-area-trabajo{width:auto;max-height:none;overflow:visible;box-shadow:none;border-radius:0}#sisventas-comprobante-pdf{padding:10px 14px}button,.no-print{display:none}tr{page-break-inside:avoid}}' +
+    '.letra-fiscal{align-self:start;justify-self:center;text-align:center;font-size:29px;line-height:1;font-weight:800;border:1.5px solid #173756;color:#173756;padding:7px 10px;border-radius:5px}.letra-fiscal small{display:block;font-size:9px;letter-spacing:.3px;margin-top:5px}.datos-emisor{font-size:11px;color:#334155;line-height:1.55;margin-top:5px}@media(min-width:690px),print{.header.fiscal{display:grid;grid-template-columns:1fr 78px 1fr;gap:10px}.fiscal .logo-area{min-width:0;flex-wrap:wrap}.fiscal .empresa-text{flex:1;min-width:135px;overflow-wrap:anywhere}.fiscal .empresa-logo{max-width:80px}.fiscal .comp-area{min-width:0;text-align:right}.fiscal .comp-num{white-space:nowrap}}' +
     '.header{align-items:center;gap:16px;flex-wrap:wrap}.logo-area{align-items:center;gap:15px}.empresa-text{line-height:1.55}.empresa-nombre{font-size:15px}.tipo-badge{font-size:17px;border:0;padding:0;color:#175a5e;letter-spacing:1px}.comp-num{font-size:21px;font-variant-numeric:tabular-nums}.comp-fecha{font-size:12px}.cae-section{align-items:center;background:white;border:1px solid #cbd5e1;break-inside:avoid}.cae-title{color:#175a5e}.footer-legal{color:#526376}.info-box{background:#f5f8fa}.info-sub{line-height:1.5}@page{size:A4;margin:12mm}' +
     '</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>' + (window.SVPrintLayout ? '<style>'+window.SVPrintLayout.css()+'</style><script>'+window.SVPrintLayout.source()+'</script>' : '') + '</head><body><div id="sisventas-area-trabajo"><main id="sisventas-comprobante-pdf">' +
-    '<div class="header">' +
+    '<div class="header'+(letraFiscal?' fiscal':'')+'">' +
       '<div class="logo-area">' +
         logoHTML +
         '<div class="empresa-text">' +
-          '<div class="empresa-nombre">'+escapeHTML(fiscalEmpresa.razon||empresa.nombre)+'</div>' +
+          '<div class="empresa-nombre">'+escapeHTML(empresa.nombre)+'</div>' +
+          (fiscalEmpresa.razon?'<div><b>'+escapeHTML(fiscalEmpresa.razon)+'</b></div>':'') +
           '<div>'+escapeHTML(empresa.dir)+'</div>' +
           (empresa.cuit ? '<div>CUIT: ' + escapeHTML(empresa.cuit) + '</div>' : '') +
           '<div>Condición IVA: '+escapeHTML(fiscalEmpresa.iva||'Sin verificar')+'</div>' +
-          (fiscalEmpresa.iibb ? '<div>Ingresos Brutos: '+escapeHTML(fiscalEmpresa.iibb)+'</div>' : '') +
-          (fiscalEmpresa.inicio ? '<div>Inicio de actividades: '+escapeHTML(fiscalEmpresa.inicio.split('-').reverse().join('/'))+'</div>' : '') +
         '</div>' +
       '</div>' +
+      (letraFiscal?'<div class="letra-fiscal">'+letraFiscal+'<small>COD. '+(letraFiscal==='A'?'001':'006')+'</small></div>':'') +
       '<div class="comp-area">' +
         '<div class="tipo-badge">'+escapeHTML(tipoComp)+'</div>' +
         '<div class="comp-num">'+(nroComp?pdv+'-'+nroComp:'#'+escapeHTML(String(v.id||'')))+'</div>' +
-        (nroComp && /^FACTURA [AB]$/i.test(tipoComp)?'<div class="info-sub">Código '+(/A$/i.test(tipoComp)?'001':'006')+'</div>':'') +
-        '<div class="comp-fecha">'+_mostrarFecha(fechaComprobante)+'</div>' +
+        '<div class="comp-fecha">Fecha de emisión '+_mostrarFecha(fechaComprobante)+'</div>' +
+        '<div class="datos-emisor">' +
+          (fiscalEmpresa.iibb ? '<div>Ingresos Brutos: '+escapeHTML(fiscalEmpresa.iibb)+'</div>' : '') +
+          (fiscalEmpresa.inicio ? '<div>Inicio de actividades: '+escapeHTML(fiscalEmpresa.inicio.split('-').reverse().join('/'))+'</div>' : '') +
+        '</div>' +
       '</div>' +
     '</div>' +
     '<div class="info-grid">' +
