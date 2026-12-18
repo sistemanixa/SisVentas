@@ -9,7 +9,14 @@ function fiscalLocal({folder,padron,host}){
   const base={ambiente:'homologacion',cuit,vencimiento:new Date(cert.validTo).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'})};
   try{
    if(Date.now()>=Date.parse(cert.validTo)||Date.now()<Date.parse(cert.validFrom))throw Error();
-   const r=await api.puntos();
+   let r;
+   try{r=await api.puntos();}
+   catch(error){
+    if(error.message!=='ARCA FEParamGetPtosVenta códigos 602')throw error;
+    const ultimo=await api.ultimo(3,1);
+    if(Number(ultimo.PtoVta)!==3||Number(ultimo.CbteTipo)!==1||!/^\d+$/.test(String(ultimo.CbteNro)))throw error;
+    return {...base,conectado:true,numeracion:true,puntos:[]};
+   }
    const puntos=[r.ResultGet?.PtoVenta].flat().filter(p=>p?.Bloqueado==='N'&&!p.FchBaja&&Number(p.Nro)>0).map(p=>String(p.Nro).padStart(5,'0'));
    return {...base,conectado:true,puntos};
   }catch{return {...base,conectado:false,puntos:[]}}
