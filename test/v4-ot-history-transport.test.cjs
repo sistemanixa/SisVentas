@@ -94,7 +94,7 @@ async function fixture(t,n){
  }},{ref:p=>({get:async()=>({val:()=>read(p)})})});
  f.route=createCoordinatedTrial({mode,databaseURL,businessAuth:auth,isService,openStore(){
   f.opens++;
-  return open({file,checkpoint(stage){if(stage==='committed'&&f.lose)throw Error('respuesta interrumpida');}});
+  return open({file,normalizeCommit:true,checkpoint(stage){if(stage==='committed'&&f.lose)throw Error('respuesta interrumpida');}});
  }});
  f.use=async(id,fn)=>{
   const client=local(dir);
@@ -169,10 +169,32 @@ for(const n of [null,0,2,5])test('transporte de sesión y SQLite, respuesta inte
    a.deepEqual(db.inspect(),after);
   }finally{db.close();}
  }
- const audit=F.normalizeRtdb(f.read(path).audit).at(-1);
+ const audit=f.read(path).audit.at(-1);
  a.equal(audit.reintegro,Math.min(n??0,3));
  a.equal(audit.ajusteAnulado,3-Math.min(n??0,3));
  a.equal(audit.remito.id,'delivery-01');
+});
+
+test('dos ciclos con reapertura SQLite conservan el primer remito y ambas reversiones',async t=>{
+ const f=await fixture(t,2);
+ let prior;
+ for(const cycle of [1,2]){
+  const delivery='delivery-'+cycle;
+  for(const [id,draft]of [[delivery,{entregas:[{index:0,qty:3}]}],['reverse-'+cycle,{undoDelivery:delivery}]]){
+   await f.use(id,async api=>{
+    await api.save({...f.read(path),fbKey:'ot'},draft,{kind:'delivery'});
+    a.equal(f.read(path).stockTransition.operationId,id);
+   });
+  }
+  check(f.image().data,f.initial,2);
+  const audit=f.read(path).audit;
+  a.equal(audit.length,cycle);
+  a.equal(audit.at(-1).remito.id,delivery);
+  if(prior)a.deepEqual(audit[0],prior);
+  prior=audit[0];
+ }
+ a.equal(f.image().seq,5);
+ a.equal(f.posts.length,4);
 });
 
 for(const [p,v,reason]of [

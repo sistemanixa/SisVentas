@@ -4,7 +4,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {digest,child,parts,put}=require('../../cotizador/labor-guard');
 const Policy=require('../../cotizador/ot-lifecycle-policy');
 const a=require('node:assert/strict');
-function open({file,seed,checkpoint=()=>{}}){
+function open({file,seed,checkpoint=()=>{},normalizeCommit=false}){
  const db=new DatabaseSync(file);
  db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000');
  function atomic(fn){
@@ -50,7 +50,9 @@ function open({file,seed,checkpoint=()=>{}}){
    checkpoint('backup');
    let data=base.data;
    for(const [p,v]of Object.entries(patch))data=put(data,parts(p),v);
-   append(data);
+   // Al escribir por hojas, la primera alta audit/0 forma un mapa numérico.
+   // La sesión de ensayo RTDB persiste su representación de lectura canónica.
+   append(normalizeCommit===true?require('../../cotizador/sale-financial-dependencies-model').normalizeRtdb(data):data);
    db.exec('DELETE FROM guard');
    current();a.ok(Date.now()<lease.expiresAt);
   });

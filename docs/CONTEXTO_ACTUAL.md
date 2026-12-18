@@ -7475,3 +7475,7 @@ Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el 
 ### V4 valida sesiones de catálogo, OT por campos y contrato de domicilio V2
 
 79/79 locales y 3/3 de contrato con fuente a5af4d9c. Ensayo de domicilio con dos OT confirmado en 2807eabd, 20 controles negativos. Entrega OT con índices rechazada en a5af4d9c incluso por hojas, sin activar. Registro de Tareas pendiente de retiro por falta de consumidor propio.
+
+### V4 segundo ciclo de entrega y reversión de OT
+
+23 pruebas pasaron en esta composición de transporte y recepción con índices activos. Doble ciclo SQLite local conserva ambos remitos sin reenvío. Falta la admisión de Firebase compartida.
