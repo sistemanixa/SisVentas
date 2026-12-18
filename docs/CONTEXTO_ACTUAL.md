@@ -7483,3 +7483,7 @@ Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el 
 ### V4 documenta admisión por circuito y reproduce bloqueo de Compras
 
 Dos casos de incompatibilidad comprobados con el contrato a5af4d9c. Ver docs/v4/operaciones-39963ca1.md. Sin activación.
+
+### V4 factura externa y períodos con confirmación coordinada
+
+21 focales y 60 en copia de Backend con datos ficticios. Revisar admisión en Firebase antes de activar. No se emitieron comprobantes. Regresión anterior 5a785f6b en 29 tandas aisladas, 18186 aprobadas y 13 omitidas de 18199.

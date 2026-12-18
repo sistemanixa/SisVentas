@@ -10748,7 +10748,16 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
   var venta = _svResolverVentaRegistro(ventaId);
   if (!venta || !venta.fbKey) { notify('No se pudo identificar la venta'); return; }
   if (!_puedeCargarFacturaExterna()) { notify('No tenés permiso para cargar facturas externas'); return; }
-  if (!window.fbDB || !window.fbUpdate || !window.fbRef) { notify('Sin conexión con la base de datos'); return; }
+  var sesion=svCapturarContextoOperacion(), db=window.fbDB, claveVenta=venta.fbKey;
+  var igual=window.SVGuardedWrites?.equal;
+  if(!db||!window.SVLaborWrites?.atomic||!window.fbGet||!window.fbRef||!igual){notify('Guardado coordinado no disponible.');return;}
+  var origen={...venta};
+  function mismaVenta(v){
+    return v&&(!v.fbKey||v.fbKey===claveVenta)&&['id','cliente','clienteFbKey','presupuestoFbKey','conversionId','total','cuit'].every(k=>igual(v[k],origen[k]));
+  }
+  function vigente(){
+    return sesion()&&db===window.fbDB&&!window._impersonacionOriginal&&_puedeCargarFacturaExterna()&&venta.fbKey===claveVenta&&mismaVenta(venta);
+  }
 
   var tipoEl = document.getElementById('factura-ext-tipo');
   var fechaEl = document.getElementById('factura-ext-fecha');
@@ -10791,17 +10800,6 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
     var cliente = resolverClienteDeVenta(venta) || {};
     var cuitReceptor = obtenerCuitClienteVenta(venta) || '0';
     var claveFiscal = [cuitReceptor, tipoCodigo, puntoVenta, numero].join('_').replace(/[.#$\[\]\/]/g, '_');
-    if (window.fbGet) {
-      var existenteSnap = await _esperarFacturaExterna(
-        window.fbGet(window.fbRef(window.fbDB, 'sisventas/comprobantesVenta/' + claveFiscal)),
-        15000,
-        'La verificación demoró demasiado. Revisá la conexión e intentá nuevamente.'
-      );
-      var existente = existenteSnap && existenteSnap.val ? existenteSnap.val() : null;
-      if (existente && String(existente.ventaFbKey || '') !== String(venta.fbKey)) {
-        throw new Error('Ese punto de venta y número ya están vinculados a otro comprobante');
-      }
-    }
     var archivoUrl = '';
     var archivoNombre = '';
     var archivoAdjunto = null;
@@ -10844,20 +10842,6 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
       cargadaPor: currentUser || 'Sistema',
       cargadaEn: ahora
     };
-    _estadoFacturaExterna('Guardando la factura en la venta...');
-    var errorTransaccion = '';
-    var resultadoGuardado = await _esperarFacturaExterna(window.fbRunTransaction(window.fbRef(window.fbDB, FB_PATHS.ventas + '/' + venta.fbKey), function(actual) {
-      if (!actual) { errorTransaccion='No se pudo cargar la venta para guardar. Volvé a abrirla.'; return; }
-      try {
-        var actualizado=svPartialInvoices.append(actual,factura);
-        actualizado.audit=(Array.isArray(actual.audit)?actual.audit:[]).concat([{fecha:new Date().toLocaleDateString('es-AR'),usuario:currentUser||'Sistema',accion:'Factura externa '+numeroFormateado+' vinculada por '+importeComprobanteVenta(total)}]);
-        actualizado.editadoEn=new Date().toLocaleDateString('es-AR');actualizado.editadoPor=currentUser||'Sistema';
-        errorTransaccion='';return actualizado;
-      } catch(error){errorTransaccion=error.message;return;}
-    }, {applyLocally:false}),20000,'No se confirmó el guardado. Revisá las facturas antes de reintentar.');
-    if (!resultadoGuardado.committed) throw new Error(errorTransaccion||'No se pudo guardar la factura');
-    var ventaGuardada=resultadoGuardado.snapshot.val();
-
     var registroFiscal = {
       fecha: fecha,
       tipo: tipoCodigo,
@@ -10877,17 +10861,53 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
       cargadoPor: currentUser || 'Sistema',
       ts: ahora
     };
-    try {
-      _estadoFacturaExterna('Actualizando el registro fiscal...');
-      await _esperarFacturaExterna(
-        window.fbSet(window.fbRef(window.fbDB, 'sisventas/comprobantesVenta/' + claveFiscal), registroFiscal),
-        15000,
-        'El registro fiscal demoró demasiado.'
-      );
-    } catch (errorFiscal) {
-      console.warn('La factura quedó vinculada a la venta, pero no pudo agregarse al registro fiscal:', errorFiscal);
-      notify('La factura quedó guardada, pero no pudo sumarse al historial fiscal.');
+    var rutaVenta=FB_PATHS.ventas+'/'+claveVenta, rutaFiscal='sisventas/comprobantesVenta/'+claveFiscal;
+    var ventaGuardada, repetida;
+    function coincide(actual,registro){
+      if(!mismaVenta(actual)||!registro)return false;
+      var anterior=svPartialInvoices.invoices(actual).find(f=>svPartialInvoices.key(f)===svPartialInvoices.key(factura));
+      return !!anterior && anterior.cargadaEn===registro.ts && !!registro.ts &&
+        igual({...factura,cargadaEn:registro.ts,comprobante:factura.comprobante&&anterior.comprobante?
+          {...factura.comprobante,ts:anterior.comprobante.ts}:factura.comprobante},anterior) && igual({...registroFiscal,ts:registro.ts},registro);
     }
+    if(!vigente())return;
+    _estadoFacturaExterna('Guardando la venta y el registro fiscal...');
+    try {
+      var resultado=await _esperarFacturaExterna(window.SVLaborWrites.atomic({
+        paths:[rutaVenta,rutaFiscal],
+        build:function(values){
+          ventaGuardada=null;
+          var actual=values[rutaVenta], registro=values[rutaFiscal];
+          if(!vigente()||!mismaVenta(actual))throw Error('Cambió la venta o la sesión. Volvé a abrirla.');
+          if(registro!=null){
+            if(!coincide(actual,registro))throw Error('El registro fiscal ya existe y no coincide con la venta.');
+            repetida=actual;
+            return;
+          }
+          var actualizado=svPartialInvoices.append(actual,factura);
+          var evento={fecha:new Date().toLocaleDateString('es-AR'),usuario:currentUser||'Sistema',accion:'Factura externa '+numeroFormateado+' vinculada por '+importeComprobanteVenta(total)};
+          if(actual.audit==null||Array.isArray(actual.audit))actualizado.audit=(actual.audit||[]).concat(evento);
+          else {
+            var key='externa_'+claveFiscal;
+            if(typeof actual.audit!=='object'||Object.hasOwn(actual.audit,key))throw Error('Revisá la auditoría de la venta.');
+            actualizado.audit={...actual.audit,[key]:evento};
+          }
+          actualizado.editadoEn=evento.fecha;
+          actualizado.editadoPor=evento.usuario;
+          ventaGuardada=actualizado;
+          return {[rutaVenta]:actualizado,[rutaFiscal]:registroFiscal};
+        }
+      }),20000,'No se confirmó el guardado. Revisá las facturas antes de reintentar.');
+      if(!resultado?.committed&&!repetida)throw Error('No se confirmó el guardado.');
+      ventaGuardada=repetida||resultado.value[rutaVenta];
+    } catch(error){
+      if(!ventaGuardada||!vigente())throw error;
+      var [persistida,asiento]=await _esperarFacturaExterna(Promise.all([rutaVenta,rutaFiscal].map(async path=>
+        (await window.fbGet(window.fbRef(db,path))).val())),15000,'No se pudo verificar el guardado.');
+      if(!igual(asiento,registroFiscal)||!coincide(persistida,asiento))throw error;
+      ventaGuardada=persistida;
+    }
+    if(!vigente())return;
 
     Object.assign(venta, ventaGuardada);
     if (window._ventaDetalleActual && String(window._ventaDetalleActual.fbKey || '') === String(venta.fbKey)) Object.assign(window._ventaDetalleActual, venta);
@@ -10897,6 +10917,7 @@ async function _svCargaOperacion_guardarFacturaExterna(ventaId) {
     renderDetalleVenta(venta);
     abrirResumenFactura(venta.id || venta.fbKey || ventaId);
   } catch(error) {
+    if(!vigente())return;
     console.error('[Factura externa]', error);
     notify('No se pudo guardar la factura: ' + error.message);
     _estadoFacturaExterna(error.message || 'No se pudo guardar la factura.');
@@ -36913,6 +36934,7 @@ function factRenderEstado(kind,comps) {
 function factActualizarVista() { factRenderPeriodo();cfActualizarPeriodosUI();fvActualizarPeriodosUI();cfRenderTodo();fvRenderTodo();fvRenderCompensacion(); }
 function factSelPeriodo(value) {
   var p=value==='all'?null:value;if(p!==null&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(p)))return;
+  if(FACT_PERIODO_ACTIVO!==p)factRevisionPeriodo++;
   FACT_PERIODO_ACTIVO=p;FACT_PERIODO_EXPLICITO=true;factActualizarVista();
 }
 function factRetirarSesion() {
@@ -36981,11 +37003,14 @@ function detectarTipoCSVAfip(text) {
 async function cfCargarCSV(input) {
   var file = input.files[0];
   if (!file) return;
+  var archivoVigente=factContextoArchivo();
   var reader = new FileReader();
   reader.onload = async function(e) {
+    if(!archivoVigente()) return;
     var tipo = detectarTipoCSVAfip(e.target.result);
     if (tipo === 'emitidos') {
       if (await svConfirm('Este archivo parece ser de Comprobantes Emitidos — corresponde a "Facturas Emitidas", no a "Facturas Recibidas".\n\n¿Querés cargarlo en Facturas Recibidas?')) {
+        if(!archivoVigente()) return;
         showFactTab('fv', document.querySelector('.fact-tab:last-child'));
         fvProcesarTexto(e.target.result);
       }
@@ -37000,11 +37025,14 @@ async function cfCargarCSV(input) {
 async function fvCargarCSV(input) {
   var file = input.files[0];
   if (!file) return;
+  var archivoVigente=factContextoArchivo();
   var reader = new FileReader();
   reader.onload = async function(e) {
+    if(!archivoVigente()) return;
     var tipo = detectarTipoCSVAfip(e.target.result);
     if (tipo === 'recibidos') {
       if (await svConfirm('Este archivo parece ser de Comprobantes Recibidos — corresponde a "Facturas Recibidas", no a "Facturas Emitidas".\n\n¿Querés cargarlo en Facturas Recibidas?')) {
+        if(!archivoVigente()) return;
         showFactTab('cf', document.querySelector('.fact-tab:first-child'));
         cfProcesarArchivo(file);
       }
@@ -37026,8 +37054,10 @@ function fvProcesarTexto(text) {
 }
 
 function cfProcesarArchivo(file) {
+  var archivoVigente=factContextoArchivo();
   var reader = new FileReader();
   reader.onload = function(e) {
+    if(!archivoVigente()) return;
     try {
       var rows = cfParsearCSV(e.target.result);
       if (!rows.length) { notify('El archivo no tiene datos válidos'); return; }
@@ -37097,22 +37127,99 @@ function cfParsearCSV(text) {
   });
 }
 
-function cfSubirAFirebase(rows) {
-  if (!window.fbDB) { notify('Sin conexión'); return; }
-  var nuevos = 0, existentes = 0;
-  var promesas = rows.map(function(r) {
-    var key = r.cuitEmisor + '_' + r.tipo + '_' + r.ptoVta + '_' + r.nroDoc;
-    var yaExiste = CF_DATA.some(function(c){ return c.fbKey === key; });
-    if (yaExiste) { existentes++; return Promise.resolve(); }
-    nuevos++;
-    return window.fbSet(window.fbRef(window.fbDB, 'sisventas/comprobantesCompra/'+key),
-      Object.assign({}, r, { cargadoPor: currentUser||'', ts: Date.now() }));
-  });
-  Promise.all(promesas).then(function() {
-    document.getElementById('cf-drop-txt').textContent = '✓ ' + nuevos + ' comprobantes nuevos cargados' + (existentes ? ' · '+existentes+' ya existían' : '');
-    notify('✓ ' + nuevos + ' comprobantes nuevos importados' + (existentes ? ' ('+existentes+' ya estaban cargados)' : ''));
-    if (nuevos > 0) setTimeout(function(){ if(typeof cfRenderTodo==='function') cfRenderTodo(); }, 1500);
-  }).catch(function(e){ notify('Error: '+e.message); });
+function cfSubirAFirebase(rows) { return factImportarComprobantes('cf',rows); }
+function factContextoArchivo(){
+  var actor=factCapturarLectura(), periodo=factAsegurarPeriodo(), revision=factRevisionPeriodo;
+  return function(){
+    var actual=factCapturarLectura();
+    return !!actor.uid && actor.auth?.uid===actor.uid && !!actor.db && !window._impersonacionOriginal &&
+      Object.keys(actor).every(k=>actual[k]===actor[k]) && periodo===factAsegurarPeriodo() && revision===factRevisionPeriodo;
+  };
+}
+async function factImportarComprobantes(kind,rows) {
+  var compra=kind==='cf', dominio=compra?'comprobantesCompra':'comprobantesVenta';
+  var actor=factCapturarLectura(), contexto=factContextoArchivo();
+  var igual=window.SVGuardedWrites?.equal;
+  function vigente(){ return contexto() && factEstado(kind)==='ready' && factLecturaVigente(actor,kind); }
+  if(!vigente() || !igual || typeof window.fbRunTransaction!=='function'){
+    notify('Esperá a que se actualicen los comprobantes antes de importar.');return false;
+  }
+  if(factBorradosPendientes.has(kind)||factImportaciones.has(kind)){
+    notify('Hay otra operación pendiente sobre estos comprobantes.');return false;
+  }
+  var ref=window.fbRef(actor.db,'sisventas/'+dominio), sello=Date.now(), operador=currentUser||'';
+  var lote=new Map(), esperados=new Map(), lista=compra?CF_DATA:FV_DATA;
+  function identidad(r){
+    var campos=[compra?r.cuitEmisor:r.cuitReceptor,r.tipo,r.ptoVta,r.nroDoc].map(v=>String(v??'').trim());
+    if((compra||campos[0])&&!/^\d+(?:-\d+)*$/.test(campos[0])||!campos.slice(1).every(v=>/^\d+$/.test(v)))return null;
+    return campos.map((v,i)=>i<2?v:v.replace(/^0+(?=\d)/,'')).join('_');
+  }
+  function indice(entries){
+    var map=new Map();
+    for(var [k,c] of entries){
+      var id=c&&identidad(c);
+      if(!lote.has(id))continue;
+      if(map.has(id))throw Error('Hay comprobantes repetidos. Revisalos antes de importar.');
+      map.set(id,{key:k,row:c});
+    }
+    return map;
+  }
+  factImportaciones.add(kind);
+  try {
+    for(var r of rows){
+      var id=identidad(r);
+      if(!id||!factFechaISO(r.fecha)||Object.hasOwn(r,'fbKey'))throw Error('Revisá la identificación y fecha de los comprobantes.');
+      if(lote.has(id)&&!igual(lote.get(id),r))throw Error('El archivo contiene importes o datos distintos para un mismo comprobante.');
+      lote.set(id,structuredClone(r));
+    }
+    var base=indice(lista.map(({fbKey,...row})=>[fbKey,row])), nuevos=0, actualizados=0;
+    for(var [id,r] of lote){
+      var previo=base.get(id), c=previo?.row;
+      var key=previo?.key??(compra?[r.cuitEmisor,r.tipo,r.ptoVta,r.nroDoc].join('_'):id);
+      if(!key||/[.#$\[\]\/\x00-\x1f\x7f]/.test(key)||['__proto__','constructor','prototype'].includes(key))throw Error('Clave fiscal inválida.');
+      if(c&&(compra||factVinculado(c)||Object.keys(r).every(k=>igual(c[k],r[k]))))continue;
+      if(c&&(factFechaISO(c.fecha).slice(0,7)!==factFechaISO(r.fecha).slice(0,7)||c.cae&&String(c.cae)!==String(r.cae)))
+        throw Error('El período o el CAE del comprobante no coincide. Revisalo antes de importar.');
+      var valor=c?{...c,...r,actualizadoPor:operador,actualizadoTs:sello}:{...r,cargadoPor:operador,ts:sello};
+      esperados.set(id,{key,valor});
+      if(c)actualizados++;else nuevos++;
+    }
+    if(esperados.size){
+      var result;
+      try {
+        result=await window.fbRunTransaction(ref,function(actual){
+          if(!vigente()||actual!==null&&(!actual||Array.isArray(actual)||typeof actual!=='object'))return;
+          var next={...actual}, actuales=indice(Object.entries(next));
+          for(var [id,entry] of esperados){
+            if(!igual(base.get(id),actuales.get(id))||!base.has(id)&&Object.hasOwn(next,entry.key))return;
+            next[entry.key]=entry.valor;
+          }
+          return next;
+        },{applyLocally:false});
+      }catch(error){
+        if(!vigente()||!window.fbGet)throw error;
+        var lectura=(await window.fbGet(ref)).val();
+        if(!vigente())return false;
+        if(!lectura||![...esperados.values()].every(x=>igual(lectura[x.key],x.valor)))throw error;
+        result={committed:true};
+      }
+      if(!vigente())return false;
+      if(!result?.committed)throw Error('Los comprobantes cambiaron. Actualizá la lista antes de importar.');
+    }
+    var mensaje='✓ '+nuevos+' comprobantes nuevos · '+actualizados+' actualizados · '+(lote.size-esperados.size)+' sin cambios';
+    var destino=document.getElementById(kind+'-drop-txt');
+    if(destino)destino.textContent=mensaje;
+    notify(mensaje);return true;
+  }catch(e){
+    if(vigente())notify('No se confirmó la importación. '+e.message);
+    return false;
+  }finally{factImportaciones.delete(kind);}
+}
+var factImportaciones=new Set(), factRevisionPeriodo=0;
+function factVinculado(c){
+  return !!(c.ventaFbKey||c.ventaKey||c.ventaId||c.ventaConciliadaFbKey||c.ventaConciliadaId||
+    c.vinculoAnteriorFbKey||c.ventaEliminadaId||c.ventaEliminadaFbKey||c.archivoAdjunto||c.archivoUrl||
+    c.comprobante||c.fuente==='carga_manual_externa');
 }
 function cfActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion('cf');
 }
@@ -37120,6 +37227,7 @@ function cfActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion
 var factBorradosPendientes = new Map();
 function factEliminarPeriodo(kind, periodo) {
   if (kind !== 'cf' && kind !== 'fv') return Promise.resolve(false);
+  var revisionPeriodo=factRevisionPeriodo;
   var compra = kind === 'cf';
   var permiso = compra ? 'creditofiscal.eliminarPeriodo' : 'facturas.eliminarPeriodo';
   var dominio = compra ? 'comprobantesCompra' : 'comprobantesVenta';
@@ -37134,22 +37242,21 @@ function factEliminarPeriodo(kind, periodo) {
   var actor = factCapturarLectura();
   function vigente() {
     return actor.db && actor.uid && actor.auth?.uid === actor.uid && !window._impersonacionOriginal &&
-      factLecturaVigente(actor,kind) && factEstado(kind)==='ready' && factAsegurarPeriodo()===periodo &&
+      factLecturaVigente(actor,kind) && factEstado(kind)==='ready' && factAsegurarPeriodo()===periodo && revisionPeriodo===factRevisionPeriodo &&
       sesion.canWrite(acceso,permiso);
   }
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo) || !vigente()) {
     notify('Volvé a abrir el período y revisá tus permisos.');
     return Promise.resolve(false);
   }
-  if (factBorradosPendientes.has(kind)) return factBorradosPendientes.get(kind);
+  if(factImportaciones.has(kind))return Promise.resolve(false);
+  var pendiente=factBorradosPendientes.get(kind);
+  if(pendiente)return pendiente.vigente()?pendiente.tarea:Promise.resolve(false);
   var enMes = c => factFechaISO(c?.fecha).slice(0,7)===periodo;
   var documentos = (compra ? CF_DATA : FV_DATA).filter(enMes);
   if (!documentos.length) return Promise.resolve(false);
   function protegido(c) {
-    if (c.ventaFbKey || c.ventaKey || c.ventaId || c.ventaConciliadaFbKey ||
-        c.ventaConciliadaId || c.vinculoAnteriorFbKey || c.ventaEliminadaId ||
-        c.ventaEliminadaFbKey || c.archivoAdjunto || c.archivoUrl ||
-        c.comprobante || c.fuente==='carga_manual_externa') return true;
+    if (factVinculado(c)) return true;
     // La lista de ventas puede estar paginada. Un CAE emitido no depende
     // de que la venta correspondiente esté en la página visible.
     return !compra && (!!String(c.cae ?? '').trim() ||
@@ -37168,7 +37275,8 @@ function factEliminarPeriodo(kind, periodo) {
     if (!vigente()) return false;
     // Las dos fuentes son colecciones planas. Revalidar únicamente el mes elegido
     // en cada intento y conservar los demás meses de la revisión más reciente.
-    var result = await window.fbRunTransaction(window.fbRef(actor.db,'sisventas/'+dominio),function(actual){
+    var ref=window.fbRef(actor.db,'sisventas/'+dominio);
+    var result = await window.fbRunTransaction(ref,function(actual){
       if (!vigente() || !actual || typeof actual!=='object' || Array.isArray(actual)) return;
       var claves = Object.keys(actual).filter(k=>enMes(actual[k]));
       if (claves.length!==originales.size || !claves.every(k=>originales.has(k) &&
@@ -37176,8 +37284,18 @@ function factEliminarPeriodo(kind, periodo) {
       var siguiente = {...actual};
       for (var k of claves) delete siguiente[k];
       return Object.keys(siguiente).length ? siguiente : null;
-    },{applyLocally:false});
-    if (!vigente()) return false;
+    },{applyLocally:false}).catch(async function(error){
+      if(!vigente()||typeof window.fbGet!=='function')throw error;
+      var actual=(await window.fbGet(ref)).val();
+      if(!vigente())return null;
+      if(actual===null||actual&&typeof actual==='object'&&!Array.isArray(actual)&&
+          !Object.values(actual).some(enMes)&&![...originales.keys()].some(k=>Object.hasOwn(actual,k))){
+        notify('El período ya no tiene comprobantes. No se recibió confirmación de esta eliminación.');
+        return null;
+      }
+      throw error;
+    });
+    if (!vigente()||result===null) return false;
     if (!result?.committed) { notify('El período cambió. Revisá los comprobantes y volvé a intentar.');return false; }
     notify('Se eliminaron '+originales.size+' comprobantes de '+etiqueta+'.');
     return true;
@@ -37185,7 +37303,7 @@ function factEliminarPeriodo(kind, periodo) {
     if (vigente()) notify('No se pudo confirmar la eliminación. Revisá el período antes de volver a intentar.');
     return false;
   }).finally(function(){factBorradosPendientes.delete(kind);});
-  factBorradosPendientes.set(kind,tarea);
+  factBorradosPendientes.set(kind,{vigente,tarea});
   return tarea;
 }
 function cfEliminarPeriodo(periodo) {
@@ -37426,8 +37544,10 @@ function fvCargar() {
 })();
 
 function fvProcesarArchivo(file) {
+  var archivoVigente=factContextoArchivo();
   var reader = new FileReader();
   reader.onload = function(e) {
+    if(!archivoVigente()) return;
     try {
       var rows = fvParsearCSV(e.target.result);
       if (!rows.length) { notify('El archivo no tiene datos válidos'); return; }
@@ -37481,33 +37601,7 @@ function fvParsearCSV(text) {
   }).filter(function(r){ return r.cuitReceptor && r.total !== 0; });
 }
 
-function fvSubirAFirebase(rows) {
-  if (!window.fbDB) { notify('Sin conexión'); return; }
-  var nuevos = 0, existentes = 0;
-  var promesas = rows.map(function(r) {
-    var ptoNormalizado = parseInt(r.ptoVta, 10) || String(r.ptoVta || '').replace(/^0+/, '') || '0';
-    var nroNormalizado = parseInt(r.nroDoc, 10) || String(r.nroDoc || '').replace(/^0+/, '') || '0';
-    var key = r.cuitReceptor + '_' + r.tipo + '_' + ptoNormalizado + '_' + nroNormalizado;
-    var existente = FV_DATA.find(function(c){
-      return String(c.cuitReceptor || '') === String(r.cuitReceptor || '') &&
-        String(c.tipo || '') === String(r.tipo || '') &&
-        (parseInt(c.ptoVta, 10) || 0) === (parseInt(r.ptoVta, 10) || 0) &&
-        (parseInt(c.nroDoc, 10) || 0) === (parseInt(r.nroDoc, 10) || 0);
-    });
-    if (existente) {
-      existentes++;
-      return window.fbUpdate(window.fbRef(window.fbDB, 'sisventas/comprobantesVenta/' + existente.fbKey),
-        Object.assign({}, r, { actualizadoPor: currentUser||'', actualizadoTs: Date.now() }));
-    }
-    nuevos++;
-    return window.fbSet(window.fbRef(window.fbDB, 'sisventas/comprobantesVenta/'+key),
-      Object.assign({}, r, { cargadoPor: currentUser||'', ts: Date.now() }));
-  });
-  Promise.all(promesas).then(function() {
-    document.getElementById('fv-drop-txt').textContent = '✓ ' + nuevos + ' comprobantes nuevos cargados' + (existentes ? ' · '+existentes+' ya existían' : '');
-    notify('✓ ' + nuevos + ' comprobantes nuevos importados' + (existentes ? ' ('+existentes+' ya estaban cargados)' : ''));
-  }).catch(function(e){ notify('Error: '+e.message); });
-}
+function fvSubirAFirebase(rows) { return factImportarComprobantes('fv',rows); }
 function fvActualizarPeriodosUI() { factRenderPeriodo();factRenderAdministracion('fv');
 }
 
