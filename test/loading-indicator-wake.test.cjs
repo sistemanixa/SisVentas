@@ -14,3 +14,10 @@ test('Una operación fiscal conserva el texto prioritario hasta terminar',()=>{
  const s=setup(),a=s.api.mostrar('Emitiendo nota de crédito…',{prioridad:true}),b=s.api.mostrar('Guardando…');
  assert.equal(s.label.textContent,'Emitiendo nota de crédito…');b();assert.equal(s.label.textContent,'Emitiendo nota de crédito…');a();assert.equal(s.cart.hidden,true);
 });
+
+test('Solo el indicador de espera se centra y los avisos conservan la posición original',()=>{
+ const css=fs.readFileSync('css/operation-feedback.css','utf8');
+ assert.match(css,/#sv-cargando.sv-cargando{inset:0;display:flex;align-items:center;justify-content:center/);
+ assert.doesNotMatch(css,/#notif/);
+ assert.match(fs.readFileSync('css/app.css','utf8'),/.notif{position:fixed;bottom:[^;]+;right:/);
+});
