@@ -1,3 +1,7 @@
+## ARCA directa · 17/12/2026
+
+Emisor editable en Configuración, domicilio del punto de venta independiente y datos históricos conservados. Integración con emitirArca y firma KMS. 127 pruebas fiscales locales aprobadas. La verificación de numeración en la nube no acredita emisión. V4 queda sin publicar. Verificar padrón externo por separado.
+
 ## 16/12/2026 · Ensayo de compatibilidad de eventos V4
 
 En el contrato de Git, el emisor de primera generación envía sólo metadatos y el receptor exige data y delta. Se reprodujo con dobles locales y se admitió el objeto vacío únicamente con identidad verificada, origen exacto y campo escalar permitido. 33/34 antes y 34/34 después, sin duplicar comisión en la repetición. Respuestas 400 observadas en tres revisiones. No se comprobó su causa en producción ni el impacto comercial. Verificar antes de activar por posibles reentregas de operaciones previas. Pruebas de eliminación, vista previa, custodia, conservación de presupuesto y admisión local incluidas en selección de 173 pruebas. Falta montaje definitivo y prueba de persistencia real. Sin despliegue.

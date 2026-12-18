@@ -31257,7 +31257,7 @@ function svAfId(){return String(svAf('cuit').value).replace(/\D/g,'');}
 function svAfCargar(d){
  if(!svAf('cuit'))return;
  svAf('cuit').value=d.cuit||'';
- svAf('dir').value=d.dir||'';
+ svAf('dir').value=(d.fiscal?.cuit===svAfId()&&d.fiscal.domicilio)||d.dir||'';
  const info=d.fiscal?.cuit===svAfId()?d.fiscal:{};
  svAf('cuit').guardado=info;
  for(const k of ['razon','iva','inicio','iibb'])svAf(k).value=info[k]||'';
@@ -31305,7 +31305,7 @@ function svConexionEmisor(btn){
 }
 async function svGuardarEmisor(btn){
  const cuit=svAfId(),msg=svAf('msg'),uid=window.fbAuth?.currentUser?.uid;
- const fiscal={cuit};
+ const fiscal={cuit,domicilio:svAf('dir').value.trim()};
  for(const k of ['razon','iva','iibb','inicio'])fiscal[k]=svAf(k).value.trim();
  if(!uid||!window.fbDB||!window.fbUpdate){msg.textContent='Se necesita una sesión de SisVentas.';return;}
  if(!/^\d{11}$/.test(cuit)||!fiscal.razon||!fiscal.iva||fiscal.inicio>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})){msg.textContent='Revisá CUIT, nombre, IVA y fecha de inicio.';return;}
@@ -32060,7 +32060,7 @@ function guardarDatosEmpresa(btn) {
   };
   if (window.fbDB) {
     return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/config/empresa'), datos)
-      .then(function(){ if(vigente()) if(svAf('cuit')){if(svAfId()!==datos.cuit.replace(/\D/g,''))svAfCargar(datos);else svAf('dir').value=datos.dir;} notify('Datos de la empresa guardados'); });
+      .then(function(){ if(vigente()) if(svAf('cuit')){if(svAfId()!==datos.cuit.replace(/\D/g,''))svAfCargar(datos);else if(!svAf('cuit').guardado?.domicilio&&!svAf('dir').value)svAf('dir').value=datos.dir;} notify('Datos de la empresa guardados'); });
   } else { notify('Sin conexión'); }
 }
 function abrirPortalProveedor(fbKey) {

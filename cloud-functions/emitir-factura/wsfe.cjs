@@ -27,16 +27,26 @@ async function call(action,args){
  if(result.Errors)throw Error('ARCA '+action+' códigos '+[result.Errors.Err].flat().map(e=>Number(e.Code)).join(','));
  return result;
 }
-let pending,current,until=0;
+let pending,current,until=0,store;
+function conectarSesion(db){store=db;}
+
 async function ticket(){
  if(current&&until>Date.now()+5000)return current;
  if(!pending)pending=(async()=>{
+  const ref=store?.ref('sv_arca_private/wsfe/'+firma.certificado().fingerprint256.replaceAll(':',''));
+  if(ref){
+    const cached=(await ref.get()).val();
+    if(cached?.exp>Date.now()+5000&&cached?.credentials?.Token&&cached.credentials.Sign){
+     until=cached.exp;current=cached.credentials;return current;
+    }
+  }
   const cms=await firma.solicitud();
   const ta=parse(await call('loginCms',{in0:cms})).loginTicketResponse;
   const exp=Date.parse(ta?.header?.expirationTime);
   if(!ta?.credentials?.token||!ta.credentials.sign||!(exp>Date.now()+120000))throw Error('Ticket no válido');
   until=exp;
   current={Token:ta.credentials.token,Sign:ta.credentials.sign};
+  if(ref)await ref.set({credentials:current,exp});
   return current;
  })().finally(()=>{pending=null});
  return pending;
@@ -45,7 +55,7 @@ function identidad(){
  const crt=firma.certificado();
  const Cuit=crt.subject.match(/CUIT (\d{11})\b/)?.[1];
  if(!Cuit||!/^CN=sisventasnube$/im.test(crt.subject)||Date.parse(crt.validTo)<=Date.now()||Date.parse(crt.validFrom)>Date.now())throw Error('Certificado incorrecto');
- return {Cuit,vencimiento:new Date(crt.validTo).toISOString().slice(0,10)};
+ return {Cuit,vencimiento:new Date(crt.validTo).toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})};
 }
 async function fe(action,args){
  const {Cuit}=identidad();
@@ -71,7 +81,7 @@ async function consultar(data){
  const cliente={documento_nro:r.DocNro,documento_tipo:({80:'CUIT',96:'DNI',99:'OTRO'})[r.DocTipo]||'',condicion_iva:({1:'RI',4:'E',5:'CF',6:'M',15:'IVNA'})[r.CondicionIVAReceptorId]||''};
  return {comprobante:{cliente,tipo,fecha:iso(r.CbteFch),punto_venta:PtoVta,numero:CbteNro,cae:r.CodAutorizacion,vencimiento_cae:iso(r.FchVto),neto:+r.ImpNeto,iva:+r.ImpIVA,total:+r.ImpTotal,moneda:r.MonId,cotizacion:+r.MonCotiz,detalle:[],soloCabecera:true}};
 }
-module.exports={estado,ultimo,consultar,emitir:req=>{
+module.exports={conectarSesion,estado,ultimo,consultar,emitir:req=>{
  if(process.env.SV_ARCA_EMITIR!=='produccion')throw Error('Emisión desactivada');
  return fe('FECAESolicitar',{FeCAEReq:req});
 }};

@@ -30,3 +30,9 @@ test('No se confunde producción con homologación',async()=>{
 test('No se imprime un domicilio de ejemplo ni se borra el bloque fiscal al editar General',()=>{
  assert.doesNotMatch(html,/Patagones 390|30-71234567-8/);assert.match(app,/fbUpdate\(window.fbRef\(window.fbDB,'sisventas\/config\/empresa'\), datos\)/);
 });
+
+test('Domicilio fiscal editable y persistente sin alterar General',async()=>{
+ const {ctx,f,db}=setup();f('dir').value='Local 2';f('razon').value='Empresa';f('iva').value='Responsable inscripto';
+ await ctx.svGuardarEmisor({});assert.equal(db.dir,'Local 1');assert.equal(db.fiscal.domicilio,'Local 2');
+ ctx.svAfCargar(db);assert.equal(f('dir').value,'Local 2');
+});

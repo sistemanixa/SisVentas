@@ -29,8 +29,8 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
   if(!estado.conectado)fail('Punto 00003 no disponible.');
   const empresa=(await db.ref('sisventas/config/empresa').get()).val();
   const info=empresa?.fiscal;
-  if(!estado.cuit||estado.cuit!==String(empresa?.cuit||'').replace(/\D/g,'')||info?.cuit!==estado.cuit||!info.razon||info.iva!=='Responsable inscripto'||!info.iibb||!info.inicio||!empresa.dir)fail('Revisá CUIT, domicilio y datos fiscales del emisor en Configuración.');
-  const emisor={cuit:estado.cuit,razon:info.razon,dir:empresa.dir,iva:info.iva,iibb:info.iibb,inicio:info.inicio};
+  if(!estado.cuit||estado.cuit!==String(empresa?.cuit||'').replace(/\D/g,'')||info?.cuit!==estado.cuit||!info.razon||info.iva!=='Responsable inscripto'||!info.iibb||!info.inicio||!(info.domicilio||empresa.dir))fail('Revisá CUIT, domicilio y datos fiscales del emisor en Configuración.');
+  const emisor={cuit:estado.cuit,razon:info.razon,dir:info.domicilio||empresa.dir,iva:info.iva,iibb:info.iibb,inicio:info.inicio};
   n=estado.ultimos[tipo]??await api.ultimo(tipo);
   const req=build(n+1);
   const saved=await slot.transaction(old=>old?.claim===job.claim&&!old.resultado&&!old.arca?{...old,arca:{pv,tipo,numero:n+1,fecha:f.fecha,concepto,total:prep.total}}:undefined);

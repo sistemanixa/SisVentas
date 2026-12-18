@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),z=require('node:zlib');
-const dir=process.env.SV_ARCA_PADRON,dest=path.join(dir,'padron.idx'),width=52;
+const dir=process.env.SV_ARCA_PADRON||'/tmp/arca',dest=path.join(dir,'padron.idx'),width=52;
 function valid(cuit){
  if(typeof cuit!=='string'||!/^\d{11}$/.test(cuit))return false;
  const n=11-[5,4,3,2,7,6,5,4,3,2].reduce((a,x,i)=>a+x*Number(cuit[i]),0)%11;
