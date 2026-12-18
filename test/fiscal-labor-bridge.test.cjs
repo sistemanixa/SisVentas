@@ -149,8 +149,8 @@ test('emitirFactura del frontend conserva200 pendiente y no lo convierte en un e
 test('La confirmación pendiente se detiene antes de refacturar/reescribir la venta y ofrece la vinculación',async()=>{
  const f=fixture(),b=browser(f);let writes=0;
  const pending={cae:'CAE-FICTICIO',pdf_url:'https://provider.invalid/original.pdf',persistenciaPendiente:true,vinculacionDisponible:true,emisionOperacionId:'a'.repeat(64)};
- Object.assign(b.c,{ventasList:[sale()],_svTxtClave:value=>String(value||''),document:{},_ventaImpConDetalle:false,emitirFactura:async(_venta,_tipo,opciones)=>{assert.equal(opciones.concepto,3);return pending},_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
- load(b.c,['receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']); b.c.document.getElementById=()=>({querySelector:()=>({getAttribute:()=>'false'}),remove(){},dataset:{receptor:b.c.selloReceptorV4(sale(),b.c.receptorVentaV4(sale())),tipoFiscal:'FACTURA B'}});await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
+ Object.assign(b.c,{ventasList:[],_svResolverVentaRegistro:()=>sale(),_svTxtClave:value=>String(value||''),document:{},_ventaImpConDetalle:false,emitirFactura:async(_venta,_tipo,opciones)=>{assert.equal(opciones.concepto,3);return pending},_facturaEmisionPendiente:{v:{refacturar:true}},fbDB:{},fbUpdate:async()=>{writes++;throw Error('No guardar una autorización pendiente');}});
+ load(b.c,['receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']); b.c.document.getElementById=()=>({querySelector:()=>({getAttribute:()=>'false'}),remove(){},dataset:{ventaId:'v',receptor:b.c.selloReceptorV4(sale(),b.c.receptorVentaV4(sale())),tipoFiscal:'FACTURA B'}});await b.c._svCargaOperacion_confirmarEmisionFactura('v');assert.equal(writes,0);assert.equal(b.dialogs.length,1);assert.equal(b.views.length,0);assert.equal(b.requests.length,0);
 });
 
 test('Una venta cambiada en precio, cantidad, descuento o descripción se rechaza antes de despachar',async()=>{
@@ -459,4 +459,19 @@ test('La primera escritura ya tiene número. Una carrera sólo autoriza un enví
  const other={...first,operationId:'c'.repeat(64)};
  const winners=await Promise.all(['a','b'].map(claim=>f.bridge.reserve({...other,claim},first.arca)));
  assert.equal(winners.filter(Boolean).length,1);assert.equal(f.providerCalls,1);
+});
+
+test('Confirmar usa la venta seleccionada fuera de la página y rechaza cambios de identidad',async()=>{
+ const f=fixture(),b=browser(f),v=sale(),alerta={hidden:true};
+ let removed=0,envios=0;
+ const modal={querySelector:q=>q==='[role="alert"]'?alerta:null,remove:()=>removed++,dataset:{ventaId:v.id,tipoFiscal:'FACTURA B'}};
+ Object.assign(b.c,{ventasList:[],SVCommercialPagesHost:{activeRoute:()=>true},_svTxtClave:t=>String(t||''),document:{getElementById:()=>modal},_ventaImpConDetalle:false,emitirFactura:async selected=>{assert.equal(selected,v);envios++;return null}});
+ load(b.c,['_svResolverVentaRegistro','receptorIvaV4','receptorVentaV4','selloReceptorV4','_svCargaOperacion_confirmarEmisionFactura']);
+ modal.dataset.receptor=b.c.selloReceptorV4(v,b.c.receptorVentaV4(v));
+ for(const selected of [null,{...v,fbKey:'otro'},{...v,conversionId:'otra'}]){
+   b.c.window._svPagedCollectionSelected=selected;alerta.hidden=true;
+   await b.c._svCargaOperacion_confirmarEmisionFactura(v.id);assert.equal(alerta.hidden,false);assert.equal(envios+removed,0);
+ }
+ b.c.window._svPagedCollectionSelected=v;
+ await b.c._svCargaOperacion_confirmarEmisionFactura(v.id);assert.equal(envios,1);assert.equal(removed,1);
 });
