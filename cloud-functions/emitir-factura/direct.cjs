@@ -18,8 +18,10 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
  const concepto=Number(data.concepto);
  const params={concepto,desde:f.fecha,hasta:f.fecha,vencimiento:f.vencimiento};
  function build(numero){try{return solicitud(body,prep,{...params,numero})}catch(e){fail(e.message)}}
+ const started=Date.now(),phases={};
  const claim=await bridge.begin({data,provider:body,uid:actor.uid,usuario:actor.email||actor.uid});
  if(!claim.dispatch)return claim.result;
+ phases.preparacionMs=Date.now()-started;
  const job=claim.job;
  let phase='conexion';
  let sent=false,n;
@@ -38,8 +40,11 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
   phase='reserva';
   const arca={pv,tipo,numero:n+1,fecha:f.fecha,concepto,total:prep.total};
   if(!await bridge.reserve(job,arca))throw Object.assign(Error('Otra solicitud ya tomó esta emisión. Verificá su estado antes de continuar.'),{statusCode:409});
+  phases.reservaMs=Date.now()-started-phases.preparacionMs;
+  const dispatchAt=Date.now();
   sent=true;
   const respuesta=validar(await api.emitir(req),req);
+  phases.arcaMs=Date.now()-dispatchAt;
   if(respuesta.rechazo){
    await bridge.rejected({...job,arca});
    fail('ARCA rechazó el comprobante. '+respuesta.avisos.map(o=>o.codigo+' '+o.mensaje).join(' '));
@@ -49,7 +54,8 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
   const datos_fiscales={comprobante:{cae,numero:n+1,punto_venta:pv},cliente:body.cliente,tipo:f.tipo,punto_venta:pv,numero:n+1,fecha:f.fecha,cae,vencimiento_cae:vencimiento,neto,iva,total,concepto,observaciones:avisos,
     detalle:prep.detalle.map(({producto:p,cantidad})=>({codigo:p.codigo,descripcion:p.descripcion,cantidad,precio_unitario:p.precio_unitario_sin_iva,precio_total:Math.round(cantidad*p.precio_unitario_sin_iva*100)/100,alicuota:p.alicuota}))};
   const result={emisor,fuente:'arca',ambiente:'produccion',cae,cae_vencimiento:vencimiento,vencimiento_cae:vencimiento,numero,numero_comprobante:numero,numeroComprobante:numero,nroComprobante:numero,punto_venta:pv,puntoVenta:pv,tipo:f.tipo,tipoComprobante:f.tipo,fecha:f.fecha,neto,neto_gravado:neto,iva,importe_iva:iva,importe_total:total,importeTotal:total,totalFiscal:total,totalFiscalEsperado:total,totalComercialAlEmitir:Number(data.venta.totalComercialAlEmitir||0),contratoIntegridadFiscal:'v2',integridadFiscalCompleta:true,estadoIntegridadFiscal:'completa',datos_fiscales};
-  try{return await bridge.complete(job,result)}catch{return {...result,gestionFiscalServidor:true,emisionOperacionId:job.operationId,persistenciaPendiente:true,vinculacionDisponible:false}}
+  const linkAt=Date.now();
+  try{return await bridge.complete(job,result)}catch{return {...result,gestionFiscalServidor:true,emisionOperacionId:job.operationId,persistenciaPendiente:true,vinculacionDisponible:false}}finally{console.log(JSON.stringify({evento:"tiempos-fiscales",tipo,...phases,guardadoMs:Date.now()-linkAt}))}
  }catch(e){
   if(!sent){
    console.warn('[Fiscal] Sin envío de comprobante',phase);

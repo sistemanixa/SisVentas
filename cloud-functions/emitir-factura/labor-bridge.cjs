@@ -119,7 +119,7 @@ function fiscalContract(data,provider,cycle){
  const c=provider.comprobante||{};
  return {ventaKey:saleKey(data.venta?.fbKey),clase:data.esNotaCredito?'nota_credito':'factura',ciclo:cycle,cliente:provider.cliente||{},comprobante:{tipo:c.tipo,punto_venta:c.punto_venta,moneda:c.moneda,cotizacion:c.cotizacion,rubro:c.rubro,rubro_grupo_contable:c.rubro_grupo_contable,total:c.total,detalle:c.detalle,asociados:c.comprobantes_asociados||[]}};
 }
-function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID}){
+function createFiscalLaborBridge({db,guard,preload=null,now=Date.now,uuid=crypto.randomUUID}){
  if(!db||!guard)throw Error('Falta la coordinación fiscal');
  const actor=operation=>({uid:'sv-labor-service',mode:'server',operation,requiresClientHistory:guard.clientHistory===true});
  const jobRef=id=>{if(!/^[a-f0-9]{64}$/.test(id||''))throw fail(400,'Referencia fiscal inválida');return db.ref('sv_fiscal_emissions/'+id);};
@@ -135,6 +135,15 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
     if(sale.notaCredito?.cae&&String(sale.notaCredito.cae)!==String(result.cae))throw fail(409,'La venta ya tiene otra nota de crédito');
    }else if(currentCae&&currentCae!==String(result.cae||'')&&currentCae!==job.facturaAnteriorCae)throw fail(409,'La venta ya tiene otra factura. El comprobante autorizado se conserva.');
    if(job.clase==='factura'&&job.facturaAnteriorCae&&currentCae===job.facturaAnteriorCae&&!sale.facturaAnulada&&!sale.notaCredito?.cae)throw fail(409,'La factura anterior ya no figura anulada. El comprobante autorizado se conserva.');
+   // En el mismo guard, raw() comparte las promesas de lectura con las proyecciones.
+   // Nunca reutilizar estos datos entre solicitudes ni en las comprobaciones finales.
+   if(preload?.commercialPages){
+    const paths=['sv_labor_config','sv_commercial_pages_config','sv_commercial_pages/v1/coverage','sv_commercial_pages/v1/records/sales/'+key];
+    if(preload.clientAccounts)paths.push('sv_client_accounts_config','sv_client_accounts/v1/coverage/all');
+    if(preload.relations)paths.push('sv_sale_delete_relations/config');
+    const batch=await Promise.allSettled(paths.map(path=>scope.get(path)));
+    const failed=batch.find(item=>item.status==='rejected');if(failed)throw failed.reason;
+   }
    const updates={};
    updates[salePath+'/emisionesFiscales/'+job.operationId]={clase:job.clase,cae:String(result.cae||''),registradoTs:now(),usuario:job.usuario||'',uid:job.uid||''};
    if(job.clase==='nota_credito'){
@@ -184,8 +193,9 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
     if(!data.esNotaCredito&&iva.key(data.venta)!==receptorKey)throw Object.assign(Error('El cliente de la venta cambió.'),{statusCode:409});
     let info;
     if(receptorKey){
-     const site=await scope.get('sisventas/clientes/'+receptorKey);
-     const index=await scope.get('sisventas/clientes_unificados_indice/'+receptorKey);
+     const pair=await Promise.allSettled(['sisventas/clientes/','sisventas/clientes_unificados_indice/'].map(root=>scope.get(root+receptorKey)));
+     const error=pair.find(item=>item.status==='rejected');if(error)throw error.reason;
+     const [site,index]=pair.map(item=>item.value);
      const group=index?await scope.get('sisventas/clientes_unificados/'+iva.checked(index.clienteKey)):null;
      const primary=iva.owner(sale,site,index,group);
      const client=primary===receptorKey?site:await scope.get('sisventas/clientes/'+primary);
@@ -266,6 +276,6 @@ function runtime(admin){
  const storeModule=vendored?require('./vendor/labor/labor-rtdb-store'):require('../../cotizador/labor-rtdb-store');
  const app=admin.app(),credential=app.options.credential||admin.credential.applicationDefault();
  const store=storeModule.createLaborRtdbStore({databaseURL:app.options.databaseURL,accessToken:async()=>(await credential.getAccessToken()).access_token});
- return createFiscalLaborBridge({db:admin.database(),guard:guardModule.createLaborGuard({store,readOnly:process.env.LABOR_SCOPED_READ_ONLY==='true',commercialPages,clientAccounts,clientHistory,saleFinancialDependencies:process.env.SALE_FINANCIAL_DEPENDENCIES_ENABLED==='true',saleDeleteRelations:process.env.SALE_DELETE_RELATIONS_ENABLED==='true'})});
+ return createFiscalLaborBridge({db:admin.database(),preload:{commercialPages,clientAccounts,relations:process.env.SALE_DELETE_RELATIONS_ENABLED==='true'},guard:guardModule.createLaborGuard({store,readOnly:process.env.LABOR_SCOPED_READ_ONLY==='true',commercialPages,clientAccounts,clientHistory,saleFinancialDependencies:process.env.SALE_FINANCIAL_DEPENDENCIES_ENABLED==='true',saleDeleteRelations:process.env.SALE_DELETE_RELATIONS_ENABLED==='true'})});
 }
 module.exports={createFiscalLaborBridge,runtime,fiscalContract,validateFiscalSource,canonical,hash};

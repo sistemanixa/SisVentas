@@ -9731,7 +9731,7 @@ async function emitirFactura(venta, tipoComprobante, opciones) {
     return null;
   }
 
-  notify('Emitiendo factura por ' + importeComprobanteVenta(preparacionFiscal.totalEsperado) + ' en AFIP/ARCA...');
+
 
   try {
     var ventaParaFiscal = Object.assign({}, preparacionFiscal.venta);
@@ -10118,7 +10118,7 @@ async function abrirModalNotaCredito(ventaId) {
 }
 
 async function emitirNotaCredito(ventaId) {
-  var cerrarCarga = window.SisVentas.carga.mostrar('Procesando nota de crédito…', {persistirAlNavegar:true});
+  var cerrarCarga = window.SisVentas.carga.mostrar('Emitiendo nota de crédito…', {persistirAlNavegar:true,prioridad:true});
   try { return await _svCargaOperacion_emitirNotaCredito.apply(this, arguments); }
   finally { cerrarCarga(); }
 }
@@ -10127,7 +10127,7 @@ async function _svCargaOperacion_emitirNotaCredito(ventaId) {
   var v = _svResolverVentaRegistro(ventaId);
   if (!v || !v.factura) return;
   document.getElementById('modal-nota-credito').remove();
-  notify('Validando la factura original y emitiendo la nota de crédito en ARCA...');
+
 
   // Determinar tipo de NC según tipo de factura original
   var tipoNC;
@@ -11269,7 +11269,7 @@ function _parcheFacturaDesdeRespuestaApi(respuesta, facturaActual, puntoVenta) {
 }
 
 async function confirmarEmisionFactura(ventaId) {
-  var cerrarCarga = window.SisVentas.carga.mostrar('Procesando factura…', {persistirAlNavegar:true});
+  var cerrarCarga = window.SisVentas.carga.mostrar('Emitiendo factura…', {persistirAlNavegar:true,prioridad:true});
   try { return await _svCargaOperacion_confirmarEmisionFactura.apply(this, arguments); }
   catch(error){
     const alerta=document.querySelector('#modal-factura [role="alert"]');
@@ -12372,7 +12372,7 @@ function notify(msg, duracionMs, opcionesAviso) {
   main?.classList.add('sv-notice-visible');
   keepAnchor(before);
   clearTimeout(notifT);
-  // Los avisos de la esquina inferior derecha suelen incluir importes,
+  // Los avisos suelen incluir importes,
   // nombres o una acción sugerida. 2,5 segundos no alcanzaban para leerlos.
   // Cada llamada puede pedir más tiempo; si no, permanecen 8 segundos.
   var tiempoVisible = Number(duracionMs);
