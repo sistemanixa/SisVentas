@@ -7479,3 +7479,7 @@ Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el 
 ### V4 segundo ciclo de entrega y reversión de OT
 
 23 pruebas pasaron en esta composición de transporte y recepción con índices activos. Doble ciclo SQLite local conserva ambos remitos sin reenvío. Falta la admisión de Firebase compartida.
+
+### V4 documenta admisión por circuito y reproduce bloqueo de Compras
+
+Dos casos de incompatibilidad comprobados con el contrato a5af4d9c. Ver docs/v4/operaciones-39963ca1.md. Sin activación.
