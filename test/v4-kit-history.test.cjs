@@ -152,3 +152,9 @@ for(const code of ['IGUAL',undefined])test('V4-15 distingue dos SKU con código 
  await c.agregarComponenteKit('q');await c.agregarComponenteKit('q');
  assert.deepEqual(Array.from(c._kitComponentesActual,x=>[x.pid,x.costo]),[['p',21],['q',15]]);
 });
+
+test('V4-16 cambiar de base al leer el kit impide escribir y cerrar el editor nuevo',async()=>{
+ const {c,writes,messages}=fixture(),get=c.fbGet;
+ c.fbGet=async ref=>{const row=await get(ref);c.fbDB={};return row};
+ await c.guardarKit();assert.equal(writes.length,0);assert.deepEqual(messages,[]);
+});

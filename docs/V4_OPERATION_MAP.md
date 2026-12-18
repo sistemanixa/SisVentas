@@ -244,11 +244,11 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |presupuesto.revocar-enlace|[render](../js/modules/proposal-share.js#L17)|[revoke](../js/modules/proposal-share.js#L29)|mixed|presupuestos|pending|
 |presupuesto.ver-propuesta|[load](../js/modules/proposal-share-viewer.js#L25)|—|mixed|presupuestos|pending|
 |procesos.consultar|—|—|mixed|procesos|pending|
-|productos.ajustar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L89)|[save](../js/modules/office-stock-adapter.js#L110)|server|stockoficina, inventario_operativo|pending|
+|productos.ajustar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L90)|[save](../js/modules/office-stock-adapter.js#L112)|server|stockoficina, inventario_operativo|pending|
 |productos.consultar|[fbCargarProductos](../js/app.v4.0.0.js#L7191)|—|firebase|productos, inventario_operativo|mapped|
 |productos.consultar-procedencia-stock|[provenance](../js/modules/office-stock-adapter.js#L62)|—|mixed|stockoficina, ordenes|pending|
 |productos.consultar-stock|[stockOperativoProducto](../js/app.v4.0.0.js#L2478)|—|mixed|inventario_operativo|pending|
-|productos.consultar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L89)|—|server|stockoficina, inventario_operativo|pending|
+|productos.consultar-stock-oficina|[list](../js/modules/office-stock-adapter.js#L90)|—|server|stockoficina, inventario_operativo|pending|
 |productos.editar-ficha|[fbCargarProductos](../js/app.v4.0.0.js#L7191)|[fbGuardarProducto](../js/app.v4.0.0.js#L7260)|firebase|productos|pending|
 |productos.eliminar|[fbCargarProductos](../js/app.v4.0.0.js#L7191)|[eliminarProductoPorId](../js/app.v4.0.0.js#L44500)|mixed|productos, inventario_operativo|pending|
 |productos.guardar|[fbCargarProductos](../js/app.v4.0.0.js#L7191)|[productoPersistirGuardar](../js/app.v4.0.0.js#L18386)|mixed|productos, inventario_operativo|pending|

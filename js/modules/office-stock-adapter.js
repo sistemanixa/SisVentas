@@ -75,6 +75,7 @@ function create(){
  }catch(error){check();result.purchaseNotice='No se pudo consultar la compra vinculada. '+(error.code==='PERMISSION_DENIED'?'Tu rol no autoriza esa lectura.':'Volvé a intentar.');}check();return result;
  }
  const rawRows=new Map();
+ let listRevision=0;
  function loadedCatalog(){
    const catalog=root.prodData;
    return root.SVDataReadiness?.status(['productos']).ready&&catalog&&Object.keys(catalog).length&&typeof root.esProductoManoDeObra==='function'?catalog:null;
@@ -87,8 +88,9 @@ function create(){
    return rows.map(row=>enriched.get(row.key)||row);
  }
  async function list({cursor,limit}){
-   const compact=!!loadedCatalog();
+   const revision=++listRevision,compact=!!loadedCatalog();
    const data=await request('listar',compact?{cursor,limit,compact:true}:{cursor,limit});
+   if(revision!==listRevision)throw Error('La consulta de stock fue reemplazada.');
    if(!cursor)rawRows.clear();
    for(const row of data.rows)if(compact||row.productKey===row.key){
      rawRows.set(row.key,{...row,productKey:null,photo:'',review:true,canZero:false});
