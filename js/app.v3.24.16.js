@@ -27151,7 +27151,7 @@ function nombreArchivoActaOT(ot) {
 function _imprimirOTReal() {
   var ot = otData ? otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; }) : null;
   if (!ot) { notify('OT no encontrada'); return; }
-  var empresa = { nombre:(document.getElementById('cfg-empresa-nombre')||{}).value||'Nixa', dir:(document.getElementById('cfg-empresa-dir')||{}).value||'Patagones 390, Mar del Plata' };
+  var empresa = { nombre:(document.getElementById('cfg-empresa-nombre')||{}).value||'Nixa', dir:(document.getElementById('cfg-empresa-dir')||{}).value||'' };
   var logoImpresion = logoImpresionActualUrl();
   var logo = logoImpresion ? '<img src="'+logoImpresion+'" style="height:45px;object-fit:contain">' : '<div style="font-size:20px;font-weight:700">'+empresa.nombre+'</div>';
   var firmaUrl = otFirmaUrl(ot);
@@ -28534,7 +28534,7 @@ function imprimirSeccion(pageId, titulo) {
   catch (errorContenido) { notify('No se pudo preparar todo el contenido del reporte para imprimir. Volvé a intentarlo.'); return; }
   var empresa = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value || 'Nixa',
-    dir:    (document.getElementById('cfg-empresa-dir')||{}).value || 'Patagones 390, Mar del Plata',
+    dir:    (document.getElementById('cfg-empresa-dir')||{}).value || '',
     tel:    (document.getElementById('cfg-empresa-tel')||{}).value || ''
   };
   var logoImpresion = logoImpresionActualUrl();
@@ -28900,10 +28900,13 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
 
   var empresa = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value || 'Nixa',
-    dir:    (document.getElementById('cfg-empresa-dir')||{}).value || 'Patagones 390, Mar del Plata',
+    dir:    (document.getElementById('cfg-empresa-dir')||{}).value || '',
     cuit:   (document.getElementById('cfg-empresa-cuit')||{}).value || ''
   };
   var esFactura = !!facturaVenta.cae;
+  const emisor = facturaVenta.emisor || (typeof svAf==='function' && svAf('cuit')?.guardado);
+  const coincideEmisor = esFactura && emisor?.cuit && emisor.cuit===empresa.cuit.replace(/\D/g,'');
+  const fiscalEmpresa = coincideEmisor ? emisor : {};
   var logoImpresion = logoImpresionActualUrl();
   if (esFactura && !logoImpresion) logoImpresion = logoActualUrl();
   if (esFactura && logoImpresion === logoFallbackUrl()) logoImpresion = new URL(logoImpresion, document.baseURI).href;
@@ -29093,7 +29096,10 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
           '<div class="empresa-nombre">'+escapeHTML(empresa.nombre)+'</div>' +
           '<div>'+escapeHTML(empresa.dir)+'</div>' +
           (empresa.cuit ? '<div>CUIT: ' + escapeHTML(empresa.cuit) + '</div>' : '') +
-          '<div>Condición IVA: Responsable Inscripto</div>' +
+          (fiscalEmpresa.razon ? '<div>'+escapeHTML(fiscalEmpresa.razon)+'</div>' : '') +
+          '<div>Condición IVA: '+escapeHTML(fiscalEmpresa.iva||'Sin verificar')+'</div>' +
+          (fiscalEmpresa.iibb ? '<div>Ingresos Brutos: '+escapeHTML(fiscalEmpresa.iibb)+'</div>' : '') +
+          (fiscalEmpresa.inicio ? '<div>Inicio de actividades: '+escapeHTML(fiscalEmpresa.inicio.split('-').reverse().join('/'))+'</div>' : '') +
         '</div>' +
       '</div>' +
       '<div class="comp-area">' +
@@ -29159,7 +29165,7 @@ function imprimirVentaActual(soloVista, ventanaExistente) {
       '<div class="footer-legal">' +
         escapeHTML(empresa.nombre) + ' · ' + escapeHTML(empresa.dir) + '<br>' +
         (empresa.cuit ? 'CUIT: ' + escapeHTML(empresa.cuit) + ' · ' : '') +
-        'Responsable Inscripto · IVA Responsable Inscripto<br>' +
+        escapeHTML(fiscalEmpresa.iva||'')+'<br>' +
         'Documento fiscal válido únicamente con CAE emitido por ARCA' +
       '</div>' +
       '<div style="text-align:right;font-size:10px;color:#94a3b8">' +
@@ -30149,6 +30155,75 @@ function cargarConfigImpuestos() {
   });
 }
 
+function svAf(id){return document.getElementById('af-'+id);}
+function svAfId(){return String(svAf('cuit').value).replace(/\D/g,'');}
+function svAfCargar(d){
+ if(!svAf('cuit'))return;
+ svAf('cuit').value=d.cuit||'';
+ svAf('dir').value=d.dir||'';
+ const info=d.fiscal?.cuit===svAfId()?d.fiscal:{};
+ svAf('cuit').guardado=info;
+ for(const k of ['razon','iva','inicio','iibb'])svAf(k).value=info[k]||'';
+ svAf('aplicar').hidden=true;svAf('aplicar').style.display='none';
+ svAf('aplicar').propuesta=null;
+ svAf('estado').textContent='Conexión sin verificar';
+ svAf('cert').textContent='Certificado y punto de venta pendientes de verificar.';
+ svAf('msg').textContent=info.razon?'Datos guardados para este CUIT.':'Consultá el padrón para completar nombre e IVA.';
+}
+async function svAfLeer(ruta,btn,salida,mostrar){
+ const cuit=svAfId(),el=svAf(salida),uid=window.fbAuth?.currentUser?.uid;
+ if(!/^\d{11}$/.test(cuit)){el.textContent='Verificá el CUIT en General.';return;}
+ const vigente=()=>svAfId()===cuit&&uid===window.fbAuth?.currentUser?.uid;
+ btn.disabled=true;el.textContent='Consultando…';
+ try{
+  const r=await fetch('/local/arca/'+ruta,{method:'POST',headers:{'Content-Type':'application/json','X-SV-Padron':'1'},body:JSON.stringify({cuit}),signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  if(vigente())mostrar(data,cuit);
+ }catch{if(vigente())el.textContent='Servicio no disponible. Se conservaron los datos guardados.';}
+ finally{btn.disabled=false;}
+}
+function svConsultaEmisor(btn){
+ const b=svAf('aplicar');b.hidden=true;b.style.display='none';b.propuesta=null;
+ return svAfLeer('consulta',btn,'msg',(r,cuit)=>{
+  if(!r.datos?.razonSocial||!r.datos.condicionImpositiva){svAf('msg').textContent='El padrón no confirmó nombre e IVA.';return;}
+  b.propuesta={cuit,razon:r.datos.razonSocial,iva:r.datos.condicionImpositiva};
+  svAf('msg').textContent='Padrón ARCA del '+r.fecha+' · '+b.propuesta.razon+' · '+b.propuesta.iva;
+  b.hidden=false;b.style.display='inline-flex';
+ });
+}
+function svAplicarEmisor(){
+ const b=svAf('aplicar'),r=b.propuesta;
+ if(!r||svAfId()!==r.cuit)return;
+ svAf('razon').value=r.razon;svAf('iva').value=r.iva;b.hidden=true;b.style.display='none';
+ svAf('msg').textContent='Nombre e IVA completados. Revisá los datos antes de guardar.';
+}
+function svConexionEmisor(btn){
+ svAf('cert').textContent='';
+ return svAfLeer('estado',btn,'estado',(r,cuit)=>{
+  if(r.ambiente!=='homologacion'||r.cuit!==cuit||!r.vencimiento)throw Error();
+  svAf('estado').textContent=r.conectado?'Conexión verificada en homologación':'Sin conexión confirmada';
+  svAf('cert').textContent='Vencimiento del certificado '+r.vencimiento+' · Puntos de venta de prueba '+(r.puntos.join(', ')||'sin habilitar');
+ });
+}
+async function svGuardarEmisor(btn){
+ const cuit=svAfId(),msg=svAf('msg'),uid=window.fbAuth?.currentUser?.uid;
+ const fiscal={cuit};
+ for(const k of ['razon','iva','iibb','inicio'])fiscal[k]=svAf(k).value.trim();
+ if(!uid||!window.fbDB||!window.fbUpdate){msg.textContent='Se necesita una sesión de SisVentas.';return;}
+ if(!/^\d{11}$/.test(cuit)||!fiscal.razon||!fiscal.iva||fiscal.inicio>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})){msg.textContent='Revisá CUIT, nombre, IVA y fecha de inicio.';return;}
+ btn.disabled=true;
+ try{
+  const ref=window.fbRef(window.fbDB,'sisventas/config/empresa');
+  const d=(await window.fbGet(ref)).val();
+  if(svAfId()!==cuit||String(d?.cuit||'').replace(/\D/g,'')!==cuit||window.fbAuth?.currentUser?.uid!==uid){msg.textContent='El emisor cambió. Volvé a abrir Configuración.';return;}
+  await window.fbUpdate(ref,{fiscal});
+  if(uid===window.fbAuth?.currentUser?.uid&&cuit===svAfId())svAf('cuit').guardado=fiscal;
+  if(uid===window.fbAuth?.currentUser?.uid&&cuit===svAfId())msg.textContent='Datos fiscales guardados.'+(!fiscal.iibb||!fiscal.inicio?' Faltan datos para producción.':'');
+ }catch{msg.textContent='No se pudo confirmar el guardado. Verificá la configuración.';}
+ finally{btn.disabled=false;}
+}
+
 function cargarConfigGeneral() {
   if (!window.fbDB) return;
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/empresa')).then(function(snap) {
@@ -30160,6 +30235,7 @@ function cargarConfigGeneral() {
     _v('cfg-empresa-tel', d.tel);
     _v('cfg-empresa-email', d.email);
     _v('cfg-empresa-web', d.web);
+    svAfCargar(d);
   });
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/tipoCambio')).then(function(snap) {
     var d = snap.val(); if (!d) return;
@@ -30879,8 +30955,8 @@ function guardarDatosEmpresa(btn) {
     web:    (document.getElementById('cfg-empresa-web')||{}).value||''
   };
   if (window.fbDB) {
-    return window.fbSet(window.fbRef(window.fbDB,'sisventas/config/empresa'), datos)
-      .then(function(){ notify('Datos de la empresa guardados'); });
+    return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/config/empresa'), datos)
+      .then(function(){ if(svAf('cuit')){if(svAfId()!==datos.cuit.replace(/\D/g,''))svAfCargar(datos);else svAf('dir').value=datos.dir;} notify('Datos de la empresa guardados'); });
   } else { notify('Sin conexión'); }
 }
 function abrirPortalProveedor(fbKey) {
@@ -34251,7 +34327,7 @@ async function imprimirPresupuesto(pptoRef, opciones) {
   } catch (_) {}
   var empresa = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value || 'Nixa',
-    dir:    (document.getElementById('cfg-empresa-dir')||{}).value    || 'Patagones 390, Mar del Plata',
+    dir:    (document.getElementById('cfg-empresa-dir')||{}).value    || '',
     tel:    (document.getElementById('cfg-empresa-tel')||{}).value    || '',
     cuit:   (document.getElementById('cfg-empresa-cuit')||{}).value   || '',
     condicionIva: 'Responsable Inscripto'
@@ -34931,7 +35007,7 @@ function imprimirRecibo(tiempos) {
   if (!pago) { notify('Sin datos de pago para imprimir'); return; }
   var empresa = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value || 'Nixa',
-    dir:    (document.getElementById('cfg-empresa-dir')||{}).value    || 'Patagones 390, Mar del Plata',
+    dir:    (document.getElementById('cfg-empresa-dir')||{}).value    || '',
     cuit:   (document.getElementById('cfg-empresa-cuit')||{}).value   || ''
   };
   var logoImpresion = logoImpresionActualUrl();
@@ -38604,7 +38680,7 @@ function imprimirRemito(fbKey) {
     if (!r) { terminar(false,'Remito no encontrado'); return; }
     clearTimeout(espera);espera=null;
     try{
-    var empresa = { nombre: (document.getElementById('cfg-empresa-nombre')||{}).value||'Nixa', dir: (document.getElementById('cfg-empresa-dir')||{}).value||'Patagones 390' };
+    var empresa = { nombre: (document.getElementById('cfg-empresa-nombre')||{}).value||'Nixa', dir: (document.getElementById('cfg-empresa-dir')||{}).value||'' };
     var logoImpresion = logoImpresionActualUrl();
     var logo = logoImpresion ? '<img src="'+escapeHTML(logoImpresion)+'" style="height:45px;object-fit:contain">' : '<div style="font-size:20px;font-weight:700">'+escapeHTML(empresa.nombre)+'</div>';
     w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Remito '+escapeHTML(r.numero||'')+'</title>'+

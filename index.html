@@ -2003,12 +2003,12 @@
           <div class="card">
             <div class="card-head"><span class="card-title">Parámetros generales</span></div>
             <div class="form-grid">
-              <div class="fg"><label>Nombre de la empresa</label><input type="text" id="cfg-empresa-nombre" value="Nixa SRL"></div>
-              <div class="fg"><label>CUIT</label><input type="text" id="cfg-empresa-cuit" value="30-71234567-8"></div>
-              <div class="fg"><label>Dirección</label><input type="text" id="cfg-empresa-dir" value="Patagones 390, Mar del Plata"></div>
-              <div class="fg"><label>Teléfono / WhatsApp</label><input type="text" id="cfg-empresa-tel" value="223-4567890"></div>
-              <div class="fg"><label>Email</label><input type="text" id="cfg-empresa-email" value="admin@sistemanixa.com"></div>
-              <div class="fg"><label>Sitio web</label><input type="text" id="cfg-empresa-web" value="www.sistemanixa.com"></div>
+              <div class="fg"><label>Nombre de la empresa</label><input type="text" id="cfg-empresa-nombre" value=""></div>
+              <div class="fg"><label>CUIT</label><input type="text" id="cfg-empresa-cuit" value=""></div>
+              <div class="fg"><label>Dirección</label><input type="text" id="cfg-empresa-dir" value=""></div>
+              <div class="fg"><label>Teléfono / WhatsApp</label><input type="text" id="cfg-empresa-tel" value=""></div>
+              <div class="fg"><label>Email</label><input type="text" id="cfg-empresa-email" value=""></div>
+              <div class="fg"><label>Sitio web</label><input type="text" id="cfg-empresa-web" value=""></div>
             </div>
             <div class="flex-end"><button class="btn btn-primary" onclick="guardarDatosEmpresa(this)"><i class="ti ti-check"></i> Guardar cambios</button></div>
           </div>
@@ -2313,16 +2313,24 @@
 
         <!-- TAB: FACTURACIÓN -->
         <div id="cfg-facturacion" class="cfg-panel" style="display:none">
-          <div class="card">
-            <div class="card-head"><span class="card-title">Facturación electrónica — AFIP/ARCA</span></div>
-            <div style="font-size:13px;color:var(--text2);margin-bottom:12px">
-              Proveedor: <strong>TusFacturasApp</strong>
-              <span id="tfapp-status" style="margin-left:8px;font-size:12px;color:var(--green)">✓ Configurado</span>
-            </div>
-            <div style="font-size:13px;color:var(--text3);margin-bottom:16px;padding:10px 14px;background:var(--bg2);border-radius:var(--radius)">
-              Las credenciales de acceso (User Token, API Token, API Key) están guardadas de forma segura en Google Secret Manager — no se almacenan en el sistema ni son visibles acá. Solo configurá los datos de facturación a continuación.
-            </div>
-            <div class="form-grid">
+<div class="card" id="sv-arcad">
+ <div class="card-head"><span class="card-title">ARCA Directo</span><strong style="color:var(--text2);font-size:12px">Homologación</strong></div>
+ <p style="margin:0 0 15px;color:var(--text2)">Pruebas sin validez fiscal. Producción pendiente de habilitación.</p>
+ <div class="form-grid">
+  <div class="fg"><label>CUIT de la empresa</label><input id="af-cuit" readonly></div>
+  <div class="fg"><label>Domicilio comercial de General</label><input id="af-dir" readonly></div>
+  <div class="fg"><label for="af-razon">Apellido y nombre o razón social</label><input id="af-razon" maxlength="120" placeholder="Consultar padrón"></div>
+  <div class="fg"><label for="af-iva">Condición frente al IVA</label><select id="af-iva"><option value="">Pendiente</option><option>Responsable inscripto</option><option>Monotributista</option><option>Exento</option><option>No alcanzado</option></select></div>
+  <div class="fg"><label for="af-iibb">Ingresos Brutos</label><input id="af-iibb" maxlength="45" placeholder="Número o condición según constancia"><small>Buscá IIBB en tu factura anterior o la constancia de <a href="https://www.arba.gov.ar/GuiaTramites/TramiteSeleccionado.asp?categ=34%2F1000&amp;tramite=582" target="_blank" rel="noopener noreferrer">ARBA</a> o <a href="https://www.ca.gob.ar/" target="_blank" rel="noopener noreferrer">Convenio Multilateral</a>.</small></div>
+  <div class="fg"><label for="af-inicio">Inicio de actividades</label><input type="date" id="af-inicio"><small>Fecha de inicio en este local o establecimiento.</small></div>
+ </div>
+ <div id="af-msg" role="status" style="margin:10px 0;color:var(--text2)">Consultá el padrón para completar nombre e IVA.</div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="svConsultaEmisor(this)">Consultar padrón</button><button id="af-aplicar" hidden style="display:none" class="btn" onclick="svAplicarEmisor()">Usar datos del padrón</button><button class="btn btn-primary" id="af-guardar" onclick="svGuardarEmisor(this)">Guardar datos fiscales</button></div>
+ <hr style="margin:22px 0;border:0;border-top:1px solid var(--border)">
+ <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn" onclick="svConexionEmisor(this)">Probar conexión</button><span id="af-estado" role="status">Conexión sin verificar</span></div>
+ <div id="af-cert" style="margin-top:10px;color:var(--text2)">Certificado y punto de venta pendientes de verificar.</div>
+</div>
+<details class="card"><summary style="cursor:pointer">Integración anterior · TusFacturasApp</summary><p>Las ventas actuales conservan su proveedor hasta habilitar ARCA en producción.</p><div class="form-grid">
               <div class="fg"><label>Punto de venta</label>
                 <input id="cfg-tfapp-pv" type="number" value="2" min="1"
                   oninput="guardarConfigTFApp()"></div>
@@ -2345,8 +2353,7 @@
               <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" class="btn btn-sm" title="Acceder al portal de ARCA/AFIP">
                 <i class="ti ti-building-bank"></i> ARCA / AFIP
               </a>
-            </div>
-          </div>
+            </div></details>
         </div>
 
         <!-- TAB: MEDIOS DE PAGO -->
