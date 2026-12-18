@@ -429,7 +429,7 @@ test('Caché vacía antes del envío permite recuperar sólo un intento sin rese
  let error=true;
  f.db.ref=path=>path==='sisventas/config/empresa'&&error?{get:async()=>{throw Error('offline')}}:ref(path);
  const result=await f.send();assert.equal(result.code,409);assert.match(result.body.mensaje,/configuración/);
- assert.equal(f.providerCalls,0);assert.equal(Object.values(f.get('sv_fiscal_emissions'))[0].estado,'rechazada');
+ assert.equal(f.providerCalls,0);assert.equal(f.get('sv_fiscal_emissions'),null);
  error=false;assert.equal((await f.send()).code,200);assert.equal(f.providerCalls,1);assert.equal(listeners.size,0);
 });
 test('Caché vacía no libera un envío incierto ni permite reservar dos veces',async()=>{
@@ -438,4 +438,25 @@ test('Caché vacía no libera un envío incierto ni permite reservar dos veces',
  assert.equal(await f.bridge.reserve(job,job.arca),false);
  await f.bridge.rejected({...job,arca:undefined});assert.equal((await f.send()).code,409);
  assert.equal(f.providerCalls,1);assert.equal(listeners.size,0);
+});
+
+test('Intento antiguo sin número se informa por separado y no se vuelve a emitir',async()=>{
+ const f=fixture();f.setProvider(()=>{throw Error('sin respuesta')});await f.send();
+ const job=Object.values(f.get('sv_fiscal_emissions'))[0];
+ delete f.state.sv_fiscal_emissions[job.operationId].arca;
+ const before=copy(f.state.sv_fiscal_emissions);
+ const result=await f.send();assert.equal(result.code,409);assert.match(result.body.mensaje,/sin número reservado/);
+ assert.equal(f.providerCalls,1);assert.deepEqual(f.state.sv_fiscal_emissions,before);
+});
+test('La primera escritura ya tiene número. Una carrera sólo autoriza un envío',async()=>{
+ const f=fixture(),ref=f.db.ref.bind(f.db);let first;
+ f.db.ref=path=>{
+  const r=ref(path);if(!path.startsWith('sv_fiscal_emissions/'))return r;
+  return {...r,transaction:fn=>r.transaction(old=>{const next=fn(old);if(next&&!first)first=copy(next);return next})};
+ };
+ const result=await f.send();assert.equal(result.code,200);
+ assert.ok(first.arca.numero>0);assert.equal(first.estado,'despachada');
+ const other={...first,operationId:'c'.repeat(64)};
+ const winners=await Promise.all(['a','b'].map(claim=>f.bridge.reserve({...other,claim},first.arca)));
+ assert.equal(winners.filter(Boolean).length,1);assert.equal(f.providerCalls,1);
 });

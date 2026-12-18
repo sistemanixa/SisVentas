@@ -161,7 +161,7 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
  async function begin({data,provider,uid='',usuario=''}){
   data=Fiscal.normalizarSolicitudEmisionFiscal(data,true);
   if(provider.comprobante?.tipo!==data.tipoComprobante)throw fail(400,'El tipo del comprobante fiscal no coincide con la operación.');
-  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId,authorized;
+  const key=saleKey(data.venta?.fbKey),salePath='sisventas/ventas/'+key;let sale,cycle,operationId,authorized,previous;
   // El fence de preflight no abarca la llamada externa. Si el circuito no está
   // listo o está en revisión, no se contacta al proveedor fiscal.
   await guard.run({...actor('fiscal-preflight'),input:{ventaKey:key}},async scope=>{
@@ -171,6 +171,7 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
    cycle=kind==='nota_credito'?{facturaCae:prior}:{facturaAnteriorCae:prior,notaCreditoCae:String(sale.notaCredito?.cae||'')};
    operationId=hash({ventaKey:key,clase:kind,ciclo:cycle});
    const job=existing?null:await scope.get('sv_fiscal_emissions/'+operationId);
+   previous=job;
    // complete() never replaces an authorized result; rejected() requires no result.
    // Keep this snapshot within one request. Attachment still checks the current sale.
    if(job?.estado==='autorizada'&&job.resultado?.cae&&job.operationId===operationId&&
@@ -203,15 +204,13 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   if(kind==='nota_credito'&&sale.notaCredito?.cae)return {dispatch:false,result:{...copy(sale.notaCredito),gestionFiscalServidor:true,persistenciaPendiente:false,reutilizada:true}};
   const contractHash=hash(fiscalContract(data,provider,cycle));
   if(authorized?.contractHash===contractHash)return {dispatch:false,result:await response(authorized,authorized.resultado)};
-  const claim=uuid();
-  const proposed={operationId,ventaKey:key,clase:kind,facturaAnteriorCae:prior,contractHash,estado:'despachada',claim,uid,usuario,creadoTs:now()};
-  const ref=jobRef(operationId),reserved=await ref.transaction(old=>!old||old.estado==='rechazada'?proposed:undefined);
-  const job=reserved.snapshot?.val?reserved.snapshot.val():(await ref.get()).val();
-  if(reserved.committed&&job?.claim===claim)return {dispatch:true,job};
-  if(job?.resultado)return {dispatch:false,result:await response(job,job.resultado)};
-  // No se vence ni se toma automáticamente una emisión despachada: la falta
-  // de respuesta no demuestra que ARCA no haya autorizado el comprobante.
-  throw fail(409,'Esta emisión está pendiente de verificación. No vuelvas a emitirla; revisá el comprobante original.','SV_FISCAL_PENDING');
+  if(previous&&(previous.estado!=='rechazada'||previous.resultado)){
+   if(previous.estado==='despachada'&&!previous.arca&&!previous.resultado)
+    throw fail(409,'El intento anterior quedó sin número reservado ni CAE registrado. Se requiere revisión. No se envió una nueva solicitud.','SV_FISCAL_LEGACY');
+   throw fail(409,'Esta emisión está pendiente de verificación. No vuelvas a emitirla; revisá el comprobante original.','SV_FISCAL_PENDING');
+  }
+  // Solo preparar en memoria. La primera escritura incluirá la numeración.
+  return {dispatch:true,job:{operationId,ventaKey:key,clase:kind,facturaAnteriorCae:prior,contractHash,claim:uuid(),uid,usuario,creadoTs:now()}};
  }
  // Mantener la escucha hasta el fin de la transacción. Con la caché fría
  // Firebase puede entregar null y devolver undefined aborta sin consultar al servidor.
@@ -228,11 +227,16 @@ function createFiscalLaborBridge({db,guard,now=Date.now,uuid=crypto.randomUUID})
   }finally{ref.off('value',listener)}
  }
  async function reserve(job,arca){
-  const saved=await updateJob(job,old=>old?.claim===job.claim&&old.estado==='despachada'&&!old.resultado&&!old.arca?{...old,arca}:undefined);
-  return saved.committed;
+  if(!Number.isSafeInteger(arca?.numero)||arca.numero<1)return false;
+  const saved=await jobRef(job.operationId).transaction(old=>
+   !old||(old.estado==='rechazada'&&!old.resultado&&old.claim!==job.claim)
+    ?{...job,estado:'despachada',arca}:undefined);
+  return saved.committed&&saved.snapshot.val()?.claim===job.claim;
  }
  async function rejected(job){
-  await updateJob(job,old=>old?.claim===job.claim&&!old.resultado&&old.estado==='despachada'&&(!old.arca||job.arca)?{...old,estado:'rechazada',actualizadoTs:now()}:undefined);
+  if(!job.arca)return;
+  await updateJob(job,old=>old?.claim===job.claim&&!old.resultado&&old.estado==='despachada'&&canonical(old.arca)===canonical(job.arca)
+   ?{...old,estado:'rechazada',actualizadoTs:now()}:undefined);
  }
  async function complete(job,result){
   let durable=false;
