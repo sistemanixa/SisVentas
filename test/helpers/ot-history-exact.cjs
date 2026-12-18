@@ -86,11 +86,11 @@ function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe
    inspect(frame,purpose,current(),read);
    signed=true;
    return {frame,signature:sign(null,message(frame.frameHash),privateKey).toString('base64')};
-  },backupPort:{read:db.readBackup,commit(url,request,backup){
+  },backupPort:{read:db.readBackup,async commit(url,request,backup){
    assertURL(url);must(url.pathname==='/.json'&&pending&&signed);
    const packet={request,url,backup};
    atReceiver?.(packet);
-   inspectWire?.({databaseURL,purpose,publicKey,current},packet.url,packet.request,{...db.inspect().data,sv_labor_guard:read('sv_labor_guard')});
+   await inspectWire?.({databaseURL,purpose,publicKey,current},packet.url,packet.request,{...db.inspect().data,sv_labor_guard:read('sv_labor_guard')},structuredClone(backup));
    const response=receiver({...packet,publicKey,purpose,current,db,read,lease,writer:pending.writer,session:pending.session});
    lease=null;
    return response;
@@ -131,4 +131,4 @@ function demo({file,current,checkpoint,beforeSign,inspectWire,atReceiver,observe
  }
  return {execute:body=>run(body,false),resolve:body=>run(body,true)};
 }
-module.exports={demo};
+module.exports={inspect,demo};

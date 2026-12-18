@@ -7495,3 +7495,7 @@ Gate optativo sólo loopback demo con receptor explícito. 45/45 pruebas de cont
 ### V4 entrega y reversión de OT con autorización de lote exacto en demo
 
 64/64 comprobaciones combinadas. Se conserva la observación independiente de Seguridad. La prueba de lote firmado y persistencia SQLite no demuestra autorización en el árbol comercial de Firebase.
+
+### V4 persistencia condicional en emulador de recepción, anulación, entrega y reversión
+
+Tres pruebas nativas de Seguridad en namespace demo vacío. Cuatro lotes firmados 101/77/42/40 destinos. Un 200 y un 412 por lote, respaldo y comprobante recuperados. Documento por escenario sin admisión del árbol compartido ni cambios de reglas reales.

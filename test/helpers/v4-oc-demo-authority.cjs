@@ -84,7 +84,7 @@ function demo({initial,current,inspectWire,beforeCommit,loseAck=false}){
      must(!path&&same(o.demoFrame,envelope)&&o.headers['x-sv-demo-frame-hash']===envelope.frame.frameHash);
      const packet=structuredClone({...o.demoFrame,patch:JSON.parse(o.body),auth});
      if(beforeCommit)await beforeCommit(packet,db.race);
-     if(inspectWire)inspectWire({databaseURL,purpose,publicKey,current},u,o,db.tree());
+     if(inspectWire)await inspectWire({databaseURL,purpose,publicKey,current},u,o,db.tree());
      db.commit(packet);
      if(loseAck)throw Error('ACK perdido');
     }else{
@@ -97,4 +97,4 @@ function demo({initial,current,inspectWire,beforeCommit,loseAck=false}){
  }
  return {handle,read:db.read,tree:db.tree,writes:db.writes,replay:db.commit};
 }
-module.exports={demo,databaseURL};
+module.exports={inspect,demo,databaseURL};
