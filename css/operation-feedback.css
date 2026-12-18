@@ -18,5 +18,3 @@
 @keyframes sv-operation-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sv-operation-spinner,#sv-cargando .sv-cargando-cartel>i,.sv-page-transition-spin>i{animation:none}}
 #sv-cargando.sv-cargando[hidden]{display:none}
-#notif.notif{top:50%;left:50%;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box}
-body:has(>#sv-cargando:not([hidden])) #notif.notif.show{opacity:0}
