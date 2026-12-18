@@ -37,7 +37,7 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
   const req=build(n+1);
   phase='reserva';
   const arca={pv,tipo,numero:n+1,fecha:f.fecha,concepto,total:prep.total};
-  if(!await bridge.reserve(job,arca))throw Error('reserva');
+  if(!await bridge.reserve(job,arca))throw Object.assign(Error('Otra solicitud ya tomó esta emisión. Verificá su estado antes de continuar.'),{statusCode:409});
   sent=true;
   const respuesta=validar(await api.emitir(req),req);
   if(respuesta.rechazo){
@@ -53,7 +53,7 @@ async function emitir({db,bridge,api,data,body,prep,actor,enabled}){
  }catch(e){
   if(!sent){
    console.warn('[Fiscal] Sin envío de comprobante',phase);
-   await bridge.rejected(job);
+   if(e.statusCode===409)throw e;
   }
   if(e.statusCode===422)throw e;
   throw Object.assign(Error(sent?'Resultado pendiente. No vuelvas a emitir. Verificá en ARCA el número '+(n+1):('No se envió el comprobante a ARCA. '+({conexion:'Falló la consulta de conexión.',configuracion:'No se pudo leer la configuración fiscal.',numeracion:'No se pudo verificar la numeración.',reserva:'Revisá el estado de la reserva antes de reintentar.'})[phase])),{statusCode:409});
