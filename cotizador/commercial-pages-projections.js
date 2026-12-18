@@ -18,7 +18,7 @@ async function augment({patch,raw,get}){if(!Object.keys(patch).some(p=>/^sisvent
  // Metadata-only sale changes do not need to download or rewrite related payments.
  // Compare the full before/after images excluding only these non-economic fields.
  if(paymentKeys.size===0&&saleKeys.size>0&&!Object.keys(patch).some(p=>p.startsWith('sisventas/presupuestos/'))){
-  const ignored=new Set(['audit','estadoInst','observaciones','obs','factura']),economic=s=>Object.fromEntries(Object.entries(s||{}).filter(([k])=>!ignored.has(k)));
+  const ignored=new Set(['audit','estadoInst','observaciones','obs','factura','emisionesFiscales','facturaAnulada','fechaAnulacionFiscal','facturaAnuladaPor','notaCredito','idNotaCredito','historialFiscal']),economic=s=>Object.fromEntries(Object.entries(s||{}).filter(([k])=>!ignored.has(k)));
   const changes=[];let safe=true;
   for(const id of saleKeys){const before=await raw('sisventas/ventas/'+id),after=await get('sisventas/ventas/'+id),old=await raw(M.ROOT+'/records/sales/'+id);if(!before||!after||!old||!same(economic(before),economic(after))){safe=false;break;}
    const row={...old,installation:String(after.estadoInst||'').slice(0,60),invoiced:!!after.factura,notes:String(after.observaciones||after.obs||'').slice(0,2000),...M.displayFields(after)};

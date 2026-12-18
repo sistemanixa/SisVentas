@@ -43,11 +43,11 @@
     }
     cartel.hidden = pendientes.size === 0;
     var mensajes = Array.from(pendientes.values());
-    cartel.querySelector('span').textContent = mensajes.length ? mensajes[mensajes.length - 1].mensaje : '';
+    cartel.querySelector('span').textContent = mensajes.length ? (mensajes.slice().reverse().find(item=>item.prioridad)||mensajes[mensajes.length - 1]).mensaje : '';
   }
   function mostrar(mensaje, opciones) {
     var id = ++secuencia;
-    pendientes.set(id, {mensaje:String(mensaje || 'Cargando…'), persistir:!!(opciones && opciones.persistirAlNavegar)});
+    pendientes.set(id, {prioridad:!!opciones?.prioridad,mensaje:String(mensaje || 'Cargando…'), persistir:!!(opciones && opciones.persistirAlNavegar)});
     actualizar();
     // Cada operación cierra únicamente su aviso, incluso si hay otras en curso.
     var cerrar = function() { pendientes.delete(id); actualizar(); };
