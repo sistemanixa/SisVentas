@@ -53,3 +53,10 @@ test('La elección de impresión separa el resumen comercial del comprobante con
  c.verFacturaEmitida('', '123','venta',true);assert.equal(llamadas.pop(),'venta');
  assert.equal(venta.factura.cae,'123');
 });
+
+test('Vista de ARCA con CAE guardado no necesita popup ni consulta',async()=>{
+ const v={factura:{fuente:'arca',cae:'123',datos_fiscales:{cae:'123',detalle:[{}]}}};
+ const calls=[],c={_svResolverVentaRegistro:()=>v,imprimirVentaActual:(...args)=>calls.push(args)};
+ require('./helpers/app-functions.cjs').load(c,['verComprobanteFacturaVenta']);
+ await c.verComprobanteFacturaVenta('venta');assert.deepEqual(calls,[[true,null,v,false]]);
+});
