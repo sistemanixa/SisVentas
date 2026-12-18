@@ -36,3 +36,20 @@ test('Domicilio fiscal editable y persistente sin alterar General',async()=>{
  await ctx.svGuardarEmisor({});assert.equal(db.dir,'Local 1');assert.equal(db.fiscal.domicilio,'Local 2');
  ctx.svAfCargar(db);assert.equal(f('dir').value,'Local 2');
 });
+
+test('Las facturas nuevas informan concepto mixto sin selector y las notas conservan el original',()=>{
+ assert.doesNotMatch(app,/sv-concepto/);assert.match(app,/opcionesEmision.concepto=3;/);
+ assert.match(app,/venta: ventaFiscalNC, concepto:snapshot.concepto/);
+ assert.match(app,/<\/strong> · Productos y servicios/);
+});
+
+test('La elección de impresión separa el resumen comercial del comprobante con CAE',()=>{
+ const src=app.slice(app.indexOf('function verFacturaEmitida('),app.indexOf('function _normalizarTipoComprobanteFiscal('));
+ const venta={factura:{fuente:'arca',cae:'123'}};
+ const llamadas=[];
+ const c={_svResolverVentaRegistro:()=>venta,ventaTieneNotaCreditoActiva:()=>false,imprimirVentaActual:(...a)=>llamadas.push(a),verComprobanteFacturaVenta:id=>llamadas.push(id)};
+ vm.runInNewContext(src,c);
+ c.verFacturaEmitida('', '123', 'venta',false);assert.deepEqual(llamadas.pop(),[true,null,venta,true]);
+ c.verFacturaEmitida('', '123','venta',true);assert.equal(llamadas.pop(),'venta');
+ assert.equal(venta.factura.cae,'123');
+});
