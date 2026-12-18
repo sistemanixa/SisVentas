@@ -182,3 +182,84 @@ test('baja integral · autoridad vigente, corte persistente, recuperación y res
  await a.rejects(incomplete.confirm(ticket),{reason:'missing'});
  a.throws(()=>incomplete.recover('s'),{reason:'missing'});
 });
+
+test('F8 condicional · respaldo, revocación, competencia y recuperación sin repetir',async t=>{
+ const {originals,proof}=await scenario(t);
+ const {randomBytes,randomUUID}=require('node:crypto');
+ const {laboratory,namespace}=require('../cotizador/admin-delete-emulator-v4');
+ const {ticket}=require('../js/core/v4/admin-delete-controller');
+ const rows=new Map(),hooks={};
+ let seq=0;
+ // El contrato usa ETag. Este doble sólo acepta llamadas internas y nunca abre un puerto.
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  const endpoint=new URL(url);
+  a.equal(endpoint.origin,'http://127.0.0.1:9876');
+  const name=endpoint.pathname;
+  const tag=()=>'"'+(rows.get(name)?.seq||0)+'"';
+  if(init.method==='PUT'){
+   if(name.endsWith('/state.json')&&hooks.before){
+    const fn=hooks.before;delete hooks.before;await fn();
+   }
+   if(init.headers['if-match']!==tag())return new Response(null,{status:412});
+   rows.set(name,{seq:++seq,text:init.body});
+   if(name.endsWith('/state.json')&&hooks.lost){delete hooks.lost;throw Error('acuse perdido');}
+  }else a.equal(init.method??'GET','GET');
+  return new Response(rows.get(name)?.text||'null',{headers:{etag:tag()}});
+ });
+ const actor={uid:'u',role:'admin',impersonating:false,permissionRevision:1,canDeleteSale:true,canDeleteOT:true,
+  canReversePayment:true,canReverseStock:true,canReversePurchase:true};
+ let live=proof;
+ const token=randomUUID(),options={mode:namespace,host:'127.0.0.1:9876',databaseId:randomUUID(),secret:randomBytes(32),
+  authenticate:id=>id===token?actor:null,
+  readSettlement:({databaseId,cutId})=>live&&({...live,databaseId,cutId})};
+ const lab=laboratory(options);
+ await lab.initialize({kind:'v4-fictional',originals},actor);
+ const original=await lab.inspect();
+ const send=(action,ref)=>lab.dispatch(token,action,ref);
+ await a.rejects(send('preview',{target:{scope:'venta',saleKey:'s'},reverseSales:[]}),{code:'SV_SALE_DELETE_ACTIVITY'});
+ await a.rejects(lab.prepareF8(token,'s'),{reason:'settlement-source'});
+ await lab.refreshSettlement(token,'s');
+ const cancelled=ticket(await lab.prepareF8(token,'s'));
+ a.equal((await send('cancel',cancelled)).status,'cancelled');
+ a.equal((await send('confirm',cancelled)).status,'cancelled');
+ const first=ticket(await lab.prepareF8(token,'s'));
+ actor.canReversePurchase=false;
+ await a.rejects(send('confirm',first),{reason:'settlement-authority'});
+ actor.canReversePurchase=true;
+ live=null;
+ await a.rejects(send('confirm',first),{reason:'settlement-changed'});
+ live=proof;
+ hooks.before=async()=>{live=null;await lab.refreshSettlement(token,'s');};
+ a.equal((await send('confirm',first)).status,'stale');
+ a.deepEqual((await lab.inspect()).raw,original.raw);
+ live=proof;await lab.refreshSettlement(token,'s');
+ const review=await lab.prepareF8(token,'s'),winner=ticket(review),other=ticket(await lab.prepareF8(token,'s'));
+ a.equal(review.archive.net,0);
+ hooks.lost=true;
+ await a.rejects(send('confirm',winner),/acuse perdido/);
+ const writes=seq;
+ live=null;
+ const reboot=laboratory({...options,readSettlement:undefined});
+ const recovered=await reboot.recoverF8(token,'s');
+ const ack=recovered.find(r=>r.status==='committed');
+ a.equal(ack.id,winner.id);a.equal(recovered.filter(r=>r.status==='committed').length,1);
+ a.deepEqual(await reboot.dispatch(token,'confirm',winner),ack);
+ a.equal((await send('confirm',other)).status,'stale');
+ a.equal(seq,writes);
+ const state=await reboot.inspect();
+ a.deepEqual(state.usedEvidence,['event1','event2','event3']);
+ a.equal(state.raw['sisventas/ventas'].s,undefined);
+ a.deepEqual(state.raw['sisventas/pagos'].otherPay,original.raw['sisventas/pagos'].otherPay);
+ a.deepEqual(state.raw['sisventas/inventario_operativo'],original.raw['sisventas/inventario_operativo']);
+ a.deepEqual((await reboot.rehearse(token,ack)).raw,original.raw);
+ a.deepEqual(await reboot.inspect(),state);
+ actor.canReversePayment=false;
+ await a.rejects(reboot.recoverF8(token,'s'),{reason:'settlement-authority'});
+ await a.rejects(send('backup',winner),{reason:'settlement-authority'});
+ actor.canReversePayment=true;
+ const vault=[...rows.keys()].find(k=>k.endsWith('/vault/'+winner.id+'.json'));
+ rows.delete(vault);
+ await a.rejects(send('backup',winner),{reason:'backup'});
+ await a.rejects(send('confirm',winner),{reason:'backup'});
+ a.deepEqual(await reboot.inspect(),state);
+});

@@ -39,11 +39,63 @@ function laboratory(options){
  const {mode,databaseId,authenticate}=options;
  check(mode===namespace&&typeof authenticate==='function','mode');
  const {read,save}=store(options);
+ const reversals=['canReverseStock','canReversePurchase','canReversePayment'];
+ function integral(actor){
+  const profile=rights(actor);
+  return profile.canDeleteSale&&profile.canDeleteOT&&reversals.every(k=>actor[k]===true);
+ }
+ function settlementActor(token,state,expected){
+  const source=authenticate(token),actor=rights(source);
+  check(state.integral===true&&integral(source)&&same(actor,state.grant)&&(!expected||same(actor,expected)),'settlement-authority');
+  return actor;
+ }
+ // Entrada exclusiva del anfitrión. Nunca acepta comprobantes desde dispatch.
+ async function refreshSettlement(token,saleKey){
+  check(typeof options.readSettlement==='function','settlement-source');
+  const target=Controller.input({target:{scope:'venta',saleKey},reverseSales:[]}).target;
+  return transaction(async state=>{
+   const actor=settlementActor(token,state);
+   const context={databaseId,cutId:state.cutId,sourceHash:digest(state.raw),saleKey:target.saleKey};
+   const evidence=structuredClone(await options.readSettlement(Object.freeze(context)));
+   if(evidence!==null){
+    require('./f8-reconciliation-trial-v4').verifySettlement(state.raw,{...context,target},evidence);
+   }
+   settlementActor(token,state,actor);
+   // También una revocación o reemisión idéntica invalida todas las vistas previas.
+   state.settlement=evidence===null?null:{revision:randomUUID(),evidence};
+   return {write:true,value:state.settlement?.revision??null};
+  });
+ }
+ async function verifyFresh(op){
+  check(typeof options.readSettlement==='function','settlement-source');
+  const evidence=await options.readSettlement(Object.freeze({databaseId,cutId:op.cutId,sourceHash:op.sourceHash,saleKey:op.target.saleKey}));
+  check(same(evidence,op.settlement),'settlement-changed');
+ }
+ function currentSettlement(state,op){
+  check(state.settlement?.revision===op.settlementRevision&&same(state.settlement.evidence,op.settlement),'settlement-changed');
+  const ids=[op.settlement.recovery.id,op.settlement.supplier.id,op.settlement.refund.id];
+  check(!ids.some(id=>state.usedEvidence?.includes(id)),'settlement-used');
+  return ids;
+ }
+ async function prepareF8(token,saleKey){
+  const input=Controller.input({target:{scope:'venta',saleKey},reverseSales:[]});
+  return transaction(async state=>{
+   const actor=settlementActor(token,state);
+   check(state.settlement?.evidence.saleKey===saleKey,'settlement-source');
+   const op={...input,id:randomUUID(),at:Date.now(),actor,databaseId,cutId:state.cutId,sourceHash:digest(state.raw),
+    settlement:state.settlement.evidence,settlementRevision:state.settlement.revision};
+   currentSettlement(state,op);await verifyFresh(op);
+   const {proof}=await calculate(op,state.raw);
+   state.reviews[op.id]={op,proof,status:'prepared'};
+   settlementActor(token,state,actor);
+   return {write:true,value:{...input,id:op.id,reviewHash:digest({op,proof}),counts:proof.counts,stock:proof.stock,archive:proof.archive}};
+  });
+ }
  async function initialize(seed,grant){
   check(seed.kind==='v4-fictional','fixture');
   const raw=structuredClone(seed.originals),views=await Plan.project(raw);
   const first=await read('state');
-  check(!first.data&&await save('state',first.tag,{databaseId,grant:rights(grant),cutId:randomUUID(),
+  check(!first.data&&await save('state',first.tag,{databaseId,grant:rights(grant),integral:integral(grant),cutId:randomUUID(),
    raw,views,reviews:{},blockedClients:[],blockedGroups:[],blockedSales:[]}),'exists');
  }
  async function transaction(fn){
@@ -60,7 +112,7 @@ function laboratory(options){
  }
  async function vault(reviewHash,operation,source){
   const key='vault/'+operation.id;
-  const expected={id:operation.id,databaseId,cutId:operation.cutId,reviewHash,raw:source?.raw,guards:source?structuredClone(guards(source)):undefined};
+  const expected={id:operation.id,databaseId,cutId:operation.cutId,reviewHash,...(operation.settlement?{settlement:operation.settlement,settlementRevision:operation.settlementRevision}:{}),raw:source?.raw,guards:source?structuredClone(guards(source)):undefined};
   const first=await read(key);
   if(!first.data&&source)await save(key,first.tag,expected);
   const {data}=await read(key);
@@ -68,6 +120,11 @@ function laboratory(options){
   return data;
  }
  async function calculate(op,raw){
+  if(op.settlement){
+   const plan=await require('./f8-reconciliation-trial-v4').compensation({raw,databaseId,cutId:op.cutId,hash:op.sourceHash},op,op.settlement);
+   const patch={...plan.patch,...plan.finish({sourceHash:op.sourceHash,raw})};
+   return {patch,proof:{counts:plan.counts,stock:plan.stock,archive:plan.archive,planHash:digest(patch)}};
+  }
   const data=await Plan.build({raw,actor:op.actor,operation:op,databaseId,cutId:op.cutId});
   const patch={...data.patch,...data.finish({id:op.id,databaseId,cutId:op.cutId,raw})};
   return {patch,proof:{counts:data.counts,stock:data.stock,planHash:digest(patch)}};
@@ -109,18 +166,26 @@ function laboratory(options){
    const actor=authorize(state),row=state.reviews[id];
    check(row&&same(row.op.actor,actor)&&digest({op:row.op,proof:row.proof})===reviewHash,'ticket');
    const {op,proof}=row;
+   if(op.settlement)settlementActor(token,state,actor);
    if(row.status==='committed'){
     const backup=await vault(reviewHash,op);
     check(row.receipt.backupHash===digest(backup)&&row.receipt.reviewHash===reviewHash,'receipt');
+    if(op.settlement){
+     settlementActor(token,state,actor);
+     check(same(row.receipt.archive,proof.archive)&&digest(backup.settlement)===proof.archive.proofHash,'archive');
+    }
     authorize(state);
     return {value:{...ticket,status:row.status,receiptHash:digest(row.receipt),
      backupHash:row.receipt.backupHash,cutId:row.receipt.cutId}};
    }
    check(action!=='backup','pending');
+   if(row.status==='prepared'&&action!=='cancel'&&op.settlement&&(state.cutId!==op.cutId||state.settlement?.revision!==op.settlementRevision))
+    return {value:{...ticket,status:'stale'}};
    if(row.status!=='prepared'||action==='resolve')return {value:{...ticket,status:row.status}};
    if(action==='cancel')row.status='cancelled';
    else if(state.cutId!==op.cutId||digest(state.raw)!==op.sourceHash)row.status='stale';
    else{
+    const ids=op.settlement?currentSettlement(state,op):null;
     const backup=await vault(reviewHash,op,state);
     const plan=await calculate(op,backup.raw);
     check(same(plan.proof,proof),'plan');
@@ -130,6 +195,14 @@ function laboratory(options){
     state.views=await Plan.project(next);
     state.cutId=randomUUID();
     row.receipt={reviewHash,actor,cutId:state.cutId,backupHash:digest(backup),after:digest(next),views:digest(state.views)};
+    if(ids){
+     check(digest(await vault(reviewHash,op))===row.receipt.backupHash,'backup');
+     await verifyFresh(op);
+     settlementActor(token,state,actor);
+     state.usedEvidence=[...(state.usedEvidence||[]),...ids];
+     row.receipt.archive=proof.archive;
+     state.settlement=null;
+    }
     row.status='committed';
    }
    authorize(state);
@@ -181,7 +254,20 @@ function laboratory(options){
   check(same(await dispatch(token,'backup',ticket),ack),'authority');
   return restored;
  }
- return {initialize,dispatch,insert,rehearse,inspect:async()=>(await read('state')).data,
+ async function recoverF8(token,saleKey){
+  Controller.input({target:{scope:'venta',saleKey},reverseSales:[]});
+  const {data}=await read('state');
+  check(data?.databaseId===databaseId,'database');
+  const actor=settlementActor(token,data);
+  const found=[];
+  for(const row of Object.values(data.reviews)){
+   const {op,proof}=row;
+   if(!op.settlement||op.target.saleKey!==saleKey||!same(op.actor,actor))continue;
+   found.push(await dispatch(token,'resolve',{id:op.id,reviewHash:digest({op,proof})}));
+  }
+  return found;
+ }
+ return {initialize,dispatch,insert,rehearse,refreshSettlement,prepareF8,recoverF8,inspect:async()=>(await read('state')).data,
   revoke:()=>transaction(state=>{state.grant=null;return {write:true};})};
 }
 module.exports={laboratory,namespace};

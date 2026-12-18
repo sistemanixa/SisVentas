@@ -7455,3 +7455,7 @@ Integración de Arquitectura. Paridad de referencias y huella en ambos índices 
 ### V4 Compras prepara lotes por campo con índices y autorización
 
 27/27 pruebas locales. La variante exige autorización explícita, revisión correlativa e historial vigente. Se actualizan referencias y se distinguen 54 rutas mixtas. Sin habilitación ni admisión nativa.
+
+### V4 Bajas integrales condicionadas en proveedor de ensayo
+
+Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el proveedor condicional con ETag simulado. Sólo demo, sin cambiar el montaje de producción.
