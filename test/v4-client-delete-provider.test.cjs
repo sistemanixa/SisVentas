@@ -1,0 +1,119 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {open}=require('../cotizador/client-delete-provider-v4');
+const {roots}=require('../cotizador/local-admin-delete-sqlite-v4');
+const Controller=require('../js/core/v4/admin-delete-controller');
+const {fixture}=require('./helpers/scoped-client-fixture.cjs');
+const group={scope:'grupo',groupKey:'grupo1'};
+const site=clientKey=>({scope:'domicilio',groupKey:'grupo1',clientKey});
+function setup(t){
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'demo-clients-')),hosts=[];
+ const f=fixture(),actor={...f.context.actor,active:true};
+ const user={uid:actor.uid,authUid:actor.uid,permissionRevision:actor.permissionRevision,role:'admin',
+  sessionId:'demo',active:true,impersonating:false};
+ const originals=Object.fromEntries(roots.map(k=>[k,f.context.snapshot.originals[k]||{}]));
+ for(const k of ['principal','segunda']){
+  Object.assign(f.row('clientes')[k],{activo:false,activoRevision:2});
+  f.group.sedes['sede_'+k].activo=false;
+ }
+ const marker=owner=>({kind:'v4-fictional',owner});
+ originals['sisventas/credencialesPorCliente']={principal:{demoA:marker('principal')},otro:{demoC:marker('otro')}};
+ originals['sisventas/credenciales']={'102':{demoB:marker('segunda')}};
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ async function start(seed=true,lose=false){
+  const host=await open({mode:'v4-fictional',directory,session:()=>user,authority:()=>actor,
+   seed:seed?{kind:'v4-fictional',originals}:undefined});
+  hosts.push(host);
+  const calls=[];
+  const api=Controller.create({...host,storage,send:async(action,payload)=>{
+   calls.push(action);
+   const value=await host.send(action,structuredClone(payload));
+   if(lose&&action==='confirm')throw Error('acuse perdido');
+   return structuredClone(value);
+  }});
+  return {host,api,calls};
+ }
+ function read(){
+  const db=new DatabaseSync(path.join(directory,'v4-synthetic.sqlite'),{readOnly:true});
+  try{return JSON.parse(db.prepare('SELECT body FROM cuts ORDER BY seq DESC LIMIT 1').get().body).raw;}
+  finally{db.close();}
+ }
+ t.after(()=>{for(const h of hosts)h.close();fs.rmSync(directory,{recursive:true,force:true});});
+ return {start,actor,user,read,originals};
+}
+for(const scope of ['grupo','principal','segunda'])test('dos sedes inactivas, baja explícita '+scope,async t=>{
+ const f=setup(t),{api,host}=await f.start(true,true),before=f.read();
+ const target=scope==='grupo'?group:site(scope);
+ const review=await api.preview(api.request(target));
+ a.equal(review.counts.credenciales,scope==='grupo'?2:1);
+ a.equal(review.counts.domicilios,scope==='grupo'?2:1);
+ a.equal(review.counts.clientes,scope==='grupo'?2:scope==='segunda'?1:0);
+ a.deepEqual(f.read(),before);
+ a.doesNotMatch(JSON.stringify(review),/demoA|demoB|demoC/);
+ const pending=api.confirm(review);a.equal(api.confirm(review),pending);
+ a.equal((await pending).status,'unknown');host.close();
+ const next=await f.start(false),result=await next.api.resolve();
+ a.equal(result.status,'committed');a.equal(next.api.pending(),null);
+ a.equal((await next.api.backup(result)).backupHash,result.backupHash);
+ a.deepEqual(next.calls,['resolve','backup']);
+ const raw=f.read(),clients=raw['sisventas/clientes'];
+ a.deepEqual(raw['sisventas/credencialesPorCliente'].otro,before['sisventas/credencialesPorCliente'].otro);
+ a.equal(!!raw['sisventas/credencialesPorCliente'].principal,scope==='segunda');
+ a.equal(!!raw['sisventas/credenciales']['102'],scope==='principal');
+ a.equal(!!clients.segunda,scope==='principal');
+ a.equal(!!clients.principal,scope!=='grupo');
+ if(scope!=='grupo')a.equal(clients.principal.activo,false);
+ if(scope==='principal')a.equal(raw['sisventas/clientes_unificados_indice'].principal.sinDomicilio,true);
+});
+test('el cambio de sesión en el mismo objeto impide confirmar',async t=>{
+ const f=setup(t),{api}=await f.start(),before=f.read();
+ const review=await api.preview(api.request(group));
+ f.user.sessionId='nueva';a.throws(()=>api.confirm(review));
+ a.deepEqual(f.read(),before);
+});
+test('dependencia comercial impide borrar y no se admiten operaciones de ventas',async t=>{
+ const f=setup(t);
+ f.originals['sisventas/ventas'].s={id:'V2',clienteFbKey:'segunda',total:22};
+ const {api,host}=await f.start(),before=f.read();
+ await a.rejects(api.preview(api.request(group)),{reason:'sale-permission'});
+ await a.rejects(host.send('preview',{target:{scope:'venta',saleKey:'s'},reverseSales:[]}),{reason:'client-only'});
+ a.deepEqual(f.read(),before);
+});
+for(const kind of ['ajena','ambigua','contenido','incompleta'])test('rechaza semilla '+kind,async t=>{
+ const f=setup(t),row=f.originals['sisventas/credenciales']['102'].demoB;
+ if(kind==='ajena')row.owner='principal';
+ if(kind==='ambigua')f.originals['sisventas/clientes'].otro.id='102';
+ if(kind==='contenido')row.texto='ficticio';
+ if(kind==='incompleta')delete f.originals['sisventas/credenciales'];
+ await a.rejects(f.start(),{code:'SV_LOCAL_DELETE_REVIEW'});
+});
+test('dos vistas del mismo grupo, una sola baja y revisión obsoleta',async t=>{
+ const f=setup(t),one=await f.start(),two=await f.start(false);
+ const first=await one.api.preview(one.api.request(site('segunda')));
+ const stale=await two.api.preview(two.api.request(group));
+ a.equal((await one.api.confirm(first)).status,'committed');
+ const middle=f.read();
+ a.equal((await two.api.confirm(stale)).status,'stale');
+ a.deepEqual(f.read(),middle);
+ a.equal(middle['sisventas/clientes'].principal.activo,false);
+});
+test('cancelar la vista previa conserva sedes y credenciales',async t=>{
+ const f=setup(t),{api}=await f.start(),before=f.read();
+ const review=await api.preview(api.request(group));
+ a.equal((await api.cancel(review)).status,'cancelled');
+ await a.rejects(api.confirm(review));
+ a.deepEqual(f.read(),before);
+});
+test('revocación y cambio de revisión no reutilizan vista previa',async t=>{
+ const f=setup(t),{api}=await f.start(),before=f.read();
+ const review=await api.preview(api.request(group));
+ f.actor.permissionRevision++;f.user.permissionRevision++;
+ a.throws(()=>api.confirm(review));
+ const {host}=await f.start(false);
+ await a.rejects(host.send('confirm',{id:review.id,reviewHash:review.reviewHash}),{reason:'authority'});
+ f.actor.canDeleteClient=false;
+ a.equal(host.current(),false);
+ a.deepEqual(f.read(),before);
+});
