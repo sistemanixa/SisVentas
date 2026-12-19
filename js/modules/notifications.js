@@ -151,7 +151,7 @@
   }
   function mostrarAvisoCriticoPresupuesto(){
     // Retirar el formato central legado. Los avisos importantes viven en la
-    // pila lateral, uno debajo del otro, sin bloquear el trabajo del usuario.
+    // pila del Dashboard, uno debajo del otro, sin bloquear el trabajo del usuario.
     var modalLegado=document.getElementById('modal-aviso-critico-presupuesto');
     if(modalLegado) modalLegado.remove();
     var paginaActiva=document.querySelector('.page.active');
@@ -183,7 +183,18 @@
       stack.id='sv-important-alert-stack';
       stack.className='sv-action-alert-stack sv-important-alert-stack';
       stack.setAttribute('aria-live','assertive');
-      document.body.appendChild(stack);
+      // Reservar espacio real incluso con varias urgencias. Sólo el operador
+      // puede abrirlas o marcarlas como leídas.
+      stack.setAttribute('role','region');
+      stack.setAttribute('aria-label','Avisos importantes');
+      stack.tabIndex=0;
+      Object.assign(stack.style,{
+        position:'static',zIndex:'auto',width:'100%',boxSizing:'border-box',
+        maxHeight:'min(35vh, 320px)',overflowY:'auto',pointerEvents:'auto',
+        gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,320px),1fr))',
+        gridAutoRows:'max-content',marginBottom:'12px'
+      });
+      paginaActiva.prepend(stack);
     }
     avisos.forEach(function(aviso){
       if(document.getElementById(avisoCriticoCardId(aviso.id))) return;
