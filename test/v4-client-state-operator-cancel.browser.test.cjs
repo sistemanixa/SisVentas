@@ -51,12 +51,15 @@ for(const width of [390,1280])for(const action of actions)test('Clientes operado
     canDeleteClient:tienePermiso('clientes.eliminar'),permissionRevision:PERMISOS_ROLES[currentRole].indiceRevision}));
    deletion=await deletionFixture(local.clients.alone,actor);
    await page.exposeFunction('fixtureDeleteRequest',deletion.request);
-   await page.evaluate(()=>{window.SVLegacyClientDeleteV4=Object.fromEntries(['prepare','confirm','resolve'].map(k=>[k,x=>window.fixtureDeleteRequest(k,x)]));});
+   await page.evaluate(()=>{window.SVLegacyClientDeleteV4=Object.fromEntries(['prepare','confirm','resolve'].map(k=>[k,x=>window.fixtureDeleteRequest(k,x)]));renderTablaClientes();});
   }
   const requestsBefore=writes.length;
   if(action==='sin-puerto'){
    assert.equal(await page.evaluate(()=>window.SVLegacyClientDeleteV4==null),true);
-   await row.getByRole('button',{name:'Eliminar cliente',exact:true}).click();
+   const unavailable=row.getByRole('button',{name:'Eliminar cliente',exact:true});
+   assert.equal(await unavailable.isDisabled(),true);
+   // También proteger una invocación tardía que hubiera quedado encolada.
+   await unavailable.evaluate(button=>window.eliminarCliente(button));
    const notice=page.locator('#notif.show');await notice.waitFor();
    assert.match(await notice.innerText(),/La eliminación definitiva no está disponible.*dar de baja.*conservar su historial/);
    assert.equal(await page.locator('.sv-system-dialog-overlay').count(),0);

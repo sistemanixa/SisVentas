@@ -194,7 +194,9 @@
         gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,320px),1fr))',
         gridAutoRows:'max-content',marginBottom:'12px'
       });
-      paginaActiva.prepend(stack);
+      // Los avisos llegan después del primer render. Mantener en su lugar
+      // los controles ya visibles y el par Agenda + gráficos de sales-dashboard.
+      paginaActiva.appendChild(stack);
     }
     avisos.forEach(function(aviso){
       if(document.getElementById(avisoCriticoCardId(aviso.id))) return;
