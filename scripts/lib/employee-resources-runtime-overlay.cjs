@@ -21,7 +21,7 @@ function assembleV4(read){
  const names=[...ACCOUNTS,...CLOTHING,...DERIVED].sort();
  const entries=names.map(n=>[n,read(n).toString('utf8').replace(/\r\n/g,'\n')]);
  const sha=require('node:crypto').createHash('sha256').update(JSON.stringify(entries)).digest('hex');
- if(sha!=='ab02d6724e96144cafd7a9fa87cd0ffa4f0670e0a7da2c63c060a6dfe3d6aa9f')throw Error('Fuentes V4 sin verificar');
+ if(sha!=='5b12c832f0516be6b8d6fd0c69d6e204f2e2702b51b06774322a3ebc4c4071e8')throw Error('Fuentes V4 sin verificar');
  const files=Object.fromEntries(entries);
  const anchor="const api={createSaleDeletePreparationReader:";
  files['labor-rtdb-store.js']=adaptStore(files['labor-rtdb-store.js'],[anchor]);

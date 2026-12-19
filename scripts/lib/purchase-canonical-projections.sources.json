@@ -17,7 +17,7 @@
   },
   {
     "path": "cotizador/labor-guard.js",
-    "sha256": "36c1e332e840e1830d435c3dbd85a31baadc7ce4c5ba0ee760d9c37e9cfff9be"
+    "sha256": "97a61c52317d5502417c68b15b1193e739be9b7a8babf15fe841772b68f64ee0"
   },
   {
     "path": "cotizador/payment-membership-matcher.js",
@@ -65,7 +65,7 @@
   },
   {
     "path": "cotizador/commercial-pages-projections.js",
-    "sha256": "7407945ac78b1cbae758ca64367b8c35266e40d1a061c9e9dc7f89da9f25da9d"
+    "sha256": "c1bd5bfeb1c75275b4bde73d0121d23c615c8593803230856e9ae70772da3ffb"
   },
   {
     "path": "cotizador/commercial-pages-model.js",
@@ -85,7 +85,7 @@
   },
   {
     "path": "cotizador/commercial-models/sales-search-model.js",
-    "sha256": "3f8d6a6deb7ade23ca65a1c9edfb69451df95a9ab1414db54f6f970e91a8049b"
+    "sha256": "7c065c034bef6aefdffc722d0d144995b4723cfd8d4c661f5b282c0811e94497"
   },
   {
     "path": "cotizador/commercial-models/collection-search-model.js",
@@ -105,7 +105,7 @@
   },
   {
     "path": "cotizador/domain-read-policy.js",
-    "sha256": "de0b647275338b01ab838ad7941f74108eba11f36376a9629465fbee54dfcc3a"
+    "sha256": "bbedea1e0d3df2afc1b193401e5c4df853953eea7c664a74d63f8a5d4bfa0d41"
   },
   {
     "path": "cotizador/ot-installation-display-delta.js",
