@@ -33,3 +33,33 @@ for(const [name,change] of Object.entries({
  const f=setup();change(f);await f.api.ensure(f.record);const s=f.api.state(f.record);
  assert.notEqual(s.status,'ready');assert.equal(s.payments,null);assert.ok(!f.calls.includes('http'));f.api.dispose();
 });
+for(const [name,mutate] of Object.entries({
+ cycle:f=>f.record.conversionId='otra',identity:f=>f.record.id='otra',revision:f=>f.record._svReadRevision=9,
+ person:f=>f.record.responsableUid='otra',permission:f=>f.env.permisoModulo=m=>m==='venta',
+ source:f=>f.env.SVSalePaymentHistorySDK=false,offline:f=>f.env.navigator={onLine:false}
+}))test('SDK retira historial ya mostrado por '+name,async()=>{
+ const f=setup();await f.api.ensure(f.record);assert.equal(f.api.state(f.record).status,'ready');
+ mutate(f);assert.equal(f.api.state(f.record).payments,null);f.api.dispose();
+});
+test('SDK rechaza otra conversión recibida para la misma clave',async()=>{
+ const f=setup();
+ f.data['sisventas/ventas/s']={...f.record,conversionId:'nueva'};
+ f.marker.conversionId=f.row.conversionId='nueva';
+ assert.equal((await f.api.ensure(f.record)).status,'error');f.api.dispose();
+});
+test('SDK rechaza identidad histórica ambigua',async()=>{
+ const f=setup();for(const x of [f.marker,f.row,f.record])x.conversionId='';
+ assert.equal((await f.api.ensure(f.record)).status,'error');f.api.dispose();
+});
+test('SDK una autorización retirada no revive la respuesta anterior',async()=>{
+ const f=setup();await f.api.ensure(f.record);
+ f.env.permisoModulo=()=>false;assert.equal(f.api.state(f.record).payments,null);
+ f.env.permisoModulo=()=>true;assert.equal(f.api.state(f.record).payments,null);
+ f.marker.revision++;assert.equal((await f.api.ensure(f.record)).status,'error');
+ assert.equal(f.calls.length,6);f.api.dispose();
+});
+for(const amount of [true,' ',[],{}])test('SDK saldo histórico inválido '+JSON.stringify(amount),async()=>{
+ const f=setup();f.history.source='legacy';f.history.count=0;delete f.history.payments;
+ f.record.totalPagado=amount;f.history.paidAmount=Number(amount)||0;
+ assert.equal((await f.api.ensure(f.record)).status,'error');f.api.dispose();
+});

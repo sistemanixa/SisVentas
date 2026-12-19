@@ -17,7 +17,7 @@ async function main(){
  sv_permisos:index.build(Object.fromEntries(roles.map(r=>[r,{permitidos:[],bloqueados:[]}]))),
  sv_sale_payment_history:{v1:{records:{s:record},current:{s:marker}}}};
  const coverage={schema:1,ready:true,generation:'g',sequence:2,matcherHash:'a'.repeat(64)};
- state.sv_sale_payment_history.v1.coverage={...coverage,saleCount:1};
+ state.sv_sale_payment_history.v1.coverage={...coverage,saleCount:1,revision:1};
  state.sv_labor_indexes={paymentRefs_v1:{coverage}};
  const db=await create({runtime,exactRules:true,state});
  try{
@@ -44,6 +44,8 @@ async function main(){
   }
   console.log('list/write DENY');
   for(const [label,mutate] of Object.entries({
+   snapshot:x=>x.sv_sale_payment_history.v1.coverage.revision++,
+   missingRevision:x=>delete x.sv_sale_payment_history.v1.coverage.revision,
    index:x=>x.sv_labor_indexes.paymentRefs_v1.coverage.sequence++,
    matcher:x=>x.sv_labor_indexes.paymentRefs_v1.coverage.matcherHash='b'.repeat(64),
    offline:x=>x.sv_sale_payment_history.v1.coverage.ready=false,

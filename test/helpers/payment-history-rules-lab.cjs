@@ -17,7 +17,7 @@ function build(bytes){
  ...['generation','sequence','matcherHash'].map(k=>v(cov,k)+'==='+v(idx,k)),
  v(cov,'generation')+'==='+v(key,'generation'),field(cov,'matcherHash')+'.isString()',v(cov,'matcherHash')+".length===64",
  ...['sequence','saleCount'].flatMap(k=>[field(cov,k)+'.isNumber()',v(cov,k)+'%1===0',v(cov,k)+'>=0']),
- v(cov,'saleCount')+'>0',
+ v(cov,'saleCount')+'>0',v(cov,'revision')+'==='+v(key,'revision'),
  "auth!=null",v(cfg,'indiceVersion')+'===2',v(cfg,'indiceModulos/detalle')+'===true',
  '('+base.ventas.$a['.read'].replaceAll('data.',sale+'.')+')','('+base.pagos['.read']+')',
  field(sale,'id')+'.isString()',v(sale,'id')+"!==''",v(key,'schema')+'===1',v(key,'saleKey')+'===$saleKey',

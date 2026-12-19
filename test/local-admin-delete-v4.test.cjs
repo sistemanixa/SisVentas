@@ -318,3 +318,41 @@ test('el plan no borra un documento que usa una venta de otro grupo',async t=>{
  await a.rejects(db.prepare(f.target));
  a.deepEqual(db.inspect().raw,f.seed.originals);
 });
+for(const shape of ['lista','mapa'])test('baja con acuse perdido conserva documento de otra venta en '+shape,async t=>{
+ const f=make();sales(f);
+ const shared={comprobanteAdjunto:{refKey:'doc'},monto:10.01};
+ f.row('ventas').other.pagos=shape==='lista'?[shared]:{old:shared};
+ f.row('pagos').payment_second.comprobanteRef='doc';
+ Object.assign(f.row('cobros_adjuntos'),{doc:{archivo:'compartido'},payment_second:{archivo:'propio'}});
+ let lost=true;
+ const {db,options}=await local(t,f,stage=>{if(stage==='committed'&&lost){lost=false;throw Error('acuse perdido');}});
+ const before=db.inspect(),ticket=await db.prepare(f.target);
+ await a.rejects(db.confirm(ticket),/acuse perdido/);
+ const fresh=await open(options);
+ try{
+  const result=fresh.status(ticket);
+  a.equal(result.status,'committed');
+  a.deepEqual(await fresh.confirm(ticket),result);
+  const raw=fresh.inspect().raw;
+  a.deepEqual(raw['sisventas/cobros_adjuntos'],{doc:{archivo:'compartido'}});
+  a.deepEqual(raw['sisventas/ventas'].other,f.row('ventas').other);
+  a.equal(result.receipt.counts.cobros_adjuntos,1);
+  const prior=f.actor.permissionRevision;
+  f.actor.permissionRevision++;
+  a.throws(()=>fresh.status(ticket));
+  await a.rejects(fresh.confirm(ticket));
+  f.actor.permissionRevision=prior;
+  await fresh.restore({id:ticket.id,receiptHash:result.receipt.hash});
+  a.deepEqual(fresh.inspect().raw,before.raw);
+ }finally{fresh.close();}
+});
+for(const source of ['global','embebido'])test('un grupo histórico de otra venta impide la baja '+source,async t=>{
+ const f=make();sales(f);
+ f.row('pagos').payment_second.grupoPago='g';
+ f.row('cobros_grupos').g={grupoPago:'g',pagoKeys:{payment_second:true},monto:10.01,cantidadImputaciones:1};
+ if(source==='global')f.row('pagos').payment_other.pagoCuentaGrupo='g';
+ else f.row('ventas').other.pagos=[{pagoCuentaGrupo:'g',monto:10.01}];
+ const {db}=await local(t,f);
+ await a.rejects(db.prepare(f.target),{reason:'shared-group'});
+ a.deepEqual(db.inspect().raw,f.seed.originals);
+});

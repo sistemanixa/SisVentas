@@ -5,12 +5,15 @@
   const liveEntries=new Set(),events=['sisventas:page-changed','sisventas:session-ended','sisventas:session-ready','sisventas:role-changed'];
   const validKey=k=>typeof k==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
   const idle=()=>({status:'idle',payments:null,complete:false});
-  function context(){const role=env.currentRole,detail=env.document?.getElementById?.('venta-detalle-view');return {uid:env.currentUserUid,user:env.fbAuth?.currentUser,auth:env.fbAuth,db:env.fbDB,role,permissionRevision:env.PERMISOS_ROLES?.[role]?.indiceRevision,epoch:env._svOperacionesSesionEpoch||0,route:env.location?.hash,viewAs:env._impersonacionOriginal,selected:env._ventaDetalleActual,visible:!env.document?.hidden&&!!detail&&!detail.hidden&&detail.style.display!=='none',allowed:env.permisoModulo?.('venta')===true||env.permisoModulo?.('detalle')===true};}
-  function current(e){const c=context(),s=e.context;return !disposed&&e.generation===generation&&c.visible&&c.allowed&&!c.viewAs&&c.uid&&c.user?.uid===c.uid&&['uid','user','auth','db','role','permissionRevision','epoch','route','viewAs'].every(k=>c[k]===s[k])&&(c.selected===s.selected||c.selected===e.fresh)&&c.selected?.fbKey===e.key;}
-  function cancel(e){e.loading?.cancel();e.loading=null;liveEntries.delete(e);}
+  const snapshot=r=>JSON.stringify([r?.id,r?.conversionId,r?.presupuestoFbKey,r?.responsableUid,r?._svReadRevision,r?._svReadOperation,r?.totalPagado]);
+  // A key-only opening resolves the original. Never replace an identity already displayed.
+  const sameSale=(a,b)=>['id','conversionId','presupuestoFbKey'].every(k=>!Object.hasOwn(a,k)||(a[k]??null)===(b[k]??null));
+  function context(){const role=env.currentRole,detail=env.document?.getElementById?.('venta-detalle-view');const sdk=env.SVSalePaymentHistorySDK===true;return {sdk,uid:env.currentUserUid,user:env.fbAuth?.currentUser,auth:env.fbAuth,db:env.fbDB,role,permissionRevision:env.PERMISOS_ROLES?.[role]?.indiceRevision,epoch:env._svOperacionesSesionEpoch||0,route:env.location?.hash,viewAs:env._impersonacionOriginal,selected:env._ventaDetalleActual,visible:!env.document?.hidden&&!!detail&&!detail.hidden&&detail.style.display!=='none',allowed:sdk?env.navigator?.onLine!==false&&env.permisoModulo?.('detalle')===true&&Number.isSafeInteger(env.PERMISOS_ROLES?.[role]?.indiceRevision)&&env.PERMISOS_ROLES[role].indiceRevision>0:env.permisoModulo?.('venta')===true||env.permisoModulo?.('detalle')===true};}
+  function current(e){const c=context(),s=e.context;return !e.retired&&!disposed&&e.generation===generation&&c.visible&&c.allowed&&!c.viewAs&&c.uid&&c.user?.uid===c.uid&&['sdk','uid','user','auth','db','role','permissionRevision','epoch','route','viewAs'].every(k=>c[k]===s[k])&&(c.selected===s.selected||c.selected===e.fresh)&&c.selected?.fbKey===e.key&&(!c.sdk||snapshot(c.selected)===(c.selected===e.fresh?e.freshSnapshot:e.selectedSnapshot));}
+  function cancel(e){e.retired=true;e.loading?.cancel();e.loading=null;liveEntries.delete(e);}
   function reset(record){generation++;for(const e of liveEntries)cancel(e);entries=new WeakMap();}
-  function blockedCurrent(e){const c=context(),s=e.context;return !disposed&&e.generation===generation&&['uid','user','auth','db','role','permissionRevision','epoch','route','viewAs','selected'].every(k=>c[k]===s[k]);}
-  function state(record){const e=record&&entries.get(record);return e&&(current(e)||e.blocked&&blockedCurrent(e))?structuredClone(e.state):idle();}
+  function blockedCurrent(e){const c=context(),s=e.context;return !disposed&&e.generation===generation&&['sdk','uid','user','auth','db','role','permissionRevision','epoch','route','viewAs','selected'].every(k=>c[k]===s[k]);}
+  function state(record){const e=record&&entries.get(record);if(e&&(current(e)||e.blocked&&blockedCurrent(e)))return structuredClone(e.state);if(e?.context.sdk&&!e.retired)cancel(e);return idle();}
   function validate(data,key){
    const h=data?.paymentHistory,r=data?.record;
    if(data?.ok!==true||!r||typeof r!=='object'||Array.isArray(r)||data.fbKey!==undefined&&data.fbKey!==key||r.fbKey!==undefined&&r.fbKey!==key||h?.schema!==1||!['global','embedded','legacy'].includes(h.source)||h.complete!==true||!Array.isArray(h.payments)||typeof h.paidAmount!=='number'||!Number.isFinite(h.paidAmount)||h.paidAmount<0)throw Error('No se pudo verificar el historial de pagos.');
@@ -41,7 +44,7 @@
    const record=await point('sisventas/ventas/'+key);
    const h=row?.paymentHistory;
    const fail=()=>{throw Error('El historial de cobros requiere actualización.');};
-   if(!record||!record.id||env.currentRole!=='admin'&&record.responsableUid!==env.currentUserUid||row?.schema!==1||row.saleKey!==key||row.saleId!==String(record.id)||row.complete!==true||
+   if(typeof record?.id!=='string'||!record.id.trim()||record.conversionId!=null&&(typeof record.conversionId!=='string'||!record.conversionId.trim())||env.currentRole!=='admin'&&record.responsableUid!==env.currentUserUid||row?.schema!==1||row.saleKey!==key||row.saleId!==String(record.id)||row.complete!==true||
       (row.conversionId??null)!==(record.conversionId??null)||!Number.isSafeInteger(row.revision)||row.revision<1||
       typeof row.generation!=='string'||!row.generation||!Number.isSafeInteger(h?.count)||h.count<0)fail();
    const payments=h.payments??[];
@@ -51,7 +54,11 @@
     const money=env.SVCommercialMoney||(typeof module==='object'&&module.exports?require('./commercial-money.v1.js'):null);
     if(!money||money.sum(amounts)!==h.paidAmount)fail();
    }
-   if(h.source==='legacy'&&Number(record.totalPagado||record.pagado||record.montoPagado||0)!==h.paidAmount)fail();
+   if(h.source==='legacy'){
+    const amount=record.totalPagado??record.pagado??record.montoPagado??0;
+    if(typeof amount!=='number'&&!(typeof amount==='string'&&/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(amount.trim())))fail();
+    if(Number(amount)!==h.paidAmount)fail();
+   }
    const marker=await point(base+'current/'+key);
    if(marker?.complete!==true||marker.generation!==row.generation||marker.revision!==row.revision||marker.saleId!==row.saleId||
       (marker.conversionId??null)!==(row.conversionId??null))fail();
@@ -62,12 +69,14 @@
    const old=entries.get(record);if(old?.blocked&&blockedCurrent(old)&&!retry)return old.promise;if(old&&current(old)&&(!retry||old.state.status==='pending'||old.state.status==='ready'))return old.promise;
    if(old&&current(old)&&old.state.status==='error'&&!retry)return old.promise;
    if(old)cancel(old);
-   const e={key:record.fbKey,context:context(),generation,state:{status:'pending',payments:null,complete:false},fresh:null,loading:null};entries.set(record,e);
+   const e={key:record.fbKey,selectedSnapshot:snapshot(record),context:context(),generation,state:{status:'pending',payments:null,complete:false},fresh:null,loading:null};entries.set(record,e);
    if(!validKey(e.key)||!current(e)){e.blocked=true;e.state={status:'error',payments:null,complete:false,message:'No se pudo identificar la venta o verificar el acceso a sus pagos.'};e.promise=Promise.resolve().then(()=>{if(blockedCurrent(e)&&typeof onReady==='function')onReady(null,structuredClone(e.state));return structuredClone(e.state);});return e.promise;}
    liveEntries.add(e);e.loading=env.SVDataReadiness?.beginSource('salePaymentHistory','sale-payment-history:'+e.key);
    e.promise=(async()=>{let fresh=null;try{
     const data=await readHistory(e.key,()=>current(e));if(!current(e))return idle();
-    const answer=validate(data,e.key);fresh=e.fresh=answer.record;e.state=answer.state;entries.set(fresh,e);e.loading?.ready();
+    const answer=validate(data,e.key);
+    if(e.context.sdk&&!sameSale(record,answer.record))throw Error('La venta cambió.');
+    fresh=e.fresh=answer.record;e.freshSnapshot=snapshot(fresh);e.state=answer.state;entries.set(fresh,e);e.loading?.ready();
    }catch(error){if(!current(e))return idle();e.state={status:'error',payments:null,complete:false,message:'No se pudieron cargar los pagos. Volvé a intentar.'};e.loading?.error(e.state.message);
    }finally{if(!current(e))cancel(e);}
    if(current(e)&&typeof onReady==='function')onReady(fresh,structuredClone(e.state));return structuredClone(e.state);
@@ -78,10 +87,10 @@
   function opening(isCurrent){
    if(typeof isCurrent!=='function')throw TypeError('Falta el contexto de apertura.');
    reset();const captured=context(),turn=generation,owner={loading:null};let used=false,consumed=false,cancelled=false,answer=null,key=null,loading=null;
-   function check(){const c=context();if(disposed||cancelled||turn!==generation||!isCurrent()||!c.visible||!c.allowed||c.viewAs||!c.uid||c.user?.uid!==c.uid||captured.selected!=null||c.selected!==captured.selected||!['uid','user','auth','db','role','permissionRevision','epoch','route','viewAs'].every(k=>c[k]===captured[k]))throw Object.assign(Error('La apertura de la venta cambió.'),{name:'AbortError'});}
+   function check(){const c=context();if(disposed||cancelled||turn!==generation||!isCurrent()||!c.visible||!c.allowed||c.viewAs||!c.uid||c.user?.uid!==c.uid||captured.selected!=null||c.selected!==captured.selected||!['sdk','uid','user','auth','db','role','permissionRevision','epoch','route','viewAs'].every(k=>c[k]===captured[k]))throw Object.assign(Error('La apertura de la venta cambió.'),{name:'AbortError'});}
    return Object.freeze({
     async read(id){check();if(used||!validKey(id))throw Error('La lectura de apertura no se puede reutilizar.');used=true;key=id;loading=owner.loading=env.SVDataReadiness?.beginSource('salePaymentHistory','sale-payment-opening:'+key);liveEntries.add(owner);try{const data=await readHistory(key,()=>{check();return true;});check();answer=validate(data,key);return structuredClone(answer.record);}catch(error){if(error.name==='AbortError')cancel(owner);else loading?.error('No se pudieron cargar la venta y sus pagos.');throw error;}},
-    commit(record){check();if(consumed||!answer||!record||record.fbKey!==key||JSON.stringify(Object.fromEntries(Object.keys(answer.record).map(k=>[k,record[k]])))!==JSON.stringify(answer.record))throw Error('El original no corresponde a la consulta de apertura.');consumed=true;const e={key,context:captured,generation:turn,state:answer.state,fresh:record,loading,promise:Promise.resolve(structuredClone(answer.state))};entries.set(record,e);liveEntries.delete(owner);liveEntries.add(e);loading?.ready();answer=null;},
+    commit(record){check();if(consumed||!answer||!record||record.fbKey!==key||JSON.stringify(Object.fromEntries(Object.keys(answer.record).map(k=>[k,record[k]])))!==JSON.stringify(answer.record))throw Error('El original no corresponde a la consulta de apertura.');consumed=true;const e={key,context:captured,generation:turn,state:answer.state,fresh:record,freshSnapshot:snapshot(record),loading,promise:Promise.resolve(structuredClone(answer.state))};entries.set(record,e);liveEntries.delete(owner);liveEntries.add(e);loading?.ready();answer=null;},
     cancel(){cancelled=true;answer=null;cancel(owner);loading=null;}
    });
   }

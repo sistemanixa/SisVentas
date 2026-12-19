@@ -1,3 +1,7 @@
+## Integración V4 local · 19/12/2026
+
+0bde5c76 reúne 3fcaa344, la lectura opcional de historial y e58ec19a. La baja conserva documentos referidos por pagos internos de otras ventas. La lectura invalida el resultado al cambiar responsable, sesión, revisión o ciclo. Pasaron 252 pruebas Node conjuntas de detalle, baja, domicilios y circuito de compra con OT. El historial directo sigue apagado hasta acreditar invalidación atómica en todos los escritores y reglas completas. El ensayo compartido por documento en emulador no acredita el árbol comercial. Sin publicación.
+
 ## ARCA directa · 17/12/2026
 
 Emisor editable en Configuración, domicilio del punto de venta independiente y datos históricos conservados. Integración con emitirArca y firma KMS. 127 pruebas fiscales locales aprobadas. La verificación de numeración en la nube no acredita emisión. V4 queda sin publicar. Verificar padrón externo por separado.

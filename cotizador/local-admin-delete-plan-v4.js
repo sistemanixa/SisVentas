@@ -154,13 +154,16 @@ function documents(raw,patch,sales){
  const attachments=base+'cobros_adjuntos/',historic=base+'cobros_cuenta_adjuntos/';
  const touched=new Set(),retained=new Set(),groupsUsed=new Set();
  const salesRefs=new Set(sales.flatMap(k=>Match.saleKeys({...raw[base+'ventas'][k],fbKey:k}).exactas));
- for(const [id,row]of Object.entries(payments)){
-  const selected=removed(id),set=selected?touched:retained;
-  for(const doc of [id,row.comprobanteRef,row.comprobanteAdjunto?.refKey].filter(Boolean)){
+ function references(set,row,ids){
+  for(const doc of [...ids,row.comprobanteRef,row.comprobanteAdjunto?.refKey].filter(Boolean)){
    check(key(doc),'document-key');set.add(attachments+doc);
   }
   const groupKey=row.pagoCuentaGrupo||(row.comprobanteCuenta&&row.grupoPago);
   if(groupKey){check(key(groupKey),'group-key');set.add(historic+groupKey);}
+ }
+ for(const [id,row]of Object.entries(payments)){
+  const selected=removed(id);
+  references(selected?touched:retained,row,[id]);
   if(!selected)continue;
   if(row.grupoPago){
    check(groups[row.grupoPago]?.pagoKeys?.[id]===true,'payment-group');
@@ -177,12 +180,28 @@ function documents(raw,patch,sales){
   check(group.grupoPago===id&&plain(group.pagoKeys),'group-proof');
   const ids=Object.keys(group.pagoKeys);
   check(Object.entries(payments).every(([k,p])=>p.grupoPago!==id||ids.includes(k)),'group-membership');
+  check(Object.entries(payments).every(([k,p])=>p.pagoCuentaGrupo!==id||ids.includes(k)),'shared-group');
   check(ids.length>0&&ids.length===group.cantidadImputaciones&&ids.every(k=>group.pagoKeys[k]===true&&
    removed(k)&&payments[k]?.grupoPago===id&&Money.isAmount(payments[k].monto)&&payments[k].monto>0&&
    (!payments[k].moneda||payments[k].moneda==='ARS')),'shared-group');
   check(Money.isAmount(group.monto)&&Money.sum(ids.map(k=>payments[k].monto))===group.monto,'group-amount');
   if(group.adjuntoKey){check(key(group.adjuntoKey),'attachment');touched.add(attachments+group.adjuntoKey);}
   patch[base+'cobros_grupos/'+id]=null;
+ }
+ // Una venta histórica puede seguir resolviendo un comprobante sin fila global.
+ // La posición de una lista no es la clave del pago.
+ const deleting=new Set(sales);
+ for(const [saleKey,sale]of Object.entries(raw[base+'ventas'])){
+  if(deleting.has(saleKey)||sale.pagos==null)continue;
+  const list=Array.isArray(sale.pagos);
+  check(list||plain(sale.pagos),'payment-history');
+  for(const [id,row]of Object.entries(sale.pagos)){
+   if(row==null)continue;
+   check(plain(row),'payment-history');
+   references(retained,row,[row.fbKey,list?null:id]);
+   for(const group of [row.grupoPago,row.pagoCuentaGrupo])
+    check(!groupsUsed.has(group),'shared-group');
+  }
  }
  for(const path of touched){
   const [root,domain,id]=path.split('/');
