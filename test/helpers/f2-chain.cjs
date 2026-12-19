@@ -46,7 +46,7 @@ async function move({lab,current,pairs,purpose,operationId,before}){
  a.equal(sends,1);
  return saved;
 }
-async function run(t,request,second,{setup,final}={}){
+async function run(t,request,second,{setup,final,partial=false,stopInCustody=false}={}){
  a.ok(typeof request==='function'&&typeof second==='function'&&request!==second);
  const channel=new (require('node:async_hooks').AsyncLocalStorage)();
  const other=fn=>channel.run(second,fn);
@@ -108,7 +108,7 @@ async function run(t,request,second,{setup,final}={}){
   verify(next);
  }
  const orderKey=data.sisventas.ventas.s.ordenesCompraIds[0],order=data.sisventas.ordenes[orderKey];
- const input={orderKey,expectedRevision:order._svReadRevision,lines:[{index:0,quantity:2,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]};
+ const input={orderKey,expectedRevision:order._svReadRevision,lines:[{index:0,quantity:partial?1:2,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]};
  const pairs={delivery:keys.delivery,undoDelivery:keys.undoDelivery};
  for(const [i,kind] of ['receipt','delivery','undoDelivery','annul'].entries()){
   const operationId=ids[i],before=await lab.read();
@@ -117,12 +117,32 @@ async function run(t,request,second,{setup,final}={}){
   steps.push({kind,operationId});
   verify(await lab.read());
   const stock=data.sisventas.inventario_operativo.p0,ot=data.sisventas.ordenes_trabajo.ot;
+  if(partial&&i===1){
+   const remito=ot.remitosEntrega[ids[1]];
+   a.deepEqual(remito.ajustesStock,[{productoKey:'p0',disponible:1,regularizado:1,entregado:2,saldo:0,sinRegistro:false}]);
+  }
+  if(partial&&stopInCustody&&i===1){
+   const prior=await lab.read();
+   const operationId='annulInCustody';
+   await a.rejects(oc({lab,current,keys:keys.annul,purpose:'annul',operationId,request:input}),e=>{
+    t.diagnostic(JSON.stringify({inCustody:e.code,cause:e.cause?.code,message:e.message}));
+    return e.code==='SV_OC_ANNUL_UNCONFIRMED'&&e.cause?.code==='SV_PURCHASE_ANNUL_REVIEW';
+   });
+   a.equal(await lab.recover(operationId),null);
+   a.deepEqual(await lab.read(),prior);
+   for(const step of steps)a.ok(await other(()=>lab.recover(step.operationId)));
+   const trace=observer.report();
+   a.deepEqual([trace.seeds,trace.commits,trace.conflicts],[1,5,1]);
+   t.diagnostic(JSON.stringify({steps,trace}));
+   return {steps,revision:prior.revision,trace};
+  }
+  if(partial&&i===2)a.equal(ot.audit[0].ajusteAnulado,1);
   const s=data.sisventas;
   a.deepEqual(F.normalizeRtdb(s.listados_resumen.ordenes_trabajo.ot),F.normalizeRtdb(Lists.summary('ordenes_trabajo',ot)));
   a.deepEqual(s.compras_resumen.inventario_operativo.p0,Op.summary('inventario_operativo',stock));
   a.deepEqual(s.compras_resumen.ordenes[orderKey],Op.summary('ordenes',s.ordenes[orderKey]));
   a.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision,ot.materiales[0].entregada,data.sisventas.ventas.s.costoTotal],
-    [[2,0,1,0,44],[0,0,2,2,44],[2,0,3,0,44],[0,0,4,0,40]][i]);
+    (partial?[[1,1,1,0,42],[0,1,2,2,42],[1,1,3,0,42],[0,0,4,0,40]]:[[2,0,1,0,44],[0,0,2,2,44],[2,0,3,0,44],[0,0,4,0,40]])[i]);
  }
  const saved=await lab.read();
  for(const {operationId} of steps){
@@ -131,7 +151,7 @@ async function run(t,request,second,{setup,final}={}){
   a.deepEqual(await lab.recover(operationId),ack);
  }
  a.deepEqual(await other(()=>lab.read()),saved);
- a.equal(data.sisventas.ordenes_trabajo.ot.audit[0].reintegro,2);
+ a.equal(data.sisventas.ordenes_trabajo.ot.audit[0].reintegro,partial?1:2);
  a.equal(data.sisventas.ordenes_trabajo.ot.audit[0].remito.id,ids[1]);
  a.deepEqual(Object.keys(data.sisventas.ordenes_trabajo.ot.remitosEntrega||{}),[]);
  a.equal(data.sv_purchase_receipt_origins.v1.receipt01.reversedBy,'annul01');

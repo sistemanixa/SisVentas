@@ -1,6 +1,6 @@
 'use strict';
 const a=require('node:assert/strict');
-require('node:test')('F2 one tree with two independent request ports and competing signed confirmations',async t=>{
+for(const mode of ['full','partial','partial-stop'])require('node:test')(mode+' F2 one tree with two independent request ports and competing signed confirmations',async t=>{
  for(const [key,value] of Object.entries({FIREBASE_DATABASE_EMULATOR_HOST:'127.0.0.1:9909',SV_JOINT_EXCLUSIVE:'demo-joint-19480372-1245'})){
   const old=process.env[key];
   t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old;});
@@ -16,8 +16,9 @@ require('node:test')('F2 one tree with two independent request ports and competi
   }else a.equal(init.method??'GET','GET');
   return Response.json(state,{headers:{etag:JSON.stringify(String(writes))}});
  };
- const {revision}=await require('./helpers/f2-chain.cjs').run(t,connect(0),connect(1));
- a.deepEqual(puts,[7,1]);
- a.equal(writes,8);
- a.equal(revision,8);
+ const {revision}=await require('./helpers/f2-chain.cjs').run(t,connect(0),connect(1),{partial:mode!=='full',stopInCustody:mode==='partial-stop'});
+ const expected=mode==='partial-stop'?6:8;
+ a.deepEqual(puts,[expected-1,1]);
+ a.equal(writes,expected);
+ a.equal(revision,expected);
 });
