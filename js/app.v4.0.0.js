@@ -11806,6 +11806,25 @@ function toggleNotificacionesPanel() {
 var _svHistorialPaginas = [];
 var _svNavegandoAtras = false;
 var _svAplicandoRuta = false;
+function svPrepararRecargaInicio() {
+  var hash = window.location?.hash;
+  if (!hash || hash === '#/dashboard') return;
+  try {
+    if (window.performance?.getEntriesByType?.('navigation')?.[0]?.type !== 'reload') return;
+  } catch (_) { return; }
+  window._svInicioTrasRecarga = function() {
+    window._svInicioTrasRecarga = null;
+    if (window.location.hash !== hash || !permisoModulo('dashboard')) return;
+    var history = window.history;
+    if (!history?.replaceState) return;
+    var state = Object.assign({}, history.state, {sisventasPage:'dashboard'});
+    delete state.svPurchaseOrderDetail;
+    delete state.svCursor;
+    history.replaceState(state, '', window.location.pathname + window.location.search + '#/dashboard');
+  };
+}
+svPrepararRecargaInicio();
+
 var _SV_HISTORIAL_PAGINAS_KEY = 'sisventas:historial-paginas';
 
 var _svHistorialContexto = null;
@@ -15153,6 +15172,7 @@ function svIniciarCargaPantalla() {
       if(!vigente())return {cancelled:true};
       inicio.permisosListos=true;
       guardDatos=svCapturarContextoOperacion();
+      window._svInicioTrasRecarga?.();
       _svAbrirRutaActual();
       if(!_svPaginaDesdeRuta())_svActualizarRuta(paginaActual(),true);
       if(!vigente()||!guardDatos())return {cancelled:true};
