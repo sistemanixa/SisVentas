@@ -36215,20 +36215,54 @@ function _cobroRutasComprobante(pago, referencia) {
   return rutas;
 }
 
-async function verOAdjuntarDocumentoCobro(fbKey, tieneAdjunto) {
+async function verOAdjuntarDocumentoCobro(fbKey, tieneAdjunto, botonDetalle) {
   if (!fbKey) return;
-  var pago = _cobroPagoPorKey(fbKey);
+  var pago = botonDetalle ? null : _cobroPagoPorKey(fbKey);
+  var venta = window._ventaDetalleActual, lector = window._svVentaPaymentHistoryReader;
+  var identidad = function(){ return JSON.stringify([venta?.fbKey,venta?.id,venta?.conversionId,venta?.presupuestoFbKey]); };
+  var ciclo = identidad(), fila, solicitud, visor = verOAdjuntarDocumentoCobro;
+  function sigueEnFicha(){ return !botonDetalle || JSON.stringify(filaActual()) === JSON.stringify(fila); }
+  function filaActual() {
+    if (!venta || venta !== window._ventaDetalleActual || ciclo !== identidad() ||
+        !botonDetalle.isConnected || botonDetalle.dataset.paymentKey !== fbKey || lector !== window._svVentaPaymentHistoryReader) return;
+    var h = lector?.state(venta);
+    if (h?.status !== 'ready' || !h.complete || h.source !== 'global') return;
+    var filas = h.payments.filter(function(p){ return p.fbKey === fbKey && p.hasReceipt === tieneAdjunto; });
+    if (filas.length === 1) return filas[0];
+  }
+  if (botonDetalle) {
+    fila = filaActual();
+    if (!fila || (visor.activo?.boton === botonDetalle && visor.activo.vigente())) return;
+    solicitud = visor.activo = {boton:botonDetalle,vigente:function(){ return documentoVigente(); }};
+  }
   var dbDocumento = window.fbDB, authDocumento = window.fbAuth?.currentUser, uidDocumento = window.currentUserUid, rolDocumento = window.currentRole, revisionDocumento = window.PERMISOS_ROLES?.[rolDocumento]?.indiceRevision, rutaDocumento = window.location?.hash;
-  var documentoVigente = function(){ return window.fbDB === dbDocumento && window.fbAuth?.currentUser === authDocumento && window.currentUserUid === uidDocumento && window.currentRole === rolDocumento && window.PERMISOS_ROLES?.[rolDocumento]?.indiceRevision === revisionDocumento && window.location?.hash === rutaDocumento; };
+  var documentoVigente = function(){ return (!botonDetalle || (visor.activo === solicitud && sigueEnFicha())) && window.fbDB === dbDocumento && window.fbAuth?.currentUser === authDocumento && window.currentUserUid === uidDocumento && window.currentRole === rolDocumento && window.PERMISOS_ROLES?.[rolDocumento]?.indiceRevision === revisionDocumento && window.location?.hash === rutaDocumento; };
   try {
     if (!pago) {
       var pagoSnap = await window.fbGet(window.fbRef(dbDocumento, 'sisventas/pagos/' + fbKey));
       if (!documentoVigente()) return;
       var pagoOriginal = pagoSnap && pagoSnap.val ? pagoSnap.val() : null;
       if (!pagoOriginal || typeof pagoOriginal !== 'object' || Array.isArray(pagoOriginal)) { notify('No se pudo verificar el cobro. Volvé a abrirlo.'); return; }
+      if (botonDetalle) {
+        var claves = [pagoOriginal.ventaFbKey,pagoOriginal.ventaKey,pagoOriginal.ventaOrigenFbKey,pagoOriginal.ventaGeneradaFbKey].filter(Boolean);
+        var ids = [pagoOriginal.ventaId,pagoOriginal.venta,pagoOriginal.idVenta,pagoOriginal.nroVenta,pagoOriginal.numeroVenta,pagoOriginal.ventaNumero].filter(Boolean);
+        var visibles = (venta.conversionId ? [venta.id] : [venta.id,venta.idOriginal,venta.numeroOriginal,venta.ventaIdOriginal,venta.numero,venta.ventaId,venta.idVenta,venta.nro,venta.codigo]).filter(Boolean).map(String);
+        if ((!claves.length && !ids.length) || claves.some(function(k){ return k !== venta.fbKey; }) ||
+            (venta.conversionId && !ids.length && !pagoOriginal.conversionId) ||
+            ids.some(function(id){ return !visibles.includes(String(id)); }) ||
+            (pagoOriginal.conversionId && pagoOriginal.conversionId !== venta.conversionId) ||
+            (pagoOriginal.presupuestoFbKey && pagoOriginal.presupuestoFbKey !== venta.presupuestoFbKey) ||
+            (pagoOriginal.fbKey && pagoOriginal.fbKey !== fbKey) ||
+            (fila.id != null && fila.id !== pagoOriginal.id) || !['number','string'].includes(typeof pagoOriginal.monto) || !String(pagoOriginal.monto).trim() || Number(pagoOriginal.monto) !== fila.monto) {
+          notify('El cobro no coincide con esta venta. Volvé a abrir el detalle.'); return;
+        }
+      }
       pago = Object.assign({}, pagoOriginal, {fbKey:fbKey});
     }
     var rutas = _cobroRutasComprobante(pago, fbKey);
+    if (botonDetalle && rutas.some(function(path){ return !/^sisventas\/cobros_(?:cuenta_)?adjuntos\/[^.#$[\]\/\x00-\x1f\x7f]+$/.test(path); })) {
+      notify('No se pudo verificar la referencia del comprobante.'); return;
+    }
     for (var i = 0; i < rutas.length; i++) {
       var snap = await window.fbGet(window.fbRef(window.fbDB, rutas[i]));
       if (!documentoVigente()) return;
@@ -36239,8 +36273,10 @@ async function verOAdjuntarDocumentoCobro(fbKey, tieneAdjunto) {
       }
     }
   } catch (errorLectura) {
-    notify('No se pudo abrir el comprobante: ' + errorLectura.message);
+    if (documentoVigente()) notify('No se pudo abrir el comprobante: ' + errorLectura.message);
     return;
+  } finally {
+    if (solicitud && visor.activo === solicitud) visor.activo = null;
   }
   if (tieneAdjunto) { notify('No se encontró el comprobante adjunto'); return; }
   var input = document.createElement('input');
@@ -36248,11 +36284,12 @@ async function verOAdjuntarDocumentoCobro(fbKey, tieneAdjunto) {
   input.accept = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp';
   input.onchange = function() {
     var file = input.files && input.files[0];
-    if (!file) return;
+    if (!file || (!sigueEnFicha())) return;
     _leerDocumentoGestion(file).then(function(documento) {
+      if (!sigueEnFicha()) return;
       return _guardarDocumentoCobro(fbKey, documento);
-    }).then(function() { notify('Comprobante agregado al cobro'); })
-      .catch(function(error) { notify('No se pudo adjuntar: ' + error.message); });
+    }).then(function() { if (sigueEnFicha()) notify('Comprobante agregado al cobro'); })
+      .catch(function(error) { if (sigueEnFicha()) notify('No se pudo adjuntar: ' + error.message); });
   };
   input.click();
 }
@@ -57899,7 +57936,7 @@ function renderDetalleVenta(v) {
        pagosHistorialDetalle.length ? pagosHistorialDetalle.map(function(p){
           var anulado = p.anulado === true || String(p.estado||'').toLowerCase() === 'anulado';
           var tieneComprobantePago = historialPagosListo ? p.hasReceipt === true : _cobroTieneComprobante(p);
-          var comprobantePagoBtn = p.fbKey ? '<button class="btn btn-sm btn-icon" onclick="verOAdjuntarDocumentoCobro(\''+escapeHTML(p.fbKey)+'\','+tieneComprobantePago+')" title="'+(tieneComprobantePago?'Ver comprobante':'Elegir PDF o imagen · hasta 2 MB')+'"><i class="ti ti-paperclip" style="color:'+(tieneComprobantePago?'var(--green)':'var(--text3)')+'"></i></button>' : '';
+          var comprobantePagoBtn = p.fbKey && estadoHistorialPagos.source === 'global' ? '<button class="btn btn-sm btn-icon" data-payment-key="'+escapeHTML(p.fbKey)+'" onclick="verOAdjuntarDocumentoCobro(this.dataset.paymentKey,'+tieneComprobantePago+',this)" title="'+(tieneComprobantePago?'Ver comprobante':'Elegir PDF o imagen · hasta 2 MB')+'"><i class="ti ti-paperclip" style="color:'+(tieneComprobantePago?'var(--green)':'var(--text3)')+'"></i></button>' : '';
           var fechaPago = typeof p.fecha === 'number' ? new Date(p.fecha).toLocaleDateString('es-AR') : p.fecha || 'Sin fecha';
           return '<div data-sale-payment style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:.5px solid var(--border)"><div><div style="font-size:13px;font-weight:500;color:'+(anulado?'var(--red)':'var(--text)')+'">$'+(parseFloat(p.monto)||0).toLocaleString('es-AR')+'</div><div style="font-size:11px;color:var(--text3)">'+escapeHTML(fechaPago)+' · '+escapeHTML(p.medio||'Efectivo')+(p.nota?' · '+escapeHTML(p.nota):'')+'</div></div><div style="display:flex;align-items:center;gap:6px">'+comprobantePagoBtn+'<span style="font-size:12px;color:'+(anulado?'var(--red)':'var(--green)')+'">'+(anulado?'Anulado':'✓')+'</span></div></div>';
         }).join('') + (saldo>0?'<div style="margin-top:10px;color:var(--amber);font-size:13px">Saldo pendiente: $'+(parseFloat(saldo)||0).toLocaleString('es-AR')+'</div>':'') :
