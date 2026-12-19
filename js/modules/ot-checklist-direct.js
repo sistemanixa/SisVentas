@@ -3,7 +3,7 @@
  const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v),copy=v=>JSON.parse(JSON.stringify(v));
  function capture(){const user=root.fbAuth?.currentUser,uid=root.currentUserUid,db=root.fbDB,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;return()=>{if(!user||user.uid!==uid||root.fbAuth?.currentUser!==user||root.currentUserUid!==uid||root.fbDB!==db||root.currentRole!==role||root.PERMISOS_ROLES?.[role]?.indiceRevision!==revision||(root._svOperacionesSesionEpoch||0)!==epoch||root._impersonacionOriginal||root.permisoModulo?.('ordentrabajo')!==true)throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');};}
  function original(row){const base=originals.get(row),out={...row};if(!base)return out;for(const field of ['checks','progreso']){if(Object.hasOwn(base,field))out[field]=copy(base[field]);else delete out[field];}return out;}
- function decorate(row,state){const base=original(row),out=M.effective(base,state),fields={};for(const field of ['checks','progreso'])if(Object.hasOwn(base,field))fields[field]=copy(base[field]);if(retained.has(row)){for(const field of ['checks','progreso']){if(Object.hasOwn(out,field))row[field]=out[field];else delete row[field];}originals.set(row,fields);return row;}originals.set(out,fields);return out;}
+ function decorate(row,state){const base=original(row),out=M.effective(base,state),fields={};for(const field of ['checks','progreso'])if(Object.hasOwn(base,field))fields[field]=copy(base[field]);if(retained.has(row)){if(Object.getOwnPropertyDescriptor(row,"checklistHistoryPending")?.configurable)delete row.checklistHistoryPending;for(const field of ['checks','progreso']){if(Object.hasOwn(out,field))row[field]=out[field];else delete row[field];}originals.set(row,fields);return row;}originals.set(out,fields);return out;}
  function stop(){const previous=stopWatch;stopWatch=null;previous?.();}
  function signal(key,error=false){try{root.document?.dispatchEvent?.(new root.CustomEvent('sisventas:ot-checklist-changed',{detail:{key,error}}));}catch(_){}}
  function stopList(){listObserver?.disconnect();listObserver=null;for(const stop of listStops.values())stop();listStops.clear();}
@@ -43,7 +43,7 @@
    }
    check();
    try{const saved=(await sdk.get(reference)).val();check();M.validate(saved);states.set(row.fbKey,saved);return decorate(row,saved);}
-   catch(error){check();states.delete(row.fbKey);contexts.delete(row.fbKey);const confirmed=decorate(row,next);Object.defineProperty(confirmed,'checklistHistoryPending',{value:true});return confirmed;}
+   catch(error){check();states.delete(row.fbKey);contexts.delete(row.fbKey);const confirmed=decorate(row,next);Object.defineProperty(confirmed,'checklistHistoryPending',{value:true,configurable:true});return confirmed;}
   }finally{busy.delete(row.fbKey);}
  }
  function cached(row){try{contexts.get(row.fbKey)?.();return states.has(row.fbKey)?decorate(row,states.get(row.fbKey)):row;}catch(_){states.delete(row.fbKey);contexts.delete(row.fbKey);return row;}}

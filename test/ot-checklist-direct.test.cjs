@@ -30,3 +30,34 @@ for(const archived of [false,true])test('V4-07 confirmación de checklist conser
   a.equal(c.otData[0].checks.preparacion[0],true);a.deepEqual(f.api.original(c.otData[0]),before);
  }
 });
+test('14 controles confirmados sobreviven reapertura con OT en progreso, revisión 3 y progreso original cero',async()=>{
+ const f=setup(), raw={...base(),estado:'en_progreso'}, row=await f.api.load(structuredClone(raw),{retainIdentity:true});
+ for(const phase of Object.keys(M.counts))await f.api.save(row,{phase,value:true});
+ a.deepEqual(f.api.original(row),raw);
+ const reopened=create(f.root,M);reopened.install(f.sdk);
+ const result=await reopened.load(structuredClone(raw));
+ a.equal(result.progreso,100);
+ a.equal(Object.values(result.checks).flat().filter(Boolean).length,14);
+ a.equal(f.state().revision,3);
+ a.equal(f.calls.filter(([kind])=>kind==='update').length,3);
+});
+for(const replace of [false,true])test('acuse confirmado con historial inaccesible, reabrir sin reenvío, reemplazo '+replace,async()=>{
+ const f=setup(), row=await f.api.load(base(),{retainIdentity:true}), get=f.sdk.get;
+ const {source}=require('./helpers/active-app.js').readActiveApp(), status={},button={}, data=[row];
+ const ctx={window:{SVOTChecklist:f.api,tienePermiso:()=>true},otData:data,otActualId:row.fbKey,
+ document:{getElementById:id=>id==='page-ordentrabajo'?{classList:{contains:()=>true}}:id==='ot-checklist-status'?status:button,
+ querySelectorAll:()=>[]},CHECKLISTS:M.counts,svCapturarContextoOperacion:()=>()=>true,
+ otEstaCerrada:()=>false,normalizarChecklistOT(){},renderChecklist(){},actualizarProgreso(){},notify(){},otHuellaDetalle:()=>''};
+ require('node:vm').runInNewContext(source.slice(source.indexOf('var _otChecklistGuardando ='),source.indexOf('function toggleChecklistFase(')),ctx);
+ f.sdk.get=async()=>{if(replace)data[0]={...base(),_svListRevision:4};throw Error('lectura');};
+ await ctx.otGuardarChecklistDirecto(row,'preparacion',0,true);
+ a.equal(data[0].checklistHistoryPending,true);
+ a.match(status.textContent,/guardado.*reabr/i);
+ a.equal(button.disabled,true);
+ f.sdk.get=get;
+ const restored=await f.api.load(data[0],{retainIdentity:true});
+ a.equal(restored.checklistHistoryPending,undefined);
+ a.equal(restored.checks.preparacion[0],true);
+ a.equal(restored._svListRevision,replace?4:3);
+ a.equal(f.state().revision,1);
+});

@@ -54704,7 +54704,7 @@ function otChecklistMostrarGuardado(ot, guardando) {
   });
   Object.keys(CHECKLISTS).forEach(function(fase) {
     renderChecklist('checklist-' + fase, ot.checks[fase], CHECKLISTS[fase], otActualId, fase);
-    var bloquear = guardando || window.tienePermiso?.('ot.editar') !== true || otEstaCerrada(ot);
+    var bloquear = guardando || ot.checklistHistoryPending === true || window.tienePermiso?.('ot.editar') !== true || otEstaCerrada(ot);
     document.querySelectorAll('#checklist-' + fase + ' input').forEach(function(input){ input.disabled = bloquear; });
     var todos = document.getElementById('checklist-' + fase + '-todos');
     if (todos) todos.disabled = bloquear;
@@ -54720,7 +54720,7 @@ function otChecklistMostrarGuardado(ot, guardando) {
       progreso.parentElement.replaceChild(grupo,progreso);grupo.appendChild(status);grupo.appendChild(progreso);
     }
   }
-  if (status) status.textContent = guardando ? 'Guardando…' : 'Guardado';
+  if (status) status.textContent = guardando ? 'Guardando…' : ot.checklistHistoryPending ? 'Guardado. Reabrí la OT para actualizar el historial.' : 'Guardado';
   if (!guardando && _otChecklistFoco[clave]) {
     var foco = _otChecklistFoco[clave]; delete _otChecklistFoco[clave];
     if (document.activeElement === document.body || document.activeElement === activo && !activo?.isConnected) {
@@ -54752,6 +54752,7 @@ async function otGuardarChecklistDirecto(ot, fase, indice, valor) {
       // Aplicar sólo el checklist confirmado sobre la última ficha recibida.
       if (actualizada.checklistHistoryPending) {
         Object.defineProperty(latest,'checklistHistoryPending',{value:true,configurable:true});
+        otChecklistMostrarGuardado(actualizada, false);
         notify('Checklist guardado. Reabrí la OT para actualizar el historial.');
         return;
       }
