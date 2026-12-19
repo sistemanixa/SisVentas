@@ -117,3 +117,35 @@ test('revocación y cambio de revisión no reutilizan vista previa',async t=>{
  a.equal(host.current(),false);
  a.deepEqual(f.read(),before);
 });
+
+const vm=require('node:vm');
+function ui(){
+ const context={SVAdminDeleteControllerV4:Controller};
+ vm.runInNewContext(fs.readFileSync('js/core/v4/client-group-review.js','utf8'),context);
+ return context.SVClientGroupReview;
+}
+for(const scenario of ['grupo','principal','segunda','cancel','stale','mismatch','double','lost'])test('vista de baja y respaldo '+scenario,async t=>{
+ const f=setup(t),{host}=await f.start(),before=f.read(),actions=[],mem=new Map(),view=ui();
+ const port={...host,storage:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)},
+ send:async(action,body)=>{actions.push(action);const value=await host.send(action,body);if(action==='confirm'&&scenario==='lost')throw Error('sin acuse');return value;}};
+ const target=['principal','segunda'].includes(scenario)?site(scenario):group;
+ let current=true,dialogs=0;
+ const options={port,title:'Grupo de ensayo',target,names:target===group&&scenario!=='mismatch'?['Principal','Segunda']:['Sede'],
+ current:()=>current,report:()=>{},ask:message=>{
+  dialogs++;a.match(message,/Credenciales a eliminar/);a.doesNotMatch(message,/demoA|demoB/);
+  if(scenario==='stale')current=false;
+  return scenario!=='cancel';
+ }};
+ const first=view.review(options);
+ if(scenario==='double')a.equal(await view.review(options),undefined);
+ const result=await first;
+ if(['stale','cancel','mismatch'].includes(scenario)){
+  a.deepEqual(f.read(),before);a.deepEqual(actions,['preview','cancel']);return;
+ }
+ if(scenario==='lost'){
+  a.equal(result.status,'unknown');a.equal((await view.review(options)).status,'committed');
+  a.deepEqual(actions,['preview','confirm','resolve']);
+ }else a.equal(result.status,'committed');
+ a.equal(dialogs,1);a.equal(actions.filter(x=>x==='confirm').length,1);
+ a.notDeepEqual(f.read(),before);
+});

@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-ca20042ad42e10db1d0c211746ce91d32ef40b4a3e4101db96d4f9b4b5a85a7f';
+const BUILD_CACHE = CACHE + '-3c88791c7757aa29c8aa7e2ed6fc7d9aab849e2ae2a7a940e4a45bdb1a7fbcc5';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -80,6 +80,8 @@ const SHELL = [
   './js/core/chat-text.v1.js?v=3.18.4',
   './js/core/expense-filter-labels.v1.js?v=3.18.4',
   './js/core/smart-search.v1.js?v=3.25.3',
+  './js/core/v4/admin-delete-controller.js?v=4.0.0',
+  './js/core/v4/client-group-review.js?v=4.0.0',
   './js/core/sales-search-model.v1.js?v=3.25.2',
   './js/core/collection-search-model.v1.js?v=3.18.13',
   './js/modules/collections-indexed-host.v1.js?v=3.23.8',
