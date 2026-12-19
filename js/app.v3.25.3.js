@@ -37571,6 +37571,8 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
   var tecnicoEmpleado = tecnicos[indiceTecnico];
   var tecnico = tecnicoEmpleado.nombre;
   var procesoCreacionOT = spMostrarProcesoCreacionOT('Preparando la venta vinculada…');
+  // La preparación puede fallar antes de iniciar una escritura recuperable.
+  try {
   await new Promise(function(resolve) { requestAnimationFrame(function(){ requestAnimationFrame(resolve); }); });
 
   var punit = ventaRecuperable ? 0 : _redondearPrecioActual(precioVentaCanonicoProducto(prodVisita).precioARS);
@@ -37751,6 +37753,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     await spRegistrarFalloGeneracionOT(rKey, e);
     notify('Error: '+e.message);
     return false;
+  }
   } finally {
     procesoCreacionOT.finalizar();
   }
