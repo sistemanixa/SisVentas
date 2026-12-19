@@ -240,3 +240,100 @@ test('C3 · una edición concurrente impide sustituir la proyección preparada',
  a.equal(f.read('ventas/foreign/obs'),'edición de control');
  a.throws(()=>prepareLocalReconciliation(f,{...command,id:removal.id},removal));
 });
+
+const coordinator=require('../cotizador/sale-delete-history-coordinator-v4');
+const fs=require('node:fs'),path=require('node:path');
+async function demoCut(t){
+ const f=await setup('indexed',true),command=f.command('sale');
+ const original=f.read('ventas/sale');
+ await f.request(command);
+ const removal=f.command('all');
+ await f.request(removal);
+ const seed={command,removal,original,receipt:f.get('sv_labor_receipts/'+command.id),
+  last:f.get('sv_labor_receipts/'+removal.id),claim:f.read('reclamos/claim'),event:f.read('agenda/event'),
+  order:f.read('ordenes_trabajo/ot'),checklist:f.get('sv_ot_checklists/ot'),guard:f.get('sv_labor_guard'),
+  profile:f.get('sv_chat_roles/u'),permissions:f.get('sv_permisos/admin'),reset:f.get('sv_access_resets/u'),
+  sales:f.read('ventas'),payments:f.read('pagos')||{},index:f.get(require('../cotizador/payment-membership-index').INDEX_ROOT),
+  previous:f.get(require('../cotizador/sale-payment-history-projection').ROOT)};
+ const directory=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'demo-c3-'));
+ const user={uid:'u',sessionId:'demo',version:'lab-v1',active:true,permissionRevision:1};
+ const options={directory,mode:'fictional-c3',current:()=>user};
+ const opened=[];
+ function open(extra={}){
+  const db=coordinator.open({...options,...extra});
+  opened.push(db);return db;
+ }
+ t.after(()=>{for(const db of opened)db.close();fs.rmSync(directory,{recursive:true,force:true});});
+ return {open,user,seed,directory};
+}
+test('C3 · arranque limpio tras caída antes y después del commit de historial',async t=>{
+ const {open,user,seed,directory}=await demoCut(t),db=open({seed});
+ const original=db.inspect(),ticket=db.prepare(),other=db.prepare();
+ for(const stage of ['staged','committed']){
+  const run=require('node:child_process').spawnSync(process.execPath,['-e',`
+   const db=require('./cotizador/sale-delete-history-coordinator-v4').open({
+    mode:'fictional-c3',directory:${JSON.stringify(directory)},current:()=>(${JSON.stringify(user)}),
+    checkpoint:phase=>{if(phase==='${stage}')process.exit(77)}
+   });
+   db.confirm(${JSON.stringify(ticket)});
+  `],{cwd:path.resolve(__dirname,'..'),encoding:'utf8',timeout:15000});
+  a.equal(run.status,77,run.stderr);
+  if(stage==='staged'){a.equal(open().recover(ticket),null);a.deepEqual(db.inspect(),original);}
+ }
+ const fresh=open(),result=fresh.recover(ticket),after=fresh.inspect();
+ a.equal(result.committed,true);a.equal(result.newRevision,original.rev+1);
+ a.deepEqual(fresh.confirm(ticket),result);a.throws(()=>db.confirm(other));
+ a.deepEqual(after.source,original.source);
+ a.deepEqual(Object.keys(after.history.records),['foreign']);
+ a.deepEqual(Object.keys(after.history.current),['foreign']);
+ a.deepEqual(after.history.records.foreign.paymentHistory,original.history.records.foreign.paymentHistory);
+ a.deepEqual(db.inspect(),after);
+ user.sessionId='otro';a.throws(()=>db.recover(ticket));
+});
+test('C3 · exclusión entre conexiones y cambio de sesión al confirmar',async t=>{
+ const {open,user,seed}=await demoCut(t);
+ let second,other,locked=false;
+ const db=open({seed,checkpoint:phase=>{
+  if(phase==='staged'){
+   a.throws(()=>second.confirm(other),/locked/);locked=true;user.active=false;
+  }
+ }});
+ second=open();other=second.prepare();
+ const ticket=db.prepare(),before=db.inspect();
+ a.throws(()=>db.confirm(ticket),/incompatible/);a.ok(locked);
+ user.active=true;a.deepEqual(db.inspect(),before);a.equal(second.recover(ticket),null);
+});
+test('C3 · deriva del origen sin avance de revisión bloquea el plan pendiente',async t=>{
+ const {open,seed,directory}=await demoCut(t),db=open({seed});
+ const ticket=db.prepare(),{source,history}=db.inspect();
+ source.sales.foreign.total++;
+ const other=new (require('node:sqlite').DatabaseSync)(path.join(directory,'sale-delete-history.sqlite'));
+ try{other.prepare('UPDATE cut SET source=?').run(JSON.stringify(source));}finally{other.close();}
+ a.throws(()=>db.confirm(ticket),/incompatible/);a.deepEqual(db.inspect().history,history);
+});
+for(const [name,mutate] of [
+ ['venta reaparecida',s=>s.sales.sale=s.original],
+ ['recibo ajeno',s=>s.receipt.actorUid='otro'],
+ ['otra invalidación',s=>s.previous.current.foreign.complete=false],
+ ['evidencia incompleta',s=>s.checklist.revision++],
+ ['deriva de índice',s=>s.index.coverage.sequence++]
+])test('C3 · impedir sustitución por '+name,async t=>{
+ const {open,seed}=await demoCut(t);mutate(seed);
+ const db=open({seed});a.throws(()=>db.prepare());a.deepEqual(db.inspect().history,seed.previous);
+});
+test('C3 · reapertura independiente y rechazo de recibo alterado',async t=>{
+ const {open,seed,directory,user}=await demoCut(t),db=open({seed});
+ const ticket=db.prepare(),receipt=db.confirm(ticket);
+ const run=require('node:child_process').spawnSync(process.execPath,['-e',`
+  const db=require('./cotizador/sale-delete-history-coordinator-v4').open({
+   mode:'fictional-c3',directory:${JSON.stringify(directory)},current:()=>(${JSON.stringify(user)})
+  });
+  require('node:assert/strict').deepEqual(db.recover(${JSON.stringify(ticket)}),${JSON.stringify(receipt)});
+  db.close();
+ `],{cwd:path.resolve(__dirname,'..'),encoding:'utf8',timeout:15000});
+ a.equal(run.status,0,run.stderr);
+ const other=new (require('node:sqlite').DatabaseSync)(path.join(directory,'sale-delete-history.sqlite'));
+ try{other.prepare('UPDATE journal SET receipt=? WHERE id=?').run(JSON.stringify({...receipt,committed:false}),ticket.id);}
+ finally{other.close();}
+ a.throws(()=>db.recover(ticket),/incompatible/);a.throws(()=>db.confirm(ticket),/incompatible/);
+});
