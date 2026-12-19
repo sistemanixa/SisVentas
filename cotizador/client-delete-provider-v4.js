@@ -69,4 +69,4 @@ async function open({mode,directory,seed,session,authority}){
  }
  return Object.freeze({databaseId,uid,current,send,close:host.close});
 }
-module.exports={open};
+module.exports={open,manifestSeed};
