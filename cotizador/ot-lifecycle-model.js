@@ -52,6 +52,8 @@ function plan({before,changes,kind,sale,primary=null,others={},products={},actor
  if(changes.materiales)materialChanges(before,changes.materiales,kind);
  if(kind==='close'){
   if(!checksComplete(next.checks))throw fail('Falta completar el checklist.');
+  // Older acta forms send the short option. Keep the signed request unchanged.
+  if(next.conformidadCliente==='con_obs')next.conformidadCliente='con_observaciones';
   if(!['conforme','con_observaciones','no_conforme'].includes(normalized(next.conformidadCliente)))throw fail('Seleccioná la conformidad del cliente.');
   if(String(next.nombreConformidad||'').length>160||String(next.observacionesCierre||'').length>4000)throw fail('El texto del acta supera el espacio disponible.');
   const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));

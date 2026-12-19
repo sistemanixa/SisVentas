@@ -224,9 +224,17 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    // record/index writes. Close still consumes the authoritative current data
    // under this lease; tracked reads are checked again before committing.
    const checklist=body.kind==='close'?await track('sv_ot_checklists/'+body.otKey):null;
-   const effectiveOT=checklist===null?ot:require('./ot-checklist-model').effective(ot,checklist);
    if(primaryKey&&!primary)primary=await track('sisventas/ordenes_trabajo/'+primaryKey);
-   const plan=Model.plan({before:effectiveOT,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
+   let plan;
+   // Only local validation inside the acquired guard can prove this rejection.
+   // Neither transport failures nor post-commit reads belong in this catch.
+   try{
+    const effectiveOT=checklist===null?ot:require('./ot-checklist-model').effective(ot,checklist);
+    plan=Model.plan({before:effectiveOT,changes,kind:body.kind,sale,primary,others,products,actor:{uid:identity.uid,name,otKey:body.otKey},at:actionAt,action:body.action});
+   }catch(error){
+    if(body.kind==='close'&&error?.statusCode===409)error.svLaborAttempted=false;
+    throw error;
+   }
    scope.beforeCommit(async({readFresh,readFreshAsUser})=>{
     const [freshProfile,freshPermissions,freshOT,freshSale,freshIndex]=await Promise.all([readFresh('sv_chat_roles/'+identity.uid),readFresh('sv_permisos/'+context.role),readFreshAsUser(otPath),readFresh(salePath),readFresh(Index.index+'/ordenes_trabajo')]);Policy.validate(actor,freshProfile,freshPermissions);
     const [freshActivation,freshReset]=await Promise.all([activation(readFresh),readFresh('sv_access_resets/'+identity.uid)]);
