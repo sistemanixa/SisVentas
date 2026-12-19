@@ -31,7 +31,7 @@
   checkBinding();const user=root.fbAuth?.currentUser,role=root.currentRole,uid=root.currentUserUid,permissions=root.PERMISOS_ROLES?.[role],revision=permissions?.indiceRevision;
   if(!tokenSession||tokenSession.user!==user||uid!==user?.uid||tokenSession.epoch!==(root._svOperacionesSesionEpoch||0)||root._impersonacionOriginal||!Number.isSafeInteger(revision)||revision<0||!permissions)throw fail();
   const accessVersion=tokenSession.accessVersion;
-  return {uid,role,permissions,permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions])};
+  return {uid,role,permissions,...(tokenSession.paymentHistorySession?{paymentHistorySession:tokenSession.paymentHistorySession}:{}),permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions])};
  }
  async function ready({resolveOnly=false}={}){
   if(!sdk||!writer||root._impersonacionOriginal)throw fail();checkBinding();
@@ -52,7 +52,10 @@
   if(resolveOnly && !hasPending())return null;
   const protocol=(await sdk.get(sdk.ref(binding.db,'sv_purchase_protocol/config'))).val();checkBinding();
   if(tokenSession!==captured||actor.authorityRevision!==session().authorityRevision)throw fail();
-  if(protocol?.schema!==1||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});return actor;
+  const demo=protocol?.schema===2&&typeof protocol.paymentHistorySession==='string'&&/^demo-[-A-Za-z0-9_]{8,80}$/.test(protocol.paymentHistorySession);
+  if(!demo&&(protocol?.schema!==1||protocol.paymentHistorySession!==undefined)||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});
+  if(demo)captured.paymentHistorySession=protocol.paymentHistorySession;
+  return session();
  }
 
  function notifyStatus(){if(root.document&&typeof root.CustomEvent==='function')root.document.dispatchEvent(new root.CustomEvent('sisventas:purchase-write-status'));}

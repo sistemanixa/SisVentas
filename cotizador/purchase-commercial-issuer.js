@@ -51,18 +51,25 @@ function commitClaims(proof,actor,lease,patch){
  if(Object.keys(meaningful).some(path=>!allowedPath(path,value.operationId,value.resolutionTarget))||F.digest(meaningful)!==F.digest(value.patch))throw fail();commits.delete(proof);
  return{svPurchaseCommercialApprovalOperationId:value.operationId,...(value.resolutionTarget?{svPurchaseCommercialResolutionOperationId:value.resolutionTarget}:{})};
 }
-function create({guard,store,planner,enabled=false,now=Date.now}){
+function create({guard,store,planner,enabled=false,now=Date.now,paymentHistoryDemo=null}){
+ const sessionId=paymentHistoryDemo?.sessionId,sessionCurrent=paymentHistoryDemo?.current;
+ if(paymentHistoryDemo!==null&&(typeof sessionId!=='string'||!/^demo-[-A-Za-z0-9_]{8,80}$/.test(sessionId)||
+   paymentHistoryDemo.store!==store||typeof paymentHistoryDemo.current!=='function'||typeof paymentHistoryDemo.databaseURL!=='string'||
+   !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/\?ns=demo-[-a-z0-9]+$/.test(paymentHistoryDemo.databaseURL)))throw fail();
+ const live=()=>{if(paymentHistoryDemo&&sessionCurrent(sessionId)!==true)throw fail();};
  if(!guard||typeof guard.run!=='function'||!store||typeof store.read!=='function'||typeof planner!=='function')throw fail();
  return Object.freeze({async process(operationId){
   if(!enabled||typeof operationId!=='string'||!/^[A-Za-z0-9_-]{8,160}$/.test(operationId))throw fail();
+  live();
   const requestPath='sv_purchase_requests/'+operationId,initial=await store.read(requestPath);
   if(initial?.schema!==1||initial.operationId!==operationId)throw fail();
   // A trusted event may be delivered again after resolution or role retirement.
   // Acknowledge only immutable results; never mint a new capability on replay.
   const sealed=await store.read('sv_purchase_receipts/'+operationId);
   if(sealed!==null){if(sealed.schema!==1||sealed.operationId!==operationId||sealed.actorUid!==initial.actorUid||sealed.approvalId!==operationId||!(sealed.committed===true||sealed.committed===false&&sealed.rejected===true))throw fail();return{approved:sealed.committed,alreadyProcessed:true,operationId,status:sealed.committed?'committed':'resolved'};}
+  if(initial.paymentHistorySession!==sessionId&&initial.kind!=='resolve')throw fail();
   const issued=await store.read('sv_purchase_approvals/'+operationId);
-  if(issued!==null){if(![1,2].includes(issued.schema)||issued.operationId!==operationId||issued.actorUid!==initial.actorUid||issued.status!==undefined&&!['rejected','resolved'].includes(issued.status))throw fail();return{approved:issued.status===undefined,alreadyProcessed:true,operationId,...(issued.status?{status:issued.status}:{})};}
+  if(issued!==null){if(!issued.status&&issued.paymentHistorySession!==sessionId||![1,2].includes(issued.schema)||issued.operationId!==operationId||issued.actorUid!==initial.actorUid||issued.status!==undefined&&!['rejected','resolved'].includes(issued.status))throw fail();return{approved:issued.status===undefined,alreadyProcessed:true,operationId,...(issued.status?{status:issued.status}:{})};}
   const access=await Authority.readAuthority({read:path=>store.read(path),request:initial});
   const actor={uid:initial.actorUid,mode:'command',role:access.role,permissionRevision:access.permissionRevision,permissionDigest:access.permissionDigest,claims:{uid:initial.actorUid,...(access.accessVersion!==null?{svAccessVersion:access.accessVersion}:{})},operation:OPERATION,opId:opId(operationId),input:{operationId},recoverReceipt:true};
   return guard.run(actor,async scope=>{
@@ -94,7 +101,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
    }
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
-   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==1||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
+   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==(sessionId?2:1)||protocol.paymentHistorySession!==sessionId||sessionId&&protocol.approvalSchema!==2||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
    const stamp=now(),base={schema:1,operationId,actorUid:actor.uid,role:fresh.role,permissionRevision:fresh.permissionRevision,accessVersion:fresh.accessVersion,createdAt:stamp,expiresAt:stamp+60000};
    let result,patch,resolutionTarget,absentIndex=false;
    if(resolving){
@@ -106,7 +113,15 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
     result={approval:{...base,status:'resolved',targetOperationId:resolutionTarget,committed:receipt?.committed===true}};patch={['sv_purchase_approvals/'+operationId]:result.approval};
     if(!receipt){patch['sv_purchase_receipts/'+resolutionTarget]={schema:1,operationId:resolutionTarget,actorUid:actor.uid,approvalId:resolutionTarget,committed:false,rejected:true,message:'El guardado no se realizó. Podés volver a guardar.'};patch['sv_purchase_approval_sources/'+resolutionTarget]=null;}
    }else{
-    try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});for(const record of records.records)if(record.path.startsWith('sisventas/listas_materiales/'))await require('./purchase-split-reference-guard').check({recordKey:record.path.split('/')[2],record:record.before,read});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1});
+    if(sessionId){
+     live();
+     const I=require('./payment-membership-index'),H=require('./sale-payment-history-invalidation');
+     const c=I.validateCoverage(await read(I.COVERAGE_PATH)),h=await read(H.ROOT+'/coverage');
+     if(h?.schema!==1||h.ready!==true||h.generation!==c.generation||h.sequence!==c.sequence||
+       h.matcherHash!==c.matcherHash||!Number.isSafeInteger(h.revision)||h.revision<1||
+       !Number.isSafeInteger(h.saleCount)||h.saleCount<0)throw fail();
+    }
+    try{const records=await planner({request:structuredClone(request),read,query,actor:actor.uid,stamp});for(const record of records.records)if(record.path.startsWith('sisventas/listas_materiales/'))await require('./purchase-split-reference-guard').check({recordKey:record.path.split('/')[2],record:record.before,read});result=await Materializer.prepare({operationId,actorUid:actor.uid,authority:fresh,purpose:records.purpose,records:records.records,preconditions:records.preconditions||[],read,stamp,approvalSchema:protocol.approvalSchema??1,paymentHistorySession:sessionId});
      absentIndex=await checkSaleIndex(records.records,read,store);
     }
     catch(error){if(!/^SV_PURCHASE_/.test(error?.code||'')||![400,403,409].includes(error.statusCode))throw error;result={approval:{...base,status:'rejected',message:rejectionMessage(error)}};}
@@ -138,7 +153,7 @@ function create({guard,store,planner,enabled=false,now=Date.now}){
      if(/^sisventas\/(productos|proveedores)\/[-A-Za-z0-9_]{1,160}$/.test(path))catalog.set(path,structuredClone(value));
     }
     if(batch.length)await flush();
-    for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();});
+    for(const q of privateQueries.values())if(F.digest(await queryFresh(q.path,q.field,q.value))!==F.digest(q.rows))throw fail();live();});
    const ticket=Object.freeze({operationId});plans.set(ticket,{scope,operationId,resolutionTarget,patch:structuredClone(patch)});
    try{scope.issuePurchaseApproval(ticket);if(plans.has(ticket))throw fail();}finally{plans.delete(ticket);}
    return{approved:result.approval.status!=='rejected',operationId,...(result.approval.status?{status:result.approval.status}:{})};

@@ -32,3 +32,18 @@ test('explicit resolution uses a separate technical request and only authoritati
 test('session retirement stops point listeners immediately and preserves the unresolved operation',async()=>{const f=fixture(),pending=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();assert.equal(f.writes.length,1);assert.equal(f.listeners.size,1);f.session.authorityRevision=2;for(const stop of [...f.sessionEnds])stop();await assert.rejects(pending,{code:'SV_PURCHASE_SESSION'});assert.equal(f.listeners.size,0);assert.equal(f.sessionEnds.size,0);assert.equal(f.descriptors.get('actor').operationId,'operation1');f.emit('sv_purchase_approvals/operation1',f.approval);await tick();assert.equal(f.writes.length,1);});
 
 test('session retirement after source commit retains receipt recovery and sends no repeated business write',async()=>{const f=fixture(),pending=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();assert.equal(f.writes.length,2);f.session.authorityRevision=2;for(const stop of [...f.sessionEnds])stop();await assert.rejects(pending,{code:'SV_PURCHASE_SESSION'});assert.equal(f.listeners.size,0);assert.equal(f.sessionEnds.size,0);assert.equal(f.descriptors.get('actor').phase,'committing');const resumed=f.api.execute({kind:'receipt',input:{orderKey:'order'}});await tick();f.emit('sv_purchase_approvals/operation1',f.approval);await tick();f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});await tick();f.emit('sv_purchase_pending/operation1',null);await resumed;assert.equal(f.writes.length,2);assert.equal(f.descriptors.size,0);assert.equal(f.sessionEnds.size,0);});
+
+for(const [client,issuer]of [[null,'demo-pagos123'],['demo-pagos123',null],['demo-pagos123','demo-otra1234']]){
+ test('no envía un lote cruzado '+client+' / '+issuer,async()=>{
+  const f=fixture();
+  if(client)f.session.paymentHistorySession=client;
+  if(issuer)f.approval.paymentHistorySession=issuer;
+  const pending=f.api.execute({kind:'receipt',input:{orderKey:'order'}});
+  await tick();f.emit('sv_purchase_approvals/operation1',f.approval);
+  await assert.rejects(pending,{code:'SV_PURCHASE_APPROVAL_INVALID'});
+  assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0]['sv_purchase_requests/operation1'].paymentHistorySession,client??undefined);
+  assert.equal(f.descriptors.get('actor').operationId,'operation1');
+  assert.equal(f.listeners.size,0);
+ });
+}

@@ -11,7 +11,7 @@ async function fixture(){
  }};
  const guard=createLaborGuard({store,now:()=>1000,uuid:()=> 'fence-approval-1',commercialPages:true,clientAccounts:true,saleDeleteRelations:true,purchaseProjections:true,purchaseCommercialWrites:true});
  const planner=async({read,query})=>{if(f.probe)await f.probe(read,query);if(f.reject)throw Object.assign(Error('PRIVATE business input'),{code:'SV_PURCHASE_BUSINESS_REVIEW',statusCode:409,...f.rejection});const before=await read('sisventas/ventas/sale'),after=structuredClone(before);after.costoTotal=24;after.items[0].costoTotalCompra=24;if(f.mutate)set('sv_permisos/admin/acciones/ventas/corregirCosto',false);return{purpose:'purchase-costs',records:[{path:'sisventas/ventas/sale',before,after}]};};
- f.store=store;f.issuer=Issuer.create({guard,store,planner,enabled:true,now:()=>1000});return f;
+ f.options={guard,store,planner,enabled:true,now:()=>1000};f.store=store;f.issuer=Issuer.create({guard,store,planner,enabled:true,now:()=>1000});return f;
 }
 test('real Guard approval issuer emits only immutable authority and private snapshots, never the business write',async()=>{
  const f=await fixture(),before=structuredClone(f.state.sisventas);const result=await f.issuer.process('operation1');assert.equal(result.approved,true);assert.equal(f.commits,1);assert.deepEqual(f.state.sisventas,before);assert.equal(f.state.sv_purchase_approvals.operation1.actorUid,'admin');assert.equal(require('../cotizador/commercial-models/purchase-approved-wire.v1').buildPatch(f.state.sv_purchase_approvals.operation1)['sisventas/ventas/sale/costoTotal'],24);assert.equal(Object.hasOwn(f.state.sv_purchase_approvals.operation1,'patch'),false);assert.equal((await f.issuer.process('operation1')).approved,true);assert.equal(f.commits,1);
@@ -140,3 +140,36 @@ test('emisor no vuelve a consultar el índice ante una aprobación ya sellada',a
  assert.equal((await f.issuer.process('operation1')).alreadyProcessed,true);
  assert.deepEqual(f.counts,counts);assert.equal(f.commits,1);
 });
+
+for(const mode of ['old-client','disabled','missing','changed','withdrawn','wrong-store','foreign-url','ready']){
+ test('sesión coordinada y cobertura de pagos '+mode,async()=>{
+  const f=await fixture(),sessionId='demo-pagos123';
+  const I=require('../cotizador/payment-membership-index');
+  const c=I.buildIndex({},{generation:'demo-coverage',ready:true}).patch[I.COVERAGE_PATH];
+  const hc='sv_sale_payment_history/v1/coverage';
+  f.set(I.COVERAGE_PATH,c);
+  f.set(hc,{schema:1,revision:1,ready:true,generation:c.generation,sequence:c.sequence,matcherHash:c.matcherHash,saleCount:1});
+  f.set('sv_purchase_protocol/config',{schema:2,approvalSchema:2,ready:true,paymentHistorySession:sessionId});
+  if(mode!=='old-client')f.set('sv_purchase_requests/operation1/paymentHistorySession',sessionId);
+  let active=true;
+  const opt={sessionId,store:f.store,current:id=>active&&id===sessionId,databaseURL:'http://127.0.0.1:1/?ns=demo-purchase-interleave'};
+  if(mode==='wrong-store'||mode==='foreign-url'){
+   if(mode==='wrong-store')opt.store={};else opt.databaseURL='https://fixture.invalid/';
+   assert.throws(()=>Issuer.create({...f.options,paymentHistoryDemo:opt}));return;
+  }
+  if(mode==='missing')f.set(hc,null);
+  if(mode==='changed')f.probe=async()=>f.set(hc+'/revision',2);
+  if(mode==='withdrawn')f.probe=async()=>{active=false;};
+  const issuer=Issuer.create({...f.options,...(mode==='disabled'?{}:{paymentHistoryDemo:opt})});
+  const before=structuredClone(f.state.sisventas);
+  if(mode==='ready'){
+   assert.equal((await issuer.process('operation1')).approved,true);
+   assert.equal(f.state.sv_purchase_approvals.operation1.paymentHistorySession,sessionId);
+   assert.equal(f.commits,1);
+  }else{
+   await assert.rejects(issuer.process('operation1'));
+   assert.equal(f.commits,0);assert.equal(f.state.sv_purchase_approvals?.operation1,undefined);
+  }
+  assert.deepEqual(f.state.sisventas,before);
+ });
+}

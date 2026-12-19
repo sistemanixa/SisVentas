@@ -2,7 +2,7 @@
 const Operational=require('./operational-read-model'),Graph=require('./sale-delete-target-index'),F=require('./sale-financial-dependencies-model'),Manifest=require('./purchase-scalar-manifest'),Contract=require('./purchase-approval-contract');
 const fail=()=>Object.assign(Error('Los originales o sus resúmenes de compra cambiaron.'),{code:'SV_PURCHASE_APPROVAL_ORIGINAL',statusCode:409});
 function scalarAt(root,relative){let value=root;for(const part of relative.split('/'))value=value?.[part];if(value==null)return{present:false};if(typeof value==='object')throw fail();return{present:true,value};}
-async function prepare({operationId,actorUid,authority,purpose,records,preconditions=[],read,stamp,approvalSchema=1}){
+async function prepare({operationId,actorUid,authority,purpose,records,preconditions=[],read,stamp,approvalSchema=1,paymentHistorySession}){
  if(!Array.isArray(records)||!records.length||records.length>(approvalSchema===2?64:21)||typeof read!=='function')throw fail();
  const limit=approvalSchema===2?4096:512;
  const cancellation=purpose==='purchase-costs'&&records.some(r=>typeof r?.path==='string'&&r.path.startsWith('sisventas/listas_materiales/')&&
@@ -67,7 +67,7 @@ async function prepare({operationId,actorUid,authority,purpose,records,precondit
   conditions.clear();
   for(const condition of [...ordered,...extra])conditions.set(condition.path,condition);
  }
- const approval=Contract.create({operationId,actorUid,authority,purpose,targets,records:coordinates,preconditions:[...conditions.values()],stamp,schema:approvalSchema});
+ const approval=Contract.create({operationId,actorUid,authority,purpose,targets,records:coordinates,preconditions:[...conditions.values()],stamp,schema:approvalSchema,paymentHistorySession});
  return{approval,privateSource:{operationId,actorUid,originals}};
 }
 module.exports=Object.freeze({prepare});

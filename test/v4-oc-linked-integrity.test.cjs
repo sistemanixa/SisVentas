@@ -82,3 +82,71 @@ test('historial de cobros y espejo en lote firmado compartido',async t=>{
   a.deepEqual((await lab.read()).data,tree);
  }
 });
+
+test('F8 con seña: trazabilidad SDK y rechazo de OLD de cobros distinto aun con firma válida',async t=>{
+ const H=require('./helpers/f8-operator.cjs'),connect=H.connect;
+ const issuer=require('../cotizador/purchase-commercial-issuer'),create=issuer.create;
+ const sessionId='demo-pagos123';
+ const slot=require.cache[require.resolve('../cotizador/purchase-commercial-issuer')];
+ t.after(()=>{slot.exports=issuer;});
+ slot.exports={...issuer,create:opts=>create({...opts,paymentHistoryDemo:{
+  sessionId,store:opts.store,current:id=>id===sessionId,databaseURL:'http://127.0.0.1:1/?ns=demo-purchase-interleave'
+ }})};
+ const History=require('../cotizador/sale-payment-history-projection');
+ const F=require('../cotizador/sale-financial-dependencies-model');
+ const path=History.ROOT+'/current/s/complete',sale='sisventas/ventas/s',trace=[];
+ t.mock.method(H,'connect',async(b,...args)=>{
+  const out=await connect(b,...args),{f,kinds}=out,update=f.sdk.update;
+  const state=b.state;
+  Object.assign(state.sv_purchase_protocol.config,{schema:2,paymentHistorySession:sessionId});
+  const snapshot=History.prepare({sales:state.sisventas.ventas,payments:state.sisventas.pagos,index:state.sv_labor_indexes.paymentRefs_v1});
+  require('./helpers/labor-ui-flow.cjs').apply(state,snapshot);
+  a.equal(f.get(path),true);
+  f.sdk.update=async(ref,patch)=>{
+   if(Object.keys(patch).some(k=>k.startsWith('sv_purchase_requests/')))return update(ref,patch);
+   const kind=kinds.at(-1),approval=f.get('sv_purchase_approvals/'+f.operationId);
+   const source=Object.values(approval.records).find(r=>r.path===sale);
+   const before=f.get(sale);
+   if(source)a.equal(source.beforeSourceHash,F.sourceDigest(before));
+   const needed=History.invalidate(patch)[path]===false;
+   await update(ref,patch);
+   a.equal(needed,F.sourceDigest(before)!==F.sourceDigest(f.get(sale)));
+   a.equal(needed,kind!=='save-materials');
+   const rebuilt=History.prepare({sales:state.sisventas.ventas,payments:state.sisventas.pagos,index:state.sv_labor_indexes.paymentRefs_v1});
+   a.deepEqual(rebuilt[History.ROOT].records.s.paymentHistory,snapshot[History.ROOT].records.s.paymentHistory);
+   trace.push({kind,needed,included:patch[path]===false,complete:f.get(path)});
+  };
+  return out;
+ });
+ const {lab,send,stats}=await fixture(t);
+ a.deepEqual(trace.map(x=>x.kind),['prepare-sale','save-materials','confirm']);
+ t.diagnostic(JSON.stringify(trace));
+ for(const purpose of ['receipt','annul']){
+  const prior=await lab.read(),flag=prior.data.sv_sale_payment_history.v1.current.s.complete;
+  a.equal(typeof flag,'boolean');
+  let attempts=0,observedOld;
+  const stale={...lab,read:async()=>{
+   const copy=await lab.read();
+   copy.data.sv_sale_payment_history.v1.current.s.complete=!flag;
+   return copy;
+  },commit:q=>{
+   attempts++;
+   observedOld=q.init.demoFrame.frame.preconditions[path];
+   return lab.commit(q);
+  }};
+  const id=purpose+'02',seq=stats().seq;
+  await a.rejects(send(purpose,id,stale));
+  a.equal(attempts,1);a.equal(observedOld,!flag);a.equal(stats().seq,seq);
+  a.deepEqual(await lab.read(),prior);a.equal(await lab.recover(id),null);
+  const {tree,packet:{frame}}=await send(purpose,purpose+'01');
+  a.equal(frame.preconditions[path],flag);
+  a.deepEqual(frame.preconditions[sale],prior.data.sisventas.ventas.s);
+  a.equal(frame.patch[path],false);
+  a.equal(tree.sv_sale_payment_history.v1.current.s.complete,false);
+  a.deepEqual(tree.sisventas.pagos,prior.data.sisventas.pagos);
+  account(tree,100);
+  a.ok(await lab.recover(frame.operationId));
+ }
+ a.deepEqual(trace.filter(x=>x.needed&&(!x.included||x.complete!==false)).map(x=>x.kind),[],
+  'Toda venta modificada exige invalidación de cobros en el mismo lote aprobado');
+});

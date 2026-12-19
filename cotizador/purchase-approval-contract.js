@@ -7,7 +7,7 @@ const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const fail=()=>Object.assign(Error('La aprobación de compra no es válida.'),{code:'SV_PURCHASE_APPROVAL_CONTRACT',statusCode:409});
 function lookup(rows,entry){const tree={};rows.forEach((row,index)=>{let node=tree;const parts=row.path.split('/');for(const part of parts.slice(0,-1))node=node[part]||(node[part]={});node[parts.at(-1)]=entry(row,String(index));});return tree;}
 const chain=rows=>rows.map((row,index)=>({...structuredClone(row),...(index?{previousSlot:String(index-1)}:{})}));
-function create({operationId,actorUid,authority,purpose='purchase-costs',targets,records,preconditions=[],stamp,ttl=60000,schema=1}){
+function create({operationId,actorUid,authority,purpose='purchase-costs',targets,records,preconditions=[],stamp,ttl=60000,schema=1,paymentHistorySession}){
  if(!key(operationId)||!key(actorUid)||!Policy.roles.includes(authority?.role)||!Number.isSafeInteger(authority.permissionRevision)||authority.permissionRevision<0||!(authority.accessVersion===null||Number.isSafeInteger(authority.accessVersion)&&authority.accessVersion>=0)||!Number.isSafeInteger(stamp)||stamp<=0||!Number.isSafeInteger(ttl)||ttl<1||ttl>60000||!Number.isSafeInteger(stamp+ttl))throw fail();
  if(![1,2].includes(schema))throw fail();
  const limit=schema===2?4096:512;
@@ -39,7 +39,17 @@ function create({operationId,actorUid,authority,purpose='purchase-costs',targets
   for(const target of targets.filter(target=>target.path.startsWith(record.path+'/')))if(!preconditions.some(condition=>condition.path===target.path))throw fail();
   for(const field of ['general','reservado','enCompra','_svReadRevision'])if(!preconditions.some(condition=>condition.path===record.path+'/'+field))throw fail();
  }
+ // Derive these targets only after validating every business leaf. The caller
+ // cannot propose a history path. No prior flag can make invalidation unsafe.
+ if(paymentHistorySession!==undefined&&(schema!==2||typeof paymentHistorySession!=='string'||!/^demo-[-A-Za-z0-9_]{8,80}$/.test(paymentHistorySession)))throw fail();
+ if(paymentHistorySession&&(purpose==='purchase-sale-link'||purpose==='purchase-order')){
+  const history=require('./sale-payment-history-invalidation');
+  const delta=history.invalidate(Object.fromEntries(targets.map(t=>[t.path,t.value])));
+  targets=targets.concat(Object.keys(delta).map(path=>({path,present:true,value:false})));
+  if(targets.length>limit)throw fail();
+ }
  const approval={schema,operationId,actorUid,purpose,role:authority.role,permissionRevision:authority.permissionRevision,accessVersion:authority.accessVersion,createdAt:stamp,expiresAt:stamp+ttl,targets:chain(targets),lastTargetSlot:String(targets.length-1),preconditions:chain(preconditions),lastPreconditionSlot:preconditions.length?String(preconditions.length-1):null,records:schema===2?chain(records):structuredClone(records),...(schema===2?{lastRecordSlot:String(records.length-1)}:{}),targetsByPath:lookup(targets,(target,slot)=>({slot,present:target.present,...(target.present?{value:target.value}:{})})),recordsByPath:lookup(records,(_record,slot)=>({slot}))};
+ if(paymentHistorySession)approval.paymentHistorySession=paymentHistorySession;
  return approval;
 }
 module.exports=Object.freeze({create});
