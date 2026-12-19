@@ -30350,7 +30350,7 @@ function svSolicitudFichaModal() {
   };
 }
 
-function abrirModalNuevo(tipo, datosExistentes, fbKeyExistente) {
+function abrirModalNuevo(tipo, datosExistentes, fbKeyExistente, editandoCliente) {
   window._svSolicitudFichaRevision = (window._svSolicitudFichaRevision || 0) + 1;
   // v20.362: un usuario sin permiso de Gastos no puede abrir el formulario administrativo.
   // Para técnicos, la acción de "gasto" deriva al reembolso/gasto rápido propio.
@@ -30391,6 +30391,11 @@ function abrirModalNuevo(tipo, datosExistentes, fbKeyExistente) {
     fg.className = 'fg' + (f.full ? ' full' : '');
     const lbl = document.createElement('label');
     lbl.textContent = f.l;
+    const obligatorio=tipo==='cliente'&&!fbKeyExistente&&!editandoCliente&&['nc-dir','nc-tel'].includes(f.id);
+    if(obligatorio){
+      lbl.htmlFor=f.id;
+      lbl.textContent+=f.id==='nc-dir'?' (obligatoria)':' (obligatorio)';
+    }
     fg.appendChild(lbl);
     let inp;
     if (f.t === 'select') {
@@ -30513,6 +30518,10 @@ function abrirModalNuevo(tipo, datosExistentes, fbKeyExistente) {
       inp.type = f.t;
       if (f.ph) inp.placeholder = f.ph;
       inp.id = f.id;
+      if(obligatorio){
+        inp.setAttribute('aria-required','true');
+        if(f.id==='nc-tel')inp.placeholder='Al menos 7 dígitos';
+      }
       if ((tipo === 'proveedor' && f.id === 'npv-nm') || (tipo === 'cliente' && ['nc-ap','nc-nm','nc-dir'].includes(f.id))) {
         inp.style.textTransform = 'uppercase';
         inp.setAttribute('oninput', 'svMayusculasInput(this,event)');
@@ -59289,7 +59298,7 @@ function editarClienteDesdeHistorial() {
 function editarCliente(id) {
   var cli = clientesData ? clientesData.find(function(c){ return String(c.id || '') === String(id || '') || String(c.fbKey || '') === String(id || ''); }) : null;
   if (!cli) { notify('Cliente no encontrado'); return; }
-  abrirModalNuevo('cliente');
+  abrirModalNuevo('cliente',null,null,true);
   window._editingClienteId = cli.fbKey || cli.id;
   document.getElementById('modal-nuevo')._svClienteEditBase = {token:document.getElementById('modal-nuevo')._svFormToken,record:JSON.parse(JSON.stringify(cli))};
   var completo = String(cli.nombre || '').trim();
