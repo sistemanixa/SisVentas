@@ -39292,8 +39292,8 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
       if(ventasOT.length>1&&!ventaRecuperableOT)return false;
       ventaRecuperableOT=ventaRecuperableOT||_buscarVentaCanonicaReclamo(r,otRecuperable,ventasAutorizadas);
       lectura.assertCurrent();
-      await _guardarVinculoReclamoExistente(r, otRecuperable, ventaRecuperableOT, { silencioso:true });
-      lectura.assertCurrent();
+      // Confirmar estado y referencias juntos, sin invalidar la base entre escrituras.
+      if (SP_MODAL_KEY !== vistaKey || SP_DATA[rKey] !== r) return false;
       var reclamoRecuperado = await spCambiarEstado('ot_activa', {
         otKey:otRecuperable.fbKey || '', otId:otRecuperable.id || otRecuperable.numero || '',
         otNumero:otRecuperable.id || otRecuperable.numero || '',
@@ -39302,7 +39302,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
         ventaId:ventaRecuperableOT && (ventaRecuperableOT.id || ventaRecuperableOT.numero) || '',
         tecnico:otRecuperable.tecnico || '', generacionOTPendiente:false, generacionOTError:null,
         vinculoRecuperadoEn:Date.now()
-      }, rKey);
+      }, rKey, {ot:otRecuperable,venta:ventaRecuperableOT,omitirCoincidentes:true});
       if (!reclamoRecuperado) throw new Error('No se pudo actualizar el reclamo con la OT recuperada');
       notify('✓ Se recuperó y vinculó ' + (otRecuperable.id || 'la OT existente'));
       return otRecuperable;
