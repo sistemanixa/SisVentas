@@ -38981,18 +38981,31 @@ function spCambiarEstado(nuevoEstado, extraDatos, reclamoKey, vinculo) {
     : 'Estado cambiado a: ' + (est?est.label:nuevoEstado);
   var hist=spHistorialConNota(r.historial,{texto:textoHistorial,autor:currentUser||'sistema',ts:Date.now()});
   var update = Object.assign({ estado: nuevoEstado, historial: hist }, extraDatos||{});
-  var guardado = vinculo ? _guardarVinculoReclamoExistente(r, vinculo.ot, vinculo.venta, { silencioso:true, reclamoCambios:update, omitirCoincidentes:vinculo.omitirCoincidentes===true }) : spConfirmarCambio(rKey,r,update,vigente);
+  var guardado;
+  if (vinculo?.crearOT) guardado = vinculo.crearOT(r,update);
+  else if (vinculo) guardado = _guardarVinculoReclamoExistente(r, vinculo.ot, vinculo.venta, {
+    silencioso:true, reclamoCambios:update, omitirCoincidentes:vinculo.omitirCoincidentes===true
+  });
+  else guardado = spConfirmarCambio(rKey,r,update,vigente);
   return guardado
-    .then(function(){
+    .then(function(confirmado){
       if(!vigente())return false;
-      SP_DATA[rKey] = Object.assign({}, r, update, { fbKey:rKey });
+      if (vinculo?.crearOT) {
+        if (SP_DATA[rKey] === r) {
+          SP_DATA[rKey] = Object.assign({}, confirmado, {fbKey:rKey});
+        }
+      } else SP_DATA[rKey] = Object.assign({}, r, update, { fbKey:rKey });
       notify('✓ ' + (est?est.label:'Estado actualizado'));
       spRenderLista();
       spActualizarMetricas();
       if (SP_MODAL_KEY === rKey) spAbrirModal(rKey);
       return true;
     })
-    .catch(function(e){ if(vigente())notify('Error: '+e.message); return false; });
+    .catch(function(e){
+      if (vinculo?.crearOT) throw e;
+      if(vigente())notify('Error: '+e.message);
+      return false;
+    });
 }
 
 function spRegistrarFalloGeneracionOT(reclamoKey, error) {
@@ -39528,12 +39541,101 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     procesoCreacionOT.actualizar('Creando la orden de trabajo…');
     lectura.assertCurrent();
     if (!mismaSedeVisita(ventaGuardada)) return false;
+    function activarVisita(otCanonica, otFbKey, crearOT) {
+      procesoCreacionOT.actualizar('Vinculando la OT con el reclamo…');
+      lectura.assertCurrent();
+      return spCambiarEstado('ot_activa', {
+        otKey:      otFbKey,
+        otId:       otCanonica.id,
+        otNumero:   otCanonica.id,
+        ventaKey:   ventaFbKey,
+        ventaFbKey: ventaFbKey,
+        ventaId:    ventaId,
+        tecnico:    tecnico,
+        reclamoKey: rKey,
+        reclamoId:  r.id || r.numero || rKey,
+        generacionOTPendiente:false,
+        generacionOTError:null,
+        generacionOTCompletadaEn:Date.now()
+      }, rKey, {ot:otCanonica,venta:ventaGuardada,omitirCoincidentes:!ventaRecuperable,crearOT:crearOT});
+    }
+
+    // El alta normal mantiene el contador y el punto de recuperación en visita.
+    // En modo coordinado se confirma el par con los dos originales bajo un único acuse.
+    var opcionesOT = {evitarDoble:true}, conjunta = false;
+    var bridge = window.SisVentas?.V3Bridge;
+    var registros = window.SVRecordListWrites, laboral = window.SVLaborWrites;
+    if (!ventaRecuperable && visitaActualizada && reclamoClienteFbKey &&
+        typeof window.crearRegistroOTSeguro === 'function' &&
+        (!bridge || bridge.status?.('ordenesTrabajo')?.active === false) &&
+        ventaGuardada.reclamoKey === rKey && ventaGuardada.reclamoFbKey === rKey &&
+        ventaGuardada.reclamoId === ot.reclamoId && ventaGuardada.id === ventaId &&
+        registros?.records && registros.transaction && window.SVRecordListModel?.clone && laboral?.atomic && laboral.prepareOT) {
+      var visita = window.SVRecordListModel.clone(r);
+      // Si el modo ya es conocido, records y atomic lo vuelven a comprobar al escribir.
+      var coordinada = window.SVClientAccountHost?.coordinated?.() === true ||
+        await laboral.prepareOT([FB_PATHS.ordenesTrabajo]);
+      lectura.assertCurrent();
+      if (!mismaSedeVisita(ventaGuardada)) return false;
+    }
+    if (coordinada) {
+      opcionesOT.guardarConReclamo = async function(nueva) {
+        conjunta = true;
+        lectura.assertCurrent();
+        if (laboral !== window.SVLaborWrites || registros !== window.SVRecordListWrites) throw Error('El guardado cambió. Recargá la aplicación.');
+        var key = window.fbPush(window.fbRef(window.fbDB,FB_PATHS.ordenesTrabajo)).key;
+        if (!key || !nueva.id) throw Error('No se pudo identificar la OT nueva.');
+        var rutaOT = FB_PATHS.ordenesTrabajo + '/' + key;
+        var rutaReclamo = 'sisventas/reclamos/' + rKey;
+        var orden = Object.assign({}, nueva, {venta:ventaId});
+        var guardada;
+        var ok = await activarVisita(orden, key, async function(base, cambios) {
+          var resultado = await registros.records([rutaReclamo,rutaOT], function(antes) {
+            lectura.assertCurrent();
+            if (registros !== window.SVRecordListWrites || laboral !== window.SVLaborWrites ||
+                window.SVClientAccountHost?.coordinated?.() !== true ||
+                bridge !== window.SisVentas?.V3Bridge || bridge?.status?.('ordenesTrabajo')?.active ||
+                !mismaSedeVisita(ventaGuardada)) throw Error('Revisá la sede y la sesión antes de continuar.');
+            var actual = antes[rutaReclamo];
+            if (antes[rutaOT] !== null || !actual || actual.eliminado || actual.otKey || actual.otId || actual.otNumero ||
+                actual.estado !== 'visita' || actual.generacionOTPendiente !== true || actual.ventaFbKey !== ventaFbKey ||
+                actual.ventaKey !== ventaFbKey || actual.ventaId !== ventaId || (actual.fbKey && actual.fbKey !== rKey)) {
+              throw Error('El vínculo cambió. Volvé a abrir el reclamo.');
+            }
+            // El listener puede no haber entregado todavía la revisión de visita.
+            // Sólo esa escritura ya confirmada puede adelantar una revisión.
+            var vista = visita._svListSummary ? window.SVRecordListModel.summary('reclamos',actual) : actual;
+            var esperado = Object.assign({},visita);
+            if (vista._svListRevision === (visita._svListRevision ?? 0) + 1 &&
+                vista._svListOperation && vista._svListOperation !== visita._svListOperation) {
+              esperado._svListRevision = vista._svListRevision;
+              esperado._svListOperation = vista._svListOperation;
+            }
+            function mismaVisita(ficha) {
+              return spCoincideRegistro(ficha,visita) || spCoincideRegistro(ficha,esperado);
+            }
+            if (!spCoincideRegistro({...vista,fbKey:rKey},esperado) || !mismaVisita(base) || !mismaVisita(SP_DATA[rKey])) {
+              throw Error('El reclamo cambió. Volvé a abrirlo antes de continuar.');
+            }
+            var siguiente = Object.assign({},actual,cambios);
+            delete siguiente.generacionOTError;
+            return {[rutaReclamo]:siguiente,[rutaOT]:orden};
+          });
+          if (!resultado.committed) throw Error('No se confirmó la visita.');
+          guardada = Object.assign({},resultado.values[rutaOT],{fbKey:key});
+          var confirmado = resultado.values[rutaReclamo];
+          return base._svListSummary ? window.SVRecordListModel.summary('reclamos',confirmado) : confirmado;
+        });
+        if (!ok || !guardada) throw Error('No se pudo confirmar la visita. Revisá el reclamo.');
+        return guardada;
+      };
+    }
     var crearOTReclamo = typeof window.crearRegistroOTSeguro === 'function'
-      ? window.crearRegistroOTSeguro(ot, { evitarDoble:true })
+      ? window.crearRegistroOTSeguro(ot, opcionesOT)
       : window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo), ot);
     var otRef = await crearOTReclamo;
     var otFbKey = otRef && (otRef.fbKey || otRef.key || '');
-    var otCanonica = _buscarOTCanonicaPorClave(otFbKey, ot && ot.id) || null;
+    var otCanonica = conjunta ? otRef.record : _buscarOTCanonicaPorClave(otFbKey, ot && ot.id) || null;
     if (!otCanonica && otRef && typeof otRef === 'object') {
       var otIdCanonica = String(otRef.id || '');
       otCanonica = Object.assign({}, ot, {
@@ -39547,31 +39649,18 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
       throw new Error('La OT creada no tiene identificador canónico');
     }
 
-    procesoCreacionOT.actualizar('Vinculando la OT con el reclamo…');
     lectura.assertCurrent();
-    var actualizado = await spCambiarEstado('ot_activa', {
-      otKey:      otFbKey,
-      otId:       otCanonica.id,
-      otNumero:   otCanonica.id,
-      ventaKey:   ventaFbKey,
-      ventaFbKey: ventaFbKey,
-      ventaId:    ventaId,
-      tecnico:    tecnico,
-      reclamoKey: rKey,
-      reclamoId:  r.id || r.numero || rKey,
-      generacionOTPendiente:false,
-      generacionOTError:null,
-      generacionOTCompletadaEn:Date.now()
-    }, rKey, {ot:otCanonica,venta:ventaGuardada,omitirCoincidentes:!ventaRecuperable});
-
+    var actualizado = conjunta || await activarVisita(otCanonica, otFbKey);
     if (!actualizado) throw new Error('La OT se creó, pero no se pudo finalizar su vínculo con el reclamo');
 
     if (actualizado) {
       notify('✓ Venta y OT generadas. Técnico: ' + tecnico + ' · Total: $' + total.toLocaleString('es-AR'));
     }
     // Refuerzo de vínculo bilateral en memoria.
-    r.otKey = otFbKey;
-    r.otId = otCanonica.id;
+    if (!conjunta) {
+      r.otKey = otFbKey;
+      r.otId = otCanonica.id;
+    }
     if (Array.isArray(otData)) {
       var idx = otData.findIndex(function(item) { return item && item.fbKey === otFbKey; });
       if (idx >= 0) {
@@ -39584,7 +39673,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     }
     return otCanonica;
   } catch (e) { if(!lectura.current())throw e;
-    await spRegistrarFalloGeneracionOT(rKey, e);
+    if (!conjunta) await spRegistrarFalloGeneracionOT(rKey, e);
     notify('Error: '+e.message);
     return false;
   }

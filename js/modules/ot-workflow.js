@@ -81,7 +81,11 @@
   }
   window.crearRegistroOTSeguro=function(ot,opciones){
     var evitarDoble=!!(opciones&&opciones.evitarDoble);
-    if(evitarDoble&&window._otCreacionEnCurso) return window._otCreacionEnCurso;
+    var conjunta=typeof opciones?.guardarConReclamo==='function';
+    if(evitarDoble&&window._otCreacionEnCurso){
+      if(conjunta||window._otCreacionEnCurso.conReclamo) return Promise.reject(Error('Ya se está creando una OT. Esperá a que termine.'));
+      return window._otCreacionEnCurso;
+    }
     var entradaEraNueva=!identidadOTPrevia(ot);
     var nuevaOT=clonarOTParaCreacion(ot);
     var materialesInicializados=inicializarMaterialesNuevos(ot,nuevaOT);
@@ -102,8 +106,9 @@
     var promesa=reservarSiguienteOTId().then(function(id){
       nuevaOT.id=id;
       nuevaOT.ts=nuevaOT.ts||Date.now();
-      if(typeof window.otPersistirGuardar==='function'){
-        return window.otPersistirGuardar(nuevaOT).then(function(guardada){
+      if(conjunta||typeof window.otPersistirGuardar==='function'){
+        var guardado=conjunta?opciones.guardarConReclamo(nuevaOT):window.otPersistirGuardar(nuevaOT);
+        return guardado.then(function(guardada){
           var key=guardada&&guardada.fbKey||'';
           return confirmarCreacion(key,guardada);
         });
@@ -115,6 +120,7 @@
     });
     if(evitarDoble){
       window._otCreacionEnCurso=promesa.finally(function(){ window._otCreacionEnCurso=null; });
+      if(conjunta)window._otCreacionEnCurso.conReclamo=true;
       return window._otCreacionEnCurso;
     }
     return promesa;
