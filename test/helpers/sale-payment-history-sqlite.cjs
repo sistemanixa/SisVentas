@@ -1,6 +1,7 @@
 'use strict';
 // Sólo laboratorio sintético. El identificador adicional distingue incluso
 // archivos SQLite creados por el mismo bootstrap de ensayo.
+const {DatabaseSync}=require('node:sqlite');
 const {randomUUID}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {open:bootstrap,base}=require('./oc-integral-sqlite.cjs');
@@ -14,17 +15,24 @@ const H=require('../../cotizador/sale-payment-history-projection');
 const {check,key,paymentCommand}=require('../../cotizador/sale-payment-history-invalidation');
 const Rebuild=require('../../cotizador/sale-payment-history-rebuild-local');
 const own='localPaymentLab',lock='sv_labor_guard',receiptPath=id=>'sv_labor_receipts/'+id;
-function initialize(file){
+function initialize(file,linked){
  const ventas={s:{id:'V-001',total:200,totalPagado:20,responsableUid:'u',creadorOriginalUid:'u'},
   other:{id:'V-002',total:100,totalPagado:0,responsableUid:'v',creadorOriginalUid:'v'}};
  const pagos={initial:{ventaFbKey:'s',monto:20}},databaseId=randomUUID();
  const {state}=createBackend({ventas,pagos},{secondCommercialActor:true});
  state.sv_permisos={admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{cobranzas:true,detalle:true,venta:true},
   acciones:{cobranzas:{registrar:true,anular:true}}}};
- apply(state,I.buildIndex(pagos,{generation:randomUUID(),ready:true}).patch);
- apply(state,H.prepare({sales:ventas,payments:pagos,index:state.sv_labor_indexes.paymentRefs_v1}));
- state[own]={databaseId,revision:1};
- bootstrap(file,state).close();
+ const tree=linked?structuredClone(linked):state;
+ if(linked){
+  check(!tree.sv_labor_config&&!tree.sv_chat_roles?.u&&!tree.sv_chat_roles?.v&&!tree.sv_permisos?.admin);
+  tree.sv_labor_config=state.sv_labor_config;
+  Object.assign(tree.sv_chat_roles,state.sv_chat_roles);
+  Object.assign(tree.sv_permisos,state.sv_permisos);
+ }else apply(tree,I.buildIndex(pagos,{generation:randomUUID(),ready:true}).patch);
+ check(!tree.sv_sale_payment_history&&!tree[own]);
+ apply(tree,H.prepare({sales:tree.sisventas.ventas,payments:tree.sisventas.pagos,index:tree.sv_labor_indexes.paymentRefs_v1}));
+ tree[own]={databaseId,revision:1,linked:Boolean(linked)};
+ bootstrap(file,tree).close();
  return databaseId;
 }
 function connect(file,current,hooks={}){
@@ -33,6 +41,14 @@ function connect(file,current,hooks={}){
  key(uid);check(databaseId&&sessionId&&Number.isSafeInteger(permissionRevision));
  const actor={uid,claims:{uid,name:'Operador ficticio'}};
  const writer=Store.open(file,base);
+ // Una conexión observadora estable ve también a los escritores de otros
+ // módulos, que no incrementan la revisión privada de Cobros. No comparar
+ // valores de data_version de conexiones distintas ni tras reiniciar.
+ const observer=new DatabaseSync(file,{readOnly:true});
+ const version=observer.prepare('PRAGMA data_version');
+ const generation=()=>version.get().data_version;
+ const epochs=new WeakMap();
+ let leaseEpoch;
  const counters={commands:0,business:0,published:0};
  function view(read){
   const v=writer.snapshot();
@@ -65,6 +81,8 @@ function connect(file,current,hooks={}){
     check(busy===null||Number.isSafeInteger(busy.expiresAt)&&busy.expiresAt<=Date.now());
     tx.write(lock,{...lease,revision:revision(tx)});
    });
+   // Se fija antes de la primera lectura de negocio cubierta por la guarda.
+   leaseEpoch=generation();
   },
   async abort(lease){
    writer.atomic(tx=>{if(tx.read(lock)?.fence===lease.fence)tx.write(lock,null);});
@@ -73,7 +91,7 @@ function connect(file,current,hooks={}){
    await hooks.beforeBusiness?.();
    writer.atomic(tx=>{
     const kind=who.input.kind,cfg=authorize(tx,who,kind),n=revision(tx),operationId=lease.opId;
-    check(paymentCommand(who)&&who.role==='admin'&&who.permissionDigest===digest(cfg)&&
+    check(leaseEpoch===generation()&&paymentCommand(who)&&who.role==='admin'&&who.permissionDigest===digest(cfg)&&
      who.permissionRevision===permissionRevision&&who.operation==='payment-'+kind&&
      same(tx.read(lock),{...lease,revision:n})&&lease.expiresAt>Date.now());
     const receipt=patch[receiptPath(operationId)],coverage=I.validateCoverage(patch[I.COVERAGE_PATH]);
@@ -115,12 +133,16 @@ function connect(file,current,hooks={}){
    });
   },
   readExclusive(who,t){
+   epochs.set(t,generation());
    return view(tx=>({...meta(tx,who,t),index:tx.read(I.INDEX_ROOT),sales:tx.read('sisventas/ventas'),
     payments:tx.read('sisventas/pagos'),previous:tx.read(H.ROOT)}));
   },
   async commitExclusive(who,t,decide){
    await hooks.beforePublish?.();
    const result=writer.atomic(tx=>{
+    // BEGIN IMMEDIATE ya excluye cualquier cambio posterior al cotejo.
+    check(epochs.get(t)===generation());
+    epochs.delete(t);
     const state=meta(tx,who,t),patch=decide(state);
     if(!patch)return {committed:false,revision:state.revision};
     for(const [p,v] of Object.entries(patch)){
@@ -136,7 +158,9 @@ function connect(file,current,hooks={}){
   }
  };
  const db={ref:path=>({get:async()=>({val:()=>read(path)})})};
- const guard=createLaborGuard({store,salePaymentHistory:true,salePaymentHistorySequence:true});
+ const linked=view(tx=>tx.read(own+'/linked'))===true;
+ const guard=createLaborGuard({store,salePaymentHistory:true,salePaymentHistorySequence:true,operationalSummaries:linked,
+  commercialPages:linked,clientAccounts:linked,clientHistory:linked,saleFinancialDependencies:linked,saleDeleteRelations:linked});
  const gateway=createLaborWriteGateway({db,guard,store,enabled:true,auth:{async verifyIdToken(){throw Error('Sin red');}}});
  const commands=createPaymentCommands({authorize:gateway.authorize,db,guard,store,enabled:true});
  const api=Rebuild.create({source,commands:{execute(...args){counters.commands++;return commands.execute(...args);}}});
@@ -157,6 +181,6 @@ function connect(file,current,hooks={}){
   });
  }
  return {execute:body=>api.execute(actor,body),resolve:body=>api.resolve(actor,body),resume:()=>api.resume(actor),
-  readPoint,counters,close:()=>writer.close()};
+  readPoint,counters,close(){observer.close();writer.close();}};
 }
 module.exports={initialize,connect};
