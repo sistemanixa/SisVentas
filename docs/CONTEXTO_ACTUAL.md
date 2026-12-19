@@ -1,3 +1,11 @@
+## V4 local · 19 de diciembre de 2026 · segundo control
+
+* En 3347cefa el acuse de alta de presupuesto retira campos nulos que RTDB no persiste. La comparación con la base original sigue rechazando cambios de otro editor. La prueba de formulario manual verifica reapertura con y sin recarga y dos editores.
+* En 4753f35f y 6e7b3896 la restauración de Clientes se verifica sobre SQLite ficticio independiente. En bfa8b86a los importes sin verificar se ocultan en el modo de historial directo. El servicio y la política reales siguen sin cambios.
+* En 0c256ddf y 0f1d0c7d Soporte consulta el producto de visita por clave en frío, libera el diálogo de selección y cierra el indicador incluso ante un error de lectura. Pruebas locales de visita, postventa y acciones de lista 52/52.
+* La preparación de órdenes con ambos índices y la prueba de título suman 14/14 en Node. El emisor de órdenes es exclusivo de ensayo. Falta admisión de escrituras en Firebase con índices, respaldo y revisión comunes. No habilitar.
+* Los seis equipos cotejaron los 61 casos de referencia y asignaron las 183 operaciones de cada versión. La aceptación por rol, la evidencia de limpieza y las pruebas de interfaz siguen pendientes. Sin publicación.
+
 ## V4 local · 19 de diciembre de 2026 · control de integración
 
 La rama codex/v4-integral-1912 incorpora las vistas de 6e7eae6c, cec70672 y 81497bc2 sin modificar sus ramas de origen. No hay publicación ni habilitación remota.
