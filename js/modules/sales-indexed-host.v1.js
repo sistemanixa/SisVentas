@@ -5,7 +5,14 @@ function paintSalesStats(){if(!activeRoute())return false;if(!meta||!sameActor(m
 function legacy(r){return{fbKey:r.key,id:r.number,cliente:r.client,clienteFbKey:r.clientRecordKey,fecha:r.date,total:r.totalCents/100,subtotal:r.netCents/100,iva:r.ivaCents/100,totalPagado:r.paidCents/100,montoPagado:r.paidCents/100,estadoPago:r.status,estadoInst:r.installation,anulada:r.cancelled,observaciones:r.notes,creadorOriginalNombre:r.author,creadaPor:r.author,creadaPorUid:r.authorUid,responsableUid:r.ownerUid,responsableNombre:r.assignedName,factura:r.invoiceCae?{cae:r.invoiceCae}:null,notaCredito:r.noteCreditCae?{cae:r.noteCreditCae}:null,_svPageRow:r,_svPagedSummary:true};}
 // A verified page is a snapshot of one filter, never a preview of another one.
 let heldListLayout=null;
-function searchStatus(message,loading=false){text('ventas-search-status',message);const node=document.getElementById('ventas-search-status');if(loading&&node&&root.SisVentas?.carga?.estado)node.innerHTML=root.SisVentas.carga.estado(message);}
+function searchStatus(message,loading=false){
+ const feedback=document.getElementById('ventas-buscando');
+ if(feedback){
+  const show=loading&&!!preview?.waiting&&route()==='detalle'&&!root._svSalesDraftGrid;
+  feedback.style.display=show?'flex':'none';
+  if(show){feedback.querySelector('span').textContent=preview.inputText?'Buscando ventas…':'Cargando ventas…';text('ventas-search-status','');return;}
+ }
+ text('ventas-search-status',message);const node=document.getElementById('ventas-search-status');if(loading&&node&&root.SisVentas?.carga?.estado)node.innerHTML=root.SisVentas.carga.estado(message);}
 function holdListLayout(){if(heldListLayout)return;const node=document.getElementById('ventas-tbl')?.closest?.('.table-wrap');if(!node?.style||!node.getBoundingClientRect)return;const height=node.getBoundingClientRect().height;if(height>0){heldListLayout={node,minHeight:node.style.minHeight};node.style.minHeight=height+'px';}}
 function releaseListLayout(){if(!heldListLayout)return;heldListLayout.node.style.minHeight=heldListLayout.minHeight;heldListLayout=null;}
 function previewSearch(value){
@@ -69,7 +76,7 @@ async function performResume(){
  paused=false;lastRevision=coverage.revision;lastGeneration=coverage.generation;ensure(false,true);if(meta&&(coverage.revision!==meta.revision||coverage.generation!==meta.generation))return refresh(true);
  }catch(error){if(at!==epoch||!same(c,capture()))return;retireVerified();searchStatus('No se pudo verificar el listado. Volvé a actualizar.');}
 }
-async function hydrate(id,intent){const c=capture(),result=await (intent?.reader||reader).detail('sales',id);if(!same(c,capture())||intent&&!currentSaleOpening(intent))return null;const record={...result.record,fbKey:id},index=(root.ventasList||[]).findIndex(v=>v.fbKey===id);if(index>=0)root.ventasList[index]=record;else(root.ventasList||(root.ventasList=[])).push(record);root._svPagedSaleDetail=result.summary;return record;}
+async function hydrate(id,intent){const c=capture(),result=await (intent?.reader||reader).detail('sales',id);if(!same(c,capture())||intent&&!currentSaleOpening(intent))return null;if(intent?.snapshot&&(result.revision!==intent.snapshot.revision||result.generation!==intent.snapshot.generation))throw Error('El listado cambió. Volvé a abrir la venta.');const record={...result.record,fbKey:id},index=(root.ventasList||[]).findIndex(v=>v.fbKey===id);if(index>=0)root.ventasList[index]=record;else(root.ventasList||(root.ventasList=[])).push(record);root._svPagedSaleDetail=result.summary;return record;}
 function clearSaleDetail(message,busy=false,central=false){
  root._ventaDetalleActual=null;root._ventaDetActualId=null;root._svPagedSaleDetail=null;
  const panel=document.getElementById('venta-detalle-view');if(!panel){text('ventas-search-status',message);return;}
@@ -92,7 +99,7 @@ async function openSale(reference){
  const intent={sequence:++detailSequence,context:capture(),reference};detailIntent=intent;
  // A separate reader scopes its own cache to this exact opening. Its checks
  // reject a superseded response before it can populate even its detail cache.
- intent.reader=root.SVCommercialPagesReader.create({sdk:{ref:root.fbRef,get:root.fbGet,query:root.fbQuery,orderByKey:root.fbOrderByKey,startAt:root.fbStartAt,limitToFirst:root.fbLimitToFirst},capture:()=>currentSaleOpening(intent)?capture():null,readiness:root.SVDataReadiness,detailRead:async(kind,id)=>intent.paymentOpening.read(id)});
+ intent.reader=root.SVCommercialPagesReader.create({sdk:{ref:root.fbRef,get:root.fbGet,query:root.fbQuery,orderByKey:root.fbOrderByKey,startAt:root.fbStartAt,limitToFirst:root.fbLimitToFirst},capture:()=>currentSaleOpening(intent)?capture():null,readiness:root.SVDataReadiness,detailRead:async(kind,id)=>intent.started||intent.paymentOpening.read(id)});
  const message='Abriendo venta…';
  intent.close=root.SisVentas?.carga?.mostrar?.(message,{prioridad:true});
  clearSaleDetail(message,true,!!intent.close);
@@ -101,6 +108,15 @@ async function openSale(reference){
   const history=root._svVentaPaymentHistoryReader||(root._svVentaPaymentHistoryReader=root.SVSalePaymentHistory.create(root));
   intent.paymentOpening=history.opening(()=>currentSaleOpening(intent));
   let id=state?.rows.find(r=>[r.key,r.number].includes(reference))?.key;
+  // A verified row can start the authorized read while Firebase validates
+  // the same generation. Never show the response across revisions.
+  if(id&&stop&&!pending&&!preview&&meta&&sameActor(metaContext,intent.context)&&
+     state.revision===meta.revision&&lastRevision===meta.revision&&lastGeneration===meta.generation&&
+     currentSaleOpening(intent)){
+   intent.snapshot={revision:meta.revision,generation:meta.generation};
+   intent.started=intent.paymentOpening.read(id);
+   intent.started.catch(()=>{});
+  }
   if(!id){const bytes=new TextEncoder().encode(String(reference)),digest=await root.crypto.subtle.digest('SHA-256',bytes);
    if(!currentSaleOpening(intent))return;
    const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');id=(await intent.reader.lookup(reference,hash)).id;
@@ -116,7 +132,7 @@ function installActions(){for(const name of ['imprimirVentaDesdeListado','duplic
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installActions,{once:true});else installActions();
 const exportOriginal=root.exportarExcel;if(typeof exportOriginal==='function')root.exportarExcel=async function(title,button){if(activeRoute()&&title==='Listado de ventas'&&!await root.svConfirm('Se exportará esta página de '+(preview?.rows||state?.rows||[]).length+' ventas. ¿Continuar?'))return;return exportOriginal(title,button);};
-function clearRendered(preserveDrafts=false){preview=null;requestFilters=null;releaseListLayout();document.getElementById('ventas-list-view')?.removeAttribute('data-sv-search-pending');document.getElementById('ventas-list-view')?.removeAttribute('data-sv-search-provisional');const body=document.getElementById('ventas-tbody');if(body&&!(preserveDrafts&&root._svSalesDraftGrid))body.replaceChildren();const pager=document.getElementById('ventas-paginacion');if(pager)pager.replaceChildren();text('ventas-count','');for(const id of ['vm-total-mes','vm-cobrado','vm-pendiente','vm-iva'])text(id,capture().online===false?'Sin conexión':'Cargando…');}
+function clearRendered(preserveDrafts=false){searchStatus('');preview=null;requestFilters=null;releaseListLayout();document.getElementById('ventas-list-view')?.removeAttribute('data-sv-search-pending');document.getElementById('ventas-list-view')?.removeAttribute('data-sv-search-provisional');const body=document.getElementById('ventas-tbody');if(body&&!(preserveDrafts&&root._svSalesDraftGrid))body.replaceChildren();const pager=document.getElementById('ventas-paginacion');if(pager)pager.replaceChildren();text('ventas-count','');for(const id of ['vm-total-mes','vm-cobrado','vm-pendiente','vm-iva'])text(id,capture().online===false?'Sin conexión':'Cargando…');}
 function retireVerified(){watchGeneration++;presentation=null;paused=false;cancelSaleOpening();dashboardPresentation=null;clearRendered(true);epoch++;reader?.reset();stop?.();stop=null;pending=null;meta=null;metaContext=null;recent=[];state=null;lastRevision=null;lastGeneration=null;root._svPagedSaleDetail=null;root.SVDataReadiness?.invalidate?.(['ventas','pagos']);document.getElementById('ventas-list-view')?.removeAttribute('aria-busy');paintSalesStats();}
 function loseConnection(){if(document.hidden){pauseVisible();return;}if(!activeRoute()||offlineNotified)return;offlineNotified=true;retireVerified();text('ventas-search-status','Sin conexión. Los datos no pudieron verificarse.');document.getElementById('ventas-list-view')?.removeAttribute('aria-busy');}
 function reset(){watchGeneration++;presentation=null;paused=false;root.SVDataReadiness?.invalidate?.(['ventas','pagos']);cancelSaleOpening();dashboardPresentation=null;clearRendered();offlineNotified=false;lastRevision=null;lastGeneration=null;epoch++;reader?.reset();actions.clear();stop?.();stop=null;pending=null;meta=null;metaContext=null;recent=[];state=null;lastRoute='';bootReady=false;enabled=false;bootTask=null;root._svPagedSaleDetail=null;}
