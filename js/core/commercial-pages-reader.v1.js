@@ -5,8 +5,8 @@ const abort=()=>Object.assign(Error('La pantalla o la sesión cambió.'),{name:'
 function key(k){return typeof k==='string'&&k&&k.length<=768&&!/[.#$\[\]\/\x00-\x1f\x7f]/.test(k)&&!['__proto__','constructor','prototype'].includes(k);}
 const sharedPages=new Map();
 // A cross-view summary must match the verified Firebase snapshot and the exact audience.
-let sharedYear=null;
-function forgetYear(){sharedYear=null;}
+let sharedYear=null,yearEpoch=0;
+function forgetYear(){yearEpoch++;sharedYear=null;}
 if(typeof document!=='undefined'){
  for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:permissions-changed','sisventas:commercial-write-confirmed'])
   document.addEventListener(event,forgetYear);
@@ -46,7 +46,7 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
  const normalized=Object.fromEntries(Object.entries(f).filter(([,v])=>v!==undefined&&v!==null&&v!=='').sort(([a],[b])=>a.localeCompare(b))),cacheKey=JSON.stringify([c.uid,c.role,c.permissionRevision,kind,selected,normalized]),cached=cursor===null?pages.get(cacheKey):null;if(cached&&cached.auth===c.auth&&cached.db===c.db&&cached.revision===coverage.revision&&cached.generation===coverage.generation&&(cached.result.limit>=take||!cached.result.hasMore)&&(!native||cached.result.rows.every(row=>row.nativeSchema===1))){const result=copy(cached.result),cut=result.rows.length>take;result.rows=result.rows.slice(0,take).map(row=>native?nativeRow(row,kind):row);result.limit=take;if(cut){result.cursor=result.rows.at(-1).sort;result.hasMore=true;}return result;}let at=cursor,scanned=0,rows=[],hasMore=false;for(let batch=0;batch<5&&rows.length<take;batch++){const count=take-rows.length,ref=sdk.ref(c.db,ROOT+'/pages/'+selected+'/'+kind),query=sdk.query(ref,sdk.orderByKey(),...(at?[sdk.startAt(at+' ')]:[]),sdk.limitToFirst(count));check(c);const snap=await sdk.get(query);check(c);const entries=Object.entries(snap.val()||{}).sort(([a],[b])=>a.localeCompare(b));if(entries.length>count)throw Error('La página supera el límite autorizado.');for(const[k,row]of entries){if(!row||row.sort!==k||!key(row.key)||!Number.isSafeInteger(row[kind!=='payments'?'totalCents':'amountCents']))throw Error('La página tiene un registro inválido.');if(kind==='sales'&&selected!=='all'&&row.ownerUid!==c.uid)throw Error('El listado contiene una venta ajena.');const verified=native?nativeRow(row,kind):row;at=k;scanned++;if(filters(row,f))rows.push(copy(verified));}hasMore=entries.length===count;if(!hasMore)break;}const result={rows,cursor:at,hasMore,scanned,limit:take};if(cursor===null){if(pages.size>=16&&!pages.has(cacheKey))pages.delete(pages.keys().next().value);const old=pages.get(cacheKey);if(!old||old.result.limit<=take||old.revision!==coverage.revision||old.generation!==coverage.generation)pages.set(cacheKey,{result:copy(result),auth:c.auth,db:c.db,revision:coverage.revision,generation:coverage.generation});}return result;}
  // Read authoritatively ordered summaries in bounded queries, one verification per series.
  function yearSales(year,revision,onBatch){
-  const context=capture(),stamp=generation;
+  const context=capture(),stamp=generation,sessionEpoch=yearEpoch;
   if(!/^[0-9]{4}$/.test(year))return Promise.reject(Error('Año inválido'));
   return tracked('annual/'+year+'/'+revision,c=>consistent(c,async coverage=>{
    if(coverage.revision!==revision)throw abort();
@@ -67,7 +67,7 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
    }while(true);
   }),true).then(data=>{
    const now=capture();
-   if(stamp!==generation||!now||now.hidden||now.viewing||now.online===false||
+   if(stamp!==generation||sessionEpoch!==yearEpoch||!now||now.hidden||now.viewing||now.online===false||
       ['auth','db','uid','role','permissionRevision'].some(k=>now[k]!==context[k]))throw abort();
    if(context.auth&&context.db)sharedYear={uid:context.uid,role:context.role,auth:context.auth,db:context.db,
      permissionRevision:context.permissionRevision,data:copy(data)};
@@ -97,6 +97,12 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
   if(last&&last.auth===c.auth&&last.db===c.db)return last.term;
   if(cursor)return q.term;
   const seen=new Set(),sample=[];
+  if(kind==='sales'){
+   for(const r of matchingYear(c,coverage)?.rows||[]){
+    if(seen.size>=512)break;
+    seen.add(r.key);sample.push([r.number,r.client,r.notes].map(field=>model.normalize(field).slice(0,2000)).join('|'));
+   }
+  }
   for(const [pageKey,entry] of pages){
    if(entry.auth!==c.auth||entry.db!==c.db||entry.revision!==coverage.revision||entry.generation!==coverage.generation)continue;
    const [uid,role,revision,domain,access]=JSON.parse(pageKey);
@@ -121,9 +127,14 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
  if(cfg.searchReady!==true||cfg.searchSchema!==1)throw Error('La búsqueda indexada todavía no está preparada.');
  if(expectedRevision!==null&&coverage.revision!==expectedRevision)throw Object.assign(Error('El listado cambió. Actualizá desde la primera página.'),{code:'SV_PAGE_CHANGED'});
  const shared=matchingYear(c,coverage);
- if(shared){const local=localSales(shared,{...f,text},cursor,take);if(local.conclusive)return local;}
+ const local=shared&&localSales(shared,{...f,text},cursor,take);
+ if(local?.conclusive)return local;
+ // Resume after the last verified annual row. Keep older search pages and their cache separate.
+ const boundary=shared?.rows.at(-1)?.sort;
+ const useAnnual=!!boundary&&(!cursor||cursor<boundary);
+ const recent=useAnnual?local.rows:[];
  q.term=planTerm('sales',q,cursor,c,coverage,Search);
- const cacheKey=JSON.stringify(['search',c.uid,c.role,c.permissionRevision,q.term]),cached=cursor===null?pages.get(cacheKey):null;if(c.role==='admin'&&cached&&cached.auth===c.auth&&cached.db===c.db&&cached.revision===coverage.revision&&cached.generation===coverage.generation&&cached.candidates){const rows=copy(cached.candidates).filter(row=>Search.matches(row,q.text)&&filters(row,{...f,text:''}));if(rows.length<=take)return{rows,cursor:cached.cursor,hasMore:false,scanned:cached.candidates.length,limit:take};}
+ const cacheKey=JSON.stringify(['search',c.uid,c.role,c.permissionRevision,q.term,useAnnual?boundary:null]),cached=cursor===null?pages.get(cacheKey):null;if(c.role==='admin'&&cached&&cached.auth===c.auth&&cached.db===c.db&&cached.revision===coverage.revision&&cached.generation===coverage.generation&&cached.candidates){const rows=recent.concat(copy(cached.candidates).filter(row=>Search.matches(row,q.text)&&filters(row,{...f,text:''})));if(rows.length<=take)return{rows,cursor:cached.cursor,hasMore:false,scanned:cached.candidates.length,limit:take};}
  // Only reuse sales already authorized for this exact index snapshot.
  const visible=new Map();
  if(c.role==='admin'&&Number.isSafeInteger(coverage.revision)&&coverage.generation){
@@ -134,11 +145,13 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
    for(const row of p.result.rows)visible.set(row.key,row);
   }
  }
- let at=cursor,rows=[],candidates=[],scanned=0,hasMore=false;
+ let at=useAnnual?boundary:cursor,rows=recent.slice(),candidates=[],scanned=0,hasMore=false;
  for(let batch=0;batch<5&&rows.length<take;batch++){
- const count=take-rows.length,ref=sdk.ref(c.db,ROOT+'/search/'+bucket(c)+'/'+q.term),query=sdk.query(ref,sdk.orderByKey(),...(at?[sdk.startAt(at+' ')]:[]),sdk.limitToFirst(count));check(c);const snap=await sdk.get(query);check(c);const entries=Object.entries(snap.val()||{}).sort(([a],[b])=>a.localeCompare(b));if(entries.length>count)throw Error('La página supera el límite autorizado.');
+ const count=useAnnual?LIMIT:take-rows.length,ref=sdk.ref(c.db,ROOT+'/search/'+bucket(c)+'/'+q.term),query=sdk.query(ref,sdk.orderByKey(),...(at?[sdk.startAt(at+' ')]:[]),sdk.limitToFirst(count));check(c);const snap=await sdk.get(query);check(c);const entries=Object.entries(snap.val()||{}).sort(([a],[b])=>a.localeCompare(b));if(entries.length>count)throw Error('La página supera el límite autorizado.');
  const values=await Promise.all(entries.map(async([sort,id])=>{if(!key(id))throw Error('Referencia de búsqueda inválida.');const prior=visible.get(id);const row=prior?.sort===sort?prior:await get(c,ROOT+'/records/sales/'+id);if(!row||row.key!==id||row.sort!==sort||!['totalCents','paidCents','balanceCents','netCents','ivaCents'].every(k=>Number.isSafeInteger(row[k]))||c.role!=='admin'&&row.ownerUid!==c.uid)throw Error('El índice de búsqueda requiere revisión.');return[sort,row];}));
- for(const[sort,row]of values){at=sort;scanned++;if(candidates.length<=LIMIT)candidates.push(copy(row));if(Search.matches(row,q.text)&&filters(row,{...f,text:''}))rows.push(copy(row));}hasMore=entries.length===count;if(!hasMore)break;
+ let consumed=0;
+ for(const[sort,row]of values){at=sort;scanned++;consumed++;if(candidates.length<=LIMIT)candidates.push(copy(row));if(Search.matches(row,q.text)&&filters(row,{...f,text:''}))rows.push(copy(row));if(rows.length===take)break;}
+ hasMore=consumed<values.length||entries.length===count;if(!hasMore)break;
  }if(c.role==='admin'&&cursor===null&&!hasMore&&candidates.length<=LIMIT){if(pages.size>=16&&!pages.has(cacheKey))pages.delete(pages.keys().next().value);pages.set(cacheKey,{candidates,cursor:at,auth:c.auth,db:c.db,revision:coverage.revision,generation:coverage.generation});}return{rows,cursor:at,hasMore,scanned,limit:take};}),retained);
  }
  function nativeReady(c,cfg,coverage){if(!c.canReadPayments)throw Error('Sin acceso a Cobranzas.');if(cfg.nativeCollectionsReady!==true||cfg.nativeCollectionsSchema!==1||coverage.nativeCollectionsSchema!==1)throw Error('La búsqueda de Cobranzas todavía no está preparada.');}
