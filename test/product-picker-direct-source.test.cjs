@@ -69,3 +69,50 @@ test('el plazo cubre autorización pendiente y evita lecturas atrasadas',async()
   await Promise.resolve();
   assert.equal(f.calls.length,0);
 });
+for(const consumer of ['venta','presupuesto','asistente','kits','ot-adicional','ot-correccion','stock-oficina']){
+ test(consumer+' verifica dos veces una ficha grande sin pedir otra búsqueda',async()=>{
+  const f=fixture(),get=f.firebase.get;
+  const firebase={async get(path,options){
+   const r=await get(path,options);
+   if(path==='sisventas/productos/a'){
+    r.value.foto='a'.repeat(300*1024);r.bytes=Buffer.byteLength(JSON.stringify(r.value));
+   }
+   return r;
+  }};
+  const result=await f.make({firebase}).verify({...input,consumer,productKey:'a'});
+  assert.equal(result.selection.productKey,'a');
+  assert.equal(f.calls.filter(x=>x.path==='sisventas/productos/a').length,2);
+  assert.equal(f.remoteCalls(),0);
+ });
+}
+test('ficha grande cambiada entre ambas lecturas sigue bloqueada',async()=>{
+ const f=fixture();let n=0;
+ const firebase={get:async()=>({value:{precio:++n},bytes:180000,checkedAt:n})};
+ await assert.rejects(f.make({firebase}).verify({...input,productKey:'a'}),{code:'SV_PRODUCT_PICKER_CHANGED'});
+});
+test('tamaño inválido o superior al máximo de Firebase se rechaza',async()=>{
+ for(const bytes of [NaN,-1,1048577]){
+  const f=fixture(),firebase={get:async()=>({value:{},bytes,checkedAt:1})};
+  await assert.rejects(f.make({firebase}).verify({...input,productKey:'a'}),{code:'SV_PRODUCT_PICKER_REVIEW'});
+ }
+});
+test('25 filas extensas se recorren por cursor sin perder ni repetir claves',async()=>{
+ const f=fixture(),all=Array.from({length:25},(_,i)=>'k'+String(i).padStart(2,'0'));
+ const firebase={async get(path,options){
+  if(path.includes('/grams/')){
+   const {startAt,limitToFirst}=options.query;
+   return {value:Object.fromEntries(all.filter(k=>!startAt||k>=startAt).slice(0,limitToFirst).map(k=>[k,true])),bytes:350};
+  }
+  const r=await f.firebase.get(path,options);
+  if(path.includes('/rows/')){
+   r.value.fields.descripcion='a'.repeat(15000);r.bytes=Buffer.byteLength(JSON.stringify(r.value));
+  }
+  return r;
+ }};
+ const source=f.make({firebase}),seen=[];let cursor=null,pages=0;
+ do{
+  const result=await source.search({...input,limit:25,cursor});
+  seen.push(...result.items.map(x=>x.productKey));cursor=result.nextCursor;assert.ok(++pages<6);
+ }while(cursor);
+ assert.deepEqual(seen,all);assert.ok(pages>1);
+});

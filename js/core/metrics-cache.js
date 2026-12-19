@@ -206,7 +206,7 @@
 
   SV.Tables.filter = function(lista, texto, campos){
     var q = lower(texto); if(!q) return arr(lista);
-    return arr(lista).filter(function(x){ return (campos || Object.keys(x || {})).some(function(c){ return lower(x && x[c]).indexOf(q) >= 0; }); });
+    return arr(lista).filter(function(x){ return (campos || Object.keys(x || {})).some(function(c){ return (globalThis.SVSmartSearch?.contains(lower(x && x[c]), q) ?? lower(x && x[c]).indexOf(q) >= 0); }); });
   };
   SV.Tables.sort = function(lista, campo, dir){
     var mul = dir === 'desc' ? -1 : 1;

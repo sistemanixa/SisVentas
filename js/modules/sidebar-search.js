@@ -13,7 +13,7 @@
     const route=(item.getAttribute('onclick')||'').match(/showPage\('([^']+)'/);
     if(!route||typeof permisoModulo!=='function'||!permisoModulo(route[1])||getComputedStyle(item).display==='none'||getComputedStyle(item).visibility==='hidden')return;
     const copy=item.cloneNode(true);copy.querySelectorAll('i,.badge-role,[id^="badge-"]').forEach(n=>n.remove());
-    const label=copy.textContent.trim();if(!words.every(word=>normalize(label).includes(word)))return;
+    const label=copy.textContent.trim();if(!words.every(word=>(globalThis.SVSmartSearch?.contains(normalize(label), word) ?? normalize(label).includes(word))))return;
     matches.push({item,label,route:route[1]});
    });
    box.classList.add('is-searching');

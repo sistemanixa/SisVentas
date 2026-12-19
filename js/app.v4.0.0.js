@@ -382,7 +382,7 @@ function ssRenderList(id, currentVal, q) {
   var list = document.getElementById('ss-list-' + id);
   if (!list || !sel) return;
   var opts = Array.from(sel.options).map(function(o){ return { value:o.value, label:o.text }; });
-  var filtered = q ? opts.filter(function(o){ return o.label.toLowerCase().includes(q.toLowerCase()); }) : opts;
+  var filtered = q ? opts.filter(function(o){ return (globalThis.SVSmartSearch?.contains(o.label.toLowerCase(), q.toLowerCase()) ?? o.label.toLowerCase().includes(q.toLowerCase())); }) : opts;
   if (!filtered.length) { list.innerHTML = '<div class="ss-empty">Sin resultados</div>'; return; }
   list.innerHTML = '';
   filtered.forEach(function(o) {
@@ -1156,11 +1156,11 @@ function renderTablaClientes(filtro) {
       return grupo.miembros.some(function(c) {
         var nombre = _prodNormalizarBusqueda([c.nombre,c.apellidos||c.apellido].join(' '));
         return palabras.every(function(p){ return nombre.includes(p); }) ||
-               String(c.id||'').includes(f) ||
-               (c.empresa||'').toLowerCase().includes(f) ||
-               _clienteCategoriaSede(c).toLowerCase().includes(f) ||
-               clienteTelefono(c).includes(f) ||
-               (c.dir||c.direccion||'').toLowerCase().includes(f);
+               (globalThis.SVSmartSearch?.contains(String(c.id||''), f) ?? String(c.id||'').includes(f)) ||
+               (globalThis.SVSmartSearch?.contains((c.empresa||'').toLowerCase(), f) ?? (c.empresa||'').toLowerCase().includes(f)) ||
+               (globalThis.SVSmartSearch?.contains(_clienteCategoriaSede(c).toLowerCase(), f) ?? _clienteCategoriaSede(c).toLowerCase().includes(f)) ||
+               (globalThis.SVSmartSearch?.contains(clienteTelefono(c), f) ?? clienteTelefono(c).includes(f)) ||
+               (globalThis.SVSmartSearch?.contains((c.dir||c.direccion||'').toLowerCase(), f) ?? (c.dir||c.direccion||'').toLowerCase().includes(f));
       });
     });
   }
@@ -1342,7 +1342,7 @@ function renderTablaKits(filtro) {
   var lista = Object.entries(KITS_DATA).map(function(e){ return Object.assign({fbKey:e[0]}, e[1]); });
   if (filtro) {
     var f = filtro.toLowerCase();
-    lista = lista.filter(function(k){ return (k.nombre||'').toLowerCase().includes(f) || (k.codigo||'').toLowerCase().includes(f); });
+    lista = lista.filter(function(k){ return (globalThis.SVSmartSearch?.contains((k.nombre||'').toLowerCase(), f) ?? (k.nombre||'').toLowerCase().includes(f)) || (globalThis.SVSmartSearch?.contains((k.codigo||'').toLowerCase(), f) ?? (k.codigo||'').toLowerCase().includes(f)); });
   }
   if (!lista.length) {
     tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:24px">'+(filtro?'Sin resultados':'Sin kits armados aún')+'</td></tr>';
@@ -1600,7 +1600,7 @@ function filtrarSelectorKit(texto) {
   if (texto) {
     var f = texto.toLowerCase();
     lista = lista.filter(function(p){
-      return (p.nombre||'').toLowerCase().includes(f) || (p.codigo||'').toLowerCase().includes(f);
+      return (globalThis.SVSmartSearch?.contains((p.nombre||'').toLowerCase(), f) ?? (p.nombre||'').toLowerCase().includes(f)) || (globalThis.SVSmartSearch?.contains((p.codigo||'').toLowerCase(), f) ?? (p.codigo||'').toLowerCase().includes(f));
     });
   }
   lista = lista.slice(0, 50); // limitar resultados
@@ -1933,6 +1933,7 @@ function _prodTextosBusqueda(p) {
 }
 
 function _prodNormalizarBusqueda(valor) {
+  if (globalThis.SVSmartSearch) return globalThis.SVSmartSearch.fold(valor || '');
   return String(valor || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 }
 
@@ -2329,7 +2330,7 @@ function svBuscarClientesRapidos(valor, limite) {
   for (var c of clientesData || []) {
     if (!c || c.activo === false || !(c.fbKey || c.id)) continue;
     var texto = _svTxtNombre([svNombreClienteRapido(c),c.empresa,c.razonSocial,c.razon_social,c.id,c.dir,c.direccion,c.domicilio].join(' '));
-    if (palabras.every(function(p){ return texto.includes(p); })) resultados.push(c);
+    if (palabras.every(function(p){ return (globalThis.SVSmartSearch?.contains(texto, p) ?? texto.includes(p)); })) resultados.push(c);
     if (resultados.length === limite) break;
   }
   return resultados;
@@ -3002,7 +3003,7 @@ async function iaPrepararPresupuestoGuiado(texto) {
   }
   function base(t){d.innerHTML='';d.style.boxShadow='0 24px 80px rgba(0,0,0,.4)';var h=document.createElement('h3');h.textContent=t;h.style.cssText='font-size:18px;margin:0 0 18px';d.appendChild(h);}
   function btn(t,fn){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='margin:8px 8px 0 0;white-space:normal;text-align:left;border-radius:8px;padding:9px 14px';b.textContent=t;b.onclick=function(e){if(vigente()&&d===_iaPreparacion)return fn.call(this,e);};d.appendChild(b);return b;}
-  function elegirCliente(){base('Elegí el cliente y domicilio');var input=document.createElement('input');input.className='search-input';input.placeholder='Nombre del cliente';input.value=nombre;d.appendChild(input);var lista=document.createElement('div');d.appendChild(lista);function buscar(){lista.innerHTML='';(clientesData||[]).filter(function(c){return c.activo!==false&&norm(input.value).split(/\s+/).filter(function(t){return !/^(de|calle|la|el)$/.test(t);}).every(function(t){return norm((c.nombre||c.empresa||'')+' '+(c.dir||c.direccion||c.domicilio||'')).includes(t);});}).slice(0,30).forEach(function(c){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='display:block;margin:8px 0;white-space:normal;text-align:left';b.textContent=(c.nombre||c.empresa)+' · '+(c.dir||c.direccion||c.domicilio||'Sin dirección registrada');b.onclick=function(){cliente=c;elegirProducto();};lista.appendChild(b);});if(!lista.children.length)lista.textContent='Sin coincidencias. Probá otro nombre.';}input.oninput=buscar;buscar();btn('Cancelar',function(){d.close();});}
+  function elegirCliente(){base('Elegí el cliente y domicilio');var input=document.createElement('input');input.className='search-input';input.placeholder='Nombre del cliente';input.value=nombre;d.appendChild(input);var lista=document.createElement('div');d.appendChild(lista);function buscar(){lista.innerHTML='';(clientesData||[]).filter(function(c){return c.activo!==false&&norm(input.value).split(/\s+/).filter(function(t){return !/^(de|calle|la|el)$/.test(t);}).every(function(t){return (globalThis.SVSmartSearch?.contains(norm((c.nombre||c.empresa||'')+' '+(c.dir||c.direccion||c.domicilio||'')), t) ?? norm((c.nombre||c.empresa||'')+' '+(c.dir||c.direccion||c.domicilio||'')).includes(t));});}).slice(0,30).forEach(function(c){var b=document.createElement('button');b.className='btn btn-sm';b.style.cssText='display:block;margin:8px 0;white-space:normal;text-align:left';b.textContent=(c.nombre||c.empresa)+' · '+(c.dir||c.direccion||c.domicilio||'Sin dirección registrada');b.onclick=function(){cliente=c;elegirProducto();};lista.appendChild(b);});if(!lista.children.length)lista.textContent='Sin coincidencias. Probá otro nombre.';}input.oninput=buscar;buscar();btn('Cancelar',function(){d.close();});}
   function elegirProducto(){
     base('Elegí el producto registrado');var parsed=extraerCantidadInicio(consultas[paso]||''),query=document.createElement('input');query.className='search-input';query.placeholder='Nombre o código del producto';query.value=parsed.resto;d.appendChild(query);window.SVProductCodeSearch?.attach(query);
     var qty=document.createElement('input');qty.type='number';qty.min='1';qty.step='1';qty.value=parsed.cantidad;qty.setAttribute('aria-label','Cantidad');qty.className='search-input';d.appendChild(qty);
@@ -3896,7 +3897,7 @@ function chatRenderMensajes(lista) {
   _chatPrimeraCarga = false;
   var buscador = document.getElementById('chat-buscar');
   var termino = String(buscador && buscador.value || '').toLocaleLowerCase();
-  if (termino) lista = lista.filter(function(m) { return [m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase().includes(termino); });
+  if (termino) lista = lista.filter(function(m) { return (globalThis.SVSmartSearch?.contains([m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase(), termino) ?? [m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase().includes(termino)); });
   if (!lista.length) {
     container.innerHTML = '<div style="text-align:center;color:var(--text3);padding:24px;font-size:13px">' + (termino ? 'No hay mensajes que coincidan con tu búsqueda.' : 'Sin mensajes aún. ¡Sé el primero!') + '</div>';
     return;
@@ -6308,7 +6309,7 @@ function renderTablaEmpleados() {
   }
   var busq = ((document.getElementById('emp-buscar')||{}).value||'').toLowerCase();
   var lista = Object.values(empData||{}).filter(function(e){
-    return !busq || (e.nombre||'').toLowerCase().includes(busq) || String(e.legajo||'').includes(busq);
+    return !busq || (globalThis.SVSmartSearch?.contains((e.nombre||'').toLowerCase(), busq) ?? (e.nombre||'').toLowerCase().includes(busq)) || (globalThis.SVSmartSearch?.contains(String(e.legajo||''), busq) ?? String(e.legajo||'').includes(busq));
   }).sort(function(a,b){ return (a.legajo||0)-(b.legajo||0); });
 
   if (!lista.length) {
@@ -18526,7 +18527,7 @@ function filtrarGestionRevisionPrecios(texto) {
   var q = String(texto || '').toLowerCase().trim();
   var visibles = 0;
   document.querySelectorAll('#revision-precios-lista [data-revision-producto]').forEach(function(fila) {
-    var mostrar = !q || String(fila.dataset.busqueda || '').indexOf(q) >= 0;
+    var mostrar = !q || (globalThis.SVSmartSearch?.contains(String(fila.dataset.busqueda || ''), q) ?? String(fila.dataset.busqueda || '').indexOf(q) >= 0);
     fila.style.display = mostrar ? '' : 'none';
     var editor = fila.nextElementSibling;
     if (editor && editor.hasAttribute('data-revision-editor')) editor.style.display = mostrar ? '' : 'none';
@@ -19756,7 +19757,7 @@ function filtrarListadoActualizadorPrecios(texto) {
   var q = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   var visibles = 0;
   document.querySelectorAll('#actualizador-listado-productos [data-busqueda]').forEach(function(fila) {
-    var mostrar = !q || String(fila.dataset.busqueda || '').indexOf(q) >= 0;
+    var mostrar = !q || (globalThis.SVSmartSearch?.contains(String(fila.dataset.busqueda || ''), q) ?? String(fila.dataset.busqueda || '').indexOf(q) >= 0);
     fila.style.display = mostrar ? '' : 'none';
     if (mostrar) visibles++;
   });
@@ -23027,7 +23028,7 @@ function filtrarAuditoriaIntegridadPrecios(valor) {
   var filas = Array.from(document.querySelectorAll('#modal-auditoria-precios [data-auditoria-precio="1"]'));
   var visibles = 0;
   filas.forEach(function(fila) {
-    var coincide = !termino || String(fila.dataset.auditoriaTexto || '').indexOf(termino) >= 0;
+    var coincide = !termino || (globalThis.SVSmartSearch?.contains(String(fila.dataset.auditoriaTexto || ''), termino) ?? String(fila.dataset.auditoriaTexto || '').indexOf(termino) >= 0);
     fila.style.display = coincide ? 'grid' : 'none';
     if (coincide) visibles++;
   });
@@ -24439,7 +24440,7 @@ document.addEventListener('keydown', function(e) {
   }
 }, true);
 
-function buscarEmpleado(v) { document.querySelectorAll('.er').forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(v.toLowerCase()) ? '' : 'none'); }
+function buscarEmpleado(v) { document.querySelectorAll('.er').forEach(tr => tr.style.display = (globalThis.SVSmartSearch?.contains(tr.textContent.toLowerCase(), v.toLowerCase()) ?? tr.textContent.toLowerCase().includes(v.toLowerCase())) ? '' : 'none'); }
 function calcVencimiento() {
   const fEl = document.getElementById('pp-fecha');
   const diasEl = document.getElementById('pp-validez') || document.getElementById('pp-dias');
@@ -24615,7 +24616,7 @@ function buscarVentaCob(v) {
     if (ventaEsSinCargo(venta)) return false;
     var idN = String(venta.id||'').toLowerCase().replace(/[#v\-]/g,'');
     var cli = String(venta.cliente||'').toLowerCase();
-    return idN.includes(q) || cli.includes(v.toLowerCase());
+    return (globalThis.SVSmartSearch?.contains(idN, q) ?? idN.includes(q)) || (globalThis.SVSmartSearch?.contains(cli,v) ?? cli.includes(v.toLowerCase()));
   }).slice(0, 15);
   if (!matches.length) { d.style.display='none'; return; }
   d.innerHTML = matches.map(function(venta) {
@@ -26710,10 +26711,10 @@ function filtrarTablaRoles(texto) {
   document.querySelectorAll('#cfg-roles-tabla tr[data-role-module]').forEach(function(fila){
     var id = fila.dataset.roleModule;
     var acciones = Array.from(document.querySelectorAll('#cfg-roles-tabla tr[data-role-action-mod="'+id+'"]'));
-    var coincideModulo = normalizar(fila.textContent).includes(consulta);
-    var coincideAccion = acciones.some(function(a){return normalizar(a.textContent).includes(consulta);});
+    var coincideModulo = (globalThis.SVSmartSearch?.contains(normalizar(fila.textContent), consulta) ?? normalizar(fila.textContent).includes(consulta));
+    var coincideAccion = acciones.some(function(a){return (globalThis.SVSmartSearch?.contains(normalizar(a.textContent), consulta) ?? normalizar(a.textContent).includes(consulta));});
     fila.style.display = !consulta || coincideModulo || coincideAccion ? '' : 'none';
-    acciones.forEach(function(a){a.style.display = consulta ? ((coincideModulo || normalizar(a.textContent).includes(consulta))?'table-row':'none') : (ROLES_MODULOS_EXPANDIDOS[id]?'table-row':'none');});
+    acciones.forEach(function(a){a.style.display = consulta ? ((coincideModulo || (globalThis.SVSmartSearch?.contains(normalizar(a.textContent), consulta) ?? normalizar(a.textContent).includes(consulta)))?'table-row':'none') : (ROLES_MODULOS_EXPANDIDOS[id]?'table-row':'none');});
   });
 }
 
@@ -27228,7 +27229,7 @@ function buscarCC(q) {
   var txt = (q||'').toLowerCase();
   var visibles = 0;
   rows.forEach(function(r) {
-    var matchTxt     = !txt || r.textContent.toLowerCase().includes(txt);
+    var matchTxt     = !txt || (globalThis.SVSmartSearch?.contains(r.textContent.toLowerCase(), txt) ?? r.textContent.toLowerCase().includes(txt));
     var saldo        = parseFloat(r.dataset.saldo || 0);
     var esPendiente  = saldo > 0;
     var matchFiltro  = _ccFiltroActual === 'todos' ? true
@@ -28553,7 +28554,7 @@ function setPaginaCobros(n){_cobPaginaActual=Math.max(1,Number(n)||1);renderHist
 function setCobrosPorPagina(n){n=Number(n);if(![20,50,100].includes(n))return;_cobPorPagina=n;_cobPaginaActual=1;renderHistorialCobranzas();}
 function _cobFiltrarHistorial(lista,texto,medio,filtro,hoy) {
   var t=String(texto||'').trim().toLowerCase(),mes=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
-  return (lista||[]).filter(function(p){var matchTexto=!t||String(p.venta||'').toLowerCase().includes(t)||String(nombreClienteVigente(p,'')).toLowerCase().includes(t)||String(p.medio||'').toLowerCase().includes(t);var fecha=p.fecha||'',anulado=p.anulado||String(p.estado||'').toLowerCase()==='anulado';return matchTexto&&(!medio||p.medio===medio)&&(filtro==='hoy'?_fechaEsDia(fecha,hoy):filtro==='mes'?_fechaEsDelMes(fecha,mes):filtro==='anulados'?anulado:true);});
+  return (lista||[]).filter(function(p){var matchTexto=!t||(globalThis.SVSmartSearch?.contains(String(p.venta||'').toLowerCase(), t) ?? String(p.venta||'').toLowerCase().includes(t))||(globalThis.SVSmartSearch?.contains(String(nombreClienteVigente(p,'')).toLowerCase(), t) ?? String(nombreClienteVigente(p,'')).toLowerCase().includes(t))||(globalThis.SVSmartSearch?.contains(String(p.medio||'').toLowerCase(), t) ?? String(p.medio||'').toLowerCase().includes(t));var fecha=p.fecha||'',anulado=p.anulado||String(p.estado||'').toLowerCase()==='anulado';return matchTexto&&(!medio||p.medio===medio)&&(filtro==='hoy'?_fechaEsDia(fecha,hoy):filtro==='mes'?_fechaEsDelMes(fecha,mes):filtro==='anulados'?anulado:true);});
 }
 function renderHistorialCobranzas() {
  if(window.SVCommercialPagesHost?.activeRoute())return window.SVCommercialPagesHost.renderList('payments');
@@ -32415,7 +32416,7 @@ function renderEquiposCards() {
   var est   = (document.getElementById('eq-filtro-estado')||{}).value||'';
   var lista = equiposData.filter(function(e){
     var texto = ((e.descripcion||'')+(e.modelo||'')+(e.cliente||'')+(e.serie||'')+(e.dir||'')).toLowerCase();
-    return (!busq||texto.includes(busq)) && (!cat||e.categoria===cat) && (!est||e.estado===est);
+    return (!busq||(globalThis.SVSmartSearch?.contains(texto, busq) ?? texto.includes(busq))) && (!cat||e.categoria===cat) && (!est||e.estado===est);
   });
   var grid = document.getElementById('eq-cards');
   if (!grid) return;
@@ -36762,7 +36763,7 @@ function buscarProveedor(val) {
   if (!tbody) return;
   var v = (val||'').toLowerCase();
   tbody.querySelectorAll('tr').forEach(function(tr){
-    tr.style.display = !v || tr.textContent.toLowerCase().includes(v) ? '' : 'none';
+    tr.style.display = !v || (globalThis.SVSmartSearch?.contains(tr.textContent.toLowerCase(), v) ?? tr.textContent.toLowerCase().includes(v)) ? '' : 'none';
   });
 }
 async function guardarGarantia(datos, intento, formularioActual) {
@@ -37286,8 +37287,8 @@ function cfRenderHistorial(comps, filtro) {
   if (filtro) {
     var f = filtro.toLowerCase();
     lista = lista.filter(function(p){
-      return p.nombre.toLowerCase().includes(f) || p.cuit.includes(f) ||
-        p.comps.some(function(c){ return c.nroDoc.includes(f); });
+      return (globalThis.SVSmartSearch?.contains(p.nombre.toLowerCase(), f) ?? p.nombre.toLowerCase().includes(f)) || (globalThis.SVSmartSearch?.contains(p.cuit, f) ?? p.cuit.includes(f)) ||
+        p.comps.some(function(c){ return (globalThis.SVSmartSearch?.contains(c.nroDoc, f) ?? c.nroDoc.includes(f)); });
     });
   }
 
@@ -37549,7 +37550,7 @@ function fvRenderVentasFacturadas(filtro) {
   var lista = (ventasList || []).filter(function(v){ return v && v.factura && (v.factura.cae || v.factura.numero || v.factura.numero_comprobante || v.factura.numeroComprobante); });
   lista=lista.flatMap(function(v){return [v].concat(Object.values(v.facturasAdicionales||{}).map(function(f){return Object.assign({},v,{factura:f,notaCredito:f.notaCredito||null});}));});
   lista.sort(function(a,b){ return String((b.factura||{}).fecha || b.fecha || '').localeCompare(String((a.factura||{}).fecha || a.fecha || '')); });
-  if (ftxt) lista = lista.filter(function(v){ var f=v.factura||{}, d=fvDatosFacturaVenta(v); return [v.id,v.fbKey,v.cliente,v.clienteCuit,v.cuit,f.cae,f.numero,f.numero_comprobante,f.numeroComprobante,d.punto,d.numero].join(' ').toLowerCase().includes(ftxt); });
+  if (ftxt) lista = lista.filter(function(v){ var f=v.factura||{}, d=fvDatosFacturaVenta(v); return (globalThis.SVSmartSearch?.contains([v.id,v.fbKey,v.cliente,v.clienteCuit,v.cuit,f.cae,f.numero,f.numero_comprobante,f.numeroComprobante,d.punto,d.numero].join(' ').toLowerCase(), ftxt) ?? [v.id,v.fbKey,v.cliente,v.clienteCuit,v.cuit,f.cae,f.numero,f.numero_comprobante,f.numeroComprobante,d.punto,d.numero].join(' ').toLowerCase().includes(ftxt)); });
   qty.textContent = lista.length + ' comprobante' + (lista.length === 1 ? '' : 's') + ' fiscal' + (lista.length === 1 ? '' : 'es');
   if (!lista.length) { box.innerHTML='<div style="padding:20px;text-align:center;color:var(--text3);font-size:12px">Sin ventas facturadas para mostrar</div>'; return; }
   box.innerHTML='<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Comprobante</th><th>CAE</th><th class="tr">Total</th><th>Estado</th><th></th></tr></thead><tbody>' + lista.map(function(v){
@@ -38026,8 +38027,8 @@ function fvRenderHistorial(comps, filtro) {
   if (filtro) {
     var f = filtro.toLowerCase();
     lista = lista.filter(function(p){
-      return p.nombre.toLowerCase().includes(f) || p.cuit.includes(f) ||
-        p.comps.some(function(c){ return String(c.nroDoc || '').includes(f); });
+      return (globalThis.SVSmartSearch?.contains(p.nombre.toLowerCase(), f) ?? p.nombre.toLowerCase().includes(f)) || (globalThis.SVSmartSearch?.contains(p.cuit, f) ?? p.cuit.includes(f)) ||
+        p.comps.some(function(c){ return (globalThis.SVSmartSearch?.contains(String(c.nroDoc || ''), f) ?? String(c.nroDoc || '').includes(f)); });
     });
   }
 
@@ -38275,7 +38276,7 @@ function spRenderLista() {
     if (busqueda) {
       var ot = _buscarOTCanonicaPorClave(r.otKey, r.otId || r.otNumero);
       var texto = normalizarBusqueda([window.SVPostventaDemand.name(r, _svResolverClienteDocumento), r.descripcion, r.id, r.numero, r.otId, r.otNumero, ot && (ot.id || ot.numero), (r.historial || []).map(function(n) { return n.texto || ''; }).join(' ')].join(' '));
-      if (!busqueda.split(/\s+/).every(function(palabra) { return texto.includes(palabra); })) return false;
+      if (!busqueda.split(/\s+/).every(function(palabra) { return (globalThis.SVSmartSearch?.contains(texto, palabra) ?? texto.includes(palabra)); })) return false;
     }
     if (filtro === 'todos') return true;
     if (filtro === 'pendientes') return r.estado !== 'cerrado';
@@ -38395,7 +38396,7 @@ function spBuscarCliente(val) {
   var terminos = consulta.split(/\s+/).filter(Boolean);
   var matches = (clientesData||[]).filter(function(c) {
     var buscable = normalizar([c.nombre,c.empresa,c.id,c.dir,c.direccion,c.domicilio,c.localidad,clienteTelefono(c)].filter(Boolean).join(' '));
-    return terminos.every(function(termino) { return buscable.includes(termino); });
+    return terminos.every(function(termino) { return (globalThis.SVSmartSearch?.contains(buscable, termino) ?? buscable.includes(termino)); });
   }).sort(function(a, b) {
     var nombreA = normalizar(a.nombre);
     var nombreB = normalizar(b.nombre);
@@ -39788,7 +39789,7 @@ function agCoincideFiltro(e) {
   var buscar=norm(val('ag-buscar'));
   var texto=norm([e.titulo,e.subtitulo,e.otId,e.fbKey,e.tecnico,e.direccion].join(' '));
   var mios=document.getElementById('ag-mios');
-  return (!buscar || texto.includes(buscar)) && (!val('ag-tipo') || e.tipo===val('ag-tipo')) && (!val('ag-tecnico') || norm(e.tecnico).includes(norm(val('ag-tecnico')))) && (!val('ag-estado') || (val('ag-estado')==='completada' ? e.tipo==='completada' : e.tipo!=='completada')) && (!mios || !mios.checked || norm(e.tecnico)===norm(currentUser));
+  return (!buscar || (globalThis.SVSmartSearch?.contains(texto, buscar) ?? texto.includes(buscar))) && (!val('ag-tipo') || e.tipo===val('ag-tipo')) && (!val('ag-tecnico') || norm(e.tecnico).includes(norm(val('ag-tecnico')))) && (!val('ag-estado') || (val('ag-estado')==='completada' ? e.tipo==='completada' : e.tipo!=='completada')) && (!mios || !mios.checked || norm(e.tecnico)===norm(currentUser));
 }
 function agFiltrar() { agRenderCalendario(); agActualizarMetricas(); }
 function agPendientesHTML() {
@@ -40302,7 +40303,7 @@ function buscarGarantia(val) {
   if (!tbody) return;
   var v = (val||'').toLowerCase();
   tbody.querySelectorAll('tr').forEach(function(tr){
-    tr.style.display = !v || tr.textContent.toLowerCase().includes(v) ? '' : 'none';
+    tr.style.display = !v || (globalThis.SVSmartSearch?.contains(tr.textContent.toLowerCase(), v) ?? tr.textContent.toLowerCase().includes(v)) ? '' : 'none';
   });
 }
 // ASISTENTE DE VENTAS
@@ -44579,7 +44580,7 @@ function renderTablaInformes() {
     if (estado && inf.estado !== estado) return false;
     if (!busq) return true;
     var texto = ((inf.numero||'') + (inf.cliente||'') + (inf.equipo||'') + (inf.tecnico||'')).toLowerCase();
-    return texto.includes(busq);
+    return (globalThis.SVSmartSearch?.contains(texto, busq) ?? texto.includes(busq));
   });
   if (!lista.length) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:32px">Sin informes registrados</td></tr>';
@@ -46011,7 +46012,7 @@ function gastosFiltradosActuales() {
     var estadoNorm = normalizarEstadoGasto(g);
     var matchTipo   = !fTipo   || tipoNorm === fTipo;
     var matchEstado = !fEstado || estadoNorm === fEstado || (fEstado === 'pendiente' && ['pendiente_aprobacion','pendiente_pago','pagado_parcial'].includes(estadoNorm));
-    var matchBusq   = !fBusq  || svDescripcionMovimientoVisible(g).toLowerCase().includes(fBusq) || (g.categoria||'').toLowerCase().includes(fBusq) || (g.empleadoNombre||'').toLowerCase().includes(fBusq);
+    var matchBusq   = !fBusq  || (globalThis.SVSmartSearch?.contains(svDescripcionMovimientoVisible(g).toLowerCase(), fBusq) ?? svDescripcionMovimientoVisible(g).toLowerCase().includes(fBusq)) || (globalThis.SVSmartSearch?.contains((g.categoria||'').toLowerCase(), fBusq) ?? (g.categoria||'').toLowerCase().includes(fBusq)) || (globalThis.SVSmartSearch?.contains((g.empleadoNombre||'').toLowerCase(), fBusq) ?? (g.empleadoNombre||'').toLowerCase().includes(fBusq));
     var matchMes = true;
     var mesesImputacion = mesesValidosImputacion(g);
     if (fMes === 'mes') {
@@ -48787,7 +48788,7 @@ function renderPptoTabla(filtroEstado, filtroTexto) {
   }
   var mostrarVencidos = !!((document.getElementById('ppto-mostrar-vencidos') || {}).checked);
   if (!mostrarVencidos && filtroEstado !== 'vencido') rows = rows.filter(function(p){ return pptoEstadoVisible(p) !== 'vencido'; });
-  if (filtroTexto)  rows = rows.filter(p => (p.cliente + p.id).toLowerCase().includes(filtroTexto.toLowerCase()));
+  if (filtroTexto)  rows = rows.filter(p => (globalThis.SVSmartSearch?.contains((p.cliente + p.id).toLowerCase(), filtroTexto.toLowerCase()) ?? (p.cliente + p.id).toLowerCase().includes(filtroTexto.toLowerCase())));
   tbody.innerHTML = rows.map(p => {
     const e = PPTO_ESTADOS[p.estado] || {};
     const totalV3 = pptoV3Invocar('tableTotal', [p], null);
@@ -49050,7 +49051,7 @@ function filtrarClientesDuplicadoPpto(valor) {
   var q = String(valor || '').trim().toLocaleLowerCase('es-AR');
   var lista = (clientesData || []).filter(function(c) {
     var texto = [c.nombre, c.empresa, c.id, c.direccion, clienteTelefono(c)].filter(Boolean).join(' ').toLocaleLowerCase('es-AR');
-    return !q || texto.indexOf(q) >= 0;
+    return !q || (globalThis.SVSmartSearch?.contains(texto, q) ?? texto.indexOf(q) >= 0);
   }).slice(0, 8);
   var resultados = document.getElementById('duplicar-ppto-clientes');
   if (!resultados) return;
@@ -51336,7 +51337,7 @@ function _renderOTVistaAdmin(filtro, hoy) {
       (filtro === 'completada' && estadoMostrar === 'completada') ||
       (filtro !== 'abiertas' && filtro !== 'documentacion_pendiente' && filtro !== 'completada' && estadoMostrar === filtro);
     var matchTec    = !filtroTec || o.tecnico  === filtroTec;
-    var matchBusq   = !busq      || (o.id||'').toLowerCase().includes(busq.toLowerCase()) || (o.cliente||'').toLowerCase().includes(busq.toLowerCase()) || (o.tecnico||'').toLowerCase().includes(busq.toLowerCase());
+    var matchBusq   = !busq      || (globalThis.SVSmartSearch?.contains((o.id||'').toLowerCase(), busq.toLowerCase()) ?? (o.id||'').toLowerCase().includes(busq.toLowerCase())) || (globalThis.SVSmartSearch?.contains((o.cliente||'').toLowerCase(), busq.toLowerCase()) ?? (o.cliente||'').toLowerCase().includes(busq.toLowerCase())) || (globalThis.SVSmartSearch?.contains((o.tecnico||'').toLowerCase(), busq.toLowerCase()) ?? (o.tecnico||'').toLowerCase().includes(busq.toLowerCase()));
     var fecha = String(o.fecha || '').slice(0,10);
     var matchPeriodo = filtroPeriodo === 'todos';
     if (filtroPeriodo === 'hoy') matchPeriodo = fecha === hoy;
@@ -52174,7 +52175,7 @@ function otFiltrarSelectorProductos(texto) {
   if (texto) {
     var f = texto.toLowerCase();
     lista = lista.filter(function(p){
-      return (p.nombre||'').toLowerCase().includes(f) || (p.codigo||'').toLowerCase().includes(f);
+      return (globalThis.SVSmartSearch?.contains((p.nombre||'').toLowerCase(), f) ?? (p.nombre||'').toLowerCase().includes(f)) || (globalThis.SVSmartSearch?.contains((p.codigo||'').toLowerCase(), f) ?? (p.codigo||'').toLowerCase().includes(f));
     });
   }
   lista = lista.slice(0, 30);
@@ -58672,9 +58673,9 @@ function _aplicarFiltrosVentas() {
   if (f.texto) {
     const t = f.texto.toLowerCase();
     lista = lista.filter(x =>
-      (x.id||'').toLowerCase().includes(t) ||
-      (x.cliente||'').toLowerCase().includes(t) ||
-      String(x.observaciones || x.obs || '').toLowerCase().includes(t)
+      (globalThis.SVSmartSearch?.contains((x.id||'').toLowerCase(), t) ?? (x.id||'').toLowerCase().includes(t)) ||
+      (globalThis.SVSmartSearch?.contains((x.cliente||'').toLowerCase(), t) ?? (x.cliente||'').toLowerCase().includes(t)) ||
+      (globalThis.SVSmartSearch?.contains(String(x.observaciones || x.obs || '').toLowerCase(), t) ?? String(x.observaciones || x.obs || '').toLowerCase().includes(t))
     );
   }
   if (f.estado) {
@@ -59384,7 +59385,7 @@ function actualizarFabYHome(id) {
 function filterDropProv(inp) {
   var v = inp.value.trim().toLowerCase();
   var lista = proveedoresData || [];
-  var matches = v ? lista.filter(function(p){ return (p.nombre||'').toLowerCase().includes(v); }) : lista;
+  var matches = v ? lista.filter(function(p){ return (globalThis.SVSmartSearch?.contains((p.nombre||'').toLowerCase(), v) ?? (p.nombre||'').toLowerCase().includes(v)); }) : lista;
   if (!matches.length) { _ocultarDropGlobal(); return; }
   var html = matches.slice(0,8).map(function(p) {
     return '<div style="padding:8px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);font-size:13px" ' +
@@ -59413,7 +59414,7 @@ function filterDrop(inputId, dropId) {
   }
   if (!v) { _ocultarDropGlobal(); return; }
   var rapido = ['pp-cli','eq-f-cliente','ot-det-cliente'].includes(inputId);
-  var matches = rapido ? svBuscarClientesRapidos(v,10) : (clientesData||[]).filter(function(c){ return c && c.activo !== false && (c.nombre||'').toLowerCase().includes(v); });
+  var matches = rapido ? svBuscarClientesRapidos(v,10) : (clientesData||[]).filter(function(c){ return c && c.activo !== false && (globalThis.SVSmartSearch?.contains((c.nombre||'').toLowerCase(), v) ?? (c.nombre||'').toLowerCase().includes(v)); });
   var btnAgregar = '<div style="padding:10px 12px;cursor:pointer;border-top:0.5px solid var(--border);font-size:13px;color:var(--blue);display:flex;align-items:center;gap:8px;font-weight:500" onmousedown="event.preventDefault();_abrirAltaRapidaCliente(\''+inputId+'\',\''+argumento(inp.value.trim())+'\')"><i class="ti ti-user-plus"></i> Agregar cliente nuevo</div>';
   if (!matches.length) {
     _mostrarDropGlobal(inp, '<div style="padding:8px 12px;font-size:12px;color:var(--text3)">Sin resultados</div>' + btnAgregar);
@@ -59438,7 +59439,7 @@ function filterDropGarantiaCliente(inp) {
     if (!c || c.activo === false) return false;
     var texto = [c.nombre, c.empresa, c.razonSocial, c.direccion, c.dir, c.domicilio]
       .filter(Boolean).join(' ').toLowerCase();
-    return !termino || texto.indexOf(termino) >= 0;
+    return !termino || (globalThis.SVSmartSearch?.contains(texto, termino) ?? texto.indexOf(termino) >= 0);
   }).sort(function(a,b) { return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'); });
   var html = clientes.slice(0, 15).map(function(c) {
     var nombre = c.nombre || c.empresa || c.razonSocial || 'Cliente sin nombre';
@@ -60233,7 +60234,7 @@ async function _svRenderClassicResults(query,advanced) {
     if(context.localCatalog&&context.consumer==='compra-exterior'){
       var normalize=function(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();};
       var words=normalize(query).trim().split(/\s+/).filter(Boolean),seen=new Set();
-      var products=_svClassicProducts().filter(function(p){var key=String(p.fbKey||p.productKey||p.key||p.id||'');if(!key||seen.has(key)||p.activo===false||p.active===false||p.esManoDeObra===true)return false;seen.add(key);var text=normalize([p.codigo||p.code,p.nombre||p.name||p.description,p.descripcion||p.detail,p.marca,p.categoria].join(' '));return words.every(function(w){return text.includes(w);})&&(!filters.category||String(p.categoria||p.category||'').toUpperCase()===filters.category)&&(!filters.brand||String(p.marca||p.brand||'').toUpperCase()===filters.brand);});
+      var products=_svClassicProducts().filter(function(p){var key=String(p.fbKey||p.productKey||p.key||p.id||'');if(!key||seen.has(key)||p.activo===false||p.active===false||p.esManoDeObra===true)return false;seen.add(key);var text=normalize([p.codigo||p.code,p.nombre||p.name||p.description,p.descripcion||p.detail,p.marca,p.categoria].join(' '));return words.every(function(w){return (globalThis.SVSmartSearch?.contains(text, w) ?? text.includes(w));})&&(!filters.category||String(p.categoria||p.category||'').toUpperCase()===filters.category)&&(!filters.brand||String(p.marca||p.brand||'').toUpperCase()===filters.brand);});
       result={status:'results',hasMore:false,items:products.map(function(p){var amount=p.codigo&&typeof precioVentaCanonicoProducto==='function'?precioVentaCanonicoProducto(p).precioARS:null;return{productKey:String(p.fbKey||p.productKey||p.key||p.id),code:String(p.codigo||p.code||''),name:String(p.nombre||p.name||p.description||''),unit:String(p.unidad||p.unit||'Unidad'),indicativeQuote:Number.isFinite(amount)?{amount:amount,currency:'ARS',basis:'unit-sale'}:null};})};
     }else result=await context.session.search(query,filters);
     if(context!==_svManualClassicContext||context.closed||sequence!==context.sequence)return;

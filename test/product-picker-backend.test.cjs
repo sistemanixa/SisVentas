@@ -51,3 +51,25 @@ test('lectura progresiva: límite, reintento fresco y revocación',async()=>{
  f.setHook(path=>{if(path.includes('/rows/'))f.permissions.indiceRevision=8});
  await assert.rejects(f.search('vision'));
 });
+test('Exterior pagina proveedores sin truncar productos ni superar 64 lecturas por página',async()=>{
+ const f=fixture();
+ Object.assign(f.permissions.indiceModulos,{ordenes:true,balancecompra:true});
+ f.permissions.acciones.productos={verProveedoresExterior:true};
+ for(let n=0;n<5;n++){
+  const proveedores=Array.from({length:20},(_,i)=>{
+   const id='prov'+n+'x'+i;
+   f.state.set('sisventas/proveedores/'+id,{nombre:id,activo:i===0});
+   return {proveedorKey:id,nombre:id,activo:true};
+  });
+  f.add('cam'+n,product({codigo:'C'+n,proveedores}));
+ }
+ const seen=[];let cursor=null;
+ do{
+  const page=await f.search('camara',{consumer:'compra-exterior',context:{documentId:'lista'},cursor});
+  assert.ok(f.stats.at(-1).providerReads<=64);
+  seen.push(...page.items.map(x=>x.productKey));cursor=page.nextCursor;
+  assert.ok(f.stats.length<=3);
+ }while(cursor);
+ assert.deepEqual(seen,['cam0','cam1','cam2','cam3','cam4']);
+ assert.equal(f.stats.length,2);
+});
