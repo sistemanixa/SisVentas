@@ -36507,6 +36507,7 @@ function crearYAsociarOTDesdeVenta(ventaId) {
   }
   var venta = _svResolverVentaRegistro(ventaId) || window._ventaDetalleActual;
   if (!venta) { notify('No se encontró la venta'); return; }
+  if (esVentaDeReclamo(venta)) { notify('Revisá la orden desde el reclamo de origen.'); return; }
   return crearOT(venta);
 }
 
@@ -56972,6 +56973,59 @@ function otCambioEstructuralEnFinalizada(ot, propuesta) {
   });
 }
 
+function esVentaDeReclamo(venta) {
+  return !!venta && (venta.origen === 'reclamo' || !!(venta.reclamoKey || venta.reclamoFbKey));
+}
+
+// Solo presentación. No reparar ni persistir desde la ficha.
+async function mostrarOTDeReclamo(venta) {
+  const tarjeta = document.getElementById('venta-ot-reclamo');
+  if (!tarjeta) return;
+  const titulo = tarjeta.querySelector('.m-value'), nota = tarjeta.querySelector('.m-sub');
+  const sesion = svCapturarContextoOperacion(), db = window.fbDB;
+  const vigente = () => sesion() && db === window.fbDB && tarjeta.isConnected &&
+    window._ventaDetalleActual === venta && !window._impersonacionOriginal &&
+    svPuedeLeerDominio('ordenesTrabajo') && svPuedeLeerDominio('reclamos');
+  const mostrar = (valor, sub) => { titulo.textContent = valor; nota.textContent = sub; };
+  if (!vigente()) { mostrar('Reclamo', 'Sin acceso al vínculo'); return; }
+  const leer = async path => {
+    if (!vigente()) throw Error('La sesión cambió');
+    const dato = await window.fbGet(window.fbRef(db, 'sisventas/' + path));
+    if (!vigente()) throw Error('La sesión cambió');
+    return dato.val();
+  };
+  mostrar('Verificando…', 'Orden del reclamo');
+  try {
+    const enlace = await window.SVSaleOTLink.claimLink(venta, leer);
+    if (!vigente()) return;
+    mostrar(enlace.id, 'Abrir orden de trabajo');
+    tarjeta.classList.add('sv-action-metric');
+    tarjeta.setAttribute('role','button');
+    tarjeta.tabIndex = 0;
+    tarjeta.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tarjeta.click(); } };
+    tarjeta.onclick = async () => {
+      if (!vigente() || tarjeta.hasAttribute('aria-busy')) return;
+      tarjeta.setAttribute('aria-busy','true');
+      const cerrar = window.SisVentas.carga.mostrar('Abriendo orden de trabajo…');
+      try {
+        const key = enlace.key;
+        window._otOrigenVentaId = venta.fbKey;
+        if (!svNavegarDirecto('ordentrabajo', null, document.querySelector('[onclick*="ordentrabajo"]'))) return;
+        const token = ++_svAperturaOTToken;
+        const actual = () => token === _svAperturaOTToken && sesion() && db === window.fbDB &&
+          _svEsPaginaActiva('ordentrabajo') && !document.hidden && !window._impersonacionOriginal;
+        const ready = await window.SVDataReadiness.waitForPage('ordentrabajo',{isCurrent:actual});
+        if (!actual()) return;
+        if (!ready.ready || !window._otsDatosCargados || !otData.some(row => row.fbKey === key)) {
+          notify('No se pudo verificar la orden en el listado autorizado.'); return;
+        }
+        await verOT(key, {claimSale:venta,expectedNumber:enlace.id});
+      } catch (_) { if (vigente()) notify('No se pudo verificar la orden del reclamo. Volvé a abrir la venta.'); }
+      finally { tarjeta.removeAttribute('aria-busy'); cerrar(); }
+    };
+  } catch (_) { if (vigente()) mostrar('Revisar vínculo','No se pudo confirmar la OT del reclamo'); }
+}
+
 function ventaDetalleVinculoOT(venta) {
   if (!venta || !window.SVSaleOTLink || typeof window.SVSaleOTLink.inspect !== 'function') {
     return { status:'conflict', ot:null, hasExplicit:true, candidates:[], issues:['resolver-unavailable'] };
@@ -57371,7 +57425,8 @@ function renderDetalleVenta(v) {
     (!(v.factura && v.factura.cae) || ventaTieneNotaCreditoActiva(v));
   var puedeAnularVentaDetalle = window.tienePermiso('ventas.anular') &&
     !ventaEstaAnulada(v) && (!(v.factura && v.factura.cae) || ventaTieneNotaCreditoActiva(v));
-  var puedeCrearOTDesdeVenta = !conflictoVinculoOTDetalle && !vinculoOTDetalle.hasExplicit && typeof window.tienePermiso === 'function'
+  var consultarReclamo = esVentaDeReclamo(v) && !vinculoOTDetalle.hasExplicit && vinculoOTDetalle.status === 'missing';
+  var puedeCrearOTDesdeVenta = !conflictoVinculoOTDetalle && !vinculoOTDetalle.hasExplicit && !esVentaDeReclamo(v) && typeof window.tienePermiso === 'function'
     ? window.tienePermiso('ot.crear')
     : false;
   var puedeCargarFacturaExterna = _puedeCargarFacturaExterna();
@@ -57389,7 +57444,7 @@ function renderDetalleVenta(v) {
       ? ' class="metric sv-action-metric" role="button" tabindex="0" onclick="abrirModalFacturaExterna(\'' + ventaDetalleRef + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" title="Cargar una factura emitida desde otro sistema"'
       : ' class="metric"');
   var kpiInstAttrs = otVinculada ? ' class="metric sv-action-metric" role="button" tabindex="0" onclick="abrirOTDesdeKpiVenta(\'' + ventaDetalleRef + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" title="Abrir la orden de trabajo vinculada"' : ' class="metric"';
-  var kpiOTAttrs = otVinculada
+  var kpiOTAttrs = consultarReclamo ? ' id="venta-ot-reclamo" class="metric"' : otVinculada
     ? ' class="metric sv-action-metric" role="button" tabindex="0" onclick="abrirOTDesdeKpiVenta(\'' + ventaDetalleRef + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" title="Abrir la orden de trabajo vinculada"'
     : (puedeCrearOTDesdeVenta
       ? ' class="metric sv-action-metric" role="button" tabindex="0" onclick="crearYAsociarOTDesdeVenta(\'' + ventaDetalleRef + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" title="Crear y asociar una OT a esta venta"'
@@ -57599,6 +57654,7 @@ function renderDetalleVenta(v) {
           window.SVCommercialDocument.auditHTML(v) +
         '</div>';
 
+  if (consultarReclamo) mostrarOTDeReclamo(v);
   // El perfil de columnas debe aplicarse en el mismo ciclo de renderizado.
   // Si esperamos al MutationObserver, la tabla aparece primero con anchos
   // predeterminados y cambia unos milisegundos después (pantallazo).
@@ -58534,7 +58590,7 @@ function _estadoBusquedaVentas(texto, tipo) {
   el.innerHTML = texto || '';
 }
 
-function filtrarVentas(v) {
+function filtrarVentas(v, entrada) {
   var texto = String(v || '').trim();
   clearTimeout(_ventasBusquedaTimer);
   if (!texto) {
@@ -58558,7 +58614,7 @@ function filtrarVentas(v) {
       var total = window._ventasPaginacion.total || 0;
       _estadoBusquedaVentas(total + ' resultado' + (total === 1 ? '' : 's'), 'ok');
     }
-  }, 120);
+  }, entrada?.inputType === 'insertFromPaste' ? 0 : 120);
 }
 function filtrarVentasEstado(est) {
   window._filtrosVentas.estado = est || '';
@@ -60930,7 +60986,7 @@ async function guardarGestionCategoria(accion,boton) {
  function wrap(name,domain,resolve=args=>args[0]){const original=window[name];if(typeof original!=='function')throw Error('Falta la acción '+name);let token=0;
   window[name]=function(...args){const requested=resolve(args),row=record(domain,requested);if(!row||!row._svListSummary&&!(domain==='ordenes_trabajo'&&name==='verOT'))return original.apply(this,args);const key=row.fbKey||requested,current=++token,self=this;
    if(domain==='ordenes_trabajo'&&name==='verOT'&&row._svListSummary!==true&&row._svPagedSummary!==true&&key===window.otActualId&&window.SVClientHistoryOriginalRuntime?.claimsPointView('ordentrabajo')===true)return original.apply(self,args);
-   const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
+   const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;if(domain==='ordenes_trabajo'&&name==='verOT'&&args[1]?.claimSale&&(!window.SVSaleOTLink.matchesClaim(args[1].claimSale,full,key)||full.id!==args[1].expectedNumber))throw Error('El vínculo del reclamo cambió.');expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
    const result=window.SisVentas?.carga?.ejecutar?window.SisVentas.carga.ejecutar('Cargando detalle…',task):task();return Promise.resolve(result).catch(error=>{if(error.name!=='AbortError')notify('No se pudo abrir el detalle: '+error.message);});
   };
  }

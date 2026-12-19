@@ -14,11 +14,13 @@ const opening=(page,id,slot)=>page.evaluate(({id,slot})=>{window[slot]=SVCommerc
 for(const width of [390,1280]){
  test('opening another sale retires previous financial actions during 300ms delay '+width,{timeout:20000},()=>fixture(width,async(page)=>{
   const gate=await hold(page,'fixture1');await opening(page,'fixture1','openingOne');await gate.paused;
-  const panel=page.locator('#venta-detalle-view');assert.equal(await panel.getAttribute('aria-busy'),'true');assert.match(await panel.innerText(),/Abriendo venta/);
-  assert.equal(await panel.locator('[role="status"] .ti-loader-2.ti-spin[aria-hidden="true"]').count(),1);
+  const panel=page.locator('#venta-detalle-view');assert.equal(await panel.getAttribute('aria-busy'),'true');assert.doesNotMatch(await panel.innerText(),/Abriendo venta/);
+  const indicator=page.locator('#sv-cargando .sv-cargando-cartel');assert.match(await indicator.innerText(),/Abriendo venta/);
+  const box=await indicator.boundingBox();assert.ok(Math.abs(box.x+box.width/2-width/2)<3&&Math.abs(box.y+box.height/2-450)<3);
+  assert.equal(await page.locator('#sv-cargando[role="status"]:visible .ti-loader-2[aria-hidden="true"]').count(),1);
   assert.equal(await page.evaluate(()=>window._ventaDetalleActual),null);assert.equal(await panel.getByRole('button',{name:'A presupuesto',exact:true}).count(),0);
   await assert.rejects(panel.getByRole('button',{name:'A presupuesto',exact:true}).click({timeout:100}),/Timeout/);
-  await new Promise(resolve=>setTimeout(resolve,300));gate.release();await page.evaluate(()=>openingOne);
+  await new Promise(resolve=>setTimeout(resolve,300));gate.release();await page.evaluate(()=>openingOne);assert.equal(await indicator.isVisible(),false);
   await page.waitForFunction(()=>window._ventaDetalleActual?.fbKey==='fixture1');assert.equal(await panel.getAttribute('aria-busy'),null);assert.equal(await panel.getByRole('button',{name:'A presupuesto',exact:true}).count(),1);
  }));
  test('inverted sale responses preserve the latest intention and exclude the stale original '+width,{timeout:20000},()=>fixture(width,async(page)=>{
