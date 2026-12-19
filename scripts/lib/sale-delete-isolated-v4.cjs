@@ -3,9 +3,9 @@
 const {createHash}=require('node:crypto');
 const {isBuiltin}=require('node:module');
 const path=require('node:path').posix;
-const commit='b2b9234ae63d62992cae42d3ee81f37cf87fae72';
+const commit='e37c61d423d3a29c6b70af5ffbe8d92145911489';
 const entry='sale-delete-http-adapter.js';
-const expected='3aa7e7920310c3aef679085704d556e9c93d06899374bb80615077d027235ad2';
+const expected='09645bfbb861c00ab096cc0fe25397ee430719daa4c5af7b5b41d7245c123b16';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 function fail(name){throw Object.assign(Error('Unverified sale deletion dependency: '+name),{code:'SV_DELETE_PACKAGE'});}
 function collect(read){
