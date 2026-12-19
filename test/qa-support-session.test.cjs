@@ -6,13 +6,15 @@ const base={clienteFbKey:'c',cliente:'Persona ficticia',creadorUid:'original',es
 async function setup(){
  const b=await createCoordinatedBackend({reclamos:{old:base}}),p=b.page(),c=p.context;
  const opened=[],events={};
+ c.clientesData=[{...b.get('sisventas/clientes/c'),fbKey:'c',dir:'Domicilio de ensayo 123'}];
+ c.clientesUnificadosIndice={};
  Object.assign(c,{refrescarHistorialClienteLectura(){},isAuthenticated:true,SP_DATA:{old:{...structuredClone(base),fbKey:'old'}},SP_MODAL_KEY:'old',SP_ESTADOS:{},spRenderLista(){},spActualizarMetricas(){},spAbrirModal:key=>opened.push(key),permisoModulo:m=>m==='soporte',svPuedeLeerDominio:d=>['tickets','reclamos'].includes(d),spSubirEvidenciaNueva:async()=>({url:base.evidenciaUrl,nombre:'foto.png',path:null,tipo:'image/png',bytes:1,metodo:'adjunto_base64'})});
  c.document.addEventListener=(type,fn)=>(events[type]??=[]).push(fn);
  p.node('sp-modal-nuevo').style.display='flex';
  p.node('sp-nuevo-cli').value=base.cliente;p.node('sp-nuevo-cli-id').value='c';
  p.node('sp-nuevo-desc').value='Falla';p.node('sp-nuevo-evidencia').files=[{name:'foto.png'}];
  p.node('sp-modal-nota').value='Nota nueva';
- p.load(['svCapturarContextoOperacion','spGuardarNuevo','spAgregarNota','spCambiarEstado','spQuitarEvidenciaNueva','spCerrarModal','spCargar','fbCargarTickets','_suscribirModuloUnaVez']);
+ p.load(['_clienteCategoriaSede','clienteVinculoOperacion','spSedeExacta','svCapturarContextoOperacion','spGuardarNuevo','spAgregarNota','spCambiarEstado','spQuitarEvidenciaNueva','spCerrarModal','spCargar','fbCargarTickets','_suscribirModuloUnaVez']);
  const i=source.indexOf('function spContextoVigente(');
  if(i>=0)vm.runInContext(source.slice(i,source.indexOf('function spCargar()',i)),c);
  return {b,c,p,opened,emit:event=>(events['sisventas:'+event]||[]).forEach(fn=>fn())};
