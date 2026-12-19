@@ -82,9 +82,40 @@ async function run(em,enabled){
  await execute(actor,body);
  await a.rejects(execute(actor,{...body,opciones:{...body.opciones,montoTotal:31,solicitudes:[{...body.opciones.solicitudes[0],monto:31}]}}),{statusCode:409});
  a.equal(digest(await em.get()),digest(stable));
- const revoked=structuredClone(stable);revoked.sv_chat_roles.admin.activo=false;await em.seed(revoked);
+ console.log('register replay + changed request 409 intact');
+ const annul={id:'emulator-annul-101',kind:'anular',pagoKey:'new_payment',ventaKey:'v',fecha:'2026-12-02',motivo:'Corrección ficticia'};
+ await execute(actor,annul);
+ a.equal(writes.length,2);
+ const second=writes[1];a.equal(second.status,204);
+ a.equal(second.patch[I.COVERAGE_PATH].sequence,2);
+ a.equal(second.patch['sisventas/pagos/new_payment'].anulado,true);
+ a.ok(second.patch['sv_labor_receipts/'+annul.id]);a.equal(second.patch.sv_labor_guard,null);
+ a.ok(!Object.keys(second.patch).some(p=>p.startsWith(P.ROOT+'/')));
+ const reversed=await em.get();
+ a.equal(reversed.sisventas.ventas.v.totalPagado,20);
+ a.equal(reversed.sisventas.pagos.new_payment.estado,'anulado');
+ a.deepEqual(reversed.sisventas.pagos.legacy,stable.sisventas.pagos.legacy);
+ a.deepEqual(reversed.sv_sale_payment_history,stable.sv_sale_payment_history);
+ a.deepEqual(reversed.sv_labor_receipts[body.id],stable.sv_labor_receipts[body.id]);
+ await history(401);
+ console.log('annul total=20 sequence=2 projection=1 records/current DENY');
+ const projection=P.prepare({sales:reversed.sisventas.ventas,payments:reversed.sisventas.pagos,
+  index:reversed.sv_labor_indexes.paymentRefs_v1,previous:reversed.sv_sale_payment_history.v1})[P.ROOT];
+ a.equal(projection.coverage.revision,3);a.equal(projection.coverage.sequence,2);
+ await em.seed(put(reversed,parts(P.ROOT),projection));
+ await history(200);
+ const saved=await em.get(),h=saved.sv_sale_payment_history.v1.records.v.paymentHistory;
+ a.equal(h.paidAmount,20);a.equal(h.count,2);
+ a.equal(h.payments.filter(p=>p.anulado===true&&p.fbKey==='new_payment').length,1);
+ const replay=await execute(actor,annul);a.equal(replay.replayed,true);
+ await a.rejects(execute(actor,{...annul,motivo:'Otro motivo'}),{statusCode:409});
+ a.equal(digest(await em.get()),digest(saved));a.equal(writes.length,2);
+ console.log('annul rebuilt revision=3 records/current ALLOW total=20 count=2 replay + conflict 409 intact');
+ const revoked=structuredClone(saved);revoked.sv_chat_roles.admin.activo=false;await em.seed(revoked);
  await a.rejects(execute(actor,{...body,id:'emulator-register-102'}),{statusCode:403});
- a.equal(digest(await em.get()),digest(revoked));a.equal(writes.length,1);
+ a.equal(digest(await em.get()),digest(revoked));a.equal(writes.length,2);
+ await a.rejects(execute(actor,annul),{statusCode:403});
+ a.equal(digest(await em.get()),digest(revoked));
  console.log('sequence: payment committed, stale reads denied, replay conflict revocation intact');
 }
 async function main(){
