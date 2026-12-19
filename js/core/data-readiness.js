@@ -163,6 +163,8 @@
   }
   function ensure(key){
     if(!states[key])states[key]={ready:false,sources:new Set(),since:Date.now(),timeout:false,failure:false};
+    // Invalidating an inactive module is not a network request. Start its deadline on demand.
+    if(states[key].since===null)states[key].since=Date.now();
     return states[key];
   }
   function failed(state){return !!state&&(state.timeout||state.failure||Array.from(state.sources).some(function(source){return source.error;}));}
@@ -187,7 +189,7 @@
       if(released)return;released=true;
       if(epoch!==generation||!startupHolds.delete(token))return;
       // Los nodos aún no solicitados no consumen su plazo durante permisos.
-      Object.keys(states).forEach(function(key){var state=states[key];if(!state.ready&&!state.sources.size&&!state.failure){state.since=Date.now();state.timeout=false;}});
+      Object.keys(states).forEach(function(key){var state=states[key];if(state.since!==null&&!state.ready&&!state.sources.size&&!state.failure){state.since=Date.now();state.timeout=false;}});
       schedule();
     };
   }
@@ -259,7 +261,7 @@
     var now=Date.now(),next=Infinity,changed=false;
     Object.keys(states).forEach(function(key){
       var state=states[key];
-      if(state.ready||failed(state))return;
+      if(state.ready||state.since===null||failed(state))return;
       var remaining=waitLimit-(now-state.since);
       if(remaining<=0){state.timeout=true;changed=true;}
       else next=Math.min(next,remaining);
@@ -362,7 +364,7 @@
     if(held){if(deadlineTimer!==null)global.clearTimeout(deadlineTimer);deadlineTimer=null;}else armDeadlines();
     document.dispatchEvent(new CustomEvent('sisventas:data-state-changed'));
   }
-  function invalidate(keys){(Array.isArray(keys)?keys:[keys]).forEach(function(key){if(key)states[key]={ready:false,sources:new Set(),since:Date.now(),timeout:false,failure:false};});schedule();}
+  function invalidate(keys){(Array.isArray(keys)?keys:[keys]).forEach(function(key){if(key)states[key]={ready:false,sources:new Set(),since:null,timeout:false,failure:false};});schedule();}
   function reset(){generation++;states={};startupHolds.clear();sessionActive=false;clearStatus();screenLoading.reset();if(deadlineTimer!==null&&typeof global.clearTimeout==='function')global.clearTimeout(deadlineTimer);deadlineTimer=null;schedule();}
   document.addEventListener('sisventas:session-ended',reset);
   document.addEventListener('sisventas:session-ready',function(){sessionActive=true;schedule();});
