@@ -116,3 +116,52 @@ for(const [name,change] of Object.entries({
  const f=await login();change(f.root);await f.widgets();await f.open();
  a.equal(f.modal.style.display,'none');a.deepEqual(f.writes,[]);a.deepEqual(f.reads,[]);
 });
+async function desdeVenta(){
+ const f=await login(),r=f.root,d=r.document;
+ const pages=['detalle','agenda'].map(name=>{
+  const s=new Set(name==='detalle'?['active']:[]);
+  return {id:'page-'+name,classList:{add:v=>s.add(v),remove:v=>s.delete(v),contains:v=>s.has(v)}};
+ });
+ const active=()=>pages.find(p=>p.classList.contains('active'));
+ d.body={style:{}};
+ d.querySelector=q=>q==='.page.active'?active():null;
+ d.querySelectorAll=q=>q==='.page'?pages:[];
+ d.getElementById=id=>pages.find(p=>p.id===id)||f.fields[id]||null;
+ const noop=()=>{};
+ Object.assign(r,{_svNavegandoAtras:false,_svHistorialPaginas:[],_svGuardarHistorialPaginas:noop,
+ sidebarDesktopActivo:()=>true,_svActualizarRuta:id=>r.location.hash='#/'+id,
+ svActualizarLecturasPorAccion:noop,titles:{},svActualizarMasUsados:noop});
+ load(r,['showPage','_svCerrarUITransitoriaAlNavegar','_svProgramarDescargaVista']);
+ r.location.hash='#/detalle';
+ await f.widgets();
+ r.showPage('agenda');
+ a.equal(active().id,'page-agenda');a.deepEqual(r._svHistorialPaginas,['detalle']);
+ return f;
+}
+test('Detalle de ventas → Agenda → Nuevo evento con widgets cargados',async()=>{
+ const f=await desdeVenta();await f.open();
+ a.equal(f.modal.style.display,'flex');a.deepEqual(f.writes,[]);
+});
+test('Detalle de ventas → Agenda con permiso de creación retirado al cargar preferencias informa el motivo',async()=>{
+ const f=await desdeVenta();
+ f.root.PERMISOS_ROLES.admin.acciones={agenda:{crear:false}};
+ await f.open();a.equal(f.modal.style.display,'none');a.deepEqual(f.writes,[]);
+ a.match(f.notices.at(-1)||'',/permiso/i);
+});
+
+test('Detalle de ventas → Agenda espera recursos y sólo abre por otro gesto al recuperarlos',async()=>{
+ const f=await desdeVenta(),r=f.root,guard=r.SVGuardedWrites,save=r.agGuardarEvento;
+ let focus=0;f.fields['ag-ev-desc'].focus=options=>{if(options.preventScroll)focus++;};
+ r.SVGuardedWrites=undefined;await f.open();
+ a.equal(f.modal.style.display,'none');a.match(f.notices.at(-1),/No se pudo abrir/);
+ a.equal(r.agGuardarEvento,save);a.equal(focus,0);
+ r.SVGuardedWrites=guard;a.equal(f.modal.style.display,'none');await f.open();
+ a.equal(f.modal.style.display,'flex');a.equal(focus,1);a.deepEqual(f.writes,[]);
+});
+test('Detalle de ventas → Agenda avisa si la revisión se retira y respeta la renovación de permisos',async()=>{
+ const f=await desdeVenta(),r=f.root;
+ r.PERMISOS_ROLES.admin.indiceRevision++;await f.open();
+ a.equal(f.modal.style.display,'none');a.match(f.notices.at(-1),/permisos/);
+ r.document.dispatchEvent(new Event('sisventas:permissions-changed'));await new Promise(setImmediate);
+ await f.open();a.equal(f.modal.style.display,'flex');a.deepEqual(f.writes,[]);
+});

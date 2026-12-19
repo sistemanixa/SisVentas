@@ -74,14 +74,21 @@
    // Los widgets llegan después de session-ready. Sólo un gesto de apertura
    // puede renovar el contexto, nunca un guardado ni un callback ya retirado.
    function renewOpen(...args){
-    if(disposed||epoch!==n||!valid()||root.fbDB!==db||root.fbApp!==app||app.options.databaseURL!==url||
+    if(disposed||epoch!==n||root.fbDB!==db||root.fbApp!==app||app.options.databaseURL!==url||
        root.fbAuth!==auth||auth.currentUser!==user||root._impersonacionOriginal)return false;
+    if(!valid()){
+     if(root.currentUserUid===actor.uid&&root.currentRole===actor.role&&(root._svOperacionesSesionEpoch||0)===actor.epoch)
+      root.notify('Cambiaron los permisos. Recargá la aplicación antes de crear el evento.');
+     return false;
+    }
     try{
      const next=session.capture();
      if(next.viewing||next.uid!==actor.uid||next.role!==actor.role||next.name!==actor.name||
-        next.epoch!==actor.epoch||next.permissionRevision!==actor.permissionRevision||
-        !session.canOpen(next,'agenda')||!session.canRead(next,'agenda')||!session.canWrite(next,'agenda.crear')||
-        disposed||epoch!==n)return false;
+        next.epoch!==actor.epoch||next.permissionRevision!==actor.permissionRevision||disposed||epoch!==n)return false;
+     if(!session.canOpen(next,'agenda')||!session.canRead(next,'agenda')||!session.canWrite(next,'agenda.crear')){
+      if(session.current(next)&&!disposed&&epoch===n)root.notify('No tenés permiso para crear eventos en Agenda.');
+      return false;
+     }
      host=mount(next,n+1,host);
      epoch++;task=null;
     }catch{

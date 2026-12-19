@@ -180,9 +180,11 @@
      ()=>report({code:'SV_SAVE_PENDING'}));
    }
    if(!session.canOpen(actor,'agenda')||!session.canRead(actor,'agenda')||!session.canWrite(actor,'agenda.crear'))
-    return report({code:'AGENDA_DENIED'});
+    {notify('No tenés permiso para crear eventos en Agenda.');return false;}
    attempt=null;
-   return original.agAbrirNuevoEvento.apply(root,args);
+   const result=original.agAbrirNuevoEvento.apply(root,args);
+   if(active()&&byId('ag-modal-nuevo')?.style.display==='flex')byId('ag-ev-desc')?.focus?.({preventScroll:true});
+   return result;
   };
   const readForm=()=>Object.fromEntries(['descripcion','fecha','hora','empleado','notas'].map(k=>
    [k,byId('ag-ev-'+(k==='descripcion'?'desc':k)).value]));
