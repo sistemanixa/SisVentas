@@ -4,6 +4,7 @@
     "beforeHash": "ba39b261f750f8c16f8ef9e5a6b14dea17bb963631a02e2137306c82c13824d1",
     "before": "    prom.then(function(){ if(typeof notify==='function') notify('✓ OT iniciada');",
     "after": "    return prom.then(function(){ if(typeof notify==='function') notify('✓ OT iniciada');",
+    "afterJointVisitHash": "11397437e8474717a31dfbf2cec80d896afbf6770f2dac0d02d4512c14119dec",
     "afterHash": "66bbe473b754a79586f858033a0370aec7c6b7461f212f27a88544914131e2dd"
   }
 ]

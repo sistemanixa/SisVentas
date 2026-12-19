@@ -14,7 +14,7 @@ function apply(source){
 }
 function applyModule(file,source){
  source=source.replace(/\r\n/g,'\n');const change=modules.find(entry=>entry.file===file);
- if(change&&hash(source)===change.afterHash)return source;
+ if(change&&[change.afterHash,change.afterJointVisitHash].includes(hash(source)))return source;
  if(!change||hash(source)!==change.beforeHash||source.split(change.before).length!==2)throw Error('Module changed; review required: '+file);
  return source.replace(change.before,change.after);
 }
