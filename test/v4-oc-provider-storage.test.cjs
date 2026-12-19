@@ -47,6 +47,10 @@ for(const linked of [false,true])test('bounded point reads and exact rollback wh
  const service=port({observe:(phase,p,v)=>rows[phase].push({p,n:Buffer.byteLength(JSON.stringify(v))})});
  await service.send('receipt',intent);
  assert.equal(db.count(),1);
+ const payment='sv_sale_payment_history/v1/current/sale/complete';
+ assert.equal(db.point(payment),linked?false:null);
+ assert.equal(db.one(intent.operationId).targets.includes(payment),linked);
+ for(const phase of Object.values(rows))assert.ok(phase.every(({p})=>!p.startsWith('sv_sale_payment_history')));
  const stats={linked,sourceBytes:Buffer.byteLength(JSON.stringify(before)),targets:db.one(intent.operationId).targets.length};
  for(const [k,r] of Object.entries(rows)){
   assert.equal(new Set(r.map(s=>s.p)).size,r.length);

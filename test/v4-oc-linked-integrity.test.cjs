@@ -60,3 +60,25 @@ for(const [name,mutate] of [
  await a.rejects(send('receipt','receipt01'));
  a.equal(stats().seq,1);a.equal(await lab.recover('receipt01'),null);
 });
+
+test('historial de cobros y espejo en lote firmado compartido',async t=>{
+ const flag='sv_sale_payment_history/v1/current/s/complete';
+ const {lab,send}=await fixture(t,b=>{
+  b.sv_sale_payment_history={v1:{coverage:{ready:true},current:{s:{complete:true},other:{complete:true}}}};
+ });
+ const {data:initial}=await lab.read();
+ for(const purpose of ['receipt','annul']){
+  const {tree,packet}=await send(purpose,purpose+'01');
+  const {patch}=packet.frame;
+  a.deepEqual(Object.keys(patch).filter(p=>p.startsWith('sv_sale_payment_history/')),[flag]);
+  a.equal(patch[flag],false);
+  const h=tree.sv_sale_payment_history.v1;
+  a.deepEqual([h.coverage.ready,h.current.s.complete,h.current.other.complete],[true,false,true]);
+  const s=tree.sisventas;
+  a.deepEqual(s.pagos,initial.sisventas.pagos);
+  for(const root of [s,s.compras_resumen])a.equal(root.inventario_operativo.p0.general,purpose==='receipt'?2:0);
+  account(tree,100);
+  a.ok(await lab.recover(purpose+'01'));
+  a.deepEqual((await lab.read()).data,tree);
+ }
+});

@@ -2,6 +2,7 @@
 // Internal only. No endpoint or automatic registration. The store must be the
 // authoritative transaction domain for ALL source, projection and receipt rows.
 const {isDeepStrictEqual:same}=require('node:util');
+const PaymentHistory=require('./sale-payment-history-invalidation');
 const Consumer=require('./purchase-receipt-internal-consumer-v4');
 const Authority=require('./purchase-receipt-authority-v4');
 const {digest,image,ROOT:financialRoot}=require('./sale-financial-dependencies-model');
@@ -143,13 +144,21 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
     async commit(r){
      check(r.kind===kind&&r.actorUid===actor.uid&&r.orderKey===orderKey&&r.operationId===operationId&&r.cutId===cutId);
      const expected=new Map(Object.entries(r.preconditions));
-     const patch=await coordinate(r,expected,readFresh),targets=Object.keys(patch).sort();
+     const patch=await coordinate(r,expected,readFresh);
+     // Only the server may retire a payment proof. This monotone write
+     // never relies on a previous flag, even if a rebuild raced the sale.
+     const invalidations=PaymentHistory.invalidate(patch);
+     for(const p of Object.keys(invalidations)){
+      check(!Object.hasOwn(patch,p)&&invalidations[p]===false);
+      patch[p]=false;
+     }
+     const targets=Object.keys(patch).sort();
      check(targets.length<=256);
      for(const [p,old] of omitted){
       check(!Object.hasOwn(patch,p)&&(!expected.has(p)||same(expected.get(p),old)));
       expected.set(p,old);
      }
-     for(const p of targets)if(!expected.has(p))expected.set(p,await readFresh(p));
+     for(const p of targets)if(!Object.hasOwn(invalidations,p)&&!expected.has(p))expected.set(p,await readFresh(p));
      view.close();
      if(beforeApply)await beforeApply({omitted:[...omitted.keys()],targets:[...targets],readPaths:Object.keys(r.preconditions)});
      live();

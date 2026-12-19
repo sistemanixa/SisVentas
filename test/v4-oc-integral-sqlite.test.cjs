@@ -159,3 +159,24 @@ for(const p of ['sv_client_history_config',Finance.ROOT+'/coverage']){
   a.equal(db.count(),0);a.deepEqual(db.load(),before);
  });
 }
+
+test('invalidación de cobros indivisible con rechazo y pérdida de ACK en ambas fases',async t=>{
+ const {step,db,client,before}=await setup(t,true,true);
+ const path='sv_sale_payment_history/v1/current/'+before.sisventas.ordenes.order.ventaFbKey+'/complete';
+ for(const kind of ['receipt','annul']){
+  db.mutate(path,true);
+  const old=db.load();
+  step(kind,'submit',{cutAt:'before',peer:true});
+  a.deepEqual(db.load(),old);a.equal(db.one(kind+'01'),null);
+  step(kind,'submit',{cutAt:'after'});
+  a.equal(db.point(path),false);
+  a.ok(db.one(kind+'01').targets.includes(path));
+  const committed=db.load(),pending=client.pending();
+  db.mutate(path,true);
+  a.notEqual(step(kind,'resolve').result?.status,'committed');
+  a.equal(client.pending(),pending);
+  db.mutate(path,false);
+  a.equal(step(kind,'resolve').result.status,'committed');
+  a.deepEqual(db.load(),committed);
+ }
+});
