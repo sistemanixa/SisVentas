@@ -1,0 +1,162 @@
+'use strict';
+// Sólo laboratorio sintético. El identificador adicional distingue incluso
+// archivos SQLite creados por el mismo bootstrap de ensayo.
+const {randomUUID}=require('node:crypto');
+const {isDeepStrictEqual:same}=require('node:util');
+const {open:bootstrap,base}=require('./oc-integral-sqlite.cjs');
+const {createBackend,apply}=require('./labor-ui-flow.cjs');
+const Store=require('../../cotizador/purchase-receipt-sqlite-v4');
+const {createLaborGuard,digest}=require('../../cotizador/labor-guard');
+const {createLaborWriteGateway}=require('../../cotizador/labor-write-gateway');
+const {createPaymentCommands}=require('../../cotizador/payment-commands');
+const I=require('../../cotizador/payment-membership-index');
+const H=require('../../cotizador/sale-payment-history-projection');
+const {check,key,paymentCommand}=require('../../cotizador/sale-payment-history-invalidation');
+const Rebuild=require('../../cotizador/sale-payment-history-rebuild-local');
+const own='localPaymentLab',lock='sv_labor_guard',receiptPath=id=>'sv_labor_receipts/'+id;
+function initialize(file){
+ const ventas={s:{id:'V-001',total:200,totalPagado:20,responsableUid:'u',creadorOriginalUid:'u'},
+  other:{id:'V-002',total:100,totalPagado:0,responsableUid:'v',creadorOriginalUid:'v'}};
+ const pagos={initial:{ventaFbKey:'s',monto:20}},databaseId=randomUUID();
+ const {state}=createBackend({ventas,pagos},{secondCommercialActor:true});
+ state.sv_permisos={admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{cobranzas:true,detalle:true,venta:true},
+  acciones:{cobranzas:{registrar:true,anular:true}}}};
+ apply(state,I.buildIndex(pagos,{generation:randomUUID(),ready:true}).patch);
+ apply(state,H.prepare({sales:ventas,payments:pagos,index:state.sv_labor_indexes.paymentRefs_v1}));
+ state[own]={databaseId,revision:1};
+ bootstrap(file,state).close();
+ return databaseId;
+}
+function connect(file,current,hooks={}){
+ const session=structuredClone(current());
+ const {uid,databaseId,sessionId,permissionRevision}=session;
+ key(uid);check(databaseId&&sessionId&&Number.isSafeInteger(permissionRevision));
+ const actor={uid,claims:{uid,name:'Operador ficticio'}};
+ const writer=Store.open(file,base);
+ const counters={commands:0,business:0,published:0};
+ function view(read){
+  const v=writer.snapshot();
+  try{return read(v);}finally{v.close();}
+ }
+ function authorize(tx,who,action){
+  check(same(current(),session)&&who.uid===uid&&who.claims?.uid===uid&&tx.read(own+'/databaseId')===databaseId);
+  const profile=tx.read('sv_chat_roles/'+uid),cfg=tx.read('sv_permisos/admin');
+  // Perfil deliberadamente limitado a los administradores del ensayo.
+  check(profile?.activo===true&&profile.rol==='admin'&&cfg?.indiceVersion===2&&cfg.indiceRevision===permissionRevision&&
+   cfg.indiceModulos?.cobranzas===true&&cfg.indiceModulos.detalle===true&&
+   !Object.values(cfg.bloqueados||{}).some(m=>m==='cobranzas'||m==='detalle')&&
+   (!action||cfg.acciones?.cobranzas?.[action]===true));
+  return cfg;
+ }
+ function revision(tx){
+  const n=tx.read(own+'/revision');check(Number.isSafeInteger(n)&&n>0&&n<Number.MAX_SAFE_INTEGER);return n;
+ }
+ const read=p=>view(v=>{authorize(v,actor);return v.read(p);});
+ const store={
+  async exists(p){return read(p)!==null;},
+  async read(p){return read(p);},
+  async readAsUser(p,who){return view(v=>{authorize(v,who);return v.read(p);});},
+  async acquire(lease){
+   writer.atomic(tx=>{
+    authorize(tx,actor);
+    check(lease.actorUid===uid&&lease.mode==='user'&&lease.expiresAt>Date.now());
+    if(tx.read(receiptPath(lease.opId)))throw Object.assign(Error('Ya confirmado'),{statusCode:403});
+    const busy=tx.read(lock);
+    check(busy===null||Number.isSafeInteger(busy.expiresAt)&&busy.expiresAt<=Date.now());
+    tx.write(lock,{...lease,revision:revision(tx)});
+   });
+  },
+  async abort(lease){
+   writer.atomic(tx=>{if(tx.read(lock)?.fence===lease.fence)tx.write(lock,null);});
+  },
+  async commit(patch,lease,who){
+   await hooks.beforeBusiness?.();
+   writer.atomic(tx=>{
+    const kind=who.input.kind,cfg=authorize(tx,who,kind),n=revision(tx),operationId=lease.opId;
+    check(paymentCommand(who)&&who.role==='admin'&&who.permissionDigest===digest(cfg)&&
+     who.permissionRevision===permissionRevision&&who.operation==='payment-'+kind&&
+     same(tx.read(lock),{...lease,revision:n})&&lease.expiresAt>Date.now());
+    const receipt=patch[receiptPath(operationId)],coverage=I.validateCoverage(patch[I.COVERAGE_PATH]);
+    check(patch[lock]===null&&!tx.read(receiptPath(operationId))&&receipt?.digest===lease.digest&&
+     receipt.actorUid===uid&&receipt.fence===lease.fence&&receipt.result?.committed===true);
+    for(const [p,v] of Object.entries(patch))tx.write(p,v);
+    // Sólo correlación. El recibo y el pago siguen teniendo una sola fuente.
+    tx.insert({operationId,kind,uid,databaseId,requestDigest:lease.digest,
+     generation:coverage.generation,sequence:coverage.sequence});
+    tx.write(own+'/last/'+uid,operationId);
+    tx.write(own+'/revision',n+1);
+    hooks.insideBusiness?.();
+   });
+   counters.business++;
+   try{hooks.afterBusiness?.();}catch(e){throw Object.assign(e,{code:'SV_LABOR_COMMIT_UNCONFIRMED'});}
+  }
+ };
+ function proof(tx,who,id){
+  const ack=tx.one(id),index=I.validateCoverage(tx.read(I.COVERAGE_PATH));
+  check(ack&&ack.uid===uid&&ack.databaseId===databaseId&&ack.operationId===id&&
+   ack.generation===index.generation&&Number.isSafeInteger(ack.sequence)&&ack.sequence>0&&ack.sequence<=index.sequence);
+  authorize(tx,who,ack.kind);
+  return ack;
+ }
+ function meta(tx,who,t){
+  const id=t.operationId,ack=proof(tx,who,id);
+  check(ack.kind===t.kind&&ack.requestDigest===t.requestDigest);
+  return {databaseId,sessionId,permissionRevision,authorized:true,actorUid:uid,exclusive:true,
+   guard:tx.read(lock),complete:true,revision:revision(tx),receipt:tx.read(receiptPath(id)),
+   indexCoverage:tx.read(I.COVERAGE_PATH),historyCoverage:tx.read(H.ROOT+'/coverage')};
+ }
+ const source={
+  kind:'exclusive-local-v1',
+  pendingTicket(who){
+   return view(tx=>{
+    authorize(tx,who);
+    const id=tx.read(own+'/last/'+uid);
+    return id===null?null:proof(tx,who,id);
+   });
+  },
+  readExclusive(who,t){
+   return view(tx=>({...meta(tx,who,t),index:tx.read(I.INDEX_ROOT),sales:tx.read('sisventas/ventas'),
+    payments:tx.read('sisventas/pagos'),previous:tx.read(H.ROOT)}));
+  },
+  async commitExclusive(who,t,decide){
+   await hooks.beforePublish?.();
+   const result=writer.atomic(tx=>{
+    const state=meta(tx,who,t),patch=decide(state);
+    if(!patch)return {committed:false,revision:state.revision};
+    for(const [p,v] of Object.entries(patch)){
+     check(p.startsWith(H.ROOT+'/'));
+     tx.write(p,v);
+     hooks.insidePublish?.();
+    }
+    tx.write(own+'/revision',state.revision+1);
+    return {committed:true,revision:state.revision+1};
+   });
+   if(result.committed){counters.published++;hooks.afterPublish?.();}
+   return result;
+  }
+ };
+ const db={ref:path=>({get:async()=>({val:()=>read(path)})})};
+ const guard=createLaborGuard({store,salePaymentHistory:true,salePaymentHistorySequence:true});
+ const gateway=createLaborWriteGateway({db,guard,store,enabled:true,auth:{async verifyIdToken(){throw Error('Sin red');}}});
+ const commands=createPaymentCommands({authorize:gateway.authorize,db,guard,store,enabled:true});
+ const api=Rebuild.create({source,commands:{execute(...args){counters.commands++;return commands.execute(...args);}}});
+ function readPoint(p){
+  return view(tx=>{
+   authorize(tx,actor);
+   const salePath='sisventas/ventas/',k=key(p.split('/').at(-1));
+   if(p===salePath+k)return tx.read(p);
+   check(p===H.ROOT+'/current/'+k||p===H.ROOT+'/records/'+k);
+   const c=I.validateCoverage(tx.read(I.COVERAGE_PATH)),h=tx.read(H.ROOT+'/coverage'),sale=tx.read(salePath+k);
+   check(h?.ready===true&&['generation','matcherHash','sequence'].every(a=>c[a]===h[a]));
+   for(const group of ['current','records']){
+    const row=tx.read(H.ROOT+'/'+group+'/'+k);
+    check(row?.complete===true&&row.generation===h.generation&&row.revision===h.revision&&
+     row.saleId===sale?.id&&(row.conversionId??null)===(sale?.conversionId??null));
+   }
+   return tx.read(p);
+  });
+ }
+ return {execute:body=>api.execute(actor,body),resolve:body=>api.resolve(actor,body),resume:()=>api.resume(actor),
+  readPoint,counters,close:()=>writer.close()};
+}
+module.exports={initialize,connect};

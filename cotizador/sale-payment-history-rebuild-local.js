@@ -137,6 +137,18 @@ function create({commands,source}={}){
   const who=structuredClone(actor);
   return refresh(who,ticket(who,body),false);
  }
- return Object.freeze({execute,resolve});
+ // Al reabrir, el proveedor exclusivo recupera su correlación durable. Nunca
+ // se acepta un digest de la pantalla ni se vuelve a llamar al emisor.
+ if(typeof source.pendingTicket!=='function')return Object.freeze({execute,resolve});
+ async function resume(actor){
+  const who=structuredClone(actor);
+  check(who?.uid&&who.claims?.uid===who.uid);
+  const t=await source.pendingTicket(who);
+  if(t==null)return {status:'none'};
+  check(t.uid===who.uid&&typeof t.operationId==='string'&&/^[A-Za-z0-9_-]{8,160}$/.test(t.operationId)&&
+   ['registrar','anular'].includes(t.kind)&&typeof t.requestDigest==='string'&&/^[a-f0-9]{64}$/.test(t.requestDigest));
+  return refresh(who,Object.freeze({...t}),false);
+ }
+ return Object.freeze({execute,resolve,resume});
 }
 module.exports={create};
