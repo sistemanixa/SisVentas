@@ -386,3 +386,164 @@ test('árbol demo compartido · una OT vinculada impide la baja de su grupo',asy
  a.equal(f.read('head','meta'),null);
  a.equal(fs.existsSync(path.join(f.directory,'vault')),false);
 });
+
+// F4: montar el puerto únicamente en el contexto aislado del ensayo.
+async function f4View(t,options={}){
+ const f=await setup(t),{host,user}=f.connect(),vm=require('node:vm');
+ const {source,index}=require('./helpers/active-app').readActiveApp();
+ const file=path.join(f.directory,'client-coordinator.sqlite'),before=rows(file);
+ const messages=[],questions=[],events=[],journal=new Map();
+ let loading=0,receipt;
+ const ctx=vm.createContext({fbDB:{},currentUserUid:user.uid,location:{hash:'#clientes'},
+  esAdmin:()=>user.role==='admin',tienePermiso:k=>k==='clientes.eliminar'&&user.role==='admin',
+  svCapturarContextoOperacion:()=>()=>user.role==='admin'&&user.active,
+  notify:m=>messages.push(m),svAlert:m=>messages.push(m),
+  svConfirm:async m=>{questions.push(m);return options.ask?options.ask(user):true;},
+  SisVentas:{carga:{mostrar(){loading++;return ()=>loading--;}}}});
+ vm.runInContext('globalThis.window=globalThis',ctx);
+ for(const name of ['admin-delete-controller','client-group-review']){
+  const script='js/core/v4/'+name+'.js';
+  a.ok(index.includes('./'+script));
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+ }
+ for(const [start,end] of [['var _clientesIndicePorClave','function clienteTelefono('],
+  ['async function revisarBorradoClienteV4(','function eliminarClienteDesdeHistorial(']]){
+  const i=source.indexOf(start),j=source.indexOf(end,i);
+  a.ok(i>=0&&j>i);vm.runInContext(source.slice(i,j),ctx);
+ }
+ function refresh(){
+  ctx.clientesData=Object.entries(f.read('sisventas/clientes')||{}).map(([fbKey,c])=>({...c,fbKey}));
+  ctx.clientesUnificadosIndice=f.read('sisventas/clientes_unificados_indice')||{};
+  ctx.clientesUnificadosData=f.read('sisventas/clientes_unificados')||{};
+  ctx.invalidarCacheClientes();ctx.reconstruirCacheClientes();
+ }
+ refresh();
+ ctx.SVClientGroupPort={...host,db:ctx.fbDB,
+  storage:{getItem:k=>journal.get(k)??null,setItem:(k,v)=>journal.set(k,v),removeItem:k=>journal.delete(k)},
+  async send(action,data){
+   events.push(action);
+   const result=await host.send(action,structuredClone(data));
+   if(action==='preview'&&options.counts)return {...result,counts:{...result.counts,...options.counts}};
+   if(result.status==='committed')receipt=result;
+   if(action==='confirm'&&options.loseAck)throw Error('acuse perdido');
+   return result;
+  },
+  async reload(){events.push('reload');if(options.failReload)throw Error('vista');refresh();}};
+ async function click(cid,alcance){
+  await ctx.eliminarCliente({dataset:{cid,alcance}});
+  a.equal(loading,0);
+ }
+ function verifyRestore(expected=before){
+  const active=rows(file);
+  const recovered=restore({mode:'v4-fictional',vault:path.join(f.directory,'vault'),
+   destination:path.join(f.directory,'f4-review'),receipt,uid:user.uid});
+  a.deepEqual(rows(recovered),expected);
+  a.deepEqual(rows(file),active);
+ }
+ return {f,ctx,click,messages,events,questions,journal,verifyRestore,before,live:()=>rows(file)};
+}
+for(const cid of ['principal','segunda','grupo'])test('F4 · puerto explícito y restauración '+cid,async t=>{
+ const v=await f4View(t),group=cid==='grupo';
+ a.equal(v.ctx.clientesData.filter(c=>c.activo===false).length,2);
+ await v.click(group?'principal':cid,group?'grupo':'domicilio');
+ a.deepEqual(v.events,['preview','confirm','reload'],v.messages.join(' '));
+ a.equal(v.questions.length,1);
+ a.ok(v.questions[0].includes('Credenciales a eliminar: '+(group?2:1)));
+
+ for(const [i,key] of ['principal','segunda'].entries()){
+  a.equal(v.questions[0].includes('Lugar '+i),group||key===cid);
+  a.equal(!!v.ctx.clientesUnificadosIndice[key]?.sedeKey,!group&&key!==cid);
+ }
+ const survivor=cid==='principal'?'segunda':'principal';
+ a.deepEqual(v.ctx.clientesData.map(c=>c.fbKey),group?['otro']:cid==='principal'?['principal','segunda','otro']:['principal','otro']);
+ if(!group){
+  a.equal(v.ctx.clientesData[0].activo,false);
+  a.equal(v.ctx.clienteRaizRegistro(v.ctx.clientesData.find(c=>c.fbKey===survivor)).fbKey,'principal');
+  a.equal(v.ctx.clientesUnificadosData.grupo1.principalLegacyFbKey,'principal');
+  a.equal(v.ctx.clientesUnificadosData.grupo1.cantidadSedes,1);
+  if(cid==='principal'){
+   a.equal(v.ctx.clientesUnificadosIndice.principal.sinDomicilio,true);
+   a.equal(v.ctx.clientesData[0].dir,undefined);
+  }
+ }else a.equal(v.ctx.clientesUnificadosData.grupo1,undefined);
+ const current=v.f.read('sisventas/credencialesPorCliente'),legacy=v.f.read('sisventas/credenciales');
+ a.equal(!!current.principal,cid==='segunda');a.equal(!!legacy?.['102'],cid==='principal');
+ a.deepEqual(current.otro,v.f.state.sisventas.credencialesPorCliente.otro);
+ a.deepEqual(v.f.read('sisventas/ventas'),v.f.state.sisventas.ventas);
+ a.equal(v.journal.size,0);v.verifyRestore();
+});
+test('F4 · rol retirado durante la pregunta',async t=>{
+ const v=await f4View(t,{ask:user=>{user.role='administrativo';return true;}});
+ await v.click('principal','grupo');
+ a.equal(v.questions.length,1);a.deepEqual(v.events,['preview']);
+ a.deepEqual(v.live(),v.before);a.equal(v.messages.some(m=>m.includes('confirmada')),false);
+});
+test('F4 · recuperación desde la vista tras perder acuse',async t=>{
+ const v=await f4View(t,{loseAck:true});
+ await v.click('principal','grupo');
+ a.equal(v.journal.size,1);a.equal(v.ctx.clientesData.length,3);
+ await v.click('principal','grupo');
+ a.deepEqual(v.events,['preview','confirm','resolve','reload']);
+ a.equal(v.questions.length,1);a.equal(v.ctx.clientesData.length,1);a.equal(v.journal.size,0);
+ v.verifyRestore();
+});
+test('F4 · refresco fallido requiere actualizar la vista',async t=>{
+ const v=await f4View(t,{failReload:true});
+ await v.click('segunda','domicilio');
+ a.deepEqual(v.events,['preview','confirm','reload']);
+ a.match(v.messages.at(-1),/Actualizá la lista/);
+ a.equal(v.ctx.clientesData.length,3);a.equal(v.f.read('sisventas/clientes').segunda,undefined);
+ v.verifyRestore();
+});
+
+
+test('F4 · grupo después de retirar la dirección principal',async t=>{
+ const v=await f4View(t);
+ await v.click('principal','domicilio');
+ const first=v.live();
+ await v.click('principal','grupo');
+ a.deepEqual(v.events,['preview','confirm','reload','preview','confirm','reload'],v.messages.join(' '));
+ a.equal(v.questions.length,2);
+ a.match(v.questions[1],/Ficha principal sin domicilio/);
+ a.match(v.questions[1],/Lugar 1/);a.doesNotMatch(v.questions[1],/Lugar 0|Sin dirección/);
+ a.match(v.questions[1],/Credenciales a eliminar: 1/);
+ a.deepEqual(v.ctx.clientesData.map(c=>c.fbKey),['otro']);
+ a.deepEqual(v.f.read('sisventas/credencialesPorCliente').otro,v.f.state.sisventas.credencialesPorCliente.otro);
+ v.verifyRestore(first);
+});
+test('F4 · rechazar grupo desde sede secundaria y puerto de otra base',async t=>{
+ const v=await f4View(t);
+ await v.click('segunda','grupo');
+ v.ctx.SVClientGroupPort.db={};
+ await v.click('principal','grupo');
+ a.deepEqual(v.events,[]);a.equal(v.questions.length,0);a.deepEqual(v.live(),v.before);
+});
+test('F4 · raíz sin sedes sólo se puede retirar como grupo',async t=>{
+ const v=await f4View(t);
+ await v.click('principal','domicilio');
+ await v.click('segunda','domicilio');
+ const cut=v.live();
+ a.equal(v.ctx.clientesUnificadosData.grupo1.cantidadSedes,0);
+ await v.click('principal','domicilio');
+ a.equal(v.events.length,6);a.deepEqual(v.live(),cut);
+ await v.click('principal','grupo');
+ a.equal(v.questions.length,3);
+ a.match(v.questions[2],/Ficha principal sin domicilio/);
+ a.doesNotMatch(v.questions[2],/Lugar|Sin dirección/);
+ a.deepEqual(v.ctx.clientesData.map(c=>c.fbKey),['otro']);
+ v.verifyRestore(cut);
+});
+for(const counts of [{clientes:1},{clientes:3},{domicilios:1},{domicilios:3}]){
+ test('F4 · cancelar diferencias de recuento '+JSON.stringify(counts),async t=>{
+  const v=await f4View(t,{counts});
+  await v.click('principal','grupo');
+  a.deepEqual(v.events,['preview','cancel']);
+  a.equal(v.questions.length,0);a.deepEqual(v.live(),v.before);
+ });
+}
+test('F4 · indicador sin domicilio incompatible con sede o dirección',async t=>{
+ const v=await f4View(t);
+ v.ctx.clientesUnificadosIndice.principal.sinDomicilio=true;
+ await v.click('principal','grupo');
+ a.deepEqual(v.events,[]);a.deepEqual(v.live(),v.before);
+});

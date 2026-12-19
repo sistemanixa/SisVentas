@@ -44676,9 +44676,23 @@ async function revisarBorradoClienteV4(el){
     const members=clientesDelGrupo(principal);
     if(!members.some(c=>c.fbKey===cid)||members.some(c=>!c.fbKey||clientesUnificadosIndice?.[c.fbKey]?.clienteKey!==groupKey))return;
     const targets=scope==='grupo'?members:[selected];
+    const keys=targets.map(c=>c.fbKey);
+    if(new Set(keys).size!==keys.length)return;
+    const sites=[];
+    let anchorKey=null;
+    for(const row of targets){
+      const link=clientesUnificadosIndice[row.fbKey];
+      if(link.sinDomicilio===true){
+        if(scope!=='grupo'||row.fbKey!==principal.fbKey||link.sedeKey||row.dir||row.direccion)return;
+        anchorKey=row.fbKey;
+      }else{
+        if(!link.sedeKey)return;
+        sites.push(row);
+      }
+    }
     return {target:scope==='grupo'?{scope,groupKey}:{scope,groupKey,clientKey:cid},
       title:principal.nombre||principal.razonSocial||principal.fbKey,
-      keys:targets.map(c=>c.fbKey),names:targets.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
+      keys,anchorKey,names:sites.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
   };
   const info=lookup(),original=JSON.stringify(info),route=location.hash;
   const current=()=>session()&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
