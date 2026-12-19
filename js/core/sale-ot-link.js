@@ -57,5 +57,27 @@
     var candidates=direct.concat(linked).filter(function(row,index,list){return list.indexOf(row)===index;});
     return Object.freeze({status:status,ot:ot,source:source,hasExplicit:hasExplicit,candidates:Object.freeze(candidates),issues:Object.freeze(issues)});
   }
-  return Object.freeze({inspect:inspect});
+  function exact(values,expected){
+    const refs=values.filter(v=>v!=null&&v!=='');
+    return !!expected&&refs.length>0&&refs.every(v=>v===expected);
+  }
+  function matchesClaim(sale,row,key){
+    const claim=sale.reclamoKey||sale.reclamoFbKey;
+    return !!row&&(!row.fbKey||row.fbKey===key)&&exact([sale.reclamoKey,sale.reclamoFbKey],claim)&&
+      exact([row.reclamoKey,row.reclamoFbKey],claim)&&exact([row.ventaKey,row.ventaFbKey],sale.fbKey)&&
+      (!row.ventaId||row.ventaId===sale.id);
+  }
+  async function claimLink(sale,read){
+    const claim=sale.reclamoKey||sale.reclamoFbKey;
+    const safe=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
+    const invalid=()=>{throw Error('Vínculo de reclamo sin confirmar');};
+    if(!safe(claim)||!safe(sale.fbKey)||!exact([sale.reclamoKey,sale.reclamoFbKey],claim))invalid();
+    const fields=async(path,names)=>Object.fromEntries(await Promise.all(names.map(async name=>[name,await read(path+'/'+name)])));
+    const c=await fields('reclamos/'+claim,['otKey','otId','ventaKey','ventaFbKey','ventaId']);
+    if(!safe(c.otKey)||!exact([c.ventaKey,c.ventaFbKey],sale.fbKey)||c.ventaId&&c.ventaId!==sale.id)invalid();
+    const ot=await fields('ordenes_trabajo/'+c.otKey,['id','ventaKey','ventaFbKey','ventaId','reclamoKey','reclamoFbKey']);
+    if(!matchesClaim(sale,ot,c.otKey)||!text(ot.id)||c.otId&&c.otId!==ot.id)invalid();
+    return {key:c.otKey,id:ot.id};
+  }
+  return Object.freeze({inspect,claimLink,matchesClaim});
 });
