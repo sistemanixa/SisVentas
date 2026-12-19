@@ -24,6 +24,39 @@
    });
    return {record:{...structuredClone(r),fbKey:key},state:{status:'ready',source:h.source,payments,paidAmount:h.paidAmount,complete:true}};
   }
+  async function readHistory(key,valid){
+   if(env.SVSalePaymentHistorySDK!==true)return env.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(key)+'?para=pagos');
+   const base='sv_sale_payment_history/v1/',db=env.fbDB,auth=env.fbAuth;
+   function requireCurrent(){
+    if(!valid()||env.SVSalePaymentHistorySDK!==true||env.navigator?.onLine===false||!db?.app||db.app!==auth?.app||!auth.currentUser?.uid||auth.currentUser.uid!==env.currentUserUid)throw Error('No se pudo verificar la sesión.');
+   }
+   async function point(path){
+    requireCurrent();
+    const snap=await env.fbGet(env.fbRef(db,path));
+    requireCurrent();
+    return snap.val();
+   }
+   const row=await point(base+'records/'+key);
+   if(!row)throw Error('Falta el historial de cobros.');
+   const record=await point('sisventas/ventas/'+key);
+   const h=row?.paymentHistory;
+   const fail=()=>{throw Error('El historial de cobros requiere actualización.');};
+   if(!record||!record.id||env.currentRole!=='admin'&&record.responsableUid!==env.currentUserUid||row?.schema!==1||row.saleKey!==key||row.saleId!==String(record.id)||row.complete!==true||
+      (row.conversionId??null)!==(record.conversionId??null)||!Number.isSafeInteger(row.revision)||row.revision<1||
+      typeof row.generation!=='string'||!row.generation||!Number.isSafeInteger(h?.count)||h.count<0)fail();
+   const payments=h.payments??[];
+   if(!Array.isArray(payments)||payments.length!==h.count||Object.keys(payments).length!==h.count)fail();
+   if(h.source!=='legacy'){
+    const amounts=payments.filter(p=>!p.anulado&&String(p.estado||'').toLowerCase()!=='anulado').map(p=>p.monto);
+    const money=env.SVCommercialMoney||(typeof module==='object'&&module.exports?require('./commercial-money.v1.js'):null);
+    if(!money||money.sum(amounts)!==h.paidAmount)fail();
+   }
+   if(h.source==='legacy'&&Number(record.totalPagado||record.pagado||record.montoPagado||0)!==h.paidAmount)fail();
+   const marker=await point(base+'current/'+key);
+   if(marker?.complete!==true||marker.generation!==row.generation||marker.revision!==row.revision||marker.saleId!==row.saleId||
+      (marker.conversionId??null)!==(row.conversionId??null))fail();
+   return {ok:true,fbKey:key,record,paymentHistory:{...h,payments}};
+  }
   function ensure(record,onReady,{retry=false}={}){
    if(!record||typeof record!=='object'||disposed)return Promise.resolve(idle());
    const old=entries.get(record);if(old?.blocked&&blockedCurrent(old)&&!retry)return old.promise;if(old&&current(old)&&(!retry||old.state.status==='pending'||old.state.status==='ready'))return old.promise;
@@ -33,7 +66,7 @@
    if(!validKey(e.key)||!current(e)){e.blocked=true;e.state={status:'error',payments:null,complete:false,message:'No se pudo identificar la venta o verificar el acceso a sus pagos.'};e.promise=Promise.resolve().then(()=>{if(blockedCurrent(e)&&typeof onReady==='function')onReady(null,structuredClone(e.state));return structuredClone(e.state);});return e.promise;}
    liveEntries.add(e);e.loading=env.SVDataReadiness?.beginSource('salePaymentHistory','sale-payment-history:'+e.key);
    e.promise=(async()=>{let fresh=null;try{
-    const data=await env.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(e.key)+'?para=pagos');if(!current(e))return idle();
+    const data=await readHistory(e.key,()=>current(e));if(!current(e))return idle();
     const answer=validate(data,e.key);fresh=e.fresh=answer.record;e.state=answer.state;entries.set(fresh,e);e.loading?.ready();
    }catch(error){if(!current(e))return idle();e.state={status:'error',payments:null,complete:false,message:'No se pudieron cargar los pagos. Volvé a intentar.'};e.loading?.error(e.state.message);
    }finally{if(!current(e))cancel(e);}
@@ -47,7 +80,7 @@
    reset();const captured=context(),turn=generation,owner={loading:null};let used=false,consumed=false,cancelled=false,answer=null,key=null,loading=null;
    function check(){const c=context();if(disposed||cancelled||turn!==generation||!isCurrent()||!c.visible||!c.allowed||c.viewAs||!c.uid||c.user?.uid!==c.uid||captured.selected!=null||c.selected!==captured.selected||!['uid','user','auth','db','role','permissionRevision','epoch','route','viewAs'].every(k=>c[k]===captured[k]))throw Object.assign(Error('La apertura de la venta cambió.'),{name:'AbortError'});}
    return Object.freeze({
-    async read(id){check();if(used||!validKey(id))throw Error('La lectura de apertura no se puede reutilizar.');used=true;key=id;loading=owner.loading=env.SVDataReadiness?.beginSource('salePaymentHistory','sale-payment-opening:'+key);liveEntries.add(owner);try{const data=await env.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(key)+'?para=pagos');check();answer=validate(data,key);return structuredClone(answer.record);}catch(error){if(error.name==='AbortError')cancel(owner);else loading?.error('No se pudieron cargar la venta y sus pagos.');throw error;}},
+    async read(id){check();if(used||!validKey(id))throw Error('La lectura de apertura no se puede reutilizar.');used=true;key=id;loading=owner.loading=env.SVDataReadiness?.beginSource('salePaymentHistory','sale-payment-opening:'+key);liveEntries.add(owner);try{const data=await readHistory(key,()=>{check();return true;});check();answer=validate(data,key);return structuredClone(answer.record);}catch(error){if(error.name==='AbortError')cancel(owner);else loading?.error('No se pudieron cargar la venta y sus pagos.');throw error;}},
     commit(record){check();if(consumed||!answer||!record||record.fbKey!==key||JSON.stringify(Object.fromEntries(Object.keys(answer.record).map(k=>[k,record[k]])))!==JSON.stringify(answer.record))throw Error('El original no corresponde a la consulta de apertura.');consumed=true;const e={key,context:captured,generation:turn,state:answer.state,fresh:record,loading,promise:Promise.resolve(structuredClone(answer.state))};entries.set(record,e);liveEntries.delete(owner);liveEntries.add(e);loading?.ready();answer=null;},
     cancel(){cancelled=true;answer=null;cancel(owner);loading=null;}
    });

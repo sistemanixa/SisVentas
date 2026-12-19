@@ -13,6 +13,18 @@ function dto(payment){
  out.monto=amount(payment.monto);
  out.hasReceipt=!!(payment.comprobanteRef||payment.comprobanteAdjunto||payment.comprobante||(payment.comprobanteCuenta&&(payment.grupoPago||payment.pagoCuentaGrupo)));return out;
 }
+function paymentHistory(record,sale,global){
+  if(global.some(p=>!Matcher.belongsToSale(p,sale)))throw fail('La pertenencia del cobro requiere revisión.',503);
+  let source='global',payments=[...global].sort((a,b)=>a.fbKey<b.fbKey?-1:a.fbKey>b.fbKey?1:0);
+  if(!global.length){
+   payments=Array.isArray(record.pagos)?record.pagos.filter(p=>p&&typeof p==='object'&&!Array.isArray(p)):[];
+   for(const p of payments){const refs=Matcher.paymentReferences(p);if((refs.technical.length||refs.businessExact.length)&&!Matcher.belongsToSale(p,sale))throw fail('El cobro embebido pertenece a otra venta.',503);}
+   source=payments.length?'embedded':'legacy';
+  }
+  const paidAmount=source==='legacy'?amount(record.totalPagado||record.pagado||record.montoPagado||0):Money.sum(payments.filter(active).map(p=>amount(p.monto)));
+  if(!Number.isFinite(paidAmount)||paidAmount<0)throw fail('El saldo histórico requiere revisión.',503);
+  return {schema:1,source,payments:payments.map(dto),paidAmount,complete:true};
+}
 function create({ownership,store,observe,readConcurrency=16}){
  if(!ownership?.authorize||!ownership.consumeAuthorizedRecordRead||!ownership.readAuthorizedRecordsByIds||!store?.read||!store.readAsUser)throw TypeError('Faltan puertos autorizados de historial de cobros.');
  // GET history only. Financial snapshots retain their six-reader default.
@@ -35,14 +47,7 @@ function create({ownership,store,observe,readConcurrency=16}){
   const image=await measure('snapshotMs',()=>snapshot(scope,actor,[saleKey])),sale=image.sales[saleKey],original={...sale};
   if(!Object.hasOwn(record,'fbKey'))delete original.fbKey;
   if(digest(original)!==digest(record))throw fail('La venta cambió durante la consulta.');
-  const global=image.bySale[saleKey];if(global.some(p=>!Matcher.belongsToSale(p,sale)))throw fail('La pertenencia del cobro requiere revisión.',503);
-  let source='global',payments=global;
-  if(!global.length){
-   payments=Array.isArray(record.pagos)?record.pagos.filter(p=>p&&typeof p==='object'&&!Array.isArray(p)):[];
-   for(const p of payments){const refs=Matcher.paymentReferences(p);if((refs.technical.length||refs.businessExact.length)&&!Matcher.belongsToSale(p,sale))throw fail('El cobro embebido pertenece a otra venta.',503);}
-   source=payments.length?'embedded':'legacy';
-  }
-  const paidAmount=source==='legacy'?amount(record.totalPagado||record.pagado||record.montoPagado||0):Money.sum(payments.filter(active).map(p=>amount(p.monto)));
+  const history=paymentHistory(record,sale,image.bySale[saleKey]);
   // Reauthenticate, reread ownership and every observed source/bucket. No lease,
   // write capability, cross-request cache or service read substitutes a user read.
   // The route has authenticated before reading. Reauthenticate after all source
@@ -58,12 +63,11 @@ function create({ownership,store,observe,readConcurrency=16}){
   const fresh=(await measure('finalOwnershipMs',()=>ownership.readAuthorizedRecordsByIds(finalActor,'ventas',[saleKey])))[saleKey];
   if(!fresh||digest(fresh)!==digest(record))throw fail('La propiedad o la venta cambió.');
   if(digest(Index.validateCoverage(await timedStore.read(Index.COVERAGE_PATH)))!==digest(image.coverage))throw fail('La cobertura o las referencias de cobros cambiaron.');
-  if(!Number.isFinite(paidAmount)||paidAmount<0)throw fail('El saldo histórico requiere revisión.',503);
-  return {record:fresh,paymentHistory:{schema:1,source,payments:payments.map(dto),paidAmount,complete:true}};
+  return {record:fresh,paymentHistory:history};
   } finally {
    const totalMs=Math.round(performance.now()-started),report={event:"sale_payment_history_performance",totalMs,...Object.fromEntries(Object.entries(timings).map(([k,v])=>[k,Math.round(v)]))};
    try{if(observe)observe(report);else if(totalMs>=1000)console.info(JSON.stringify(report));}catch(_){}
   }
  }};
 }
-module.exports={create};
+module.exports={create,paymentHistory};

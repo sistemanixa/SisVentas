@@ -68,3 +68,67 @@ test('final coverage and final sale checks still reject changes after source rer
 });
 
 test('performance report contains only bounded numeric timings and cannot change a read result',async()=>{const f=await setup(),before=structuredClone(f.root),reports=[];const service=create({ownership:f.api,store:f.store,observe:r=>{reports.push(r);throw Error('observer failure');}});const result=await service.load({req:f.req,saleKey:'one',...await f.prepare()});a.equal(result.paymentHistory.paidAmount,40);a.equal(reports.length,1);const report=reports[0];a.equal(report.event,'sale_payment_history_performance');for(const [key,value]of Object.entries(report))if(key!=='event'){a(key.endsWith('Ms'));a(Number.isFinite(value)&&value>=0);}a.deepEqual(f.root,before);a.equal(f.calls.length,12);});
+
+const Projection=require('../cotizador/sale-payment-history-projection');
+function snapshot(f){
+ return {sales:{one:structuredClone(f.root.sisventas.ventas.one)},payments:structuredClone(f.root.sisventas.pagos),
+  index:structuredClone(f.root.sv_labor_indexes.paymentRefs_v1)};
+}
+for(const source of ['global','legacy','embedded']){
+ test('proyección coincide con GET autorizado '+source,async()=>{
+  const f=await setup(source==='global'?{
+   p:{ventaFbKey:'one',monto:'0.20',obs:'nota',comprobante:{data:'PRIVATE_BYTES'}},
+   q:{ventaFbKey:'one',monto:20,anulado:true},z:{ventaFbKey:'one',monto:0.1},
+   other:{ventaFbKey:'other',monto:300}
+  }:{});
+  const sale=f.root.sisventas.ventas.one;
+  sale.conversionId='c1';
+  if(source!=='legacy')sale.pagos=[{monto:2,medio:'Banco'}];
+  const original=snapshot(f),response=await f.load();
+  const view=Index.normalizeRtdb(Projection.prepare(original)[Projection.ROOT]);
+  const row=view.records.one;
+  a.equal(row.paymentHistory.source,source);a.ok(Projection.compare(row,response));
+  a.equal(row.paymentHistory.paidAmount,source==='global'?0.3:source==='legacy'?40:2);
+  a.equal(view.current.one.conversionId,'c1');a.equal(view.current.one.revision,1);
+  a.equal(view.coverage.sequence,original.index.coverage.sequence);
+  a.ok(!JSON.stringify(view).includes('PRIVATE_BYTES'));
+  a.deepEqual(original,snapshot(f));
+  const next=Projection.prepare({...original,previous:view})[Projection.ROOT];
+  a.equal(next.current.one.revision,2);
+  row.paymentHistory.paidAmount++;a.equal(Projection.compare(row,response),false);
+ });
+}
+test('índice incompleto o histórico ajeno no produce proyección',async()=>{
+ const f=await setup(),first=snapshot(f);
+ delete first.index.byPayment.p;a.throws(()=>Projection.prepare(first));
+ const changed=snapshot(f);changed.payments.p.ventaFbKey='other';a.throws(()=>Projection.prepare(changed));
+ const legacy=snapshot(await setup({}));legacy.sales.one.pagos=[{ventaFbKey:'other',monto:100}];
+ a.throws(()=>Projection.prepare(legacy));
+});
+test('invalidación cubre cambio de identidad, pago reasignado y baja',()=>{
+ const {ROOT,invalidate}=Projection;
+ a.deepEqual(invalidate({'sisventas/ventas/one/conversionId':'c2','sisventas/ventas/two':null}),
+  {[ROOT+'/current/one/complete']:false,[ROOT+'/current/two/complete']:false});
+ for(const path of ['sisventas/pagos/p/ventaFbKey','sisventas/pagos/p','sisventas/pagos',Index.COVERAGE_PATH])
+  a.deepEqual(invalidate({[path]:null}),{[ROOT+'/coverage/ready']:false});
+ a.deepEqual(invalidate({'sisventas/productos/x':1}),{});
+});
+test('baja y recreación en una generación no recicla la revisión',async()=>{
+ const data=snapshot(await setup({})),{prepare,ROOT}=Projection;
+ const first=prepare(data)[ROOT];
+ const empty=Index.normalizeRtdb(prepare({...data,sales:{},previous:first})[ROOT]);
+ const again=prepare({...data,previous:empty})[ROOT];
+ a.equal(again.records.one.revision,3);
+ a.equal(again.current.one.revision,3);
+ a.equal(again.coverage.saleCount,1);
+});
+
+test('la proyección rechaza identidades incompatibles y compara el orden visible',async()=>{
+ const data=snapshot(await setup());
+ for(const change of [{conversionId:''},{id:0}]){
+  const trial=structuredClone(data);Object.assign(trial.sales.one,change);
+  a.throws(()=>Projection.prepare(trial));
+ }
+ const payments=[{fbKey:'a'},{fbKey:'z'}];
+ a.equal(Projection.compare({complete:true,paymentHistory:{count:2,source:'global',payments}},{paymentHistory:{source:'global',payments:[...payments].reverse()}}),false);
+});
