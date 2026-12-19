@@ -17,10 +17,10 @@ function setup(options={}) {
   function advance(ms){now+=ms;for(const [key,t] of [...timers])if(t.at<=now){timers.delete(key);t.fn();}}
   return {context,nodes,redirects,messages,advance,timers,storage};
 }
-test('recarga sin tocar SW ni cache y conserva consulta, página y versión',()=>{
+test('recarga sin tocar SW ni cache y abre Dashboard y conserva la versión',()=>{
   const h=setup();h.context.actualizarAutomaticamente('v3.8.7-firebase','v3.8.8-firebase');h.advance(400);
-  assert.equal(h.redirects.length,1);const u=new URL(h.redirects[0]);assert.equal(u.searchParams.get('vista'),'compras-exterior');assert.equal(u.searchParams.get('app_version'),'v3.8.8');assert.equal(u.hash,'#/balancecompra');
-  assert.equal(h.storage.get('sisventas_pagina_previa'),'balancecompra');assert.notEqual(h.nodes.get('upd-bar').style.width,'100%');
+  assert.equal(h.redirects.length,1);const u=new URL(h.redirects[0]);assert.equal(u.searchParams.get('vista'),null);assert.equal(u.searchParams.get('app_version'),'v3.8.8');assert.equal(u.hash,'#/dashboard');
+  assert.equal(h.storage.get('sisventas_pagina_previa'),undefined);assert.notEqual(h.nodes.get('upd-bar').style.width,'100%');
 });
 test('si replace no navega, devuelve el control a los seis segundos',()=>{
   const h=setup();h.context.actualizarAutomaticamente();h.advance(400);h.advance(5600);
@@ -68,4 +68,14 @@ test('activación conserva PDFs y cachés ajenas, elimina sólo versiones anteri
   const currentCache=fs.readFileSync('sw.js','utf8').match(/const CACHE = '([^']+)'/)[1];
   const c={URL,Request,Response,Promise,self:{addEventListener:(type,fn)=>listeners[type]=fn,clients:{claim:()=>{}},location:{origin:'https://ventas.sistemanixa.com'}},caches:{keys:async()=>['sisventas-v3.8.7',currentCache,'sisventas-pdf-transitorios','otra-aplicacion'],delete:async key=>deleted.push(key)}};
   vm.runInNewContext(fs.readFileSync('sw.js','utf8'),c);listeners.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['sisventas-v3.8.7']);
+});
+
+test('actualizador anterior entra al inicio sin redirigir navegaciones normales',()=>{
+ const code=source.slice(source.indexOf('(function iniciarDashboardTrasActualizar()'),source.indexOf('function actualizarAutomaticamente('));
+ for(const prior of [null,'v1','v2']){
+  const calls=[];
+  vm.runInNewContext(code,{URL,APP_CONFIG:{VERSION:'v2'},sessionStorage:{getItem:()=>prior},window:{location:{href:'https://example.org/?app_version=v2&vista=otra&maintenance_preview=1#/detalle'},history:{replaceState:(a,b,url)=>calls.push(url)}}});
+  assert.equal(calls.length,prior==='v1'?1:0);
+  if(calls.length)assert.equal(calls[0],'https://example.org/?app_version=v2&maintenance_preview=1#/dashboard');
+ }
 });
