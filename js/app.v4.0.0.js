@@ -28207,7 +28207,8 @@ function otFirmaUrl(ot) {
 
 function abrirVistaPreviaActaOT(ot) {
   var anterior = document.getElementById('ot-acta-vista-previa');
-  if (anterior && anterior.parentNode) anterior.parentNode.removeChild(anterior);
+  if (anterior?._svCerrarActa) anterior._svCerrarActa();
+  else if (anterior && anterior.parentNode) anterior.parentNode.removeChild(anterior);
 
   var modal = document.createElement('div');
   modal.id = 'ot-acta-vista-previa';
@@ -28239,23 +28240,47 @@ function abrirVistaPreviaActaOT(ot) {
   marco.title = 'Vista previa del acta de entrega';
   marco.style.cssText = 'width:100%;height:100%;border:0;background:#fff';
 
-  btnCerrar.addEventListener('click', function() {
+  var actor = svCapturarContextoOperacion(), base = window.fbDB, clave = otActualId;
+  var eventos = ['sisventas:session-ended','sisventas:role-changed','sisventas:page-changed'];
+  function cerrarActa() {
+    eventos.forEach(function(tipo){ document.removeEventListener(tipo, cerrarActa); });
     if (modal.parentNode) modal.parentNode.removeChild(modal);
-  });
+  }
+  function vigente() {
+    if (!modal.isConnected || document.getElementById(modal.id) !== modal) return false;
+    if (actor() && base === window.fbDB && clave === otActualId) return true;
+    cerrarActa();
+    return false;
+  }
+  modal._svCerrarActa = cerrarActa;
+  eventos.forEach(function(tipo){ document.addEventListener(tipo, cerrarActa); });
+  btnCerrar.addEventListener('click', cerrarActa);
   modal.addEventListener('click', function(evento) {
-    if (evento.target === modal && modal.parentNode) modal.parentNode.removeChild(modal);
+    if (evento.target === modal) cerrarActa();
   });
   btnImprimir.addEventListener('click', async function() {
-    if (btnImprimir.disabled) return;
+    if (btnImprimir.disabled || !vigente()) return;
+    var etiqueta = btnImprimir.innerHTML;
     btnImprimir.disabled = true;
+    btnImprimir.setAttribute('aria-busy','true');
+    btnImprimir.textContent = 'Preparando acta…';
     try {
-      if (window.SVPrintLayout) await window.SVPrintLayout.ready(marco.contentDocument || marco.contentWindow.document);
-      if (!modal.isConnected) return;
-      marco.contentWindow.focus();
-      marco.contentWindow.print();
+      if (typeof window.SVPrintLayout?.ready !== 'function') throw Error('Actualizá la página para cargar el preparador de impresión.');
+      var destino = marco.contentWindow, doc = marco.contentDocument || destino?.document;
+      if (!doc || typeof destino?.print !== 'function') throw Error('Impresión no disponible. Cerrá y volvé a abrir la vista previa.');
+      await window.SVPrintLayout.ready(doc);
+      if (!vigente()) return;
+      if (destino !== marco.contentWindow || destino.document !== doc) throw Error('La vista cambió. Cerrá y volvé a abrir el acta.');
+      btnImprimir.textContent = 'Revisá el diálogo de impresión';
+      destino.focus();
+      if (vigente()) destino.print();
     } catch (error) {
-      notify('No se pudo abrir la impresión del acta: ' + error.message);
-    } finally { btnImprimir.disabled = false; }
+      if (vigente()) notify('No se pudo abrir la impresión del acta: ' + error.message);
+    } finally {
+      btnImprimir.innerHTML = etiqueta;
+      btnImprimir.setAttribute('aria-busy','false');
+      btnImprimir.disabled = false;
+    }
   });
 
   acciones.appendChild(btnImprimir);
