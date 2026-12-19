@@ -74,12 +74,12 @@ function setup({tech=true,lose}={}){
     };
     c.window=c;
     c.SVPostventaDemand=Demand.create(c);
-    load(c,['_clienteCategoriaSede','clienteVinculoOperacion','spSedeExacta','spPasarAVisitaYGenerarOT','spGenerarOT','spLeerProductoVisita','spProductoVisitaTecnicaConfigurado',
+    load(c,['_clienteCategoriaSede','clienteVinculoOperacion','spSedeExacta','spRepararVinculoOT','spPasarAVisitaYGenerarOT','spGenerarOT','spLeerProductoVisita','spProductoVisitaTecnicaConfigurado',
       'spEmpleadoEsTecnico','_buscarOTCanonicaPorClave','_buscarVentaCanonicaReclamo','_coincideReclamoExacto',
       '_candidatasOTReclamo','_candidatasVentaReclamo','_elegirCandidataVinculo','_guardarVinculoReclamoExistente',
       'spCambiarEstado','spRegistrarFalloGeneracionOT','spContextoVigente','svCapturarContextoOperacion',
       'spHistorialConNota','spConfirmarCambio','spCoincideRegistro','svFechaLocalISO']);
-    return ()=>c.spPasarAVisitaYGenerarOT('c3');
+    return Object.assign(()=>c.spPasarAVisitaYGenerarOT('c3'),{context:c});
   }
   return {db,events,prompts,notices,reload,routes};
 }
@@ -151,4 +151,117 @@ for(const lose of [null,'venta','ot'])test('C3 en frío → '+(lose?'acuse perdi
   assert.equal(r.historial.at(-1).texto,'Estado cambiado a: OT activa');
   if(lose==='ot')assert.match(f.notices.at(-2),/Se recuperó y vinculó OT-o1/);
   else assert.deepEqual(f.notices.slice(-4,-1),success);
+});
+
+for(const lose of ['venta','ot'])for(const kind of ['principal cambiado','domicilio distinto','clave ambigua']){
+ test('C3 sede · acuse '+lose+' perdido, '+kind+' antes de recuperar',async t=>{
+   const f=setup({lose});
+   Object.assign(f.db.reclamos.c3,{domicilioFbKey:'cliente',clientePrincipalKey:'cliente',direccion:'Ficticia 123'});
+   assert.equal(await f.reload()(),false);
+   const {ventas,ordenes_trabajo:ots,reclamos:{c3}}=f.db;
+   assert.equal(c3.generacionOTPendiente,true);
+   assert.equal(ventas.v1.domicilioFbKey,'cliente');
+   assert.equal(ventas.v1.clientePrincipalKey,'cliente');
+   if(lose==='ot')assert.equal(ots.o1.domicilioFbKey,'cliente');
+   const run=f.reload(),c=run.context;
+   if(kind==='principal cambiado')c.clientesUnificadosIndice.cliente={clienteKey:'otro'};
+   if(kind==='domicilio distinto'){
+     const doc=lose==='venta'?ventas.v1:ots.o1;
+     doc.domicilioFbKey='otro';
+     if(lose==='ot')c.otData[0].domicilioFbKey='otro';
+   }
+   if(kind==='clave ambigua')c.clientesData.push({...c.clientesData[0],dir:'Otra 234'});
+   const start=f.events.length,offset=f.notices.length,before=structuredClone(f.db);
+   await run();
+   const events=f.events.slice(start),messages=f.notices.slice(offset);
+   t.diagnostic(JSON.stringify({events,messages,estado:f.db.reclamos.c3.estado}));
+   assert.deepEqual(events.filter(x=>/^(update:|tx:|venta$|ot$)/.test(x)),[]);
+   assert.deepEqual(f.db,before);
+   assert.match(messages.join(' '),/sede|domicilio|vínculo/i);
+   assert.ok(!messages.some(m=>m.startsWith('✓')));
+ });
+}
+
+async function pending(){
+  const f=setup({lose:'ot'});
+  assert.equal(await f.reload()(),false);
+  assert.equal(f.db.reclamos.c3.generacionOTPendiente,true);
+  assert.equal(f.db.reclamos.c3.otKey,undefined);
+  assert.equal(f.db.ordenes_trabajo.o1.ventaFbKey,'v1');
+  return f;
+}
+
+test('C3 · reparación explícita de una OT persistida y posterior reapertura',async t=>{
+  const f=await pending();
+  // El modal ofrece Buscar / reparar OT sólo con una referencia previa rota.
+  f.db.reclamos.c3.otKey='anterior-no-disponible';
+  const {context:c}=f.reload();
+  assert.equal(c._buscarOTCanonicaPorClave(c.SP_DATA.c3.otKey),null);
+  await c.spRepararVinculoOT('c3');
+  assert.equal(f.db.reclamos.c3.otKey,'o1');
+  const start=f.events.length;
+  await f.reload()();
+  const r=f.db.reclamos.c3;
+  t.diagnostic(JSON.stringify({avisos:f.notices,reapertura:f.events.slice(start),pendiente:r.generacionOTPendiente}));
+  assert.deepEqual(Object.keys(f.db.ventas),['v1']);
+  assert.deepEqual(Object.keys(f.db.ordenes_trabajo),['o1']);
+  assert.equal(f.prompts.length,1);
+  assert.deepEqual([r.estado,r.generacionOTPendiente,r.generacionOTError],['ot_activa',false,undefined]);
+});
+
+for(const mismatch of ['cliente de venta','referencia de OT'])test('C3 · no confirmar recuperación con discrepancia en '+mismatch,async t=>{
+  const f=await pending();
+  if(mismatch==='cliente de venta')f.db.ventas.v1.clienteFbKey='cliente-ajeno';
+  else Object.assign(f.db.ordenes_trabajo.o1,{ventaKey:'v2',ventaFbKey:'v2',ventaId:'V-AJENA'});
+  const before=clone(f.db),start=f.events.length,offset=f.notices.length;
+  const result=await f.reload()();
+  const events=f.events.slice(start),messages=f.notices.slice(offset);
+  t.diagnostic(JSON.stringify({events,messages,estado:f.db.reclamos.c3.estado,antes:before.ordenes_trabajo.o1.ventaFbKey,despues:f.db.ordenes_trabajo.o1.ventaFbKey}));
+  assert.deepEqual(events.filter(x=>/^(update:|tx:|venta$|ot$)/.test(x)),[]);
+  assert.deepEqual(f.db,before);
+  assert.ok(!result);
+  assert.ok(messages.every(m=>!m.startsWith('✓')));
+  assert.equal(f.prompts.length,1);
+});
+
+for(const kind of ['sin candidata','sin venta','venta anulada','clave de venta ajena','sede inactiva','reclamo ajeno','alias de venta ajeno']){
+ test('C3 reparación pendiente · '+kind+' no crea ni modifica registros',async()=>{
+   const f=await pending();
+   const r=f.db.reclamos.c3;
+   r.otKey='rota';
+   if(kind==='reclamo ajeno')f.db.ordenes_trabajo.o1.reclamoKey='c4';
+   if(kind==='alias de venta ajeno')f.db.ordenes_trabajo.o1.venta='V-OTRA';
+   if(kind==='sin candidata')delete f.db.ordenes_trabajo.o1;
+   if(kind==='sin venta')delete f.db.ventas.v1;
+   if(kind==='venta anulada')f.db.ventas.v1.anulada=true;
+   if(kind==='clave de venta ajena')r.ventaFbKey='otra';
+   const before=structuredClone(f.db),start=f.events.length,n=f.notices.length;
+   const {context:c}=f.reload();
+   if(kind==='sede inactiva')c.clientesData[0].activo=false;
+   await c.spRepararVinculoOT('c3');
+   assert.deepEqual(f.db,before);
+   assert.deepEqual(f.events.slice(start).filter(e=>/^(prompt|venta$|ot$|tx:|update:)/.test(e)),[]);
+   assert.match(f.notices.slice(n).join(' '),/vínculo|sede/i);
+   assert.equal(f.db.reclamos.c3.generacionOTPendiente,true);
+ });
+}
+
+test('C3 reparación pendiente · vínculo ya escrito con estado anterior, dos gestos y un guardado',async()=>{
+  const f=await pending(),r=f.db.reclamos.c3;
+  Object.assign(r,{otKey:'o1',otId:'OT-o1',otNumero:'OT-o1'});
+  const old=structuredClone(f.db),start=f.events.length;
+  const run=f.reload();
+  await Promise.all([run(),run()]);
+  const saved=f.db.reclamos.c3;
+  assert.deepEqual(f.events.slice(start).filter(e=>/^(prompt|venta$|ot$|tx:|update:)/.test(e)),['update:']);
+  assert.deepEqual(f.db.ventas,old.ventas);
+  // El vínculo bilateral completa el alias visible que falta en el alta recuperada.
+  assert.deepEqual(f.db.ordenes_trabajo,{o1:{...old.ordenes_trabajo.o1,venta:old.ventas.v1.id}});
+  assert.equal(saved.estado,'ot_activa');
+  assert.equal(saved.generacionOTPendiente,false);
+  assert.equal(saved.generacionOTError,undefined);
+  assert.deepEqual(saved.historial.slice(0,-1),old.reclamos.c3.historial);
+  const done=structuredClone(f.db);
+  await f.reload()();
+  assert.deepEqual(f.db,done);
 });

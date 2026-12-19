@@ -39248,6 +39248,10 @@ function _guardarVinculoReclamoExistente(reclamo, ot, venta, opciones) {
 }
 
 async function spRepararVinculoOT(reclamoKey) {
+  var pendiente = SP_DATA[reclamoKey];
+  if (pendiente?.estado === 'visita' && pendiente.generacionOTPendiente === true) {
+    return spPasarAVisitaYGenerarOT(reclamoKey, true);
+  }
   var vistaKey=SP_MODAL_KEY;
   return window.SVPostventaDemand.perform(async function(lectura) {
   var ventasAutorizadas=await lectura.complete();
@@ -39287,13 +39291,15 @@ async function spRepararVinculoVenta(reclamoKey) {
 window.spRepararVinculoOT = spRepararVinculoOT;
 window.spRepararVinculoVenta = spRepararVinculoVenta;
 
-function spPasarAVisitaYGenerarOT(reclamoKey) {
+function spPasarAVisitaYGenerarOT(reclamoKey, soloRecuperar) {
   var rKey = reclamoKey || SP_MODAL_KEY;
   if (!rKey) return;
   var r = SP_DATA[rKey];
   if (!r) return;
+  var vistaInicio = SP_MODAL_KEY;
   var otVigente = _buscarOTCanonicaPorClave(r.otKey, r.otId);
-  if (otVigente) {
+  if (otVigente && r.estado === 'visita' && r.generacionOTPendiente === true) soloRecuperar = true;
+  if (otVigente && !soloRecuperar) {
     notify('Este reclamo ya tiene una OT vinculada');
     if (SP_MODAL_KEY === rKey) spAbrirModal(rKey);
     return;
@@ -39316,13 +39322,14 @@ function spPasarAVisitaYGenerarOT(reclamoKey) {
   _spOTGeneracionPorReclamo[rKey] = Promise.resolve()
     .then(function(){
       progresoVisita.actualizar('Verificando si ya hay una venta o una OT vinculada…');
-      return spGenerarOT(rKey, finalizarPreparacion);
+      if (SP_MODAL_KEY !== vistaInicio || SP_DATA[rKey] !== r) return false;
+      return spGenerarOT(rKey, finalizarPreparacion, soloRecuperar);
     })
     .finally(function(){ delete _spOTGeneracionPorReclamo[rKey]; finalizarPreparacion(); });
   return _spOTGeneracionPorReclamo[rKey];
 }
 
-async function spGenerarOT(reclamoKey, finalizarPreparacion) {
+async function spGenerarOT(reclamoKey, finalizarPreparacion, soloRecuperar) {
   var vistaKey=SP_MODAL_KEY;
   return window.SVPostventaDemand.perform(async function(lectura) {
   var rKey = reclamoKey || SP_MODAL_KEY;
@@ -39330,20 +39337,22 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
   var r = SP_DATA[rKey];
   if (!r) return;
   var otVinculada = _buscarOTCanonicaPorClave(r.otKey, r.otId || r.otNumero);
-  if (otVinculada) return otVinculada;
+  if (otVinculada && !soloRecuperar) return otVinculada;
   var sedeDeVisita = function(ficha){
     if (!ficha) return null;
     if (!(ficha.domicilioFbKey || ficha.clienteFbKey || ficha.clienteKey)) return {};
     return spSedeExacta(ficha);
   };
   var sede = sedeDeVisita(r);
-  function mismaSedeVisita(venta) {
+  function mismaSedeVisita(venta, orden) {
     var vigente = sedeDeVisita(SP_DATA[rKey]);
-    var conflicto = [SP_DATA[rKey],venta].some(function(ficha){
-      return ficha && ficha.domicilioFbKey && ficha.direccion && ficha.direccion !== sede?.vinculo?.direccion;
+    var conflicto = [SP_DATA[rKey],venta,orden].some(function(ficha){
+      if (!ficha) return false;
+      if ([ficha.clienteFbKey,ficha.clienteKey,ficha.domicilioFbKey].some(function(k){ return k && k !== sede?.key; })) return true;
+      if (ficha.clientePrincipalKey && ficha.clientePrincipalKey !== sede?.vinculo?.clientePrincipalKey) return true;
+      return ficha.domicilioFbKey && ficha.direccion && ficha.direccion !== sede?.vinculo?.direccion;
     });
-    if (!sede || !vigente || conflicto || JSON.stringify(sede)!==JSON.stringify(vigente) ||
-        (venta && [venta.clienteFbKey,venta.clienteKey,venta.domicilioFbKey].some(function(k){ return k && k!==sede.key; }))) {
+    if (!sede || !vigente || conflicto || JSON.stringify(sede)!==JSON.stringify(vigente)) {
       notify(venta ? 'Ya existe una venta vinculada. Revisá la sede antes de continuar con la OT.' :
         'La sede cambió o no se pudo verificar. Revisá el domicilio antes de continuar.');
       return false;
@@ -39360,6 +39369,10 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     return (item.id || item.numero || item.fbKey) + ' · ' + (item.fecha || '') + ' · ' + (item.tecnico || 'Sin técnico');
   });
   if (candidatasOT.length > 1 && !otRecuperable) return false;
+  if (soloRecuperar && (!otRecuperable || (otVinculada && otRecuperable.fbKey !== otVinculada.fbKey))) {
+    notify('No se pudo verificar la OT pendiente. Revisá el vínculo.');
+    return false;
+  }
   if (otRecuperable) {
     try {
       var ventasOT = _candidatasVentaReclamo(r, otRecuperable, ventasAutorizadas);
@@ -39370,6 +39383,24 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
       lectura.assertCurrent();
       // Confirmar estado y referencias juntos, sin invalidar la base entre escrituras.
       if (SP_MODAL_KEY !== vistaKey || SP_DATA[rKey] !== r) return false;
+      if (!mismaSedeVisita(ventaRecuperableOT, otRecuperable)) return false;
+      var ventaElegida = ventaRecuperableOT;
+      var referencias = [otRecuperable];
+      if (r.generacionOTPendiente === true) referencias.push(r);
+      var ajeno = [otRecuperable,ventaElegida].some(function(ficha){
+        return ficha && [ficha.reclamoKey,ficha.reclamoFbKey,ficha.reclamoFBKey].some(function(k){return k && k !== rKey;});
+      });
+      if (ajeno || (soloRecuperar && !ventaElegida) || ventaElegida?.anulada ||
+          ['anulada','anulado'].includes(String(ventaElegida?.estado || '').toLowerCase()) ||
+          referencias.some(function(ficha) {
+            return [ficha.ventaFbKey,ficha.ventaKey].some(function(k){return k && k !== ventaElegida?.fbKey;}) ||
+              [ficha.ventaId,ficha.venta].some(function(id){
+                return id && ![ventaElegida?.id,ventaElegida?.numero,ventaElegida?.fbKey].includes(id);
+              });
+          })) {
+        notify('La venta vinculada no coincide. Revisá el vínculo antes de continuar.');
+        return false;
+      }
       var reclamoRecuperado = await spCambiarEstado('ot_activa', {
         otKey:otRecuperable.fbKey || '', otId:otRecuperable.id || otRecuperable.numero || '',
         otNumero:otRecuperable.id || otRecuperable.numero || '',
@@ -52473,9 +52504,13 @@ async function verOT(id) {
   }, 100);
   otRenderReclamoActual(ot);
   otRenderNotas(ot);
-  renderChecklist('checklist-preparacion', ot.checks.preparacion, CHECKLISTS.preparacion, otActualId, 'preparacion');
-  renderChecklist('checklist-instalacion', ot.checks.instalacion, CHECKLISTS.instalacion, otActualId, 'instalacion');
-  renderChecklist('checklist-verificacion', ot.checks.verificacion, CHECKLISTS.verificacion, otActualId, 'verificacion');
+  renderChecklist('checklist-preparacion', ot.checks.preparacion, CHECKLISTS.preparacion, otActualId, 'preparacion', _otChecklistGuardando[otActualId] || ot.checklistHistoryPending);
+  renderChecklist('checklist-instalacion', ot.checks.instalacion, CHECKLISTS.instalacion, otActualId, 'instalacion', _otChecklistGuardando[otActualId] || ot.checklistHistoryPending);
+  renderChecklist('checklist-verificacion', ot.checks.verificacion, CHECKLISTS.verificacion, otActualId, 'verificacion', _otChecklistGuardando[otActualId] || ot.checklistHistoryPending);
+  delete _otChecklistFoco[otActualId];
+  var avisoChecklist = document.getElementById('ot-checklist-status');
+  if (avisoChecklist) avisoChecklist.textContent = _otChecklistGuardando[otActualId] ? 'Guardando…'
+    : ot.checklistHistoryPending ? 'Guardado. Reabrí la OT para actualizar el historial.' : '';
   actualizarProgreso(ot);
   var otCerrada = otEstaCerrada(ot);
   var agregarProductosOT = document.getElementById('ot-btn-agregar-productos');
@@ -54781,10 +54816,10 @@ function normalizarChecklistOT(ot) {
 }
 
 // Renderizar checklist de una fase
-function renderChecklist(containerId, checks, labels, otId, fase) {
+function renderChecklist(containerId, checks, labels, otId, fase, bloqueado) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  var editable = window.tienePermiso?.('ot.editar') === true && !otEstaCerrada(otData.find(function(row){return row.fbKey === otId || row.id === otId;}));
+  var editable = !bloqueado && window.tienePermiso?.('ot.editar') === true && !otEstaCerrada(otData.find(function(row){return row.fbKey === otId || row.id === otId;}));
   el.innerHTML = labels.map((lbl, i) => `
     <div class="checklist-item ${checks[i] ? 'checked' : ''}" onclick="toggleCheckOT('${otId}','${fase}',${i})">
       <input type="checkbox" ${checks[i] ? 'checked' : ''} ${editable ? '' : 'disabled'} onclick="event.stopPropagation();toggleCheckOT('${otId}','${fase}',${i})">
@@ -55176,6 +55211,7 @@ function aplicarVistaTecnicoOT() {
 function imprimirOT() { abrirModalImprimir('ot', 'Orden de trabajo ' + otActualId); }
 
 function volverListaOT() {
+  if (typeof verOT === 'function') verOT._svAperturaToken = (verOT._svAperturaToken || 0) + 1;
   _block('ot-list-view');
   _hide('ot-detalle-view');
   otActualId = null;
@@ -55191,11 +55227,11 @@ function volverDesdeDetalleOT() {
     volverListaOT();
     return;
   }
-  window._otOrigenVentaId = null;
-  window._ventaDesdeHistorialOrigen = 'orden-trabajo';
   svNavegarDirecto('detalle', function() {
-    verDetalleVenta(ventaId);
-    window._ventaDesdeHistorialOrigen = null;
+    window._otOrigenVentaId = null;
+    window._ventaDesdeHistorialOrigen = 'orden-trabajo';
+    try { verDetalleVenta(ventaId); }
+    finally { window._ventaDesdeHistorialOrigen = null; }
   });
 }
 
