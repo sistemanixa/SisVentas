@@ -3,7 +3,7 @@
 const {sign,verify}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {digest,child,parts}=require('../../cotizador/labor-guard');
-const {execute}=require('./oc-preparation-local.cjs');
+const {execute}=require('../../cotizador/purchase-preparation-command-v4');
 const kinds=['prepare-sale','save-materials','confirm'];
 const check=(ok,reason)=>{if(!ok)throw Error('OC shared '+reason);};
 async function build(databaseURL,{revision,data},actor,command,stamp){
@@ -38,6 +38,10 @@ async function issue(lab,actor,command,key){
  const frame=await build(lab.databaseURL,await lab.read(),structuredClone(actor),structuredClone(command),Date.now());
  return {frame,signature:sign(null,Buffer.from(digest(frame)),key).toString('base64')};
 }
+function submit(lab,actor,command,key){
+ const bound=structuredClone(actor),input=structuredClone(command);
+ return lab.prepare(snapshot=>issue({databaseURL:lab.databaseURL,read:()=>snapshot},bound,input,key));
+}
 function validator(publicKeys,pins,databaseURL){
  const keys={};
  for(const kind of kinds){
@@ -55,4 +59,4 @@ function validator(publicKeys,pins,databaseURL){
   return expected;
  };
 }
-module.exports={issue,validator};
+module.exports={issue,submit,validator};

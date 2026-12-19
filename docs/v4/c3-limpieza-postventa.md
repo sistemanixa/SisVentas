@@ -1,6 +1,6 @@
 # C3 · Retirar una visita de postventa
 
-Revisión 0f1d0c7d. Ejecutar desde el directorio de la copia con Node.
+Revisión inicial 0f1d0c7d y ampliación 74a9718a. Ejecutar desde el directorio de la copia con Node.
 
 ```
 node --test test/c3-claim-cleanup-v4.test.cjs
@@ -20,4 +20,17 @@ El ensayo parte del estado posterior a generar venta y OT sin cobro, entrega ni 
 
 ## Límites
 
-El escenario targeted no activa el historial indexado de clientes. No prueba la generación inicial, la persistencia remota, los permisos efectivos, el refresco visual, la desaparición de huérfanos en otros índices ni la aceptación por el Tester. Mantener pendiente hasta comprobar los identificadores en el recorrido autorizado y la limpieza inversa. Sin acciones fiscales.
+El escenario targeted no activa el historial indexado de clientes. La ampliación lo comprueba por separado en modo indexed. No prueba la generación inicial, la persistencia remota, los permisos efectivos, el refresco visual, la desaparición de huérfanos en otros índices ni la aceptación por el Tester. Mantener pendiente hasta comprobar los identificadores en el recorrido autorizado y la limpieza inversa. Sin acciones fiscales.
+
+
+## Control con índices activos
+
+En el arnés offlineClaim usar mode indexed. labor-runtime.js rechaza combinar la evidencia targeted con Historial o dependencias financieras activas. La variante indexed mantiene Historial, Cuentas, páginas comerciales, dependencias financieras, relaciones de baja y resúmenes de listado. Los ocho casos previos conservan su configuración. La preparación de Historial en esta variante utiliza commercial-ownership.owner con identidades ficticias explícitas. El valor por defecto del arnés genérico atribuía un reclamo sin autor al administrador. El reclamo hereda u de la venta al inicio y queda sin responsable comercial al desvincularse.
+
+1. Registrar claves técnicas del reclamo, venta, OT, visita y control ajeno antes del cierre. Revisar que Historial y Cuentas estén listos. Conservar las generaciones, revisiones y la clave de intento.
+2. Tras confirmar leer de nuevo los originales y las proyecciones. En sv_client_history/v1/sources comprobar que no queden ventas/sale ni ordenes_trabajo/ot. En cierre sin resolver debe quedar reclamos/claim sin vínculos. Sólo tras la eliminación final debe faltar ese reclamo.
+3. En sv_client_accounts/v1/coverage/all verificar que salesRecords pase de dos a uno. La venta ajena con el mismo cliente se conserva. Avanzan las revisiones de Historial y Cuentas una vez. Al retirar sólo el reclamo vuelve a avanzar Historial.
+4. Comparar contra una reconstrucción independiente en memoria a partir de los originales sobrevivientes. La función parity comprueba claves y valores de las seis raíces, incluidas dependencias, filas por domicilio, miembros, saldos y referencias inversas. Se normalizan ramas vacías según RTDB. Las revisiones numéricas deben ser enteras y al menos las del índice recién reconstruido. La reconstrucción no escribe en el árbol ensayado.
+5. Si persisten destinos, referencias incompatibles o una consulta incompleta, dejar pendiente. Un vínculo de agenda u OT a otra venta o una venta de otro reclamo debe dar 409, cero commits y conservar originales e índices completos. No reparar manualmente por nombre ni repetir una baja sin consultar el recibo.
+
+El ensayo no acredita una base desplegada ni refresco de pantalla. Quedan pendientes el recorrido por rol, los avisos persistentes y la verificación del Tester en el entorno autorizado.

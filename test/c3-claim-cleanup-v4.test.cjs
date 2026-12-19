@@ -13,7 +13,7 @@ function notices(list,ahora){
   ...require('./helpers/app-functions.cjs').load({},['_fechaEsDia','_fechaCalendarioLocal'])});
  return todasNotifs.map(n=>n.id);
 }
-async function fixture(ahora,change=()=>{}){
+async function fixture(ahora,change=()=>{},mode='targeted'){
  const fecha=[ahora.getFullYear(),String(ahora.getMonth()+1).padStart(2,'0'),String(ahora.getDate()).padStart(2,'0')].join('-');
  const ids={origen:'reclamo',reclamoKey:'claim',clienteFbKey:'client'};
  const input={pagos:{},presupuestos:{},comprobantesVenta:{},
@@ -24,7 +24,7 @@ async function fixture(ahora,change=()=>{}){
    other:{id:'OT-OTRA',estado:'pendiente',tecnico:'Otro',clienteFbKey:'client',fecha}},
   agenda:{event:{...ids,tipo:'reclamo',otKey:'ot',ventaFbKey:'sale',fecha},other:{otKey:'other',fecha}}};
  change(input);
- const f=await create({mode:'targeted',input,claimDelete:true,offlineClaim:true});
+ const f=await create({mode,input,claimDelete:true,offlineClaim:true});
  f.set('sv_permisos/admin/indiceModulos/soporte',true);
  f.set('sv_permisos/admin/acciones/soporte/eliminar',true);
  const get=k=>f.get('sisventas/'+k);
@@ -102,4 +102,74 @@ test('C3 · una visita de agenda con procedencia incompatible bloquea el cierre'
  const before=f.get('sisventas');
  await a.rejects(f.request(f.command('c3-claim-agenda','close-unresolved')),{statusCode:409,code:'SV_CLAIM_DELETE_AGENDA'});
  a.deepEqual(f.get('sisventas'),before);a.equal(f.commits.length,0);
+});
+
+const normalize=require('../cotizador/payment-membership-index').normalizeRtdb;
+const roots=['sv_client_history','sv_client_accounts','sv_commercial_pages','sv_sale_delete_relations','sv_sale_financial_dependencies','sisventas/listados_resumen'];
+async function parity(f){
+ const raw=f.get('sisventas');
+ delete raw.listados_resumen;
+ const rebuilt=await create({input:raw,mode:'indexed',offlineClaim:true,claimDelete:true});
+ function compare(x,y,path){
+  if(path.endsWith('/revision')&&Number.isSafeInteger(y)){
+   a.ok(Number.isSafeInteger(x)&&x>=y&&y>0,path);
+   return;
+  }
+  if(x&&y&&typeof x==='object'&&typeof y==='object'){
+   a.deepEqual(Object.keys(x).sort(),Object.keys(y).sort(),path);
+   for(const k of Object.keys(y))compare(x[k],y[k],path+'/'+k);
+  }else a.deepEqual(x,y,path);
+ }
+ for(const root of roots)compare(normalize(f.get(root)),normalize(rebuilt.get(root)),root);
+}
+function other(i){
+ i.ventas.ajena={id:'SP-OTRA',total:300,responsableUid:'u',clienteFbKey:'client',items:[]};
+}
+for(const close of [true,false])test('C3 · índices activos · '+(close?'cierre y retiro':'retiro directo'),async()=>{
+ const f=await fixture(new Date(),other,'indexed');
+ const history=()=>f.get('sv_client_history/v1/state');
+ const accounts=()=>f.get('sv_client_accounts/v1/coverage/all');
+ const previous=history().revision,initial=accounts().revision;
+ a.equal(history().ready,true);a.equal(accounts().ready,true);
+ const foreign=f.read('ventas/ajena');
+ a.equal(f.get('sv_client_history/v1/sources/reclamos/claim/ownerUid'),'u');
+ a.equal(f.get('sv_client_accounts/v1/coverage/all/salesRecords'),2);
+ await parity(f);
+ const body=f.command('c3-indexed-close',close?'close-unresolved':null);
+ const result=await f.request(body);
+ a.equal(result.statusCode,200);
+ a.equal(history().revision,previous+1);
+ a.equal(accounts().revision,initial+1);
+ a.equal(f.read('ventas/sale'),null);
+ a.equal(f.read('ordenes_trabajo/ot'),null);
+ a.equal(f.read('agenda/event'),null);
+ a.equal(f.get('sv_client_accounts/v1/coverage/all/salesRecords'),1);
+ a.equal(f.get('sv_client_history/v1/sources/ventas/sale'),null);
+ a.equal(f.get('sv_client_history/v1/sources/ordenes_trabajo/ot'),null);
+ a.deepEqual(f.read('ventas/ajena'),foreign);
+ await parity(f);
+ a.deepEqual(await f.request(body),result);
+ a.equal(f.commits.length,1);
+ if(close){
+  a.equal(f.read('reclamos/claim').resolucion,'sin_resolver');
+  a.equal(f.get('sv_client_history/v1/sources/reclamos/claim/ownerUid'),'');
+  const final=f.command('c3-indexed-remove');
+  a.equal((await f.request(final)).statusCode,200);
+  a.equal(history().revision,previous+2);
+  a.equal(accounts().revision,initial+1);
+  await parity(f);
+ }
+ a.equal(f.read('reclamos/claim'),null);
+ a.deepEqual(f.read('ventas/ajena'),foreign);
+});
+for(const kind of ['agenda','ot','venta'])test('C3 · índices activos rechazan vínculo ajeno · '+kind,async()=>{
+ const f=await fixture(new Date(),i=>{
+  other(i);
+  if(kind==='agenda')i.agenda.event.ventaFbKey='ajena';
+  if(kind==='ot')i.ordenes_trabajo.ot.ventaFbKey='ajena';
+  if(kind==='venta')i.ventas.sale.reclamoKey='otro';
+ },'indexed');
+ const image=()=>['sisventas',...roots].map(f.get),before=image();
+ await a.rejects(f.request(f.command('c3-indexed-foreign','close-unresolved')),{statusCode:409});
+ a.equal(f.commits.length,0);a.deepEqual(image(),before);
 });

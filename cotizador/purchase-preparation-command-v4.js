@@ -1,9 +1,9 @@
 'use strict';
-// Synthetic SQLite only. Never accepts a client patch or exports an SDK approval.
-const C=name=>require('../../cotizador/'+name);
-const F=C('sale-financial-dependencies-model'),G=C('labor-guard');
-const P=C('purchase-commercial-projections'),H=C('client-history-projections');
-const Wire=require('../../js/core/purchase-approved-wire.v1');
+// Unmounted synthetic command. The trusted host supplies identity and a synchronous CAS store.
+// No SDK capability is returned. Never derive the actor or session from command input.
+const F=require('./sale-financial-dependencies-model'),G=require('./labor-guard');
+const P=require('./purchase-commercial-projections'),H=require('./client-history-projections');
+const Wire=require('./commercial-models/purchase-approved-wire.v1');
 const equal=require('node:util').isDeepStrictEqual;
 function check(ok){if(!ok)throw Object.assign(Error('Revisá la operación y la vigencia de sus fuentes.'),{code:'OC_REVIEW'});}
 function group(p){
@@ -13,8 +13,9 @@ function group(p){
  return p;
 }
 async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.now()}){
+ check(Number.isSafeInteger(stamp)&&stamp>0&&stamp<=Date.now());
  const actor=structuredClone(current()),{operationId,kind,input}=structuredClone(command);
- check(store.databaseId==='synthetic-A'&&/^demo-[-\w]{8,80}$/.test(sessionId)&&actor?.sessionId===sessionId);
+ check(typeof sessionId==='string'&&typeof actor?.cutId==='string'&&actor.cutId.length>0&&store.databaseId==='synthetic-A'&&/^demo-[-\w]{8,80}$/.test(sessionId)&&actor?.sessionId===sessionId);
  check(typeof operationId==='string'&&/^[-\w]{8,128}$/.test(operationId)&&['prepare-sale','save-materials','confirm'].includes(kind));
  const {uid,role,permissionRevision,svAccessVersion}=actor;
  check(Number.isSafeInteger(svAccessVersion)&&svAccessVersion>0);
@@ -33,7 +34,7 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
   });
  }
  try{
-  const authority=await C('purchase-commercial-authority').readAuthority({read,request});
+  const authority=await require('./purchase-commercial-authority').readAuthority({read,request});
   const cfg=read('sv_purchase_protocol/config'),cut=read('sisventas/config/stockFlow');
   check(cfg?.schema===2&&cfg.approvalSchema===2&&cfg.ready===true&&cfg.paymentHistorySession===sessionId&&cut?.ready===true&&cut.cutId===actor.cutId);
   const prior=snap.one(operationId),receipt='sv_purchase_receipts/'+operationId;
@@ -43,7 +44,7 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
   }
   for(const p of ['sv_labor_guard','sv_purchase_commercial_active','sv_purchase_pending',receipt,
    ...['requests','approvals','approval_sources','changes'].map(x=>'sv_purchase_'+x+'/'+operationId)])check(read(p)===null);
-  const I=C('payment-membership-index'),B=C('sale-payment-history-invalidation');
+  const I=require('./payment-membership-index'),B=require('./sale-payment-history-invalidation');
   const idx=I.validateCoverage(read(I.COVERAGE_PATH)),cov=read(B.ROOT+'/coverage');
   check(cov?.schema===1&&cov.ready===true&&cov.sequence===idx.sequence&&cov.generation===idx.generation&&cov.matcherHash===idx.matcherHash&&Number.isSafeInteger(cov.revision)&&cov.revision>0&&Number.isSafeInteger(cov.saleCount)&&cov.saleCount>=0);
   check(read('sv_client_history_config')?.ready===true&&read('sv_client_history/v1/state')?.ready===true&&read(F.ROOT+'/coverage')?.ready===true);
@@ -51,15 +52,15 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
    check(path==='sisventas/listas_materiales'&&['ventaId','ventaFbKey'].includes(field));
    return Object.fromEntries(Object.entries(read(path)||{}).filter(([,row])=>row[field]===value));
   }
-  const plan=await C('purchase-business-planner').plan({request,actor:uid,stamp,read,query,stockMode:'clean-v1'});
+  const plan=await require('./purchase-business-planner').plan({request,actor:uid,stamp,read,query,stockMode:'clean-v1'});
   for(const r of plan.records)if(r.path.startsWith('sisventas/listas_materiales/'))
-   await C('purchase-split-reference-guard').check({recordKey:r.path.split('/')[2],record:r.before,read});
-  const {approval,privateSource}=await C('purchase-approval-materializer').prepare({...plan,operationId,actorUid:uid,authority,read,stamp,approvalSchema:2,paymentHistorySession:sessionId});
+   await require('./purchase-split-reference-guard').check({recordKey:r.path.split('/')[2],record:r.before,read});
+  const {approval,privateSource}=await require('./purchase-approval-materializer').prepare({...plan,operationId,actorUid:uid,authority,read,stamp,approvalSchema:2,paymentHistorySession:sessionId});
   for(const c of Object.values(approval.preconditions))check(equal(read(c.path),c.present?c.value:null));
   for(const r of plan.records)if(r.path.startsWith('sisventas/ventas/')){
    const image=F.image(r.path,r.before);
    check(image);
-   for(const root of [F.ROOT,C('sale-delete-target-index').FINANCIAL_ROOT]){
+   for(const root of [F.ROOT,require('./sale-delete-target-index').FINANCIAL_ROOT]){
     const coverage=F.validateCoverage(read(root+'/coverage'));
     check(coverage.unresolved===0);
     check(equal(read(root+'/records/'+F.digest(r.path)),image));
@@ -84,7 +85,6 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
   for(const [p,v] of Object.entries({...wire,...projected.patch})){
    if(p.startsWith('sv_purchase_approval_sources/')||p.startsWith('sv_purchase_pending/')||p==='sv_purchase_commercial_active')continue;
    const root=group(p);
-
    if(v===null&&read(p)===null)continue;
    if(!writes.has(root))writes.set(root,read(root));
    writes.set(root,H.overlay(root,writes.get(root),{[p]:v}));
@@ -99,4 +99,4 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
   });
  }finally{snap.close();}
 }
-module.exports={execute};
+module.exports=Object.freeze({execute});

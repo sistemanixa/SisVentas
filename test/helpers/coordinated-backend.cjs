@@ -7,7 +7,7 @@ async function createCoordinatedBackend(input={},options={}){
  const backend=createBackend({...input,...records,clientes:customers.clients,clientes_unificados:customers.structures,clientes_unificados_indice:customers.index},{...options,coordinated:true});
  const owner=record=>record.responsableUid||'u';
  const history=options.purchaseLabWithoutHistory===true?{}:{
-  ...(await History.prepare({records,customers,owner,generation:'fixture-history'})).patch,
+  ...(await History.prepare({records,customers,owner:options.historyOwner||owner,generation:'fixture-history'})).patch,
   sv_client_history_config:{schema:1,ready:true,generation:'fixture-history',writerSchema:1}
  };
  apply(backend.state,{...(await Pages.prepare({sales:records.ventas,payments:records.pagos,owner,generation:'fixture-commercial',nativeCollections:true})).patch,...(await Accounts.prepare({sales:records.ventas,payments:records.pagos,customers,owner,generation:'fixture-accounts'})).patch,...Membership.buildIndex(records.pagos,{generation:'fixture-membership',ready:true}).patch,...history,sv_commercial_pages_config:{schema:1,ready:true,generation:'fixture-commercial',nativeCollectionsReady:true,nativeCollectionsSchema:1},sv_client_accounts_config:{schema:1,ready:true,generation:'fixture-accounts'}});

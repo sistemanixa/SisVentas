@@ -3,7 +3,7 @@ const test=require('node:test'),a=require('node:assert/strict'),fs=require('node
 const {account}=require('./helpers/f8-linked-purchase.cjs');
 const DB=require('./helpers/oc-integral-sqlite.cjs'),Store=require('../cotizador/purchase-receipt-sqlite-v4');
 const F=require('../cotizador/sale-financial-dependencies-model');
-const {execute}=require('./helpers/oc-preparation-local.cjs');
+const {execute}=require('../cotizador/purchase-preparation-command-v4');
 const sale='sisventas/ventas/s',listKey='venta_s',list='sisventas/listas_materiales/'+listKey,sessionId='demo-pagos123';
 async function setup(t,paid){
  const initial=await require('./helpers/oc-preparation-seed.cjs')(t,paid,sessionId);

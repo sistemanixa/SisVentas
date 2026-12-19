@@ -7,7 +7,10 @@ async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode=
  const live=mode==='live-originals',targeted=mode==='targeted',withoutHistory=live||targeted;
  const at=createRequire(path.join(sourceRoot,'cotizador/index.js')),Guard=at('./labor-guard'),Financial=at('./sale-financial-dependencies-model');
  const originals={ventas:{sale:{id:'V-LAB-0001',fecha:'2026-11-26',clienteFbKey:'client',responsableUid:'u',presupuestoFbKey:'budget',subtotal:100,total:100,items:[{cod:'LAB',qty:1,punit:100,costoUnitarioCompra:20}]}},pagos:{payment:{ventaFbKey:'sale',monto:20,fecha:'2026-11-26'}},ordenes_trabajo:{ot:{id:'OT-LAB-1',ventaFbKey:'sale',clienteFbKey:'client',responsableUid:'u'}},presupuestos:{budget:{id:'P-LAB-1',ventaGeneradaId:'V-LAB-0001',clienteFbKey:'client',responsableUid:'u',items:[{qty:1,costo:20}],audit:[]}},clientes:{client:{id:'C-LAB',nombre:'Ficticio'}},gastos:{},ctaemp:{},comisiones_generacion:{},comisiones:{unrelated:{monto:7,estado:'aprobada'}},stock:{unrelated:{cantidad:9}},comprobantesVenta:{unrelated:{cae:'FAKE-FISCAL',ventaConciliadaFbKey:'other'}},...input};
- const prepared=await at('../test/helpers/coordinated-backend.cjs').createCoordinatedBackend(originals);let state=prepared.state;
+ const indexedClaim=offlineClaim&&mode==='indexed';
+ // El reclamo desvinculado sin autor no adquiere al administrador de la prueba.
+ const historyOwner=(row,domain)=>at('./commercial-ownership').owner(row,domain,[])||'';
+ const prepared=await at('../test/helpers/coordinated-backend.cjs').createCoordinatedBackend(originals,indexedClaim?{historyOwner}:{});let state=prepared.state;
  const get=p=>structuredClone(Guard.child(state,Guard.parts(p))),set=(p,v)=>{state=Guard.put(state,Guard.parts(p),structuredClone(v));};
  set('sv_usuarios',{profile:{uid:'u',nombre:'Admin ficticio',rol:'admin',activo:true}});set('sv_chat_roles',{u:{activo:true,rol:'admin',nombre:'Admin ficticio'}});set('sv_access_resets/u',{required:false,version:'lab-v1'});
  set('sv_permisos/admin',{indiceVersion:2,indiceRevision:1,indiceModulos:{venta:true,detalle:true,presupuesto:true,cobranzas:true,ordentrabajo:true,cuentacorriente:true},acciones:{ventas:{eliminar:true},ot:{eliminar:true}}});set('sv_labor_config',{schema:1,ready:true,writerSchema:2});
@@ -18,7 +21,7 @@ async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode=
  async function prepareTargetIndex(){
   TargetIndex||=at('./sale-delete-target-index');const result=await TargetIndex.prepare(Object.fromEntries(TargetIndex.roots.map(p=>[p,get(p)])),{generation:'delete-http-lab-targeted'});at('../test/helpers/labor-ui-flow.cjs').apply(state,result.patch);return result;
  }
- if(targeted){
+ if(targeted||indexedClaim){
   const RecordList=at('./record-list-model');set('sv_record_list_config',{schema:1,ready:true});for(const domain of RecordList.domains)for(const[id,row]of Object.entries(get('sisventas/'+domain)||{}))set(RecordList.index+'/'+domain+'/'+id,RecordList.summary(domain,row));
   await prepareTargetIndex();
  }
@@ -35,7 +38,7 @@ async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode=
  const db={ref:p=>({toString:()=> 'http://127.0.0.1:1/'+p,get:async()=>{const value=get(p);adminReads.push({path:p,responseBytes:Buffer.byteLength(JSON.stringify(value))});return{val:()=>value};}})};
  const firebaseAuth={verifyIdToken:async(token,checkRevoked)=>{authCalls.push({checkRevoked});a.equal(checkRevoked,true);if(token!=='FICTITIOUS_DELETE_LAB'||control.revoked)throw Error('Fixture Auth rejected');return{uid:'u',svAccessVersion:'lab-v1'};}};
  const businessAuth=at('./user-access').createBusinessAuth(firebaseAuth,db);
- const runtime=at('./labor-runtime').createLaborRuntime({db,databaseURL:'http://127.0.0.1:1/?ns=demo-sale-delete-native-http-lab',accessToken:async()=>'FIXTURE_ONLY',fetchImpl,enabled:true,commercialPages:true,clientAccounts:true,clientHistory:!withoutHistory,operationalSummaries:true,saleFinancialDependencies:!withoutHistory,saleDeleteActivity:true,...(live?{saleDeleteEvidenceMode:'live-originals'}:{}),...(targeted?{saleDeleteEvidenceMode:'targeted',saleDeleteRelations:true}:{})});
+ const runtime=at('./labor-runtime').createLaborRuntime({db,databaseURL:'http://127.0.0.1:1/?ns=demo-sale-delete-native-http-lab',accessToken:async()=>'FIXTURE_ONLY',fetchImpl,enabled:true,commercialPages:true,clientAccounts:true,clientHistory:!withoutHistory,operationalSummaries:true,saleFinancialDependencies:!withoutHistory,saleDeleteActivity:true,...(live?{saleDeleteEvidenceMode:'live-originals'}:{}),...(targeted?{saleDeleteEvidenceMode:'targeted',saleDeleteRelations:true}:indexedClaim?{saleDeleteRelations:true}:{})});
  a.equal(typeof runtime.store.saleDeleteFinancialEvidence,'function');
  // Explicit lab preparation declarations; not evidence of deployed Rules/closure.
  runtime.store.saleDeleteFenceReady=true;

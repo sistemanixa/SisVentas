@@ -104,9 +104,14 @@ function createLab({request,current,publicKeys,preparationKeys}){
   return save(tag,{revision:revision+1,data,archive:{...state.archive,[slot]:entry}},lease.expiresAt);
  }
  async function prepare(packet){
-  const copy=structuredClone(packet);
+  const issue=typeof packet==='function'?packet:null;
+  const submitted=issue?null:structuredClone(packet);
   const {tag,state}=await snapshot();
+  // One sealed revision, one use. Never accept a caller-supplied state or ETag.
+  const copy=issue?structuredClone(await issue(structuredClone(view(state)))):submitted;
+  session();
   const frame=await prep(copy,view(state),actor);
+  session();
   const {operationId,patch,purpose,expiresAt}=frame,slot=digest(operationId);
   check(!state.archive?.[slot]&&!state.data.sv_labor_guard,'duplicate');
   let data=state.data;
