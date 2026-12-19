@@ -43,7 +43,7 @@ async function setup(t,linked=false,prepare=()=>{}){
   try{return JSON.parse(db.prepare('SELECT body FROM '+table+' WHERE k=?').get(k)?.body??'null');}
   finally{db.close();}
  }
- return {connect,read,state};
+ return {connect,read,state,directory};
 }
 for(const kind of ['principal','segunda','grupo'])test('servicio coordinado '+kind+' con pérdida de acuse y reinicio',async t=>{
  const f=await setup(t);
@@ -129,4 +129,76 @@ for(const [kind,change] of [
  await a.rejects(preview(h));
  a.deepEqual(f.read('sisventas/clientes'),f.state.sisventas.clientes);
  a.equal(f.read('head','meta'),null);
+});
+
+const {restore}=require('../cotizador/client-delete-snapshot-v4');
+function rows(file){
+ const db=new DatabaseSync(file,{readOnly:true});
+ try{return db.prepare('SELECT k,body,hash FROM records ORDER BY k').all();}
+ finally{db.close();}
+}
+function crash(f,r,user,stage){
+ const child=require('node:child_process').spawnSync(process.execPath,['-e',`
+ const {directory,r,user,stage}=JSON.parse(process.argv[1]);
+ const {open}=require(process.argv[2]);
+ const h=open({mode:'v4-fictional',directory,session:()=>user,checkpoint(s){if(s===stage)process.exit(73);}});
+ h.send('confirm',r).then(()=>process.exit(4),e=>{console.error(e);process.exit(5);});
+ `,JSON.stringify({directory:f.directory,r,user,stage}),require.resolve('../cotizador/client-delete-coordinator-v4')],{encoding:'utf8',timeout:15000});
+ a.equal(child.status,73,child.stderr||String(child.error));
+}
+test('caída real antes y después de commit, recuperación independiente de todo el árbol',async t=>{
+ const f=await setup(t),{host,user}=f.connect(),r=await preview(host);
+ const db=path.join(f.directory,'client-coordinator.sqlite'),vault=path.join(f.directory,'vault');
+ const before=rows(db);
+ host.close();
+ crash(f,r,user,'staged');
+ const first=f.connect().host;
+ a.equal((await first.send('resolve',r)).status,'prepared');
+ a.deepEqual(rows(db),before);
+ first.close();
+ crash(f,r,user,'committed');
+ const second=f.connect().host,receipt=await second.send('resolve',r);
+ a.equal(receipt.status,'committed');
+ a.deepEqual(await second.send('backup',r),receipt);
+ a.deepEqual(await second.send('confirm',r),receipt);
+ second.close();
+ const active=rows(db);
+ a.notDeepEqual(active,before);
+ const args={mode:'v4-fictional',vault,destination:path.join(f.directory,'recovery'),receipt,uid:'u'};
+ a.throws(()=>restore({...args,uid:'v'}));
+ a.throws(()=>restore({...args,destination:f.directory}));
+ a.deepEqual(rows(db),active);
+ const saved=fs.readFileSync(db);
+ fs.renameSync(db,db+'.offline');
+ const restored=restore(args);
+ a.deepEqual(rows(restored),before);
+ const value=(list,k)=>JSON.parse(list.find(row=>row.k===k).body);
+ for(const list of [active,rows(restored)]){
+  a.deepEqual(value(list,'sisventas/credencialesPorCliente').otro,f.state.sisventas.credencialesPorCliente.otro);
+  a.deepEqual(value(list,'sisventas/clientes').otro,f.state.sisventas.clientes.otro);
+ }
+ a.deepEqual(value(rows(restored),'sisventas/credenciales'),f.state.sisventas.credenciales);
+ a.throws(()=>restore(args));
+ a.equal(fs.existsSync(db),false);
+ a.deepEqual(fs.readFileSync(db+'.offline'),saved);
+});
+test('copia incompleta antes del commit revierte todos los destinos',async t=>{
+ const f=await setup(t),vault=path.join(f.directory,'vault');
+ const h=f.connect('u',s=>{
+  if(s==='staged')fs.truncateSync(path.join(vault,fs.readdirSync(vault)[0]),10);
+ }).host;
+ const r=await preview(h);
+ await a.rejects(h.send('confirm',r));
+ a.equal((await h.send('resolve',r)).status,'prepared');
+ a.deepEqual(f.read('sisventas/clientes'),f.state.sisventas.clientes);
+ a.equal(f.read(r.id,'archives'),null);
+});
+test('conflicto posterior conserva recibo pero impide acreditar un archivo alterado',async t=>{
+ const f=await setup(t),h=f.connect().host,r=await preview(h),receipt=await h.send('confirm',r);
+ const vault=path.join(f.directory,'vault'),destination=path.join(f.directory,'review');
+ fs.truncateSync(path.join(vault,receipt.backupHash+'.sqlite'),8);
+ await a.rejects(h.send('backup',r));
+ a.deepEqual(await h.send('resolve',r),receipt);
+ a.throws(()=>restore({mode:'v4-fictional',vault,destination,receipt,uid:'u'}));
+ a.equal(fs.existsSync(destination),false);
 });

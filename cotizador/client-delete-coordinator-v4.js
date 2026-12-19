@@ -10,7 +10,8 @@ const {check}=Plan;
 const {manifestSeed}=require('./client-delete-provider-v4');
 const C=require('../js/core/v4/admin-delete-controller');
 const key=s=>typeof s==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(s)&&!['constructor','prototype','__proto__'].includes(s);
-function open({mode,directory,session,seed,checkpoint=()=>{}}){
+const Snapshot=require("./client-delete-snapshot-v4");
+function open({mode,directory,session,seed,vault=path.join(directory,"vault"),checkpoint=()=>{}}){
  check(mode==='v4-fictional'&&path.isAbsolute(directory)&&typeof session==='function','lab');
  const bound=session(),identity=structuredClone(bound);
  const uid=identity.uid;
@@ -95,7 +96,8 @@ function open({mode,directory,session,seed,checkpoint=()=>{}}){
   if(!receipt)return {...ref,status:readValue('cancelled',review.id)?'cancelled':version()===review.cutId?'prepared':'stale'};
   const archive=readValue('archives',review.id);
   check(receipt.actorUid===uid&&receipt.digest===ref.reviewHash&&receipt.result.id===review.id&&
-   archive?.reviewHash===ref.reviewHash&&receipt.result.backupHash===digest(archive),'receipt');
+   archive?.reviewHash===ref.reviewHash&&digest(archive.originals)===review.sourceHash&&
+   receipt.result.backupHash===(archive.snapshotHash?Snapshot.proof({...ref,uid},archive.snapshotHash):digest(archive)),'receipt');
   return {...ref,status:'committed',cutId:receipt.result.cutId,backupHash:receipt.result.backupHash,receiptHash:digest(receipt)};
  }
  function coverage(){
@@ -151,7 +153,8 @@ function open({mode,directory,session,seed,checkpoint=()=>{}}){
     }
     db.prepare('DELETE FROM meta WHERE k=?').run('head');insert('meta','head',cutId);
     checkpoint('staged');authorize(review);
-    check(lease.expiresAt>Date.now()&&status(review).status==='committed','commit');
+    Snapshot.verify(vault,{...status(review),uid});
+    check(lease.expiresAt>Date.now(),'commit');
    }
   };
   const guard=createLaborGuard({store,clientAccounts:true,clientHistory:true,commercialPages:true,
@@ -160,7 +163,9 @@ function open({mode,directory,session,seed,checkpoint=()=>{}}){
    operation:'v4-fictional-client-delete',transportDigest:reviewHash},async scope=>{
    const {originals,raw,data}=await plan(review);
    check(digest(originals)===review.sourceHash&&same(data.counts,review.counts),'source');
-   const archive={reviewHash,originals};
+   const snapshotHash=await Snapshot.capture({file,vault,review});
+   checkpoint('snapshot');authorize(review);
+   const archive={reviewHash,originals,snapshotHash};
    insert('archives',id,archive);
    const stored=readValue('archives',id);
    check(same(stored,archive),'backup');
@@ -169,7 +174,7 @@ function open({mode,directory,session,seed,checkpoint=()=>{}}){
    const patch=data.finish({databaseId,cutId:review.cutId,id,raw:backup});
    await scope.update(patch);
    scope.beforeCommit(()=>authorize(review));
-   return {id,cutId,backupHash:digest(stored)};
+   return {id,cutId,backupHash:Snapshot.proof({id,reviewHash,uid},stored.snapshotHash)};
   });
   return status(review);
  }
@@ -197,7 +202,10 @@ function open({mode,directory,session,seed,checkpoint=()=>{}}){
     else{
      check(['backup','resolve','cancel'].includes(action),'action');
      result=status(review);
-     if(action==='backup')check(result.status==='committed','backup');
+     if(action==='backup'){
+      check(result.status==='committed','backup');
+      if(readValue('archives',review.id).snapshotHash)Snapshot.verify(vault,{...result,uid});
+     }
      if(action==='cancel'&&result.status==='prepared'){
       insert('cancelled',t.id,t);result=status(review);
      }
