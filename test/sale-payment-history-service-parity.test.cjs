@@ -117,6 +117,9 @@ const cases=[
  ['embebidos sin clave o con ID repetido',{...record,totalPagado:22,pagos:embedded},{},
   {source:'embedded',paidAmount:22,payments:[{id:7,monto:15,hasReceipt:false},
    {id:7,monto:2,nota:'Cuota',hasReceipt:false},{monto:5,hasReceipt:false}]}],
+ ['mapa RTDB histórico ordenado sin inventar referencias globales',
+  {...record,pagos:{z:{monto:9,anulado:true},a:{monto:7}}},{},
+  {source:'embedded',paidAmount:7,payments:[{monto:7,hasReceipt:false},{monto:9,anulado:true,hasReceipt:false}]}],
  ['histórico sin detalle',{id:'V-002',responsableUid:'a',pagado:8.5},{},{source:'legacy',paidAmount:8.5,payments:[]}],
  ['sin pagos',{...record,totalPagado:0},{},{source:'legacy',paidAmount:0,payments:[]}]
 ];
@@ -195,4 +198,12 @@ for(const fault of ['revision','importe','cuenta','ciclo','revocación','lectura
   a.equal((await api.ensure(row,null,{retry:true})).status,'ready');
   a.deepEqual(calls,paths.concat(paths));
  }
+});
+
+test('Un historial incompleto nunca se transforma en saldo cero',()=>{
+ const {paymentHistory}=require('../cotizador/commercial-sale-payments');
+ for(const pagos of [{a:5},[false],[''],42,{z:{monto:1,ventaFbKey:'other'}}]){
+  a.throws(()=>paymentHistory({pagos}, {...record,fbKey:'one'}, []),{code:'SV_COMMERCIAL_PAYMENT_HISTORY_CHANGED'});
+ }
+ a.equal(paymentHistory({totalPagado:0,pagado:10},record,[]).paidAmount,0);
 });

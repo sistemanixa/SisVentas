@@ -17,11 +17,15 @@ function paymentHistory(record,sale,global){
   if(global.some(p=>!Matcher.belongsToSale(p,sale)))throw fail('La pertenencia del cobro requiere revisión.',503);
   let source='global',payments=[...global].sort((a,b)=>a.fbKey<b.fbKey?-1:a.fbKey>b.fbKey?1:0);
   if(!global.length){
-   payments=Array.isArray(record.pagos)?record.pagos.filter(p=>p&&typeof p==='object'&&!Array.isArray(p)):[];
+   const embedded=record.pagos??[];
+   if(typeof embedded!=='object')throw fail('Revisá el historial de pagos de la venta.',503);
+   // Una clave de un mapa histórico no acredita la identidad de un pago global.
+   payments=(Array.isArray(embedded)?embedded:Object.keys(embedded).sort().map(k=>embedded[k])).filter(p=>p!=null);
+   if(payments.some(p=>typeof p!=='object'||Array.isArray(p)))throw fail('Revisá el historial de pagos de la venta.',503);
    for(const p of payments){const refs=Matcher.paymentReferences(p);if((refs.technical.length||refs.businessExact.length)&&!Matcher.belongsToSale(p,sale))throw fail('El cobro embebido pertenece a otra venta.',503);}
    source=payments.length?'embedded':'legacy';
   }
-  const paidAmount=source==='legacy'?amount(record.totalPagado||record.pagado||record.montoPagado||0):Money.sum(payments.filter(active).map(p=>amount(p.monto)));
+  const paidAmount=source==='legacy'?amount(record.totalPagado??record.pagado??record.montoPagado??0):Money.sum(payments.filter(active).map(p=>amount(p.monto)));
   if(!Number.isFinite(paidAmount)||paidAmount<0)throw fail('El saldo histórico requiere revisión.',503);
   return {schema:1,source,payments:payments.map(dto),paidAmount,complete:true};
 }
