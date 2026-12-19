@@ -51858,6 +51858,7 @@ function auditarIntegridadOT(ot) {
   var estadoOrigen=window.SVOTSaleOrigin?.state(ot)||(typeof APP_CONFIG!=='undefined'&&APP_CONFIG.READ_MODELS_REQUIRED?{status:'error',message:'No se pudo cargar la consulta de la venta. Actualizá la página.'}:null);
   if(origen==='venta'&&estadoOrigen&&['unrequested','loading','error','restricted'].includes(estadoOrigen.status))avisos.push({area:'Venta',texto:estadoOrigen.status==='restricted'?'La consulta comercial está restringida a tu rol.':estadoOrigen.status==='error'?estadoOrigen.message:'Comprobando la venta de origen…'});
   else if (origen === 'venta' && !venta) bloqueos.push({ area:'Venta', texto:'La referencia de venta no existe o es ambigua.' });
+  else if (origen === 'venta' && window.ventaEstaAnulada?.(venta)) avisos.push({ area:'Venta', texto:'Venta de origen ANULADA. Sólo consulta histórica.' });
   else if (origen === 'venta') correctos.push({ area:'Venta', texto:'Venta de origen encontrada.' });
 
   if (!String(ot.tecnico || '').trim()) avisos.push({ area:'Técnico', texto:'Todavía no hay técnico asignado.' });
@@ -52366,7 +52367,7 @@ function otCargarVentaDestinoAdicional(ot) {
 
 function otActualizarAccionesDestinoAdicional() {
   var ot = (otData || []).find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
-  var ventaOrigen = ot ? (otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot)) : null;
+  var ventaOrigen = ot ? (otBuscarVentaOrigen(ot) || (!window.SVOTSaleOrigin && _buscarVentaCanonicaReclamo({}, ot))) : null;
   var estadoOrigen = ot && window.SVOTSaleOrigin ? window.SVOTSaleOrigin.state(ot) : null;
   var opcionInstalado=document.getElementById('ot-adicional-instalado-opcion'),checkInstalado=document.getElementById('ot-adicional-instalado');
   if(opcionInstalado)opcionInstalado.style.display=ot&&otEstaCerrada(ot)?'none':'flex';
@@ -52374,8 +52375,9 @@ function otActualizarAccionesDestinoAdicional() {
   var botonOriginal = document.getElementById('ot-btn-venta-original');
   var botonNueva = document.getElementById('ot-btn-venta-nueva');
   if (botonOriginal) {
-    botonOriginal.disabled = _otGuardandoDestinoAdicional || !ventaOrigen;
-    botonOriginal.title = ventaOrigen
+    var anulada = window.ventaEstaAnulada?.(ventaOrigen);
+    botonOriginal.disabled = _otGuardandoDestinoAdicional || !ventaOrigen || !!anulada;
+    botonOriginal.title = anulada ? 'Venta de origen anulada. No se pueden agregar productos.' : ventaOrigen
       ? 'Agregar los productos a ' + String(ventaOrigen.id || ventaOrigen.numero || 'la venta original')
       : estadoOrigen && ['unrequested','loading'].includes(estadoOrigen.status) ? 'Comprobando la venta original…'
       : estadoOrigen && ['error','restricted','ambiguous'].includes(estadoOrigen.status) ? 'No se pudo comprobar la venta original. Cerrá y volvé a abrir este formulario.'
@@ -52670,7 +52672,13 @@ async function otGuardarCorreccionProductos(ot, materiales, accion, eliminado) {
 async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, accion, eliminado, opciones) {
   var adicionalAcotado = opciones?.adicional === true && !otEstaCerrada(ot) && otResolverOrigen(ot) === 'reclamo';
   if (!otPuedeCorregirProductos(ot)) throw new Error('No tenés permiso para corregir productos de la OT.');
+  var vigenteOrigen = window.SVOTSaleOrigin?.guard?.(ot);
+  function exigirVigencia() {
+    if (vigenteOrigen && !vigenteOrigen()) throw new Error('La sesión o la OT cambió. Volvé a abrirla.');
+  }
+  exigirVigencia();
   var actualSnap = await window.fbGet(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo + '/' + ot.fbKey));
+  exigirVigencia();
   var actual = actualSnap.val();
   function estable(valor) { if(Array.isArray(valor))return valor.map(estable);if(valor && typeof valor==='object'){var ordenado={};Object.keys(valor).sort().forEach(function(k){ordenado[k]=estable(valor[k]);});return ordenado;}return valor; }
   if (!actual || JSON.stringify(estable(actual.materiales || [])) !== JSON.stringify(estable(ot.materiales || []))) throw new Error('La OT cambió. Volvé a abrirla antes de corregir.');
@@ -52680,8 +52688,16 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   var baseOT = FB_PATHS.ordenesTrabajo + '/' + ot.fbKey;
   updates[baseOT + '/materiales'] = materiales;
   updates[baseOT + '/audit'] = audit;
-  var ventaLocal = otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot);
+  var ventaLocal = otBuscarVentaOrigen(ot) || (!window.SVOTSaleOrigin && _buscarVentaCanonicaReclamo({}, ot));
   if (!ventaLocal || !ventaLocal.fbKey) throw new Error('No se encontró la venta vinculada. Revisá el vínculo antes de corregir materiales.');
+  function comprobarOrigen(ventaActual) {
+    exigirVigencia();
+    if (window.ventaEstaAnulada?.(ventaActual)) throw new Error('La venta de origen está anulada.');
+    if (window.SVOTSaleOrigin?.matches && (!window.SVOTSaleOrigin.matches(actual,ventaActual,ventaLocal.fbKey) ||
+        !window.SVOTSaleOrigin.matches(ot,ventaActual,ventaLocal.fbKey) || (ventaActual.conversionId || ventaLocal.conversionId) && ventaActual.conversionId !== ventaLocal.conversionId))
+      throw new Error('La venta de origen cambió. Volvé a abrir la OT.');
+  }
+  comprobarOrigen(ventaLocal);
   var venta;
   if (currentRole === 'administrativo' && window.SVOTSaleOrigin?.refresh) {
     var origenFresco = await window.SVOTSaleOrigin.refresh(Object.assign({},actual,{fbKey:ot.fbKey}));
@@ -52692,6 +52708,7 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
     venta = ventaSnap.val();
   }
   if (!venta) throw new Error('No se encontró la venta vinculada.');
+  comprobarOrigen(venta);
   if (spVentaTieneDefinicionComercial(Object.assign({},venta,{fbKey:ventaLocal.fbKey})) || venta.factura) throw new Error('La venta tiene cobros o una definición comercial. Revisá su corrección comercial antes de cambiar productos.');
   var cerrada = otEstaCerrada(ot);
   var items = cerrada ? otItemsCorreccionCerrada(venta,Object.assign({},actual,{fbKey:ot.fbKey}),materiales) : (venta.items || []).map(function(i){return Object.assign({},i);});
@@ -52721,7 +52738,8 @@ async function _svCargaOperacion_otGuardarCorreccionProductos(ot, materiales, ac
   var iva = _redondearPrecioActual(subtotal*tasa);
   var ventaUpdate = {items:items,subtotal:subtotal,iva:iva,total:_redondearPrecioActual(subtotal+iva),descuento:_redondearPrecioActual(bruto-subtotal),audit:(venta.audit || []).concat([{fecha:svFechaLocalISO(),usuario:currentUser||'Sistema',accion:accion+' desde '+ot.id}])};
   await window.SVSaleWriter.commit({record:ventaUpdate,baseline:venta,key:ventaLocal.fbKey,related:updates,relatedBaselines:{[baseOT]:actual},partial:true,purpose:adicionalAcotado?'ot-additional-products':undefined,readOriginal:currentRole==='administrativo'&&window.SVOTSaleOrigin?.refresh?async function(path){
-    if(path==='sisventas/ventas/'+ventaLocal.fbKey){var fresh=await window.SVOTSaleOrigin.refresh(Object.assign({},actual,{fbKey:ot.fbKey}));if(fresh.status!=='ready'||fresh.record?.fbKey!==ventaLocal.fbKey)throw new Error('No se pudo verificar la venta original.');var record=Object.assign({},fresh.record);delete record.fbKey;return record;}
+    exigirVigencia();
+    if(path==='sisventas/ventas/'+ventaLocal.fbKey){var fresh=await window.SVOTSaleOrigin.refresh(Object.assign({},actual,{fbKey:ot.fbKey}));if(fresh.status!=='ready'||fresh.record?.fbKey!==ventaLocal.fbKey)throw new Error('No se pudo verificar la venta original.');comprobarOrigen(fresh.record);var record=Object.assign({},fresh.record);delete record.fbKey;return record;}
     if(path!==baseOT)throw new Error('Referencia fuera de esta corrección de materiales.');return (await window.fbGet(window.fbRef(window.fbDB,path))).val();
   }:undefined});
   Object.assign(ot,{materiales:materiales,audit:audit});
@@ -52756,8 +52774,9 @@ async function _svCargaOperacion_otConfirmarProductosAdicionales() {
   var ot = otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; });
   if (!ot || !ot.fbKey || !window.fbDB) { notify('No se pudo identificar la OT'); return; }
   if (!otPuedeCorregirProductos(ot)) { notify('No tenés permiso para corregir productos.'); return; }
-  var ventaOrigen = otBuscarVentaOrigen(ot) || _buscarVentaCanonicaReclamo({}, ot);
-  if (!ventaOrigen || !ventaOrigen.fbKey) { notify('Esta OT no tiene una venta original vinculada. Usá Crear venta nueva.'); return; }
+  var ventaOrigen = otBuscarVentaOrigen(ot) || (!window.SVOTSaleOrigin && _buscarVentaCanonicaReclamo({}, ot));
+  if (window.ventaEstaAnulada?.(ventaOrigen)) { notify('La venta de origen está anulada. No se pueden agregar productos.'); return; }
+  if (!ventaOrigen || !ventaOrigen.fbKey) { notify('No se pudo verificar la venta de origen. Revisá el vínculo de la OT.'); return; }
   var yaInstalados=!otEstaCerrada(ot)&&document.getElementById('ot-adicional-instalado')?.checked===true;
   if(yaInstalados&&(!window.tienePermiso?.('ot.entregarMateriales')||!window.tienePermiso?.('ot.rendirMateriales'))){notify('No tenés permiso para registrar entrega e instalación.');return;}
   var primerAdicional=(ot.materiales||[]).length;
