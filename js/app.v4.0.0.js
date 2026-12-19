@@ -1193,8 +1193,9 @@ function renderTablaClientes(filtro) {
       ? '<button class="icon-btn cli-grupo-toggle" onclick="event.stopPropagation();toggleGrupoCliente(\''+escapeHTML(ckey)+'\')" title="'+(abierto?'Ocultar':'Ver')+' direcciones"><i class="ti ti-chevron-'+(abierto?'down':'right')+'"></i></button>'
       : '<span class="cli-grupo-toggle-placeholder"></span>';
     var principalUnificado = !!obtenerEstructuraClientePorLegacy(c);
-    var accionPrincipal = principalUnificado ? 'Dar de baja domicilio principal' : 'Eliminar cliente';
-    var iconoPrincipal = principalUnificado ? 'ti-user-off' : 'ti-trash';
+    var permiteGrupo=principalUnificado&&!!window.SVClientGroupPort;
+    var accionPrincipal = permiteGrupo?'Eliminar grupo':principalUnificado ? 'Dar de baja domicilio principal' : 'Eliminar cliente';
+    var iconoPrincipal = principalUnificado&&!permiteGrupo ? 'ti-user-off' : 'ti-trash';
     var estadoPrincipal = activo
       ? '<label class="toggle-sw" onclick="event.stopPropagation()" title="Dar de baja cliente"><input type="checkbox" checked aria-label="Dar de baja cliente" onchange="event.stopPropagation();this.checked=true;toggleActivoCliente(\'' + escapeHTML(ckey) + '\')"><span class="toggle-knob"></span></label><span style="margin-left:6px;font-size:12px">Activo</span>'
       : '<button type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\'' + escapeHTML(ckey) + '\')">Reactivar cliente</button><span style="display:block;font-size:11px;color:var(--text3)">Inactivo</span>';
@@ -1211,7 +1212,7 @@ function renderTablaClientes(filtro) {
         (!principalUnificado && c.fbKey && typeof window!=='undefined' && typeof window.SVClientDeletePreviewV4?.preview==='function' &&
          !window._impersonacionOriginal && esAdmin() && window.tienePermiso('clientes.eliminar')
           ? '<button type="button" class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();revisarImpactoCliente(this)" title="Revisar impacto" aria-label="Revisar impacto"><i class="ti ti-list-check"></i></button>' : '') +
-        '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();eliminarCliente(this)" title="' + escapeHTML(accionPrincipal) + '" aria-label="' + escapeHTML(accionPrincipal) + '" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ' + iconoPrincipal + '" style="font-size:15px"></i></button>' +
+        '<button class="icon-btn" data-cid="' + escapeHTML(ckey) + '" '+(permiteGrupo?'data-alcance="grupo" ':'')+'onclick="event.stopPropagation();eliminarCliente(this)" title="' + escapeHTML(accionPrincipal) + '" aria-label="' + escapeHTML(accionPrincipal) + '" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ' + iconoPrincipal + '" style="font-size:15px"></i></button>' +
       '</td>' +
     '</tr>';
     if (miembros.length > 1 && abierto) {
@@ -1219,8 +1220,9 @@ function renderTablaClientes(filtro) {
         var skey = String(sede.fbKey || sede.id || '');
         var categoria = _clienteCategoriaSede(sede) || (sede === c ? 'Dirección principal' : 'Sin categoría');
         var estructuraSede = obtenerEstructuraClientePorLegacy(sede), esUnificada = !!estructuraSede;
-        var accionSede = esUnificada ? 'Dar de baja este domicilio' : 'Eliminar este cliente';
-        var iconoSede = esUnificada ? 'ti-user-off' : 'ti-trash';
+        var puedeRetirar=esUnificada&&permiteGrupo;
+        var accionSede = puedeRetirar?'Eliminar domicilio':esUnificada ? 'Dar de baja este domicilio' : 'Eliminar este cliente';
+        var iconoSede = esUnificada&&!puedeRetirar ? 'ti-user-off' : 'ti-trash';
         var estadoSede = sede.activo !== false ? 'Activo' : 'Inactivo';
         var reactivarSede = sede !== c && sede.activo === false && !esUnificada
           ? '<button style="max-width:100%;white-space:normal;height:auto;overflow-wrap:anywhere" type="button" class="btn btn-sm" onclick="event.stopPropagation();toggleActivoCliente(\''+escapeHTML(skey)+'\')">Reactivar domicilio</button>' : '';
@@ -1238,7 +1240,7 @@ function renderTablaClientes(filtro) {
           '<td class="hide-mobile">'+escapeHTML(clienteTelefono(sede) || '—')+'</td>' +
           '<td style="text-align:right;font-size:12px">'+estadoSede+(reactivarSede?'<div style="white-space:normal">'+reactivarSede+'</div>':'')+'</td><td style="text-align:right;white-space:nowrap">' +
             '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();editarClienteById(this)" title="Editar este domicilio"><i class="ti ti-pencil"></i></button>' +
-            (sede === c ? '' : '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" onclick="event.stopPropagation();eliminarCliente(this)" title="'+escapeHTML(accionSede)+'" aria-label="'+escapeHTML(accionSede)+'"><i class="ti '+iconoSede+'"></i></button>') +
+            (sede === c&&!puedeRetirar ? '' : '<button class="icon-btn" data-cid="'+escapeHTML(skey)+'" '+(puedeRetirar?'data-alcance="domicilio" ':'')+'onclick="event.stopPropagation();eliminarCliente(this)" title="'+escapeHTML(accionSede)+'" aria-label="'+escapeHTML(accionSede)+'"><i class="ti '+iconoSede+'"></i></button>') +
           '</td></tr>';
       }).join('');
     }
@@ -44235,7 +44237,46 @@ async function revisarImpactoCliente(el) {
   }finally{el.disabled=false;}
 }
 
+async function revisarBorradoClienteV4(el){
+  const port=window.SVClientGroupPort,db=window.fbDB,cid=el.dataset.cid,scope=el.dataset.alcance;
+  if(!port||!db||!['grupo','domicilio'].includes(scope)||!esAdmin()||!window.tienePermiso('clientes.eliminar')||window._impersonacionOriginal)return;
+  const session=svCapturarContextoOperacion();
+  const lookup=()=>{
+    const matches=(clientesData||[]).filter(c=>c.fbKey===cid);
+    if(matches.length!==1)return;
+    const selected=matches[0],principal=clienteRaizRegistro(selected);
+    const groupKey=clientesUnificadosIndice?.[principal?.fbKey]?.clienteKey;
+    if(!groupKey||(scope==='grupo'&&principal.fbKey!==cid))return;
+    const members=clientesDelGrupo(principal);
+    if(!members.some(c=>c.fbKey===cid)||members.some(c=>!c.fbKey||clientesUnificadosIndice?.[c.fbKey]?.clienteKey!==groupKey))return;
+    const targets=scope==='grupo'?members:[selected];
+    return {target:scope==='grupo'?{scope,groupKey}:{scope,groupKey,clientKey:cid},
+      title:principal.nombre||principal.razonSocial||principal.fbKey,
+      keys:targets.map(c=>c.fbKey),names:targets.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
+  };
+  const info=lookup(),original=JSON.stringify(info),route=location.hash;
+  const current=()=>session()&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
+    port.current()===true&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&
+    route===location.hash&&original===JSON.stringify(lookup());
+  if(!info||typeof port.reload!=='function'||!current())return notify('Volvé a abrir el cliente para revisar el grupo.');
+  let done=window.SisVentas?.carga?.mostrar?.('Revisando domicilios y credenciales…');
+  let released=false;
+  function release(){if(!released&&typeof done==='function')done();released=true;}
+  try{
+    const result=await window.SVClientGroupReview.review({...info,port,current,
+      ask:async(msg,opts)=>{release();const accept=await svConfirm(msg,opts);if(accept===true){done=window.SisVentas?.carga?.mostrar?.('Confirmando operación…');released=false;}return accept;},report:msg=>{release();return svAlert(msg);}});
+    if(!result||!session()||port!==window.SVClientGroupPort||db!==window.fbDB)return;
+    if(result.status==='committed'){
+      notify('Eliminación confirmada con respaldo.');
+      try{await port.reload();}catch{notify('Eliminación confirmada. Actualizá la lista de clientes.');}
+    }else if(result.status==='unknown'||result.status==='prepared')notify('Hay una operación pendiente. Volvé a verificar antes de continuar.');
+    else if(result.status==='stale')notify('Los datos cambiaron. Volvé a revisar la ficha.');
+  }catch(error){if(session())notify('No se pudo confirmar la eliminación. Revisá los vínculos y verificá el estado antes de reintentar.');}
+  finally{release();}
+}
+
 async function eliminarCliente(el) {
+  if(el.dataset.alcance)return revisarBorradoClienteV4(el);
   if (!esAdmin() || !window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede eliminar clientes'); return; }
   var sesion=svCapturarContextoOperacion(),db=window.fbDB;
   function vigente(){return sesion()&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar');}
@@ -44403,6 +44444,8 @@ async function eliminarCliente(el) {
 
 function eliminarClienteDesdeHistorial() {
   if (!clienteActualId) { notify('Cliente no seleccionado'); return; }
+  const button=window.document?.getElementById('hc-eliminar-cliente');
+  if(button?.dataset?.alcance)return revisarBorradoClienteV4(button);
   return eliminarCliente({ dataset: { cid: clienteActualId } });
 }
 
@@ -56333,6 +56376,14 @@ function verHistorialCliente(id, nombre) {
   clienteActualId = cli.fbKey || cli.id;
   var eliminarHistorial=document.getElementById('hc-eliminar-cliente');
   if(eliminarHistorial)eliminarHistorial.style.display=esAdmin()&&window.tienePermiso('clientes.eliminar')?'':'none';
+  if(eliminarHistorial){
+    const group=window.SVClientGroupPort&&obtenerEstructuraClientePorLegacy(cli);
+    delete eliminarHistorial.dataset.alcance;
+    if(group)eliminarHistorial.dataset.alcance=domicilioSeleccionado?'domicilio':'grupo';
+    eliminarHistorial.dataset.cid=(domicilioSeleccionado||cli).fbKey||'';
+    eliminarHistorial.title=group?(domicilioSeleccionado?'Eliminar domicilio':'Eliminar grupo'):obtenerEstructuraClientePorLegacy(cli)?'Dar de baja domicilio principal':'Eliminar cliente';
+    eliminarHistorial.setAttribute('aria-label',eliminarHistorial.title);
+  }
   var agregarHistorial=document.getElementById('hc-agregar-domicilio');
   if(agregarHistorial)agregarHistorial.style.display=window.tienePermiso('clientes.editar')?'':'none';
   showPage('historialcliente', null);
