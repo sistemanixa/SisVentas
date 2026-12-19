@@ -7541,3 +7541,6 @@ Cuatro pruebas del observador. La revisión sellada debe avanzar de a uno y cons
 ### V4 integra seis operaciones en un solo árbol RTDB de laboratorio
 
 86/86 casos Node, dos índices activos, misma identidad, siembra única. El primer control nativo completó 6 escrituras y 6 conflictos con revisiones 1 a 7. Se comprobará nuevamente el conjunto consolidado por cambios de 4 auxiliares. Sin activación ni datos reales.
+
+### V4 local, candidato de soporte y presupuestos del 19/12
+La interfaz 02ea0d19 normaliza conformidad y conserva controles confirmados. El servidor 3e9443f3 admite el valor corto anterior y distingue un rechazo de validación local del resultado incierto de una escritura. La recuperación muestra una causa acotada sólo tras confirmación de rechazo. El checklist independiente se consulta antes del cierre. Regresión conjunta en memoria con 131 pruebas aprobadas, incluidas edición de borrador, visita, confirmación perdida y limpieza simulada. No demuestra la causa del 409 observado ni acredita el entorno publicado. Pendientes verificación visual, conciliación de derivados y validación funcional por rol tras habilitación. Sin publicación.

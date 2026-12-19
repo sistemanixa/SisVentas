@@ -27,9 +27,58 @@
     view===root._impersonacionOriginal&&db===root.fbDB&&url===databaseURL();
   }
   function uid(){return root.currentUserUid&&root.fbAuth?.currentUser?.uid===root.currentUserUid?root.currentUserUid:null;}
-  const metadata=()=>[...attempts.values()].map(({uid,id,digest})=>({uid,id,digest}));
+  // Sólo orienta después de un recibo rechazado. Nunca decide el resultado.
+  const reasons=Object.freeze({
+   inventory:'El inventario requiere conciliación',
+   consumption:'El recibo de consumo requiere conciliación',
+   reservation:'Los recibos exceden su reserva',
+   insufficient:'Los recibos exceden el inventario',
+   unsupported:'La confirmación no tiene respaldo de inventario',
+   mismatch:'La confirmación no corresponde al estado del material',
+   source:'Una fuente de la OT cambió. Volvé a abrirla.',
+   linked:'La OT, la venta o sus visitas cambiaron. Volvé a abrirla.',
+   pending:'Falta registrar la entrega o rendición de materiales.',
+   historic:'El material histórico necesita entrega y consumo verificados.',
+   returned:'Las devoluciones requieren recepción administrativa.',
+   changed:'La OT cambió. Volvé a abrirla.',
+   summary:'El resumen de la OT requiere actualizarse.',
+   closed:'La OT ya está cerrada.',
+   checks:'Falta completar el checklist.',
+   materials:'Hay materiales pendientes de confirmar o registrar.',
+   custody:'Revisá la entrega y la rendición de materiales.',
+   stock:'Revisá la confirmación de stock de la OT.',
+   review:'Revisá los materiales de la OT.',
+   difference:'La instalación requiere confirmación de Administración por diferencia de stock.',
+   link:'El vínculo de la OT con la venta requiere revisión.',
+   approval:'Seleccioná la conformidad del cliente.',
+   length:'El texto del acta supera el espacio disponible.'
+  });
+  function closeReason(error){
+   const known=Object.keys(reasons).find(k=>reasons[k]===error.message);
+   if(known)return known;
+   if(error.code==='SV_OT_STOCK_CONFIRMATION')return 'stock';
+   if(error.code==='SV_OT_MATERIAL_REVIEW')return 'review';
+  }
+  function validReason(h){
+   const age=Date.now()-h?.at;
+   return typeof h?.code==='string'&&Object.hasOwn(reasons,h.code)&&Number.isSafeInteger(h.at)&&
+    age>=0&&age<30*60*1000&&typeof h.binding==='string'&&/^[a-f0-9]{64}$/.test(h.binding);
+  }
+  async function reasonBinding({uid,id,digest},code,at){
+   try{
+    const role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+    if(!role||!Number.isSafeInteger(revision)||revision<1||!databaseURL())return null;
+    return await root.SVLaborWrites.hash(['ot-close-v1',storageKey(),uid,id,digest,role,revision,code,at]);
+   }catch(_){return null;}
+  }
+  function metadataRow({uid,id,digest,otReason:h}){
+   const row={uid,id,digest};
+   if(validReason(h))row.otReason={code:h.code,at:h.at,binding:h.binding};
+   return row;
+  }
+  const metadata=()=>[...attempts.values()].map(metadataRow);
   const storageId=attempt=>JSON.stringify([attempt.uid,attempt.id]);
-  function stored(){let rows=[];try{rows=JSON.parse(root.sessionStorage.getItem(scope||storageKey())||'[]');}catch(_){return[];}return Array.isArray(rows)?rows.filter(a=>typeof a?.uid==='string'&&a.uid.length>0&&a.uid.length<=128&&/^[a-zA-Z0-9_-]{8,160}$/.test(a.id||'')&&/^[a-f0-9]{64}$/.test(a.digest||'')).map(({uid,id,digest})=>({uid,id,digest})):[];}
+  function stored(){let rows=[];try{rows=JSON.parse(root.sessionStorage.getItem(scope||storageKey())||'[]');}catch(_){return[];}return Array.isArray(rows)?rows.filter(a=>typeof a?.uid==='string'&&a.uid.length>0&&a.uid.length<=128&&/^[a-zA-Z0-9_-]{8,160}$/.test(a.id||'')&&/^[a-f0-9]{64}$/.test(a.digest||'')).map(metadataRow):[];}
   function persist(required=false){try{const all=new Map(stored().filter(a=>!removed.has(storageId(a))).map(a=>[storageId(a),a]));for(const a of metadata())all.set(storageId(a),a);if(all.size)root.sessionStorage.setItem(scope||storageKey(),JSON.stringify([...all.values()]));else root.sessionStorage.removeItem(scope||storageKey());removed.clear();}catch(error){if(required)throw fail('SV_LABOR_RECOVERY_STORAGE','No se pudo preparar el guardado. Reintentá.');}}
   function pending(){if(!owner?.()||root._impersonacionOriginal)return;const current=uid();return [...attempts.values()].find(attempt=>attempt.uid===current&&attempt.status!=='sending');}
   function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,status:checking?'checking':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
@@ -88,7 +137,7 @@
    const current=uid();
    if(current&&!root._impersonacionOriginal&&loadedUid!==current){
     loadedUid=current;
-    for(const item of stored())if(item.uid===current&&!attempts.has(item.id))attempts.set(item.id,{uid:current,id:item.id,digest:item.digest,status:'unknown'});
+    for(const item of stored())if(item.uid===current&&!attempts.has(item.id))attempts.set(item.id,{...item,status:'unknown'});
     persist();
    }
    emit();return state();
@@ -122,13 +171,25 @@
    let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
    const attempt={uid:meta.uid,id:meta.id,digest:meta.digest,status:'sending',current:owner,resolve,reject,validate};attempts.set(meta.id,attempt);
    try{persist(true);}catch(error){attempts.delete(meta.id);throw error;}
-   // The response can fail after a commit. Preserve its cause only in memory,
+   // The response can fail after a commit. Keep raw messages only in memory,
    // and report it only after the receipt explicitly confirms rejection.
    Promise.resolve().then(()=>{
     if(attempts.get(meta.id)!==attempt||attempt.current!==owner||!attempt.current())
      throw Object.assign(fail('SV_LABOR_SESSION','La sesión cambió.'),{svLaborAttempted:false});
     attempt.sent=true;return send();
-   }).then(result=>finish(attempt,result),error=>{if(attempts.get(attempt.id)===attempt){if(uncertain(error)){attempt.rejectionError=error?.statusCode===409&&/^SV_OT_[A-Z0-9_]+$/.test(error?.code||'')?error:Object.assign(fail('SV_LABOR_REJECTED',error?.message||'El intento no se guardó. Podés volver a intentarlo.'),{cause:error});attempt.status='unknown';emit();}else finish(attempt,null,error);}});
+   }).then(result=>finish(attempt,result),async error=>{
+    if(attempts.get(attempt.id)!==attempt)return;
+    if(!uncertain(error)){finish(attempt,null,error);return;}
+    attempt.rejectionError=error?.statusCode===409&&/^SV_OT_[A-Z0-9_]+$/.test(error?.code||'')?error:
+     Object.assign(fail('SV_LABOR_REJECTED',error?.message||'El intento no se guardó. Podés volver a intentarlo.'),{cause:error});
+    if(meta.otClose===true&&error?.statusCode===409&&attempt.current()){
+     const code=closeReason(error),at=Date.now();
+     const binding=code&&await reasonBinding(attempt,code,at);
+     if(attempts.get(attempt.id)!==attempt)return;
+     if(binding&&attempt.current()){attempt.otReason={code,at,binding};persist();}
+    }
+    attempt.status='unknown';emit();
+   });
    return promise;
   }
   async function check(id){
@@ -149,7 +210,17 @@
     const data=await response.json();assertCurrent();
     if(!response.ok||data.ok!==true)throw Error(data.mensaje||'No se pudo comprobar el guardado.');
     if(data.status==='confirmed'){finish(attempt,{ok:true,committed:true,recovered:true});if(!attempt.resolve)root.notify?.('Guardado confirmado.');}
-    else if(data.status==='rejected'){finish(attempt,null,attempt.rejectionError||fail('SV_LABOR_REJECTED',data.mensaje||'El intento no se guardó. Podés volver a intentarlo.'));if(!attempt.resolve)root.notify?.('El intento no se guardó. Podés volver a intentarlo.');}
+    else if(data.status==='rejected'){
+     let message='El intento no se guardó. Podés volver a intentarlo.';
+     const hint=attempt.otReason;
+     if(!attempt.resolve&&hint&&validReason(hint)){
+      const binding=await reasonBinding(attempt,hint.code,hint.at);
+      assertCurrent();
+      if(binding===hint.binding&&validReason(hint))message='El intento no se guardó. '+reasons[hint.code];
+     }
+     finish(attempt,null,attempt.rejectionError||fail('SV_LABOR_REJECTED',data.mensaje||message));
+     if(!attempt.resolve)root.notify?.(message);
+    }
     else if(data.status!=='pending')throw Error('No se recibió una confirmación definitiva.');
     return {status:data.status};
    }finally{if(checking===attempt){checking=false;emit();}}
@@ -163,10 +234,11 @@
   }
   function clear(){
    // Ending the UI/session is not evidence that an in-flight commit failed.
-   // Retain only uid/id/digest for an explicit check on that user's next login.
+   // Drop optional explanations on session end, retaining the receipt reference.
    const error=fail('SV_LABOR_SESSION','La sesión terminó.');
    for(const attempt of attempts.values()){
     if(attempt.status==='sending'&&!attempt.sent){attempts.delete(attempt.id);removed.add(storageId(attempt));}
+    delete attempt.otReason;
     attempt.reject?.(error);
    }
    if(!owner?.())previousFocus=null;
