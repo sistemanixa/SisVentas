@@ -384,3 +384,77 @@ test('dos bajas sucesivas conservan grupo, ancla, proyecciones y documento de un
  a.deepEqual(db.inspect().views,middle.views);
  a.deepEqual(db.inspect().raw,middle.raw);
 });
+function withPaymentHistory(f){
+ const I=require('../cotizador/payment-membership-index');
+ const H=require('../cotizador/sale-payment-history-projection');
+ const sales=f.row('ventas'),payments=f.row('pagos'),index={};
+ const {patch}=I.buildIndex(payments,{generation:'local-history',ready:true});
+ for(const [p,v]of Object.entries(patch)){
+  const parts=p.slice(I.INDEX_ROOT.length+1).split('/');
+  let o=index;for(const k of parts.slice(0,-1))o=o[k]??={};
+  o[parts.at(-1)]=v;
+ }
+ Object.assign(f.seed.originals,H.prepare({sales,payments,index}));
+ return H.ROOT;
+}
+for(const which of ['grupo','principal','segunda','venta'])test('historial y comprobantes por alcance '+which,async t=>{
+ const f=make(which==='venta'?'segunda':which);sales(f);
+ for(const row of Object.values(f.row('pagos')))row.comprobanteRef='comun';
+ f.row('cobros_adjuntos').comun={archivo:'compartido'};
+ f.row('cobros_adjuntos').payment_second={archivo:'propio'};
+ const path=withPaymentHistory(f);
+ const {db,options}=await local(t,f,stage=>{if(stage==='committed')throw Error('sin acuse');});
+ const before=db.inspect(),ticket=await db.prepare(which==='venta'?{scope:'venta',saleKey:'second'}:f.target);
+ await a.rejects(db.confirm(ticket),/sin acuse/);
+ const fresh=await open({...options,checkpoint:()=>{}});
+ try{
+  const result=fresh.status(ticket);
+  a.equal(result.status,'committed');a.deepEqual(await fresh.confirm(ticket),result);
+  const after=fresh.inspect(),history=after.raw[path];
+  a.equal(history.coverage.ready,false);
+  a.ok(result.receipt.paths.includes(path+'/coverage/ready'));
+  const removed=which==='grupo'?['first','second']:[which==='principal'?'first':'second'];
+  for(const id of ['first','second','other']){
+   for(const branch of ['current','records']){
+    if(removed.includes(id)){
+     a.equal(history[branch][id],undefined);
+     a.ok(result.receipt.paths.includes(path+'/'+branch+'/'+id));
+    }else a.deepEqual(history[branch][id],before.raw[path][branch][id]);
+   }
+  }
+  a.deepEqual(after.raw['sisventas/cobros_adjuntos'].comun,{archivo:'compartido'});
+  a.equal(!!after.raw['sisventas/cobros_adjuntos'].payment_second,!removed.includes('second'));
+  if(which==='grupo')a.equal(after.views.groups.grupo1,undefined);
+  else a.equal(after.views.groups.grupo1.addresses.length,which==='venta'?2:1);
+  await fresh.restore({id:ticket.id,receiptHash:result.receipt.hash});
+  a.deepEqual(fresh.inspect().raw,before.raw);a.deepEqual(fresh.inspect().views,before.views);
+ }finally{fresh.close();}
+});
+test('venta sin cobros globales invalida la generación y conserva registros de terceros',async t=>{
+ const f=make();sales(f);delete f.row('pagos').payment_second;
+ const path=withPaymentHistory(f),{db}=await local(t,f);
+ await db.confirm(await db.prepare({scope:'venta',saleKey:'second'}));
+ const history=db.inspect().raw[path];
+ a.equal(history.current.second,undefined);
+ a.equal(history.records.second,undefined);
+ a.equal(history.coverage.ready,false);
+ a.deepEqual(history.records.other,f.seed.originals[path].records.other);
+ a.equal(history.coverage.saleCount,2);
+});
+test('la baja no admite una marca de vigencia inyectada ni modifica la fuente',()=>{
+ const f=make();sales(f);
+ const path=withPaymentHistory(f),Plan=require('../cotizador/local-admin-delete-plan-v4');
+ const raw=f.seed.originals,old=structuredClone(raw);
+ a.throws(()=>Plan.apply(raw,{'sisventas/ventas/second':null,[path+'/coverage/ready']:true}),{reason:'history-destination'});
+ const next=Plan.apply(raw,{'sisventas/ventas/second':null});
+ a.deepEqual(raw,old);
+ a.equal(next[path].records.other,raw[path].records.other);
+ a.equal(next[path].current.other,raw[path].current.other);
+ a.equal(next[path].coverage.ready,false);
+});
+test('baja de sede sin venta registra el cambio de cobertura en el recibo',async t=>{
+ const f=make(),path=withPaymentHistory(f),{db}=await local(t,f);
+ const result=await db.confirm(await db.prepare(f.target));
+ a.ok(result.receipt.paths.includes(path+'/coverage/ready'));
+ a.equal(db.inspect().raw[path].coverage.ready,false);
+});

@@ -9,6 +9,7 @@ const {createSaleDeleteCommand}=require('./sale-delete-command');
 const {derive}=require('./local-delete-projections-v4');
 const {digest,put,child}=require('./labor-guard');
 const Money=require('./commercial-models/commercial-money');
+const History=require('./sale-payment-history-invalidation');
 const base='sisventas/';
 const roots=Object.freeze([...Scope.roots,'sv_labor_receipts',base+'cobros_adjuntos',base+'cobros_cuenta_adjuntos'].sort());
 const plain=v=>!!v&&Object.getPrototypeOf(v)===Object.prototype;
@@ -17,7 +18,13 @@ function check(ok,reason){
  if(!ok)throw Object.assign(Error('Revisá la baja administrativa local.'),{code:'SV_LOCAL_DELETE_REVIEW',reason});
 }
 function validate(raw){
- check(plain(raw)&&same(Object.keys(raw).sort(),roots),'coverage');
+ check(plain(raw)&&same(Object.keys(raw).filter(p=>p!==History.ROOT).sort(),roots),'coverage');
+ if(Object.hasOwn(raw,History.ROOT)){
+  const history=raw[History.ROOT];
+  check(plain(history)&&Object.keys(history).every(k=>['coverage','records','current'].includes(k))&&
+   plain(history.coverage)&&history.coverage.schema===1&&typeof history.coverage.ready==='boolean'&&
+   ['records','current'].every(k=>!Object.hasOwn(history,k)||plain(history[k])),'payment-history');
+ }
  for(const path of roots){
   check(plain(raw[path]),'collection');
   for(const [id,row]of Object.entries(raw[path])){
@@ -35,9 +42,42 @@ function rights(actor){
  return {uid:actor.uid,role:'admin',permissionRevision:actor.permissionRevision,impersonating:false,
   canDeleteClient:actor.canDeleteClient===true,canDeleteSale:actor.canDeleteSale===true,canDeleteOT:actor.canDeleteOT===true};
 }
+// derive() rota la generación del índice al cambiar el corte. No reutilizar
+// cobertura anterior, ni siquiera si la venta sólo tenía pagos embebidos.
+function historyDelta(raw,patch){
+ if(!Object.hasOwn(raw,History.ROOT))return {};
+ const delta=History.invalidate(patch);
+ let removed=0;
+ for(const [path,value]of Object.entries(patch)){
+  if(value!==null||!path.startsWith(base+'ventas/'))continue;
+  const id=path.slice((base+'ventas/').length);
+  if(!key(id))continue;
+  if(Object.hasOwn(raw[base+'ventas'],id))removed++;
+  delete delta[History.ROOT+'/current/'+id+'/complete'];
+  delta[History.ROOT+'/current/'+id]=null;
+  delta[History.ROOT+'/records/'+id]=null;
+ }
+ if(removed)delta[History.ROOT+'/coverage/saleCount']=Object.keys(raw[base+'ventas']).length-removed;
+ if(Object.keys(patch).some(p=>p.startsWith(base)))delta[History.ROOT+'/coverage/ready']=false;
+ return delta;
+}
 function apply(raw,patch){
  const out={...raw};
- for(const [path,value]of Object.entries(patch)){
+ const delta=historyDelta(raw,patch);
+ for(const [path,value]of Object.entries({...patch,...delta})){
+  if(path.startsWith(History.ROOT+'/')){
+   check(Object.hasOwn(delta,path)&&(!Object.hasOwn(patch,path)||patch[path]===value),'history-destination');
+   // Copiar sólo las ramas modificadas una vez por decisión.
+   if(out[History.ROOT]===raw[History.ROOT])out[History.ROOT]={...raw[History.ROOT]};
+   const history=out[History.ROOT],parts=path.slice(History.ROOT.length+1).split('/');
+   check(parts.every(key),'history-path');
+   const [branch,id,field]=parts;
+   if(history[branch]===raw[History.ROOT][branch])history[branch]={...history[branch]};
+   if(field)history[branch][id]={...history[branch][id],[field]:value};
+   else if(value===null)delete history[branch][id];
+   else history[branch][id]=value;
+   continue;
+  }
   const root=roots.find(k=>k.startsWith(base)&&path.startsWith(k+'/'));
   check(root,'destination');
   const parts=path.slice(root.length+1).split('/');
@@ -230,6 +270,7 @@ async function build({raw,actor,operation,databaseId,cutId}){
   }
  }
  if(sales.length)documents(raw,patch,sales);
+ Object.assign(patch,historyDelta(raw,patch));
  const provisional=apply(raw,patch);
  let finish=()=>({});
  let counts={clientes:0,domicilios:0,credenciales:0};
@@ -245,8 +286,9 @@ async function build({raw,actor,operation,databaseId,cutId}){
    const restored=active(apply(backup.raw,patch));
    const supplied=Object.fromEntries(Scope.roots.map(k=>[k,restored[k]]));
    const snapshot={databaseId,cutId,exhaustive:true,originals:supplied};
-   return planner.decide(handle,{actor:clientActor,target,snapshot},{
+   const scoped=planner.decide(handle,{actor:clientActor,target,snapshot},{
     databaseId,cutId,backupId:backup.id,verified:true,sourceHash:digest(snapshot)});
+   return sales.length?scoped:{...scoped,...historyDelta(raw,scoped)};
   };
  }
  const stock=Object.entries(patch).filter(([p])=>p.startsWith(base+'inventario_operativo/')).map(([p,after])=>{

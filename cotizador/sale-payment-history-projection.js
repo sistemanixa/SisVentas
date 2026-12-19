@@ -3,10 +3,8 @@
 // the replacement under that same fence. No SDK, route or runtime registration.
 const I=require('./payment-membership-index');
 const {paymentHistory}=require('./commercial-sale-payments');
-const ROOT='sv_sale_payment_history/v1';
-const check=value=>{if(!value)throw Object.assign(Error('Revisá la cobertura de cobros.'),{code:'SV_HISTORY_REVIEW'});};
+const {ROOT,check,key,invalidate}=require('./sale-payment-history-invalidation');
 const same=(a,b)=>I.canonical(I.normalizeRtdb(a))===I.canonical(I.normalizeRtdb(b));
-function key(k){I.recordKey(k);check(!['__proto__','constructor','prototype'].includes(k));return k;}
 function prepare({sales,payments,index,previous=null}){
  for(const rows of [sales,payments])check(rows&&typeof rows==='object'&&!Array.isArray(rows));
  const c=I.validateCoverage(index?.coverage);
@@ -46,18 +44,6 @@ function prepare({sales,payments,index,previous=null}){
  }
  const coverage={schema:1,revision,ready:true,generation:c.generation,sequence:c.sequence,matcherHash:c.matcherHash,saleCount:Object.keys(records).length};
  return {[ROOT]:{records,current,coverage}};
-}
-// Include this delta in the same write as the source. A changed payment can
-// move between sales through a historical alias, so invalidate global coverage.
-function invalidate(changes){
- const patch={};
- for(const path of Object.keys(changes)){
-  const p=path.replace(/^\/+|\/+$/g,'');
-  if(!p||['sisventas','sisventas/ventas','sv_labor_indexes'].includes(p)||/^sisventas\/pagos(?:\/|$)/.test(p)||
-    p===I.INDEX_ROOT||p.startsWith(I.INDEX_ROOT+'/'))patch[ROOT+'/coverage/ready']=false;
-  else if(p.startsWith('sisventas/ventas/'))patch[ROOT+'/current/'+key(p.split('/')[2])+'/complete']=false;
- }
- return patch;
 }
 function compare(record,response){
  if(!record?.complete||!response?.paymentHistory)return false;

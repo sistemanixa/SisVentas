@@ -8,7 +8,7 @@ for(const name of ['FIREBASE_DATABASE_EMULATOR_HOST','SV_JOINT_EXCLUSIVE']){
  const previous=process.env[name];
  after(()=>{if(previous===undefined)delete process.env[name];else process.env[name]=previous;});
 }
-async function fixture(sites=false){
+async function fixture(sites=false,linked=null){
  const sale={id:'V1',clienteFbKey:'c',total:242,responsableUid:'u',fecha:'2026-11-04'};
  const input={ventas:{s:sale}};
  if(sites){
@@ -26,6 +26,10 @@ async function fixture(sites=false){
    group.sedes[sedeKey]={legacyFbKey:k,legacyId:k,direccion:k};
   }
  }
+ if(linked){
+  input.ventas.linked={...sale,id:'V2',clienteFbKey:linked};
+  input.pagos.q.ventaFbKey='linked';
+ }
  const {state:s}=await createCoordinatedBackend(input);
  s.sv_permisos={admin:{indiceRevision:1,indiceVersion:2,indiceModulos:{venta:true,presupuesto:true,clientes:true,ordentrabajo:true},
   acciones:{clientes:{editar:true,eliminar:true},ot:{editar:true,editarDatosAdministrativos:true},ventas:{crear:true},presupuestos:{editar:true}}}};
@@ -36,6 +40,13 @@ async function fixture(sites=false){
   ventas:s.sisventas.ventas,gastos:{},ctaemp:{},comisiones_generacion:{},sv_commission_generation:{}},{generation:'demo'});
  apply(s,financial.patch);
  await setup(s);
+ if(linked){
+  const I=require('../cotizador/payment-membership-index');
+  const H=require('../cotizador/sale-payment-history-projection');
+  const {ventas:sales,pagos:payments}=s.sisventas;
+  apply(s,I.buildIndex(payments,{generation:'demo-shared-history',ready:true}).patch);
+  apply(s,H.prepare({sales,payments,index:s.sv_labor_indexes.paymentRefs_v1}));
+ }
  const current=()=>({uid:'u',svAccessVersion:1});
  const keys=Object.fromEntries(['receipt','annul','delivery','undoDelivery','clientAddress','clientDelete'].map(k=>[k,generateKeyPairSync('ed25519')]));
  const publicKeys=Object.fromEntries(Object.entries(keys).map(([p,k])=>[p,k.publicKey]));
@@ -175,4 +186,43 @@ for(const order of [['demoMain','demoSecond'],['demoSecond','demoMain']])test('�
   if(revision===2)await a.rejects(api.confirm(stale));
  }
  a.equal(f.count(),3);
+});
+
+for(const linked of ['demoMain','demoSecond','demoDelete']){
+ test('árbol compartido rechaza baja de venta alcanzada por '+linked+' sin perder historial',async()=>{
+  const f=await fixture(true,linked),before=await f.lab.read(),api=operator(f);
+  const {sisventas:raw,sv_sale_payment_history:{v1:h}}=before.data;
+  a.equal(raw.ventas.linked.clienteFbKey,linked);
+  a.equal(raw.pagos.q.comprobanteAdjunto.refKey,raw.pagos.p.comprobanteRef);
+  a.equal(h.coverage.ready,true);
+  a.deepEqual(h.records.linked.paymentHistory.payments.map(p=>p.fbKey),['q']);
+  a.deepEqual(h.records.s.paymentHistory.payments.map(p=>p.fbKey),['p']);
+  a.equal(before.data.sv_permisos.admin.acciones.ventas.eliminar,undefined);
+  await a.rejects(api.prepareDelete({clientKey:linked}),{code:'SV_LOCAL_DELETE_REVIEW',reason:'sale-permission'});
+  a.deepEqual(await f.lab.read(),before);
+  a.equal(f.count(),1);
+ });
+}
+test('baja independiente con acuse perdido y conflicto conserva las dos ventas con su archivo común',async()=>{
+ const f=await fixture(true,'demoSecond'),before=await f.lab.read();
+ let sends=0;
+ const api=operator(f,{...f.lab,commit:async req=>{
+  sends++;await f.lab.commit(req);throw Error('sin acuse');
+ }});
+ const stale=await api.prepareDelete({clientKey:'demoDelete'});
+ const ticket=await api.prepareDelete({clientKey:'demoDelete'});
+ a.equal((await api.confirm(ticket)).status,'committed');
+ const fresh=operator(f);
+ a.equal((await fresh.confirm(ticket)).status,'committed');
+ a.deepEqual(await fresh.backup(ticket),before.data);
+ await a.rejects(api.confirm(stale));
+ a.equal(await f.lab.recover(stale.id),null);
+ await a.rejects(fresh.prepareDelete({clientKey:'demoSecond'}),{reason:'sale-permission'});
+ const after=await f.lab.read();
+ a.equal(after.revision,before.revision+1);
+ a.equal(sends,1);a.equal(f.count(),2);
+ a.equal(after.data.sisventas.clientes.demoDelete,undefined);
+ for(const k of ['ventas','pagos','cobros_adjuntos'])a.deepEqual(after.data.sisventas[k],before.data.sisventas[k]);
+ for(const k of ['sv_sale_payment_history','sv_labor_indexes','sv_sale_financial_dependencies','sv_sale_delete_relations'])
+  a.deepEqual(after.data[k],before.data[k]);
 });
