@@ -15,8 +15,8 @@ test('no sigue con sesión distinta ni clave inválida',async()=>{for(const i of
 test('generar OT con catálogo frío llega al selector y cancelar no escribe',async()=>{
  const code=src.slice(src.indexOf('async function spGenerarOT('),src.indexOf('function spVerOT('));
  const paths=[],msgs=[];
- const ctx={SP_MODAL_KEY:'c',SP_DATA:{c:{}},_buscarOTCanonicaPorClave:()=>null,_candidatasOTReclamo:()=>[],_candidatasVentaReclamo:()=>[],_elegirCandidataVinculo:async()=>null,spProductoVisitaTecnicaConfigurado:()=>null,notify:t=>msgs.push(t),empData:{uno:{nombre:'Ensayo'}},spEmpleadoEsTecnico:()=>true,svPrompt:async t=>{msgs.push(t);return null},window:{SVPostventaDemand:{perform:fn=>fn({complete:async()=>[],assertCurrent(){}})},fbRef:(_,p)=>p,fbGet:async p=>{paths.push(p);return {val:()=>paths.length===1?'abc':{codigo:'P'}}}}};
+ const ctx={SP_MODAL_KEY:'c',SP_DATA:{c:{}},_buscarOTCanonicaPorClave:()=>null,_candidatasOTReclamo:()=>[],_candidatasVentaReclamo:()=>[],_elegirCandidataVinculo:async()=>null,spProductoVisitaTecnicaConfigurado:()=>null,notify:t=>msgs.push(t),empData:{uno:{nombre:'Ensayo'}},spEmpleadoEsTecnico:()=>true,svPrompt:async (t,v,o)=>{assert.equal(o.centrado,true);assert.equal(msgs[0],'fin');msgs.push(t);return null},window:{SVPostventaDemand:{perform:fn=>fn({complete:async()=>[],assertCurrent(){}})},fbRef:(_,p)=>p,fbGet:async p=>{paths.push(p);return {val:()=>paths.length===1?'abc':{codigo:'P'}}}}};
  vm.runInNewContext(body+code,ctx);
- assert.equal(await ctx.spGenerarOT('c'),false);
- assert.equal(paths.length,2);assert.equal(msgs.length,1);assert.match(msgs[0],/Ensayo/);
+ assert.equal(await ctx.spGenerarOT('c',()=>msgs.push('fin')),false);
+ assert.equal(paths.length,2);assert.equal(msgs.length,2);assert.match(msgs[1],/Ensayo/);
 });
