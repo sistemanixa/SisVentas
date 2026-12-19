@@ -16,4 +16,18 @@ function invalidate(changes){
  }
  return patch;
 }
-module.exports={ROOT,check,key,indexPath,invalidate};
+// Sólo comandos coordinados de cobro. La política de lectura debe cotejar
+// generation, matcherHash y sequence contra el índice al leer registros y vigencia.
+function paymentCommand(actor){
+ return actor.mode==='user'&&actor.uid&&actor.claims?.uid===actor.uid&&(
+  actor.operation==='payment-registrar'&&actor.financialAction==='cobranzas.registrar'||
+  actor.operation==='payment-anular'&&actor.financialAction==='cobranzas.anular');
+}
+function requireAdvance(patch,before,paymentKeys){
+ const after=I.validateCoverage(patch[I.COVERAGE_PATH]);
+ if(!before||!paymentKeys.length||before.generation!==after.generation||
+    before.matcherHash!==after.matcherHash||before.sequence+1!==after.sequence||
+    !paymentKeys.every(id=>Object.hasOwn(patch,'sisventas/pagos/'+id)))
+  throw Object.assign(Error('El cobro no actualiza el índice de pagos.'),{statusCode:409,code:'SV_HISTORY_INDEX_REQUIRED'});
+}
+module.exports={ROOT,check,key,indexPath,invalidate,paymentCommand,requireAdvance};

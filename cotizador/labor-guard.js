@@ -39,9 +39,10 @@ function validateFinancialContext(actor,profile,permissions,lease,patch){
  if(Object.values(cfg.bloqueados||{}).includes(module)||permissions&&(cfg.indiceVersion!==2||cfg.indiceModulos?.[module]!==true)||(typeof override==='boolean'?!override:!defaults.includes(profile.rol)))throw failure(403,'El permiso de la operación ya no está habilitado');
  if((cfg.indiceRevision??null)!==(actor.permissionRevision??null)||digest(cfg)!==actor.permissionDigest)throw failure(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
 }
-function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=30000,readOnly=false,operationalSummaries=false,commercialPages=false,salePaymentHistory=false,dashboardBudgets=false,dashboardActivity=false,clientAccounts=false,clientHistory=false,saleFinancialDependencies=false,saleDeleteActivity=false,saleDeleteRelations=false,purchaseProjections=false,purchaseCommercialWrites=false,otDeleteOperational=false,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
+function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=30000,readOnly=false,operationalSummaries=false,commercialPages=false,salePaymentHistory=false,salePaymentHistorySequence=false,dashboardBudgets=false,dashboardActivity=false,clientAccounts=false,clientHistory=false,saleFinancialDependencies=false,saleDeleteActivity=false,saleDeleteRelations=false,purchaseProjections=false,purchaseCommercialWrites=false,otDeleteOperational=false,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
  if(!store||!Number.isFinite(leaseMs)||leaseMs<1000||leaseMs>60000)throw Error('Configuración de coordinación inválida');
  if(typeof salePaymentHistory!=='boolean')throw Error('El historial de pagos requiere una opción explícita.');
+ if(typeof salePaymentHistorySequence!=='boolean'||salePaymentHistorySequence&&!salePaymentHistory)throw Error('La secuencia requiere historial coordinado.');
  const history=salePaymentHistory?require('./sale-payment-history-invalidation'):null;
  if(dashboardBudgets&&(dashboardBudgets.enabled!==true||typeof dashboardBudgets.augment!=='function'||typeof dashboardBudgets.affects!=='function'))throw Error('El proyector de Presupuestos debe habilitarse explícitamente.');
  if(dashboardActivity&&(!commercialPages||typeof dashboardActivity.augment!=='function'))throw Error('La actividad requiere Pages coordinado y un proyector explícito.');
@@ -214,12 +215,14 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     const revalidateAdvancePeriod=await validateAdvanceDiscount({actor,raw,get,changes,patch,digest,readFresh:path=>store.read(path)});
     await require('./labor-commission-limit').validateCommissionLimit({raw,get,changes,patch});Object.assign(patch,Index.planIndexDelta(changes));
     const paymentKeys=PaymentIndex.paymentKeysForPatch(Object.fromEntries([...staged].filter(([path])=>path.startsWith('sisventas/pagos/'))));
+    const sequenceOnly=salePaymentHistorySequence&&history.paymentCommand(actor);
+    let previousCoverage;
     if(paymentKeys.length){
      const coverage=await get(PaymentIndex.COVERAGE_PATH);
      // Absence deliberately preserves the unoptimized published circuit. An
      // existing invalid/not-ready generation never masquerades as an empty index.
      if(coverage!==null){
-      PaymentIndex.validateCoverage(coverage);
+      previousCoverage=PaymentIndex.validateCoverage(coverage);
       const paymentChanges=[];
       for(const key of paymentKeys){const path='sisventas/pagos/'+key;paymentChanges.push({key,before:await raw(path),after:await get(path),reverseBefore:await raw(PaymentIndex.reversePath(key))});}
       if(actor.mode==='user'&&String(actor.operation||'').startsWith('legacy-')){
@@ -258,7 +261,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     const relationsMaintenance=purchaseApprovalOperationId?{maintained:false}:relationsPrepared||purchaseProjectionOperationId||purchaseCommercialOperationId?{maintained:true}:saleDeleteRelations?await require('./sale-delete-target-projections').augment({patch,raw,get,exists:path=>store.exists(path)}):{maintained:false};
     // Derivar sólo del lote final, incluidos los cambios del índice. Un reintento
     // con recibo propio confirmado nunca vuelve a invalidar un corte posterior.
-    if(history)Object.assign(patch,history.invalidate(patch));
+    if(history&&!sequenceOnly)Object.assign(patch,history.invalidate(patch));
     const receiptResult=['admin-expense-create','admin-expense-edit'].includes(actor.operation)?{ok:true,committed:true,key:result.key}:purchaseProjectionOperationId||purchaseCommercialOperationId||purchaseApprovalOperationId||['user','bootstrap'].includes(actor.mode)?copy(result):{ok:true,committed:true};
     patch['sv_labor_receipts/'+opId]={fence:lease.fence,digest:requestDigest,actorUid:actor.uid,result:receiptResult,confirmedAt:now()};patch.sv_labor_guard=null;
     if((actor.mode==='user'||actor.mode==='command')&&actor.financialAction&&actor.financialAction!=='ventas.eliminar'){
@@ -275,6 +278,7 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     const commit=returnCoverage?
      (patch,lease,actor)=>store.commitReturnConditional(patch,lease,actor,returnCoverage):
      (patch,lease,actor)=>store.commit(patch,lease,actor);
+    if(sequenceOnly)history.requireAdvance(patch,previousCoverage,paymentKeys);
     live();await commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,purchaseSourceShapeProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;
    });
   }finally{phase='closed';if(!completed)await store.abort(lease).catch(()=>{});}

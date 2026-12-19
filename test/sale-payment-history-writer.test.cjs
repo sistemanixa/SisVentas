@@ -12,7 +12,7 @@ function request(key,amount=100){
  return {id:'payment-test-'+key,kind:'registrar',opciones:{grupoPago:'group_'+key,montoTotal:amount,
   solicitudes:[{ventaFbKey:'v',pagoKey:key,monto:amount,pago:{fecha:'2026-12-01'}}]}};
 }
-function setup(enabled=true){
+function setup(enabled=true,sequence=false){
  const f=createBackend({ventas:{v:{id:'V-001',total:100,totalPagado:0},other:{id:'V-002',total:50}},pagos:{}},
   {secondCommercialActor:true});
  apply(f.state,I.buildIndex({},{generation:'payments-demo',ready:true}).patch);
@@ -24,7 +24,7 @@ function setup(enabled=true){
  rebuild();
  const db={ref:p=>({get:async()=>({val:()=>f.get(p)})})};
  function connect(store=f.store,delay){
-  const guard=createLaborGuard({store,delay,salePaymentHistory:enabled});
+  const guard=createLaborGuard({store,delay,salePaymentHistory:enabled,salePaymentHistorySequence:sequence});
   const commands=createPaymentCommands({authorize:f.gateway.authorize,db,guard,store,enabled:true});
   return {guard,execute:commands.execute};
  }
@@ -189,9 +189,9 @@ test('Dos cobros parciales compatibles conservan ambos movimientos y una sola co
  a.deepEqual(h.payments.map(p=>p.monto).sort(),[40,60]);
 });
 test('Runtime y transporte reales, misma secuencia de solicitudes y un PATCH por operación al habilitar la invalidación',async()=>{
- async function run(enabled){
+ async function run(enabled,sequence=false,deny=false){
   const f=setup(),calls=[],commits=[];
-  const runtime=createLaborRuntime({enabled:true,salePaymentHistory:enabled,
+  const runtime=createLaborRuntime({enabled:true,salePaymentHistory:enabled,salePaymentHistorySequence:sequence,
    db:{ref:path=>({toString:()=>'https://fixture.invalid/'+path,async get(){
     calls.push(['db.get',path]);const value=f.get(path);return {val:()=>value};
    }})},
@@ -206,7 +206,12 @@ test('Runtime y transporte reales, misma secuencia de solicitudes y un PATCH por
      const patch=JSON.parse(init.body);
      a.equal(patch.sv_labor_guard,null);
      a.ok(patch['sv_labor_receipts/'+f.state.sv_labor_guard.opId]);
+     if(deny&&commits.length){
+      a.equal(patch[globalReady],false);return new Response(null,{status:401});
+     }
      commits.push(patch);apply(f.state,patch);
+    }else if(init.method==='DELETE'){
+     a.equal(path,'sv_labor_guard');await f.store.abort(f.state.sv_labor_guard);
     }else a.fail('Método inesperado '+init.method);
     return new Response(null,{status:204});
    }});
@@ -218,16 +223,27 @@ test('Runtime y transporte reales, misma secuencia de solicitudes y un PATCH por
   f.rebuild();
   const commands=createPaymentCommands({authorize:f.gateway.authorize,db:runtime.db,store:runtime.store,guard:runtime.guard,enabled:true});
   const start=calls.length;
+  if(deny){
+   const before=structuredClone(f.state);
+   await a.rejects(commands.execute(operator('u'),request('native')),{statusCode:409,code:'SV_LABOR_COMMIT_UNCONFIRMED'});
+   a.deepEqual(f.state,before);
+   a.equal(commits.length,1);
+   a.deepEqual(calls.slice(start).filter(([m])=>['PATCH','DELETE'].includes(m)),[['PATCH',''],['DELETE','sv_labor_guard']]);
+   return;
+  }
   await commands.execute(operator('u'),request('native'));
   a.equal(commits.length,2);
   a.equal(calls.slice(start).filter(([m])=>m==='PATCH').length,1);
-  a.deepEqual(markers(commits[1]),enabled?{[complete('v')]:false,[globalReady]:false}:{});
+  a.deepEqual(markers(commits[1]),enabled&&!sequence?{[complete('v')]:false,[globalReady]:false}:{});
   a.equal(f.get('sisventas/ventas/v/totalPagado'),100);
   a.equal(f.get('sisventas/pagos/native/monto'),100);
+  a.equal(commits[1][I.COVERAGE_PATH].sequence,1);
   return calls;
  }
  const before=await run(false),after=await run(true);
  a.deepEqual(after,before);
+ a.deepEqual(await run(true,true),before);
+ await run(true,false,true);
  a.equal(after.filter(([method])=>method==='PATCH').length,2);
  a.ok(!after.some(([,p])=>p.startsWith(H.ROOT)));
 });
@@ -314,4 +330,83 @@ test('Guardado de cobro con índices activos conserva saldos de página, cuenta,
  for(const row of [...rows,...totals])a.deepEqual([row.totalCents,row.paidCents,row.balanceCents],[10000,10000,0]);
  for(const path of [F.ROOT,'sv_commercial_pages','sv_client_history','sv_client_accounts',I.INDEX_ROOT])
   a.ok(Object.keys(patch).some(p=>p.startsWith(path+'/')),path);
+});
+
+test('Modo por secuencia sólo para cobro coordinado, anulación, nuevo corte y acuse perdido',async()=>{
+ const f=setup(true,true),body=request('one'),actor=operator('u');
+ const before=f.get(H.ROOT);
+ const first=f.connect({...f.store,async commit(...args){await f.store.commit(...args);throw Error('acuse perdido');}});
+ await a.rejects(first.execute(actor,body),/acuse perdido/);
+ a.equal(f.commits.length,1);
+ a.deepEqual(markers(f.commits[0]),{});
+ a.deepEqual(f.get(H.ROOT),before);
+ a.equal(f.commits[0][I.COVERAGE_PATH].sequence,before.coverage.sequence+1);
+ a.equal(f.get('sisventas/ventas/v/totalPagado'),100);
+ f.rebuild();
+ const after=f.get(H.ROOT);
+ a.equal(after.coverage.sequence,1);a.equal(after.records.v.paymentHistory.paidAmount,100);
+ a.equal((await f.connect().execute(actor,body)).replayed,true);
+ a.equal(f.commits.length,1);
+ a.deepEqual(f.get(H.ROOT),after);
+ await f.execute(actor,{kind:'anular',id:'annul-sequence-1',ventaKey:'v',pagoKey:'one',motivo:'Prueba'});
+ a.equal(f.commits.length,2);
+ a.deepEqual(markers(f.commits[1]),{});
+ a.equal(f.commits[1][I.COVERAGE_PATH].sequence,after.coverage.sequence+1);
+ a.equal(f.get('sisventas/ventas/v/totalPagado'),0);
+ f.rebuild();
+ a.equal(f.get(H.ROOT+'/records/v/paymentHistory/paidAmount'),0);
+ a.equal(f.get(H.ROOT+'/records/v/paymentHistory/payments')[0].anulado,true);
+});
+test('El modo por secuencia no admite un pago sin cobertura vigente ni una secuencia agotada',async()=>{
+ for(const mode of ['absent','inactive','exhausted']){
+  const f=setup(true,true);
+  if(mode==='absent')apply(f.state,{[I.COVERAGE_PATH]:null});
+  else apply(f.state,I.buildIndex({},{generation:'payments-demo',ready:mode==='exhausted',
+   sequence:mode==='exhausted'?Number.MAX_SAFE_INTEGER:0}).patch);
+  const before=structuredClone(f.state);
+  await a.rejects(f.execute(operator('u'),request('p')),e=>e.statusCode===503);
+  a.equal(f.commits.length,0);a.deepEqual(f.state,before);
+ }
+});
+test('Otros escritores nunca deducen la vigencia por la sola presencia de un índice o del pago',async()=>{
+ const f=setup(true,true);
+ await f.write({'sisventas/ventas/v/observaciones':'Prueba'});
+ a.deepEqual(markers(f.commits[0]),{[complete('v')]:false});
+ await f.write({'sisventas/pagos/p':{ventaFbKey:'v',monto:15}});
+ a.deepEqual(markers(f.commits[1]),{[globalReady]:false});
+ a.equal(f.commits[1][I.COVERAGE_PATH].sequence,1);
+ a.throws(()=>createLaborGuard({store:f.store,salePaymentHistorySequence:true}),/requiere historial/);
+ a.throws(()=>createLaborGuard({store:f.store,salePaymentHistory:true,salePaymentHistorySequence:'true'}),/requiere historial/);
+});
+test('Intercalación de dos operadores en modo por secuencia no incrementa dos veces el índice',async()=>{
+ const f=setup(true,true);
+ const replies=await Promise.allSettled(['u','v'].map(id=>f.execute(operator(id),request('same_'+id))));
+ a.equal(replies.filter(r=>r.status==='fulfilled').length,1);
+ a.equal(replies.find(r=>r.status==='rejected').reason.code,'SV_PAYMENT_BALANCE_CHANGED');
+ a.equal(f.commits.length,1);
+ a.deepEqual(markers(f.commits[0]),{});
+ a.equal(f.get(I.COVERAGE_PATH).sequence,1);a.equal(f.get(H.ROOT+'/coverage/sequence'),0);
+ a.equal(f.get('sisventas/ventas/v/totalPagado'),100);
+});
+
+test('El índice del mismo lote debe avanzar exactamente una revisión y conservar generación',()=>{
+ const {requireAdvance}=require('../cotizador/sale-payment-history-invalidation');
+ const before=I.buildIndex({},{generation:'payments-demo',ready:true,sequence:3}).coverage;
+ const payment={monto:100,ventaFbKey:'v'};
+ const next=(sequence,generation=before.generation)=>I.buildIndex({p:payment},{generation,sequence,ready:true}).coverage;
+ const patch=coverage=>({[I.COVERAGE_PATH]:coverage,'sisventas/pagos/p':payment});
+ a.doesNotThrow(()=>requireAdvance(patch(next(4)),before,['p']));
+ for(const invalid of [next(3),next(5),next(4,'other-generation')])
+  a.throws(()=>requireAdvance(patch(invalid),before,['p']),{code:'SV_HISTORY_INDEX_REQUIRED'});
+ a.throws(()=>requireAdvance(patch(next(4)),before,['p','missing']),{code:'SV_HISTORY_INDEX_REQUIRED'});
+ a.throws(()=>requireAdvance(patch(next(4)),before,[]),{code:'SV_HISTORY_INDEX_REQUIRED'});
+ a.throws(()=>requireAdvance({'sisventas/pagos/p':payment},before,['p']),{code:'SV_PAYMENT_INDEX_INVALID'});
+});
+test('La excepción de cobros exige actor, modo y operación concordantes',()=>{
+ const {paymentCommand}=require('../cotizador/sale-payment-history-invalidation');
+ const actual={...operator('u'),mode:'user',operation:'payment-anular',financialAction:'cobranzas.anular'};
+ a.equal(paymentCommand(actual),true);
+ for(const changes of [{mode:'server'},{claims:{uid:'v'}},{operation:'payment-registrar'},
+  {operation:'legacy-patch'},{financialAction:'cobranzas.registrar'},{financialAction:null}])
+  a.equal(paymentCommand({...actual,...changes}),false);
 });
