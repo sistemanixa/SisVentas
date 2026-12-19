@@ -77,7 +77,7 @@ function createOCSession({databaseURL,cutId,identity,keyPairs=createOCKeys(),cla
    }});
   let reply;
   try{
-   const {actor,frame}=await require('./v4-oc-tree-plan.cjs').plan({initial:tree,databaseId:base.searchParams.get('ns'),
+   const {actor,frame}=await require('./v4-oc-tree-plan.cjs').plan({coordinatedSession:host?.coordinatedSession,initial:tree,databaseId:base.searchParams.get('ns'),
     cutId,identity:pinned,current,purpose:phase,intent:request,Adapter,Projection,Joint});
    await store.acquire(frame.lease,actor);
    for(const [p,v]of Object.entries(frame.preconditions))must(same(v,read(p)));
@@ -98,7 +98,7 @@ function createOCSession({databaseURL,cutId,identity,keyPairs=createOCKeys(),cla
  const run=input=>execute(input,null);
  function bindLab(lab,revision){
   const live=()=>{current();must(lab.databaseURL===databaseURL);};
-  return {revision,read:()=>{live();return lab.read();},commit:q=>{live();return lab.commit({revision,...q});}};
+  return {revision,coordinatedSession:lab.coordinatedSession,read:()=>{live();return lab.read();},commit:q=>{live();return lab.commit({revision,...q});}};
  }
  async function runLab({lab,phase,orderKey,intent}){
   current();

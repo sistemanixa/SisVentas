@@ -8,7 +8,7 @@ const Provider=require('../../cotizador/purchase-receipt-conditional-provider-v4
 const Shape=require('../../cotizador/purchase-exterior-source-shape-authority');
 const {get,set}=require('./purchase-order-receipt-persistence.fixture.cjs');
 const must=v=>{if(!v)throw Object.assign(Error('Lote OC incompleto'),{code:'SV_OC_RECEIPT_CONFLICT'});};
-async function plan({initial,databaseId,cutId,identity,current,purpose,intent,Adapter,Projection,Joint}){
+async function plan({coordinatedSession,initial,databaseId,cutId,identity,current,purpose,intent,Adapter,Projection,Joint}){
  const {orderKey,operationId}=intent,actorUid=identity.uid;
  const opId='oc4_'+digest([actorUid,orderKey,operationId]),receipt='sv_labor_receipts/'+opId;
  const old={},writes={},draft=structuredClone(initial),start=Date.now();
@@ -22,7 +22,7 @@ async function plan({initial,databaseId,cutId,identity,current,purpose,intent,Ad
  const store={databaseId,snapshot:()=>({read,one,close(){}}),
   atomic:fn=>fn({read,one,write(p,v){must(!ack&&!Object.hasOwn(writes,p));read(p);writes[p]=structuredClone(v);set(draft,p,v);},
    insert(value){must(!ack);ack=structuredClone(value);}})};
- const server=Provider.create({store,authenticatedActor:async()=>structuredClone(identity),
+ const server=Provider.create({coordinatedSession,store,authenticatedActor:async()=>structuredClone(identity),
   current:actor=>same(current(),actor.claims),databaseId,cutId,Adapter,Projection,Joint});
  await server.send(purpose,intent);
  must(ack?.committed&&ack.operationId===operationId&&ack.actorUid===actorUid&&ack.kind===purpose&&ack.orderKey===orderKey);

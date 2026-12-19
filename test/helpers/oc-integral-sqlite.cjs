@@ -23,7 +23,7 @@ function open(file,seed){
  function load(){
   return inspect(v=>Object.fromEntries(db.prepare("SELECT DISTINCT substr(path,1,instr(path||'/','/')-1) AS root FROM oc_data").all().map(({root})=>[root,v.read(root)])));
  }
- function connect({identity,databaseId,cutId,current,beforeApply,cut,observe}){
+ function connect({identity,databaseId,cutId,current,beforeApply,cut,observe,coordinatedSession}){
   const actor=structuredClone(identity);
   const trial={
    databaseId:base,
@@ -42,7 +42,7 @@ function open(file,seed){
     return result;
    }
   };
-  return Provider.create({Adapter,Projection,Joint,store:trial,databaseId,cutId,
+  return Provider.create({coordinatedSession,Adapter,Projection,Joint,store:trial,databaseId,cutId,
    current:a=>current()&&same(identity,actor)&&same(a,actor),authenticatedActor:async()=>actor,
    beforeApply});
  }

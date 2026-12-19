@@ -17,13 +17,15 @@ async function run({kind,action,request,cutAt,race,peer=false,uid='actor',databa
  if(!fs.existsSync(file)||!fs.existsSync(path.join(dir,'client.sqlite')))throw Error('Missing trial');
  const clientDir=peer?fs.mkdtempSync(path.join(dir,'peer-')):dir;
  const store=open(file),client=local(clientDir,peer),{orderKey}=request;
- const identity={uid,claims:{uid,svAccessVersion:8}};
+ // Private child-process harness only. No command field selects the server mode.
+ const coordinatedSession=process.env.SV_TEST_OC_F8==='indexed-v2'?'demo-pagos123':undefined;
+ const identity={uid,claims:{uid,svAccessVersion:coordinatedSession?1:8}};
  let sends=0,live=true,proof;
  const current=()=>live;
  try{
   const {SVReceiptJointV4:Joint,SVPurchaseOrderReceiptAdapter:Adapter,SVPurchaseOrderSaleProjection:Projection,SVReceiptAnnulSessionV4:Session}=browser();
   const pending=JSON.parse(client.pending()||'null');
-  const port=store.connect({identity,databaseId,cutId,current,
+  const port=store.connect({coordinatedSession,identity,databaseId,cutId,current,
    cut:point=>{if(point===cutAt)process.exit(point==='before'?71:72);},
    beforeApply:async r=>{
     if(!race||race==='duplicate')return;

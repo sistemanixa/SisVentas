@@ -67,8 +67,27 @@ async function run(t,request){
  const input={orderKey,expectedRevision:order._svReadRevision,lines:[{index:0,quantity:2,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]};
  for(const purpose of ['receipt','annul']){
   const operationId=purpose+'01';
-  await oc({purpose,operationId,lab,current,request:input,keys:keys[purpose]});
-  steps.push({kind:purpose});
+  const args={purpose,operationId,lab,current,request:input,keys:keys[purpose]};
+  const prior=await lab.read();
+  let rejected;
+  // A previous signer has a valid purpose key, but cannot prove the commercial cut.
+  const previous={...lab,coordinatedSession:undefined,commit:async q=>{
+   try{return await lab.commit(q);}catch(e){rejected=e.reason;throw e;}
+  }};
+  const oldId=purpose+'Legacy';
+  await a.rejects(oc({...args,operationId:oldId,lab:previous}));
+  a.equal(rejected,'missing-cut');
+  a.equal(await lab.recover(oldId),null);
+  a.deepEqual(await lab.read(),prior);
+  const {packet:{frame}}=await oc(args);
+  const old=frame.preconditions;
+  for(const p of ['sv_purchase_protocol/config','sv_labor_indexes/paymentRefs_v1/coverage','sv_sale_payment_history/v1/coverage',
+   'sv_purchase_commercial_active','sv_purchase_pending','sv_client_history/v1/state','sv_sale_financial_dependencies/v1/coverage']){
+   a.ok(Object.hasOwn(old,p),p);
+   a.deepEqual(old[p],p.split('/').reduce((v,k)=>v?.[k],prior.data)??null,p);
+  }
+  a.equal(frame.patch['sv_sale_payment_history/v1/current/s/complete'],false);
+  steps.push({kind:purpose,rejected,old:Object.keys(old).length,writes:Object.keys(frame.patch).length});
   verify(await lab.read());
   a.deepEqual([data.sisventas.ventas.s.costoTotal,data.sisventas.inventario_operativo.p0.general],purpose==='receipt'?[44,2]:[40,0]);
   a.ok(await lab.recover(operationId));

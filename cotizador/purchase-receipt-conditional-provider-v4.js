@@ -80,7 +80,7 @@ const marker='sisventas/config/stockFlow';
 function check(ok){
  if(!ok)throw Object.assign(Error('Revisá la operación de compra.'),{code:'SV_OC_RECEIPT_CONFLICT',statusCode:409});
 }
-function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Projection,Joint,beforeApply}){
+function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Projection,Joint,beforeApply,coordinatedSession}){
  check(databaseId && databaseId===store.databaseId && cutId && typeof current==='function' && typeof authenticatedActor==='function');
  const atomic=fn=>store.atomic(tx=>fn(once(tx)));
  async function start(kind,orderKey,operationId){
@@ -97,16 +97,24 @@ function create({store,authenticatedActor,current,databaseId,cutId,Adapter,Proje
   const readFresh=async path=>{live();return view.read(path);};
   try{
    scope(view);
+   const fence=new Map();
+   if(coordinatedSession!==undefined){
+    const capture=p=>{const v=view.read(p);fence.set(p,v);return v;};
+    require('./purchase-coordinated-cut-v4').requireCut(capture,coordinatedSession);
+    check(capture('sv_labor_guard')===null);
+    require('./purchase-coordinated-cut-v4').requireFreeId(capture,operationId);
+   }
    const auth=Authority.create({kind:kind==='annul'?'order-cancel-received':'receipt',readFresh,authenticatedActor});
    const {preconditions}=await auth.authorize({uid,orderKey,operationId});
-   const identity={operationId,orderKey,actorUid:uid,kind,databaseId,cutId,accessVersion:actor.claims.svAccessVersion??null};
+   const identity={operationId,orderKey,actorUid:uid,kind,databaseId,cutId,...(coordinatedSession===undefined?{}:{coordinatedSession}),accessVersion:actor.claims.svAccessVersion??null};
    function validate(tx){
     scope(tx);
+    for(const [p,v] of fence)check(same(v,tx.read(p)));
     for(const [p,v] of Object.entries(preconditions))check(same(v,tx.read(p)));
    }
    function verify(tx,bind,ack=tx.one(operationId)){
     validate(tx);
-    check(ack?.committed===true && Object.keys(identity).every(k=>ack[k]===identity[k]));
+    check(ack?.committed===true && ack.coordinatedSession===coordinatedSession && Object.keys(identity).every(k=>ack[k]===identity[k]));
     check(!bind||bind===ack.bind);
     check(ack.targets.length>0 && ack.targets.length<=256);
     const values=new Map(ack.targets.map(p=>[p,tx.read(p)]));

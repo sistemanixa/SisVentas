@@ -29,7 +29,10 @@ function createLab({request,current,publicKeys,preparationKeys}){
  const session=()=>check(same(actor,current()),'session');
  const mac=o=>createHmac('sha256',secret).update(databaseURL+digest(o)).digest('hex');
  const call=opts=>request(target,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});
- let seeded=false;
+ let seeded=false,coordinatedSession;
+ function assertCut(read){
+  if(prep)require('../../cotizador/purchase-coordinated-cut-v4').requireCut(read,coordinatedSession);
+ }
  function rights(data){
   session();
   const profile=data.sv_chat_roles?.[actor.uid],reset=data.sv_access_resets?.[actor.uid];
@@ -64,8 +67,10 @@ function createLab({request,current,publicKeys,preparationKeys}){
   check(!seeded,'duplicate-seed');
   const data=normalize(initial);rights(data);
   check(!data.sv_labor_guard,'busy');
+  const sessionId=data.sv_purchase_protocol?.config?.paymentHistorySession;
+  if(prep)require('../../cotizador/purchase-coordinated-cut-v4').requireCut(p=>child(data,parts(p)),sessionId);
   const {tag}=await snapshot(true);
-  check(!seeded,'duplicate-seed');seeded=true;
+  check(!seeded,'duplicate-seed');seeded=true;if(prep)coordinatedSession=sessionId;
   return save(tag,{revision:1,data});
  }
  async function read(){return view((await snapshot()).state)}
@@ -94,7 +99,21 @@ function createLab({request,current,publicKeys,preparationKeys}){
    check(copy?.uid===actor.uid&&copy.operationId===lease.opId&&copy.requestHash===lease.digest&&digest(copy)===receipt.result.backupHash,'backup');
   }else if(purpose==='clientAddress'||purpose==='clientDelete'){
    require('./client-shared-tree.cjs').inspect(frame,actor,reader);
-  }else require('./v4-oc-demo-authority.cjs').inspect(frame,actor,reader);
+  }else{
+   require('./v4-oc-demo-authority.cjs').inspect(frame,actor,reader);
+   if(prep){
+    const old=p=>{
+     check(Object.hasOwn(frame.preconditions,p),'missing-cut');
+     return frame.preconditions[p];
+    };
+    assertCut(old);
+    require('../../cotizador/purchase-coordinated-cut-v4').requireFreeId(old,operationId);
+    for(const sale of Object.keys(patch).filter(p=>p.startsWith('sisventas/ventas/'))){
+     const flag='sv_sale_payment_history/v1/current/'+sale.split('/')[2]+'/complete';
+     check(patch[flag]===false&&old(flag)!==undefined,'payment-history');
+    }
+   }
+  }
   let data=locked;
   for(const [path,value]of Object.entries(patch))data=put(data,parts(path),value);
   data=normalize(data);rights(data);
@@ -110,6 +129,7 @@ function createLab({request,current,publicKeys,preparationKeys}){
   // One sealed revision, one use. Never accept a caller-supplied state or ETag.
   const copy=issue?structuredClone(await issue(structuredClone(view(state)))):submitted;
   session();
+  assertCut(p=>child(state.data,parts(p)));
   const frame=await prep(copy,view(state),actor);
   session();
   const {operationId,patch,purpose,expiresAt}=frame,slot=digest(operationId);
@@ -127,6 +147,8 @@ function createLab({request,current,publicKeys,preparationKeys}){
   const {state}=await snapshot(),entry=state.archive?.[digest(id)];
   if(!entry)return null;
   const receipt=JSON.parse(entry.receipt),backup=JSON.parse(entry.backup);
+  if(prep&&entry.purpose!=='delivery'&&entry.purpose!=='undoDelivery'&&!entry.purpose.startsWith('client'))
+   assertCut(p=>child(state.data,parts(p)));
   if(prep&&entry.opId===undefined){
    check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_purchase_receipts?.[id],receipt),'receipt');
    return {backup,receipt};
@@ -134,6 +156,8 @@ function createLab({request,current,publicKeys,preparationKeys}){
   check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_labor_receipts[entry.opId],normalize(receipt)),'receipt');
   return {backup,receipt};
  }
- return Object.freeze({databaseURL,seed,read,commit,recover,...(prep?{prepare}:{})});
+ const api={databaseURL,seed,read,commit,recover};
+ if(prep)Object.defineProperties(api,{prepare:{value:prepare,enumerable:true},coordinatedSession:{get:()=>coordinatedSession,enumerable:true}});
+ return Object.freeze(api);
 }
 module.exports={createLab,endpoint};

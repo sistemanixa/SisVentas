@@ -35,19 +35,17 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
  }
  try{
   const authority=await require('./purchase-commercial-authority').readAuthority({read,request});
-  const cfg=read('sv_purchase_protocol/config'),cut=read('sisventas/config/stockFlow');
-  check(cfg?.schema===2&&cfg.approvalSchema===2&&cfg.ready===true&&cfg.paymentHistorySession===sessionId&&cut?.ready===true&&cut.cutId===actor.cutId);
+  require('./purchase-coordinated-cut-v4').requireCut(read,sessionId);
+  const cut=read('sisventas/config/stockFlow');
+  check(cut?.ready===true&&cut.cutId===actor.cutId);
   const prior=snap.one(operationId),receipt='sv_purchase_receipts/'+operationId;
   if(prior){
    check(prior.binding===binding&&prior.proof===G.digest(read(receipt))&&read(receipt)?.committed===true);
    return commit(tx=>{check(equal(tx.one(operationId),prior));return prior;});
   }
-  for(const p of ['sv_labor_guard','sv_purchase_commercial_active','sv_purchase_pending',receipt,
-   ...['requests','approvals','approval_sources','changes'].map(x=>'sv_purchase_'+x+'/'+operationId)])check(read(p)===null);
-  const I=require('./payment-membership-index'),B=require('./sale-payment-history-invalidation');
-  const idx=I.validateCoverage(read(I.COVERAGE_PATH)),cov=read(B.ROOT+'/coverage');
-  check(cov?.schema===1&&cov.ready===true&&cov.sequence===idx.sequence&&cov.generation===idx.generation&&cov.matcherHash===idx.matcherHash&&Number.isSafeInteger(cov.revision)&&cov.revision>0&&Number.isSafeInteger(cov.saleCount)&&cov.saleCount>=0);
-  check(read('sv_client_history_config')?.ready===true&&read('sv_client_history/v1/state')?.ready===true&&read(F.ROOT+'/coverage')?.ready===true);
+  check(read('sv_labor_guard')===null);
+  require('./purchase-coordinated-cut-v4').requireFreeId(read,operationId);
+  const B=require('./sale-payment-history-invalidation');
   function query(path,field,value){
    check(path==='sisventas/listas_materiales'&&['ventaId','ventaFbKey'].includes(field));
    return Object.fromEntries(Object.entries(read(path)||{}).filter(([,row])=>row[field]===value));
@@ -71,7 +69,6 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
     }
    }
   }
-  for(const p of ['sv_sale_delete_relations/config','sv_commercial_pages_config','sv_client_accounts_config'])check(read(p)?.ready===true);
   const wire=Wire.buildPatch(approval);
   wire['sv_purchase_changes/'+operationId].at=stamp;
   const stage={...wire,['sv_purchase_approvals/'+operationId]:approval,['sv_purchase_approval_sources/'+operationId]:privateSource};
