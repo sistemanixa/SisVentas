@@ -18,7 +18,9 @@ async function main(){
  try{
   em=await create({runtime,exactRules:true,state:state()});
   console.log('loaded',em.ns);
-  console.log(JSON.stringify(await run({em,dep})));
+  const archive=fs.mkdtempSync(path.resolve('demo-client-archive-'));
+  console.log('archive',path.basename(archive));
+  console.log(JSON.stringify(await run({em,dep,dir:archive})));
  }finally{
   if(em)await em.close();
   fs.unlinkSync(runtime.rulesBase);fs.rmdirSync(dir);console.log('CLOSED');

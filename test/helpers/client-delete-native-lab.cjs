@@ -54,31 +54,61 @@ function prepare(source,dir,ns){
  a.deepEqual(after.sisventas.credencialesPorCliente.otro,raw.credencialesPorCliente.otro);
  return {patch,after,file,hash:digest(body)};
 }
-async function run({em,dep}){
+const Conditional=require('./client-delete-conditional.cjs');
+async function run({em,dep,dir}){
  a.equal(em.ns,'demo-ot-fields-ui');
  a.match(em.base,/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/);
  const port=Number(new URL(em.base).port);
  a.ok(![8080,8765,8766].includes(port));
  const {initializeTestEnvironment}=dep('@firebase/rules-unit-testing');
- const {ref,update}=dep('firebase/database');
+ const {ref,get,onValue,runTransaction}=dep('firebase/database');
  const env=await initializeTestEnvironment({projectId:em.ns,database:{host:'127.0.0.1',port}});
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'demo-client-delete-'));
  try{
-  const source=await em.get(),plan=prepare(source,dir,em.ns);
-  const db=env.authenticatedContext('u',{svAccessVersion:1}).database();
-  const root=ref(db);
+  const source=await em.get(),plan=prepare(source,dir,em.ns),ticket=Conditional.journal(plan);
+  const connect=()=>env.authenticatedContext('u',{svAccessVersion:1}).database();
+  const db=connect(),root=ref(db,'sisventas'),editor=connect();
   a.equal(new URL(root.toString()).hostname,'127.0.0.1');
-  a.deepEqual(await em.get(),source);
-  let status='ACCEPT',code=null;
-  try{await update(root,plan.patch);}
-  catch(e){
-   code=String(e.code||'');a.match(code,/permission[_-]denied/i);status='DENY';
-  }
-  const saved=await em.get();
-  a.deepEqual(saved,status==='DENY'?source:plan.after);
-  const backup=JSON.parse(fs.readFileSync(plan.file,'utf8'));
-  a.equal(digest(backup),plan.hash);a.deepEqual(backup.source,source);
-  return {status,code,paths:Object.keys(plan.patch).sort(),unchanged:digest(saved)===digest(source),backupVerified:true,thirdPartyPreserved:true};
- }finally{await env.cleanup();fs.rmSync(dir,{recursive:true,force:true});}
+  const options={applyLocally:false};
+
+  let transactions=0;
+  const transaction=cb=>{transactions++;return runTransaction(root,cb,options);};
+  const denied=e=>{
+   const value=String(e.code||e.message||'');
+   if(!/permission[_ -]denied/i.test(value))throw e;
+   return 'PERMISSION_DENIED';
+  };
+  // El observador del arnés no presta sus lecturas al SDK autenticado.
+  let access='not-read';
+  const read=async()=>{
+   try{const row=(await get(root)).val();access='ALLOW';return row;}
+   catch(e){access=denied(e);throw e;}
+  };
+  const path='sisventas/clientes/segunda',row=source.sisventas.clientes.segunda;
+  const revised={...row,activoRevision:row.activoRevision+1};
+  const target=ref(editor,path);
+  let edit='pending',release=()=>{};
+  try{
+   const seen=await new Promise((resolve,reject)=>{release=onValue(target,snap=>resolve(snap.val()),reject);});
+   a.deepEqual(seen,row);
+   const response=await runTransaction(target,v=>require('node:util').isDeepStrictEqual(v,row)?revised:undefined,options);
+   edit=response.committed?'committed':'aborted';
+  }catch(e){edit=denied(e);}finally{release();}
+  const changed=await em.get();
+  a.deepEqual(changed,edit==='committed'?put(source,path.split('/'),revised):source);
+  const valid=()=>ref(db,'sisventas').toString()===root.toString()&&changed.sv_chat_roles.u.activo===true&&
+   changed.sv_chat_roles.u.rol==='admin'&&changed.sv_access_resets.u.version===1&&
+   changed.sv_permisos.admin.acciones.clientes.eliminar===true&&
+   changed.sv_permisos.admin.indiceRevision===source.sv_permisos.admin.indiceRevision;
+  let outcome;
+  if(edit==='committed'){
+   try{outcome=await Conditional.commit({ref:ticket,after:plan.after.sisventas,read,transaction,valid});}
+   catch(e){outcome=denied(e);}
+   a.ok(['PERMISSION_DENIED','stale'].includes(outcome));
+  }else outcome='no-concurrent-edit';
+  a.deepEqual(await em.get(),changed);
+  a.deepEqual(Conditional.load(ticket).source,source);
+  return {access,edit,outcome,transactions,backupVerified:true,unchangedAtCommit:true,
+   reviewedRevision:row.activoRevision,storedRevision:changed.sisventas.clientes.segunda.activoRevision};
+ }finally{await env.cleanup();}
 }
 module.exports={state,prepare,run};
