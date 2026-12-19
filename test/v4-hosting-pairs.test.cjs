@@ -1,9 +1,15 @@
 'use strict';
 const fs=require('node:fs'),test=require('node:test'),assert=require('node:assert/strict');
 const files=require('../scripts/deploy-secure-hosting.cjs').files();
-test('el paquete incluye tres pares y el marcador mutable, sin marcadores huérfanos',()=>{
+test('V4 publica exclusivamente el par activo del índice y el marcador mutable, sin versiones retiradas',()=>{
  const apps=files.filter(f=>/^js\/app\.v/.test(f));
- assert.equal(apps.length,3);
+ const html=fs.readFileSync('index.html','utf8');
+ const version=html.match(/VERSION:\s*'(v4\.\d+\.\d+)-firebase'/)?.[1];
+ assert.ok(version,'Falta la versión activa de V4');
+ const scripts=Array.from(html.matchAll(/<script\b[^>]*\bsrc=["'](?:\.\/)?(js\/(?:app|core\/version)\.v[^"'?]+)(?:\?[^"']*)?["']/g),m=>m[1]);
+ assert.deepEqual(scripts,['js/core/version.'+version+'.js','js/app.'+version+'.js']);
+ assert.deepEqual(apps,[scripts[1]]);
+ assert.equal(fs.readFileSync('js/core/version.js','utf8').match(/SISVENTAS_PWA_VERSION\s*=\s*'([^']+)'/)?.[1],version);
  assert.ok(files.includes('js/core/version.js'));
  assert.deepEqual(files.filter(f=>/^js\/core\/version\.v/.test(f)).sort(),apps.map(f=>f.replace('/app.','/core/version.')).sort());
 });
