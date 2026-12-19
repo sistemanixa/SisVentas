@@ -97,7 +97,7 @@ test('Incorporar comisión legacy conserva duplicados y base pagada sin inventar
 test('Aprobación de comisión legacy y movimiento empresa no deja etapas parciales',async()=>{
  for(const tipo of ['comision','transporte'])for(const reject of [false,true]){
   const m={tipo,monto:50,estado:'pendiente',fecha:'2026-10-01',descripcion:'Solicitud ficticia',pct:5,gananciaBase:1000},f=createBackend({ctaemp:{e:{m}}}),p=f.page(),before=copy(f.state.sisventas);
-  p.load(['aprobarComision','aprobarMovEmp']);p.context.movsEmpData=[{...m,fbKey:'m'}];p.context.svConfirm=async()=>true;
+  p.load(['svCapturarContextoOperacion','aprobarComision','aprobarMovEmp']);p.context.movsEmpData=[{...m,fbKey:'m'}];p.context.svConfirm=async()=>true;
   if(reject)f.setRejectPatch(()=>{throw Object.assign(Error('Rechazo ficticio'),{statusCode:403});});
   await p.context[tipo==='comision'?'aprobarComision':'aprobarMovEmp']('m','e');
   if(reject){assert.deepEqual(f.state.sisventas,before);assert.equal(f.commits.length,0);}

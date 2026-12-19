@@ -1,0 +1,114 @@
+'use strict';
+// Ensayo aislado. Nunca recibe claves privadas, credenciales ni reglas.
+const {createHmac,randomBytes,KeyObject}=require('node:crypto');
+const same=require('node:util').isDeepStrictEqual;
+const {put,parts,child,digest}=require('../../cotizador/labor-guard');
+const {normalizeRtdb:normalize}=require('../../cotizador/payment-membership-index');
+const {receiver}=require('./demo-frame-receiver-399.cjs');
+const purposes=['receipt','annul','delivery','undoDelivery','clientAddress','clientDelete'];
+const check=(ok,reason)=>{if(!ok)throw Object.assign(Error(reason),{code:'SV_SHARED_LAB',reason})};
+function endpoint(){
+ const host=process.env.FIREBASE_DATABASE_EMULATOR_HOST,ns=process.env.SV_JOINT_EXCLUSIVE;
+ check(/^127\.0\.0\.1:[1-9]\d{3,4}$/.test(host)&&/^demo-joint-[0-9a-f]{8}-[0-9a-f]{4}$/.test(ns),'demo');
+ const port=+host.split(':')[1];
+ check(port>=1024&&port<=65535&&![4173,8080,8766,9046,24189,24204,24205,50861,53490,54658,60226,64314].includes(port),'port');
+ return 'http://'+host+'/shared.json?ns='+ns;
+}
+function createLab({request,current,publicKeys}){
+ const target=endpoint(),databaseURL=target.replace('/shared.json?','/?');
+ const keys={...publicKeys},pins=new Set(),secret=randomBytes(32);
+ for(const purpose of purposes){
+  const k=keys[purpose];
+  check(k instanceof KeyObject&&k.type==='public'&&k.asymmetricKeyType==='ed25519','key');
+  pins.add(k.export({format:'der',type:'spki'}).toString('hex'));
+ }
+ check(pins.size===purposes.length&&typeof request==='function','authority');
+ const actor=structuredClone(current());
+ check(actor?.uid==='u'&&actor.svAccessVersion===1&&!actor.svPasswordChangeRequired,'actor');
+ const session=()=>check(same(actor,current()),'session');
+ const mac=o=>createHmac('sha256',secret).update(databaseURL+digest(o)).digest('hex');
+ const call=opts=>request(target,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});
+ let seeded=false;
+ function rights(data){
+  session();
+  const profile=data.sv_chat_roles?.[actor.uid],reset=data.sv_access_resets?.[actor.uid];
+  check(profile?.activo===true&&profile.rol==='admin'&&!reset?.required&&reset?.version===actor.svAccessVersion,'profile');
+  check(data.sisventas?.config?.stockFlow?.ready&&data.sisventas.config.stockFlow.cutId==='fixture-cut','cut');
+  check(data.sv_client_history?.v1?.state?.ready===true&&data.sv_sale_financial_dependencies?.v1?.coverage&&data.sv_sale_delete_relations?.v1?.coverage,'indexes');
+ }
+ async function snapshot(empty=false){
+  session();
+  const res=await call({headers:{'X-Firebase-ETag':'true'}}),tag=res.headers.get('etag');
+  check(res.status===200&&tag,'read');
+  const value=await res.json();session();
+  if(empty){check(value===null,'occupied');return {tag}}
+  check(value&&seeded,'seed');
+  const {seal,...state}=value;
+  check(seal===mac(state),'seal');
+  rights(state.data);
+  return {tag,state};
+ }
+ async function save(tag,state,expires){
+  const body=JSON.stringify({...state,seal:mac(state)});
+  check(Buffer.byteLength(body)<2000000,'size');
+  session();check(expires===undefined||Date.now()<expires,'expired');
+  const r=await call({method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body});
+  await r.arrayBuffer();check(r.status!==412,'version');check(r.status===200,'put-'+r.status);
+  const after=await snapshot();
+  check(same(after.state,state),'readback');
+  return view(after.state);
+ }
+ const view=({revision,data})=>({revision,data});
+ async function seed(initial){
+  check(!seeded,'duplicate-seed');
+  const data=normalize(initial);rights(data);
+  check(!data.sv_labor_guard,'busy');
+  const {tag}=await snapshot(true);
+  check(!seeded,'duplicate-seed');seeded=true;
+  return save(tag,{revision:1,data});
+ }
+ async function read(){return view((await snapshot()).state)}
+ async function commit({revision,cfg,url,init,backup}){
+  const purpose=cfg.purpose,publicKey=keys[purpose];
+  check(purposes.includes(purpose)&&cfg.databaseURL===databaseURL&&publicKey.equals(cfg.publicKey)&&same(cfg.current(),actor),'binding');
+  const req=structuredClone(init),dest=new URL(url),copy=structuredClone(backup);
+  const {tag,state}=await snapshot();
+  check(revision===state.revision,'version');
+  const {frame}=req.demoFrame||{};
+  check(frame&&frame.purpose===purpose&&frame.actorUid===actor.uid&&frame.cutId==='fixture-cut','frame');
+  const {lease,patch,operationId}=frame,slot=digest(operationId);
+  check(!state.archive?.[slot]&&!state.data.sv_labor_guard,'duplicate');
+  const locked={...state.data,sv_labor_guard:lease};
+  receiver({purpose,databaseURL,current,publicKey,clients:true})(dest,req,locked);
+  const receipt=patch['sv_labor_receipts/'+lease.opId],ot=purpose==='delivery'||purpose==='undoDelivery';
+  const reader=p=>child(locked,parts(p));
+  check(req.redirect==='error'&&req.headers['x-sv-demo-frame-hash']===frame.frameHash,'transport');
+  if(ot){
+   require('./ot-history-exact.cjs').inspect(frame,purpose,actor,reader);
+   const t=JSON.parse(dest.searchParams.get('auth_variable_override')).token;
+   check(t.svClientHistoryWriterVersion===1&&t.svSaleDeleteRelationsWriterVersion===1&&
+    t.svOTDeliveryCommitVersion===1&&t.svOTLifecycleVersion===1&&t.svOTLifecycleOTKey===frame.otKey&&
+    t.svOTLifecycleKind==='delivery'&&t.svOTLifecycleRole===frame.role&&t.svOTLifecyclePermissionRevision===frame.permissionRevision&&
+    t.svOTLifecycleSaleKey===reader('sisventas/ordenes_trabajo/'+frame.otKey).ventaFbKey,'ot');
+   check(copy?.uid===actor.uid&&copy.operationId===lease.opId&&copy.requestHash===lease.digest&&digest(copy)===receipt.result.backupHash,'backup');
+  }else if(purpose==='clientAddress'||purpose==='clientDelete'){
+   require('./client-shared-tree.cjs').inspect(frame,actor,reader);
+  }else require('./v4-oc-demo-authority.cjs').inspect(frame,actor,reader);
+  let data=locked;
+  for(const [path,value]of Object.entries(patch))data=put(data,parts(path),value);
+  data=normalize(data);rights(data);
+  check(!data.sv_labor_guard&&same(data.sv_labor_receipts[lease.opId],normalize(receipt)),'receipt');
+  const entry={purpose,operationId,opId:lease.opId,frameHash:frame.frameHash,revision:revision+1,
+   backup:JSON.stringify(ot?copy:state.data),receipt:JSON.stringify(receipt)};
+  return save(tag,{revision:revision+1,data,archive:{...state.archive,[slot]:entry}},lease.expiresAt);
+ }
+ async function recover(id){
+  const {state}=await snapshot(),entry=state.archive?.[digest(id)];
+  if(!entry)return null;
+  const receipt=JSON.parse(entry.receipt),backup=JSON.parse(entry.backup);
+  check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_labor_receipts[entry.opId],normalize(receipt)),'receipt');
+  return {backup,receipt};
+ }
+ return Object.freeze({databaseURL,seed,read,commit,recover});
+}
+module.exports={createLab,endpoint};

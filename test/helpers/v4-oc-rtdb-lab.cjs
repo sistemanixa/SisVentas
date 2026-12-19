@@ -10,7 +10,7 @@ const Adapter=require('../../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../../js/core/purchase-order-sale-projection.v1');
 const Joint=require('../../js/core/v4/receipt-joint');
 const F=require('../../cotizador/sale-financial-dependencies-model');
-async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,beforePatch}){
+async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fetch,conditionalTrial,trace=[],lost=false,afterAcquire,prepareSeed,inventoryLeaves,verifiedOperator,indexedLeaves,authorizeFrame,clientFlow,beforePatch}){
  const url=new URL(databaseURL);
  assert.match(databaseURL,/^http:\/\/127\.0\.0\.1:\d+\/\?ns=demo-[a-z0-9-]+$/);
  assert.ok(!['8080','8766','4173','53490','24189','24204'].includes(url.port));
@@ -21,7 +21,7 @@ async function trial({kind,phase,databaseURL,accessToken,read,seed,fetchImpl=fet
  const [orderKey]=Object.keys(t.sisventas.ordenes),orderPath='sisventas/ordenes/'+orderKey;
  const order=await read(orderPath);
  let patch,intent,reply,commits=0;
- const handler=createLocalTrial({databaseURL,Adapter,Projection,Joint,accessToken,allowAnnul:true,inventoryLeaves,verifiedOperator,authorizeFrame,conditionalTrial,
+ const handler=createLocalTrial({databaseURL,Adapter,Projection,Joint,accessToken,allowAnnul:true,inventoryLeaves,verifiedOperator,indexedLeaves,authorizeFrame,conditionalTrial,
   businessAuth:{verifyIdToken:async token=>{assert.equal(token,'synthetic');return {uid:'actor',svAccessVersion:8};}},
   fetchImpl:async(u,o)=>{
    assert.equal(u.origin,url.origin);assert.equal(u.searchParams.get('ns'),url.searchParams.get('ns'));
@@ -91,11 +91,16 @@ module.exports={trial,install};
 
 // Security owns the disposable emulator. Use its already loaded rules. Business
 // writes go exclusively through the authenticated SDK context, never em.seed.
-async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,verifyClient,compete}){
+async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,lost=false,inventoryLeaves,verifiedOperator,indexedLeaves,authorizeFrame,clientFlow,verifyClient,compete}){
  const url=new URL(em.base),trace=[],writes=[];
  assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
  assert.match(em.ns,/^demo-[a-z0-9-]+$/);
  const databaseURL=url.origin+'/?ns='+em.ns;
+ if(indexedLeaves){
+  assert.ok(url.port&&!['8080','8766','4173','53490','24189','24204'].includes(url.port));
+  assert.equal(kind,'linked');assert.equal(inventoryLeaves,true);assert.equal(verifiedOperator,true);
+  assert.equal(typeof authorizeFrame,'function');
+ }
  const env=await initializeTestEnvironment({projectId:em.ns,database:{host:url.hostname,port:Number(url.port)}});
  let before,checked=false,contended=false;
  try{
@@ -126,7 +131,7 @@ async function probe({em,initializeTestEnvironment,api,kind,phase,deny=false,los
     return new Response(null,{status:403});
    }
   };
-  const result=await trial({kind,phase,databaseURL,trace,lost,inventoryLeaves,verifiedOperator,authorizeFrame,clientFlow,prepareSeed:async tree=>{
+  const result=await trial({kind,phase,databaseURL,trace,lost,inventoryLeaves,verifiedOperator,indexedLeaves,authorizeFrame,clientFlow,prepareSeed:async tree=>{
    await install(tree);
    if(deny)tree.sv_chat_roles.actor.activo=false;
   },accessToken:async()=>'synthetic',fetchImpl,read:p=>em.get(p),

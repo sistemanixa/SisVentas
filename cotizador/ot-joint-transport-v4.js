@@ -7,8 +7,8 @@ const F=require('./sale-financial-dependencies-model');
 const key=v=>typeof v==='string'&&/^[-A-Za-z0-9_]{1,128}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
 const fields='at,cutId,expectedRevision,hash,kind,lines,operationId,otKey';
 const deny=()=>{throw Error('Contexto de OT no disponible');};
-function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh,atomicCommit,now}){
- if(!databaseURL||[businessAuth?.verifyIdToken,Adapter?.create,isService,readAsUser,readFresh,atomicCommit].some(fn=>typeof fn!=='function'))
+function envelope({businessAuth,databaseURL},dispatch){
+ if(!databaseURL||typeof businessAuth?.verifyIdToken!=='function')
   throw TypeError('Faltan los puertos de OT');
  return async function handle(req,pathname,body){
   if(req.method!=='POST'||pathname!=='/v4/ot/materials')return {status:404,body:{}};
@@ -23,6 +23,13 @@ function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh
   let claims;
   try{claims=await businessAuth.verifyIdToken(header[1]);}catch{return reply(401,'rejected');}
   if(!key(claims?.uid)||claims.svPasswordChangeRequired===true)return reply(401,'rejected');
+  return dispatch({intent,operationId,claims,reply});
+ };
+}
+function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh,atomicCommit,now}){
+ if([Adapter?.create,isService,readAsUser,readFresh,atomicCommit].some(fn=>typeof fn!=='function'))
+  throw TypeError('Faltan los puertos de OT');
+ return envelope({businessAuth,databaseURL},async({intent,operationId,claims,reply})=>{
   const uid=claims.uid;
   let dispatched=false,conflict=false;
   try{
@@ -80,6 +87,28 @@ function create({businessAuth,databaseURL,Adapter,isService,readAsUser,readFresh
    if(dispatched&&result.committed===true&&result.operationId===operationId)return reply(200,'committed');
    return reply(503,'unknown');
   }catch{return !dispatched||conflict?reply(409,'rejected'):reply(503,'unknown');}
- };
+ });
 }
-module.exports={create};
+// Puerto exclusivo de laboratorio. No se registra en el router ni alterna
+// con atomicCommit al faltar cobertura, permiso o comprobante.
+function createCoordinatedTrial({businessAuth,databaseURL,mode,openStore,isService,atomicCommit}){
+ if(mode!=='v4-fictional'||atomicCommit!==undefined||typeof openStore!=='function'||typeof isService!=='function')
+  throw TypeError('Falta el proveedor coordinado de ensayo');
+ const Service=require('./ot-coordinated-delivery-local-v4');
+ return envelope({businessAuth,databaseURL},async({intent,operationId,claims,reply})=>{
+  if(intent.kind!=='delivery')return reply(409,'rejected');
+  const identity={uid:claims.uid,claims};
+  let store;
+  try{
+   store=await openStore();
+   const service=Service.create({mode,store,session:()=>identity,isService,leafWire:true});
+   const result=await service.execute(intent);
+   if(result?.committed===true&&result.operationId===operationId)return reply(200,'committed');
+  }catch{
+   // Una excepción del proveedor puede llegar después de la transacción.
+   // Conservar el intento para verificar sin repetir el envío.
+  }finally{await store?.close?.();}
+  return reply(503,'unknown');
+ });
+}
+module.exports={create,createCoordinatedTrial};

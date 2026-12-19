@@ -62,7 +62,7 @@ function select(image,clientKey,address,allowEmpty=false){
  check((allowEmpty||ids.length>0)&&ids.length<=62,'scope');
  return {clientKey,group:index.clienteKey,office:index.sedeKey,from,address,orders:ids.sort()};
 }
-function open({kind,store,session,checkpoint=()=>{}}){
+function open({kind,store,session,capture,checkpoint=()=>{}}){
  check(kind==='v4-fictional'&&store?.kind===kind&&typeof session==='function','lab');
  const current=()=>authority(store.image,session());
  function prepare({clientKey,address,...extra}){
@@ -142,7 +142,11 @@ function open({kind,store,session,checkpoint=()=>{}}){
    verified(t);
    check(digest(store.image)===review.source,'stale');
   };
-  const guard=createLaborGuard({store:b.store,clientAccounts:true,clientHistory:true,commercialPages:true,saleFinancialDependencies:true,operationalSummaries:true,uuid:randomUUID});
+  if(capture)for(const action of ['acquire','commit']){
+   const original=b.store[action];
+   b.store[action]=async(...args)=>{await capture(action,args);return original.apply(b.store,args);};
+  }
+  const guard=createLaborGuard({store:b.store,clientAccounts:true,clientHistory:true,commercialPages:true,saleFinancialDependencies:true,saleDeleteRelations:source.sv_sale_delete_relations?.config?.ready===true,operationalSummaries:true,uuid:randomUUID});
   const result=await guard.run(actor,async scope=>{
    recheck();
    for(const path of [cp,gp,'sisventas/clientes_unificados_indice/'+clientKey,...orders.flatMap(k=>[

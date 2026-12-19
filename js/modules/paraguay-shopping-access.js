@@ -356,7 +356,10 @@
       const share=document.createElement('button');share.type='button';share.className='catalogo-share';share.setAttribute('aria-label','Compartir producto');share.title='Compartir producto';
       share.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
       share.style.cssText='position:absolute;right:20px;bottom:20px;width:48px;height:48px;border:0;border-radius:50%;background:var(--green,#7fda91);color:var(--bg,#0b1320);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 12px #0003';
-      const card=modal.querySelector('.catalogo-modal-card');card.style.position='relative';modal.querySelector('.catalogo-modal-info').style.paddingBottom='84px';share.onclick=()=>root.SVPublicCatalog.share(key,products,share);card.appendChild(share);
+      const card=modal.querySelector('.catalogo-modal-card');card.style.position='relative';modal.querySelector('.catalogo-modal-info').style.paddingBottom='84px';
+      const owner=portalActive;
+      share.onclick=()=>root.SVPublicCatalog.share(key,products,share,()=>owner===portalActive&&owner?.());
+      card.appendChild(share);
     }
     const detailKeys=Object.entries(products).filter(([,product])=>eligible(product)&&[product.nombre,product.descripcion,product.codigo,product.marca].join(' ').toLowerCase().includes(panel.querySelector('[data-search]').value.toLowerCase())).map(([id])=>id);
     if(sourceUrl){

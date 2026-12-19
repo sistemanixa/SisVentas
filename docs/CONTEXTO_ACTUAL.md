@@ -7431,3 +7431,91 @@ Base de regresión 3f916389. 18.098 aprobadas, 13 omitidas en la tanda y revisad
 ### V4: cerrar la trazabilidad de la revisión local
 
 Sobre 39e63237 pasaron 21/21 controles de los archivos actualizados después de la regresión. Se verificó la sintaxis de los 55 JS modificados y el manifiesto sin conexión. El registro incluye 69 operaciones mapped y 114 pending. No equivale a cobertura de pruebas ni a disponibilidad remota.
+
+### V4: asignar los 61 casos de aceptación a seis equipos
+
+114 operaciones con responsable único, 56 de prioridad P0. Registro y matriz 14/14. La asignación no acredita ejecución real, disponibilidad ni permiso de escritura.
+
+### V4 revisión de 114 operaciones por vía de acceso
+
+Seis entregas para 39963ca1. Referencias y cobertura 16/16 Node. 36 condiciones o bloqueos registrados. Sin activación ni acceso real.
+
+### V4 Compras valida la imagen financiera antes de recibir y anular
+
+Integración de Arquitectura. Paridad de referencias y huella en ambos índices con las lecturas existentes. 10 pruebas locales sin omisiones, cobertura verificada. SQLite sin activación Firebase.
+
+### V4 Productos y proveedores revisan la selección y sesión antes de enviar
+
+99/99 focales. Renovado manifiesto y referencias de líneas. Pendiente exclusión de cambios remotos no hidratados al eliminar productos.
+
+### V4 Cuenta de empleado protege el movimiento confirmado
+
+110 pruebas combinadas de sesión, identificación, selección y cuenta. Comparación condicional de movimiento y rechazo de gastos vinculados. Comprobación local con datos ficticios.
+
+### V4 Domicilio con dos OT y perfil de laboratorio mínimo
+
+34/34 pruebas de preparación y referencias. Sólo ensayos, sin modificar usuarios existentes. El cambio de domicilio no crea stock. Falta confirmar el lote en el contrato integral.
+
+### V4 Compras prepara lotes por campo con índices y autorización
+
+27/27 pruebas locales. La variante exige autorización explícita, revisión correlativa e historial vigente. Se actualizan referencias y se distinguen 54 rutas mixtas. Sin habilitación ni admisión nativa.
+
+### V4 Bajas integrales condicionadas en proveedor de ensayo
+
+Dos pruebas focales. Respaldo, revalidación, recuperación y revocación en el proveedor condicional con ETag simulado. Sólo demo, sin cambiar el montaje de producción.
+
+### V4 ensayos condicionales de bajas de productos y compensación integral
+
+89/89 pruebas de catálogo y regresiones, 2/2 de bajas integrales. La ruta optativa compara ficha y revisión, conserva la ruta anterior sin proveedor. ETag preparado para emulador aislado. Sin habilitar transportes.
+
+### V4 vigencia de aprobaciones y vínculos de movimientos
+
+112/112 pruebas combinadas de cuentas de empleados, comisiones y catálogo. Se reconocen referencias históricas al gasto. Sin escrituras reales.
+
+### V4 paridad de recepción y anulación y comprobación de lote
+
+18/18 pruebas con entrega por hojas y recuperación. El sello de ensayo comprueba el alcance esperado sin atribuir permisos de escritura. Sólo datos ficticios.
+
+### V4 valida sesiones de catálogo, OT por campos y contrato de domicilio V2
+
+79/79 locales y 3/3 de contrato con fuente a5af4d9c. Ensayo de domicilio con dos OT confirmado en 2807eabd, 20 controles negativos. Entrega OT con índices rechazada en a5af4d9c incluso por hojas, sin activar. Registro de Tareas pendiente de retiro por falta de consumidor propio.
+
+### V4 segundo ciclo de entrega y reversión de OT
+
+23 pruebas pasaron en esta composición de transporte y recepción con índices activos. Doble ciclo SQLite local conserva ambos remitos sin reenvío. Falta la admisión de Firebase compartida.
+
+### V4 documenta admisión por circuito y reproduce bloqueo de Compras
+
+Dos casos de incompatibilidad comprobados con el contrato a5af4d9c. Ver docs/v4/operaciones-39963ca1.md. Sin activación.
+
+### V4 factura externa y períodos con confirmación coordinada
+
+21 focales y 60 en copia de Backend con datos ficticios. Revisar admisión en Firebase antes de activar. No se emitieron comprobantes. Regresión anterior 5a785f6b en 29 tandas aisladas, 18186 aprobadas y 13 omitidas de 18199.
+
+### V4 contrato firmado de laboratorio para compras y OT
+
+Gate optativo sólo loopback demo con receptor explícito. 45/45 pruebas de contrato y paquete tras incluir dependencia de verificación. Paquete visor 24 y 2 pruebas de enlaces en segunda ejecución. Aún falta admisión de escritura en el contrato RTDB con índices activos.
+
+### V4 entrega y reversión de OT con autorización de lote exacto en demo
+
+64/64 comprobaciones combinadas. Se conserva la observación independiente de Seguridad. La prueba de lote firmado y persistencia SQLite no demuestra autorización en el árbol comercial de Firebase.
+
+### V4 persistencia condicional en emulador de recepción, anulación, entrega y reversión
+
+Tres pruebas nativas de Seguridad en namespace demo vacío. Cuatro lotes firmados 101/77/42/40 destinos. Un 200 y un 412 por lote, respaldo y comprobante recuperados. Documento por escenario sin admisión del árbol compartido ni cambios de reglas reales.
+
+### V4 consolida pruebas nativas y límites de la integración de 114 operaciones
+
+Corte de código 7ff43c1a con 228/228 focales, 452 activos y cobertura verificados. Tres pruebas RTDB de lotes en documentos independientes. Pendiente admitir el mismo árbol compartido con índices activos. Sin publicación, cambios de perfiles ni datos reales.
+
+### V4 verifica continuidad de escrituras en una base RTDB de ensayo
+
+Tres pruebas locales de una URL demo, escritura con versión leída y cadena de imágenes confirmadas. El observador cuenta sólo cuerpos HTTP. Pendiente corrida conjunta en emulador.
+
+### V4 controla la permanencia de comprobantes entre revisiones RTDB
+
+Cuatro pruebas del observador. La revisión sellada debe avanzar de a uno y conservar las entradas previas del archivo.
+
+### V4 integra seis operaciones en un solo árbol RTDB de laboratorio
+
+86/86 casos Node, dos índices activos, misma identidad, siembra única. El primer control nativo completó 6 escrituras y 6 conflictos con revisiones 1 a 7. Se comprobará nuevamente el conjunto consolidado por cambios de 4 auxiliares. Sin activación ni datos reales.

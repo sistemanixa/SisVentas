@@ -12,19 +12,20 @@ const start = source.indexOf('async function _svCargaOperacion_guardarFacturaExt
 const end = source.indexOf('\nfunction ', start);
 
 function fixture({ duplicate = false, mismatch = false } = {}) {
-  let saved, apiCalls = 0;
+  let apiCalls = 0;
   const sale = { id: 'V-TEST', fbKey: 'test', total: 58080, items: [{ nombre: 'Original' }] };
   const fields = { tipo: '1', fecha: '2026-09-23', pv: '2', numero: '119', total: '58080', iva: '10080', cae: '86384383884227', 'cae-vto': '2026-10-03' };
   const elements = Object.fromEntries(Object.entries(fields).map(([k,v]) => ['factura-ext-'+k, {value:v}]));
   elements['factura-ext-archivo'] = { files: [{name:'original.pdf', type:'application/pdf', size:100}] };
   elements['factura-ext-guardar'] = {disabled:false};
   const notices = [];
+  const b=require('./helpers/labor-ui-flow.cjs').createBackend({ventas:{test:sale},comprobantesVenta:duplicate?{'123_1_2_119':{ventaFbKey:'other'}}:{}});
+  const page=b.page().context;
+  page.SVGuardedWrites=require('../js/core/guarded-writes');
   const ctx = {
     console, Date, setTimeout, clearTimeout,
     document: { getElementById: id => elements[id] || null, body:{contains:()=>true} },
-    window: { fbDB:{}, fbRef:(_,p)=>p, fbUpdate:()=>{},
-      fbGet:async()=>({val:()=> duplicate ? {ventaFbKey:'other'} : null}),
-      fbRunTransaction:async(_,fn)=>{ saved=fn(sale); return {committed:!!saved,snapshot:{val:()=>saved}}; }, fbSet:async()=>{} },
+    window:page,currentUserUid:'u',svCapturarContextoOperacion:()=>()=>true,
     _svResolverVentaRegistro:()=>sale, _puedeCargarFacturaExterna:()=>true,
     getMontoRaw:el=>Number(el.value), notify:m=>notices.push(m), _estadoFacturaExterna:()=>{},
     resolverClienteDeVenta:()=>({}), obtenerCuitClienteVenta:()=> '123',
@@ -32,12 +33,12 @@ function fixture({ duplicate = false, mismatch = false } = {}) {
     _datosFiscalesDesdeNombrePdf:()=>({tipoOriginal:1,tipo:1,puntoVenta:2,numero:mismatch?120:119}),
     _consultarFacturaExternaOficial:()=>{apiCalls++; throw Error('API no disponible');},
     fetch:()=>{apiCalls++; throw Error('API no disponible');},
-    svPartialInvoices:require('../js/modules/partial-invoices'), FB_PATHS:{ventas:'ventas'},
+    svPartialInvoices:require('../js/modules/partial-invoices'), FB_PATHS:{ventas:'sisventas/ventas'},
     currentUser:'Admin', importeComprobanteVenta:String, renderDetalleVenta:()=>{}, abrirResumenFactura:()=>{}
   };
   vm.createContext(ctx);
   vm.runInContext(source.slice(start,end),ctx);ctx.guardarFacturaExterna=ctx._svCargaOperacion_guardarFacturaExterna;
-  return {ctx,notices,result:()=>({saved,apiCalls})};
+  return {b,ctx,notices,result:()=>({saved:b.commits.length?b.get('sisventas/ventas/test'):undefined,apiCalls})};
 }
 
 test('guarda PDF y datos manuales aunque la API no esté disponible',async()=>{
@@ -58,5 +59,36 @@ for (const [name,options] of [['duplicados',{duplicate:true}],['datos distintos 
     const f=fixture(options); await f.ctx.guardarFacturaExterna('V-TEST');
     assert.equal(f.result().saved,undefined); assert.equal(f.result().apiCalls,0);
     assert.ok(f.notices.some(m=>m.includes('No se pudo guardar')));
+  });
+}
+
+test('acuse perdido y relectura del PDF conservan una única auditoría',async()=>{
+  const {ctx,b,notices}=fixture();
+  const real=ctx.window.SVLaborWrites;
+  let ts=1;
+  ctx._leerAdjuntoFacturaExterna=async()=>({nombre:'original.pdf',data:'pdf-test',ts:ts++});
+  ctx.window.SVLaborWrites={atomic:async o=>{await real.atomic(o);throw Error('sin acuse');}};
+  await ctx.guardarFacturaExterna('V-TEST');
+  assert.ok(notices.some(m=>m.includes('vinculada a la venta')));
+  ctx.window.SVLaborWrites=real;
+  await ctx.guardarFacturaExterna('V-TEST');
+  assert.equal(notices.filter(m=>m.includes('vinculada a la venta')).length,2);
+  assert.equal(b.commits.length,1);
+  assert.equal(b.state.sisventas.ventas.test.audit.length,1);
+  assert.equal(b.state.sisventas.comprobantesVenta['123_1_2_119'].ventaFbKey,'test');
+});
+for(const caso of ['registro concurrente','otra conversión','rechazo','sin coordinación','revocación']){
+  test('sin éxito parcial ante '+caso,async()=>{
+    const {ctx,b,notices}=fixture(),data=b.state.sisventas;
+    if(caso==='registro concurrente')b.setHook(()=>{data.comprobantesVenta['123_1_2_119']={ventaFbKey:'otra'};});
+    if(caso==='otra conversión')b.setHook(()=>{data.ventas.test.conversionId='nueva';});
+    if(caso==='rechazo')b.setRejectPatch(()=>{throw Error('denegado');});
+    if(caso==='sin coordinación')ctx.window.SVLaborWrites=null;
+    if(caso==='revocación')ctx._leerAdjuntoFacturaExterna=async()=>{ctx._puedeCargarFacturaExterna=()=>false;return {};};
+    await ctx.guardarFacturaExterna('V-TEST');
+    assert.equal(b.commits.length,0);
+    assert.equal(data.ventas.test.factura,undefined);
+    assert.equal(data.comprobantesVenta['123_1_2_119']?.ventaFbKey,caso==='registro concurrente'?'otra':undefined);
+    assert.ok(!notices.some(m=>m.includes('vinculada a la venta')));
   });
 }

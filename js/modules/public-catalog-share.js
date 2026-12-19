@@ -36,7 +36,9 @@
   notice.replaceChildren();const label=document.createElement('span');label.textContent=text;notice.appendChild(label);
   if(url){const input=document.createElement('input');input.type='text';input.readOnly=true;input.value=url;input.setAttribute('aria-label','Enlace del producto');input.style.cssText='display:block;width:100%;min-width:180px;margin-top:8px';input.onclick=()=>input.select();notice.appendChild(input);input.focus();input.select();}
  }
- async function share(key,products,button){
+ async function share(key,products,button,active){
+  const valid=()=>button.isConnected!==false&&typeof active==='function'&&active()&&['admin','distribuidora'].includes(root.currentRole);
+  if(button.disabled||!valid())return;
   if(!project(products[key])){shareNotice(button,'Este producto no está publicado en el catálogo.');return;}
   button.disabled=true;shareNotice(button,'Preparando enlace…');
   const url=new URL('catalogo.html','https://ventas.sistemanixa.com/');url.searchParams.set('producto',key);
@@ -47,13 +49,20 @@
    // Iniciar el portapapeles dentro del clic conserva el permiso del navegador.
    let copy;
    if(root.ClipboardItem&&navigator.clipboard?.write){
-    copy=navigator.clipboard.write([new root.ClipboardItem({'text/plain':publish.then(()=>new Blob([url.href],{type:'text/plain'}))})]).then(()=>true,()=>false);
+    const content=publish.then(()=>{
+     if(!valid())throw Error('La sesión cambió.');
+     return new Blob([url.href],{type:'text/plain'});
+    });
+    content.catch(()=>{}); // El navegador puede rechazar el permiso sin consumir el contenido.
+    copy=navigator.clipboard.write([new root.ClipboardItem({'text/plain':content})]).then(()=>true,()=>false);
    }
    await publish;clearTimeout(timer);
+   if(!valid())return;
    let copied=copy?await copy:false;
+   if(!valid())return;
    if(!copied&&navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(url.href);copied=true;}catch(_){}}
-   shareNotice(button,copied?'✓ Enlace copiado. Ya podés pegarlo y enviarlo.':'El navegador no permitió copiar. Copiá este enlace:',copied?null:url.href);
-  }catch(e){shareNotice(button,'No se pudo preparar el enlace. Revisá la conexión y volvé a presionar compartir.');}
+   if(valid())shareNotice(button,copied?'✓ Enlace copiado. Ya podés pegarlo y enviarlo.':'El navegador no permitió copiar. Copiá este enlace:',copied?null:url.href);
+  }catch(e){if(valid())shareNotice(button,'No se pudo preparar el enlace. Revisá la conexión y volvé a presionar compartir.');}
   finally{clearTimeout(timer);button.disabled=false;}
  }
  root.SVPublicCatalog={project,share,syncProduct};

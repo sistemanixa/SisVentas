@@ -4,8 +4,7 @@
 const {isDeepStrictEqual:same}=require('node:util');
 const Consumer=require('./purchase-receipt-internal-consumer-v4');
 const Authority=require('./purchase-receipt-authority-v4');
-const {digest}=require('./sale-financial-dependencies-model');
-const financialRoot=require('./sale-financial-dependencies-model').ROOT;
+const {digest,image,ROOT:financialRoot}=require('./sale-financial-dependencies-model');
 const historyState='sv_client_history/v1/state';
 const indexProof=tx=>digest(['sv_client_history_config',historyState].map(p=>[p,tx.read(p)]));
 // Derived destinations are calculated only inside the trusted server snapshot.
@@ -33,7 +32,13 @@ async function coordinate(r,expected,readFresh){
   check(await raw(root)===null&&await raw('sv_client_history/v1')===null);
   return patch;
  }
- check(cfg?.ready===true&&coverage!==null&&state?.ready===true);
+ check(cfg?.ready===true&&coverage?.unresolved===0&&state?.ready===true);
+ // A matching digest alone cannot prove that the indexed references are intact.
+ // raw memoizes both points for the projection and the final conditional write.
+ const old=image(path,before),next=image(path,after);
+ check(old&&next&&same({...old,sourceHash:next.sourceHash},next));
+ check(same(await raw(root+'/records/'+digest(path)),old));
+ check(same(await raw(root+'/sales/'+old.saleKey),{generation:coverage.generation,sourceHash:old.sourceHash}));
  await finance.augment({patch,raw,get});
  check(patch[root+'/coverage']?.revision===coverage.revision+1);
  await history.augment({patch,raw,get,enabled:true});
