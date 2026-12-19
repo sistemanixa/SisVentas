@@ -31445,7 +31445,7 @@ function cargarConfigGeneral() {
     _v('cfg-empresa-tel', d.tel);
     _v('cfg-empresa-email', d.email);
     _v('cfg-empresa-web', d.web);
-    svAfCargar(d);
+    if (document.getElementById('af-cuit')) svAfCargar(d);
   });
   window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/tipoCambio')).then(function(snap) {
     if (!vigente()) return;
@@ -32170,7 +32170,16 @@ function guardarDatosEmpresa(btn) {
   };
   if (window.fbDB) {
     return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/config/empresa'), datos)
-      .then(function(){ if(vigente()) if(svAf('cuit')){if(svAfId()!==datos.cuit.replace(/\D/g,''))svAfCargar(datos);else if(!svAf('cuit').guardado?.domicilio&&!svAf('dir').value)svAf('dir').value=datos.dir;} notify('Datos de la empresa guardados'); });
+      .then(function(){
+        if (!vigente()) return;
+        const campo = document.getElementById('af-cuit');
+        if (campo) {
+          const direccion = document.getElementById('af-dir');
+          if (svAfId() !== datos.cuit.replace(/\D/g,'')) svAfCargar(datos);
+          else if (!campo.guardado?.domicilio && direccion && !direccion.value) direccion.value = datos.dir;
+        }
+        notify('Datos de la empresa guardados');
+      });
   } else { notify('Sin conexión'); }
 }
 function abrirPortalProveedor(fbKey) {

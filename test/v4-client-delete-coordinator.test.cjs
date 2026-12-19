@@ -9,7 +9,7 @@ const {fixture}=require('./helpers/scoped-client-fixture.cjs');
 const {ticket,create}=require('../js/core/v4/admin-delete-controller');
 const group={scope:'grupo',groupKey:'grupo1'};
 const site=clientKey=>({scope:'domicilio',groupKey:'grupo1',clientKey});
-async function setup(t,linked=false,prepare=()=>{}){
+async function setup(t,linked=false,prepare=()=>{},prepareClients=()=>{}){
  const f=fixture(),raw={};
  for(const name of ['clientes','clientes_unificados','clientes_unificados_indice'])raw[name]=f.row(name);
  for(const k of ['principal','segunda']){
@@ -17,6 +17,7 @@ async function setup(t,linked=false,prepare=()=>{}){
   f.group.sedes['sede_'+k].activo=false;
  }
  raw.ventas={v:{id:'V1',clienteFbKey:linked?'segunda':'otro',total:500,responsableUid:'u',fecha:'2026-11-01'}};
+ prepareClients(raw);
  const {state}=await createCoordinatedBackend(raw);
  const marker=owner=>({kind:'v4-fictional',owner});
  state.sisventas.credencialesPorCliente={principal:{demoA:marker('principal')},otro:{demoC:marker('otro')}};
@@ -201,4 +202,87 @@ test('conflicto posterior conserva recibo pero impide acreditar un archivo alter
  a.deepEqual(await h.send('resolve',r),receipt);
  a.throws(()=>restore({mode:'v4-fictional',vault,destination,receipt,uid:'u'}));
  a.equal(fs.existsSync(destination),false);
+});
+
+
+function sharedContact(raw){
+ const shared={telefono:'0000001234',email:'contacto@example.invalid'};
+ for(const key of ['principal','segunda','otro'])Object.assign(raw.clientes[key],shared);
+ Object.assign(raw.clientes.otro,{activo:true,activoRevision:9,dir:'Local ajeno'});
+ raw.clientes_unificados.grupo2={esquema:1,principalLegacyFbKey:'otro',nombre:'Otro',legacyFbKeys:['otro'],
+  cantidadSedes:1,sedes:{sede_otro:{legacyFbKey:'otro',legacyId:'700',direccion:'Local ajeno',activo:true}}};
+ raw.clientes_unificados_indice.otro={clienteKey:'grupo2',sedeKey:'sede_otro'};
+}
+function reconnect(f,events,interrupt){
+ const {host}=f.connect('u',interrupt);
+ const journal=path.join(f.directory,'intento.json');
+ const storage={
+  getItem(slot){
+   if(!fs.existsSync(journal))return null;
+   const saved=JSON.parse(fs.readFileSync(journal,'utf8'));
+   a.equal(saved.slot,slot);
+   return saved.value;
+  },
+  setItem(slot,value){fs.writeFileSync(journal,JSON.stringify({slot,value}),{flag:'wx',flush:true});},
+  removeItem(slot){a.ok(this.getItem(slot));fs.unlinkSync(journal);}
+ };
+ const api=create({...host,storage,send(action,data){
+  events.push(action);
+  if(action==='confirm'||action==='cancel')a.deepEqual(JSON.parse(fs.readFileSync(journal,'utf8')).value,JSON.stringify(data));
+  return host.send(action,data);
+ }});
+ return {api,close(){api.dispose();host.close();}};
+}
+for(const stage of ['committed','staged'])test('controlador con diario en disco y contacto compartido · '+stage,async t=>{
+ const f=await setup(t,false,undefined,sharedContact),events=[];
+ const first=reconnect(f,events,s=>{if(s===stage)throw Error('interrupción de ensayo');});
+ const db=path.join(f.directory,'client-coordinator.sqlite'),before=rows(db);
+ const raw=f.state.sisventas;
+ const request=first.api.request(group);
+ const review=await first.api.preview(request);
+ a.equal(review.counts.credenciales,2);
+ a.equal(raw.clientes.principal.activo,false);a.equal(raw.clientes.segunda.activo,false);
+ const task=first.api.confirm(review);
+ a.equal(first.api.confirm(review),task);
+ a.equal((await task).status,'unknown');
+ a.deepEqual(first.api.pending(),ticket(review));
+ first.close();
+ const second=reconnect(f,events);
+ a.deepEqual(second.api.pending(),ticket(review));
+ const result=await second.api.cancel(second.api.pending());
+ a.equal(second.api.pending(),null);
+ second.close();
+ const third=reconnect(f,events);
+ a.equal(third.api.pending(),null);
+ a.deepEqual(await third.api.resolve(ticket(review)),result);
+ if(stage==='staged'){
+  a.equal(result.status,'cancelled');
+  a.deepEqual(events,['preview','confirm','resolve','cancel','resolve']);
+  a.equal(f.read(review.id,'archives'),null);
+  a.equal(f.read('sv_labor_receipts/'+review.id),null);
+  a.deepEqual(rows(db),before);
+ }else{
+  a.equal(result.status,'committed');
+  a.deepEqual(await third.api.backup(result),result);
+  a.deepEqual(events,['preview','confirm','resolve','resolve','backup']);
+  const active=rows(db);
+  a.equal(active.filter(r=>r.k.startsWith('sv_labor_receipts/')).length,1);
+  a.deepEqual(f.read('sisventas/clientes'),{otro:raw.clientes.otro});
+  a.deepEqual(f.read('sisventas/clientes_unificados'),{grupo2:raw.clientes_unificados.grupo2});
+  a.deepEqual(f.read('sisventas/clientes_unificados_indice'),{otro:raw.clientes_unificados_indice.otro});
+  a.deepEqual(f.read('sisventas/credencialesPorCliente'),{otro:raw.credencialesPorCliente.otro});
+  a.deepEqual(f.read('sisventas/ventas'),raw.ventas);
+  const expected={};
+  apply(expected,require('../cotizador/client-account-directory').prepare({
+   clients:{otro:raw.clientes.otro},index:{otro:raw.clientes_unificados_indice.otro},
+   structures:{grupo2:raw.clientes_unificados.grupo2}
+  }));
+  const norm=require('../cotizador/payment-membership-index').normalizeRtdb;
+  a.deepEqual(norm(f.read('sv_client_accounts').v1.directory),norm(expected.sv_client_accounts.v1.directory));
+  const recovered=restore({mode:'v4-fictional',vault:path.join(f.directory,'vault'),
+   destination:path.join(f.directory,'recuperado'),receipt:result,uid:'u'});
+  a.deepEqual(rows(recovered),before);
+  a.deepEqual(rows(db),active);
+ }
+ third.close();
 });
