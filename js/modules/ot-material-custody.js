@@ -274,14 +274,18 @@
     try { return await lifecycle.save(original,draft,options); }
     catch (error) {
       // Sólo conciliar el intento que acabamos de despachar, nunca uno anterior.
+      // El puerto directo simple conserva el pendiente para la relectura explícita al reabrir.
+      var returning=options.kind==='return';
+      if(returning&&!lifecycle.hasJointCommit?.())throw error;
+      // Al salir de la ficha, conciliar la devolución sin pintar la nueva vista.
       if(error?.code!=='SV_STOCK_WRITE_UNCONFIRMED'||!error.operationId||
-         lifecycle!==window.SVOTLifecycle||!view.visible()||typeof lifecycle.resolve!=='function')throw error;
+         lifecycle!==window.SVOTLifecycle||!(returning?view.session():view.visible())||typeof lifecycle.resolve!=='function')throw error;
       var result;
       try {result=await lifecycle.resolve(original);} catch (_) {throw error;}
       var cert=result?.ot?.stockTransition;
       if(lifecycle!==window.SVOTLifecycle||!view.session()||!result?.confirmed||
          result.status!=='committed'||result.operationId!==error.operationId||result.ot?.fbKey!==view.key||
-         cert?.operationId!==error.operationId||cert.otKey!==view.key||cert.kind!==options.kind)throw error;
+         cert?.operationId!==error.operationId||cert.otKey!==view.key||cert.kind!==(options.kind==='return'?'returnReceived':options.kind))throw error;
       return result;
     }
   }
@@ -294,7 +298,7 @@
     if(!original||original.fbKey!==ot.fbKey||!view.visible())return Promise.reject(Error('La OT cambió. Volvé a abrirla.'));
     var opts={kind:options?.kind || 'custody',action:action || '',...(options?.prepared?{prepared:options.prepared}:{})};
     var promise = window.SVOTLifecycle
-      ? (opts.kind==='custody'?saveWithEvidence(original,ot,opts,view):window.SVOTLifecycle.save(original,ot,opts)).then(function(result){Object.assign(ot,result.ot);return result;})
+      ? saveWithEvidence(original,ot,opts,view).then(function(result){Object.assign(ot,result.ot);return result;})
       : Promise.reject(new Error('Recargá la aplicación para guardar la rendición de forma segura.'));
     var materialCard = document.getElementById('ot-materiales-card');
     var scrollContainer = materialCard;
@@ -496,7 +500,7 @@
     window.otWizardRefrescar?.();
   });
 
-  // Delivery and its receipt are one OT transaction. Neither operation consumes stock.
+  // Delivery and its receipt are one OT transaction. Stock changes only on physical transfer.
   var deliveryBusy = false;
   function deliveryFingerprint(ot) {
     return JSON.stringify({id:ot.id || '',venta:ot.ventaFbKey || ot.ventaId || '',tecnico:ot.tecnico || '',estado:ot.estado || '',materiales:(ot.materiales || []).map(function(raw) {
@@ -659,7 +663,7 @@
     var confirmed=confirmedView(ot,'ot.entregarMateriales');
     var baseline = JSON.parse(JSON.stringify(ot)), user = window.fbAuth?.currentUser, uid = window.currentUserUid, role = window.currentRole, db = window.fbDB;
     var epoch = window._svOperacionesSesionEpoch || 0, revision = window.PERMISOS_ROLES?.[role]?.indiceRevision, context = window.svCapturarContextoOperacion?.();
-    var valid = function(){return confirmed.visible()&&!!user && user.uid === uid && user === window.fbAuth?.currentUser && uid === window.currentUserUid && role === window.currentRole && db === window.fbDB && epoch === (window._svOperacionesSesionEpoch || 0) && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && (!context || context()) && currentOT() === ot && deliveryAllowed(ot) && deliveryFingerprint(ot) === deliveryFingerprint(baseline);};
+    var valid = function(){return confirmed.visible()&&!!user && user.uid === uid && user === window.fbAuth?.currentUser && uid === window.currentUserUid && role === window.currentRole && db === window.fbDB && epoch === (window._svOperacionesSesionEpoch || 0) && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && (!context || context()) && currentOT() === ot && ot._svListRevision === baseline._svListRevision && ot.stockFlowRevision === baseline.stockFlowRevision && deliveryAllowed(ot) && deliveryFingerprint(ot) === deliveryFingerprint(baseline);};
     deliveryBusy = true;
     var finish;
     try {

@@ -39,6 +39,22 @@ async function coordinate(r,expected,readFresh){
  check(old&&next&&same({...old,sourceHash:next.sourceHash},next));
  check(same(await raw(root+'/records/'+digest(path)),old));
  check(same(await raw(root+'/sales/'+old.saleKey),{generation:coverage.generation,sourceHash:old.sourceHash}));
+ for(const token of old.tokens){
+  check(await raw(root+'/aliases/'+token+'/'+old.saleKey)===true);
+  check(await raw(root+'/references/'+token+'/'+digest(path))===true);
+ }
+ // A cost change must not silently repair a stale sale or payment history.
+ // Use the same point snapshot as the final OLD checks, without the new overlay.
+ const prior={[path]:structuredClone(before)};
+ await history.augment({patch:prior,raw,get:raw,enabled:true});
+ // A state-only revision advance is not a change to the commercial rows.
+ for(const key of Object.keys(prior))if(key!==path)
+  check(key===historyState&&same(prior[key],{...state,revision:state.revision+1}));
+ for(const [key,value] of expected){
+  if(!key.startsWith('sv_client_history/v1/sources/')||!value?.row)continue;
+  const {revision,generation}=value.row;
+  check(generation===state.generation&&Number.isSafeInteger(revision)&&revision>0&&revision<=state.revision);
+ }
  await finance.augment({patch,raw,get});
  check(patch[root+'/coverage']?.revision===coverage.revision+1);
  await history.augment({patch,raw,get,enabled:true});
