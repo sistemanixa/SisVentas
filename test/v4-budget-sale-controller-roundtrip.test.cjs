@@ -21,7 +21,7 @@ function session(c){
  c.SVServiceAuth.headers=async(base,...rest)=>({...base,...await auth(base,...rest)});
 }
 const functions=[
- '_svAplicarHistorialPagosVenta',
+ 'esVentaDeReclamo','_svAplicarHistorialPagosVenta',
  '_svPagoValido','ventasPagosV3Activo',
  '_svModeloVentasCanonico',
  'precioGremioARSDesdeProducto','_svClienteClaves','_svResumenVentaCanonico','ventasPagosV3Invocar',

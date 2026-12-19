@@ -67,7 +67,7 @@ function lab(){
   c.SVLaborWriteRecovery=require('../js/core/labor-write-recovery').create(c);
   c.SVFinancialCommands=require('../js/core/financial-commands').create(c);
   for(const [id,v] of Object.entries({'cob-venta':'V-001','cob-medio':'Efectivo','cob-fecha':'2026-12-01'}))ui.node(id).value=v;
-  ui.node('cob-archivo').files=[];
+  ui.node('cob-documento').files=[];
   async function pay(){
    await c.registrarPago();
    if(errors.length)throw errors[0];
@@ -87,7 +87,18 @@ function history(page){
  const panel=page.html().split('id="venta-detalle-pagos"')[1]?.split('id="venta-detalle-auditoria"')[0];
  a.ok(panel);return panel;
 }
+function indicators(page){
+ const section=page.html().split('id="venta-detalle-metricas"')[1]?.split('id="venta-detalle-seguimiento"')[0];
+ a.ok(section);return section;
+}
+function hidden(page){
+ const panel=indicators(page);
+ a.match(panel,/Total venta/);a.match(panel,/Pagado/);a.match(panel,/Saldo/);
+ a.doesNotMatch(panel,/\$\s*(?:20|30|50|150|180),00|Ver cobros|abrirCobrosDesdeDetalleVenta|% de la venta|cancelado|pendiente de cobro/);
+ a.doesNotMatch(page.html(),/>Señado<|>Pago total<|>Pendiente de pago</);
+}
 function unavailable(page,state){
+ hidden(page);
  a.equal(state.status,'error');a.equal(state.payments,null);
  const html=history(page);
  a.match(html,/Historial no disponible/);a.match(html,/reintentarHistorialPagosVenta\(\)/);
@@ -96,6 +107,8 @@ function unavailable(page,state){
 function visible(page,state,paid,count){
  a.equal(state.status,'ready');a.equal(state.paidAmount,paid);
  a.equal(page.c._ventaDetalleActual.totalPagado,paid);
+ a.ok(indicators(page).includes('$'+paid+',00'));
+ a.ok(indicators(page).includes('$'+(200-paid)+',00'));
  const html=history(page);
  a.equal((html.match(/data-sale-payment/g)||[]).length,count);
  a.ok(html.includes('Saldo pendiente: $'+(200-paid)));
@@ -143,7 +156,7 @@ test('Respuesta de venta anterior al cobro descartada al avanzar la revisión en
  const hold=new Promise(r=>{release=r;}),reading=new Promise(r=>{started=r;});
  x.f.onRead=async path=>{if(path===sp){started();await hold;}};
  const stale=d.detail();await reading;
- try{await p.pay();received(x,p);a.equal(x.responses[0].historyStatus,'ready');}
+ try{hidden(d);await p.pay();received(x,p);a.equal(x.responses[0].historyStatus,'ready');}
  finally{release();}
  unavailable(d,await stale);a.deepEqual(x.paths,points);
  visible(d,await d.detail(true),50,2);
@@ -163,7 +176,17 @@ test('Anular desde el emisor real conserva el cobro en el historial, resta sólo
 test('Cambio de revisión de permisos después de leer la venta descarta la consulta sin mostrar pagos',async()=>{
  const x=lab(),d=x.page();
  x.f.onRead=path=>{if(path===sp)d.c.PERMISOS_ROLES.admin.indiceRevision++;};
- a.equal((await d.detail()).status,'idle');
+ a.equal((await d.detail()).status,'idle');hidden(d);
  a.doesNotMatch(history(d),/data-sale-payment|Registrar pago|Saldo pendiente:/);
  a.deepEqual(x.paths,points.slice(0,2));a.equal(x.sent.length,0);
+});
+test('Vía regional sin indicador SDK mantiene la lectura previa durante la consulta',async()=>{
+ const x=lab(),d=x.page();d.c.SVSalePaymentHistorySDK=false;
+ let calls=0;
+ d.c.SVCommercialOwnership.request=async()=>{calls++;throw Error('Local sin conexión');};
+ const task=d.detail();
+ a.match(indicators(d),/\$180,00/);
+ a.equal((await task).status,'error');a.equal(calls,1);
+ a.match(indicators(d),/\$20,00/);a.match(indicators(d),/\$180,00/);
+ a.deepEqual(x.paths,[]);a.equal(x.sent.length,0);
 });

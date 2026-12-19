@@ -44464,8 +44464,9 @@ async function revisarBorradoClienteV4(el){
 }
 
 async function eliminarCliente(el) {
-  if(el.dataset.alcance)return revisarBorradoClienteV4(el);
   if (!esAdmin() || !window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede eliminar clientes'); return; }
+  if(!el?.dataset)return;
+  if(el.dataset.alcance)return revisarBorradoClienteV4(el);
   var sesion=svCapturarContextoOperacion(),db=window.fbDB;
   function vigente(){return sesion()&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar');}
   if(!db||!vigente())return;
@@ -57689,11 +57690,15 @@ function renderDetalleVenta(v) {
   var historialPagosError = !historialPagosListo && !historialPagosCargando;
   var pagosHistorialDetalle = historialPagosListo ? estadoHistorialPagos.payments : [];
   var pagos = pagosHistorialDetalle.filter(_svPagoValido);
-  var pagado = historialPagosListo ? estadoHistorialPagos.paidAmount : (resumenPostventa ? resumenPostventa.paidCents/100 : _svResumenPagoLegacyVenta(v));
-  var estadoPagoReal = _estadoPagoPorImporteDetalle(total, pagado, v);
-  ep = ESTADO_PAGO[estadoPagoReal] || ep;
-  var saldo = Math.max(0, total - pagado);
-  var porcPagado = total > 0 ? Math.min(100, (pagado / total) * 100) : 0;
+  var pagosSinVerificar = window.SVSalePaymentHistorySDK === true && !historialPagosListo;
+  var pagado = pagosSinVerificar ? null : historialPagosListo ? estadoHistorialPagos.paidAmount : (resumenPostventa ? resumenPostventa.paidCents/100 : _svResumenPagoLegacyVenta(v));
+  if (pagosSinVerificar) {
+    ep = { label: historialPagosCargando ? 'Consultando pagos' : 'Pagos sin verificar', color:'var(--text3)', icon:historialPagosCargando ? 'ti-loader-2 ti-spin' : 'ti-alert-circle' };
+  } else {
+    ep = ESTADO_PAGO[_estadoPagoPorImporteDetalle(total, pagado, v)] || ep;
+  }
+  var saldo = pagosSinVerificar ? null : Math.max(0, total - pagado);
+  var porcPagado = !pagosSinVerificar && total > 0 ? Math.min(100, (pagado / total) * 100) : 0;
   var comisionDetalle = 0;
   if (Array.isArray(v.comisiones)) {
     comisionDetalle = v.comisiones.reduce(function(s,c){ return s + (parseFloat(c.monto)||0); }, 0);
@@ -57757,8 +57762,12 @@ function renderDetalleVenta(v) {
     : (conflictoVinculoOTDetalle ? 'Revisar vínculo' : (puedeCrearOTDesdeVenta ? '<span style="color:var(--blue)"><i class="ti ti-plus" style="font-size:16px;margin-right:4px"></i>Crear OT</span>' : '—'));
   var metricVentaHtml = '<div class="metrics" id="venta-detalle-metricas" style="margin-bottom:12px;grid-template-columns:repeat(3,minmax(0,1fr))">' +
     '<div class="metric"><div class="m-label">Total venta</div><div class="m-value">' + importeComprobanteVenta(total) + '</div><div class="m-sub">' + ep.label + '</div></div>' +
-    '<div' + kpiPagosAttrs + '><div class="m-label">Pagado</div><div class="m-value" style="color:var(--green)">' + importeComprobanteVenta(pagado) + '</div><div class="m-sub">' + (esSinCargoDetalle ? 'No requiere cobro' : (porcPagado.toFixed(0) + '% de la venta' + (pagado > 0 ? ' · Ver cobros' : ''))) + '</div></div>' +
-    '<div class="metric"><div class="m-label">Saldo</div><div class="m-value" style="color:' + (saldo > 0 ? 'var(--amber)' : 'var(--green)') + '">' + importeComprobanteVenta(saldo) + '</div><div class="m-sub">' + (esSinCargoDetalle ? 'Trabajo sin cargo' : (saldo > 0 ? 'pendiente de cobro' : 'cancelado')) + '</div></div>' +
+    (pagosSinVerificar
+      ? ['Pagado','Saldo'].map(function(label) {
+          return '<div class="metric"><div class="m-label">' + label + '</div><div class="m-value">—</div></div>';
+        }).join('')
+      : '<div' + kpiPagosAttrs + '><div class="m-label">Pagado</div><div class="m-value" style="color:var(--green)">' + importeComprobanteVenta(pagado) + '</div><div class="m-sub">' + (esSinCargoDetalle ? 'No requiere cobro' : (porcPagado.toFixed(0) + '% de la venta' + (pagado > 0 ? ' · Ver cobros' : ''))) + '</div></div>' +
+        '<div class="metric"><div class="m-label">Saldo</div><div class="m-value" style="color:' + (saldo > 0 ? 'var(--amber)' : 'var(--green)') + '">' + importeComprobanteVenta(saldo) + '</div><div class="m-sub">' + (esSinCargoDetalle ? 'Trabajo sin cargo' : (saldo > 0 ? 'pendiente de cobro' : 'cancelado')) + '</div></div>') +
   '</div>' +
   '<div class="metrics" id="venta-detalle-seguimiento" style="margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">' +
     '<div' + kpiFacturaAttrs + '><div class="m-label">Facturación</div><div class="m-value" style="font-size:18px;color:' + (facturaAnuladaDetalle ? 'var(--red)' : 'inherit') + '">' + escapeHTML(String(facturaTxt)) + (facturaAnuladaDetalle ? ' · Anulada' : '') + '</div><div class="m-sub">' + (facturaAnuladaDetalle ? escapeHTML(notaCreditoTxtDetalle) : (v.factura ? 'Abrir factura' : (puedeCargarFacturaExterna ? 'Cargar factura externa' : 'estado fiscal'))) + '</div></div>' +

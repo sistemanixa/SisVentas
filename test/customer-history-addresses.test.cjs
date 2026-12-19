@@ -5,7 +5,8 @@ function setup(sede=''){
  const ventas=[{fbKey:'vr',id:'V-R',clienteFbKey:'r',total:100,fecha:'2026-10-01',pagos:[]},{fbKey:'vb',id:'V-B',clienteFbKey:'b',total:200,fecha:'2026-10-01',pagos:[]}];
  const pagos=[{fbKey:'p',ventaFbKey:'vb',monto:80,fecha:'2026-10-02',medio:'Efectivo'},{fbKey:'cancelado',ventaFbKey:'vb',monto:30,anulado:true}];
  const nodes={};const button={classList:{add(){},remove(){}},getAttribute:()=>"switchHistTab('pagos',this)"};
- const c={window:{_histDomicilioRaiz:'r',_histDomicilioSeleccionado:sede,_pagosListaActual:pagos,_historialTickets:[{clienteFbKey:'b',numero:'T-B',descripcion:'Ticket sucursal',estado:'Abierto'}]},clientesData:group,ventasList:ventas,pptoData:[{clienteFbKey:'r',id:'P-R',total:10},{clienteFbKey:'b',id:'P-B',total:20}],equiposData:[{clienteFbKey:'b',descripcion:'Equipo sucursal',estado:'Instalado',serie:'S',fechaInstalacion:'2026-10-01'}],clienteActualId:'r',esAdmin:()=>true,esAdminOAdministrativo:()=>true,showPage(){},notify(){},clienteRaizRegistro:()=>group[0],clientesDelGrupo:()=>group,_clienteCategoriaSede:()=>'',_svClienteClaves:c=>[c.fbKey,c.id],_svRegistroPerteneceCliente:(r,c,n)=>r.clienteFbKey?r.clienteFbKey===c.fbKey:!!n&&r.cliente===c.nombre,_svRegistroPerteneceVenta:(r,v)=>r.ventaFbKey===v.fbKey,_svTotalVentaCanonico:v=>v.total,_svSaldoPendienteVenta:v=>v.total,_svPagoValido:p=>!p.anulado,_svPagosCanonicosVenta:v=>pagos.filter(p=>p.ventaFbKey===v.fbKey&&!p.anulado),credSetCliente(){},credSetGrupo:g=>{c.owners=g;},renderClienteTimeline:(cli,v,p,pa)=>{c.timeline={ventas:v,pptos:p,pagos:pa};},huellaHistorialCliente:(g,v)=>v.length,escapeHTML:v=>String(v||''),_set:(id,v)=>{c.document.getElementById(id).textContent=v;},_mostrarFecha:v=>v,ventaEstadoBadge:()=>'',estadoPagoEfectivoVenta:()=>'',ventaEstadoInstBadge:()=>'',pptoStateBadge:()=>'',document:{getElementById:id=>nodes[id]||(nodes[id]={style:{},classList:{add(){},remove(){}}}),querySelector:()=>button,querySelectorAll:()=>[]}};
+ const c={window:{_histDomicilioRaiz:'r',_histDomicilioSeleccionado:sede,_pagosListaActual:pagos,_historialTickets:[{clienteFbKey:'b',numero:'T-B',descripcion:'Ticket sucursal',estado:'Abierto'}]},clientesData:group,ventasList:ventas,pptoData:[{clienteFbKey:'r',id:'P-R',total:10},{clienteFbKey:'b',id:'P-B',total:20}],equiposData:[{clienteFbKey:'b',descripcion:'Equipo sucursal',estado:'Instalado',serie:'S',fechaInstalacion:'2026-10-01'}],clienteActualId:'r',esAdmin:()=>true,esAdminOAdministrativo:()=>true,showPage(){},notify(){},clienteRaizRegistro:()=>group[0],clientesDelGrupo:()=>group,_clienteCategoriaSede:()=>'',_svClienteClaves:c=>[c.fbKey,c.id],_svRegistroPerteneceCliente:(r,c,n)=>r.clienteFbKey?r.clienteFbKey===c.fbKey:!!n&&r.cliente===c.nombre,_svRegistroPerteneceVenta:(r,v)=>r.ventaFbKey===v.fbKey,_svTotalVentaCanonico:v=>v.total,_svSaldoPendienteVenta:v=>v.total,_svPagoValido:p=>!p.anulado,_svPagosCanonicosVenta:v=>pagos.filter(p=>p.ventaFbKey===v.fbKey&&!p.anulado),credSetCliente(){},credSetGrupo:g=>{c.owners=g;},renderClienteTimeline:(cli,v,p,pa)=>{c.timeline={ventas:v,pptos:p,pagos:pa};},huellaHistorialCliente:(g,v)=>v.length,escapeHTML:v=>String(v||''),_set:(id,v)=>{c.document.getElementById(id).textContent=v;},_mostrarFecha:v=>v,ventaEstadoBadge:()=>'',estadoPagoEfectivoVenta:()=>'',ventaEstadoInstBadge:()=>'',pptoStateBadge:()=>'',document:{getElementById:id=>nodes[id]||(nodes[id]={style:{},dataset:{},setAttribute(k,v){this[k]=v;},classList:{add(){},remove(){}}}),querySelector:()=>button,querySelectorAll:()=>[]}};
+ c.obtenerEstructuraClientePorLegacy=()=>null;c.window.document=c.document;
  c.window.tienePermiso=()=>true;load(c,['historialRegistroEnDomicilio','verHistorialCliente','switchHistTab','seleccionarDomicilioHistorial']);return {c,nodes,group};
 }
 test('seleccionar sucursal filtra ventas, pagos vinculados sin cliente, presupuestos, equipos, tickets, timeline y credenciales',()=>{
@@ -55,5 +56,39 @@ test('la fila móvil distingue dos sedes con la misma categoría y conserva su c
   assert.ok(html.includes('<td>'+(sede.dir||sede.direccion)+'</td>'));
   assert.ok(html.includes('data-cid="'+sede.fbKey+'" onclick="event.stopPropagation();editarClienteById(this)"'));
   assert.ok(html.includes('<td class="hide-mobile">1234567</td>'));
+ }
+});
+test('V4 delega el alcance vigente del historial y conserva el acuse del proveedor',()=>{
+ const {c,nodes}=setup(),calls=[],pending=Promise.resolve('acuse');
+ c.window.SVClientGroupPort={};c.obtenerEstructuraClientePorLegacy=()=>({clienteKey:'grupo'});
+ c.revisarBorradoClienteV4=el=>{calls.push({...el.dataset});return pending;};
+ c.eliminarCliente=()=>assert.fail('No delegar una sede al borrado individual');
+ load(c,['eliminarClienteDesdeHistorial']);
+ c.verHistorialCliente('r');
+ for(const [selected,scope,cid]of [['','grupo','r'],['b','domicilio','b'],['','grupo','r']]){
+  c.seleccionarDomicilioHistorial(selected);
+  const el=nodes['hc-eliminar-cliente'];
+  assert.equal(el['aria-label'],scope==='grupo'?'Eliminar grupo':'Eliminar domicilio');
+  assert.equal(c.eliminarClienteDesdeHistorial(),pending);
+  assert.deepEqual(calls.at(-1),{alcance:scope,cid});
+ }
+ assert.equal(calls.length,3);
+ delete c.window.SVClientGroupPort;
+ c.verHistorialCliente('r');
+ assert.equal(nodes['hc-eliminar-cliente'].dataset.alcance,undefined);
+ const sent=[];
+ c.eliminarCliente=el=>{sent.push(el.dataset.cid);return pending;};
+ assert.equal(c.eliminarClienteDesdeHistorial(),pending);
+ assert.deepEqual(sent,['r']);
+});
+test('V4 valida rol y permiso antes de acceder a los datos del botón o delegar',async()=>{
+ for(const [admin,permission]of [[false,true],[true,false],[true,true]]){
+  const messages=[],calls=[];
+  const c=load({esAdmin:()=>admin,window:{tienePermiso:()=>permission},notify:m=>messages.push(m),
+   revisarBorradoClienteV4:el=>calls.push(el.dataset.cid)},['eliminarCliente']);
+  await c.eliminarCliente(null);
+  await c.eliminarCliente({dataset:{alcance:'grupo',cid:'r'}});
+  assert.deepEqual(calls,admin&&permission?['r']:[]);
+  assert.equal(messages.length,admin&&permission?0:2);
  }
 });
