@@ -98,7 +98,8 @@ function createLab({request,current,publicKeys,preparationKeys}){
     t.svOTLifecycleSaleKey===reader('sisventas/ordenes_trabajo/'+frame.otKey).ventaFbKey,'ot');
    check(copy?.uid===actor.uid&&copy.operationId===lease.opId&&copy.requestHash===lease.digest&&digest(copy)===receipt.result.backupHash,'backup');
   }else if(purpose==='clientAddress'||purpose==='clientDelete'){
-   require('./client-shared-tree.cjs').inspect(frame,actor,reader);
+   await require('./client-shared-tree.cjs').inspect(frame,actor,reader,{
+    data:state.data,revision:state.revision,databaseId:new URL(databaseURL).searchParams.get('ns')});
   }else{
    require('./v4-oc-demo-authority.cjs').inspect(frame,actor,reader);
    if(prep){

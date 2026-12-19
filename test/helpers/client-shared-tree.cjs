@@ -31,6 +31,7 @@ function authority(data,session,claims,purpose){
   data.sv_sale_financial_dependencies.v1.coverage.ready===true&&data.sv_sale_financial_dependencies.v1.coverage.unresolved===0);
  return {uid,role:'admin',permissionRevision:cfg.indiceRevision,accessVersion,cutId,context:digest([session,claims,cfg,profile,reset])};
 }
+const Group=require('./f4-group-contract.cjs');
 function deleteTarget(clientKey){
  if(clientKey==='demoDelete')return {scope:'grupo',groupKey:'demoDeleteGroup'};
  a.ok(['demoMain','demoSecond'].includes(clientKey));
@@ -39,8 +40,10 @@ function deleteTarget(clientKey){
 async function deletion(data,t,db,capture){
  const raw=Object.fromEntries(Plan.roots.map(p=>[p,get(data,p)??{}]));
  const actor=Plan.rights({uid:t.actor.uid,role:'admin',permissionRevision:t.actor.permissionRevision,impersonating:false,canDeleteClient:true});
- const target=deleteTarget(t.clientKey);
- if(target.scope==='grupo')a.deepEqual(raw['sisventas/clientes_unificados'][target.groupKey].legacyFbKeys,[t.clientKey]);
+ const multi=t.clientKey===Group.key;
+ const target=multi?Group.target:deleteTarget(t.clientKey);
+ if(multi)Group.checkOwners(raw);
+ else if(target.scope==='grupo')a.deepEqual(raw['sisventas/clientes_unificados'][target.groupKey].legacyFbKeys,[t.clientKey]);
  const args={databaseId:db,cutId:t.actor.cutId};
  const plan=await Plan.build({...args,raw,actor,operation:{id:t.id,target,reverseSales:[]}});
  a.deepEqual(plan.patch,{});
@@ -60,11 +63,13 @@ async function deletion(data,t,db,capture){
  });
  a.equal(b.commits.length,1);
 }
-function inspect(frame,claims,reader){
+function inspect(frame,claims,reader,cut){
  const {purpose,clientKey,actorUid,permissionRevision,patch,lease,operationId,preconditions:old}=frame;
  const address=purpose==='clientAddress';
  a.ok(address||purpose==='clientDelete');
- if(address)a.equal(clientKey,'demoAddr');else deleteTarget(clientKey);
+ const multi=!address&&clientKey===Group.key;
+ if(!multi)a.ok(!Object.hasOwn(frame,'review'));
+ if(address)a.equal(clientKey,'demoAddr');else if(!multi)deleteTarget(clientKey);
  a.equal(actorUid,claims.uid);a.equal(claims.svAccessVersion,1);
  a.equal(operationId,lease.opId);
  const cfg=reader('sv_permisos/admin');
@@ -79,6 +84,7 @@ function inspect(frame,claims,reader){
   a.equal(old[p].ready,true);
  }
  for(const [p,v] of Object.entries(old))a.deepEqual(reader(p),v);
+ if(multi)return Group.inspect(frame,claims,reader,cut);
  for(const p of Object.keys(patch)){
   a.ok(Object.hasOwn(old,p));
   if(!p.startsWith('sisventas/')){
@@ -174,7 +180,7 @@ function open({kind,lab,session,current,pairs}){
    Object.assign(t,Address.open({kind,store,session}).prepare({clientKey,address}));
    a.deepEqual(t.scope.orders,['demoOrder']);
   }else{
-   deleteTarget(clientKey);
+   if(clientKey!==Group.key)deleteTarget(clientKey);
    t.id=randomUUID();t.counts=await deletion(data,t,databaseId);
    t.hash=digest(t);
   }
@@ -231,7 +237,8 @@ function open({kind,lab,session,current,pairs}){
   const preconditions=Object.fromEntries([...paths].map(p=>[p,reader(p)]));
   const frame={schema:1,purpose,clientKey,operationId:id,actorUid:actor.uid,role:actor.role,
    permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion,cutId:actor.cutId,lease,patch,preconditions};
-  inspect(frame,current(),reader);
+  if(clientKey===Group.key)frame.review=copy(t);
+  await inspect(frame,current(),reader,{data,revision:t.revision,databaseId});
   frame.frameHash=digest(frame);
   const {privateKey,publicKey}=pairs[purpose];
   const signature=sign(null,Buffer.from(JSON.stringify(['demo-joint-exact-v1',databaseURL,frame.frameHash])),privateKey).toString('base64');
@@ -255,7 +262,8 @@ function open({kind,lab,session,current,pairs}){
   a.equal(result.status,'committed');
   pending.delete(id);return result;
  }
- return {prepareAddress:x=>prepare('clientAddress',x),prepareDelete:x=>prepare('clientDelete',x),
+ return {prepareAddress:x=>prepare('clientAddress',x),prepareDelete:async x=>{const {clientKey}=x;deleteTarget(clientKey);return prepare('clientDelete',{clientKey});},
+  prepareManifestGroup:()=>prepare('clientDelete',{clientKey:Group.key}),
   confirm,recover,backup:async t=>(await verify(t)).backup};
 }
 async function final({lab,current,keys,observe}){
