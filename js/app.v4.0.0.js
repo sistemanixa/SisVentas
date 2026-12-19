@@ -52381,7 +52381,7 @@ async function verOT(id) {
   }
   var conformidadSelect = document.getElementById('ot-acta-conf');
   if (conformidadSelect) {
-    conformidadSelect.value = conformidadGuardada || '';
+    conformidadSelect.value = conformidadGuardada === 'con_observaciones' ? 'con_obs' : (conformidadGuardada || '');
     conformidadSelect.disabled = otCerrada;
   }
   var observacionesCierre = document.getElementById('ot-acta-obs');
@@ -53428,7 +53428,7 @@ function firmaGuardarEnOT(firmaUrl, storagePath, otObjetivoId, opciones) {
     }
     if (!sigueAbiertaLaMismaOT) return firmaUrl;
     var conformidadSelect = document.getElementById('ot-acta-conf');
-    if (conformidadSelect) conformidadSelect.value = conformidadFirma;
+    if (conformidadSelect) conformidadSelect.value = conformidadFirma === 'con_observaciones' ? 'con_obs' : conformidadFirma;
     var badge = document.getElementById('firma-guardada-badge');
     if (badge) {
       badge.style.display = '';
@@ -54857,7 +54857,7 @@ async function completarOT() {
     if (!custodiaCierre.requiereEntrega && typeof window.otCustodiaAbrirExcepciones === 'function') window.otCustodiaAbrirExcepciones();
     return;
   }
-  var _oc=document.getElementById('ot-acta-conf'); const conf = _oc?_oc.value:'';
+  var _oc=document.getElementById('ot-acta-conf'); const conf = _oc?.value === 'con_obs' ? 'con_observaciones' : (_oc?.value || '');
   if (!conf) { notify('Seleccioná la conformidad del cliente'); return; }
   var fotosGuardadas = otNotasNormalizadas(ot).filter(function(nota){ return !!nota.fotoUrl; }).length;
   if (!fotosGuardadas && !await svConfirm('Esta OT no tiene ninguna foto guardada.\n\n¿Querés finalizarla igualmente?')) {
