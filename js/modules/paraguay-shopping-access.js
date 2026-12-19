@@ -32,7 +32,7 @@
 
   function filterBalanceRows(rows,filters={}){
     const query=String(filters.search||'').trim().toLowerCase();
-    const result=rows.filter(r=>[r.p.nombre,r.p.codigo].join(' ').toLowerCase().includes(query))
+    const result=rows.filter(r=>(globalThis.SVSmartSearch?.contains([r.p.nombre,r.p.codigo].join(' ').toLowerCase(), query) ?? [r.p.nombre,r.p.codigo].join(' ').toLowerCase().includes(query)))
       .filter(r=>filters.shipping==='missing'?!(r.shipping>0):filters.shipping==='loaded'?r.shipping>0:true)
       .filter(r=>filters.review==='vat'?Number(r.p.iva)!==0:filters.review==='markup'?!(Number(r.p.margenDeseado)>0):filters.review==='loss'?r.cost>0&&r.profit<=0:filters.review==='cost'?!(r.cost>0):true);
     const margin=r=>r.sale>0&&r.cost>0?r.profit/r.sale:-Infinity;
@@ -295,7 +295,7 @@
   function renderProducts() {
     balanceRefresh?.();
     const search = panel.querySelector('[data-search]').value.toLowerCase();
-    const rows = Object.entries(products).filter(([,p]) => eligible(p) && [p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase().includes(search));
+    const rows = Object.entries(products).filter(([,p]) => eligible(p) && (globalThis.SVSmartSearch?.contains([p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase(), search) ?? [p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase().includes(search)));
     panel.querySelector('[data-count]').textContent = rows.length + (rows.length === 1 ? ' producto' : ' productos');
     const grouped = panel.querySelector('[data-group-brand]').checked;
     const brand = p => String(p.marca || '').trim().replace(/\s+/g,' ').toLocaleUpperCase('es') || 'SIN MARCA';
@@ -350,7 +350,7 @@
       share.style.cssText='position:absolute;right:20px;bottom:20px;width:48px;height:48px;border:0;border-radius:50%;background:var(--green,#7fda91);color:var(--bg,#0b1320);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 12px #0003';
       const card=modal.querySelector('.catalogo-modal-card');card.style.position='relative';modal.querySelector('.catalogo-modal-info').style.paddingBottom='84px';share.onclick=()=>root.SVPublicCatalog.share(key,products,share);card.appendChild(share);
     }
-    const detailKeys=Object.entries(products).filter(([,product])=>eligible(product)&&[product.nombre,product.descripcion,product.codigo,product.marca].join(' ').toLowerCase().includes(panel.querySelector('[data-search]').value.toLowerCase())).map(([id])=>id);
+    const detailKeys=Object.entries(products).filter(([,product])=>eligible(product)&&(globalThis.SVSmartSearch?.contains([product.nombre,product.descripcion,product.codigo,product.marca].join(' ').toLowerCase(), panel.querySelector('[data-search]').value.toLowerCase()) ?? [product.nombre,product.descripcion,product.codigo,product.marca].join(' ').toLowerCase().includes(panel.querySelector('[data-search]').value.toLowerCase()))).map(([id])=>id);
     if(sourceUrl){
       const link=document.createElement('a');link.href=sourceUrl;link.target='_blank';link.rel='noopener noreferrer';link.className='btn btn-primary';link.textContent='Ver producto ↗';link.title='Abrir la página original del producto';link.style.cssText='display:inline-flex;align-self:flex-start;margin-top:14px;text-decoration:none';
       modal.querySelector('[data-modal-qty]').after(link);
@@ -377,7 +377,7 @@
   }
   function exportPDF(onlySelected) {
     const search=panel.querySelector('[data-search]').value.toLowerCase();
-    let entries=onlySelected?Object.entries(selected).filter(([key])=>eligible(products[key])).map(([key,qty])=>({p:products[key],qty})):Object.values(products).filter(p=>eligible(p)&&[p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase().includes(search)).map(p=>({p,qty:1}));
+    let entries=onlySelected?Object.entries(selected).filter(([key])=>eligible(products[key])).map(([key,qty])=>({p:products[key],qty})):Object.values(products).filter(p=>eligible(p)&&(globalThis.SVSmartSearch?.contains([p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase(), search) ?? [p.nombre,p.descripcion,p.codigo,p.marca].join(' ').toLowerCase().includes(search))).map(p=>({p,qty:1}));
     if(!entries.length){root.alert('No hay productos para exportar.');return;}
     entries=pdfEntries(entries);
     pdfPreview?.remove();pdfPreview=document.createElement('div');
@@ -489,7 +489,7 @@
   }
   function filterListItems() {
     if(!panel)return;const query=String(panel.querySelector('[data-list-search]')?.value||'').trim().toLocaleLowerCase('es');
-    panel.querySelectorAll('[data-cart-items] tr[data-item-state]').forEach(row=>{const key=row.querySelector('[data-purchase]')?.dataset.key,p=products[key]||{};row.hidden=query&&!String((p.nombre||p.descripcion||'')+' '+(p.codigo||'')+' '+(p.marca||'')).toLocaleLowerCase('es').includes(query);});
+    panel.querySelectorAll('[data-cart-items] tr[data-item-state]').forEach(row=>{const key=row.querySelector('[data-purchase]')?.dataset.key,p=products[key]||{};row.hidden=query&&!(globalThis.SVSmartSearch?.contains(String((p.nombre||p.descripcion||'')+' '+(p.codigo||'')+' '+(p.marca||'')).toLocaleLowerCase('es'), query) ?? String((p.nombre||p.descripcion||'')+' '+(p.codigo||'')+' '+(p.marca||'')).toLocaleLowerCase('es').includes(query));});
   }
   function listCostSummary(list,rate,productSnapshot={}) {
     let shipping=0,initial=0,real=0,savings=0,missingInitial=0,missingPaid=0,referencesCurrent=0;

@@ -31,7 +31,7 @@
     if(!FIELDS.includes(field)||[category,brand].some(value=>typeof value!=='string'||value.length>160))throw fail('INPUT','Filtros inválidos.');
     const fields=identityOnly?{principales:normalize(row.code+' '+row.name),codigo:normalize(row.code),nombre:normalize(row.name)}:row.fields;
     if(typeof fields?.[field]!=='string')throw fail('INPUT','Campo de búsqueda inválido.');
-    return (!category||row.category===category.trim().toUpperCase())&&(!brand||row.brand===brand.trim().toUpperCase())&&q.terms.every(word=>fields[field].includes(word));
+    return (!category||row.category===category.trim().toUpperCase())&&(!brand||row.brand===brand.trim().toUpperCase())&&q.terms.every(word=>(globalThis.SVSmartSearch?.contains(fields[field], word) ?? fields[field].includes(word)));
   }
   function combineSignals(signals){
     if(typeof AbortSignal.any==='function')return{signal:AbortSignal.any(signals),dispose(){}};
@@ -43,21 +43,27 @@
     if([firebase?.get,capture,verifyProduct,compareKeys,newCursor].some(fn=>typeof fn!=='function')||
       !/^[a-f0-9]{64}$/.test(modelHashes?.internal??'')||!Number.isInteger(requestMs)||requestMs<1||requestMs>20000)throw TypeError('Fuente directa incompleta.');
     const cursors=new Map();
-    async function withRequest(signal,task){
+    async function withRequest(signal,task,verify){
       const deadline=new AbortController(),composed=signal?combineSignals([signal,deadline.signal]):null,combined=composed?composed.signal:deadline.signal;
       combined.throwIfAborted();
       const timer=setTimeout(()=>deadline.abort(Object.assign(Error('La consulta demoró demasiado.'),{code:'PRODUCT_QUERY_TIMEOUT'})),requestMs);
       let cancel;
       const interrupted=new Promise((_resolve,reject)=>{cancel=()=>reject(combined.reason);});
       combined.addEventListener('abort',cancel,{once:true});
-      let bytes=0;
+      let bytes=0,originals=0;
       async function read(path,options={}){
         combined.throwIfAborted();
         const result=await firebase.get(path,{...options,signal:combined});
         combined.throwIfAborted();
-        if(!Number.isSafeInteger(result?.bytes)||result.bytes<0||(bytes+=result.bytes)>MAX_BYTES)throw fail('REVIEW','Afiná la búsqueda de productos.');
+        if(!Number.isSafeInteger(result?.bytes)||result.bytes<0)throw fail('REVIEW','No se pudo validar el tamaño de la respuesta.');
+        // Selection reads the original twice and at most one identity alias.
+        // Retain the REST limit per record, independently of the index page.
+        if(verify&&path.startsWith('sisventas/productos/')){
+          if(++originals>3||result.bytes>1048576)throw fail('REVIEW','La ficha del producto excede el tamaño permitido.');
+        }else if((bytes+=result.bytes)>MAX_BYTES)throw fail('REVIEW','La consulta supera el límite de lectura.');
         return result;
       }
+      read.remaining=()=>MAX_BYTES-bytes;
       try{return await Promise.race([task(read,combined),interrupted]);}
       finally{clearTimeout(timer);combined.removeEventListener('abort',cancel);composed?.dispose();}
     }
@@ -87,6 +93,7 @@
       if(!Number.isInteger(limit)||limit<1||limit>50)throw fail('INPUT','Límite de búsqueda inválido.');
       const scope=await contextFor(request,read,signal);
       const options={...scope.options,...filters},config=await index(read);
+      const reserve=MAX_BYTES-read.remaining(); // repeat scope and config before returning
       const binding=stable([consumer,request.context,request.query,filters,limit,scope,config.generation]);
       const prior=cursor==null?null:cursors.get(cursor);
       if(cursor!=null&&(!prior||prior.expires<=now()||prior.binding!==binding))throw fail('CHANGED','Volvé a iniciar la búsqueda.');
@@ -99,8 +106,13 @@
       const candidates=keys.slice(0,count);
       const rows=q.gram?[]:candidates.map(k=>value[k]);
       if(q.gram){
-        for(let from=0;from<candidates.length;from+=6){
-          const batch=await Promise.all(candidates.slice(from,from+6).map(k=>read(INTERNAL+'/rows/'+k)));
+        while(rows.length<candidates.length){
+          const from=rows.length;
+          // Leave room for full index rows and the final authority checks.
+          const room=Math.floor((read.remaining()-reserve)/(32*1024));
+          if(from&&room<1)break;
+          const width=Math.max(1,Math.min(6,room));
+          const batch=await Promise.all(candidates.slice(from,from+width).map(k=>read(INTERNAL+'/rows/'+k)));
           rows.push(...batch.map(item=>item.value));
         }
       }
@@ -114,7 +126,7 @@
       await assertCurrent(request,scope,read,signal);
       if(stable(await index(read))!==stable(config))throw fail('CHANGED','La búsqueda cambió.');
       if(prior)cursors.delete(cursor);
-      return {items,nextCursor:q.gram&&keys.length>candidates.length?remember(binding,candidates.at(-1)):null};
+      return {items,nextCursor:q.gram&&keys.length>rows.length?remember(binding,candidates[rows.length-1]):null};
     }
     async function directVerify(request,read,signal){
       const {consumer,productKey,offerKey}=request;
@@ -132,7 +144,7 @@
     }
     function dispatch(action,request){
       if(DIRECT.has(request.consumer))return withRequest(request.signal,(read,signal)=>
-        action==='search'?directSearch(request,read,signal):directVerify(request,read,signal));
+        action==='search'?directSearch(request,read,signal):directVerify(request,read,signal),action==='verify');
       if(PROJECTED.has(request.consumer)&&typeof remote?.[action]==='function')return remote[action](request);
       throw fail('DENIED','Este flujo no está disponible.');
     }

@@ -29,3 +29,25 @@ test('REST reader bounds query/body, propagates user Rules denial, and never fal
 test('HTTP rejects unknown routes/method/query and uses authenticated actor only',async()=>{let called=0;const h=HTTP.create({authorize:async()=>({uid:'real'}),source:{search:async a=>{assert.equal(a.uid,'real');called++;return{ok:true,items:[],nextCursor:null};},verify:async()=>{throw Error('unused');}}});await assert.rejects(h.handle({method:'GET',url:HTTP.SEARCH},{}),{statusCode:405});await assert.rejects(h.handle({method:'POST',url:HTTP.SEARCH+'?x=1'},{}),{statusCode:400});await h.handle({method:'POST',url:HTTP.SEARCH},{});assert.equal(called,1);});
 
 test('Firebase numeric key pagination preserves SDK order across inclusive cursors',async()=>{const f=fixture();for(const k of ['A','3','02','-3','2'])f.add(k,product());let cursor=null,out=[];do{const page=await f.search('vision',{limit:2,cursor});out.push(...page.items.map(r=>r.productKey));cursor=page.nextCursor;}while(cursor);assert.deepEqual(out,['-3','2','02','3','A']);});
+test('Exterior pagina proveedores sin truncar productos ni superar 64 lecturas por página',async()=>{
+ const f=fixture();
+ Object.assign(f.permissions.indiceModulos,{ordenes:true,balancecompra:true});
+ f.permissions.acciones.productos={verProveedoresExterior:true};
+ for(let n=0;n<5;n++){
+  const proveedores=Array.from({length:20},(_,i)=>{
+   const id='prov'+n+'x'+i;
+   f.state.set('sisventas/proveedores/'+id,{nombre:id,activo:i===0});
+   return {proveedorKey:id,nombre:id,activo:true};
+  });
+  f.add('cam'+n,product({codigo:'C'+n,proveedores}));
+ }
+ const seen=[];let cursor=null;
+ do{
+  const page=await f.search('camara',{consumer:'compra-exterior',context:{documentId:'lista'},cursor});
+  assert.ok(f.stats.at(-1).providerReads<=64);
+  seen.push(...page.items.map(x=>x.productKey));cursor=page.nextCursor;
+  assert.ok(f.stats.length<=3);
+ }while(cursor);
+ assert.deepEqual(seen,['cam0','cam1','cam2','cam3','cam4']);
+ assert.equal(f.stats.length,2);
+});

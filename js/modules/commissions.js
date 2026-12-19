@@ -82,7 +82,7 @@
       var id=api&&typeof api.saleId==='function'?api.saleId(g):'';
       var client=id&&api&&typeof api.clientName==='function'?api.clientName(g):'';
       var text=[id,client,manage?g.empleadoNombre||'':''].join(' ').toLowerCase();
-      return (!query||text.indexOf(query)>=0)&&coincideEstadoFiltro({items:[g]},filter);
+      return (!query||(globalThis.SVSmartSearch?.contains(text, query) ?? text.indexOf(query)>=0))&&coincideEstadoFiltro({items:[g]},filter);
     });
     var own=window.svEmpleadoPropio&&window.svEmpleadoPropio();
     var empty=window._gastosCargaError?'No se pudieron cargar las comisiones.':!fuenteComisionesLista()?'Cargando las comisiones…':own||gestionDelegadaComisiones()?'Sin comisiones confirmadas':'Esperando los datos de tu cuenta…';
@@ -378,7 +378,7 @@
     var todos = grupos();
     var lista = todos.filter(function (grupo) {
       var texto = [grupo.ventaId, grupo.cliente].concat(grupo.items.map(function (g) { return g.empleadoNombre || g.descripcion || ''; })).join(' ').toLowerCase();
-      return (!buscar || texto.indexOf(buscar) >= 0) && coincideEstadoFiltro(grupo, filtroEstado);
+      return (!buscar || (globalThis.SVSmartSearch?.contains(texto, buscar) ?? texto.indexOf(buscar) >= 0)) && coincideEstadoFiltro(grupo, filtroEstado);
     });
     actualizarKpi('pendientes', todos.filter(function (g) { return estadoGrupo(g) === 'pendiente_aprobacion'; }), 'requieren decisión');
     actualizarKpi('aprobadas', todos.filter(function (g) { return coincideEstadoFiltro(g, 'aprobadas'); }), 'listas para abonar');

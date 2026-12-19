@@ -11,7 +11,7 @@
   active=true;channel=root._chatCanal;page=Math.max(0,Number(nextPage)||0);stop();
   const data=root.chatHeadersSnapshot(channel),container=document.getElementById('chat-messages'),bar=controls();
   if(data===null){bar.textContent='Preparando búsqueda…';return;}
-  const matches=Object.entries(data).filter(([,m])=>[m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase().includes(term)).sort((a,b)=>(b[1].ts||0)-(a[1].ts||0)||b[0].localeCompare(a[0]));
+  const matches=Object.entries(data).filter(([,m])=>(globalThis.SVSmartSearch?.contains([m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase(), term) ?? [m.texto,m.autor,m.archivoNombre].join(' ').toLocaleLowerCase().includes(term))).sort((a,b)=>(b[1].ts||0)-(a[1].ts||0)||b[0].localeCompare(a[0]));
   const size=50,start=Math.min(page*size,Math.max(0,Math.floor((matches.length-1)/size)*size));page=Math.floor(start/size);
   bar.innerHTML='<span>'+matches.length+' coincidencias · Toda la conversación</span><button class="btn btn-sm" onclick="SVChatSearch.restore()">Volver a mensajes</button>';
   const esc=root.escapeHTML;container.innerHTML=matches.length?matches.slice(start,start+size).map(([key,m])=>'<button type="button" class="btn" style="display:block;width:100%;text-align:left;white-space:normal;margin:8px 0;padding:12px" data-chat-result="'+esc(key)+'" onclick="SVChatSearch.reveal(this.dataset.chatResult)"><strong>'+esc(m.autor||'')+'</strong><span style="display:block;font-size:12px;margin-top:5px">'+esc(String(m.texto||m.archivoNombre||'Adjunto').slice(0,180))+'</span></button>').join(''):'<p style="text-align:center;color:var(--text3);padding:20px">No hay mensajes que coincidan con tu búsqueda.</p>';
