@@ -46,7 +46,7 @@ async function move({lab,current,pairs,purpose,operationId,before}){
  a.equal(sends,1);
  return saved;
 }
-async function run(t,request,second){
+async function run(t,request,second,{setup,final}={}){
  a.ok(typeof request==='function'&&typeof second==='function'&&request!==second);
  const channel=new (require('node:async_hooks').AsyncLocalStorage)();
  const other=fn=>channel.run(second,fn);
@@ -71,6 +71,7 @@ async function run(t,request,second){
  a.equal(createLab(options).prepare,undefined);
  a.throws(()=>createLab({...options,preparationKeys:{...preparationKeys,confirm:publicKeys.receipt}}),/reuse/);
  const lab=createLab({...options,preparationKeys});
+ await setup?.(initial);
  const baseline=await lab.seed(initial),listKey='venta_s',steps=[];
  let data=baseline.data;
  function verify(snapshot){
@@ -137,6 +138,12 @@ async function run(t,request,second){
  const trace=observer.report();
  a.deepEqual([trace.seeds,trace.commits,trace.conflicts],[1,7,1]);
  t.diagnostic(JSON.stringify({steps,trace}));
+ if(final){
+  const result=await final({lab,current,keys,other,saved,steps:structuredClone(steps)});
+  const complete=observer.report();
+  t.diagnostic(JSON.stringify({result,trace:complete}));
+  return {steps,revision:result.revision,trace:complete};
+ }
  return {steps,revision:saved.revision,trace};
 }
 module.exports={run};

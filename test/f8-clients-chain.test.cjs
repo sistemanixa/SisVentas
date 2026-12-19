@@ -1,0 +1,23 @@
+'use strict';
+const a=require('node:assert/strict');
+require('node:test')('F8 · siete operaciones y baja de grupo con respaldo independiente',async t=>{
+ for(const [key,value] of Object.entries({FIREBASE_DATABASE_EMULATOR_HOST:'127.0.0.1:9909',SV_JOINT_EXCLUSIVE:'demo-joint-19480372-1245'})){
+  const old=process.env[key];
+  t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old;});
+  process.env[key]=value;
+ }
+ let state=null,writes=0;
+ const puts=[0,0];
+ const connect=i=>async(url,init)=>{
+  if(init.method==='PUT'){
+   if(new Headers(init.headers).get('if-match')!==JSON.stringify(String(writes)))return Response.json(null,{status:412});
+   state=require('../cotizador/payment-membership-index').normalizeRtdb(JSON.parse(init.body));
+   writes++;puts[i]++;
+  }else a.equal(init.method??'GET','GET');
+  return Response.json(state,{headers:{etag:JSON.stringify(String(writes))}});
+ };
+ const {revision}=await require('./helpers/f8-clients-chain.cjs').run(t,connect(0),connect(1));
+ a.deepEqual(puts,[8,1]);
+ a.equal(writes,9);
+ a.equal(revision,9);
+});
