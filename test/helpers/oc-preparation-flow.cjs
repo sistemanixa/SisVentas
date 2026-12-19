@@ -1,6 +1,6 @@
 'use strict';
 const a=require('node:assert/strict'),crypto=require('node:crypto');
-const {issue}=require('./oc-preparation-shared.cjs');
+const {issue,submit}=require('./oc-preparation-shared.cjs');
 const {createLab}=require('./shared-rtdb-lab.cjs');
 const {account}=require('./f8-linked-purchase.cjs');
 const {oc}=require('./v4-oc-signed-tree.cjs');
@@ -14,7 +14,11 @@ async function run(t,request){
   keys[k]=crypto.generateKeyPairSync('ed25519');
   (['prepare-sale','save-materials','confirm'].includes(k)?preparationKeys:publicKeys)[k]=keys[k].publicKey;
  }
- const options={request,current,publicKeys};
+ const methods=[];
+ const options={request:(url,init)=>{
+  methods.push(init.method??'GET');
+  return request(url,init);
+ },current,publicKeys};
  a.equal(createLab(options).prepare,undefined);
  a.throws(()=>createLab({...options,preparationKeys:{...preparationKeys,confirm:publicKeys.receipt}}),/reuse/);
  const lab=createLab({...options,preparationKeys});
@@ -50,7 +54,10 @@ async function run(t,request){
   await a.rejects(lab.prepare(packet),/session/);
   actor.svAccessVersion--;
   a.deepEqual(await lab.read(),before);
-  const next=await lab.prepare(packet);
+  const start=methods.length;
+  const next=await submit(lab,current(),{kind,operationId,input:{...body,expectedHash}},key);
+  a.deepEqual(methods.slice(start),['GET','PUT','GET']);
+  t.diagnostic(JSON.stringify({kind,submit:methods.slice(start)}));
   steps.push({kind,writes:Object.keys(packet.frame.patch).length,omitted:packet.frame.omitted.length,old:Object.keys(packet.frame.old).length});
   verify(next);
   await a.rejects(lab.prepare(packet),/scope/);
