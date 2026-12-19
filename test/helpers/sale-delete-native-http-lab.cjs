@@ -2,7 +2,7 @@
 // Full HTTP / native BusinessAuth / gateway / Guard / RESTStore. Memory is only
 // the RTDB/Auth transport boundary; this is not a Rules or writer-closure proof.
 const http=require('node:http'),path=require('node:path'),{createRequire}=require('node:module'),a=require('node:assert/strict');
-async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode='indexed',claimDelete=false,offlineClaim=false}={}){
+async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode='indexed',claimDelete=false,offlineClaim=false,offlinePaymentHistory=false}={}){
  if(!['indexed','live-originals','targeted'].includes(mode))throw TypeError('Unknown sale-delete lab mode');
  const live=mode==='live-originals',targeted=mode==='targeted',withoutHistory=live||targeted;
  const at=createRequire(path.join(sourceRoot,'cotizador/index.js')),Guard=at('./labor-guard'),Financial=at('./sale-financial-dependencies-model');
@@ -38,7 +38,14 @@ async function create({sourceRoot=path.resolve(__dirname,'../..'),input={},mode=
  const db={ref:p=>({toString:()=> 'http://127.0.0.1:1/'+p,get:async()=>{const value=get(p);adminReads.push({path:p,responseBytes:Buffer.byteLength(JSON.stringify(value))});return{val:()=>value};}})};
  const firebaseAuth={verifyIdToken:async(token,checkRevoked)=>{authCalls.push({checkRevoked});a.equal(checkRevoked,true);if(token!=='FICTITIOUS_DELETE_LAB'||control.revoked)throw Error('Fixture Auth rejected');return{uid:'u',svAccessVersion:'lab-v1'};}};
  const businessAuth=at('./user-access').createBusinessAuth(firebaseAuth,db);
- const runtime=at('./labor-runtime').createLaborRuntime({db,databaseURL:'http://127.0.0.1:1/?ns=demo-sale-delete-native-http-lab',accessToken:async()=>'FIXTURE_ONLY',fetchImpl,enabled:true,commercialPages:true,clientAccounts:true,clientHistory:!withoutHistory,operationalSummaries:true,saleFinancialDependencies:!withoutHistory,saleDeleteActivity:true,...(live?{saleDeleteEvidenceMode:'live-originals'}:{}),...(targeted?{saleDeleteEvidenceMode:'targeted',saleDeleteRelations:true}:indexedClaim?{saleDeleteRelations:true}:{})});
+ if(offlinePaymentHistory){
+  a.ok(offlineClaim&&claimDelete);
+  const H=at('./sale-payment-history-projection'),I=at('./payment-membership-index');
+  const sales=get('sisventas/ventas'),payments=get('sisventas/pagos')||{};
+  const {apply}=at('../test/helpers/labor-ui-flow.cjs');
+  apply(state,H.prepare({sales,payments,index:get(I.INDEX_ROOT)}));
+ }
+ const runtime=at('./labor-runtime').createLaborRuntime({...(offlinePaymentHistory?{salePaymentHistory:true}:{}),db,databaseURL:'http://127.0.0.1:1/?ns=demo-sale-delete-native-http-lab',accessToken:async()=>'FIXTURE_ONLY',fetchImpl,enabled:true,commercialPages:true,clientAccounts:true,clientHistory:!withoutHistory,operationalSummaries:true,saleFinancialDependencies:!withoutHistory,saleDeleteActivity:true,...(live?{saleDeleteEvidenceMode:'live-originals'}:{}),...(targeted?{saleDeleteEvidenceMode:'targeted',saleDeleteRelations:true}:indexedClaim?{saleDeleteRelations:true}:{})});
  a.equal(typeof runtime.store.saleDeleteFinancialEvidence,'function');
  // Explicit lab preparation declarations; not evidence of deployed Rules/closure.
  runtime.store.saleDeleteFenceReady=true;

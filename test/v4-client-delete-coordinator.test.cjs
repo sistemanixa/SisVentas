@@ -9,7 +9,7 @@ const {fixture}=require('./helpers/scoped-client-fixture.cjs');
 const {ticket,create}=require('../js/core/v4/admin-delete-controller');
 const group={scope:'grupo',groupKey:'grupo1'};
 const site=clientKey=>({scope:'domicilio',groupKey:'grupo1',clientKey});
-async function setup(t,linked=false,prepare=()=>{},prepareClients=()=>{}){
+async function setup(t,linked=false,prepare=()=>{},prepareClients=()=>{},vault){
  const f=fixture(),raw={};
  for(const name of ['clientes','clientes_unificados','clientes_unificados_indice'])raw[name]=f.row(name);
  for(const k of ['principal','segunda']){
@@ -31,11 +31,11 @@ async function setup(t,linked=false,prepare=()=>{},prepareClients=()=>{}){
  apply(state,(await F.prepare({ventas:raw.ventas,gastos:{},ctaemp:{},comisiones_generacion:{},sv_commission_generation:{}},{generation:'demo-index'})).patch);
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'client-demo-')),hosts=[];
  t.after(()=>{for(const h of hosts)h.close();fs.rmSync(directory,{recursive:true,force:true});});
- prepare(state);let seed={kind:'v4-fictional',data:state};
+ await prepare(state);let seed={kind:'v4-fictional',data:state};
  const rows=new Map(),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
  function connect(uid='u',checkpoint){
   const user={uid,authUid:uid,role:'admin',active:true,permissionRevision:1,impersonating:false,accessVersion:1,sessionId:'sess'};
-  const host=open({mode:'v4-fictional',directory,session:()=>user,seed,checkpoint});
+  const host=open({mode:'v4-fictional',directory,vault,session:()=>user,seed,checkpoint});
   hosts.push(host);seed=undefined;
   return {host,user,api:create({...host,storage})};
  }
@@ -285,4 +285,104 @@ for(const stage of ['committed','staged'])test('controlador con diario en disco 
   a.deepEqual(rows(db),active);
  }
  third.close();
+});
+
+
+test('árbol demo compartido · dos cortes recuperables y bóveda independiente',async t=>{
+ const vault=fs.mkdtempSync(path.join(os.tmpdir(),'demo-separate-vault-'));
+ t.after(()=>fs.rmSync(vault,{recursive:true,force:true}));
+ const {addClients}=require('./helpers/client-shared-seed.cjs');
+ const {digest}=require('../cotizador/labor-guard');
+ const f=await setup(t,false,async state=>{
+  state.sv_record_list_config={schema:1,ready:true};
+  await addClients(state);
+ },raw=>{
+  sharedContact(raw);
+  raw.pagos={p:{ventaFbKey:'v',monto:12,comprobanteRef:'shared'},q:{ventaFbKey:'v',monto:30,comprobanteAdjunto:{refKey:'shared'}}};
+  raw.cobros_adjuntos={shared:{archivo:'ficticio'}};
+ },vault);
+ const db=path.join(f.directory,'client-coordinator.sqlite'),events=[];
+ const first=reconnect(f,events),parallel=f.connect('v').host;
+ const before=rows(db),obsolete=await preview(parallel);
+ const protectedKeys=['sisventas/ventas','sisventas/pagos','sisventas/cobros_adjuntos','sisventas/ordenes_trabajo',
+  'sisventas/listados_resumen','sv_client_history','sv_sale_financial_dependencies','sv_sale_delete_relations','sv_commercial_pages'];
+ const preserved=protectedKeys.map(k=>f.read(k));
+ a.ok(preserved.every(Boolean));
+ function directoryParity(){
+  const expected={};
+  apply(expected,require('../cotizador/client-account-directory').prepare({
+   clients:f.read('sisventas/clientes'),index:f.read('sisventas/clientes_unificados_indice'),
+   structures:f.read('sisventas/clientes_unificados')
+  }));
+  const norm=require('../cotizador/payment-membership-index').normalizeRtdb;
+  a.deepEqual(norm(f.read('sv_client_accounts').v1.directory),norm(expected.sv_client_accounts.v1.directory));
+ }
+ directoryParity();
+ const review=await first.api.preview(first.api.request(site('segunda')));
+ const one=await first.api.confirm(review);
+ a.equal(one.status,'committed');
+ const middle=rows(db);
+ a.equal((await parallel.send('confirm',obsolete)).status,'stale');
+ a.equal(f.read(obsolete.id,'archives'),null);
+ a.equal(f.read('sv_labor_receipts/'+obsolete.id),null);
+ a.deepEqual(rows(db),middle);
+ a.ok(f.read('sisventas/clientes').principal);
+ a.equal(f.read('sisventas/clientes').segunda,undefined);
+ directoryParity();
+ a.deepEqual(protectedKeys.map(k=>f.read(k)),preserved);
+ first.close();parallel.close();
+ const second=reconnect(f,events,s=>{if(s==='committed')throw Error('acuse perdido');});
+ const next=await second.api.preview(second.api.request(group));
+ a.equal(f.read(next.id,'reviews').cutId,one.cutId);
+ const pending=second.api.confirm(next);
+ a.equal(pending,second.api.confirm(next));
+ a.equal((await pending).status,'unknown');
+ second.close();
+ const recovered=reconnect(f,events),two=await recovered.api.resolve();
+ a.equal(two.status,'committed');a.notEqual(one.cutId,two.cutId);
+ a.equal(f.read('head','meta'),two.cutId);
+ a.deepEqual(events,['preview','confirm','preview','confirm','resolve']);
+ const active=rows(db);
+ a.equal(active.filter(r=>r.k.startsWith('sv_labor_receipts/')).length,2);
+ directoryParity();
+ a.deepEqual(protectedKeys.map(k=>f.read(k)),preserved);
+ a.equal(f.read('sisventas/clientes_unificados').grupo1,undefined);
+ for(const k of ['otro','demoAddr','demoDelete']){
+  a.deepEqual(f.read('sisventas/clientes')[k],f.state.sisventas.clientes[k]);
+  a.deepEqual(f.read('sisventas/clientes_unificados_indice')[k],f.state.sisventas.clientes_unificados_indice[k]);
+ }
+ a.deepEqual(f.read('sisventas/credencialesPorCliente').otro,f.state.sisventas.credencialesPorCliente.otro);
+ for(const receipt of [one,two]){
+  a.deepEqual(await recovered.api.backup(receipt),receipt);
+  const saved=f.read(receipt.id,'archives'),review=f.read(receipt.id,'reviews');
+  a.equal(digest(saved.originals),review.sourceHash);
+  a.equal(digest(review),receipt.reviewHash);
+  a.equal(digest(f.read('sv_labor_receipts/'+receipt.id)),receipt.receiptHash);
+  fs.writeFileSync(path.join(vault,receipt.id+'.json'),JSON.stringify(receipt),{flag:'wx',flush:true});
+ }
+ recovered.close();
+ a.equal(fs.readdirSync(vault).filter(k=>k.endsWith('.sqlite')).length,2);
+ a.deepEqual(rows(db),active);
+ const saved=fs.readFileSync(db);
+ fs.renameSync(db,db+'.offline');
+ const fromDisk=id=>JSON.parse(fs.readFileSync(path.join(vault,id+'.json'),'utf8'));
+ const options={mode:'v4-fictional',vault,uid:'u'};
+ a.throws(()=>restore({...options,receipt:{...fromDisk(two.id),backupHash:one.backupHash},destination:path.join(vault,'mixed')}));
+ for(const [receipt,image] of [[two,middle],[one,before]]){
+  const copy=restore({...options,receipt:fromDisk(receipt.id),destination:path.join(vault,receipt.cutId)});
+  a.deepEqual(rows(copy),image);
+ }
+ a.equal(fs.existsSync(db),false);
+ a.deepEqual(fs.readFileSync(db+'.offline'),saved);
+});
+
+test('árbol demo compartido · una OT vinculada impide la baja de su grupo',async t=>{
+ const f=await setup(t,false,require('./helpers/client-shared-seed.cjs').addClients,sharedContact);
+ const h=f.connect().host,db=path.join(f.directory,'client-coordinator.sqlite');
+ const before=rows(db);
+ a.equal(f.read('sisventas/ordenes_trabajo').demoOrder.clienteFbKey,'demoAddr');
+ await a.rejects(preview(h,{scope:'grupo',groupKey:'demoAddrGroup'}),{code:'SV_CLIENT_DELETE_REVIEW'});
+ a.deepEqual(rows(db),before);
+ a.equal(f.read('head','meta'),null);
+ a.equal(fs.existsSync(path.join(f.directory,'vault')),false);
 });

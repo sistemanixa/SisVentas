@@ -4,7 +4,7 @@ const {create}=require('./helpers/sale-delete-native-http-lab.cjs');
 const {digest}=require('../cotizador/labor-guard');
 const Checklist=require('../cotizador/ot-checklist-model');
 
-async function setup(mode='targeted'){
+async function setup(mode='targeted',offlinePaymentHistory=false){
  const link={origen:'reclamo',reclamoKey:'claim',clienteFbKey:'client'};
  const ot={...link,id:'OT-C3',estado:'completada',ventaFbKey:'sale',materiales:[],progreso:100,
   checks:{preparacion:Array(5).fill(true),instalacion:Array(3).fill(true),verificacion:Array(6).fill(true)}};
@@ -13,7 +13,7 @@ async function setup(mode='targeted'){
   ventas:{foreign:{id:'V-OTRA',clienteFbKey:'client',total:300,responsableUid:'u',items:[]},sale:{...link,id:'SP-C3',otId:'ot',total:100,responsableUid:'u',items:[]}},
   ordenes_trabajo:{ot,other:{id:'OT-2',estado:'pendiente',clienteFbKey:'client'}},
   agenda:{event:{...link,tipo:'reclamo',otKey:'ot',ventaFbKey:'sale'},other:{otKey:'other'}}};
- const f=await create({mode,input,claimDelete:true,offlineClaim:true});
+ const f=await create({mode,input,claimDelete:true,offlineClaim:true,offlinePaymentHistory});
  f.set('sv_permisos/admin/indiceModulos/soporte',true);
  f.set('sv_permisos/admin/acciones/soporte/eliminar',true);
  for(const key of ['ot','other'])f.set('sv_ot_checklists/'+key,Checklist.plan(null,input.ordenes_trabajo[key],
@@ -115,4 +115,128 @@ test('C3 · retiro general con checklist independiente no adquiere facultad docu
  await a.rejects(f.request(f.command('all')),{statusCode:409});
  a.equal(f.commits.length,0);
  a.deepEqual(f.get('sisventas'),original);a.deepEqual(f.get('sv_ot_checklists'),before);
+});
+
+async function readHistory(f,key){
+ const app={},detail={style:{}};
+ const api=require('../js/core/sale-payment-history.v1').create({
+  SVSalePaymentHistorySDK:true,fbDB:{app},fbAuth:{app,currentUser:{uid:'u'}},currentRole:'admin',currentUserUid:'u',
+  PERMISOS_ROLES:{admin:{indiceRevision:1}},permisoModulo:()=>true,location:{hash:'#/detalle'},
+  document:Object.assign(new EventTarget(),{hidden:false,getElementById:()=>detail}),
+  fbRef:(_,path)=>path,fbGet:async path=>{return {val:()=>f.get(path)};}
+ });
+ try{return await api.opening(()=>true).read(key);}
+ finally{api.dispose();}
+}
+for(const [mode,kind]of [['indexed','sale'],['targeted','ot']])test('C3 · conciliación de checklist e historial de cobros · '+kind,async()=>{
+ const f=await setup(mode,true);
+ const H=require('../cotizador/sale-payment-history-projection');
+ const I=require('../cotizador/payment-membership-index');
+ const Shape=require('../cotizador/purchase-exterior-source-shape');
+ const shape=Shape.recordPath('sisventas/ventas/sale');
+ const before=f.get(H.ROOT),raw=f.get('sv_ot_checklists/ot');
+ const original=f.read('ventas/sale');
+ a.equal((await readHistory(f,'sale')).id,original.id);
+ const other=await readHistory(f,'foreign');
+ const command=f.command(kind);
+ const response=await f.request(command);
+ a.equal(response.statusCode,200);
+ const after=f.get(H.ROOT);
+ a.equal(after.current.sale.complete,false);
+ a.equal(f.commits[0].patch[H.ROOT+'/current/sale/complete'],false);
+ a.deepEqual(after.records.sale,before.records.sale);
+ a.deepEqual(after.current.foreign,before.current.foreign);
+ a.deepEqual(after.records.foreign,before.records.foreign);
+ await a.rejects(readHistory(f,'sale'),/requiere actualización/);
+ a.deepEqual(await readHistory(f,'foreign'),other);
+ a.deepEqual(f.get(shape),Shape.image('sisventas/ventas/sale',f.read('ventas/sale')));
+ const final=f.command('all');
+ a.equal((await f.request(final)).statusCode,200);
+ a.equal(f.get(shape),null);
+ a.equal(f.get(H.ROOT+'/current/sale/complete'),false);
+ a.deepEqual(await readHistory(f,'foreign'),other);
+ const receipt=f.get('sv_labor_receipts/'+command.id);
+ a.equal(classify({key:'ot',number:'OT-C3',actor:'u',command,receipt,raw:f.get('sv_ot_checklists/ot'),
+  order:f.read('ordenes_trabajo/ot'),claim:f.read('reclamos/claim')}),'evidencia-retenida');
+ a.deepEqual(f.get('sv_ot_checklists/ot'),raw);
+ const stored=f.get(H.ROOT),rebuilt=H.prepare({sales:f.read('ventas'),payments:f.read('pagos')||{},
+  index:f.get(I.INDEX_ROOT),previous:stored})[H.ROOT];
+ a.deepEqual(Object.keys(rebuilt.records),['foreign']);
+ a.deepEqual(Object.keys(rebuilt.current),['foreign']);
+ a.equal(rebuilt.coverage.saleCount,1);
+ a.deepEqual(rebuilt.records.foreign.paymentHistory,before.records.foreign.paymentHistory);
+ a.deepEqual(f.get(H.ROOT),stored);
+ a.equal(f.commits.length,2);
+});
+
+// Operación exclusiva de la fixture en memoria. No es un adaptador RTDB.
+// Una única llamada síncrona decide y sustituye sólo la proyección auxiliar.
+function prepareLocalReconciliation(f,command,removal){
+ const H=require('../cotizador/sale-payment-history-projection');
+ const I=require('../cotizador/payment-membership-index');
+ const certificate=()=>{
+  const read=id=>f.get('sv_labor_receipts/'+id);
+  const receipt=read(command.id),last=read(removal.id);
+  a.equal(f.get('sv_labor_guard'),null);
+  a.equal(f.get('sv_chat_roles/u/activo'),true);
+  a.equal(f.get('sv_chat_roles/u/rol'),'admin');
+  a.equal(f.get('sv_permisos/admin/acciones/soporte/eliminar'),true);
+  a.equal(f.get('sv_permisos/admin/acciones/ventas/eliminar'),true);
+  a.equal(f.get('sv_access_resets/u/required'),false);
+  a.equal(f.read('ventas/sale'),null);
+  a.equal(f.read('reclamos/claim'),null);
+  a.equal(f.read('agenda/event'),null);
+  a.equal(last.actorUid,'u');a.equal(last.digest,digest(removal));
+  a.equal(last.result.committed,true);a.equal(last.result.reclamoKey,command.reclamoKey);
+  const raw=f.get('sv_ot_checklists/ot');
+  a.equal(classify({key:'ot',number:'OT-C3',actor:'u',command,receipt,raw,
+   order:f.read('ordenes_trabajo/ot'),claim:f.read('reclamos/claim')}),'evidencia-retenida');
+  return {raw,receipt,last,session:f.get('sv_access_resets/u'),profile:f.get('sv_chat_roles/u'),
+   permissions:f.get('sv_permisos/admin'),commits:f.commits.length,sales:f.read('ventas'),
+   payments:f.read('pagos')||{},index:f.get(I.INDEX_ROOT),previous:f.get(H.ROOT)};
+ };
+ const captured=certificate();
+ a.equal(captured.previous.current.sale.complete,false);
+ const next=H.prepare(captured)[H.ROOT];
+ a.deepEqual(Object.keys(next.records).sort(),Object.keys(captured.sales).sort());
+ a.deepEqual(Object.keys(next.current).sort(),Object.keys(captured.sales).sort());
+ a.equal(next.coverage.revision,captured.previous.coverage.revision+1);
+ return ()=>{
+  const fresh=certificate();
+  a.deepEqual(fresh,captured,'corte modificado');
+  f.set(H.ROOT,next);
+ };
+}
+test('C3 · sustituir sólo la proyección de cobros de la fixture sin afectar evidencia',async()=>{
+ const f=await setup('indexed',true),H=require('../cotizador/sale-payment-history-projection');
+ const other=await readHistory(f,'foreign');
+ const command=f.command('sale');await f.request(command);
+ const removal=f.command('all');await f.request(removal);
+ const protectedRows=()=>['sisventas','sv_labor_receipts','sv_ot_checklists','sv_sale_delete_relations','sv_client_accounts',
+  'sv_client_history','sv_sale_financial_dependencies','sv_commercial_pages','sv_labor_indexes'].map(f.get);
+ const immutable=protectedRows(),revision=f.get(H.ROOT+'/coverage/revision');
+ const one=prepareLocalReconciliation(f,command,removal),two=prepareLocalReconciliation(f,command,removal);
+ one();
+ a.throws(two);
+ const rebuilt=f.get(H.ROOT);
+ a.equal(rebuilt.coverage.revision,revision+1);
+ a.equal(rebuilt.coverage.saleCount,1);
+ a.deepEqual(Object.keys(rebuilt.current),['foreign']);
+ a.deepEqual(Object.keys(rebuilt.records),['foreign']);
+ await a.rejects(readHistory(f,'sale'),/Falta el historial/);
+ a.deepEqual(await readHistory(f,'foreign'),other);
+ a.deepEqual(protectedRows(),immutable);
+ a.equal(f.commits.length,2);
+});
+test('C3 · una edición concurrente impide sustituir la proyección preparada',async()=>{
+ const f=await setup('indexed',true),H=require('../cotizador/sale-payment-history-projection');
+ const command=f.command('sale');await f.request(command);
+ const removal=f.command('all');await f.request(removal);
+ const publish=prepareLocalReconciliation(f,command,removal);
+ f.set('sisventas/ventas/foreign/obs','edición de control');
+ const prior=f.get(H.ROOT),proof=f.get('sv_ot_checklists');
+ a.throws(publish,/corte modificado/);
+ a.deepEqual(f.get(H.ROOT),prior);a.deepEqual(f.get('sv_ot_checklists'),proof);
+ a.equal(f.read('ventas/foreign/obs'),'edición de control');
+ a.throws(()=>prepareLocalReconciliation(f,{...command,id:removal.id},removal));
 });
