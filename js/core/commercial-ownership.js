@@ -125,6 +125,8 @@
   retained.delete(domain);
   const listName=domain==='ventas'?'ventasList':'pptoData';
   const saved=JSON.parse(JSON.stringify(clean(record))),list=Array.isArray(root[listName])?root[listName]:[],at=list.findIndex(r=>r&&r.fbKey===id);
+  // El alta devuelve el borrador enviado. RTDB elimina las propiedades null al persistirlo.
+  if(domain==='presupuestos')for(const key of Object.keys(saved))if(saved[key]===null)delete saved[key];
   const projection=Object.fromEntries(Object.entries(at<0?{}:list[at]).filter(([k])=>k.startsWith('_sv')));
   // Reemplazar con el snapshot completo permite también quitar campos que la
   // transacción eliminó. La coincidencia es únicamente por fbKey.

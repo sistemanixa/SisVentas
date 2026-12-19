@@ -128,3 +128,33 @@ for(const [name,change]of Object.entries(changes))test('cambio de contexto '+nam
  await assert.rejects(f.c.pptoPersistirGuardar(discounted(baseline,20),baseline));
  assert.equal(f.calls.restGet.length,1);assert.equal(f.calls.restPut.length,0);assert.deepEqual(f.records[copy.fbKey],f.calls.sdkPush[0].value);
 });
+function draftAcknowledgement(f){
+ const draft={...f.c.SVCommercialOwnership.stamp(f.record('source')),fbKey:'source',estado:'borrador',tituloSolucion:'',aprobadoUid:null,aprobadoPor:null,aprobadoEn:null,autorizacionDescuento:null,requiereAprobacion:false,descuento:0};
+ const {normalizeRtdb}=require('../cotizador/payment-membership-index');
+ const {fbKey,...raw}=draft;
+ f.records.source=normalizeRtdb(raw);
+ const own=f.c.SVCommercialOwnership;
+ own.confirmWrite('presupuestos',draft,own.captureWriteContext());
+ assert.equal(draft.aprobadoUid,null);
+ return clone(f.c.pptoData.find(p=>p.fbKey===fbKey));
+}
+test('borrador recién confirmado permite editar el título sin recargar tras bajas null de aprobación',async()=>{
+ const f=fixture(),base=draftAcknowledgement(f);
+ const saved=await f.c.pptoPersistirGuardar({...base,tituloSolucion:'REV1'},base);
+ assert.equal(saved.tituloSolucion,'REV1');
+ assert.equal(f.records.source.tituloSolucion,'REV1');
+ assert.equal(f.records.source.requiereAprobacion,false);
+ assert.equal(f.records.source.descuento,0);
+ assert.equal(f.calls.sdkTransaction.length,1);
+ assert.equal(f.calls.restPut.length,0);
+});
+test('el acuse local de borrador nunca autoriza pisar un título o aprobación posterior',async()=>{
+ for(const delta of [{tituloSolucion:'otro'},{aprobadoUid:'otro'}]){
+  const f=fixture(),base=draftAcknowledgement(f);
+  f.foreign('source',delta);
+  const before=clone(f.records.source);
+  await assert.rejects(f.c.pptoPersistirGuardar({...base,tituloSolucion:'REV1'},base),{code:'SV_CONFLICT'});
+  assert.deepEqual(f.records.source,before);
+  assert.equal(f.calls.restPut.length,0);
+ }
+});

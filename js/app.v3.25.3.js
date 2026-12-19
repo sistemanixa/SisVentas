@@ -35435,6 +35435,26 @@ function cargarOpcionesProductoVisitaTecnica(seleccionado) {
   select.value = valor;
 }
 
+async function spLeerProductoVisita(lectura) {
+  const local = spProductoVisitaTecnicaConfigurado();
+  if (local && local.activo !== false && !local.eliminado) return local;
+  const leer = async ruta => {
+    lectura.assertCurrent();
+    const snap = await window.fbGet(window.fbRef(window.fbDB, ruta));
+    lectura.assertCurrent();
+    return snap.val();
+  };
+  const clave = String(await leer('sisventas/config/preferencias/productoVisitaTecnicaFbKey') || '').trim();
+  if (!clave) return null;
+  if (/[.#$\[\]\/\x00-\x1f\x7f]/.test(clave)) throw new Error('Clave de visita inválida');
+  const ficha = await leer('sisventas/productos/' + clave);
+  if (!ficha || typeof ficha !== 'object' || Array.isArray(ficha) || ficha.activo === false || ficha.eliminado) {
+    notify('El producto de visita configurado no está disponible. Revisá la ficha en Productos.');
+    return false;
+  }
+  return Object.assign({}, ficha, {fbKey:clave});
+}
+
 function spProductoVisitaTecnicaConfigurado() {
   var key = String(window._productoVisitaTecnicaFbKey || (document.getElementById('cfg-producto-visita-tecnica') || {}).value || '').trim();
   if (!key) return null;
@@ -37507,7 +37527,18 @@ async function spGenerarOT(reclamoKey) {
   });
   if (candidatasVenta.length > 1 && !ventaRecuperable) return false;
 
-  var prodVisita = ventaRecuperable ? null : spProductoVisitaTecnicaConfigurado();
+  var prodVisita = null;
+  if (!ventaRecuperable) {
+    try {
+      prodVisita = await spLeerProductoVisita(lectura);
+      lectura.assertCurrent();
+    } catch (e) {
+      lectura.assertCurrent();
+      notify('No se pudo consultar el producto de visita. Volvé a intentar.');
+      return false;
+    }
+    if (prodVisita === false || SP_MODAL_KEY !== vistaKey || SP_DATA[rKey] !== r) return false;
+  }
 
   if (!ventaRecuperable && !prodVisita) {
     notify('Configurá el “Producto de visita técnica en reclamos” antes de generar la venta.');
