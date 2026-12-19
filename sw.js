@@ -182,7 +182,7 @@ const SHELL = [
   './js/modules/catalog-order-periods-config.js?v=1',
   './js/modules/public-catalog-requests.js?v=3.23.11',
   './js/modules/public-catalog-share.js?v=3.11.1-usd',
-  './js/core/data-readiness.js?v=3.23.18',
+  './js/core/data-readiness.js?v=3.25.3',
   './js/modules/employee-cash-receipt.js?v=3.19.15',
   './js/modules/exterior-user-lists.js?v=3.23.11',
   './',
