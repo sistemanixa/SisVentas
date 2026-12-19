@@ -35,4 +35,18 @@ function build(bytes){
  const branch={$saleKey:{'.read':conditions.join('&&'),'.write':false}};
  return {rules:{sv_sale_payment_history:{v1:{records:branch,current:branch}}}};
 }
-module.exports={build,pin};
+function integrated(bytes){
+ const leaf=build(bytes).rules.sv_sale_payment_history.v1;
+ const tree=JSON.parse(bytes),root=tree.rules;
+ if(Object.hasOwn(root,'sv_sale_payment_history')||root['.read']||root['.write']||
+    Object.keys(root).some(k=>k.startsWith('$')))throw Error('Revisar permisos heredados');
+ const rule=leaf.records.$saleKey['.read'];
+ if(rule!==leaf.current.$saleKey['.read']||rule.includes('$branch'))throw Error('Contratos distintos');
+ // Un único predicado para las dos rutas. Ninguna otra rama, incluida coverage.
+ root.sv_sale_payment_history={v1:{$branch:{$saleKey:{
+  '.read':"($branch==='records'||$branch==='current')&&("+rule+")",'.write':false
+ }}}};
+ if(Buffer.byteLength(JSON.stringify(tree))>10485760)throw Error('Supera límite de laboratorio');
+ return tree;
+}
+module.exports={build,integrated,pin};
