@@ -12,7 +12,7 @@ function group(p){
  if(a[0]==='sisventas')return a.slice(0,a[1]==='compras_resumen'?4:3).join('/');
  return p;
 }
-async function execute({store,sessionId,current,command,beforeCommit}){
+async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.now()}){
  const actor=structuredClone(current()),{operationId,kind,input}=structuredClone(command);
  check(store.databaseId==='synthetic-A'&&/^demo-[-\w]{8,80}$/.test(sessionId)&&actor?.sessionId===sessionId);
  check(typeof operationId==='string'&&/^[-\w]{8,128}$/.test(operationId)&&['prepare-sale','save-materials','confirm'].includes(kind));
@@ -51,7 +51,7 @@ async function execute({store,sessionId,current,command,beforeCommit}){
    check(path==='sisventas/listas_materiales'&&['ventaId','ventaFbKey'].includes(field));
    return Object.fromEntries(Object.entries(read(path)||{}).filter(([,row])=>row[field]===value));
   }
-  const stamp=Date.now(),plan=await C('purchase-business-planner').plan({request,actor:uid,stamp,read,query,stockMode:'clean-v1'});
+  const plan=await C('purchase-business-planner').plan({request,actor:uid,stamp,read,query,stockMode:'clean-v1'});
   for(const r of plan.records)if(r.path.startsWith('sisventas/listas_materiales/'))
    await C('purchase-split-reference-guard').check({recordKey:r.path.split('/')[2],record:r.before,read});
   const {approval,privateSource}=await C('purchase-approval-materializer').prepare({...plan,operationId,actorUid:uid,authority,read,stamp,approvalSchema:2,paymentHistorySession:sessionId});

@@ -1,25 +1,12 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const H=require('./helpers/f8-operator.cjs'),{purchase,account}=require('./helpers/f8-linked-purchase.cjs');
+const {account}=require('./helpers/f8-linked-purchase.cjs');
 const DB=require('./helpers/oc-integral-sqlite.cjs'),Store=require('../cotizador/purchase-receipt-sqlite-v4');
-const F=require('../cotizador/sale-financial-dependencies-model'),History=require('../cotizador/sale-payment-history-projection');
+const F=require('../cotizador/sale-financial-dependencies-model');
 const {execute}=require('./helpers/oc-preparation-local.cjs');
 const sale='sisventas/ventas/s',listKey='venta_s',list='sisventas/listas_materiales/'+listKey,sessionId='demo-pagos123';
 async function setup(t,paid){
- let initial;
- const stop=Error('seed only'),connect=H.connect;
- t.mock.method(H,'connect',async(b,...args)=>{
-  await connect(b,...args);
-  initial=F.normalizeRtdb(b.state);
-  throw stop;
- });
- await a.rejects(purchase(t,2,paid,{shared:true}),e=>e===stop);
- H.connect.mock.restore();
- initial.sv_operational_read_config.generation='fixture-op';
- initial.sv_record_list_config.generation='fixture-ot';
- Object.assign(initial.sv_purchase_protocol.config,{schema:2,paymentHistorySession:sessionId});
- const snapshot=History.prepare({sales:initial.sisventas.ventas,payments:initial.sisventas.pagos,index:initial.sv_labor_indexes.paymentRefs_v1});
- require('./helpers/labor-ui-flow.cjs').apply(initial,snapshot);
+ const initial=await require('./helpers/oc-preparation-seed.cjs')(t,paid,sessionId);
  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'oc-prep-')),file=path.join(dir,'demo.sqlite');
  const db=DB.open(file,initial);
  t.after(()=>{db.close();fs.rmSync(dir,{force:true,recursive:true});});

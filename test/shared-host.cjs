@@ -21,7 +21,7 @@ async function main(){
    }catch(e){if(e.cause?.code!=='ECONNREFUSED'||Date.now()>deadline)throw e}
    await new Promise(r=>setTimeout(r,100))
   }
-  const child=spawn(process.execPath,['--test','--test-reporter=tap','test/shared-rtdb.integration.cjs'],{stdio:'inherit',windowsHide:true,env:{...process.env,FIREBASE_DATABASE_EMULATOR_HOST:host,SV_JOINT_EXCLUSIVE:ns}});
+  const child=spawn(process.execPath,['--test','--test-reporter=tap',process.argv[3]==='--oc-preparation'?'test/oc-one-tree.integration.cjs':'test/shared-rtdb.integration.cjs'],{stdio:'inherit',windowsHide:true,env:{...process.env,FIREBASE_DATABASE_EMULATOR_HOST:host,SV_JOINT_EXCLUSIVE:ns}});
   const [status]=await once(child,'exit');a.equal(status,0)
  }finally{if(em.exitCode===null)em.kill();await exit;console.log('CLOSED demo-joint')}
 }

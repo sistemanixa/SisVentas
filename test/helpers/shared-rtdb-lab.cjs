@@ -14,7 +14,7 @@ function endpoint(){
  check(port>=1024&&port<=65535&&![4173,8080,8766,9046,24189,24204,24205,50861,53490,54658,60226,64314].includes(port),'port');
  return 'http://'+host+'/shared.json?ns='+ns;
 }
-function createLab({request,current,publicKeys}){
+function createLab({request,current,publicKeys,preparationKeys}){
  const target=endpoint(),databaseURL=target.replace('/shared.json?','/?');
  const keys={...publicKeys},pins=new Set(),secret=randomBytes(32);
  for(const purpose of purposes){
@@ -23,6 +23,7 @@ function createLab({request,current,publicKeys}){
   pins.add(k.export({format:'der',type:'spki'}).toString('hex'));
  }
  check(pins.size===purposes.length&&typeof request==='function','authority');
+ const prep=preparationKeys===undefined?null:require('./oc-preparation-shared.cjs').validator(preparationKeys,pins,databaseURL);
  const actor=structuredClone(current());
  check(actor?.uid==='u'&&actor.svAccessVersion===1&&!actor.svPasswordChangeRequired,'actor');
  const session=()=>check(same(actor,current()),'session');
@@ -102,13 +103,32 @@ function createLab({request,current,publicKeys}){
    backup:JSON.stringify(ot?copy:state.data),receipt:JSON.stringify(receipt)};
   return save(tag,{revision:revision+1,data,archive:{...state.archive,[slot]:entry}},lease.expiresAt);
  }
+ async function prepare(packet){
+  const copy=structuredClone(packet);
+  const {tag,state}=await snapshot();
+  const frame=await prep(copy,view(state),actor);
+  const {operationId,patch,purpose,expiresAt}=frame,slot=digest(operationId);
+  check(!state.archive?.[slot]&&!state.data.sv_labor_guard,'duplicate');
+  let data=state.data;
+  for(const [path,value]of Object.entries(patch))data=put(data,parts(path),value);
+  data=normalize(data);rights(data);
+  const receipt=data.sv_purchase_receipts[operationId];
+  check(receipt?.committed===true&&receipt.actorUid===actor.uid&&receipt.operationId===operationId,'receipt');
+  const entry={purpose,operationId,revision:state.revision+1,frameHash:digest(frame),
+   backup:JSON.stringify(state.data),receipt:JSON.stringify(receipt)};
+  return save(tag,{revision:state.revision+1,data,archive:{...state.archive,[slot]:entry}},expiresAt);
+ }
  async function recover(id){
   const {state}=await snapshot(),entry=state.archive?.[digest(id)];
   if(!entry)return null;
   const receipt=JSON.parse(entry.receipt),backup=JSON.parse(entry.backup);
+  if(prep&&entry.opId===undefined){
+   check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_purchase_receipts?.[id],receipt),'receipt');
+   return {backup,receipt};
+  }
   check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_labor_receipts[entry.opId],normalize(receipt)),'receipt');
   return {backup,receipt};
  }
- return Object.freeze({databaseURL,seed,read,commit,recover});
+ return Object.freeze({databaseURL,seed,read,commit,recover,...(prep?{prepare}:{})});
 }
 module.exports={createLab,endpoint};
