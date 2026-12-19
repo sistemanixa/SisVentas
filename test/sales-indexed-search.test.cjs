@@ -8,3 +8,15 @@ test('edición, anulación y cambio de responsable retiran términos anteriores 
 test('configuración sin búsqueda lista impide usar un índice parcial',async()=>{const f=await fixture();f.data.sv_commercial_pages_config.searchReady=false;await assert.rejects(f.reader.searchSales({text:'toyos'}),/preparada/);});
 test('cobrar no reescribe términos de búsqueda que no cambiaron',async()=>{const f=await fixture(),before=f.data[M.ROOT+'/records/sales/sale300'],after={...before,paidCents:100,balanceCents:before.totalCents-100};const patch=await M.delta([{kind:'sales',key:before.key,before,after}],{read:async p=>f.data[p]??null,generation:'fixture-generation',revision:2});assert.equal(Object.keys(patch).filter(p=>p.includes('/search/')).length,0);});
 test('observación histórica y acentos se buscan sin descargar originales',async()=>{const f=await fixture();const before=f.data[M.ROOT+'/records/sales/sale300'],after={...before,notes:'Instalación de cerradura antigua'};Object.assign(f.data,await M.delta([{kind:'sales',key:before.key,before,after}],{read:async p=>f.data[p]??null,generation:'fixture-generation',revision:2}));const result=await f.reader.searchSales({text:'instalacion',filters:{text:'instalacion'}});assert.equal(result.rows.length,1);assert.equal(result.rows[0].key,before.key);});
+
+test('admin search verifies the index but reuses matching page rows only within one revision',async()=>{
+ const f=await fixture(),page=await f.reader.page('sales'),id=page.rows[0].number;
+ const start=f.calls.length,result=await f.reader.searchSales({text:id});
+ assert.ok(result.rows.some(r=>r.key===page.rows[0].key));
+ const path='sv_commercial_pages/v1/records/sales/'+page.rows[0].key;
+ assert.equal(f.calls.slice(start).some(c=>c.path===path),false);
+ assert.ok(f.calls.slice(start).some(c=>c.path.includes('/search/')));
+ f.session.permissionRevision++;
+ await f.reader.searchSales({text:id});
+ assert.ok(f.calls.slice(start).some(c=>c.path===path));
+});
