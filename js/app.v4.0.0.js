@@ -13551,6 +13551,19 @@ window.addEventListener('online', function() {
   }
 });
 
+// A previous updater may have kept the old module in the URL.
+(function iniciarDashboardTrasActualizar() {
+  try {
+    const anterior = sessionStorage.getItem('sisventas_version_previa');
+    if (!anterior || anterior === APP_CONFIG.VERSION) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('app_version')) return;
+    url.searchParams.delete('vista');
+    url.hash = '#/dashboard';
+    window.history.replaceState({sisventasPage:'dashboard'}, '', url.href);
+  } catch (_) {}
+})();
+
 function actualizarAutomaticamente(versionActual, versionNueva) {
   if (window.svBloquearSalidaCotizacion && window.svBloquearSalidaCotizacion()) { _actualizandoAhora = false; return; }
   if (document.getElementById('overlay-actualizando')) return;
@@ -13597,10 +13610,6 @@ function actualizarAutomaticamente(versionActual, versionNueva) {
   var prev = document.getElementById('overlay-actualizando');
   if (prev) prev.remove();
 
-  var paginaActual = '';
-  var paginaActiva = document.querySelector('.page.active');
-  if (paginaActiva) paginaActual = paginaActiva.id.replace('page-', '');
-
   var overlay = document.createElement('div');
   overlay.id = 'overlay-actualizando';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#080e1a);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px';
@@ -13627,9 +13636,6 @@ function actualizarAutomaticamente(versionActual, versionNueva) {
 
   var bar = document.getElementById('upd-bar'); if (bar) bar.style.width='35%';
 
-  if (paginaActual) {
-    try { sessionStorage.setItem('sisventas_pagina_previa', paginaActual); } catch(e){}
-  }
   try { sessionStorage.setItem('sisventas_version_previa', APP_CONFIG.VERSION); } catch(e){}
 
   // Red primero: la recarga no debe esperar limpieza de caché ni eliminar push.
@@ -13652,6 +13658,8 @@ function actualizarAutomaticamente(versionActual, versionNueva) {
     if (bar) bar.style.width = '70%';
     try {
       var destination = new URL(window.location.href);
+      destination.searchParams.delete('vista');
+      destination.hash = '#/dashboard';
       destination.searchParams.set('app_version', verNueva);
       destination.searchParams.set('cb', String(Date.now()));
       window.location.replace(destination.href);
@@ -13660,9 +13668,8 @@ function actualizarAutomaticamente(versionActual, versionNueva) {
 }
 function restaurarPaginaPostActualizacion() {
   try {
-    var pagPrevia    = sessionStorage.getItem('sisventas_pagina_previa');
     var verPrevia    = sessionStorage.getItem('sisventas_version_previa');
-    if (!pagPrevia && !verPrevia) return;
+    if (!verPrevia) return;
     sessionStorage.removeItem('sisventas_pagina_previa');
     sessionStorage.removeItem('sisventas_version_previa');
 
@@ -13670,14 +13677,7 @@ function restaurarPaginaPostActualizacion() {
     // Guardamos la novedad para mostrarla cuando rol y permisos estén listos.
     _guardarNovedadActualizacionPendiente(verPrevia, APP_CONFIG.VERSION);
 
-    // Navegar al módulo donde estaba el usuario
-    setTimeout(function() {
-      if (pagPrevia && _sesionListaParaNovedad() && typeof showPage === 'function') {
-        var btn = document.querySelector('[onclick*="' + pagPrevia + '"]');
-        showPage(pagPrevia, btn);
-      }
-      _mostrarNovedadActualizacionPendiente();
-    }, 1500);
+    setTimeout(function() { _mostrarNovedadActualizacionPendiente(); }, 1500);
   } catch(e){}
 }
 
@@ -13799,7 +13799,7 @@ function _mostrarPopupActualizacion(verAnterior, verNueva) {
       : '<div style="font-family:monospace;font-size:16px;font-weight:700;color:' + acentoNovedad + ';margin-bottom:20px">' + hastaStr + '</div>') +
       // Resumen de cambios
       (notasVersion ? '<div style="padding:12px 14px;background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius);font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:11px;font-weight:800;color:var(--text);text-transform:uppercase;letter-spacing:.5px">Qué cambió</div>' + notasVersion + '</div>' : '') +
-      '<div style="font-size:11px;color:var(--text3);margin-bottom:20px">Todo funcionando correctamente. Seguís exactamente donde estabas.</div>' +
+      '<div style="font-size:11px;color:var(--text3);margin-bottom:20px">La actualización se completó correctamente.</div>' +
       accionesNovedad +
       // Botón
       '<button onclick="cerrarPopupActualizacion()" ' +
