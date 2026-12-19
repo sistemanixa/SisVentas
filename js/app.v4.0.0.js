@@ -39251,16 +39251,21 @@ function spPasarAVisitaYGenerarOT(reclamoKey) {
   // No cambiar el estado antes de validar producto y técnico. Si el usuario
   // cancela o falta configuración, el reclamo debe conservar su estado real y
   // no registrar una generación que nunca empezó.
+  function finalizarPreparacion() {
+    if (!progresoVisita) return;
+    progresoVisita.finalizar();
+    progresoVisita = null;
+  }
   _spOTGeneracionPorReclamo[rKey] = Promise.resolve()
     .then(function(){
-      progresoVisita.actualizar('Creando o recuperando venta y orden de trabajo…');
-      return spGenerarOT(rKey);
+      progresoVisita.actualizar('Verificando si ya hay una venta o una OT vinculada…');
+      return spGenerarOT(rKey, finalizarPreparacion);
     })
-    .finally(function(){ delete _spOTGeneracionPorReclamo[rKey]; progresoVisita.finalizar(); });
+    .finally(function(){ delete _spOTGeneracionPorReclamo[rKey]; finalizarPreparacion(); });
   return _spOTGeneracionPorReclamo[rKey];
 }
 
-async function spGenerarOT(reclamoKey) {
+async function spGenerarOT(reclamoKey, finalizarPreparacion) {
   var vistaKey=SP_MODAL_KEY;
   return window.SVPostventaDemand.perform(async function(lectura) {
   var rKey = reclamoKey || SP_MODAL_KEY;
@@ -39340,9 +39345,12 @@ async function spGenerarOT(reclamoKey) {
   var opciones = tecnicos.length
     ? tecnicos.map(function(t,i){ return i+') '+t.nombre; }).join('\n')
     : '(sin empleados cargados)';
-  var selIdx = await svPrompt('Elegí el técnico asignado:\n' + opciones);
+  if (finalizarPreparacion) finalizarPreparacion();
+  var selIdx = await svPrompt('Elegí el técnico asignado:\n' + opciones, '', {centrado:true, desplazable:true, textoAceptar:'Crear venta y OT'});
   if (selIdx === null) return false; // canceló
-  var indiceTecnico = parseInt(selIdx, 10);
+  lectura.assertCurrent();
+  if (SP_MODAL_KEY !== vistaKey || SP_DATA[rKey] !== r) return false;
+  var indiceTecnico = /^\d+$/.test(String(selIdx).trim()) ? Number(selIdx) : NaN;
   if (!Number.isInteger(indiceTecnico) || !tecnicos[indiceTecnico]) {
     notify('Elegí uno de los técnicos de la lista');
     return false;
@@ -39350,6 +39358,8 @@ async function spGenerarOT(reclamoKey) {
   var tecnicoEmpleado = tecnicos[indiceTecnico];
   var tecnico = tecnicoEmpleado.nombre;
   var procesoCreacionOT = spMostrarProcesoCreacionOT('Preparando la venta vinculada…');
+  // La preparación puede fallar antes de iniciar una escritura recuperable.
+  try {
   await new Promise(function(resolve) { requestAnimationFrame(function(){ requestAnimationFrame(resolve); }); });
 
   var punit = ventaRecuperable ? 0 : _redondearPrecioActual(precioVentaCanonicoProducto(prodVisita).precioARS);
@@ -39530,6 +39540,7 @@ async function spGenerarOT(reclamoKey) {
     await spRegistrarFalloGeneracionOT(rKey, e);
     notify('Error: '+e.message);
     return false;
+  }
   } finally {
     procesoCreacionOT.finalizar();
   }
