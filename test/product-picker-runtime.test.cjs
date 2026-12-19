@@ -8,7 +8,7 @@ test('composición directa verifica por Firebase sin pasar por API y conserva el
  const ctx=vm.createContext({SVCommercialMoney:require('../js/core/commercial-money.v1')});vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/core/product-picker-quote.v1.js'),'utf8'),ctx);
  const quoteProduct=(...args)=>{ctx.args=JSON.stringify(args);return vm.runInContext('SVProductPickerQuote.quoteProduct(...JSON.parse(args))',ctx);};
  const uid='actor',user={uid,getIdToken:async()=> 'fixture'},reads=[],lane='sv_product_picker_search/v1',hash=require('../cloud-functions/product-picker-index/lanes').lane().modelHash;
- const product={codigo:'P',nombre:'Producto',unidad:'Unidad',ventaARS:129,compraARS:40};
+ const product={codigo:'P',nombre:'Producto',unidad:'Unidad',ventaARS:129,compraARS:40,foto:'x'.repeat(300*1024)};
  const values={'sv_chat_roles/actor':{activo:true,rol:'admin'},'sv_permisos/admin':{indiceVersion:2,indiceRevision:2,indiceModulos:{venta:true},acciones:{}},
   [lane+'/config']:{schema:1,ready:true,generation:'fixture',modelHash:hash},[lane+'/rows/prod_p']:{productKey:'prod_p',active:true},
   [lane+'/identities/'+crypto.createHash('sha256').update(JSON.stringify('codigo:P')).digest('hex')]:{prod_p:true},

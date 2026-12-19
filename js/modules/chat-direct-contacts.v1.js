@@ -29,7 +29,7 @@
     for(const child of Array.from(host.children))if(child!==header)child.remove();
     const title=element('h3','¿A quién querés escribir?');title.style.cssText='font-size:14px;margin:8px 0';host.append(title);
     const search=element('input');search.type='search';search.placeholder='Buscar persona…';search.setAttribute('aria-label','Buscar persona para mensaje');search.value=query;search.style.cssText='width:100%;min-height:42px;margin:4px 0 12px';const list=element('div');list.style.cssText='display:grid;gap:4px';host.append(search,list);
-    function paint(){list.replaceChildren();const term=query.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');const visible=people.filter(p=>p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').includes(term));visible.forEach(p=>list.append(row(p,selected.has(p.uid))));if(!visible.length)list.append(element('p',root._chatDirectorioListo===false?'Cargando personas…':'No hay personas que coincidan.'));}
+    function paint(){list.replaceChildren();const term=query.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');const visible=people.filter(p=>(globalThis.SVSmartSearch?.contains(p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es'), term) ?? p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').includes(term)));visible.forEach(p=>list.append(row(p,selected.has(p.uid))));if(!visible.length)list.append(element('p',root._chatDirectorioListo===false?'Cargando personas…':'No hay personas que coincidan.'));}
     search.addEventListener('input',()=>{query=search.value;paint();});paint();return;
    }
    const existing=Array.from(host.querySelectorAll('[onclick^="chatAbrirDirecto("]'));

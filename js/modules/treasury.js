@@ -116,7 +116,7 @@
       if(medio && String(p.medio||p.medioPago||'')!==medio) return false;
       var texto=[tesConceptoSeguro(p),p.medio,p.medioPago,formatoMedioPago(p.medio||p.medioPago||''),p.usuario,p.loteId,p.categoria].join(' ');
       var nt=(typeof normTxt==='function'?normTxt(texto):_tesNorm(texto));
-      if(q && !nt.includes(q)) return false;
+      if(q && !(globalThis.SVSmartSearch?.contains(nt, q) ?? nt.includes(q))) return false;
       return true;
     });
     if(!pagos.length){ el.innerHTML='<div style="text-align:center;color:var(--text3);padding:24px">Sin pagos para mostrar</div>'; document.dispatchEvent(new CustomEvent('sisventas:treasury-rendered')); return; }

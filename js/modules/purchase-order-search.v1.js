@@ -5,8 +5,8 @@ function quantity(v){if(v==null||v==='')return null;const n=Number(v);return Num
 function code(i){return String(i.codigo||i.cod||i.sku||'');}
 function name(i){return String(i.descripcion||i.desc||i.nombre||i.producto||'');}
 function orderText(order){if(!order)return '';return [order.numero,order.proveedor,order.proveedorFinal,order.proveedorFinalResumen,...(Array.isArray(order.proveedoresFinales)?order.proveedoresFinales:[]),...(Array.isArray(order.items)?order.items.map(i=>i.proveedorFinal):[])].filter(Boolean).join(' ');}
-function matchesOrder(order,query){const tokens=fold(query).split(/\s+/).filter(Boolean),text=fold(orderText(order));return tokens.length>0&&tokens.every(t=>text.includes(t));}
-function matches(i,query,order){const tokens=fold(query).split(/\s+/).filter(Boolean),text=fold(code(i)+' '+name(i)+' '+String(order?.numero||'')+' '+String(i.proveedorFinal||order?.proveedorFinal||order?.proveedor||''));if(!tokens.length)return true;const compact=fold(code(i)).replace(/[^a-z0-9]/g,'');return tokens.every(t=>text.includes(t)||compact.includes(t.replace(/[^a-z0-9]/g,''))&&t.replace(/[^a-z0-9]/g,'').length>0);}
+function matchesOrder(order,query){const tokens=fold(query).split(/\s+/).filter(Boolean),text=fold(orderText(order));return tokens.length>0&&tokens.every(t=>(globalThis.SVSmartSearch?.contains(text, t) ?? text.includes(t)));}
+function matches(i,query,order){const tokens=fold(query).split(/\s+/).filter(Boolean),text=fold(code(i)+' '+name(i)+' '+String(order?.numero||'')+' '+String(i.proveedorFinal||order?.proveedorFinal||order?.proveedor||''));if(!tokens.length)return true;const compact=fold(code(i)).replace(/[^a-z0-9]/g,'');return tokens.every(t=>(globalThis.SVSmartSearch?.contains(text, t) ?? text.includes(t))||compact.includes(t.replace(/[^a-z0-9]/g,''))&&t.replace(/[^a-z0-9]/g,'').length>0);}
 function receiptDate(order,item){
  let latest='';
  for(const receipt of (Array.isArray(order.recepciones)?order.recepciones:Object.values(order.recepciones||{}))){

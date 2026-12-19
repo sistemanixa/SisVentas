@@ -201,7 +201,7 @@
     function available(){return (pptoData||[]).filter(function(p){return combinable(p,source);});}
     function render(){
       list.replaceChildren();var q=search.value.toLocaleLowerCase();
-      var rows=available().filter(function(p){return (p.id+' '+(p.tituloSolucion||'')).toLocaleLowerCase().includes(q);});
+      var rows=available().filter(function(p){return (globalThis.SVSmartSearch?.contains((p.id+' '+(p.tituloSolucion||'')).toLocaleLowerCase(), q) ?? (p.id+' '+(p.tituloSolucion||'')).toLocaleLowerCase().includes(q));});
       if(!rows.length)el('p',list,'No hay otros presupuestos vigentes de este cliente que coincidan.');
       rows.forEach(function(p){
         var label=el('label',list);label.style.cssText='display:flex;align-items:center;gap:14px;padding:14px;margin:8px 0;border:1px solid var(--border);border-radius:10px;cursor:pointer';

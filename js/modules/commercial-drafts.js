@@ -352,7 +352,7 @@
     var sale = kind === 'venta';
     var body = document.getElementById(sale ? 'ventas-tbody' : 'ppto-tbody-main'); if (!body) return;
     var query = String((document.getElementById(sale ? 'ventas-search' : 'ppto-buscar') || {}).value || '').toLocaleLowerCase('es-AR');
-    var list = records().filter(function(d) { return d.kind === kind && JSON.stringify(d.data.fields).toLocaleLowerCase('es-AR').includes(query); });
+    var list = records().filter(function(d) { return d.kind === kind && (globalThis.SVSmartSearch?.contains(JSON.stringify(d.data.fields).toLocaleLowerCase('es-AR'), query) ?? JSON.stringify(d.data.fields).toLocaleLowerCase('es-AR').includes(query)); });
     var signature = JSON.stringify([query,list]);
     if (body.dataset.draftSignature === signature && body.querySelector('[data-draft-row]')) return;
     body.dataset.draftSignature = signature;
