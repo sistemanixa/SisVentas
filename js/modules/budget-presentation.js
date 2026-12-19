@@ -37,7 +37,13 @@
   if(!valid(session)){if(active===session)close();return;}
   if(event.ownerUid!==session.context.uid){close();return;}
   session.ready=event.ready===true;
-  session.records=Array.isArray(event.records)?event.records:[];session.candidates=candidates(session);
+  const left=new Set(event.leftBudgetIds||[]);
+  session.records=Array.isArray(event.records)?event.records.filter(d=>!left.has(d?.id)):[];session.candidates=candidates(session);
+  if(session.pinned&&left.has(session.pinned)){
+   session.pinned='';session.updated=null;session.ended=false;
+   session.snapshot=model().fromRecord(session.record,products());
+   draw(session);return;
+  }
   if(session.pinned){
    const draft=session.candidates.find(d=>d.id===session.pinned);
    if(draft){session.snapshot=model().fromDraft(draft,session.record,products());session.updated=draft.updated;}

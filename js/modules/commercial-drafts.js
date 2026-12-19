@@ -48,10 +48,11 @@
     if (owner===user() && matches(bound)) return;
     if (bound.uid && bound.url) previousScope=bound;
     stopCloud();
-    bound=scope(); owner=user(); sessions={}; cloudWarned=false;
+    bound=scope(); owner=user(); sessions={}; leftBudgets.clear(); cloudWarned=false;
     // El formulario aún visible puede pertenecer a la sesión anterior.
     if (previousScope && !matches(previousScope)) needsBegin={venta:true,presupuesto:true};
   }
+  var leftBudgets = new Map();
   var sessions = {}, restoring = false, owner = user(), failed = false, cloudWarned = false;
   var cloudOwner = '', unsubscribe = null, cloudReady = false, pending = {}, cloudTimer = null, cloudEpoch = 0, cloudSending = null, suspended = false, cloudWriteBlocked = false;
   var observers = new Set(), deliveringObservers = false, observersPending = false;
@@ -71,7 +72,10 @@
         });
       } catch (_) {}
     }
-    return { ownerUid: uid, ready: available && cloudReady && cloudOwner === uid, records: available ? records() : [], deletedIds: deletedIds.sort() };
+    // Un borrador recuperable no implica que el operador siga editando.
+    var drafts = available ? records() : [];
+    var left = drafts.filter(function(d){ return d.kind === 'presupuesto' && leftBudgets.get(d.id) === d.updated; });
+    return { ...(left.length ? {leftBudgetIds:left.map(function(d){return d.id;})} : {}), ownerUid: uid, ready: available && cloudReady && cloudOwner === uid, records: drafts, deletedIds: deletedIds.sort() };
   }
   function freezeSnapshot(value) {
     if (value && typeof value === 'object') { Object.keys(value).forEach(function(k) { freezeSnapshot(value[k]); }); Object.freeze(value); }
@@ -476,6 +480,7 @@
           var label = document.getElementById('pmt-label'); if (label) label.textContent = d.data.currency;
           var thumb = document.getElementById('pmt-thumb'); if (thumb) thumb.style.transform = d.data.currency === 'USD' ? 'translateX(16px)' : 'translateX(0)';
         }
+        if (d.kind === 'presupuesto' && !conflicts.length) leftBudgets.delete(d.id);
         delete needsBegin[d.kind];
         sessions[d.kind] = { id: conflicts.length ? Date.now()+'-'+Math.random().toString(36).slice(2) : d.id, base: '', baseData:baseData, last: JSON.stringify(capture(d.kind)), original: presupuestoBase ? JSON.parse(JSON.stringify(presupuestoBase)) : current ? JSON.parse(JSON.stringify(current)) : d.original };
         notify(conflicts.length ? 'Borrador recuperado conservando los valores actuales en: '+conflicts.join(', ')+'. El borrador original queda disponible para revisar esas diferencias.' : 'Borrador recuperado. Se conservaron los cambios posteriores de la venta. Revisá y guardá para confirmar.');
@@ -496,7 +501,17 @@
     });
     return out;
   }
-  window.svDrafts = { unassigned: unassigned, begin: begin, flush: flush, complete: complete, renderGrid:renderGrid, subscribe: subscribe, leave: function (kind) { flush(); delete sessions[kind]; } };
+  window.svDrafts = { unassigned: unassigned, begin: begin, flush: flush, complete: complete, renderGrid:renderGrid, subscribe: subscribe, leave: function (kind) {
+    flush();
+    var session = sessions[kind];
+    delete sessions[kind];
+    if (kind !== 'presupuesto' || !session || !localScope()) return;
+    var draft = records().find(function(d){return d.id === session.id;});
+    if (draft && draft.data.edit) {
+      leftBudgets.set(draft.id,draft.updated);
+      notifyObservers();
+    }
+  } };
   document.addEventListener('input', function () { flush(); });
   document.addEventListener('change', function () { flush(); });
   document.addEventListener('click', flush, true);
@@ -512,7 +527,7 @@
   window.addEventListener('focus', resumeCloud);
   window.addEventListener('online', resumeCloud);
   document.addEventListener('sisventas:session-ready', function() { suspended = false; resumeCloud(); });
-  document.addEventListener('sisventas:session-ended', function() { suspended = true; stopCloud(); owner = ''; sessions = {}; });
+  document.addEventListener('sisventas:session-ended', function() { suspended = true; stopCloud(); owner = ''; sessions = {}; leftBudgets.clear(); });
   document.addEventListener('sisventas:role-changed', function() { notifyObserverContext(); resumeCloud(); });
   document.addEventListener('sisventas:page-changed', resumeCloud);
   document.addEventListener('visibilitychange', function() { if (!document.hidden) resumeCloud(); });

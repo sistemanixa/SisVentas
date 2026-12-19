@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  var document=root.document,api=root.SisVentas?.carga;if(!document||!api?.iniciar)return;
- var scopes=new WeakMap(),flights=new Map(),wrapped=new WeakSet(),bindings=new Map(),current=null,waitingDialogs=0;
+ var boundHandlers=new WeakMap(),scopes=new WeakMap(),flights=new Map(),wrapped=new WeakSet(),bindings=new Map(),current=null,waitingDialogs=0;
  var stats={globales:0,callbacks:0},types=new Set(['click','submit','change','keydown']);
  var proto=root.EventTarget?.prototype,add=proto?.addEventListener,remove=proto?.removeEventListener,listeners=new WeakMap();
  function trigger(event){
@@ -44,7 +44,7 @@
   var fn=root[name];if(typeof fn!=='function'||wrapped.has(fn)||/\[native code\]/.test(Function.prototype.toString.call(fn)))return;
   var descriptor=Object.getOwnPropertyDescriptor(root,name);if(descriptor&&descriptor.writable===false&&!descriptor.set)return;
   var proxy=function(){return invoke(fn,this,arguments,current,name);};wrapped.add(proxy);
-  try{root[name]=proxy;if(root[name]===proxy){bindings.set(name,proxy);stats.globales++;}}catch(_){/* Do not change a sealed module. */}
+  try{root[name]=proxy;if(root[name]===proxy){boundHandlers.set(proxy,fn);bindings.set(name,proxy);stats.globales++;}}catch(_){/* Do not change a sealed module. */}
  }
  function bindElement(element){
   for(var attr of ['onclick','onchange','onsubmit','onkeydown']){
@@ -87,6 +87,8 @@
  on(document,'DOMContentLoaded',function(){dialogs();scan(document);});
  dialogs();scan(document);
  if(root.MutationObserver&&document.body){var observer=new root.MutationObserver(function(records){for(var record of records){if(record.type==='attributes')bindElement(record.target);else for(var node of record.addedNodes)scan(node);}for(var c of flights.values())if(!c.button.isConnected&&c.close&&!c.detached){c.detached=true;c.close();c.close=null;show(c);}});observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['onclick','onchange','onsubmit','onkeydown']});}
+ // Comparar sin exponer el callback ni ejecutar la acción.
+ api.envuelveHandler=function(proxy,handler){return typeof handler==='function'&&boundHandlers.get(proxy)===handler;};
  api.registrarHandlers=scan;
  api.cobertura=function(){return{globales:bindings.size,callbacks:stats.callbacks,pendientes:flights.size};};
 })(window);

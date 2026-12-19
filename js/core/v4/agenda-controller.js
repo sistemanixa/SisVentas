@@ -167,9 +167,13 @@
     'No se pudo confirmar la operación. Revisá la agenda y los permisos.');
    return false;
   }
+  function owns(name){
+   const current=root[name],bound=bindings[name];
+   return current===bound||root.SisVentas?.carga?.envuelveHandler?.(current,bound)===true;
+  }
   bindings.agAbrirNuevoEvento=function(...args){
    if(!active()){
-    if(retired||root.agAbrirNuevoEvento!==bindings.agAbrirNuevoEvento||!renewOpen)return false;
+    if(retired||!owns('agAbrirNuevoEvento')||!renewOpen)return false;
     // Un intento en curso conserva su clave. Nunca convertirlo en otra alta.
     if(attempt&&!attempt.confirmed&&journal?.pending()?.key!==attempt.key)return false;
     return renewOpen(...args);
@@ -240,7 +244,7 @@
   function retire(){
    if(retired)return;
    retired=true;api.dispose();hosts.delete(root);
-   for(const name of Object.keys(bindings))if(root[name]===bindings[name])root[name]=original[name];
+   for(const name of Object.keys(bindings))if(owns(name))root[name]=original[name];
    for(const e of events)doc.removeEventListener(e,retire);
   }
   for(const name of Object.keys(bindings)){
@@ -264,7 +268,7 @@
    entry.confirmed=true;entry.task=Promise.resolve(true);
    return true;
   }
-  const attached=()=>!retired&&Object.keys(bindings).every(name=>root[name]===bindings[name]);
+  const attached=()=>!retired&&Object.keys(bindings).every(owns);
   const host=Object.freeze({api,retire,resolve,attached,pending:()=>active()&&attempt&&!attempt.confirmed?attempt.key:null});
   // Conservar el controlador previo hasta validar todas las dependencias.
   if(replace){

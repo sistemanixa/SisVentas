@@ -186,3 +186,41 @@ test('una edición recibida durante el GET se reconsidera contra el original rec
  pending.resolve({val:()=>saved});await reading;assert.deepEqual(f.last.details.alternatives.map(d=>d.id),['fresh']);assert.equal(f.last.details.selectedDraft,'');
  f.view.callbacks.onChooseDraft('fresh');assert.equal(f.last.details.selectedDraft,'fresh');assert.equal(f.last.details.status,'En edición');assert.equal(f.reads.length,1);
 });
+function editorFixture(){
+ const f=fixture(),r=f.c,storage={},title={id:'pp-titulo-solucion',type:'text',value:f.records.p1.tituloSolucion,dataset:{},closest:()=>null};
+ Object.defineProperties(storage,{getItem:{value:k=>storage[k]??null},setItem:{value:(k,v)=>storage[k]=v},removeItem:{value:k=>delete storage[k]}});
+ const form={querySelectorAll:()=>[title],closest:()=>({classList:{contains:()=>true}}),getClientRects:()=>[1]};
+ const get=r.document.getElementById;
+ r.document.getElementById=id=>id==='ppto-form-view'?form:get(id);
+ r.fbApp={options:{databaseURL:'https://demo.invalid'}};r.fbDB.app=r.fbApp;
+ Object.assign(r,{localStorage:storage,_pptoEditandoFbKey:'p1',_pptoEditorBase:copy(f.records.p1),
+ _pptoConIva:true,_pptoConDetalle:false,_pptoMonedaActual:'ARS',setInterval(){},Date,
+ _hide(){},_block(){},renderPptoTabla(){},CustomEvent:class{}});
+ r.document.dispatchEvent=()=>{};
+ vm.runInContext(fs.readFileSync('js/modules/commercial-drafts.js','utf8'),r);
+ require('./helpers/app-functions.cjs').load(r,['volverListaPpto']);
+ r.svDrafts.begin('presupuesto');title.value='REV1';r.svDrafts.flush();
+ return {f,r,storage};
+}
+for(const visible of [false,true])test('Volver sin acuse conserva el borrador y muestra el título guardado, visor abierto '+visible,()=>{
+ const {f,r,storage}=editorFixture();
+ if(visible){r.SVBudgetPresentation.open('p1');assert.equal(f.last.snapshot.title,'REV1');}
+ r.volverListaPpto();
+ if(!visible)r.SVBudgetPresentation.open('p1');
+ assert.equal(f.last.snapshot.title,f.records.p1.tituloSolucion);
+ assert.ok(Object.values(storage).some(v=>JSON.parse(v)?.data?.fields.some(x=>x.value==='REV1')));
+ assert.deepEqual(f.reads,[]);
+});
+
+test('Visualizar tras salir respeta permisos y retira la vista si cambia la sesión',()=>{
+ const {f,r}=editorFixture();
+ r.volverListaPpto();
+ r.permisoModulo=()=>false;r.SVBudgetPresentation.open('p1');
+ assert.equal(f.views.length,0);
+ r.permisoModulo=()=>true;r.SVBudgetPresentation.open('p1');
+ assert.equal(f.last.snapshot.title,f.records.p1.tituloSolucion);
+ r.currentUserUid='otro';f.emit('sisventas:session-ended');
+ assert.equal(f.view.closed,1);
+ r.SVBudgetPresentation.open('p1');assert.equal(f.views.length,1);
+ assert.deepEqual(f.reads,[]);
+});

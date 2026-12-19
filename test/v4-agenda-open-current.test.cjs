@@ -3,7 +3,7 @@ const test=require('node:test'),a=require('node:assert/strict'),vm=require('node
 const {load}=require('./helpers/app-functions.cjs');
 const {index}=require('./helpers/active-app.js').readActiveApp();
 const click=index.match(/onclick="(agAbrirNuevoEvento\(\))"[^>]*>[^\n]*Nuevo evento/)[1];
-async function login(){
+async function login(early=false){
  const store=new Map(),writes=[],notices=[],reads=[],doc=new EventTarget(),page={id:'page-agenda'};
  const fields={},modal={style:{display:'none'}};
  a.match(index,/id="ag-modal-nuevo" style="display:none/);
@@ -40,6 +40,10 @@ async function login(){
  root.setTimeout=setTimeout;
  load(root,['svCapturarContextoOperacion','rolActualNormalizado','esAdmin','permisoModulo','svPuedeLeerDominio',
   'agAbrirNuevoEvento','cargarDashWidgets','applyDashWidgets']);
+ if(early){
+  root.SisVentas.carga={iniciar:()=>()=>{}};root.queueMicrotask=queueMicrotask;
+  script('core/action-feedback');
+ }
  script('core/v4/agenda-controller');script('core/v4/agenda-bootstrap');
  root.isAuthenticated=true;doc.dispatchEvent(new Event('sisventas:session-ready'));await new Promise(setImmediate);
  a.notEqual(root.agGuardarEvento,legacy);
@@ -116,10 +120,10 @@ for(const [name,change] of Object.entries({
  const f=await login();change(f.root);await f.widgets();await f.open();
  a.equal(f.modal.style.display,'none');a.deepEqual(f.writes,[]);a.deepEqual(f.reads,[]);
 });
-async function desdeVenta(){
- const f=await login(),r=f.root,d=r.document;
- const pages=['detalle','agenda'].map(name=>{
-  const s=new Set(name==='detalle'?['active']:[]);
+async function desdeVenta(origin='detalle',early=false){
+ const f=await login(early),r=f.root,d=r.document;
+ const pages=[origin,'agenda'].map(name=>{
+  const s=new Set(name===origin?['active']:[]);
   return {id:'page-'+name,classList:{add:v=>s.add(v),remove:v=>s.delete(v),contains:v=>s.has(v)}};
  });
  const active=()=>pages.find(p=>p.classList.contains('active'));
@@ -132,10 +136,10 @@ async function desdeVenta(){
  sidebarDesktopActivo:()=>true,_svActualizarRuta:id=>r.location.hash='#/'+id,
  svActualizarLecturasPorAccion:noop,titles:{},svActualizarMasUsados:noop});
  load(r,['showPage','_svCerrarUITransitoriaAlNavegar','_svProgramarDescargaVista']);
- r.location.hash='#/detalle';
+ r.location.hash='#/'+origin;
  await f.widgets();
  r.showPage('agenda');
- a.equal(active().id,'page-agenda');a.deepEqual(r._svHistorialPaginas,['detalle']);
+ a.equal(active().id,'page-agenda');a.deepEqual(r._svHistorialPaginas,[origin]);
  return f;
 }
 test('Detalle de ventas → Agenda → Nuevo evento con widgets cargados',async()=>{
@@ -164,4 +168,45 @@ test('Detalle de ventas → Agenda avisa si la revisión se retira y respeta la 
  a.equal(f.modal.style.display,'none');a.match(f.notices.at(-1),/permisos/);
  r.document.dispatchEvent(new Event('sisventas:permissions-changed'));await new Promise(setImmediate);
  await f.open();a.equal(f.modal.style.display,'flex');a.deepEqual(f.writes,[]);
+});
+function feedback(f){
+ const r=f.root,d=r.document;
+ if(!r.SisVentas.carga?.registrarHandlers){
+  r.queueMicrotask=queueMicrotask;
+  r.SisVentas.carga={iniciar:()=>()=>{}};
+  vm.runInContext(fs.readFileSync('js/core/action-feedback.js','utf8'),r);
+ }
+ return ()=>{
+  const button={getAttribute:k=>k==='onclick'?click:null,closest:q=>q.startsWith('button')?button:null};
+  const ev=new Event('click');
+  Object.defineProperty(ev,'target',{value:button});
+  const before=r.agAbrirNuevoEvento;
+  d.dispatchEvent(ev);
+  a.notEqual(r.agAbrirNuevoEvento,before);
+  return f.open();
+ };
+}
+for(const renew of [false,true])test('Dashboard → Agenda → Nuevo evento con feedback en captura y widgets, renovación '+renew,async()=>{
+ const f=await desdeVenta('dashboard',renew),r=f.root,press=feedback(f);
+ if(renew){r.document.dispatchEvent(new Event('sisventas:role-changed'));await new Promise(setImmediate);r.DASH_WIDGETS_CONFIG={chat:{admin:false}};}
+ await press();
+ a.equal(f.modal.style.display,'flex');
+ a.equal(f.notices.length,0);a.deepEqual(f.writes,[]);
+});
+
+test('Dashboard → Agenda no confunde un sustituto con el proxy de feedback ni reemplaza el guardado ajeno',async()=>{
+ const f=await desdeVenta('dashboard',true),r=f.root,press=feedback(f);
+ const foreign=()=>{throw Error('ajeno');};
+ r.agGuardarEvento=foreign;
+ await press();
+ a.equal(r.agGuardarEvento,foreign);a.equal(f.modal.style.display,'none');a.deepEqual(f.writes,[]);
+});
+test('Dashboard → Agenda retira proxy anterior al cambiar el rol y bloquea nuevo clic sin permiso',async()=>{
+ const f=await desdeVenta('dashboard',true),r=f.root,press=feedback(f);
+ await press();a.equal(f.modal.style.display,'flex');r._hide('ag-modal-nuevo');
+ const previous=r.agAbrirNuevoEvento;
+ r.PERMISOS_ROLES.admin.acciones={agenda:{crear:false}};
+ r.document.dispatchEvent(new Event('sisventas:role-changed'));await new Promise(setImmediate);
+ previous();await press();a.equal(f.modal.style.display,'none');a.deepEqual(f.writes,[]);
+ a.match(f.notices.at(-1),/permiso/);
 });
