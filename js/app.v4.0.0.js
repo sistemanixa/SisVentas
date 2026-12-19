@@ -24230,9 +24230,19 @@ function origenProveedorProducto(pv) {
   pv = pv || {};
   var key = String(pv.proveedorKey || pv.proveedorFbKey || '');
   if (key === 'referencia-de-valor') return {exterior:false,etiqueta:'Referencia local · ARS'};
-  var maestro = (proveedoresData || []).find(function(p) {
-    return key ? String(p.fbKey || p.key || p.id || '') === key : String(p.nombre || '').trim().toLowerCase() === String(pv.nombre || '').trim().toLowerCase();
-  }) || {};
+  var nombre = String(pv.nombre || '').trim().toLowerCase();
+  var maestro = {};
+  if (key || nombre) {
+    var encontrado = false;
+    for (var p of (proveedoresData || [])) {
+      if (!p) continue;
+      if (key ? String(p.fbKey || p.key || p.id || '') !== key : String(p.nombre || '').trim().toLowerCase() !== nombre) continue;
+      // No elegir por orden de carga ni tratar un origen dudoso como costo local.
+      if (encontrado) return {exterior:true, etiqueta:'Origen por verificar'};
+      maestro = p;
+      encontrado = true;
+    }
+  }
   var pais = String(maestro.pais || pv.pais || '').trim();
   var paraguay = /paraguay|flytec/i.test(pais + ' ' + (maestro.nombre || pv.nombre || ''));
   try { paraguay = paraguay || /\.py$/i.test(new URL(pv.url || maestro.url || '').hostname); } catch(e) {}
