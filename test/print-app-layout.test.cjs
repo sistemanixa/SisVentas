@@ -56,10 +56,10 @@ test('snapshot preserves current controls and masks passwords while discarding h
  const html=f.snapshot(page);assert.ok(html.includes('Valor actual'));assert.ok(html.includes('Período actual'));assert.ok(html.includes('••••'));for(const text of ['Valor anterior','secreto ficticio','dato oculto','onclick'])assert.ok(!html.includes(text));assert.equal(input.value,'Valor actual');
 });
 
-function acta(){
+function acta(fields={},clientesData=[]){
  let html='';const ot={fbKey:'ot-demo',id:'OT-DEMO',cliente:'Persona ficticia',tecnico:'Técnico ficticio',fechaCierre:'23/10/2026',conformidadCliente:'Conforme',firmaClienteUrl:'data:image/svg+xml;base64,ZmljdGljaW8=',firmaTecnicoUrl:'data:image/svg+xml;base64,ZmljdGljaW8=',fechaFirma:'23/10/2026 10:00',fechaFirmaTecnico:'23/10/2026 10:01',materiales:[{desc:'Equipo <A> & B',vendida:5,instalada:3}],notasTecnico:[{texto:'Nota ficticia completa',autor:'Persona ficticia',fotoUrl:'data:image/svg+xml;base64,ZmljdGljaW8='}]};
- const before=JSON.stringify(ot),c={otData:[ot],otActualId:ot.fbKey,document:{getElementById:()=>({value:'Empresa ficticia'})},svTextoLegible:v=>String(v??''),logoImpresionActualUrl:()=>'',otFirmaTecnicoUrl:o=>o.firmaTecnicoUrl,nombreClienteVigente:o=>o.cliente,otNotasNormalizadas:o=>o.notasTecnico,_svResolverClienteRegistro:()=>null,abrirVistaPreviaActaOT:()=>({document:{write:text=>{html+=text;},close(){}}}),notify:assert.fail,fbGet:assert.fail,fbUpdate:assert.fail};c.window=c;vm.createContext(c);
- for(const name of ['escapeHTML','otFirmaUrl','nombreArchivoActaOT','_imprimirOTReal'])vm.runInContext(functionSource(name),c);c._imprimirOTReal();assert.equal(JSON.stringify(ot),before);return html;
+ Object.assign(ot,fields);const before=JSON.stringify(ot),c={clientesData,clientesUnificadosIndice:{},otData:[ot],otActualId:ot.fbKey,document:{getElementById:()=>({value:'Empresa ficticia'})},svTextoLegible:v=>String(v??''),logoImpresionActualUrl:()=>'',otFirmaTecnicoUrl:o=>o.firmaTecnicoUrl,nombreClienteVigente:o=>o.cliente,otNotasNormalizadas:o=>o.notasTecnico,_svResolverClienteRegistro:()=>null,abrirVistaPreviaActaOT:()=>({document:{write:text=>{html+=text;},close(){}}}),notify:assert.fail,fbGet:assert.fail,fbUpdate:assert.fail};c.window=c;vm.createContext(c);
+ for(const name of ['_clienteCategoriaSede','clienteVinculoOperacion','spSedeExacta','escapeHTML','otFirmaUrl','nombreArchivoActaOT','_imprimirOTReal'])vm.runInContext(functionSource(name),c);c._imprimirOTReal();assert.equal(JSON.stringify(ot),before);return html;
 }
 test('acta uses a semantic materials header and keeps original quantities, notes, names and signature dates',()=>{
  const html=acta();assert.match(html,/<thead><tr><th>Descripción<\/th>/);assert.match(html,/<tbody><tr><td>Equipo &lt;A&gt; &amp; B<\/td><td>5<\/td><td>3<\/td>/);
@@ -70,4 +70,18 @@ test('acta allows an oversized native row to flow while ordinary signatures rema
  const html=acta(),script=html.match(/<script>([\s\S]*?)<\/script>/)[1],blocks=[{height:1400,on:false},{height:150,on:true}];let beforePrint;
  const context={window:{addEventListener:(name,fn)=>{assert.equal(name,'beforeprint');beforePrint=fn;}},document:{querySelectorAll:()=>blocks.map(b=>({getBoundingClientRect:()=>({height:b.height}),classList:{toggle:(name,on)=>{assert.equal(name,'acta-divisible');b.on=on;}}}))}};
  vm.runInNewContext(script,context);beforePrint();assert.deepEqual(blocks.map(b=>b.on),[true,false]);
+});
+
+test('el acta usa sólo la dirección registrada o la sede exacta, nunca otra homónima',()=>{
+ const rows=['a','b'].map(fbKey=>({fbKey,nombre:'Persona ficticia',dir:'Calle de ensayo '+fbKey}));
+ const id={clienteFbKey:'b',dir:'Sin definir'};
+ const exact=acta(id,rows);
+ assert.match(exact,/Calle de ensayo b/);
+ assert.doesNotMatch(exact,/Calle de ensayo a/);
+ assert.doesNotMatch(acta({...id,domicilioFbKey:'a'},rows),/Calle de ensayo/);
+ assert.doesNotMatch(acta({},rows),/Calle de ensayo/);
+ assert.doesNotMatch(acta(id,[...rows,rows[1]]),/Calle de ensayo/);
+ const stored=acta({...id,dir:'Dirección al cierre'},rows);
+ assert.match(stored,/Dirección al cierre/);
+ assert.doesNotMatch(stored,/Calle de ensayo/);
 });
