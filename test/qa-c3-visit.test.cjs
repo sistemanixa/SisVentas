@@ -15,6 +15,7 @@ function setup({tech=true,lose}={}){
   const record=(fbKey,v)=>({...clone(v),fbKey});
   function reload(){
     const c={
+      clientesUnificadosIndice:{},clientesData:[{fbKey:'cliente',nombre:'Cliente de ensayo',id:'C3-local',dir:'Ficticia 123'}],
       currentUserUid:'demo',currentRole:'admin',currentUser:'Demo',fbAuth:{currentUser:{uid:'demo'}},fbDB:{},
       svPuedeLeerDominio:d=>d==='reclamos',SP_MODAL_KEY:'c3',SP_DATA:{c3:record('c3',db.reclamos.c3)},
       _spOTGeneracionPorReclamo:{},SP_ESTADOS:{visita:{label:'Visita requerida'},ot_activa:{label:'OT activa'}},
@@ -73,7 +74,7 @@ function setup({tech=true,lose}={}){
     };
     c.window=c;
     c.SVPostventaDemand=Demand.create(c);
-    load(c,['spPasarAVisitaYGenerarOT','spGenerarOT','spLeerProductoVisita','spProductoVisitaTecnicaConfigurado',
+    load(c,['_clienteCategoriaSede','clienteVinculoOperacion','spSedeExacta','spPasarAVisitaYGenerarOT','spGenerarOT','spLeerProductoVisita','spProductoVisitaTecnicaConfigurado',
       'spEmpleadoEsTecnico','_buscarOTCanonicaPorClave','_buscarVentaCanonicaReclamo','_coincideReclamoExacto',
       '_candidatasOTReclamo','_candidatasVentaReclamo','_elegirCandidataVinculo','_guardarVinculoReclamoExistente',
       'spCambiarEstado','spRegistrarFalloGeneracionOT','spContextoVigente','svCapturarContextoOperacion',

@@ -28253,7 +28253,9 @@ function nombreArchivoActaOT(ot) {
 }
 
 function _imprimirOTReal() {
-  var ot = otData ? otData.find(function(o){ return o.id === otActualId || o.fbKey === otActualId; }) : null;
+  var fichas = (otData || []).filter(function(o){ return o.fbKey === otActualId; });
+  if (!fichas.length) fichas = (otData || []).filter(function(o){ return o.id === otActualId; });
+  var ot = fichas.length === 1 ? fichas[0] : null;
   if (!ot) { notify('OT no encontrada'); return; }
   var empresa = { nombre:(document.getElementById('cfg-empresa-nombre')||{}).value||'Nixa', dir:(document.getElementById('cfg-empresa-dir')||{}).value||'' };
   var logoImpresion = logoImpresionActualUrl();
@@ -28292,11 +28294,10 @@ function _imprimirOTReal() {
     '<div class="header"><div>'+logo+'<div style="font-size:11px;color:#666;margin-top:4px">'+empresa.dir+'</div></div>'+
     '<div style="text-align:right"><div style="font-size:18px;font-weight:700">Acta de entrega</div><div style="font-size:15px;font-weight:500">'+escapeHTML(ot.id||'')+'</div><div style="font-size:12px;color:#666">'+escapeHTML(ot.fechaCierre||ot.fechaCompletada||ot.fecha||'')+'</div></div></div>'+
     (function(){
-      var dir = ot.dir || ot.direccion || '';
-      if (!dir && ot.cliente) {
-        var c = _svResolverClienteRegistro(ot, true);
-        if (c) dir = c.direccion || c.domicilio || c.dir || '';
-      }
+      var dir = [ot.dir,ot.direccion,ot.domicilio,ot.direccionCliente,ot.direccionInstalacion].find(function(d){
+        return typeof d === 'string' && d.trim() && !/^sin (definir|direcci[oó]n)$/i.test(d.trim());
+      });
+      if (!dir) dir = spSedeExacta(ot)?.vinculo.direccion || '';
       var matsHtml = '';
       var mats = ot.materiales || ot.items || [];
       if (mats.length) {
@@ -38635,9 +38636,28 @@ function spBuscarCliente(val) {
   drop.style.display = 'block';
 }
 
+// El selector de soporte guarda la clave de la ficha de sede, no la del grupo.
+function spSedeExacta(registro) {
+  var claves = [registro.domicilioFbKey,registro.clienteFbKey,registro.clienteKey].filter(Boolean);
+  var key = claves[0];
+  if (!key || claves.some(function(k){ return k !== key; })) return null;
+  var listado = typeof clientesData === 'undefined' ? [] : Object.values(clientesData || {});
+  var filas = listado.filter(function(c){ return c && c.fbKey === key; });
+  if (filas.length !== 1 || filas[0].eliminado || filas[0].activo === false) return null;
+  var ficha = filas[0], vinculo = clienteVinculoOperacion(ficha);
+  if (registro.clientePrincipalKey && registro.clientePrincipalKey !== vinculo.clientePrincipalKey) return null;
+  var dir = [ficha.dir,ficha.direccion,ficha.domicilio].find(function(d){
+    return typeof d === 'string' && d.trim() && !/^sin (definir|direcci[oó]n)$/i.test(d.trim());
+  });
+  return {key:key,id:ficha.id || ficha.numero || '',revision:ficha._svReadRevision,
+    vinculo:{...vinculo,direccion:dir ? dir.trim() : ''}};
+}
+
 function spSelCliente(nombre, id) {
   document.getElementById('sp-nuevo-cli').value = nombre;
-  document.getElementById('sp-nuevo-cli-id').value = id;
+  var seleccion = document.getElementById('sp-nuevo-cli-id');
+  seleccion.value = id;
+  seleccion._spSede = spSedeExacta({clienteFbKey:id});
   document.getElementById('sp-nuevo-cli-drop').style.display = 'none';
 }
 
@@ -38660,6 +38680,7 @@ function spTextoHistorialLegible(texto) {
 async function spGuardarNuevo() {
   var cli = document.getElementById('sp-nuevo-cli').value.trim();
   var cliSel = document.getElementById('sp-nuevo-cli-id').value;
+  var sedeInicial = cliSel && (document.getElementById('sp-nuevo-cli-id')._spSede || spSedeExacta({clienteFbKey:cliSel}));
   var desc = document.getElementById('sp-nuevo-desc').value.trim();
   var evidenciaInput = document.getElementById('sp-nuevo-evidencia');
   var evidenciaArchivo = evidenciaInput && evidenciaInput.files ? evidenciaInput.files[0] : null;
@@ -38693,11 +38714,13 @@ async function spGuardarNuevo() {
   }else{
   var evidencia=await spSubirEvidenciaNueva(evidenciaArchivo);
   if(!vigente())return;
-  var clienteRef = (typeof window._svResolverClienteRegistro === 'function')
-    ? window._svResolverClienteRegistro({ cliente:cli, clienteId:cliSel, idCliente:cliSel, clienteFbKey:cliSel }, true)
-    : null;
-  var clienteIdReclamo = (clienteRef && (clienteRef.id || clienteRef.numero || '')) || cliSel || '';
-  var clienteFbKeyReclamo = (clienteRef && clienteRef.fbKey) || cliSel || '';
+  if (cliSel && (!sedeInicial || JSON.stringify(sedeInicial)!==JSON.stringify(spSedeExacta({clienteFbKey:cliSel})) ||
+      document.getElementById('sp-nuevo-cli-id').value!==cliSel || document.getElementById('sp-nuevo-cli').value.trim()!==cli)) {
+    notify('La sede cambió. Volvé a seleccionar el domicilio del reclamo.');
+    return;
+  }
+  var clienteIdReclamo = sedeInicial?.id || cliSel || '';
+  var clienteFbKeyReclamo = cliSel || '';
 
   var reclamo = {
     creadorUid:creadorUid,
@@ -38706,6 +38729,7 @@ async function spGuardarNuevo() {
     idCliente:   clienteIdReclamo,
     clienteFbKey: clienteFbKeyReclamo,
     clienteKey:   clienteFbKeyReclamo,
+    ...(sedeInicial ? sedeInicial.vinculo : {}),
     descripcion: desc,
     evidenciaUrl: evidencia.url,
     evidenciaStoragePath: evidencia.path,
@@ -39274,6 +39298,25 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
   if (!r) return;
   var otVinculada = _buscarOTCanonicaPorClave(r.otKey, r.otId || r.otNumero);
   if (otVinculada) return otVinculada;
+  var sedeDeVisita = function(ficha){
+    if (!ficha) return null;
+    if (!(ficha.domicilioFbKey || ficha.clienteFbKey || ficha.clienteKey)) return {};
+    return spSedeExacta(ficha);
+  };
+  var sede = sedeDeVisita(r);
+  function mismaSedeVisita(venta) {
+    var vigente = sedeDeVisita(SP_DATA[rKey]);
+    var conflicto = [SP_DATA[rKey],venta].some(function(ficha){
+      return ficha && ficha.domicilioFbKey && ficha.direccion && ficha.direccion !== sede?.vinculo?.direccion;
+    });
+    if (!sede || !vigente || conflicto || JSON.stringify(sede)!==JSON.stringify(vigente) ||
+        (venta && [venta.clienteFbKey,venta.clienteKey,venta.domicilioFbKey].some(function(k){ return k && k!==sede.key; }))) {
+      notify(venta ? 'Ya existe una venta vinculada. Revisá la sede antes de continuar con la OT.' :
+        'La sede cambió o no se pudo verificar. Revisá el domicilio antes de continuar.');
+      return false;
+    }
+    return true;
+  }
   var ventasAutorizadas=await lectura.complete();
 
   // Una escritura pudo completarse antes de que se actualizara el reclamo. En
@@ -39370,11 +39413,9 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     ? String(ventaRecuperable.id || ventaRecuperable.numero || '')
     : '#SP-' + String(Date.now()).slice(-5);
   var fechaHoy = svFechaLocalISO();
-  var clienteRefReclamo = (typeof window._svResolverClienteRegistro === 'function')
-    ? window._svResolverClienteRegistro(r, true)
-    : null;
-  var reclamoClienteId = r.clienteId || r.idCliente || (clienteRefReclamo && (clienteRefReclamo.id || clienteRefReclamo.numero || '')) || '';
-  var reclamoClienteFbKey = r.clienteFbKey || r.clienteKey || (clienteRefReclamo && clienteRefReclamo.fbKey) || '';
+  if (!mismaSedeVisita(ventaRecuperable)) return false;
+  var reclamoClienteId = r.clienteId || r.idCliente || sede.id || '';
+  var reclamoClienteFbKey = sede.key || '';
   var ventaOrigenReclamo = ventaRecuperable || await lectura.sale(r);
   lectura.assertCurrent();
   var responsableComercial = ventaComisionadoPrincipalIdentidad(ventaOrigenReclamo);
@@ -39387,6 +39428,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
     idCliente:  reclamoClienteId,
     clienteFbKey: reclamoClienteFbKey,
     clienteKey:   reclamoClienteFbKey,
+    ...sede.vinculo,
     reclamoFbKey: rKey,
     empleado:   responsableComercial.nombre,
     empleadoFbKey: responsableComercial.fbKey,
@@ -39427,7 +39469,10 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
   try {
     procesoCreacionOT.actualizar('Guardando la venta vinculada…');
     lectura.assertCurrent();
+    if (!mismaSedeVisita(ventaRecuperable)) return false;
     var ventaGuardada = ventaRecuperable || await ventasPagosPersistirGuardarVenta(nuevaVenta);
+    lectura.assertCurrent();
+    if (!mismaSedeVisita(ventaGuardada)) return false;
     var ventaFbKey = ventaGuardada && ventaGuardada.fbKey || '';
     if (!ventaFbKey || !ventaId) throw new Error('La venta vinculada no tiene identificador canónico');
 
@@ -39462,7 +39507,8 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
       fecha:       fechaHoy,
       hora:        '09:00',
       duracion:    '4 horas',
-      dir:         'Sin definir',
+      ...sede.vinculo,
+      dir:         sede.vinculo?.direccion || '',
       obs:         'Reclamo: ' + (r.descripcion||''),
       tipoVisita:  'Reclamo post-venta',
       origen:      'reclamo',
@@ -39481,6 +39527,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion) {
 
     procesoCreacionOT.actualizar('Creando la orden de trabajo…');
     lectura.assertCurrent();
+    if (!mismaSedeVisita(ventaGuardada)) return false;
     var crearOTReclamo = typeof window.crearRegistroOTSeguro === 'function'
       ? window.crearRegistroOTSeguro(ot, { evitarDoble:true })
       : window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo), ot);
