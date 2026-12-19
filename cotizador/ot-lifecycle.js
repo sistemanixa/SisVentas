@@ -3,6 +3,26 @@ const {digest}=require('./labor-guard'),Model=require('./ot-lifecycle-model'),Po
 const Physical=require('./ot-physical-confirmation-model'),Stock=require('./ot-stock-consumption-model'),Rows=require('./ot-material-rows-model'),{summaryDigest}=require('./ot-summary-digest'),crypto=require('node:crypto');
 const fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code});
 const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);
+async function checkClaim(ot,otKey,sale,track){
+ const present=x=>x!=null&&x!=='';
+ const aliases=row=>[row?.reclamoKey,row?.reclamoFbKey,row?.reclamoFBKey].filter(present);
+ const refs=aliases(ot);
+ if(!refs.length&&ot.origen!=='reclamo')return;
+ const id=refs[0];
+ const conflict=()=>Object.assign(fail(409,'El vínculo de la OT con el reclamo requiere revisión. Volvé a abrir la OT.','SV_OT_CLAIM_CONFLICT'),{svLaborAttempted:false});
+ if(!key(id)||[...refs,...aliases(sale)].some(v=>v!==id))throw conflict();
+ // The same tracked snapshot is checked again at the final write barrier.
+ const claim=await track('sisventas/reclamos/'+id);
+ if(!claim||typeof claim!=='object'||Array.isArray(claim)||!Object.keys(claim).length)throw conflict();
+ const exact=(values,expected)=>values.filter(present).every(v=>v===expected);
+ const agrees=(values,allowed)=>values.filter(present).every(v=>
+  (typeof v==='string'||typeof v==='number')&&allowed.filter(present).some(x=>String(x)===String(v)));
+ if(!agrees([ot.reclamoId,sale?.reclamoId],[id,claim.id,claim.numero])||
+    !exact([claim.otKey,claim.otFbKey],otKey)||
+    !agrees([claim.otId],[ot.id,ot.numero,otKey])||
+    !exact([claim.ventaKey,claim.ventaFbKey,ot.ventaKey],ot.ventaFbKey)||
+    !agrees([claim.ventaId],[sale?.id,sale?.numero,ot.ventaFbKey]))throw conflict();
+}
 async function batch(values,work){const out=[];for(let i=0;i<values.length;i+=6)out.push(...await Promise.all(values.slice(i,i+6).map((value,j)=>work(value,i+j))));return out;}
 function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,now=Date.now}){
  const delivery=require('./ot-delivery').createOTDelivery({store,guard,enabled,commercialPages,now});
@@ -225,6 +245,7 @@ function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,n
    // under this lease; tracked reads are checked again before committing.
    const checklist=body.kind==='close'?await track('sv_ot_checklists/'+body.otKey):null;
    if(primaryKey&&!primary)primary=await track('sisventas/ordenes_trabajo/'+primaryKey);
+   if(body.kind==='close')await checkClaim(ot,body.otKey,sale,track);
    let plan;
    // Only local validation inside the acquired guard can prove this rejection.
    // Neither transport failures nor post-commit reads belong in this catch.
