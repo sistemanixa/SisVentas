@@ -147,8 +147,9 @@
   return Object.freeze({handlers,refresh,events,navigate,prepare,remove,reschedule,dispose(){retired=true;}});
  }
  const hosts=new WeakMap();
- function install(root,{readConfirmed,journal}={}){
-  if(hosts.has(root))return hosts.get(root);
+ function install(root,{readConfirmed,journal,renewOpen,replace}={}){
+  if(replace&&hosts.get(root)!==replace)fail('AGENDA_HOST');
+  if(!replace&&hosts.has(root))return hosts.get(root);
   const doc=root.document,session=root.SVV4Session.bind(root),actor=session.capture();
   const original={},bindings={},byId=id=>doc.getElementById(id);
   const active=()=>!retired&&session.current(actor);
@@ -167,12 +168,19 @@
    return false;
   }
   bindings.agAbrirNuevoEvento=function(...args){
-   if(!active())return false;
+   if(!active()){
+    if(retired||root.agAbrirNuevoEvento!==bindings.agAbrirNuevoEvento||!renewOpen)return false;
+    // Un intento en curso conserva su clave. Nunca convertirlo en otra alta.
+    if(attempt&&!attempt.confirmed&&journal?.pending()?.key!==attempt.key)return false;
+    return renewOpen(...args);
+   }
    if(attempt&&!attempt.confirmed){
     if(!journal)return report({code:'SV_SAVE_PENDING'});
     return resolve().then(ok=>{if(ok)notify('Evento confirmado.');else report({code:'SV_SAVE_PENDING'});return false;},
      ()=>report({code:'SV_SAVE_PENDING'}));
    }
+   if(!session.canOpen(actor,'agenda')||!session.canRead(actor,'agenda')||!session.canWrite(actor,'agenda.crear'))
+    return report({code:'AGENDA_DENIED'});
    attempt=null;
    return original.agAbrirNuevoEvento.apply(root,args);
   };
@@ -235,7 +243,6 @@
   }
   for(const name of Object.keys(bindings)){
    if(typeof root[name]!=='function'||Object.getOwnPropertyDescriptor(root,name)?.writable!==true)fail('AGENDA_HOST');
-   original[name]=root[name];
   }
   if(!session.canOpen(actor,'agenda')||!session.canRead(actor,'agenda')||
    [root.SVGuardedWrites?.createRecord,bindings.agEliminarEvento?root.SVGuardedWrites?.removeRecord:root.agEliminarEvento,root.SVOTFields?.load,
@@ -255,7 +262,14 @@
    entry.confirmed=true;entry.task=Promise.resolve(true);
    return true;
   }
-  const host=Object.freeze({api,retire,resolve,pending:()=>active()&&attempt&&!attempt.confirmed?attempt.key:null});
+  const attached=()=>!retired&&Object.keys(bindings).every(name=>root[name]===bindings[name]);
+  const host=Object.freeze({api,retire,resolve,attached,pending:()=>active()&&attempt&&!attempt.confirmed?attempt.key:null});
+  // Conservar el controlador previo hasta validar todas las dependencias.
+  if(replace){
+   if(hosts.get(root)!==replace||!replace.attached())fail('AGENDA_HOST');
+   replace.retire();
+  }
+  for(const name of Object.keys(bindings))original[name]=root[name];
   Object.assign(root,bindings);
   for(const e of events)doc.addEventListener(e,retire);
   hosts.set(root,host);return host;

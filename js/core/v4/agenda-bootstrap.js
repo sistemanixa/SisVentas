@@ -67,6 +67,31 @@
    task=host.resolve().then(ok=>ok&&epoch===n).finally(()=>{if(epoch===n)task=null;});
    return task;
   }
+  function mount(actor,n,replace){
+   const db=root.fbDB,app=root.fbApp,url=app.options.databaseURL,auth=root.fbAuth,user=auth.currentUser;
+   const valid=root.svCapturarContextoOperacion();
+   const journal=recovery(root,session,()=>!disposed&&epoch===n);
+   // Los widgets llegan después de session-ready. Sólo un gesto de apertura
+   // puede renovar el contexto, nunca un guardado ni un callback ya retirado.
+   function renewOpen(...args){
+    if(disposed||epoch!==n||!valid()||root.fbDB!==db||root.fbApp!==app||app.options.databaseURL!==url||
+       root.fbAuth!==auth||auth.currentUser!==user||root._impersonacionOriginal)return false;
+    try{
+     const next=session.capture();
+     if(next.viewing||next.uid!==actor.uid||next.role!==actor.role||next.name!==actor.name||
+        next.epoch!==actor.epoch||next.permissionRevision!==actor.permissionRevision||
+        !session.canOpen(next,'agenda')||!session.canRead(next,'agenda')||!session.canWrite(next,'agenda.crear')||
+        disposed||epoch!==n)return false;
+     host=mount(next,n+1,host);
+     epoch++;task=null;
+    }catch{
+     if(!disposed&&epoch===n)root.notify('No se pudo abrir el evento. Volvé a entrar en Agenda.');
+     return false;
+    }
+    return root.agAbrirNuevoEvento(...args);
+   }
+   return root.SVAgendaControllerV4.install(root,{journal,renewOpen,replace});
+  }
   async function start(){
    stop();
    if(disposed)return false;
@@ -74,9 +99,8 @@
    try{
     const actor=session.capture();
     if(actor.viewing||!session.canOpen(actor,'agenda')||!session.canRead(actor,'agenda'))return false;
-    const journal=recovery(root,session,()=>!disposed&&epoch===n);
-    host=root.SVAgendaControllerV4.install(root,{journal});
-    if(journal.pending()){
+    host=mount(actor,n);
+    if(host.pending()!==null){
      const ok=await resolve();
      if(n===epoch&&ok)root.notify('Evento confirmado después de recuperar la sesión.');
     }
