@@ -31,11 +31,16 @@ function authority(data,session,claims,purpose){
   data.sv_sale_financial_dependencies.v1.coverage.ready===true&&data.sv_sale_financial_dependencies.v1.coverage.unresolved===0);
  return {uid,role:'admin',permissionRevision:cfg.indiceRevision,accessVersion,cutId,context:digest([session,claims,cfg,profile,reset])};
 }
+function deleteTarget(clientKey){
+ if(clientKey==='demoDelete')return {scope:'grupo',groupKey:'demoDeleteGroup'};
+ a.ok(['demoMain','demoSecond'].includes(clientKey));
+ return {scope:'domicilio',groupKey:'demoSites',clientKey};
+}
 async function deletion(data,t,db,capture){
  const raw=Object.fromEntries(Plan.roots.map(p=>[p,get(data,p)??{}]));
  const actor=Plan.rights({uid:t.actor.uid,role:'admin',permissionRevision:t.actor.permissionRevision,impersonating:false,canDeleteClient:true});
- const target={scope:'grupo',groupKey:'demoDeleteGroup'};
- a.deepEqual(raw['sisventas/clientes_unificados'][target.groupKey].legacyFbKeys,[t.clientKey]);
+ const target=deleteTarget(t.clientKey);
+ if(target.scope==='grupo')a.deepEqual(raw['sisventas/clientes_unificados'][target.groupKey].legacyFbKeys,[t.clientKey]);
  const args={databaseId:db,cutId:t.actor.cutId};
  const plan=await Plan.build({...args,raw,actor,operation:{id:t.id,target,reverseSales:[]}});
  a.deepEqual(plan.patch,{});
@@ -59,7 +64,7 @@ function inspect(frame,claims,reader){
  const {purpose,clientKey,actorUid,permissionRevision,patch,lease,operationId,preconditions:old}=frame;
  const address=purpose==='clientAddress';
  a.ok(address||purpose==='clientDelete');
- a.equal(clientKey,address?'demoAddr':'demoDelete');
+ if(address)a.equal(clientKey,'demoAddr');else deleteTarget(clientKey);
  a.equal(actorUid,claims.uid);a.equal(claims.svAccessVersion,1);
  a.equal(operationId,lease.opId);
  const cfg=reader('sv_permisos/admin');
@@ -84,7 +89,7 @@ function inspect(frame,claims,reader){
   }else{
    const [,domain,k]=p.split('/');
    a.ok(['clientes','clientes_unificados','clientes_unificados_indice'].includes(domain)?
-    k===(domain==='clientes_unificados'?clientKey+'Group':clientKey):
+    k===(domain==='clientes_unificados'?(address?clientKey+'Group':deleteTarget(clientKey).groupKey):clientKey):
     address&&(domain==='ordenes_trabajo'&&k==='demoOrder'||domain==='listados_resumen'&&p==='sisventas/listados_resumen/ordenes_trabajo/demoOrder'));
   }
  }
@@ -112,10 +117,44 @@ function inspect(frame,claims,reader){
   a.ok(patch['sv_client_history/v1/state']&&patch['sv_sale_delete_relations/v1/coverage']);
  }else{
   a.equal(receipt.result.operationId,operationId);
-  a.equal(Object.keys(patch).filter(p=>p.startsWith('sisventas/')).length,3);
-  a.ok(Object.keys(patch).some(p=>p.startsWith('sv_client_accounts/v1/')));
-  for(const p of ['clientes/demoDelete','clientes_unificados/demoDeleteGroup','clientes_unificados_indice/demoDelete'])
-   a.equal(patch['sisventas/'+p],null);
+  const target=deleteTarget(clientKey);
+  const Scope=require('../../cotizador/client-scope-plan-v4');
+  const originals=Object.fromEntries(Scope.roots.map(p=>[p,reader(p)??{}]));
+  const cp='sisventas/clientes/'+clientKey,ip='sisventas/clientes_unificados_indice/'+clientKey;
+  const gp='sisventas/clientes_unificados/'+target.groupKey;
+  const expected={};
+  if(target.scope==='grupo'){
+   a.deepEqual(reader(gp).legacyFbKeys,[clientKey]);
+   expected[cp]=expected[ip]=expected[gp]=null;
+  }else{
+   const group=reader(gp),link=reader(ip);
+   a.equal(group.principalLegacyFbKey,'demoMain');
+   a.equal(link.clienteKey,target.groupKey);
+   a.equal(group.sedes[link.sedeKey].legacyFbKey,clientKey);
+   expected[gp+'/sedes/'+link.sedeKey]=null;
+   expected[gp+'/cantidadSedes']=group.cantidadSedes-1;
+   if(clientKey===group.principalLegacyFbKey){
+    expected[cp+'/dir']=expected[cp+'/direccion']=null;
+    expected[ip]={clienteKey:target.groupKey,sinDomicilio:true};
+   }else{
+    expected[cp]=expected[ip]=null;
+    expected[gp+'/legacyFbKeys']=group.legacyFbKeys.filter(k=>k!==clientKey);
+   }
+  }
+  a.deepEqual(Object.fromEntries(Object.entries(patch).filter(([p])=>p.startsWith('sisventas/'))),expected);
+  if(target.scope==='grupo')a.ok(Object.keys(patch).some(p=>p.startsWith('sv_client_accounts/v1/')));
+  else{
+   // La cuenta conserva la identidad del principal aunque deje de tener dirección.
+   const Directory=require('../../cotizador/client-account-directory');
+   const directory=raw=>Directory.prepare({clients:raw['sisventas/clientes'],index:raw['sisventas/clientes_unificados_indice'],structures:raw['sisventas/clientes_unificados']});
+   const before=directory(originals),after=directory(Plan.apply(originals,expected));
+   const paths=new Set([...Object.keys(before),...Object.keys(after)]);
+   for(const p of paths){
+    a.deepEqual(reader(p),before[p]??null);
+    a.deepEqual(Object.hasOwn(patch,p)?patch[p]:reader(p),after[p]??null);
+   }
+   for(const p of Object.keys(patch))if(p.startsWith('sv_client_accounts/'))a.ok(paths.has(p));
+  }
  }
 }
 function open({kind,lab,session,current,pairs}){
@@ -135,7 +174,7 @@ function open({kind,lab,session,current,pairs}){
    Object.assign(t,Address.open({kind,store,session}).prepare({clientKey,address}));
    a.deepEqual(t.scope.orders,['demoOrder']);
   }else{
-   a.equal(clientKey,'demoDelete');
+   deleteTarget(clientKey);
    t.id=randomUUID();t.counts=await deletion(data,t,databaseId);
    t.hash=digest(t);
   }

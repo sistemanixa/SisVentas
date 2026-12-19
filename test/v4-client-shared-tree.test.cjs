@@ -8,9 +8,25 @@ for(const name of ['FIREBASE_DATABASE_EMULATOR_HOST','SV_JOINT_EXCLUSIVE']){
  const previous=process.env[name];
  after(()=>{if(previous===undefined)delete process.env[name];else process.env[name]=previous;});
 }
-async function fixture(){
+async function fixture(sites=false){
  const sale={id:'V1',clienteFbKey:'c',total:242,responsableUid:'u',fecha:'2026-11-04'};
- const {state:s}=await createCoordinatedBackend({ventas:{s:sale}});
+ const input={ventas:{s:sale}};
+ if(sites){
+  input.pagos={p:{ventaFbKey:'s',monto:12,comprobanteRef:'shared'},q:{ventaFbKey:'s',monto:30,comprobanteAdjunto:{refKey:'shared'}}};
+  input.cobros_adjuntos={shared:{archivo:'ficticio'}};
+  const keys=['demoMain','demoSecond','demoKeep'];
+  input.clientes={c:{id:'C',nombre:'Otro'}};
+  input.clientes_unificados_indice={};
+  const group={esquema:1,nombre:'Grupo',principalLegacyFbKey:keys[0],legacyFbKeys:keys,cantidadSedes:3,sedes:{}};
+  input.clientes_unificados={demoSites:group};
+  for(const k of keys){
+   const sedeKey='sede_'+k;
+   input.clientes[k]={id:k,nombre:'Grupo',dir:k,direccion:k,...(k===keys[0]?{}:{clientePrincipalFbKey:keys[0]})};
+   input.clientes_unificados_indice[k]={clienteKey:'demoSites',sedeKey};
+   group.sedes[sedeKey]={legacyFbKey:k,legacyId:k,direccion:k};
+  }
+ }
+ const {state:s}=await createCoordinatedBackend(input);
  s.sv_permisos={admin:{indiceRevision:1,indiceVersion:2,indiceModulos:{venta:true,presupuesto:true,clientes:true,ordentrabajo:true},
   acciones:{clientes:{editar:true,eliminar:true},ot:{editar:true,editarDatosAdministrativos:true},ventas:{crear:true},presupuestos:{editar:true}}}};
  s.sisventas.config.stockFlow={ready:true,cutId:'fixture-cut'};
@@ -127,4 +143,36 @@ test('resumen de OT conserva adjuntos después de leer las claves ordenadas',asy
  a.equal(summaryDigest(stored),summaryDigest(expected));
  expected._svListAttachments.pop();
  a.notEqual(summaryDigest(stored),summaryDigest(expected));
+});
+for(const order of [['demoMain','demoSecond'],['demoSecond','demoMain']])test('árbol único de domicilios '+order.join(' → '),async()=>{
+ const f=await fixture(true),initial=await f.lab.read();
+ const api=operator(f);
+ const stale=await api.prepareDelete({clientKey:order[1]});
+ for(const clientKey of order){
+  const before=await f.lab.read(),ticket=await api.prepareDelete({clientKey});
+  a.equal(ticket.counts.domicilios,1);
+  await api.confirm(ticket);
+  const fresh=operator(f);
+  a.equal((await fresh.confirm(ticket)).status,'committed');
+  a.deepEqual(await fresh.backup(ticket),before.data);
+  const {revision,data}=await f.lab.read(),raw=data.sisventas;
+  a.equal(revision,before.revision+1);
+  for(const name of ['ventas','pagos','cobros_adjuntos','ordenes_trabajo'])a.deepEqual(raw[name],initial.data.sisventas[name]);
+  for(const name of ['sv_client_history','sv_sale_delete_relations','sv_sale_financial_dependencies','sv_labor_indexes'])
+   a.deepEqual(data[name],initial.data[name]);
+  const group=raw.clientes_unificados.demoSites;
+  a.equal(group.principalLegacyFbKey,'demoMain');
+  a.equal(group.cantidadSedes,4-revision);
+  a.equal(group.sedes['sede_'+clientKey],undefined);
+  a.deepEqual(raw.clientes.demoKeep,initial.data.sisventas.clientes.demoKeep);
+  if(clientKey==='demoMain'){
+   a.equal(raw.clientes.demoMain.dir,undefined);
+   a.deepEqual(raw.clientes_unificados_indice.demoMain,{clienteKey:'demoSites',sinDomicilio:true});
+  }else{
+   a.equal(raw.clientes.demoSecond,undefined);
+   a.equal(raw.clientes_unificados_indice.demoSecond,undefined);
+  }
+  if(revision===2)await a.rejects(api.confirm(stale));
+ }
+ a.equal(f.count(),3);
 });
