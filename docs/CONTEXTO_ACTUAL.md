@@ -1,3 +1,11 @@
+## V4 local · 19 de diciembre de 2026 · integración de ocho operaciones
+
+* En 69e37bae la prueba de compra, stock, entrega, reversión, anulación y baja de un grupo independiente usa una sola siembra. El ensayo equivalente en RTDB emulado terminó en revisión 9 con ocho confirmaciones, un conflicto esperado y restauración independiente de la revisión 8. Se verificaron tres manifiestos ficticios. El documento condicional del ensayo no demuestra autorización comercial en el árbol compartido.
+* En 23a656f6 se comprobaron recepción parcial, custodia, revisión vencida y cobro tardío. La prueba adicional de grupo tras una recepción de dos unidades con una sola recibida conserva la deuda de 142 y deniega eliminar al cliente vinculado.
+* En 2f69cb06 se comprueban sesión, documento y disponibilidad de impresión del acta. En cb576b2c los avisos tardíos quedan después de los controles de Inicio. Los menús de Clientes comprueban permisos, disponibilidad del proveedor y sede. El control local de 26 archivos pasó 340/340. Sigue pendiente la aceptación visual por rol.
+* Regresión seleccionada sobre 9d6298f9 en 28 tandas locales de Node. Pasaron 17.837 pruebas, fallaron tres y se omitieron 76. Los dos fallos del acta y la referencia de dependencias de eliminación de venta se verificaron en un control posterior de 29/29 tras 05e6866c. El paquete conserva 110 dependencias. La selección no cubre toda la suite.
+* En ed522d7c la recuperación agrupada de laboratorio comprueba revisión e identidad en cada solicitud. Falta medir el recorrido integrado y demostrar la admisión comercial de escrituras con índices. Sin cambios de permisos, publicación ni activación. La limpieza real y el control operativo permanecen pausados.
+
 ## V4 local · 19 de diciembre de 2026 · segundo control
 
 * En 3347cefa el acuse de alta de presupuesto retira campos nulos que RTDB no persiste. La comparación con la base original sigue rechazando cambios de otro editor. La prueba de formulario manual verifica reapertura con y sin recarga y dos editores.
