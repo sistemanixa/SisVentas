@@ -34,3 +34,21 @@ test('El informe rechaza duplicación, falta de filas y funciones inexistentes',
  a.throws(()=>build([]),/Faltan operaciones/);
  a.throws(()=>build([{...input[0],writer:'ejemploQueNoExiste'}]),/Sin declaración/);
 });
+test('El registro concilia los canales sin ampliar la cobertura funcional',()=>{
+ a.equal(result.currentDifferences,3);
+ a.equal(rows.filter(r=>r.decision?.result==='updated').length,48);
+ a.deepEqual(rows.filter(r=>r.decision?.result==='retained').map(r=>r.id),['sesion.verificar-pendiente']);
+ a.ok(rows.filter(r=>r.differs).every(r=>r.scope==='excluded'||r.decision.result==='retained'));
+ const original=require('./../scripts/v4-coverage/transport-evidence.json');
+ for(const edit of [
+  x=>x[0].needle='operación sin literal de origen',
+  x=>x[0].needle=' ',
+  x=>x[0].source='../origen.js',
+  x=>x[0].transport='external',
+  x=>x.push(x[0])
+ ]){
+  const data=structuredClone(original);
+  edit(data);
+  a.throws(()=>build(review(),data));
+ }
+});

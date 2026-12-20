@@ -1,0 +1,461 @@
+[
+  {
+    "id": "balancecompra.save-draft",
+    "transport": "firebase",
+    "reason": "Guarda la preparación mediante execute y sdk.update directo en RTDB, con relectura del comprobante.",
+    "source": "js/core/purchase-exterior-direct.js",
+    "needle": "saveDraft:input=>execute('saveDraft',input)",
+    "limits": "Sólo guardado del borrador. No acredita admisión ni cierre comercial.",
+    "previous": "mixed"
+  },
+  {
+    "id": "balancecompra.discard-draft",
+    "transport": "firebase",
+    "reason": "Retira el borrador y actualiza el contador mediante execute y sdk.update directo en RTDB, con relectura del comprobante.",
+    "source": "js/core/purchase-exterior-direct.js",
+    "needle": "discardDraft:input=>execute('discardDraft',input)",
+    "limits": "Sólo discardDraft. La pantalla encadena discard-preparation y, si es conjunta, joint-split y materialize-split por emisor comercial. Son operaciones distintas (purchase-orders.js 873, 1865 y siguientes).",
+    "previous": "mixed"
+  },
+  {
+    "id": "productos.guardar",
+    "transport": "firebase",
+    "reason": "Edición protegida en RTDB. Alta por repositorio Firebase y ruta propia de Distribuidora.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return window.SVGuardedWrites.save(FB_PATHS.productos",
+    "limits": "No incluye importar precios ni publicar catálogo.",
+    "previous": "mixed"
+  },
+  {
+    "id": "productos.eliminar",
+    "transport": "firebase",
+    "reason": "Sin coordinador instalado elimina el nodo por SDK. El lote usa fbUpdate.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return window.fbRemove(window.fbRef(contexto.db",
+    "limits": "El proveedor transaccional es opcional. No se atribuye al arranque normal.",
+    "previous": "mixed"
+  },
+  {
+    "id": "kits.consultar",
+    "transport": "firebase",
+    "reason": "cargarKits suscribe la colección RTDB autorizada.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "_suscribirModuloUnaVez('kits', 'sisventas/kits'",
+    "limits": "Reutilizar la suscripción no implica otra descarga.",
+    "previous": "mixed"
+  },
+  {
+    "id": "kits.guardar",
+    "transport": "firebase",
+    "reason": "Edición condicional sobre RTDB y alta con fbPush.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "editor.pending=guard.conditionalUpdate('sisventas/kits/'",
+    "limits": "La comparación de componentes en memoria no añade otro transporte.",
+    "previous": "mixed"
+  },
+  {
+    "id": "kits.eliminar",
+    "transport": "firebase",
+    "reason": "La baja usa la referencia de RTDB y compara el original.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "await guard.removeRecord('sisventas/kits/'",
+    "limits": "Sólo tras permiso, sesión y confirmación.",
+    "previous": "mixed"
+  },
+  {
+    "id": "actualizadorprecios.guardar-url",
+    "transport": "firebase",
+    "reason": "Actualiza los proveedores del producto con productoPersistirActualizar y repositorio o fbUpdate.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "function guardarUrlDesdeRevisionPrecios(fbKey, proveedorIdx)",
+    "limits": "Guarda la URL sin cotizar ni visitar al proveedor.",
+    "previous": "mixed"
+  },
+  {
+    "id": "proveedores.guardar",
+    "transport": "firebase",
+    "reason": "Repositorio Firebase o SVProviderWrites.update mediante fbUpdate multipath.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "productosProveedoresV3Invocar('saveProvider'",
+    "limits": "La generación de clave no es otra escritura.",
+    "previous": "mixed"
+  },
+  {
+    "id": "proveedores.eliminar",
+    "transport": "firebase",
+    "reason": "El repositorio o SVProviderWrites retiran el proveedor en RTDB.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return window.SVProviderWrites.remove(window,fbKey);",
+    "limits": "No incluye consultas de cotización.",
+    "previous": "mixed"
+  },
+  {
+    "id": "productos.consultar-stock",
+    "transport": "local",
+    "reason": "El lector de saldo usa la instantánea autorizada de SisVentasCompras.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return api.application(window).read(producto);",
+    "limits": "La carga anterior del inventario queda fuera. Ausencia de lectura válida no equivale a cero.",
+    "previous": "mixed"
+  },
+  {
+    "id": "proveedores.actualizar-cotizacion",
+    "transport": "mixed",
+    "reason": "El cotizador usa servidor o consulta directa admitida. Los candidatos aprobados se guardan con fbRunTransaction.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "function cotizarProveedoresCloudRun(",
+    "limits": "Sólo clasificación estática. Sin cotización externa ni escritura.",
+    "previous": "external"
+  },
+  {
+    "id": "catalogo.consultar-stock-interno",
+    "transport": "local",
+    "reason": "El catálogo reutiliza stockOperativoProducto y el inventario en memoria.",
+    "source": "js/core/inventory-balance-consumers.v1.js",
+    "needle": "getSnapshot:()=>{const state=root.SisVentasCompras?.state,source=state?.readContext;",
+    "limits": "No incluye carga del inventario ni consulta pública.",
+    "previous": "mixed"
+  },
+  {
+    "id": "distribuidora.consultar-listas",
+    "transport": "firebase",
+    "reason": "El montaje lee listas por usuario autorizado y observa el tipo de cambio por SDK.",
+    "source": "js/modules/distribuidora-sales-balance.js",
+    "needle": "root.fbGet(root.fbRef(db,'sv_listas_paraguay/'+uid))",
+    "limits": "El cálculo de saldos en memoria no añade otra vía.",
+    "previous": "mixed"
+  },
+  {
+    "id": "catalogo.publicar-proyeccion",
+    "transport": "firebase",
+    "reason": "syncProduct escribe proyección e índice con un fbUpdate de RTDB.",
+    "source": "js/modules/public-catalog-share.js",
+    "needle": "updates['sv_catalogo_publico_index/'+product.fbKey]",
+    "limits": "project es local. No se ejecutó publicación ni se compartió enlace.",
+    "previous": "mixed"
+  },
+  {
+    "id": "catalogo.solicitudes",
+    "transport": "firebase",
+    "reason": "El módulo observa solicitudes y aplica cambios por fbUpdate en RTDB.",
+    "source": "js/modules/public-catalog-requests.js",
+    "needle": "off=root.fbOnValue(root.fbRef(root.fbDB,'sv_catalogo_solicitudes')",
+    "limits": "Se clasifica el gestor interno sin enviar solicitudes.",
+    "previous": "mixed"
+  },
+  {
+    "id": "productos.importar-url",
+    "transport": "mixed",
+    "reason": "El importador alterna entre servidor protegido y consulta externa directa para Compras Paraguay.",
+    "source": "js/modules/product-url-import.js",
+    "needle": "respuesta = await fetch(SISVENTAS_FUNCTIONS.cotizadorProveedor + '/cotizar'",
+    "limits": "Vías alternativas, sin persistencia del formulario. Ninguna consulta ejecutada.",
+    "previous": "external"
+  },
+  {
+    "id": "cuentacorriente.guardar-pago",
+    "transport": "server",
+    "reason": "El formulario V4 delega el cobro agrupado en register y envía el comando al servicio de cobranzas.",
+    "source": "js/core/financial-commands.js",
+    "needle": "{kind:'registrar',opciones},opciones,'/cobranzas/operacion',rows)",
+    "limits": "La fachada instalada rechaza un comando no disponible. Generar la clave local de pago no escribe por SDK.",
+    "previous": "mixed"
+  },
+  {
+    "id": "creditofiscal.eliminar-periodo",
+    "transport": "excluded",
+    "reason": "Operación fiscal excluida del alcance.",
+    "source": null,
+    "needle": null,
+    "limits": "Sin ejecución ni validación de transporte fiscal.",
+    "previous": "mixed"
+  },
+  {
+    "id": "facturas.eliminar-periodo",
+    "transport": "excluded",
+    "reason": "Operación fiscal excluida del alcance.",
+    "source": null,
+    "needle": null,
+    "limits": "Sin ejecución ni validación de transporte fiscal.",
+    "previous": "mixed"
+  },
+  {
+    "id": "venta.confirmar-cambios",
+    "transport": "mixed",
+    "reason": "La confirmación combina consultas del SDK con SVLaborWrites.atomic en el servidor. También admite una transacción Firebase.",
+    "source": "js/core/sale-writer.v1.js",
+    "needle": "const result=await root.SVLaborWrites.atomic({paths,readOriginal,purpose,build:values=>{",
+    "limits": "La carga de costos puede reutilizar memoria. La transacción y el comando coordinado son ramas distintas.",
+    "previous": "firebase"
+  },
+  {
+    "id": "venta.asignar-responsable",
+    "transport": "server",
+    "reason": "La asignación envía al servicio comercial el titular anterior, la revisión y el UID de destino.",
+    "source": "js/core/commercial-ownership.js",
+    "needle": "const result=await request(domain,'reasignar',{id:record.fbKey,uid,revision:",
+    "limits": "La actualización posterior de la lista depende de la suscripción activa. Sin comprobar disponibilidad remota.",
+    "previous": "mixed"
+  },
+  {
+    "id": "presupuesto.generar-enlace",
+    "transport": "server",
+    "reason": "El generador envía las claves seleccionadas y la vigencia al servicio de propuestas.",
+    "source": "js/modules/proposal-share.js",
+    "needle": "const data=await request(entry,'',{budgetKeys:entry.keys,...entry.rate,ttlHours:24})",
+    "limits": "Sólo inspección del código. Sin crear ni distribuir enlaces.",
+    "previous": "mixed"
+  },
+  {
+    "id": "presupuesto.revocar-enlace",
+    "transport": "server",
+    "reason": "La revocación solicita al servicio de propuestas desactivar el enlace vigente.",
+    "source": "js/modules/proposal-share.js",
+    "needle": "await request(entry,'/revoke',",
+    "limits": "Sin revocar enlaces ni llamar al servicio.",
+    "previous": "mixed"
+  },
+  {
+    "id": "presupuesto.ver-propuesta",
+    "transport": "server",
+    "reason": "El visor consulta la propuesta por POST al servicio de lectura.",
+    "source": "js/modules/proposal-share-viewer.js",
+    "needle": "const response=await fetch('./api/proposal-shares/read',{method:'POST'",
+    "limits": "Sin abrir propuestas ni consultar servicios externos.",
+    "previous": "mixed"
+  },
+  {
+    "id": "cuentacorriente.ventas-pendientes",
+    "transport": "firebase",
+    "reason": "La apertura recorre las páginas de ventas con el lector de cuentas conectado al SDK y verifica la revisión.",
+    "source": "js/modules/client-account-host.v1.js",
+    "needle": "const page=await reader.members(current.id,kind,{cursor,expectedRevision:revision})",
+    "limits": "El filtro posterior usa la lista preparada en memoria. La consulta de extractos es otra operación.",
+    "previous": "mixed"
+  },
+  {
+    "id": "vacaciones.guardar",
+    "transport": "firebase",
+    "reason": "El período se edita con fbUpdate y se crea con fbPush sobre RTDB.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "window.fbUpdate(window.fbRef(database,'sisventas/vacaciones/'+periodoKey),payload)",
+    "limits": "No acredita confirmación remota.",
+    "previous": "mixed"
+  },
+  {
+    "id": "gastos.pagar",
+    "transport": "server",
+    "reason": "SVBonusPayments.pay envía el pago por POST al servicio laboral.",
+    "source": "js/core/bonus-payment.v1.js",
+    "needle": "reimbursement==='expense'?'/laboral/gastos/pagar'",
+    "limits": "El detalle previo condicional no ejecuta el pago.",
+    "previous": "mixed"
+  },
+  {
+    "id": "gastos.reembolsar",
+    "transport": "server",
+    "reason": "La rama de reembolso envía POST al servicio laboral.",
+    "source": "js/core/bonus-payment.v1.js",
+    "needle": "reimbursement?'/laboral/gastos/reembolsar'",
+    "limits": "No incluye el pago de bonificación.",
+    "previous": "mixed"
+  },
+  {
+    "id": "gastos.corregir-pago",
+    "transport": "server",
+    "reason": "El ajuste del pago se envía mediante fetch al servicio laboral.",
+    "source": "js/core/bonus-payment.v1.js",
+    "needle": "/laboral/gastos/corregir-pago",
+    "limits": "La recarga posterior de gastos es independiente.",
+    "previous": "mixed"
+  },
+  {
+    "id": "caja.guardar",
+    "transport": "firebase",
+    "reason": "El cierre se confirma mediante transacción SDK sobre el día de Caja.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "var result=await window.fbRunTransaction(dayRef,function(day){",
+    "limits": "El intento local no confirma el cierre.",
+    "previous": "mixed"
+  },
+  {
+    "id": "ctaemp.consultar",
+    "transport": "firebase",
+    "reason": "La consulta se suscribe por SDK a la cuenta de un empleado.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "state.unsubscribe=window.fbOnValue(window.fbRef(window.fbDB,'sisventas/ctaemp/'+empFbKey)",
+    "limits": "Un evento puede provenir de caché.",
+    "previous": "mixed"
+  },
+  {
+    "id": "informes.guardar",
+    "transport": "firebase",
+    "reason": "El guardado delega en svPostventaPersistir y usa transacción RTDB para alta o edición.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "svPostventaPersistir('informes',formulario,inf,operacion.contextoVigente)",
+    "limits": "Marcar enviado no acredita comunicación externa.",
+    "previous": "mixed"
+  },
+  {
+    "id": "empleados.revisar-liquidacion",
+    "transport": "firebase",
+    "reason": "readMonth usa GET REST autenticado sobre la URL .json de la referencia Firebase.",
+    "source": "js/modules/payroll-pending-review.js",
+    "needle": "var path = 'sisventas/haberes/' + employee.key + '/' + month.key;",
+    "limits": "Sólo consulta la hoja por empleado y mes.",
+    "previous": "server"
+  },
+  {
+    "id": "agenda.reprogramar",
+    "transport": "firebase",
+    "reason": "La reprogramación lee y guarda la OT por SVOTFields mediante el SDK.",
+    "source": "js/modules/ot-fields-direct.js",
+    "needle": "await sdk.update(sdk.ref(c.db),patch)",
+    "limits": "La consulta condicional de vacaciones también usa Firebase. No incluye otros cambios de OT.",
+    "previous": "mixed"
+  },
+  {
+    "id": "configuracion.consultar",
+    "transport": "firebase",
+    "reason": "La carga general consulta empresa, tipo de cambio y preferencias con fbGet.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "window.fbGet(window.fbRef(window.fbDB, 'sisventas/config/empresa'))",
+    "limits": "Mostrar la configuración no implica actualizar la cotización externa.",
+    "previous": "mixed"
+  },
+  {
+    "id": "configuracion.guardar",
+    "transport": "firebase",
+    "reason": "Guardar preferencias usa una actualización puntual del SDK.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return window.fbUpdate(window.fbRef(window.fbDB,'sisventas/config/preferencias'), datos)",
+    "limits": "Sólo preferencias del sistema. No incluye roles ni integraciones.",
+    "previous": "mixed"
+  },
+  {
+    "id": "configuracion.roles",
+    "transport": "firebase",
+    "reason": "Carga el índice por SDK y confirma el cambio mediante transacción sobre la ruta de permisos.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return svTransaccionConEstadoActual(window.fbRef(window.fbDB,window.svRutaPermisos()),function(actual)",
+    "limits": "Requiere revisión y sesión vigentes. No se modificaron roles.",
+    "previous": "mixed"
+  },
+  {
+    "id": "procesos.consultar",
+    "transport": "firebase",
+    "reason": "El Actualizador escucha el progreso de un trabajo puntual en Firebase.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "cancelarProgreso = window.fbOnValue(progresoRef, function(snap)",
+    "limits": "El envío del lote al servidor es otra acción. No hay consulta general de procesos.",
+    "previous": "mixed"
+  },
+  {
+    "id": "tareas.consultar",
+    "transport": "local",
+    "reason": "Sólo existe política de dominio en memoria. No se identificó lector de tareas montado.",
+    "source": "js/core/domain-read-policy.js",
+    "needle": "tareas:{modules:['tareas','ordentrabajo']}",
+    "limits": "Clasificación residual. El filtro de Agenda no acredita una consulta ni una pantalla propia.",
+    "previous": "mixed"
+  },
+  {
+    "id": "configuracion.actualizar-dolar",
+    "transport": "mixed",
+    "reason": "La actualización consulta DolarAPI y coordina la reserva y confirmación mediante transacciones RTDB.",
+    "source": "js/core/dollar-refresh.v1.js",
+    "needle": "await root.SVGuardedWrites.restTransaction(root.fbRef(root.fbDB,PATH)",
+    "limits": "Consulta externa excluida de ejecución. Decodificar una respuesta es local.",
+    "previous": "external"
+  },
+  {
+    "id": "sesion.verificar-pendiente",
+    "transport": "server",
+    "reason": "check consulta al servidor por el identificador del guardado pendiente.",
+    "source": "js/core/labor-write-recovery.js",
+    "needle": "response=await root.fetch(base+'/laboral/operacion'",
+    "limits": "La restauración local y la identidad actual no implican una consulta RTDB. Sin pendiente no hay envío.",
+    "previous": "server"
+  },
+  {
+    "id": "notificaciones.preferencias-push",
+    "transport": "mixed",
+    "reason": "El cambio de preferencia usa Firebase Messaging y el servicio autenticado de registro o desvinculación.",
+    "source": "js/modules/push-notifications.js",
+    "needle": "await authFetch('desregistrarDispositivoPush'",
+    "limits": "Abrir el panel y refrescar su estado son locales. Interacción externa y permisos del navegador excluidos de ejecución.",
+    "previous": "external"
+  },
+  {
+    "id": "ordentrabajo.checklist",
+    "transport": "firebase",
+    "reason": "SVOTChecklist.save usa update del SDK y relee la clave de sv_ot_checklists con get. Firebase instala ese puerto antes de los escritores laborales.",
+    "source": "js/modules/ot-checklist-direct.js",
+    "needle": "try{await sdk.update(reference,patch(next));}catch(error){",
+    "limits": "Sólo el checklist. La carga de la ficha de OT es otra operación.",
+    "previous": "mixed"
+  },
+  {
+    "id": "garantias.guardar",
+    "transport": "firebase",
+    "reason": "guardarGarantia crea una referencia de garantías y usa svTransaccionConEstadoActual. La ruta queda fuera del escritor laboral y la transacción se delega al SDK.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "var ref=window.fbRef(db,'sisventas/garantias/g4_'+key);",
+    "limits": "El cálculo de la clave es local. La lista de garantías debe estar lista antes del alta.",
+    "previous": "mixed"
+  },
+  {
+    "id": "servicios.guardar",
+    "transport": "firebase",
+    "reason": "guardarRegistroSimple usa fbRunTransaction sobre sisventas/servicios. La ruta queda fuera del escritor laboral y se conserva la transacción del SDK.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return guardarRegistroSimple('servicio', datos);",
+    "limits": "Sólo servicios. Tickets y Agenda comparten función pero sus rutas están intervenidas.",
+    "previous": "mixed"
+  },
+  {
+    "id": "relevamientos.guardar",
+    "transport": "firebase",
+    "reason": "Con resúmenes activos, guardarConResumen lee detalle e índice con fbGet y envía ambos por fbUpdate al SDK. En modo simple usa fbSet.",
+    "source": "js/modules/surveys.js",
+    "needle": "await context.update(context.ref(context.db),patch);",
+    "limits": "El borrador local se limpia por separado. Las lecturas previas no acreditan una comparación atómica al guardar.",
+    "previous": "mixed"
+  },
+  {
+    "id": "soporte.note",
+    "transport": "mixed",
+    "reason": "spAgregarNota llama a spConfirmarCambio. Para reclamos, SVLaborWrites lee el original con sdk.get y envía la comparación a /laboral/escritura.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "await spConfirmarCambio(reclamoKey,r,{historial:historial},vigente);",
+    "limits": "La verificación de la nota usa fbGet. El adaptador condicional no está conectado a este botón.",
+    "previous": "firebase"
+  },
+  {
+    "id": "soporte.diagnose",
+    "transport": "mixed",
+    "reason": "El botón de diagnóstico llama a spCambiarEstado sin vínculo. spConfirmarCambio usa la transacción laboral de reclamos, con sdk.get y envío a /laboral/escritura.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "spCambiarEstado(\\'diagnostico\\')",
+    "limits": "Sólo cambio a diagnóstico con historial. Crear o vincular una OT sigue otro camino.",
+    "previous": "firebase"
+  },
+  {
+    "id": "soporte.remote-close",
+    "transport": "mixed",
+    "reason": "spResolverRemoto pasa el cierre a spCambiarEstado sin vínculo. La transacción de reclamos lee el original por SDK y manda la comparación al servidor.",
+    "source": "js/app.v4.0.0.js",
+    "needle": "return spCambiarEstado('cerrado', { resolucion:'remota', resuelto:true, cerradoEn:Date.now() });",
+    "limits": "Sólo resolución remota. No incluye cierre por visita ni cierre sin resolver.",
+    "previous": "firebase"
+  },
+  {
+    "id": "ordentrabajo.entrega-manual",
+    "transport": "mixed",
+    "reason": "El escritor del remito usa fbRunTransaction en sisventas/remitos. SVLaborWrites intercepta esa ruta, lee con sdk.get y envía la comparación a /laboral/escritura.",
+    "source": "js/core/manual-delivery-writer.v1.js",
+    "needle": "return root.fbRunTransaction(root.fbRef(root.fbDB,'sisventas/remitos/'+attempt.key),",
+    "limits": "Es el remito manual de remitos.guardar. La entrega física con movimiento de stock corresponde a ordentrabajo.delivery.",
+    "previous": "firebase"
+  }
+]
