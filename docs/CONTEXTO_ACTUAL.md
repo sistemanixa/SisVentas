@@ -1,3 +1,9 @@
+## V4 local · 20 de diciembre de 2026 · congelado 5c4219c0
+
+Interfaz 4.0.0 de ensayo en la rama local codex/v4-integral-1912. [Regresión del corte](v4/regresion-5c4219c0.md) con 10.089 aprobaciones, cero fallos y 51 omisiones en el lote acotado. [Matriz de capacidades y reversión](v4/matriz-candidata-limitada.md) y [diferencias con 22f](v4/f7-proyecciones-5c.md). Los commits posteriores al congelado corresponden a documentación. La capa de Coordinación y el servicio de ensayo se verifican como artefactos separados.
+
+Se preservó V3 en su entorno vigente. Las copias de cliente V3 para pruebas de entrega, el servicio 22f, la variante estricta de recepción y la variante financiera 23 quedan sin activar. Siguen pendientes la exclusión de escritores anteriores, la conciliación de diarios y entregas físicas, la cobertura de vínculos históricos, el respaldo recuperable para bajas y la admisión de proyecciones e índices. No habilitar el relevo por el resultado de pruebas locales. Sin publicación ni limpieza real.
+
 ## V4 local · 20 de diciembre de 2026 · interfaz 85d969f2
 
 Consultar la [matriz de operación y reversión](v4/matriz-candidata-limitada.md). Se conserva V3 en origen. La recuperación de Compras verifica autoridad antes del envío y el rol original al consultar. En los ensayos V3 no detectó el diario de Compras V4. El cambio de versión exige conciliar primero cada intento en su instancia de origen. Siguen pendientes la exclusión efectiva de escritores y la comprobación del inventario visible después de recibir. Sin publicación.
