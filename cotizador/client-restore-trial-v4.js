@@ -1,6 +1,6 @@
 'use strict';
 // Ensayo local. El anfitrión fija sesión, base y bóveda. El solicitante sólo aporta un ticket.
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const fs=require('node:fs'),path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
 const {isDeepStrictEqual:same}=require('node:util');
 const {digest}=require('./labor-guard');
@@ -19,16 +19,33 @@ function read(db,table,k){
  check(digest(value)===row.hash,'integrity');
  return value;
 }
-async function examine(file,proof){
+// Una sola lectura SQLite sobre la bóveda. Ninguna base intermedia en disco.
+function snapshotIdentity(file){
+ const stat=fs.lstatSync(file,{bigint:true});
+ check(stat.isFile()&&['-wal','-shm','-journal'].every(suffix=>!fs.existsSync(file+suffix)),'snapshot');
+ return [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs];
+}
+function loadRecords(vault,proof,onRead){
+ const ref={...proof.receipt,uid:proof.uid};
+ check(/^[a-f0-9]{64}$/.test(ref.backupHash),'snapshot');
+ const file=path.join(vault,ref.backupHash+'.sqlite');
+ const identity=snapshotIdentity(file);
  const db=new DatabaseSync(file,{readOnly:true});
- let records,review;
  try{
+  db.exec('PRAGMA temp_store=MEMORY; PRAGMA query_only=ON; BEGIN');
+  check(db.prepare('PRAGMA journal_mode').get().journal_mode==='delete','journal');
   check(read(db,'meta','databaseId')===proof.databaseId,'database');
-  review=read(db,'reviews',proof.ref.id);
+  const review=read(db,'reviews',proof.ref.id);
   check(digest(review)===proof.ref.reviewHash&&review.accessVersion===proof.accessVersion&&
    review.actor.uid===proof.uid&&review.actor.permissionRevision===proof.permissionRevision,'review');
-  records=Object.fromEntries(db.prepare('SELECT k FROM records').all().map(({k})=>[k,read(db,'records',k)]));
+  const records=Object.fromEntries(db.prepare('SELECT k FROM records').all().map(({k})=>[k,read(db,'records',k)]));
+  onRead();
+  Snapshot.verify(vault,ref);
+  check(same(snapshotIdentity(file),identity),'changed');
+  return {records,review};
  }finally{db.close();}
+}
+async function examine({records,review},proof){
  const originals=Object.fromEntries(Plan.roots.map(p=>[p,p==='sv_labor_receipts'?{}:records[p]??{}]));
  check(digest(originals)===review.sourceHash,'source');
  const raw=manifestSeed({kind:mode,originals}).originals;
@@ -66,7 +83,7 @@ async function examine(file,proof){
  check(same(norm(expected.sv_client_accounts?.v1?.directory),norm(records.sv_client_accounts?.v1?.directory)),'directory');
  return records;
 }
-function openTrial({kind,directory,session,vault=path.join(directory,'vault'),checkpoint=()=>{}}){
+function openTrial({kind,directory,session,vault=path.join(directory,'vault'),checkpoint=()=>{},onRead=()=>{}}){
  check(kind===mode,'trial');
  const host=open({mode,directory,session,vault});
  const issued=new WeakMap(),file=path.join(directory,'client-coordinator.sqlite');
@@ -95,29 +112,21 @@ function openTrial({kind,directory,session,vault=path.join(directory,'vault'),ch
  async function recover(handle){
   const proof=issued.get(handle);issued.delete(handle);
   check(proof,'review');
-  const {ref,receipt}=proof;
-  let work;
+  const {ref}=proof;
   try{
    const verified=await host.send('backup',ref);
    const copy=pinned(ref,verified,fresh=>{
     check(same(fresh,proof),'stale');
-    work=fs.mkdtempSync(path.join(os.tmpdir(),'sv-f47-'));
-    return Snapshot.restore({mode,vault,destination:path.join(work,'private'),receipt,uid:host.uid});
+    return loadRecords(vault,proof,onRead);
    });
    const records=await examine(copy,proof);
-   fs.rmSync(work,{recursive:true,force:true});work=null;
    await checkpoint('verified');
    const renewed=await host.send('backup',ref);
    return pinned(ref,renewed,fresh=>{
     check(same(fresh,proof),'stale');
     return {id:ref.id,revision:proof.head,sourceCut:proof.sourceCut,records};
    });
-  }catch{
-   if(work){
-    try{fs.rmSync(work,{recursive:true,force:true,maxRetries:2});}catch{throw denied();}
-   }
-   throw denied();
-  }
+  }catch{throw denied();}
  }
  return Object.freeze({prepare,recover,close:host.close});
 }

@@ -713,3 +713,57 @@ test('F47 · bóveda inaccesible no devuelve ruta privada',async t=>{
  await a.rejects(gate.prepare(r),e=>e.code==='SV_RESTORE_DENIED'&&!e.path&&!e.message.includes(f.directory));
  a.deepEqual(await host.send('backup',r),receipt);
 });
+
+function f47Inventory(directory){
+ return fs.readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).map(item=>{
+  const entry=path.join(directory,item.name);
+  if(item.isDirectory())return [item.name,f47Inventory(entry)];
+  a.ok(item.isFile());
+  return [item.name,require('node:crypto').createHash('sha256').update(fs.readFileSync(entry)).digest('hex')];
+ });
+}
+for(const stage of ['reading','verified'])test('F47 · salida abrupta sin copia huérfana en '+stage,async t=>{
+ const f=await trialFixture(t,false,undefined,sharedContact),{host,user}=f.connect();
+ const ref=await preview(host),before=rows(f47File(f));
+ const receipt=await host.send('confirm',ref);
+ // El proceso hijo sólo ve su propio directorio temporal. Conservar el centinela anterior.
+ const temp=path.join(f.directory,'temp'),existing=path.join(temp,'sv-f47-preexisting');
+ fs.mkdirSync(existing,{recursive:true});
+ fs.writeFileSync(path.join(existing,'sentinel.txt'),'fixture anterior',{flag:'wx'});
+ const inventory=f47Inventory(f.directory);
+ const script=`
+  const {directory,user,ref,stage}=JSON.parse(process.argv[1]);
+  const {openTrial}=require(process.argv[2]);
+  const gate=openTrial({kind:'v4-fictional',directory,session:()=>user,
+   onRead(){if(stage==='reading')process.exit(73);},
+   checkpoint(name){if(stage==='verified'&&name==='verified')process.exit(74);}
+  });
+  (async()=>{
+   const handle=await gate.prepare(ref);
+   await gate.recover(handle);
+   process.exit(4);
+  })().catch(()=>process.exit(5));
+ `;
+ const child=require('node:child_process').spawnSync(process.execPath,['-e',script,
+  JSON.stringify({directory:f.directory,user,ref,stage}),require.resolve('../cotizador/client-restore-trial-v4')],
+  {env:{...process.env,TEMP:temp,TMP:temp,TMPDIR:temp},encoding:'utf8',timeout:15000});
+ a.equal(child.status,stage==='reading'?73:74,child.stderr);
+ a.equal(child.stdout,'');a.deepEqual(f47Inventory(f.directory),inventory);
+ a.deepEqual(await host.send('backup',ref),receipt);
+ const gate=trial(f,user),copy=await gate.recover(await gate.prepare(ref));
+ a.deepEqual(copy.records,Object.fromEntries(before.map(row=>[row.k,JSON.parse(row.body)])));
+ a.deepEqual(f47Inventory(f.directory),inventory);
+});
+test('F47 · error de lectura consume la revisión y no expone el archivo',async t=>{
+ const f=await trialFixture(t),{host,user}=f.connect(),ref=await preview(host);
+ const receipt=await host.send('confirm',ref),before=f47Inventory(f.directory);
+ let reached=false;
+ const gate=openTrial({kind:'v4-fictional',directory:f.directory,session:()=>user,
+  onRead(){reached=true;throw Error(f.directory);}});
+ f.gates.push(gate);
+ const handle=await gate.prepare(ref);
+ await a.rejects(gate.recover(handle),e=>e.code==='SV_RESTORE_DENIED'&&!e.path&&!e.message.includes(f.directory));
+ a.ok(reached);await a.rejects(gate.recover(handle),{reason:'review'});
+ a.deepEqual(await host.send('backup',ref),receipt);
+ a.deepEqual(f47Inventory(f.directory),before);
+});
