@@ -181,6 +181,13 @@ function connect(file,current,hooks={}){
   });
  }
  return {execute:body=>api.execute(actor,body),resolve:body=>api.resolve(actor,body),resume:()=>api.resume(actor),
+  // Consulta del navegador sólo para un comando ya registrado en este laboratorio.
+  checkReceipt(body){
+   const receipt=read(receiptPath(key(body.id)));
+   check(receipt?.actorUid===uid&&receipt.digest===body.digest&&receipt.result?.committed===true);
+   return gateway.resolve(actor,body);
+  },
+  paymentCapability:()=>commands.capability(),
   readPoint,counters,close(){observer.close();writer.close();}};
 }
 module.exports={initialize,connect};
