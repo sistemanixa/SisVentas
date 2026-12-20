@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-e01b84333cb4be8490fbace85d9e28aae981be7625598df6aeef74406ec5fcea';
+const BUILD_CACHE = CACHE + '-d075b2d2a486ee61af229ba86cc4b88bed7f4a7bebd8ffd6c882f473297e10a2';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -131,7 +131,7 @@ const SHELL = [
   './js/core/v4/exterior-preparation-host.js?v=4.0.0',
   './js/core/purchase-exterior-ports.v1.js?v=3.24.9',
   './js/core/purchase-exterior-review.v1.js?v=3.24.9',
-  './js/modules/ot-lifecycle.js?v=4.0.0',
+  './js/modules/ot-lifecycle.js?v=4.0.0-ot2',
   './js/core/ot-direct-host.v1.js?v=4.0.0',
   './js/core/ot-direct-bootstrap.v1.js?v=3.24.9',
   './js/modules/ot-delivery-selection.v1.js?v=3.19.3',
@@ -363,7 +363,7 @@ const SHELL = [
   './js/modules/ot-stock-consumption.v1.js?v=3.19.3',
   './js/modules/ot-office-count.js?v=3.16.17',
   './js/modules/ot-original-product-correction.v1.js?v=3.25.3',
-  './js/modules/ot-material-custody.js?v=3.24.9',
+  './js/modules/ot-material-custody.js?v=4.0.0-ot2',
   './js/modules/release-tour.js?v=2.0.161',
   './js/modules/v3-launch.js?v=4.0.0',
   './js/modules/v3-visual-preview.js?v=4.0.0',

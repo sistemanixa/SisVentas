@@ -3,7 +3,7 @@
 const clone=v=>JSON.parse(JSON.stringify(v));
 const fields={close:['conformidadCliente','nombreConformidad','observacionesCierre'],custody:['materiales','custodiaIniciada','custodiaRendida','custodiaRendidaEn','custodiaRendidaPor'],return:['materiales'],delivery:['entregas','undoDelivery']};
 return function create(root){
- const busy=new Set(),preparations=new WeakMap(),implicitDelivery=new WeakMap(),confirmed=new Map(),intents=new Map();
+ const busy=new Set(),preparations=new WeakMap(),confirmed=new Map(),intents=new Map();
  let direct, directRetired=false;
  const retired=()=>Object.assign(Error('El circuito directo de OT se cerró. Volvé a abrir la OT.'),{code:'SV_OT_DIRECT_RETIRED'});
  // El puente físico no implementa el cierre comercial. Elegir la ruta antes de preparar.
@@ -67,7 +67,7 @@ return function create(root){
  function rememberSnapshot(ot){if(!ot?.fbKey)return;confirmed.delete(ot.fbKey);confirmed.set(ot.fbKey,{...identity(),signature:signature(ot)});while(confirmed.size>4)confirmed.delete(confirmed.keys().next().value);refreshNotice(ot.fbKey);}
  function snapshotStatus(ot){const id=ot?.fbKey,pending=intents.get(id),saved=confirmed.get(id);if(pending&&same(pending))return 'pending';if(saved&&!same(saved)){confirmed.delete(id);return null;}return saved?(saved.signature===signature(ot)?'confirmed':'changed'):null;}
  function refreshNotice(id,showUnknown=false){if(!root.otHuellaDetalle||!root._otDetalleHuella||!root.document)return;const current=(root.otData||[]).find(o=>o.fbKey===id);if(!current||![current.fbKey,current.id].includes(root.otActualId))return;const detail=root.document.getElementById('ot-detalle-view'),notice=root.document.getElementById('ot-aviso-cambio-externo');if(!notice||detail?.style.display!=='block')return;const status=snapshotStatus(current),next=signature(current);if(status==='confirmed'){root._otDetalleHuella=next;notice.style.display='none';}else if((status==='changed'||showUnknown&&status===null)&&next!==root._otDetalleHuella)notice.style.display='flex';}
- async function prepare(context,{kind='custody',stockIndexes}={}){
+ async function prepare(context,{kind='custody',deliveryTicket,stockIndexes}={}){
   if(route(kind)==='direct')return direct.prepare(context,{kind});
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
@@ -80,16 +80,13 @@ return function create(root){
   const revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
   if(hasSource&&(!/^[a-f0-9]{64}$/.test(data.expectedOTHash||'')||data.otKey!==context.fbKey||!Number.isSafeInteger(data.otRevision)||data.otRevision<0||data.otRevision!==revision))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');
   const proof=data.stockProof;
-  const stockChecked=kind==='delivery'&&hasSource&&data.atomicStock===true&&
+  const stockChecked=typeof deliveryTicket==='symbol'&&kind==='delivery'&&hasSource&&data.atomicStock===true&&
    Array.isArray(stockIndexes)&&stockIndexes.length>0&&proof!==null&&typeof proof==='object'&&!Array.isArray(proof)&&
    stockIndexes.every(i=>Number.isSafeInteger(i)&&i>=0&&Object.hasOwn(proof,i)&&typeof proof[i]==='string'&&/^[a-f0-9]{64}$/.test(proof[i]));
-  const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true,...(stockChecked?{stockChecked:true}:{})});
-  // Some callers prepare the same row object but omit the returned capability.
-  // Never guess between preparations, even if their revisions match.
-  if(kind==='delivery')implicitDelivery.set(context,implicitDelivery.has(context)?null:capability);
-  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,stockProof:hasSource&&data.atomicStock===true&&proof&&typeof proof==='object'&&!Array.isArray(proof)?Object.freeze({...proof}):undefined,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
+  const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true,...(stockChecked?{stockChecked:true,deliveryTicket}:{})});
+  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,deliveryTicket:stockChecked?deliveryTicket:null,stockProof:stockChecked?Object.freeze(Object.fromEntries(stockIndexes.map(i=>[i,proof[i]]))):undefined,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
- async function save(context,draft,{kind='custody',action='',prepared}={}){
+ async function save(context,draft,{kind='custody',action='',prepared,deliveryTicket}={}){
   if(route(kind)==='direct'){
    if(draft?.undoDelivery&&(!direct.jointCommit||root.currentRole!=='admin'||!root.tienePermiso?.('ot.entregarMateriales')))throw Error('La entrega directa requiere revisión.');
    const installed=direct;
@@ -114,9 +111,8 @@ return function create(root){
    const path='sisventas/ordenes_trabajo/'+context.fbKey;
    let expectedOTHash,preparation;
    if(kind==='delivery'&&draft?.entregas){
-    if(prepared===undefined)prepared=implicitDelivery.get(context);
-    implicitDelivery.delete(context);
-    if(!prepared)throw Object.assign(Error('Volvé a preparar la entrega para verificar la versión de stock.'),{svLaborAttempted:false});
+    if(typeof deliveryTicket!=='symbol'||preparations.get(prepared)?.deliveryTicket!==deliveryTicket)
+     throw Object.assign(Error('Actualizá SisVentas y volvé a abrir la entrega. No se movió stock.'),{svLaborAttempted:false});
    }
    if(prepared!==undefined){preparation=preparations.get(prepared);if(!preparation||preparation.used||preparation.uid!==uid||preparation.user!==user||preparation.role!==role||preparation.db!==db||preparation.permissionRevision!==permissionRevision||preparation.epoch!==epoch||preparation.otKey!==context.fbKey||preparation.revision!==(context._svListRevision??0)||preparation.kind!==kind)throw Error('La preparación de la OT cambió. Volvé a verificar antes de guardar.');preparation.used=true;expectedOTHash=preparation.hash;}
    if(!expectedOTHash){const original=(await root.fbGet(root.fbRef(root.fbDB,path))).val();check();if(!original||(original._svListRevision||0)!==(context._svListRevision||0))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');expectedOTHash=await root.SVLaborWrites.hash(original);check();}

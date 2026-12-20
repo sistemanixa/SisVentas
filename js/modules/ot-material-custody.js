@@ -678,8 +678,9 @@
       // Capture the service stock version before the user confirms quantities.
       var lifecycle=window.SVOTLifecycle, route=lifecycle.route?.('delivery');
       if (route!=='direct' && route!=='service' && (route!==undefined || window.SISVENTAS_FUNCTIONS?.cotizadorProveedor)) throw Error('Actualizá el módulo de entrega antes de continuar.');
-      var capability = route==='service' ? await lifecycle.prepare(ot,{kind:'delivery',stockIndexes:rows.map(function(row){return row.index;})}) : null;
-      if (route==='service' && capability?.stockChecked!==true) throw Error('No se pudo verificar la versión de stock. Actualizá el servicio antes de entregar.');
+      var deliveryTicket = route==='service' ? Symbol() : undefined;
+      var capability = route==='service' ? await lifecycle.prepare(ot,{kind:'delivery',deliveryTicket,stockIndexes:rows.map(function(row){return row.index;})}) : null;
+      if (route==='service' && capability?.deliveryTicket!==deliveryTicket) throw Error('No se pudo verificar la versión de stock. Actualizá el servicio antes de entregar.');
       if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
       var chosen = await window.SVOTDeliverySelection.choose({rows:rows,technician:ot.tecnico,valid:valid});
       if (!chosen) return;
@@ -689,7 +690,7 @@
       if (!capability) capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
       if (!valid()) throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');
       if (capability?.atomicStock !== true) throw Error('La entrega segura está pendiente de habilitar. No se movió stock.');
-      var result = await saveWithEvidence(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability},confirmed);
+      var result = await saveWithEvidence(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability,...(deliveryTicket?{deliveryTicket}:{})},confirmed);
       if (!confirmed.session()) return;
       reconcileConfirmed(result.ot,confirmed);
       window._otGuardandoLocalHasta = Date.now() + 3000;
@@ -981,7 +982,16 @@
       var selected=targets.filter(function(t){var m=current.materiales?.[t.index];if(!t.baseline||identity(m)!==identity(t.baseline)||!Number.isSafeInteger(t.index)||t.index<0||!Number.isFinite(t.quantity)||t.quantity<=0||!m||m.adicionalOT!==true||m.destinoVenta!=='original'||m.ventaDestinoFbKey!==current.ventaFbKey||String(m.cod)!==String(t.cod)||quantity(m)!==t.quantity)throw Error('Un adicional cambió. Revisá los materiales guardados.');if(['devuelta','devueltaPendiente','danada','faltante'].some(k=>n(m[k])>0)||m.stockPendiente===true||n(m.entregada)>t.quantity||n(m.instalada)>n(m.entregada))throw Error('El adicional tiene una rendición que necesita revisión.');return controllable(m);});
       if(!selected.length)return current;
       var entregas=selected.map(function(t){return {index:t.index,cantidad:quantitySum([t.quantity,-n(current.materiales[t.index].entregada)])};}).filter(t=>t.cantidad>0);
-      if(entregas.length){var delivery=await window.SVOTLifecycle.prepare(current,{kind:'delivery'});valid();if(delivery?.atomicStock!==true)throw Error('La entrega segura no está disponible.');var delivered=await window.SVOTLifecycle.save(current,{entregas:entregas},{kind:'delivery',action:'Entrega de adicionales confirmados como instalados',prepared:delivery});valid();current=delivered.ot;Object.assign(ot,current);reconcileConfirmed(current,view);}
+      if(entregas.length){
+        var lifecycle=window.SVOTLifecycle, route=lifecycle.route?.('delivery');
+        var ticket=route==='service'?{deliveryTicket:Symbol(),stockIndexes:entregas.map(t=>t.index)}:{};
+        var delivery=await lifecycle.prepare(current,{kind:'delivery',...ticket});
+        valid();
+        if(lifecycle!==window.SVOTLifecycle||route!==lifecycle.route?.('delivery')||delivery?.atomicStock!==true||
+           (route==='service'&&delivery.deliveryTicket!==ticket.deliveryTicket))throw Error('La entrega segura no está disponible.');
+        var delivered=await lifecycle.save(current,{entregas:entregas},{kind:'delivery',action:'Entrega de adicionales confirmados como instalados',prepared:delivery,...(ticket.deliveryTicket?{deliveryTicket:ticket.deliveryTicket}:{})});
+        valid();current=delivered.ot;Object.assign(ot,current);reconcileConfirmed(current,view);
+      }
       if(selected.some(t=>n(current.materiales[t.index].instalada)<t.quantity)){
         if(selected.some(t=>identity(current.materiales?.[t.index])!==identity(t.baseline)))throw Error('Un adicional cambió. Revisá los materiales guardados.');
         var draft=JSON.parse(JSON.stringify(current));
