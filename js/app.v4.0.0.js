@@ -28942,10 +28942,12 @@ function actualizarConciliacionComercial() {
       }
       if(_e('cob-met-pendiente')) _e('cob-met-pendiente').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
       if(_e('cob-met-pendiente-sub')) _e('cob-met-pendiente-sub').textContent=conSaldo+' clientes con saldo';
+      var deudaImporte = '$'+Math.round(totalDeuda).toLocaleString('es-AR');
+      var deudaEtiqueta = conSaldo+' cliente'+(conSaldo===1?'':'s')+' con saldo';
       var deudaVisible = window.tienePermiso?.('dashboard.metricasGlobales') === true &&
-        window.SVClientAccountHost?.dashboardDebtReady?.(true) !== false;
-      if (_e('kpi-deuda')) _e('kpi-deuda').textContent = deudaVisible ? '$'+Math.round(totalDeuda).toLocaleString('es-AR') : '—';
-      if (_e('kpi-deuda-sub')) _e('kpi-deuda-sub').textContent = deudaVisible ? conSaldo+' clientes con saldo' : '—';
+        window.SVClientAccountHost?.dashboardDebtReady?.(true,deudaImporte,deudaEtiqueta) !== false;
+      if (_e('kpi-deuda')) _e('kpi-deuda').textContent = deudaVisible ? deudaImporte : '—';
+      if (_e('kpi-deuda-sub')) _e('kpi-deuda-sub').textContent = deudaVisible ? deudaEtiqueta : '—';
     }
     var ccDetEl = document.getElementById('cc-detail');
     if (ccDetEl && ccDetEl.style.display === 'block' && window._ccNombreActual && typeof verCuentaClienteReal === 'function') {

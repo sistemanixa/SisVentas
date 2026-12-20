@@ -32,17 +32,25 @@ function setup(){
 }
 for(const direct of [true,false])test('retiro legacy y Dashboard, cambio directo='+direct,async()=>{
  const {c,emit,user,node,pending}=setup();
+ // The host requires an authenticated Dashboard with a reconciled generation.
+ c.fbDB={};
+ c.TODOS_MODULOS.push({id:'dashboard'},{id:'cuentacorriente'});
+ c.svPuedeLeerDominio=()=>true;
+ c.SVDataReadiness={...c.SVDataReadiness,status:()=>({ready:true,errors:[]})};
+ const reconcile=()=>a.equal(c.SVClientAccountHost.dashboardDebtReady(true),true);
  const debt=()=>{c.renderKPIsDashboard(true);return node('kpi-deuda').textContent};
- a.equal(debt(),'$689');
+ reconcile();a.equal(debt(),'$689');
  if(!direct)await emit(null);
  await emit(user('v'));a.equal(c.currentUserUid,'v');
  c.document.dispatchEvent(new CustomEvent('sisventas:session-ready'));
- a.equal(debt(),'$0');
+ a.equal(debt(),'—');
  for(const key of ['_ccMapActual','_ccExtractoActual','_ccVistaExtractoActual','_ccRetornoCobro','_ccCobrosSeleccionados'])a.equal(c[key],null,key);
  for(const key of ['_ccNombreActual','_ccCuentaKeyActual','_ccClienteKeyActual'])a.equal(c[key],'',key);
  a.equal(c.SVLaborWriteRecovery.state(),pending);
- c._fechaEsDia=()=>false;c.ventasList=[{fecha:'',total:42}];a.equal(debt(),'$42');
- c._ccMapActual={b:{total:42,cobrado:12}};a.equal(debt(),'$30');
+ c._historialPagosCompleto=[];c.clientesData=[];c.ventasList=[];
+ reconcile();a.equal(debt(),'$0');
+ c._fechaEsDia=()=>false;c.ventasList=[{fecha:'',total:42}];a.equal(debt(),'—');reconcile();a.equal(debt(),'$42');
+ c._ccMapActual={b:{total:42,cobrado:12}};a.equal(debt(),'—');reconcile();a.equal(debt(),'$30');
 });
 test('misma cuenta conserva su conciliación',async()=>{
  const {c,emit,user}=setup(),map=c._ccMapActual;

@@ -278,29 +278,43 @@ function install(root){
  doc.addEventListener('sisventas:page-changed',()=>{if(target()&&allowed()&&!doc.hidden){resumePayment();void enter();}else if(claimed||opening||availabilityStop){retireAvailability();claimed=false;cancel();root.SVDataReadiness?.invalidate?.(sources());}});
  doc.addEventListener('sisventas:page-changed',()=>{if(!target()&&(route()!=='cobranzas'||paymentPoint?.restoring))clearPaymentReturn();});
  // A readiness flag can still belong to the previous role or database.
- let retiredDebt=null;
+ let retiredDebt=null,debtSnapshot=null;
  const debtInputs=()=>[root.ventasList,root._historialPagosCompleto,root.clientesData];
  function retireDebt(){
+  debtSnapshot=null;
   retiredDebt=new WeakSet(debtInputs().filter(value=>value&&typeof value==='object'));
   root._ccMapActual=null;
   root._ccExtractoActual=null;
   text('kpi-deuda','—');text('kpi-deuda-sub','—');
   root.marcarDashboardDatosSucios?.();
  }
- function dashboardDebtReady(reconciled=false){
-  if(!allowed()||root.permisoModulo?.('dashboard')!==true)return false;
-  if(!retiredDebt)return true;
-  if(!reconciled||!root.fbDB||!root.currentUserUid||root.fbAuth?.currentUser?.uid!==root.currentUserUid)return false;
+ function dashboardDebtReady(reconciled=false,amount,label){
+  const actor=capture(),inputs=debtInputs(),generation=root.SVDataReadiness?.snapshotEpoch?.();
   const domains=['ventas','pagos','clientes'];
-  if(domains.some(key=>root.svPuedeLeerDominio?.(key)!==true))return false;
+  if(!allowed()||root.permisoModulo?.('dashboard')!==true||!root.tienePermiso?.('dashboard.metricasGlobales')||
+     !actor.db||!actor.uid||actor.auth?.uid!==actor.uid||domains.some(key=>root.svPuedeLeerDominio?.(key)!==true))return false;
+  if(retiredDebt&&inputs.some(value=>!value||retiredDebt.has(value)))return false;
+  // Firebase marks the source ready after reconciliation returns. Keep only
+  // the display values for this exact map, actor and set of inputs.
+  if(reconciled)debtSnapshot={actor,inputs,generation,map:root._ccMapActual,amount,label};
+  const snapshot=debtSnapshot;
+  if(!snapshot||snapshot.generation!==generation||!sameWriteActor(snapshot.actor,actor)||snapshot.map!==root._ccMapActual||
+     snapshot.inputs.some((value,i)=>value!==inputs[i]))return false;
   const state=root.SVDataReadiness?.status?.(domains);
-  if(!state?.ready||state.errors?.length||debtInputs().some(value=>!value||retiredDebt.has(value)))return false;
+  if(!state?.ready||state.errors?.length)return false;
   retiredDebt=null;
-  root.marcarDashboardDatosSucios?.();
   return true;
  }
+ function refreshDashboardDebt(){
+  if(!debtSnapshot||route()!=='dashboard'||root.SVCommercialPagesHost?.activeRoute())return;
+  const ready=dashboardDebtReady();
+  const amount=ready?debtSnapshot.amount:'—',label=ready?debtSnapshot.label:'—';
+  if(el('kpi-deuda')?.textContent!==amount)text('kpi-deuda',amount);
+  if(el('kpi-deuda-sub')?.textContent!==label)text('kpi-deuda-sub',label);
+ }
+ doc.addEventListener('sisventas:data-state-changed',refreshDashboardDebt);
  doc.addEventListener('sisventas:permissions-changed',()=>{retireDebt();if(!allowed())reset();else clearPaymentReturn();});
- for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:database-changed'])doc.addEventListener(event,()=>{reset();if(event!=='sisventas:session-ended')retireDebt();});
+ for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:database-changed'])doc.addEventListener(event,()=>{reset();if(event==='sisventas:session-ended')debtSnapshot=null;else retireDebt();});
  // Tras recargar ya no existe la promesa que emite commercial-write-confirmed.
  // La consulta sólo invalida la vista. Los importes siempre salen del lector.
  doc.addEventListener('sisventas:labor-write-recovery',event=>{
@@ -317,7 +331,7 @@ function install(root){
      !sameWriteActor(view.actor,capture()))return;
   void refresh();
  });
- doc.addEventListener('visibilitychange',()=>{if(doc.hidden)suspendVisibility();else resumeVisibility();});doc.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active()&&!doc.hidden)void refresh();else if(suspended)suspended.warm=false;});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden)suspendVisibility();else{resumeVisibility();refreshDashboardDebt();}});doc.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active()&&!doc.hidden)void refresh();else if(suspended)suspended.warm=false;});
  return Object.freeze({dashboardDebtReady,openLegacyReturn(id,valid){
   return showDetailOpening(()=>{
    if(enabled!==false||!valid()||!original.verCuentaClienteReal)return false;
