@@ -119,7 +119,7 @@
     // La pantalla no debe confundir esa espera con ausencia de respuesta Auth.
     let authStateReceived = false;
     window.fbAuthStateReceived = function(){ return authStateReceived; };
-    window.fbOnAuth = function(auth, callback, errorCallback) {
+    window.fbOnAuth = function(auth, callback, errorCallback, beforeUser) {
       // El plazo pertenece a una preparación visible. Al ocultarse se cancela
       // esa preparación, incluido su GET, y se verifica de nuevo al regresar.
       window.svVerificarAccesoVisible ||= async function(user, {signal, prepared} = {}) {
@@ -191,6 +191,8 @@
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         waitingController = controller;
         try {
+          // Retirar el contexto anterior antes de esperar visibilidad o perfil.
+          if (user && beforeUser && auth.currentUser === user) beforeUser(user);
           // Android puede restaurar el documento aun con la pantalla bloqueada.
           // No iniciar perfil, permisos o datos hasta volver a primer plano.
           const result=user ? await window.svVerificarAccesoVisible(user,{signal:controller?.signal}) : {prepared:await window.svPrepararRutasSeguridad?.(null)};

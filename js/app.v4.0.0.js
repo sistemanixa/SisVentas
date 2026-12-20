@@ -14910,6 +14910,11 @@ document.addEventListener('firebase-ready', function() {
       _primeraVerificacionAuth = false;
       _mostrarLoginSinSesion();
     }
+  }, undefined, function(user) {
+    if (!currentUserUid || user.uid === currentUserUid) return;
+    _sesionYaRestaurada = false;
+    window._verificacionRolActual = null;
+    _bloquearInterfazSinSesion({ limpiarCredenciales: false });
   });
 });
 
