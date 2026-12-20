@@ -32,7 +32,7 @@ async function capture(t,databaseURL,enabled){
   };
   return out;
  });
- await purchase(t,2,100,{shared:true,onBusiness:frame=>{
+ await purchase(t,2,100,{shared:true,paymentHistoryDemo:enabled?sessionId:undefined,onBusiness:frame=>{
   if(!Object.keys(frame.patch).some(k=>k.startsWith('sisventas/ventas/')))return;
   a.equal(frame.patch[marker],enabled?false:undefined);
   a.equal(frame.before.sv_sale_payment_history.v1.current.s.complete,true);

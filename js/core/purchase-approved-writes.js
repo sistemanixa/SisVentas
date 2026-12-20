@@ -24,7 +24,8 @@
    function checkIntent(){
     if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
     const live=descriptor.get(actor.uid);
-    if(!live||live.operationId!==pending.operationId||live.phase!==pending.phase||live.resolutionId!==pending.resolutionId)
+    // El descriptor local es JSON propio. No aplicar equivalencias de RTDB al intento guardado.
+    if(!live||JSON.stringify(live)!==JSON.stringify(pending))
      throw fail('Cambió la operación pendiente.','SV_PURCHASE_UNRESOLVED');
    }
    let sendRequest=!prior;
@@ -37,8 +38,9 @@
    if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
    checkIntent();
    if(![1,2].includes(approval.schema)||approval.operationId!==pending.operationId||approval.actorUid!==actor.uid)throw fail('No se pudo verificar el guardado.','SV_PURCHASE_APPROVAL_INVALID');
+   // Las respuestas terminales históricas no llevan sesión. Una marca ajena nunca libera el intento.
+   if(approval.paymentHistorySession!==actor.paymentHistorySession&&!(approval.status==='rejected'&&approval.paymentHistorySession===undefined))throw fail('El modo de Compras cambió. Verificá el intento.','SV_PURCHASE_APPROVAL_INVALID');
    if(approval.status==='rejected'){descriptor.remove(actor.uid);throw fail(approval.message||'La compra requiere revisión.','SV_PURCHASE_APPROVAL_REJECTED');}
-   if(approval.paymentHistorySession!==actor.paymentHistorySession)throw fail('El modo de Compras cambió. Verificá el intento.','SV_PURCHASE_APPROVAL_INVALID');
    if(!['committing','projecting'].includes(pending.phase)){
     pending.phase='committing';descriptor.set(actor.uid,pending);
     const patch=wire.buildPatch(approval);
@@ -70,7 +72,7 @@
    function checkResolution(){
     if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
     const live=descriptor.get(actor.uid);
-    if(live?.operationId!==pending.operationId||live.resolutionId!==id)throw fail('Cambió la operación pendiente.','SV_PURCHASE_UNRESOLVED');
+    if(!live||JSON.stringify(live)!==JSON.stringify(pending))throw fail('Cambió la operación pendiente.','SV_PURCHASE_UNRESOLVED');
    }
    const existing=(await bounded(sdk.get(sdk.ref(db,path)))).val();checkResolution();
    if(existing===null)await bounded(sdk.update(sdk.ref(db),{[path]:{schema:1,operationId:id,actorUid:actor.uid,role:actor.role,permissionRevision:actor.permissionRevision,accessVersion:actor.accessVersion??null,kind:'resolve',input:{targetOperationId:pending.operationId}}}));

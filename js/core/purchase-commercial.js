@@ -1,5 +1,6 @@
-(function(root,factory){'use strict';if(typeof module==='object'&&module.exports)module.exports={create:factory};else root.SVPurchaseCommercial=factory(root);})(typeof window==='object'?window:null,function create(root){
+(function(root,factory){'use strict';if(typeof module==='object'&&module.exports)module.exports={create:factory};else root.SVPurchaseCommercial=factory(root);})(typeof window==='object'?window:null,function create(root,options){
  'use strict';
+ const paymentHistoryDemo=options?.paymentHistoryDemo;
  const Snapshot=typeof module==='object'&&module.exports?require('./purchase-source-snapshot.v1'):root.SVPurchaseSourceSnapshot,Writer=typeof module==='object'&&module.exports?require('./purchase-approved-writes'):root.SVPurchaseApprovedWritesFactory;
  const policy=()=>root.SVPurchaseActionPolicy||(typeof module==='object'&&module.exports?require('./purchase-action-policy.v1'):null);
  const allowed=(actor,kind,input,original)=>policy()?.allowed({role:actor.role,permissions:actor.permissions,kind,input,original})===true;
@@ -31,9 +32,9 @@
   checkBinding();const user=root.fbAuth?.currentUser,role=root.currentRole,uid=root.currentUserUid,permissions=root.PERMISOS_ROLES?.[role],revision=permissions?.indiceRevision;
   if(!tokenSession||tokenSession.user!==user||uid!==user?.uid||tokenSession.epoch!==(root._svOperacionesSesionEpoch||0)||root._impersonacionOriginal||!Number.isSafeInteger(revision)||revision<0||!permissions)throw fail();
   const accessVersion=tokenSession.accessVersion;
-  return {uid,role,permissions,...(tokenSession.paymentHistorySession?{paymentHistorySession:tokenSession.paymentHistorySession}:{}),permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions])};
+  return {uid,role,permissions,...(tokenSession.paymentHistorySession?{paymentHistorySession:tokenSession.paymentHistorySession}:{}),permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions,...(tokenSession.paymentHistorySession?[tokenSession.paymentHistorySession]:[])])};
  }
- async function ready({resolveOnly=false}={}){
+ async function ready({resolveOnly=false,verification=false}={}){
   if(!sdk||!writer||root._impersonacionOriginal)throw fail();checkBinding();
   const user=root.fbAuth?.currentUser,epoch=root._svOperacionesSesionEpoch||0,role=root.currentRole,permissions=root.PERMISOS_ROLES?.[role],authority=canonical(permissions);
   if(!user||root.currentUserUid!==user.uid)throw fail();
@@ -53,7 +54,9 @@
   const protocol=(await sdk.get(sdk.ref(binding.db,'sv_purchase_protocol/config'))).val();checkBinding();
   if(tokenSession!==captured||actor.authorityRevision!==session().authorityRevision)throw fail();
   const demo=protocol?.schema===2&&typeof protocol.paymentHistorySession==='string'&&/^demo-[-A-Za-z0-9_]{8,80}$/.test(protocol.paymentHistorySession);
-  if(!demo&&(protocol?.schema!==1||protocol.paymentHistorySession!==undefined)||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});
+  // La configuración remota nunca habilita el ensayo. La verificación histórica sólo resuelve por ID.
+  const normal=protocol?.schema===1&&protocol.paymentHistorySession===undefined;
+  if(!(normal||demo&&(verification||protocol.paymentHistorySession===paymentHistoryDemo))||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});
   if(demo)captured.paymentHistorySession=protocol.paymentHistorySession;
   return session();
  }
@@ -97,7 +100,7 @@
   const uid=root.currentUserUid;
   if(!uid||root.fbAuth?.currentUser?.uid!==uid||root._impersonacionOriginal)throw fail();
   const before=pendingFor(uid);
-  const actor=await ready({resolveOnly});
+  const actor=await ready({resolveOnly,verification:true});
   const pending=pendingFor(uid);
   if(canonical(before)!==canonical(pending))throw Object.assign(Error('Cambió la operación pendiente. Revisá la compra antes de verificar.'),{code:'SV_PURCHASE_UNRESOLVED'});
   return {actor,pending};
@@ -108,7 +111,7 @@
   return writer.resolvePending(pending.operationId);
  }
  async function verifyReceiptAccess(){
-  const actor=await ready();if(!allowed(actor,'receipt',{}))throw denied();
+  const actor=await ready({verification:hasPending()});if(!allowed(actor,'receipt',{}))throw denied();
  }
  async function resolveReceipt(orderKey){
   const {actor,pending}=await pendingAtClick(true);

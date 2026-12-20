@@ -11,7 +11,7 @@ const {get,Lists,Op}=require('./qa-ot-screen.cjs');
 const cutId='fixture-cut',listOT='sisventas/listados_resumen/ordenes_trabajo/ot';
 const otPath='sisventas/ordenes_trabajo/ot',sku='sisventas/inventario_operativo/p0';
 const a=require('node:assert/strict');
-async function purchase(t,quantity,paid,{shared=false,onBusiness}={}){
+async function purchase(t,quantity,paid,{shared=false,onBusiness,paymentHistoryDemo}={}){
  const row={cod:'P-0',productoFbKey:'p0',pid:'p0',desc:'Producto 0',qty:2,punit:100,sub:200,costoUnitarioCompra:20,costoTotalCompra:40,costoVersion:1,unidad:'Unidad'};
  const sale={cliente:'Cliente ficticio',id:'V-0001',total:242,subtotal:200,iva:42,conIva:true,totalPagado:paid,estadoPago:paid===242?'pago_total':'seniado',fecha:'2026-11-04',clienteFbKey:'c',responsableUid:'u',items:[row]};
  const payment={ventaFbKey:'s',ventaId:sale.id,monto:paid,medio:'Efectivo',fecha:sale.fecha,ts:Date.now()};
@@ -49,7 +49,7 @@ async function purchase(t,quantity,paid,{shared=false,onBusiness}={}){
  const fbApp={options:{databaseURL}};
  const api=require('../../js/core/purchase-commercial').create({fbApp,fbDB:{app:fbApp},fbAuth:{currentUser:{uid:'u',getIdTokenResult:async()=>({claims:shared?{svAccessVersion:1}:{}})}},
   currentUserUid:'u',currentRole:'admin',currentUser:'Admin ficticio',PERMISOS_ROLES:b.state.sv_permisos,crypto,document:new EventTarget(),
-  sessionStorage:storage(new Map()),SVPurchaseActionPolicy:require('../../js/core/purchase-action-policy.v1')});
+  sessionStorage:storage(new Map()),SVPurchaseActionPolicy:require('../../js/core/purchase-action-policy.v1')},{paymentHistoryDemo});
  api.install({...f.sdk,async update(ref,patch){
   a.equal(ref.path,'');
   if(onBusiness&&!Object.keys(patch).some(p=>p.startsWith('sv_purchase_requests/'))){
