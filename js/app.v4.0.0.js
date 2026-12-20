@@ -9016,6 +9016,7 @@ function _svPrepararDuplicadoVenta(original) {
 }
 
 function duplicarVenta(fbKey, marca) {
+  if (!window.tienePermiso?.('ventas.crear')) return notify('Sin permiso para crear ventas.');
   var v=(ventasList||[]).find(x=>x.fbKey===fbKey);
   if(!v)return notify('Venta original no encontrada');
   var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
@@ -9023,32 +9024,50 @@ function duplicarVenta(fbKey, marca) {
   // Un catálogo pendiente no significa que todos los productos carezcan de referencia.
   if (window.SVDataReadiness && !window.SVDataReadiness.status(['productos']).ready) {
     if (window._svDuplicadoEsperandoProductos) return;
-    window._svDuplicadoEsperandoProductos = true;
-    var actorDuplicado = currentUserUid, rutaDuplicado = location.hash;
+    var vigente = _svVigenciaBajaDetalle('venta',v), sesion = svCapturarContextoOperacion();
+    function identidad(row) {
+      return JSON.stringify([row.id,row.numero,row.conversionId,row.presupuestoFbKey,row.clienteFbKey,
+        row.domicilioFbKey,row.sedeFbKey,row.clienteSedeFbKey,row.domicilioId,row.sedeId,row._svReadRevision,row._svListRevision]);
+    }
+    var originalId=identidad(v);
+    var eventos = ['session-ended','session-changed','role-changed','permissions-changed','database-changed','page-changed'];
+    window._svDuplicadoEsperandoProductos = terminarEsperaDuplicado;
     notify('Cargando productos para actualizar la copia…');
     function terminarEsperaDuplicado() {
+      if (window._svDuplicadoEsperandoProductos !== terminarEsperaDuplicado) return;
       document.removeEventListener('sisventas:data-state-changed', comprobarCatalogoDuplicado);
-      document.removeEventListener('sisventas:session-ended', cancelarDuplicado);
-      document.removeEventListener('sisventas:page-changed', cancelarDuplicado);
+      eventos.forEach(function(e){ document.removeEventListener('sisventas:'+e, terminarEsperaDuplicado); });
       window._svDuplicadoEsperandoProductos = false;
     }
-    function cancelarDuplicado() { terminarEsperaDuplicado(); }
     function comprobarCatalogoDuplicado() {
-      if (actorDuplicado !== currentUserUid || rutaDuplicado !== location.hash) { terminarEsperaDuplicado(); return; }
+      if (window._svDuplicadoEsperandoProductos !== terminarEsperaDuplicado) return;
+      if (!sesion() || !vigente() || !window.tienePermiso?.('ventas.crear')) return terminarEsperaDuplicado();
+      var actuales=(ventasList||[]).filter(function(row){return row.fbKey===fbKey;});
+      if (actuales.length!==1 || identidad(actuales[0])!==originalId) {
+        terminarEsperaDuplicado(); notify('La venta cambió. Volvé a abrir la ficha.'); return;
+      }
       var estado = window.SVDataReadiness.status(['productos']);
       if (estado.errors.length) { terminarEsperaDuplicado(); notify('No se pudieron cargar los productos. Reintentá duplicar.'); return; }
       if (estado.ready) { terminarEsperaDuplicado(); if(!ciclo||ciclo.vigente())duplicarVenta(fbKey,ciclo?.firma); }
     }
     document.addEventListener('sisventas:data-state-changed', comprobarCatalogoDuplicado);
-    document.addEventListener('sisventas:session-ended', cancelarDuplicado);
-    document.addEventListener('sisventas:page-changed', cancelarDuplicado);
-    fbCargarProductos();
+    eventos.forEach(function(e){ document.addEventListener('sisventas:'+e, terminarEsperaDuplicado); });
+    try { fbCargarProductos(); } catch(error) {
+      if (window._svDuplicadoEsperandoProductos===terminarEsperaDuplicado) {
+        terminarEsperaDuplicado(); notify('No se pudieron cargar los productos. Reintentá duplicar.');
+      }
+      return;
+    }
     comprobarCatalogoDuplicado();
     return;
   }
   if(!ciclo)return preparar(v);
-  return ciclo.leer().then(preparar).catch(error=>notify(error.message));
+  var mismaFicha = _svVigenciaBajaDetalle('venta',v);
+  return ciclo.leer().then(function(original){
+    if (mismaFicha()) return preparar(original);
+  }).catch(function(error){if(mismaFicha())notify(error.message);});
   function preparar(original){
+  if (!window.tienePermiso?.('ventas.crear')) return;
   var duplicado;
   try { duplicado = _svPrepararDuplicadoVenta(original); } catch (error) { notify(error.message); return; }
 
@@ -58898,7 +58917,7 @@ function renderDetalleVenta(v) {
     (ventaTieneNotaCreditoActiva(v)
       ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirResumenFactura(this.dataset.vid)" data-vid="'+escapeHTML(v.id||v.fbKey||'')+'"><i class="ti ti-file-invoice"></i> Facturar nuevamente</button>'
       : '') +
-    '<button class="btn btn-sm" onclick="duplicarVenta(\'' + escapeHTML(v.fbKey||'') + '\',\''+marcaCiclo+'\')"><i class="ti ti-copy"></i> Duplicar</button>' +
+    (window.tienePermiso('ventas.crear') ? '<button class="btn btn-sm" onclick="duplicarVenta(\'' + escapeHTML(v.fbKey||'') + '\',\''+marcaCiclo+'\')"><i class="ti ti-copy"></i> Duplicar</button>' : '') +
     '<button class="btn btn-sm" id="venta-detalle-toggle" onclick="toggleVentaDetalle()"><i class="ti '+(_ventaImpConDetalle?'ti-eye':'ti-eye-off')+'" id="venta-detalle-icon"></i> <span id="venta-detalle-label">'+(_ventaImpConDetalle?'Con detalle':'Sin detalle')+'</span></button>' +
     botonImagenComprobante('venta') +
     '<button class="btn btn-sm" onclick="imprimirComprobanteVentaActual()"><i class="ti ti-printer"></i> Imprimir comprobante</button>' +
@@ -59868,7 +59887,7 @@ function renderVentasAccionesTabla(v) {
   }
   var html = boton('Imprimir', 'ti-printer', "imprimirVentaDesdeListado('"+ref+"')");
   if (v.fbKey && !ventaEstaAnulada(v)) html += boton('PDF / WhatsApp','ti-brand-whatsapp',"pdfYWhatsappVenta('"+ref+"')");
-  html += boton('Duplicar', 'ti-copy', "duplicarVenta('"+ref+"','"+marcaCiclo+"')");
+  if (window.tienePermiso('ventas.crear')) html += boton('Duplicar', 'ti-copy', "duplicarVenta('"+ref+"','"+marcaCiclo+"')");
   if (puedeAnular) html += boton('Anular', 'ti-ban', "anularVenta('"+ref+"','"+marcaCiclo+"')", 'is-warning');
   if (puedeEliminar) html += boton('Eliminar', 'ti-trash', "eliminarVenta('"+ref+"')", 'is-danger');
   return '<div class="ppto-row-actions ventas-row-actions">'+html+'</div>';
