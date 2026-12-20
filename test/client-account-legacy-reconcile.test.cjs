@@ -104,3 +104,40 @@ for(const type of ['sisventas:role-changed','sisventas:session-ready'])test(type
  f.emit(type);f.flush();assert.equal(f.calculations(),0);
  f.root._historialPagosCompleto=[];f.root._ccMapActual=undefined;f.emit();f.flush();assert.equal(f.calculations(),1);
 });
+for(const mode of ['ready','late','uid','revision','db','route','other','missing','permission','retired','afterMap']){
+ test('Retorno clásico tras disponibilidad diferida · '+mode,async()=>{
+  const f=fixture(),r=f.root,d=r.document;
+  const Host=require('../js/modules/client-account-host.v1');
+  let page='cobranzas',publish,opens=[],live=true;
+  f.node('cc-tbody').replaceChildren=()=>{};const panel=f.node('cc-detail');panel.style.display='none';
+  f.node('page-cuentacorriente').hasAttribute=()=>false;
+  const content={scrollTop:0};d.querySelector=()=>content;d.scrollingElement={scrollTop:0};
+  d.getElementById=id=>['modal-pago-cuenta','cc-native-pages','cc-age-filter','cc-movimientos'].includes(id)?null:f.node(id);
+  Object.assign(r,{_svPaginaDesdeRuta:()=>page,_svEsPaginaActiva:id=>page===id,SV_CLIENT_ACCOUNTS_ROLLOUT:{schema:1,enabled:true},
+   SVPurchaseProjectionAvailability:{subscribe(_,opts){publish=opts.onState;publish({status:'checking'});return ()=>{};}},
+   SVClientAccountWriterProof:{resolve:async()=>({config:null})},svCargarDatosDePaginaActual(){},addEventListener(){},
+   verCuentaClienteReal(key){opens.push(key);panel.style.display='block';r._ccCuentaKeyActual=key;},
+   _ccCuentaKeyActual:'ficticio',_ccMapActual:{ficticio:{total:999}},_ccRetornoCobro:{vigente:()=>live&&r.currentUserUid==='ficticio',cuenta:'ficticio',scroll:80,scrollPagina:7},
+   _svNavegandoAtras:false,_ccLimpiarCobroSeleccionado(){r._ccRetornoCobro=null;},
+   svNavegarDirecto(id,cb){page=id;f.emit('sisventas:page-changed');cb();},
+   setFiltroCC(){},volverListaCuentaCorriente(){panel.style.display='none';}
+  });
+  vm.runInContext(functionSource("volverACuentaDesdeCobro"),r);
+  r.SVClientAccountHost=Host.install(r);await r.SVClientAccountHost.start();r.SVClientAccountLegacyReconcile=f.start();
+  f.setReady(mode!=='late');r.volverACuentaDesdeCobro();f.flush();assert.deepEqual(opens,[]);
+  if(mode==='uid')r.currentUserUid='other';
+  if(mode==='revision')r.PERMISOS_ROLES.administrativo.indiceRevision++;
+  if(mode==='db')r.fbDB={};
+  if(mode==='route'){page='dashboard';f.emit('sisventas:page-changed');page='cuentacorriente';f.emit('sisventas:page-changed');}
+  if(mode==='retired')live=false;
+  if(mode==='afterMap'){const build=r._svConstruirCuentaCorriente;r._svConstruirCuentaCorriente=()=>{live=false;return build();};}
+  if(mode==='permission')r.permisoModulo=m=>m!=='cobranzas';
+  if(mode==='other')r._ccCuentaKeyActual='other';
+  if(mode==='missing')r._svConstruirCuentaCorriente=()=>({another:{nombre:'ficticio',total:23,cobrado:0}});
+  publish({status:'ready',revision:'a'});await new Promise(setImmediate);f.flush();
+  if(mode==='late'){assert.deepEqual(opens,[]);f.setReady(true);f.emit();f.flush();}
+  await new Promise(setImmediate);
+  if(['late','ready'].includes(mode)){assert.deepEqual(opens,['ficticio']);assert.equal(content.scrollTop,80);assert.equal(r._ccMapActual.ficticio.total,100);}
+  else assert.deepEqual(opens,[]);
+ });
+}

@@ -29517,6 +29517,7 @@ function volverACuentaDesdeCobro() {
     if(!retorno.vigente())return;
     var camposCuenta={'cc-buscador':retorno.busqueda,'cc-extracto-desde':retorno.desde,'cc-extracto-hasta':retorno.hasta};Object.keys(camposCuenta).forEach(function(id){var el=document.getElementById(id);if(el)el.value=camposCuenta[id];});
     setFiltroCC(retorno.filtro);
+    if(window.SVClientAccountLegacyReconcile?.resumePayment?.(retorno))return;
     if(window._ccMapActual && window._ccMapActual[retorno.cuenta])verCuentaClienteReal(retorno.cuenta);else volverListaCuentaCorriente();
   });}finally{_svNavegandoAtras=navegandoAtras;}
   requestAnimationFrame(function(){if(retorno.vigente() && _svEsPaginaActiva('cuentacorriente') && window._ccCuentaKeyActual===retorno.cuenta){var content=document.querySelector('.content');if(content)content.scrollTop=retorno.scroll;if(document.scrollingElement)document.scrollingElement.scrollTop=retorno.scrollPagina;}});

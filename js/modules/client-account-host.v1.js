@@ -211,7 +211,11 @@ function install(root){
    list.cursor=paymentPoint.cursor;list.stack=paymentPoint.stack.slice();list.revision=paymentPoint.revision;
    return pending||load();
   }
-  return pending||(el('modal-pago-cuenta')?refresh():load());}endList();return typeof legacy==='function'?legacy():original.svCargarDatosDePaginaActual?.('cuentacorriente');}catch(error){if(entry&&!currentEntry(entry))return;reportFailure(error);}finally{if(opening===entry)opening=null;}}
+  return pending||(el('modal-pago-cuenta')?refresh():load());}endList();
+  if(opening===entry)opening=null;
+  // La comprobación de disponibilidad retiró el mapa al entrar. Reanudar sólo el retorno clásico.
+  root.SVClientAccountLegacyReconcile?.handoff?.();
+  return typeof legacy==='function'?legacy():original.svCargarDatosDePaginaActual?.('cuentacorriente');}catch(error){if(entry&&!currentEntry(entry))return;reportFailure(error);}finally{if(opening===entry)opening=null;}}
  for(const name of ['svCargarDatosDePaginaActual','fbCargarTodo','fbCargarVentas','fbCargarPagos','fbCargarClientes','fbCargarClientesUnificados'])wrap(name,(...args)=>enter(()=>original[name](...args)));
  wrap('actualizarConciliacionComercial',()=>{if(active()&&totals)paintList();});wrap('renderTablaCuentaCorriente',()=>{if(active()&&totals)paintList();});wrap('_ccEsperarFuentesCompletas',()=>!!totals);
  wrap('buscarCC',()=>{if(ageFilter){ageFilter.cursor=0;ageFilter.stack=[];paintList();return;}clearTimeout(searchTimer);epoch++;(reader?.cancel||reader?.reset)?.call(reader);pending=null;beginList();searchTimer=root.setTimeout(()=>{searchTimer=null;if(active()&&!doc.hidden)void load(true);},180);});
@@ -288,7 +292,12 @@ function install(root){
   void refresh();
  });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)suspendVisibility();else resumeVisibility();});doc.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active()&&!doc.hidden)void refresh();else if(suspended)suspended.warm=false;});
- return Object.freeze({get claimed(){return target()&&allowed()&&(claimed||currentEntry(opening));},active,canRetainView,coordinated:()=>writeCoordinationObserved||coordinationObserved||(sameWriteActor(writeScope?.actor,capture())?writeScope.coordinated:enabled===true&&contextKey===key()),prepareWrite,start,ensure(...args){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return enter(...args);},refresh(){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return refresh();},reset});
+ return Object.freeze({openLegacyReturn(id,valid){
+  return showDetailOpening(()=>{
+   if(enabled!==false||!valid()||!original.verCuentaClienteReal)return false;
+   original.verCuentaClienteReal.call(root,id);return true;
+  });
+ },get legacyReady(){return enabled===false&&(!availabilityStop||availabilityStatus==='ready');},get claimed(){return target()&&allowed()&&(claimed||currentEntry(opening));},active,canRetainView,coordinated:()=>writeCoordinationObserved||coordinationObserved||(sameWriteActor(writeScope?.actor,capture())?writeScope.coordinated:enabled===true&&contextKey===key()),prepareWrite,start,ensure(...args){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return enter(...args);},refresh(){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return refresh();},reset});
 }
 return Object.freeze({install});
 });
