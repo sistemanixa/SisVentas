@@ -70,6 +70,8 @@
    if(approval.paymentHistorySession!==actor.paymentHistorySession&&!(approval.status==='rejected'&&approval.paymentHistorySession===undefined))throw fail('El modo de Compras cambió. Verificá el intento.','SV_PURCHASE_APPROVAL_INVALID');
    if(approval.status==='rejected'){descriptor.remove(actor.uid);throw fail(approval.message||'La compra requiere revisión.','SV_PURCHASE_APPROVAL_REJECTED');}
    if(!['committing','projecting'].includes(pending.phase)){
+    // Verificar puede consultar un recibo histórico. Sólo el envío del lote exige autoridad actual.
+    if(!sameAuthority(approval,actor))throw fail('La autorización cambió. Verificá el guardado antes de continuar.','SV_PURCHASE_APPROVAL_PENDING');
     pending.phase='committing';descriptor.set(actor.uid,pending);
     const patch=wire.buildPatch(approval);
     if(current()!==captured)throw fail('La sesión cambió.','SV_PURCHASE_SESSION');
