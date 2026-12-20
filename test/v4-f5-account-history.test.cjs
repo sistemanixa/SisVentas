@@ -5,7 +5,7 @@ const {webcrypto:crypto}=require('node:crypto');
 const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
 const {apply}=require('./helpers/labor-ui-flow.cjs');
 const {load}=require('./helpers/app-functions.cjs');
-const {initialize,connect,openRecovering}=require('./helpers/sale-payment-history-sqlite.cjs');
+const {initialize,connect,openRecovering,initializeScoped,openScoped}=require('./helpers/sale-payment-history-sqlite.cjs');
 const {open}=require('./helpers/oc-integral-sqlite.cjs');
 const Account=require('../js/core/client-account-reader.v1');
 const Pages=require('../js/core/commercial-pages-reader.v1');
@@ -21,11 +21,19 @@ const form=Function('require',source('./payment-entry-idempotency.test.cjs').spl
 const pendingSales=vm.runInNewContext('('+source('../js/modules/client-account-host.v1').split(/\r?\n/).find(s=>s.trim().startsWith('function pendingSales('))+')');
 const pdf={nombre:'sintetico.pdf',tipo:'application/pdf',data:'data:application/pdf;base64,AA==',ts:1};
 const keys=['a','b'];
-async function setup(t){
+async function setup(t,{scoped=false,size=2,alter}={}){
  const ventas=Object.fromEntries(keys.map((k,i)=>[k,{id:'V-'+(i+1),presupuestoFbKey:'PP_'+k,conversionId:crypto.randomUUID(),fecha:'2026-12-0'+(i+1),responsableUid:'u',
   cliente:'Cliente ficticio',clienteFbKey:'c',total:100,subtotal:100,conIva:false,comisionHabilitada:false,
   items:[{cod:'P',qty:1,punit:100,costoUnitarioCompra:40}]}]));
- const b=await createCoordinatedBackend({clientes:{c:{id:'c',nombre:'Cliente ficticio'}},ventas,pagos:{},
+ const pagos={};
+ for(let i=2;i<size;i++){
+  const id='other'+i;
+  ventas[id]={id:'V-'+(i+1),fecha:'2026-12-01',total:100,totalPagado:100,estadoPago:'pago_total',
+   cliente:'Cliente ficticio',clienteFbKey:'c',responsableUid:'u',observaciones:'P'.repeat(480)};
+  pagos['pre'+i]={ventaFbKey:id,monto:100,fecha:'2026-12-13',medio:'Efectivo'};
+ }
+ alter?.({ventas,pagos});
+ const b=await createCoordinatedBackend({clientes:{c:{id:'c',nombre:'Cliente ficticio'}},ventas,pagos,
   inventario_operativo:{P:{general:3,stockFlowRevision:4}},comisiones:{otro:{monto:7}}},{secondCommercialActor:true});
  apply(b.state,(await F.prepare({ventas,gastos:{},ctaemp:{},comisiones_generacion:{},sv_commission_generation:{}},{generation:'demo-financial'})).patch);
  apply(b.state,(await Graph.prepare(Object.fromEntries(Graph.roots.map(r=>[r,b.get(r)])),{generation:'demo-relations'})).patch);
@@ -37,10 +45,11 @@ async function setup(t){
   for(const ext of ['','-wal','-shm','-journal'])fs.rmSync(file+ext,{force:true});
   fs.rmdirSync(dir);
  });
- const databaseId=initialize(file,{...data,sv_chat_roles:{},sv_permisos:{}});
+ const databaseId=(scoped?initializeScoped:initialize)(file,{...data,sv_chat_roles:{},sv_permisos:{}});
  const session={uid:'u',databaseId,sessionId:'F5',permissionRevision:1};
  s.rotateSession=()=>{session.sessionId+='S';};
- const hooks={beforePublish(){if(s.pause)throw Error('Publicación interrumpida');return s.beforePublish?.();}};
+ s.measures=[];
+ const hooks={insidePublish(){if(s.cut)throw Error('Corte durante publicación');},measure:r=>s.measures.push(r),beforePublish(){if(s.pause)throw Error('Publicación interrumpida');return s.beforePublish?.();}};
  function restart(){
   s.host?.close();s.host=null;s.db?.close();session.sessionId+='R';
   s.db=open(file);
@@ -48,10 +57,11 @@ async function setup(t){
  s.reopen=()=>{restart();s.host=connect(file,()=>session,hooks);};
  s.recovering=async(overrides={})=>{
   restart();
-  s.host=await openRecovering(file,()=>({...session,...overrides}),hooks);
+  s.host=await (scoped?openScoped:openRecovering)(file,()=>({...session,...overrides}),hooks);
   return s.host.opening;
  };
- s.reopen();s.initial=s.db.load().sisventas;
+ if(scoped)await s.recovering();else s.reopen();
+ s.initial=s.db.load().sisventas;
  return s;
 }
 async function balances(s){
@@ -440,4 +450,97 @@ test('F5 · SQLite no publica al cambiar archivo, operador o sesión durante la 
  a.equal((await s.recovering()).historyStatus,'ready');
  a.deepEqual(s.host.counters,{commands:0,business:0,published:1});
  await verified(s,[10000,5025],1);
+});
+function equivalent(s){
+ const db=s.db,h=db.point(H.ROOT),index=db.point('sv_labor_indexes/paymentRefs_v1');
+ const previous={coverage:{...h.coverage,revision:h.coverage.revision-1}};
+ const expected=H.prepare({sales:db.point('sisventas/ventas'),payments:db.point('sisventas/pagos'),index,previous})[H.ROOT];
+ a.deepEqual(h,expected);
+}
+test('F5 · incremental dos ventas, anulación, revisión global y equivalencia con corte completo',async t=>{
+ for(const size of [10,100]){
+  for(const scoped of [false,true]){
+   const s=await setup(t,{size,scoped});
+   const o=await operator(s,'cuenta',150.25);
+   await o.start();
+   a.equal(s.events[0]?.historyStatus,'ready',o.notices.join()+' '+s.lastError);
+   equivalent(s);
+   const second=Object.values(s.db.point('sisventas/pagos')).find(p=>p.ventaFbKey==='b');
+   const u=await operator(s,'cobranzas',1);
+   await u.c.anularPago(second.fbKey);
+   a.equal(s.events[1]?.historyStatus,'ready',u.notices.join());
+   equivalent(s);
+   a.equal((await detail(s,'b')).paidAmount,0);
+   a.equal((await detail(s,'other2')).paidAmount,100);
+   a.equal(s.measures.length,4);
+   for(const offset of [0,2]){
+    a.equal(s.measures[offset].sales,scoped?(offset?1:2):size);
+    a.equal(s.measures[offset].payments,scoped?(offset?1:2):size);
+    a.equal(s.measures[offset+1].paths,2*size+1);
+   }
+   console.log('F5_SCOPE',JSON.stringify({size,scoped,metrics:s.measures}));
+  }
+ }
+});
+test('F5 · incremental dos imputaciones con otro pago previo, caída durante publicación y reinicio',async t=>{
+ const s=await setup(t,{size:5,scoped:true});
+ const prior=await operator(s,'cobranzas',10,storage(),'a');
+ await prior.start();a.equal(s.events[0].historyStatus,'ready');
+ const o=await operator(s,'cuenta',150.25),before=s.db.point(H.ROOT);
+ s.drop=true;s.cut=true;
+ const task=o.start(),info=await Promise.race([o.unknown,task.then(()=>a.fail(o.notices.join()))]);
+ o.recovery.clear();await task;
+ a.equal(s.events[1].historyStatus,'pending');a.deepEqual(s.db.point(H.ROOT),before);
+ for(const id of keys)a.throws(()=>s.host.readPoint(H.ROOT+'/records/'+id),{code:'SV_HISTORY_REVIEW'});
+ const saved=s.db.load().sisventas;
+ s.cut=false;
+ a.equal((await s.recovering()).historyStatus,'ready');
+ const next=await operator(s,'cuenta',1,o.session);
+ a.equal((await next.recovery.check()).status,'confirmed');
+ a.equal(s.checks[0].id,info.id);
+ a.equal((await detail(s,'a')).paidAmount,100);a.equal((await detail(s,'b')).paidAmount,60.25);
+ a.equal(s.requests.length,2);a.equal(s.db.count(),2);
+ a.equal(s.measures.at(-2).payments,3);
+ a.deepEqual(s.host.counters,{commands:0,business:0,published:1});
+ a.deepEqual(s.db.load().sisventas,saved);
+ equivalent(s);
+});
+for(const [label,p,v] of [
+ ['venta ajena','sisventas/ventas/other2/estadoPago','modificado'],
+ ['pago ajeno','sisventas/pagos/pre2/monto',1],
+ ['inverso','sv_labor_indexes/paymentRefs_v1/byPayment/pre2',null],
+ ['marca retirada',H.ROOT+'/current/other2/complete',false],
+ ['padrón','localPaymentLab/manifest/ids',['a','b','extra']]
+])test('F5 · incremental conserva el retiro por cambio de '+label+' a través del reinicio',async t=>{
+ const s=await setup(t,{size:3,scoped:true});
+ const before=s.db.point(H.ROOT+'/coverage');
+ s.beforePublish=()=>s.db.mutate(p,v);
+ const o=await operator(s,'cuenta',150.25);
+ await o.start();
+ a.equal(s.events[0]?.committed,true);a.equal(s.events[0].historyStatus,'pending');
+ a.equal(s.db.point('localPaymentLab/dirty'),true);
+ const tree=s.db.load();
+ await a.rejects(s.recovering(),{code:'SV_HISTORY_REVIEW'});
+ a.deepEqual(s.db.load(),tree);a.deepEqual(s.db.point(H.ROOT+'/coverage'),before);a.equal(s.db.count(),1);
+});
+test('F5 · incremental no admite cortes con alias cruzados ni identificaciones sólo por número',async t=>{
+ for(const alter of [
+  ({ventas})=>{ventas.a.ventaKey='b';},
+  ({pagos})=>{delete pagos.pre2.ventaFbKey;pagos.pre2.ventaId='V-3';}
+ ])await a.rejects(setup(t,{size:3,scoped:true,alter}),{code:'SV_HISTORY_REVIEW'});
+});
+test('F5 · incremental no deja escapar una operación nueva si la anterior todavía tiene el historial pendiente',async t=>{
+ const s=await setup(t,{size:3,scoped:true});
+ const o=await operator(s,'cuenta',150.25);
+ s.pause=true;await o.start();
+ const before=s.db.load(),p=Object.values(before.sisventas.pagos).find(x=>x.ventaFbKey==='b');
+ const body={id:'annul-payment-while-pending',kind:'anular',pagoKey:p.fbKey,ventaKey:'b',motivo:'Prueba'};
+ await a.rejects(s.host.execute(body),{code:'SV_HISTORY_REVIEW'});
+ a.deepEqual(s.db.load(),before);a.equal(s.db.count(),1);
+ s.pause=false;
+ a.equal((await s.recovering()).historyStatus,'ready');
+ a.equal((await s.host.execute(body)).historyStatus,'ready');
+ a.equal((await detail(s,'b')).paidAmount,0);
+ a.equal(s.db.count(),2);
+ equivalent(s);
 });

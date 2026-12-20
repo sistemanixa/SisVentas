@@ -20,10 +20,10 @@ function confirmed(receipt,t){
  return receipt?.actorUid===t.uid&&receipt.digest===t.requestDigest&&result?.committed===true&&
   result.ok===true&&Array.isArray(result.links)&&result.links.length>0;
 }
-// Un corte de laboratorio proporciona TODAS las fuentes en memoria. No pedir
-// GET de colecciones a un servidor. La cobertura vigente exige la misma
-// revisión en TODAS las parejas records/current, incluso para otras ventas.
-function plan(snapshot){
+// El modo clásico comprueba la imagen completa. El laboratorio SQLite con
+// padrón sellado aporta sólo las ventas afectadas y todos sus pagos. Ambos
+// avanzan TODAS las revisiones de V1 y conservan la cobertura global.
+function plan(snapshot,scoped){
  const {sales,payments,index,previous}=snapshot;
  check(map(previous)&&map(previous.current)&&map(previous.records)&&map(sales)&&map(payments)&&map(index));
  for(const {ventaKey,pagoKey} of snapshot.receipt.result.links){
@@ -32,13 +32,32 @@ function plan(snapshot){
    I.belongsToSale(payments[pagoKey],{...sales[ventaKey],fbKey:ventaKey}));
  }
  const prev=previous.coverage,c=I.validateCoverage(index.coverage);
+ const count=Object.keys(sales).length;
+ const roster=snapshot.roster;
+ if(scoped){
+  check(Array.isArray(roster)&&roster.length===prev?.saleCount);
+  const all=new Set(roster);
+  check(all.size===roster.length&&count===snapshot.receipt.result.links.length&&Object.keys(sales).every(id=>all.has(id))&&
+   (c.sequence===prev.sequence||c.sequence===prev.sequence+1));
+ }else check(count===prev?.saleCount);
  check(prev?.schema===1&&prev.ready===true&&prev.generation===c.generation&&prev.matcherHash===c.matcherHash&&
   Number.isSafeInteger(prev.revision)&&prev.revision>0&&Number.isSafeInteger(prev.sequence)&&prev.sequence>=0&&
-  prev.sequence<=c.sequence&&prev.saleCount===Object.keys(sales).length&&prev.saleCount>0&&
-  Object.keys(previous.current).length===prev.saleCount&&Object.keys(previous.records).length===prev.saleCount);
- check(2*prev.saleCount+1<=18000&&bytes({sales,payments,index,previous})<=limit);
+  prev.sequence<=c.sequence&&count>0&&
+  Object.keys(previous.current).length===count&&Object.keys(previous.records).length===count);
+ check(2*prev.saleCount+1<=18000);
  const already=prev.sequence===c.sequence;
- const next=H.prepare({sales,payments,index,previous})[H.ROOT];
+ let input=index;
+ if(scoped){
+  input=Object.create(null);
+  for(const [path,value] of Object.entries(I.buildIndex(payments,c).patch)){
+   const parts=path.slice(I.INDEX_ROOT.length+1).split('/'),last=parts.pop();
+   let node=input;
+   for(const p of parts)node=node[key(p)]??=Object.create(null);
+   node[key(last)]=value;
+  }
+ }
+ check(bytes({sales,payments,index:input,previous,roster:scoped?roster:undefined})<=limit);
+ const next=H.prepare({sales,payments,index:input,previous})[H.ROOT];
  const patch={};
  for(const id of Object.keys(sales)){
   key(id);
@@ -60,6 +79,12 @@ function plan(snapshot){
   }
  }
  if(already)return null;
+ if(scoped){
+  for(const id of roster)if(!Object.hasOwn(sales,key(id))){
+   for(const branch of ['records','current'])patch[H.ROOT+'/'+branch+'/'+id+'/revision']=next.coverage.revision;
+  }
+  next.coverage.saleCount=roster.length;
+ }
  patch[H.ROOT+'/coverage']=next.coverage;
  check(bytes(patch)<=limit);
  return patch;
@@ -104,14 +129,15 @@ function localSource({readExclusive,commitExclusive}={}){
  });
 }
 function create({commands,source}={}){
- if(source?.kind!=='exclusive-local-v1'||typeof commands?.execute!=='function')throw TypeError('Falta la fuente local exclusiva.');
+ const scoped=source?.kind==='exclusive-synthetic-sqlite-v1';
+ if((!scoped&&source?.kind!=='exclusive-local-v1')||typeof commands?.execute!=='function')throw TypeError('Falta la fuente local exclusiva.');
  const local=localSource(source);
  async function refresh(actor,t,known){
   let committed=known;
   try{
    const snapshot=await local.read(actor,t);
    committed=true;
-   const patch=plan(snapshot);
+   const patch=plan(snapshot,scoped);
    await local.publish(actor,t,snapshot,patch);
    return {committed:true,operationId:t.operationId,historyStatus:'ready'};
   }catch{

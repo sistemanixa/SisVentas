@@ -15,7 +15,10 @@ const H=require('../../cotizador/sale-payment-history-projection');
 const {check,key,paymentCommand}=require('../../cotizador/sale-payment-history-invalidation');
 const Rebuild=require('../../cotizador/sale-payment-history-rebuild-local');
 const own='localPaymentLab',lock='sv_labor_guard',receiptPath=id=>'sv_labor_receipts/'+id;
-function initialize(file,linked){
+const Scope=require('./sale-payment-history-scope.cjs');
+function initialize(file,linked){return seed(file,linked,false);}
+function initializeScoped(file,linked){return seed(file,linked,true);}
+function seed(file,linked,scoped){
  const ventas={s:{id:'V-001',total:200,totalPagado:20,responsableUid:'u',creadorOriginalUid:'u'},
   other:{id:'V-002',total:100,totalPagado:0,responsableUid:'v',creadorOriginalUid:'v'}};
  const pagos={initial:{ventaFbKey:'s',monto:20}},databaseId=randomUUID();
@@ -32,7 +35,17 @@ function initialize(file,linked){
  check(!tree.sv_sale_payment_history&&!tree[own]);
  apply(tree,H.prepare({sales:tree.sisventas.ventas,payments:tree.sisventas.pagos,index:tree.sv_labor_indexes.paymentRefs_v1}));
  tree[own]={databaseId,revision:1,linked:Boolean(linked)};
- bootstrap(file,tree).close();
+ if(scoped){
+  Scope.initialize(tree);
+  // Los observadores quedan instalados antes de persistir el corte inicial.
+  bootstrap(file,{}).close();
+  Scope.seal(file);
+  const db=Store.open(file,base);
+  try{db.atomic(tx=>{
+   for(const [k,v] of Object.entries(tree))tx.write(k,v);
+   tx.write(Scope.touched,false);
+  });}finally{db.close();}
+ }else bootstrap(file,tree).close();
  return databaseId;
 }
 function connect(file,current,hooks={}){
@@ -41,13 +54,19 @@ function connect(file,current,hooks={}){
 // Sólo el bootstrap sintético de este archivo crea localPaymentLab.databaseId.
 // Ningún parámetro del comando o de la pantalla selecciona esta vía.
 async function openRecovering(file,current,hooks={}){
- const client=localConnection(file,current,hooks,true);
+ return recoverLocal(file,current,hooks,false);
+}
+async function openScoped(file,current,hooks={}){
+ return recoverLocal(file,current,hooks,true);
+}
+async function recoverLocal(file,current,hooks,scoped){
+ const client=localConnection(file,current,hooks,true,scoped);
  try{
   const opening=await client.resume();
   return Object.freeze({...client,opening:Object.freeze(opening)});
  }catch(error){client.close();throw error;}
 }
-function localConnection(file,current,hooks,recover){
+function localConnection(file,current,hooks,recover,scoped=false){
  const session=structuredClone(current());
  const {uid,databaseId,sessionId,permissionRevision}=session;
  key(uid);check(databaseId&&sessionId&&Number.isSafeInteger(permissionRevision));
@@ -109,7 +128,9 @@ function localConnection(file,current,hooks,recover){
     const receipt=patch[receiptPath(operationId)],coverage=I.validateCoverage(patch[I.COVERAGE_PATH]);
     check(patch[lock]===null&&!tx.read(receiptPath(operationId))&&receipt?.digest===lease.digest&&
      receipt.actorUid===uid&&receipt.fence===lease.fence&&receipt.result?.committed===true);
+    if(scoped)Scope.validate(tx,patch,receipt,kind);
     for(const [p,v] of Object.entries(patch))tx.write(p,v);
+    if(scoped)tx.write(Scope.touched,false);
     // Sólo correlación. El recibo y el pago siguen teniendo una sola fuente.
     tx.insert({operationId,kind,uid,databaseId,requestDigest:lease.digest,receiptDigest:digest(receipt),
      generation:coverage.generation,sequence:coverage.sequence});
@@ -146,7 +167,7 @@ function localConnection(file,current,hooks,recover){
    indexCoverage,historyCoverage:tx.read(H.ROOT+'/coverage')};
  }
  const source={
-  kind:'exclusive-local-v1',
+  kind:scoped?'exclusive-synthetic-sqlite-v1':'exclusive-local-v1',
   pendingTicket(who){
    return view(tx=>{
     authorize(tx,who);
@@ -156,8 +177,18 @@ function localConnection(file,current,hooks,recover){
   },
   readExclusive(who,t){
    epochs.set(t,generation());
-   return view(tx=>({...meta(tx,who,t),index:tx.read(I.INDEX_ROOT),sales:tx.read('sisventas/ventas'),
-    payments:tx.read('sisventas/pagos'),previous:tx.read(H.ROOT)}));
+   return view(tx=>{
+    const state=meta(tx,who,t);
+    let reads=0,bytes=0;
+    const input=!hooks.measure?tx:{read(p){
+     const value=tx.read(p);reads++;bytes+=Buffer.byteLength(JSON.stringify(value));return value;
+    }};
+    const image=scoped?Scope.read(input,state):{...state,index:input.read(I.INDEX_ROOT),sales:input.read('sisventas/ventas'),
+     payments:input.read('sisventas/pagos'),previous:input.read(H.ROOT)};
+    if(hooks.measure)hooks.measure({sales:Object.keys(image.sales).length,payments:Object.keys(image.payments).length,
+     reads,bytes,imageBytes:Buffer.byteLength(JSON.stringify(image))});
+    return image;
+   });
   },
   async commitExclusive(who,t,decide){
    await hooks.beforePublish?.();
@@ -166,12 +197,15 @@ function localConnection(file,current,hooks,recover){
     check(epochs.get(t)===generation());
     epochs.delete(t);
     const state=meta(tx,who,t),patch=decide(state);
+    if(scoped)Scope.inspect(tx);
     if(!patch)return {committed:false,revision:state.revision};
+    if(hooks.measure)hooks.measure({paths:Object.keys(patch).length,patchBytes:Buffer.byteLength(JSON.stringify(patch))});
     for(const [p,v] of Object.entries(patch)){
      check(p.startsWith(H.ROOT+'/'));
      tx.write(p,v);
      hooks.insidePublish?.();
     }
+    if(scoped)tx.write(Scope.touched,false);
     tx.write(own+'/revision',state.revision+1);
     return {committed:true,revision:state.revision+1};
    });
@@ -180,6 +214,11 @@ function localConnection(file,current,hooks,recover){
   }
  };
  const db={ref:path=>({get:async()=>({val:()=>read(path)})})};
+ try{
+  const enrolled=view(tx=>tx.read(Scope.touched)!==null);
+  check(enrolled===scoped);
+  if(scoped)Scope.triggers(observer);
+ }catch(error){observer.close();writer.close();throw error;}
  const linked=view(tx=>tx.read(own+'/linked'))===true;
  const guard=createLaborGuard({store,salePaymentHistory:true,salePaymentHistorySequence:true,operationalSummaries:linked,
   commercialPages:linked,clientAccounts:linked,clientHistory:linked,saleFinancialDependencies:linked,saleDeleteRelations:linked});
@@ -204,6 +243,7 @@ function localConnection(file,current,hooks,recover){
    const salePath='sisventas/ventas/',k=key(p.split('/').at(-1));
    if(p===salePath+k)return tx.read(p);
    check(p===H.ROOT+'/current/'+k||p===H.ROOT+'/records/'+k);
+   if(scoped)Scope.inspect(tx);
    check(readable(tx,k,I.validateCoverage(tx.read(I.COVERAGE_PATH)),tx.read(H.ROOT+'/coverage')));
    return tx.read(p);
   });
@@ -216,6 +256,7 @@ function localConnection(file,current,hooks,recover){
    const index=I.validateCoverage(tx.read(I.COVERAGE_PATH)),h=tx.read(H.ROOT+'/coverage');
    check(h?.ready===true&&h.schema===1&&h.generation===index.generation&&h.matcherHash===index.matcherHash&&
     Number.isSafeInteger(h.revision)&&h.revision>0&&Number.isSafeInteger(h.sequence)&&h.sequence>=0&&h.sequence<=index.sequence);
+   if(scoped)Scope.inspect(tx);
    if(index.sequence===h.sequence)return null;
    const id=tx.read(own+'/last/'+uid);
    if(id===null||(expected&&expected!==id))return false;
@@ -250,7 +291,7 @@ function localConnection(file,current,hooks,recover){
    authorize(tx,actor);
    const index=I.validateCoverage(tx.read(I.COVERAGE_PATH));
    const {links}=verify(tx,index).result,h=tx.read(H.ROOT+'/coverage');
-   return Array.isArray(links)&&links.length>0&&
+   return (!scoped||tx.read(Scope.touched)===false)&&Array.isArray(links)&&links.length>0&&
     links.every(l=>readable(tx,key(l.ventaKey),index,h));
   });
   return {...result,historyStatus:ready?'ready':'pending'};
@@ -266,4 +307,4 @@ function localConnection(file,current,hooks,recover){
   paymentCapability:()=>commands.capability(),
   readPoint,counters,close(){observer.close();writer.close();}};
 }
-module.exports={initialize,connect,openRecovering};
+module.exports={initialize,connect,openRecovering,initializeScoped,openScoped};
