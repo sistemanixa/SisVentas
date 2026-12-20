@@ -2,7 +2,7 @@
 const a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {source}=require('./active-app').readActiveApp(),{load}=require('./app-functions.cjs');
 const {installSelector}=require('./claim-sale-view-trial');
-module.exports=async function selector(f,uid,{current,port},allowed){
+module.exports=async function selector(f,uid,{current,port},allowed,scenario){
  const nodes={},requests=[],full=[],document=new EventTarget(),role=current().role;
  const by=id=>id==='sp-modal-evidencia'?null:nodes[id]??={style:{},replaceChildren(){}};
  Object.assign(document,{hidden:false,getElementById:by,querySelector:q=>q==='.page.active'?{id:'page-soporte'}:null});
@@ -27,6 +27,7 @@ module.exports=async function selector(f,uid,{current,port},allowed){
   const button=by('sp-modal-ot-link').innerHTML.match(/onclick="(spVerVenta\(\))"/);
   a.ok(button,'Ver venta debe resultar del selector real');
   const click=()=>vm.runInContext(button[1],c);
+  if(scenario)return await scenario({c,click,region,requests,full});
   a.deepEqual(await Promise.all([click(),click()]),[allowed,allowed]);
   a.deepEqual(requests,[{action:'claim.sale.read',claimKey:'r',saleKey:'s'}]);
   a.equal(region.hidden,false);
@@ -42,6 +43,5 @@ module.exports=async function selector(f,uid,{current,port},allowed){
    a.equal(await click(),false);a.equal(requests.length,2);
    a.equal(region.textContent,'');a.equal(region.hidden,true);a.deepEqual(full,[]);
   }
- }finally{mount.dispose();}
- a.equal(c.SVPostventaDemand.open,previous);
+ }finally{mount.dispose();a.equal(c.SVPostventaDemand.open,previous);}
 };

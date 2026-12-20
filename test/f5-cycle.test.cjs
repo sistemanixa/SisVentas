@@ -36,7 +36,7 @@ async function reassign(f,to,opId){
   return {ok:true,committed:true};
  });
 }
-test('F5 alta sin id, reasignación, lectura por vínculo, retiro y ciclo nuevo',async()=>{
+async function initialClaim(){
  const f=await fixture({sinId:true}),{state,b}=f;
  // Perfiles sintéticos fijos durante todo el ciclo.
  const admin={...f.actor,uid:'admin'};
@@ -49,6 +49,39 @@ test('F5 alta sin id, reasignación, lectura por vínculo, retiro y ciclo nuevo'
  }
  const permissions=digest(state.sv_permisos);
  await f.open().create(f.command);
+ return {f,state,b,admin,permissions};
+}
+test('F5 navegación desde el botón retira la lectura en vuelo y la ficha visible',async()=>{
+ const {f,state,b}=await initialClaim();
+ await reassign(f,'b','assign-demo-01');
+ a.equal(b.get(summary).ownerUid,'b');
+ const before=digest(state),selector=require('./helpers/f5-support-selector.cjs');
+ for(const uid of ['u','b']){
+  const {port,current}=point(f,uid);
+  let leave;
+  const observed={read(input){const result=port.read(input);leave?.();return result;}};
+  await selector(f,uid,{port:observed,current},true,async({c,click,region,requests,full})=>{
+   c.CustomEvent=CustomEvent;
+   const page=id=>{
+    c.location.hash='#/'+id;
+    c.document.querySelector=q=>q==='.page.active'?{id:'page-'+id}:null;
+    c.SisVentas.Access.emit('page-changed',{page:id});
+   };
+   const blank=()=>{a.equal(region.hidden,true);a.equal(region.textContent,'');};
+   leave=()=>{page('dashboard');blank();page('soporte');};
+   a.equal(await click(),false);blank();
+   a.deepEqual(requests,[request]);
+   leave=null;
+   c.spAbrirModal('r');
+   a.equal(await click(),true);a.equal(region.hidden,false);a.match(region.textContent,/Venta V1/);
+   page('dashboard');blank();page('soporte');blank();
+   a.deepEqual(requests,[request,request]);a.deepEqual(full,[]);
+  });
+ }
+ a.equal(digest(state),before);
+});
+test('F5 alta sin id, reasignación, lectura por vínculo, retiro y ciclo nuevo',async()=>{
+ const {f,state,b,admin,permissions}=await initialClaim();
  const event=b.get(active),origin='sv_labor_receipts/'+f.command.id,old=b.get(origin);
  a.equal(event.creation.actorUid,'u');
  a.equal(b.get(claim).id,undefined);a.equal(b.get(claim).numero,undefined);
