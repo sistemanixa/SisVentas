@@ -133,3 +133,91 @@ test('pérdida del ACK de anulación y respuesta parcial tras recarga conservan 
  f.hooks.reply=null;a.equal((await r.check()).status,'confirmed');
  a.equal(f.hits.at(-1)[0].pago.anulado,true);a.equal(f.journal.size,0);a.equal(f.sends(),2);
 });
+
+// La pantalla y la persistencia se recrean sin enviar un segundo comando.
+function accountView(client){
+ const source=require('node:fs').readFileSync(require.resolve('./client-account-visibility-resume.test.cjs'),'utf8');
+ const fixture=require('node:vm').runInNewContext(source.slice(0,source.indexOf("test('warm hide/show"))+'\nfixture',{require,setImmediate});
+ const view=fixture();
+ for(const type of ['sisventas:labor-write-recovery','sisventas:commercial-write-confirmed'])
+  client.document.addEventListener(type,event=>view.emit(type,event));
+ return view;
+}
+function strictClient(f){
+ const c=f.client();
+ c.SISVENTAS_FUNCTIONS.paymentReceiptViewVersion=1;
+ return c;
+}
+test('V4 estricta sin capacidad de recuperación no permite el camino anterior',async()=>{
+ const app=require('./helpers/app-functions.cjs');
+ for(const mode of ['ausente','desactivado','anterior','sin módulo','módulo anterior','nulo']){
+  const f=setup(),c=strictClient(f),notices=[];
+  let fallback=0,requests=0;
+  Object.assign(c,{window:c,_cobrosAnulando:new Map(),tienePermiso:()=>true,svConfirm:async()=>true,
+   svPrompt:async()=>'Prueba',notify:s=>notices.push(s),_historialPagosCompleto:[{fbKey:'p',ventaFbKey:'a'}],
+   _svResolverVentaRegistro:()=>({fbKey:'a'}),svFechaLocalISO:()=>'2026-12-20',currentUser:'Prueba',_cobroProgresoAnulacion:()=>{},
+   _svResumenPagoVentaDesdeLista(){fallback++;},fbUpdate(){fallback++;},fbRunTransaction(){fallback++;}});
+  app.load(c,['_svCargaOperacion_registrarCobrosCanonicos','anularPago']);
+  if(mode==='sin módulo')delete c.SVFinancialCommands;
+  if(mode==='módulo anterior'||mode==='nulo'){
+   const prior=async()=>{if(mode==='módulo anterior')fallback++;return null;};
+   c.SVFinancialCommands={register:prior,annul:prior,...(mode==='nulo'?{paymentReceiptViewVersion:1}:{})};
+  }
+  c.fetch=async url=>{
+   requests++;a.ok(url.endsWith('/laboral/capacidades'));
+   return mode==='ausente'?new Response(null,{status:404}):Response.json({ok:true,
+    payments:{enabled:mode!=='desactivado',version:1},adminExpense:{enabled:false,version:1}});
+  };
+  await a.rejects(c._svCargaOperacion_registrarCobrosCanonicos(f.options()),{code:'SV_FINANCIAL_CAPABILITIES'},mode);
+  await c.anularPago('p');
+  a.match(notices[0],/guardado seguro de cobros/i,mode);
+  a.equal(fallback,0,mode);a.equal(f.journal.size,0);a.equal(f.commits.length,0);
+  a.equal(requests,['ausente','desactivado','anterior'].includes(mode)?2:0);
+ }
+});
+for(const keys of [['a','b'],['b']])test('V4 estricta reabre y revalida permiso en '+(keys.length===2?'Cuenta':'Cobranzas'),async()=>{
+ const f=setup(),c=strictClient(f),opts=f.options('paid',keys);
+ const {promise}=await lose(c,()=>c.SVFinancialCommands.register(opts));
+ const original=c.SVLaborWriteRecovery.state();
+ const closing=a.rejects(promise,{code:'SV_LABOR_SESSION'});c.SVLaborWriteRecovery.clear();await closing;
+ const role=f.state.sv_chat_roles.u.rol;
+ f.state.sv_chat_roles.u.rol='tecnico';
+ const restored=strictClient(f),r=restored.SVLaborWriteRecovery;
+ const view=keys.length===2?accountView(restored):null;
+ await view?.host.ensure();
+ let events=0;restored.document.addEventListener('sisventas:commercial-write-confirmed',()=>events++);
+ a.equal((await r.check()).status,'confirmedWithoutView');
+ a.equal(r.state().id,original.id);a.equal(r.state().digest,original.digest);
+ a.equal(events,0);a.equal(f.hits.length,0);a.equal(f.journal.size,1);
+ await a.rejects(restored.SVFinancialCommands.register(f.options('again',keys)),{code:'SV_LABOR_PENDING_OPERATION'});
+ f.state.sv_chat_roles.u.rol=role;
+ a.equal((await r.check()).status,'confirmed');
+ await new Promise(resolve=>setImmediate(resolve));
+ a.equal(events,1);a.equal(f.hits.length,1);a.equal(f.journal.size,0);
+ a.deepEqual(f.hits[0].map(x=>[x.venta.conversionId,x.venta.totalPagado]),keys.map(key=>['cycle-'+key,20]));
+ a.equal(f.sends(),1);a.equal(f.commits.length,1);a.equal(r.state(),null);
+ a.equal(f.calls.filter(x=>x.path==='/laboral/operacion').length,2);
+ if(view)a.equal(view.counts.browse,2,'una apertura y una actualización confirmada');
+});
+
+test('V4 estricta vuelve a negociar al anular tras cambio de servicio',async()=>{
+ const f=setup(),c=strictClient(f),opts=f.options('paid',['a']);f.hooks.normal=true;
+ c.window=c;
+ require('./helpers/app-functions.cjs').load(c,['_svCargaOperacion_registrarCobrosCanonicos']);
+ const send=()=>c._svCargaOperacion_registrarCobrosCanonicos(opts);
+ const [rows,same]=await Promise.all([send(),send()]);
+ a.deepEqual(rows,same);a.equal(rows[0].venta.totalPagado,20);
+ a.equal(f.calls.filter(x=>x.path==='/laboral/capacidades').length,1);
+ const fetch=c.fetch;
+ c.SISVENTAS_FUNCTIONS.cotizadorProveedor='https://anterior.invalid';
+ c.fetch=async url=>{
+  a.equal(url,'https://anterior.invalid/laboral/capacidades');
+  return Response.json({ok:true,payments:{version:1,enabled:true},adminExpense:{version:1,enabled:false}});
+ };
+ await a.rejects(c.SVFinancialCommands.annul('paida','a'),{code:'SV_FINANCIAL_CAPABILITIES'});
+ a.equal(f.sends(),1);a.equal(f.commits.length,1);a.equal(f.journal.size,0);
+ c.SISVENTAS_FUNCTIONS.cotizadorProveedor='https://demo.invalid';c.fetch=fetch;
+ const annul=await c.SVFinancialCommands.annul('paida','a',{motivo:'Prueba'});
+ a.equal(annul[0].venta.totalPagado,0);a.equal(annul[0].pago.anulado,true);
+ a.equal(f.commits.length,2);a.equal(f.sends(),2);a.equal(f.journal.size,0);
+});

@@ -8088,10 +8088,14 @@ async function registrarCobrosCanonicos(opciones) {
 
 async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
   opciones = opciones || {};
+  const versionCobro = window.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion;
+  if (versionCobro !== undefined && (versionCobro !== 1 || window.SVFinancialCommands?.paymentReceiptViewVersion !== 1))
+    throw Object.assign(new Error('No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.'),{code:'SV_FINANCIAL_CAPABILITIES'});
   if (window.SVFinancialCommands) {
     var cobrosAcotados = await window.SVFinancialCommands.register(opciones);
     if (cobrosAcotados) { _svModeloVentasV3Cache = null; return cobrosAcotados; }
   }
+  if (versionCobro !== undefined) throw Object.assign(new Error('No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.'),{code:'SV_FINANCIAL_CAPABILITIES'});
   var solicitudes = Array.isArray(opciones.solicitudes) ? opciones.solicitudes : [];
   if (!solicitudes.length) throw new Error('No hay ventas para imputar el cobro');
   var lectorAlCobrar = window._svVentaPaymentHistoryReader, baseAlCobrar = window.fbDB;
@@ -9463,6 +9467,7 @@ document.addEventListener('firebase-ready', function() {
 // acá solo se guardan los datos no-sensibles que viajan en cada comprobante.
 const SV_PUNTO_ARCA=3;
 var SISVENTAS_FUNCTIONS = {
+  paymentReceiptViewVersion: 1,
   emitirFactura: 'https://southamerica-east1-nixa-sisventas.cloudfunctions.net/emitirArca',
   salePaymentHistoryReader: 'https://sv-sale-payment-read-171899432710.us-central1.run.app',
   cotizadorProveedor: 'https://cotizador-171899432710.southamerica-east1.run.app',
@@ -28712,11 +28717,15 @@ async function anularPago(fbKey) {
       anuladoPor: currentUser || 'Admin',
       anuladoMotivo: motivo
     };
+    const versionCobro = window.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion;
+    if (versionCobro !== undefined && (versionCobro !== 1 || puerto?.paymentReceiptViewVersion !== 1))
+      throw Object.assign(new Error('No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.'),{code:'SV_FINANCIAL_CAPABILITIES'});
     if (window.SVFinancialCommands) {
       var anulacionAcotada = await window.SVFinancialCommands.annul(fbKey, venta.fbKey, {motivo:motivo,fecha:cambiosAnulacion.anuladoFecha});
       if(!vigente()||(!anulacionAcotada&&referencia()?.firma!==previo.firma))return;
       if (anulacionAcotada) { _svModeloVentasV3Cache = null; notify('✓ Cobro anulado · saldo de la venta recalculado'); return; }
     }
+    if (versionCobro !== undefined) throw Object.assign(new Error('No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.'),{code:'SV_FINANCIAL_CAPABILITIES'});
     var pagosTrasAnulacion = (window._historialPagosCompleto || []).map(function(item) {
       return item && item.fbKey === fbKey ? Object.assign({}, item, cambiosAnulacion) : item;
     });

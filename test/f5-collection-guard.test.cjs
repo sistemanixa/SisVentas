@@ -2,7 +2,7 @@
 const test=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {load}=require('./helpers/app-functions.cjs');
 const host=fs.readFileSync(require.resolve('../js/modules/collections-indexed-host.v1'),'utf8');
-for(const indexed of [false,true])for(const mode of ['vigente','sesión','revisión','sede','vínculo','permiso','error','importe','revisión cobro','cancelar','vacío']){
+for(const indexed of [false,true])for(const mode of ['vigente','sesión','revisión','sede','vínculo','permiso','error','importe','revisión cobro','cancelar','vacío','módulo anterior']){
  test('F5 · anular cobro '+(indexed?'indexado':'directo')+' · '+mode,async()=>{
   let allowed=true,prompts=0;
   const writes=[],notes=[],row={key:'pay',saleKey:'v',amountCents:4000,revision:1},payment={fbKey:'pay',ventaFbKey:'v',monto:40,_svReadRevision:1};
@@ -23,6 +23,7 @@ for(const indexed of [false,true])for(const mode of ['vigente','sesión','revisi
     return 'prueba';},
    SVFinancialCommands:{annul:async(k,v,input)=>{if(mode==="vacío")a.equal(input.motivo,"");writes.push([k,v]);if(mode==='error'){c.currentUserUid='other';throw Error('anterior');}return true;}}
   };
+  if(mode==='módulo anterior')c.SISVENTAS_FUNCTIONS={paymentReceiptViewVersion:1};
   c.root=c.window=c;
   if(indexed){
    Object.assign(c,{active:()=>true,actions:new Map(),annulling:new Map(),paintAnnulButton(){},state:{rows:[row]},refresh(){},
@@ -32,6 +33,7 @@ for(const indexed of [false,true])for(const mode of ['vigente','sesión','revisi
    await c.action('annul','pay',{setAttribute(){}});
   }else{load(c,['svCapturarContextoOperacion','anularPago']);await c.anularPago('pay');}
   a.deepEqual(writes,['vigente','error','vacío'].includes(mode)?[['pay','v']]:[]);
+  if(mode==='módulo anterior')a.match(notes[0],/guardado seguro de cobros/i);
   if(mode==='sesión')a.equal(prompts,0);
   if(mode==='error')a.deepEqual(notes,[]);
   if(mode==='vigente')a.match(notes[0],/anulado/);

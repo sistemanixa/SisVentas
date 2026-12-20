@@ -85,7 +85,7 @@
   function stored(){let rows=[];try{rows=JSON.parse(root.sessionStorage.getItem(scope||storageKey())||'[]');}catch(_){return[];}return Array.isArray(rows)?rows.filter(a=>typeof a?.uid==='string'&&a.uid.length>0&&a.uid.length<=128&&/^[a-zA-Z0-9_-]{8,160}$/.test(a.id||'')&&/^[a-f0-9]{64}$/.test(a.digest||'')).map(metadataRow):[];}
   function persist(required=false){try{const all=new Map(stored().filter(a=>!removed.has(storageId(a))).map(a=>[storageId(a),a]));for(const a of metadata())all.set(storageId(a),a);if(all.size)root.sessionStorage.setItem(scope||storageKey(),JSON.stringify([...all.values()]));else root.sessionStorage.removeItem(scope||storageKey());removed.clear();}catch(error){if(required)throw fail('SV_LABOR_RECOVERY_STORAGE','No se pudo preparar el guardado. Reintentá.');}}
   function pending(){if(!owner?.()||root._impersonacionOriginal)return;const current=uid();return [...attempts.values()].find(attempt=>attempt.uid===current&&attempt.status!=='sending');}
-  function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,status:checking?'checking':attempt.paymentConfirmed?'confirmedWithoutView':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
+  function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,...(checking?.paymentView!==undefined?{paymentView:true}:{}),status:checking?'checking':attempt.paymentConfirmed?'confirmedWithoutView':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
   function render(){
    const current=state(),document=root.document;
    if(!current){

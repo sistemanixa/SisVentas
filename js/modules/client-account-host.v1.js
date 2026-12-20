@@ -315,12 +315,13 @@ function install(root){
  doc.addEventListener('sisventas:data-state-changed',refreshDashboardDebt);
  doc.addEventListener('sisventas:permissions-changed',()=>{retireDebt();if(!allowed())reset();else clearPaymentReturn();});
  for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:database-changed'])doc.addEventListener(event,()=>{reset();if(event==='sisventas:session-ended')debtSnapshot=null;else retireDebt();});
- // Tras recargar ya no existe la promesa que emite commercial-write-confirmed.
+ // Los cobros verificados ya emiten commercial-write-confirmed incluso tras recargar.
+ // Sólo las operaciones anteriores requieren observar el fin de la consulta.
  // La consulta sólo invalida la vista. Los importes siempre salen del lector.
  doc.addEventListener('sisventas:labor-write-recovery',event=>{
   const state=event.detail;
   if(state?.status==='checking'){
-   recoveryView=active()&&!doc.hidden&&!root._pagoCuentaGuardando&&state.uid===root.currentUserUid?
+   recoveryView=!state.paymentView&&active()&&!doc.hidden&&!root._pagoCuentaGuardando&&state.uid===root.currentUserUid?
     {actor:capture(),epoch,detail,account:root._ccCuentaKeyActual,client:root._ccClienteKeyActual}:null;
    return;
   }

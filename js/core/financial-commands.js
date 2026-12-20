@@ -8,7 +8,7 @@
  const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));
  function canonical(value){if(value==null)return'null';if(Array.isArray(value))return'['+value.map(canonical).join(',')+']';if(typeof value==='object')return'{'+Object.keys(value).filter(k=>value[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';return JSON.stringify(value);}
  return function create(root){
-  let capabilities=null,remembered=new WeakMap();const pending=new Map();
+  let capabilities=null,paymentCheck=null,remembered=new WeakMap();const pending=new Map();
   function capture(){
    const uid=root.currentUserUid,auth=root.fbAuth,user=auth?.currentUser,db=root.fbDB,role=root.currentRole,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0,view=root._impersonacionOriginal,valid=root.svCapturarContextoOperacion?.();
    function check(){
@@ -60,15 +60,32 @@
   }
   async function flags(session,feature){
    if(feature==='orderDelete'&&root.SISVENTAS_FUNCTIONS?.comprasRevisadas){const data=await request('/laboral/capacidades',{},session,{capability:true,orderDelete:true});if(data?.orderDelete?.version!==1||typeof data.orderDelete.enabled!=='boolean')throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la eliminación protegida.',503);session.check();return {orderDelete:data.orderDelete};}
-   if(capabilities&&same(capabilities.session,session))return capabilities.promise;
-   const state={session,promise:null};
+   const strict=feature==='payments'&&root.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion!==undefined;
+   const service=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor;
+   const unavailable=()=>fail('SV_FINANCIAL_CAPABILITIES','No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.',503);
+   if(strict){
+    const check=session.check;
+    session.check=()=>{
+     check();
+     if(root.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion!==1||service!==root.SISVENTAS_FUNCTIONS?.cotizadorProveedor)throw unavailable();
+    };
+    session.check();
+    // Un doble clic comparte la consulta en curso, nunca una capacidad de otro cobro.
+    if(paymentCheck&&paymentCheck.service===service&&same(paymentCheck.session,session))return paymentCheck.promise;
+   }else if(capabilities&&same(capabilities.session,session))return capabilities.promise;
+   const state={session,service,promise:null};
    state.promise=request('/laboral/capacidades',{},session,{capability:true}).then(data=>{
+    if(strict&&(data.payments?.enabled!==true||data.payments.recoveryVersion!==1))throw unavailable();
     for(const key of ['payments','adminExpense'])if(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1)throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la versión del guardado seguro.',503);
     for(const key of ['saleDelete','orderDelete','otCreate'])if(data[key]!==undefined&&(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1))throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la operación protegida.',503);
     if(data.payments.recoveryVersion!==undefined&&data.payments.recoveryVersion!==1)throw fail('SV_FINANCIAL_CAPABILITIES','Verificá la versión de cobros.',503);
     session.check();return {payments:{enabled:data.payments.enabled,version:1,recoveryVersion:data.payments.recoveryVersion},adminExpense:{enabled:data.adminExpense.enabled,version:1},saleDelete:{enabled:data.saleDelete?.enabled===true,version:1},orderDelete:{enabled:data.orderDelete?.enabled===true,version:1},otDelete:otDeleteCapability(data.otDelete),otCreate:{enabled:data.otCreate?.enabled===true,version:1}};
    }).catch(error=>{if(capabilities===state)capabilities=null;if(error&&typeof error==='object')error.svLaborAttempted=false;throw error;});
-   capabilities=state;return state.promise;
+   if(strict){
+    paymentCheck=state;
+    state.promise=state.promise.finally(()=>{if(paymentCheck===state)paymentCheck=null;});
+   }else capabilities=state;
+   return state.promise;
   }
   function uuid(){
    if(typeof root.crypto?.randomUUID==='function')return root.crypto.randomUUID();
@@ -159,7 +176,7 @@
    const payload={projection,datos,...(foto!=null?{foto}:{})};
    return command('adminExpense','expense:'+canonical(datos),payload,datos,'/laboral/gastos/crear-administrativo',data=>{if(typeof data?.key!=='string'||!data.key)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la clave confirmada del gasto.',503),{svLaborAttempted:true});return {key:data.key};});
   }
-  root.document?.addEventListener?.('sisventas:session-ended',()=>{capabilities=null;pending.clear();remembered=new WeakMap();});
+  root.document?.addEventListener?.('sisventas:session-ended',()=>{paymentCheck=null;capabilities=null;pending.clear();remembered=new WeakMap();});
   async function editExpense(key,vista,datos,foto){const payload={key,expectedHash:await hash(root._gastoBaseEdicion(vista)),datos,...(foto?{foto}:{})};return command('adminExpense','edit-expense:'+key,payload,datos,'/laboral/gastos/editar-administrativo',data=>{if(data?.key!==key)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación del gasto.',503);return {key};});}
   async function previewSaleDeletion(reference){
    const session=capture(),original=clone(reference),ventaKey=original?.fbKey;
@@ -346,6 +363,6 @@
   }
   function prepareSaleDeletion(){return command('saleDelete','prepare-sale-deletion',{},null,'/comerciales/ventas/eliminacion/preparar',data=>{if(data?.prepared!==true)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de los vínculos.',503);return {prepared:true};});}
   async function cancelOrder(order,reference=order){const session=capture();if(!order||typeof order.fbKey!=='string'||!order.fbKey||order._svListSummary||order._svPagedSummary)throw fail('SV_PURCHASE_DELETE_SOURCE','Volvé a abrir la orden original antes de anularla.',409);const original=clone(order);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('orderDelete','cancel-order:'+order.fbKey,{orderKey:order.fbKey,expectedHash,operation:'cancel'},reference,'/compras/ordenes/anular',data=>{if(data?.orderKey!==order.fbKey||data?.cancelled!==true)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la anulación.',503),{svLaborAttempted:true});return {orderKey:data.orderKey,cancelled:true};});}
-  return {previewSaleDeletion,register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,prepareOTDelete,deletePreparedOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
+  return {paymentReceiptViewVersion:1,previewSaleDeletion,register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,prepareOTDelete,deletePreparedOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
  };
 });
