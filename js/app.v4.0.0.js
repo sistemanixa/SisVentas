@@ -44604,6 +44604,11 @@ async function toggleActivoCliente(cid) {
   delete base.fbKey;
   function estadoVigente(actual){
     return vigente()&&actual&&typeof actual==='object'&&!Array.isArray(actual)&&estadoValido(actual)&&
+      // El SDK puede repetir el transformador con otra ficha en la misma clave.
+      (actual.fbKey==null||actual.fbKey===clave)&&
+      ['id','nombre','empresa','razonSocial','dir','direccion','clientePrincipalFbKey','clienteKey','sedeKey','sinDomicilio'].every(function(k){
+        return (actual[k]??null)===(base[k]??null);
+      })&&
       (actual.activo!==false)===estado&&(actual.activoRevision===undefined?0:actual.activoRevision)===revision;
   }
   var pendientes=toggleActivoCliente.pendientes||(toggleActivoCliente.pendientes=new Map());
