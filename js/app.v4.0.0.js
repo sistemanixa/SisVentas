@@ -49348,14 +49348,18 @@ window.SVBudgetLevels = (function(){
     detail={valid:scope(),key:key};
     mount();
   }
-  function beforeEdit(key){
+  function beforeEdit(key,origenDetalle){
     var panel=by('ppto-detalle-view');
     if(!_svElementoVisible(panel)||!detail||detail.key!==key)return null;
     var selector='[data-ppto-accion="editar_ppto"]';
     var button=panel.querySelector(selector);
-    var clicked=window.event?.target?.closest?.('button')||document.activeElement;
+    var clicked=origenDetalle||window.event?.target?.closest?.('button')||document.activeElement;
     if(clicked && by('ppto-acciones-header')?.contains(clicked)){
       selector='#ppto-acciones-header button[onclick^="abrirEditorPpto"]';
+      button=clicked;
+    }
+    if(clicked && by('ppto-det-items')?.contains?.(clicked) && clicked.matches?.('button[onclick^="editarPptoParaMigrar"]')){
+      selector='#ppto-det-items button[onclick^="editarPptoParaMigrar"]';
       button=clicked;
     }
     return {key:key,selector:selector,position:position(button||panel),valid:detail.valid};
@@ -50067,15 +50071,15 @@ window.confirmarDuplicadoPresupuesto = confirmarDuplicadoPresupuesto;
 function abrirEditorPpto(id, origenDetalle) {
   if (origenDetalle && !origenDetalle._svEdicionVigente?.(id)) {
     notify('La ficha cambió. Volvé a abrir el presupuesto antes de editar.');
-    return;
+    return false;
   }
-  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){abrirEditorPpto(id, origenDetalle);});
+  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){return abrirEditorPpto(id, origenDetalle);});
   toggleImagenComprobante('ppto', false);
   var p = buscarPptoPorRef(id);
-  if (!p) { notify('Presupuesto no encontrado o número duplicado. Abrilo nuevamente desde la lista.'); return; }
-  if (!puedeEditarPresupuestoPermiso(p)) { notify('Sin permisos o presupuesto ya convertido a venta'); return; }
+  if (!p) { notify('Presupuesto no encontrado o número duplicado. Abrilo nuevamente desde la lista.'); return false; }
+  if (!puedeEditarPresupuestoPermiso(p)) { notify('Sin permisos o presupuesto ya convertido a venta'); return false; }
 
-  var returnPoint=window.SVBudgetLevels?.beforeEdit(p.fbKey);
+  var returnPoint=window.SVBudgetLevels?.beforeEdit(p.fbKey,origenDetalle);
   abrirNuevoPresupuesto();
   iaMarcarPresupuesto(p.creadoConIA === true);
   window._pptoEditorBase = JSON.parse(JSON.stringify(p));
@@ -50130,12 +50134,13 @@ function abrirEditorPpto(id, origenDetalle) {
     if (window.svDrafts) window.svDrafts.begin('presupuesto');
     window.SVBudgetLevels?.begin(returnPoint);
     notify('Editando presupuesto ' + (p.id||'') + ' — guardá cuando termines');
+    return true;
   }
 }
 
-function editarPptoParaMigrar(id) {
+function editarPptoParaMigrar(id, origenDetalle) {
   // Los presupuestos sin ítems usan los mismos permisos, título y retorno.
-  return abrirEditorPpto(id);
+  return abrirEditorPpto(id, origenDetalle);
 }
 
 function verPpto(id) {
@@ -50252,17 +50257,25 @@ function verPpto(id) {
       (puedeEditarPresupuestoPermiso(p)
         ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirEditorPpto(this._svPresupuestoRef,this)"><i class="ti ti-edit"></i> Editar</button>'
         : '');
-    var editar = headerAcciones.querySelector?.('button[onclick^="abrirEditorPpto"]');
-    if (editar) {
-      var refEdicion = p.fbKey || p.id, versionEdicion = JSON.stringify(p), vistaEdicion = _pptoContextoVista();
-      editar._svPresupuestoRef = refEdicion;
-      editar._svEdicionVigente = function(ref) {
-        if (ref !== refEdicion || !editar.isConnected || !headerAcciones.contains(editar) || !vistaEdicion() || pptoActualId !== refEdicion) return false;
-        var actual = buscarPptoPorRef(refEdicion);
-        return !!actual && !actual.ventaFbKey && !actual.ventaGeneradaId && !actual.ventaGeneradaFbKey &&
-          JSON.stringify(actual) === versionEdicion;
-      };
-    }
+    vincularEditor(headerAcciones, 'abrirEditorPpto');
+  }
+  function versionEditable(registro) {
+    return JSON.stringify(registro, function(_, valor) {
+      if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return valor;
+      return Object.fromEntries(Object.keys(valor).sort().map(function(k){ return [k, valor[k]]; }));
+    });
+  }
+  function vincularEditor(contenedor, accion) {
+    var editar = contenedor.querySelector?.('button[onclick^="'+accion+'"]');
+    if (!editar) return;
+    var refEdicion = p.fbKey || p.id, versionEdicion = versionEditable(p), vistaEdicion = _pptoContextoVista();
+    editar._svPresupuestoRef = refEdicion;
+    editar._svEdicionVigente = function(ref) {
+      if (ref !== refEdicion || !editar.isConnected || !contenedor.contains(editar) || !vistaEdicion() || pptoActualId !== refEdicion) return false;
+      var actual = buscarPptoPorRef(refEdicion);
+      return !!actual && !actual.ventaFbKey && !actual.ventaGeneradaId && !actual.ventaGeneradaFbKey &&
+        versionEditable(actual) === versionEdicion;
+    };
   }
   var productosAcciones = document.getElementById('ppto-det-productos-acciones');
   if (productosAcciones) productosAcciones.innerHTML = puedeVerMargenPresupuesto()
@@ -50358,11 +50371,12 @@ function verPpto(id) {
     '<tr><td colspan="'+(mostrarComparacion ? '9' : '5')+'" style="padding:16px;text-align:center">' +
       '<div style="color:var(--text3);font-size:13px;margin-bottom:8px">Este presupuesto no tiene ítems guardados en Firebase.</div>' +
       '<div style="font-size:12px;color:var(--text3);margin-bottom:10px">Total del presupuesto: <strong>$' + (parseFloat(p.total)||0).toLocaleString('es-AR') + '</strong></div>' +
-      (puedeEditarPresupuestoPermiso(p) ? '<button class="btn btn-sm" onclick="editarPptoParaMigrar(\'' + jsStringAttr(p.fbKey||p.id) + '\')" style="color:var(--blue);border-color:var(--blue)">' +
+      (puedeEditarPresupuestoPermiso(p) ? '<button class="btn btn-sm" onclick="editarPptoParaMigrar(this._svPresupuestoRef,this)" style="color:var(--blue);border-color:var(--blue)">' +
         '<i class="ti ti-edit"></i> Abrir para editar y guardar ítems' +
       '</button>' : '') +
     '</td></tr>';
 
+    if (!items.length) vincularEditor(itemsBody, 'editarPptoParaMigrar');
     var puedeVerMargenPpto = puedeVerMargenPresupuesto();
     var margenBoxPpto = document.getElementById('ppto-det-margen-box');
     var margenContenidoPpto = document.getElementById('ppto-det-margen-contenido');
