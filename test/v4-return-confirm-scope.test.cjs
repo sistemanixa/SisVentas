@@ -1,8 +1,9 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict'),{load}=require('./helpers/app-functions.cjs');
-function fixture(mode){
+function fixture(mode,pair){
  const stats={open:0,close:0,prompt:0,reserve:0,atomic:0,plans:0,published:0,navigation:0,accept:[],notes:[]};
  const sale={fbKey:'key',id:'V1',cliente:'Ficticio',total:20};
+ if(pair)Object.assign(sale,pair.sale);
  if(mode==='missing')sale.presupuestoFbKey='original';
  if(mode==='old-server')Object.assign(sale,{presupuestoFbKey:'original',conversionId:'1b28240e-9877-46d8-aacf-df837af55e71'});
  const c={window:null,currentUserUid:'fixture',currentUser:'A',console:{warn(){}},fbDB:{app:{options:{databaseURL:'https://example.invalid'}}},
@@ -11,7 +12,7 @@ function fixture(mode){
   tienePermiso:()=>true,notify:m=>stats.notes.push(m),showPage:()=>stats.navigation++,svFechaLocalISO:()=>'2026-12-17',
   svConfirm:async()=>{stats.prompt++;if(mode.startsWith('changed-'))sale[mode.slice(8)]='sustituida';return true;},reservarSiguientePptoId:async()=>{stats.reserve++;return 'P1';},
   SVCommercialOwnership:{captureWriteContext:()=>({}),isWriteContext:()=>true,stamp:x=>x,confirmWrite:()=>stats.published++,confirmDelete:()=>stats.published++},
-  SVSaleBudgetTransition:{toBudget:()=>({items:[],total:20})},
+  SVSaleBudgetTransition:pair?require("../js/core/sale-budget-transition.v1.js"):{toBudget:()=>({items:[],total:20})},
   SVSaleReturnCapability:require('../js/core/sale-return-capability.v1'),SISVENTAS_FUNCTIONS:{cotizadorProveedor:'https://example.invalid'},
   SVServiceAuth:{headers:async h=>h},fetch:async(url,opts)=>{
    stats.accept.push(opts.headers.Accept);a.equal(opts.body,'{}');
@@ -21,7 +22,9 @@ function fixture(mode){
    if(mode==='permission')c.tienePermiso=()=>false;
    if(mode==='db')c.fbDB={};
    if(mode==='url')c.fbDB.app.options.databaseURL='https://other.invalid';
-   build({'sisventas/ventas/key':sale});stats.plans++;
+   const records={['sisventas/ventas/'+sale.fbKey]:sale};
+   if(pair)records['sisventas/presupuestos/original']=pair.budget;
+   stats.patch=build(records);stats.plans++;
    if(mode==='retire')c.fbDB={};
    if(['rejected','away','switched','hidden','expired'].includes(mode)){
     if(mode==='switched')c._ventaDetalleActual={...sale,fbKey:'other'};
@@ -65,6 +68,39 @@ test('el servidor previo sin ciclos no recibe la venta convertida de V4',async()
  const {stats:s,run}=fixture('old-server');await run();
  a.equal(s.prompt,1);a.equal(s.atomic,0);a.equal(s.reserve,0);a.equal(s.published,0);
  a.equal(s.navigation,0);a.match(s.notes.join(' '),/actualizar el servidor/);
+});
+// Conversión emitida por V3.25.2, sin identificador de ciclo ni estado previo.
+function legacyPair(){
+ const event={tipo:'conversion_presupuesto_venta',ts:1000,fecha:new Date(1000).toISOString(),
+  usuario:'Operador',actorUid:'fixture',accion:'Conversión',presupuestoId:'P1',presupuestoFbKey:'original',
+  ventaId:'V1',creadorOriginalNombre:'Operador',creadorOriginalUid:'fixture'};
+ const sale={fbKey:'ppto_original',id:'V1',convertidaEn:1000,convertidaPorUid:'fixture',presupuestoFbKey:'original',
+  presupuestoId:'P1',pptoOrigen:'P1',audit:[event]};
+ const budget={id:'P1',estado:'convertido',ventaFbKey:sale.fbKey,ventaGeneradaFbKey:sale.fbKey,
+  ventaId:'V1',ventaGeneradaId:'V1',audit:{antes:{ts:500},actual:{...event}}};
+ return {sale,budget};
+}
+test('un par V3 coincidente reabre el original sin inventar un ciclo',async()=>{
+ const pair=legacyPair(),previous=structuredClone(pair);
+ const {stats:s,run}=fixture('legacy',pair);await run();
+ a.equal(s.plans,1,s.notes.join(' '));a.equal(s.reserve,0);a.equal(s.atomic,1);
+ const returned=s.patch['sisventas/presupuestos/original'];
+ a.equal(returned.estado,'enviado');a.equal(returned.id,'P1');a.equal(returned.retornoId,undefined);
+ a.deepEqual(pair,previous);a.equal(s.patch['sisventas/ventas/ppto_original'],null);
+});
+for(const [name,edit] of Object.entries({
+ duplicado:({budget:b})=>b.audit.otro={...b.audit.actual},
+ ausente:({budget:b})=>delete b.audit.actual,
+ parcial:({sale:s,budget:b})=>s.audit[0].camposConversion=b.audit.actual.camposConversion='',
+ actor:({sale:s})=>s.convertidaPorUid='otro',
+ venta:({budget:b})=>b.ventaId='otra',
+ ciclo:({sale:s,budget:b})=>s.audit[0].conversionId=b.audit.actual.conversionId='anterior',
+ fecha:({sale:s,budget:b})=>s.audit[0].fecha=b.audit.actual.fecha='otra',
+ clave:({budget:b})=>b.ventaGeneradaFbKey='otra'
+}))test('el retorno V3 rechaza evidencia incompleta o ajena · '+name,async()=>{
+ const pair=legacyPair();edit(pair);
+ const {stats:s,run}=fixture('legacy',pair);await run();
+ a.equal(s.plans,0);a.equal(s.published,0);a.equal(s.navigation,0);a.equal(s.reserve,0);
 });
 for(const field of ['uid','id','presupuestoFbKey','conversionId'])test('la confirmación conserva el origen si se reutiliza el objeto · '+field,async()=>{
  const {stats:s,run}=fixture('changed-'+field);await run();

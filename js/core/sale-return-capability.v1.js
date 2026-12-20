@@ -17,5 +17,26 @@
   if(!isCurrent(context))throw fail('La sesión cambió.','SV_SALE_RETURN_SESSION');
   return validate(payload);
  }
- return Object.freeze({PURPOSE,validate,check});
+ // El contrato V3 reabría en enviado. Sólo reconocerlo por el par de eventos
+ // originales de esa conversión, nunca por la mera ausencia de estado.
+ function legacyConversion(sale,budget,saleKey,budgetKey){
+  if(!sale||!budget||!sale.id||!budget.id||budget.estado!=='convertido'||
+     !Number.isSafeInteger(sale.convertidaEn)||sale.convertidaEn<=0||!sale.convertidaPorUid||
+     sale.presupuestoFbKey!==budgetKey||sale.presupuestoId!==budget.id||sale.pptoOrigen!==budget.id||
+     saleKey!=='ppto_'+budgetKey.replace(/[^A-Za-z0-9_-]/g,'_')||
+     budget.ventaFbKey!==saleKey||budget.ventaGeneradaFbKey!==saleKey||
+     budget.ventaId!==sale.id||budget.ventaGeneradaId!==sale.id)return false;
+  const events=record=>Object.values(record.audit||{}).filter(row=>
+   row?.tipo==='conversion_presupuesto_venta'&&(row.ts===sale.convertidaEn||row.ventaId===sale.id));
+  const left=events(sale),right=events(budget);
+  if(left.length!==1||right.length!==1)return false;
+  const event=left[0],mirror=right[0];
+  if([sale,budget,event,mirror].some(row=>['conversionId','retornoId','estadoPresupuestoAnterior','camposConversion'].some(key=>Object.hasOwn(row,key))))return false;
+  return event.ts===sale.convertidaEn&&Date.parse(event.fecha)===event.ts&&
+   event.actorUid===sale.convertidaPorUid&&event.ventaId===sale.id&&
+   event.presupuestoId===budget.id&&event.presupuestoFbKey===budgetKey&&
+   Object.keys(event).length===Object.keys(mirror).length&&
+   Object.keys(event).every(key=>Object.hasOwn(mirror,key)&&event[key]===mirror[key]);
+ }
+ return Object.freeze({PURPOSE,validate,check,legacyConversion});
 });

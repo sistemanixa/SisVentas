@@ -57041,6 +57041,7 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
       if(originalKey){
         var eventosOrigen=Object.values(original.audit||{}).filter(e=>e?.tipo==='conversion_presupuesto_venta'&&(original.conversionId?e.conversionId===original.conversionId:e.ts===original.convertidaEn));
         var estadoOrigen=eventosOrigen.length===1&&eventosOrigen[0].estadoPresupuestoAnterior;
+        if(estadoOrigen===undefined&&window.SVSaleReturnCapability.legacyConversion?.(original,records[budgetPath],v.fbKey,originalKey))estadoOrigen='enviado';
         if(!['aprobado_int','enviado','visto','aceptado'].includes(estadoOrigen))throw Error('Revisá la auditoría del presupuesto. Falta confirmar su estado previo.');
         var retornoId=original.conversionId?window.SVCommercialDocument.transitionId('retorno',originalKey,original.conversionId):undefined;
         budget=window.SVSaleBudgetTransition.reopenOriginal(original,records[budgetPath],v.fbKey,window.currentUserUid,stamp,retornoId);
