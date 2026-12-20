@@ -11894,6 +11894,7 @@ function _svInvalidarHistorialPaginas(event) {
   window.SVBackNavigation?.invalidate?.();
   globalThis.svRetirarControlesClientes?.();
   window._svOTListReturn=null;
+  window._otVolverSoporte=null;
   window._svOTNoteDrafts?.clear();
   window._svOTNoteOwner=null;
   const note=document.getElementById('ot-nota-nueva');
@@ -26704,7 +26705,9 @@ function renderTablaRoles() {
   if (!cont) return;
   const actual=svCapturarContextoOperacion(), db=window.fbDB;
   if (!actual() || currentRole!=='admin' || window._impersonacionOriginal) { svRetirarEditorRoles(); return; }
+  const ruta=window.svRutaPermisos();
   var cargaId = ++_svRolesCargaId;
+  _svRolesLoadedRaw=null;
   _svRolesListos = false;
   cont.setAttribute('aria-busy', 'true');
   cont.textContent = '';
@@ -26731,12 +26734,21 @@ function renderTablaRoles() {
     if (!vigente()) return;
     timer = setTimeout(fallo, 12000);
     Promise.resolve().then(function() {
-      if (!window.fbDB) throw new Error('Sin conexión');
-      return window.fbGet(window.fbRef(window.fbDB, window.svRutaPermisos()));
+      if (!vigente()) return;
+      if (!window.fbDB || ruta!==window.svRutaPermisos()) throw new Error('Sin conexión');
+      return window.fbGet(window.fbRef(db, ruta));
     }).then(function(snap) {
       if (!vigente()) return;
       clearTimeout(timer);
       var data = snap.val();
+      // La revisión del administrador no representa las demás filas de la tabla.
+      if (ruta!==window.svRutaPermisos()) return fallo();
+      for (const [rol,previo] of Object.entries(PERMISOS_ROLES)) {
+        if (previo?.indiceVersion!==2 || !Number.isSafeInteger(previo.indiceRevision)) continue;
+        const recibido=data?.[rol];
+        if (recibido?.indiceVersion!==2 || !Number.isSafeInteger(recibido.indiceRevision) ||
+            recibido.indiceRevision<previo.indiceRevision) return fallo();
+      }
       _svRolesLoadedRaw = structuredClone(data);
       if (data) aplicarPermisosRolesGuardados(data);
       _renderTablaRolesUI();
@@ -38887,6 +38899,7 @@ async function spGuardarNuevo() {
 }
 
 function spAbrirModal(fbKey) {
+  window._spModalApertura=(window._spModalApertura||0)+1;
   var r = SP_DATA[fbKey];
   if (!r) return;
   var nota=document.getElementById('sp-modal-nota');
@@ -39841,14 +39854,46 @@ function spVerOT(otKey) {
       permisoModulo('soporte') && permisoModulo('ordentrabajo') && svPuedeLeerDominio('ordenesTrabajo');
   }
   if (!autorizado()) { notify('No tenés acceso a la orden de trabajo en esta sesión.'); return; }
+  var key=SP_MODAL_KEY, number=SP_DATA[key]?.id, order=ot.fbKey||ot.id, orderNumber=ot.id;
+  var apertura=window._spModalApertura;
+  function linked(r) {
+    var current=otData.find(o=>(o.fbKey||o.id)===order);
+    return apertura===window._spModalApertura && !!key && !!r && !r.eliminado && (!r.fbKey||r.fbKey===key) && r.id===number &&
+      current && current.id===orderNumber && !current.eliminado &&
+      (!current.reclamoKey||current.reclamoKey===key) && (!current.reclamoFbKey||current.reclamoFbKey===key) &&
+      (r.otKey ? r.otKey===order : !!(r.otId||r.otNumero) &&
+        otData.filter(o=>[o.fbKey,o.id,o.otId,o.numero].includes(r.otId||r.otNumero)).length===1 &&
+        _buscarOTCanonicaPorClave(null,r.otId||r.otNumero)===current);
+  }
   return svNavegarDirecto('ordentrabajo', function(){
     if (!autorizado()) return;
     spCerrarModal();
     var ruta = window.location.hash, revision = window._svSolicitudFichaRevision;
     abrirOTConCarga(ot.fbKey || ot.id, function(){
-      return autorizado() && revision === window._svSolicitudFichaRevision &&
-        !document.hidden && window.location.hash === ruta &&
-        document.getElementById('page-ordentrabajo')?.classList.contains('active');
+      function active() {
+        return autorizado() && revision === window._svSolicitudFichaRevision &&
+          !document.hidden && window.location.hash === ruta &&
+          document.getElementById('page-ordentrabajo')?.classList.contains('active');
+      }
+      if (!active()) return false;
+      var token=_svAperturaOTToken;
+      window._otVolverSoporte=function(){
+        if (token!==_svAperturaOTToken || otActualId!==order || !active() ||
+            !svPuedeLeerDominio('reclamos') || !linked(SP_DATA[key])) return false;
+        volverListaOT();
+        svNavegarDirecto('soporte',function(){
+          var nav=window._svSolicitudFichaRevision;
+          function vigente(record) {
+            return autorizado() && svPuedeLeerDominio('reclamos') && !document.hidden &&
+              !SP_MODAL_KEY && nav===window._svSolicitudFichaRevision &&
+              document.getElementById('page-soporte')?.classList.contains('active') &&
+              linked(SP_DATA[key]) && linked(record);
+          }
+          if (vigente(SP_DATA[key])) spAbrirModal(key,{vigente:vigente});
+        });
+        return true;
+      };
+      return true;
     });
   });
 }
@@ -52348,6 +52393,7 @@ function _svRestoreOTListReturn() {
 }
 var _svAperturaOTToken = 0;
 function abrirOTConCarga(id, vigenteOrigen) {
+  window._otVolverSoporte=null;
   _svRememberOTListReturn(id);
   var token = ++_svAperturaOTToken;
   return window.SisVentas.carga.ejecutar('Cargando orden de trabajo…', function() {
@@ -55290,6 +55336,7 @@ function aplicarVistaTecnicoOT() {
 function imprimirOT() { abrirModalImprimir('ot', 'Orden de trabajo ' + otActualId); }
 
 function volverListaOT() {
+  window._otVolverSoporte=null;
   if (typeof verOT === 'function') verOT._svAperturaToken = (verOT._svAperturaToken || 0) + 1;
   _block('ot-list-view');
   _hide('ot-detalle-view');
@@ -55301,6 +55348,9 @@ function volverListaOT() {
 }
 
 function volverDesdeDetalleOT() {
+  var soporte=window._otVolverSoporte;
+  window._otVolverSoporte=null;
+  if (soporte && soporte()) return;
   var ventaId = window._otOrigenVentaId;
   if (!ventaId) {
     volverListaOT();
@@ -61621,7 +61671,9 @@ async function guardarGestionCategoria(accion,boton) {
  function wrap(name,domain,resolve=args=>args[0]){const original=window[name];if(typeof original!=='function')throw Error('Falta la acción '+name);let token=0;
   window[name]=function(...args){const requested=resolve(args),row=record(domain,requested);if(!row||!row._svListSummary&&!(domain==='ordenes_trabajo'&&name==='verOT'))return original.apply(this,args);const key=row.fbKey||requested,current=++token,self=this;
    if(domain==='ordenes_trabajo'&&name==='verOT'&&row._svListSummary!==true&&row._svPagedSummary!==true&&key===window.otActualId&&window.SVClientHistoryOriginalRuntime?.claimsPointView('ordentrabajo')===true)return original.apply(self,args);
-   const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;if(domain==='ordenes_trabajo'&&name==='verOT'&&args[1]?.claimSale&&(!window.SVSaleOTLink.matchesClaim(args[1].claimSale,full,key)||full.id!==args[1].expectedNumber))throw Error('El vínculo del reclamo cambió.');expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
+   const task=async()=>{const full=domain==='ordenes_trabajo'?await _svLoadOTViewRecord(key):await api.detail(domain,key);if(current!==token)return;
+    if(name==='spAbrirModal' && args[1]?.vigente && !args[1].vigente(full))return;
+    if(domain==='ordenes_trabajo'&&name==='verOT'&&args[1]?.claimSale&&(!window.SVSaleOTLink.matchesClaim(args[1].claimSale,full,key)||full.id!==args[1].expectedNumber))throw Error('El vínculo del reclamo cambió.');expose(domain,key,full);const out=original.apply(self,args);api.open(domain,key);return out;};
    const result=window.SisVentas?.carga?.ejecutar?window.SisVentas.carga.ejecutar('Cargando detalle…',task):task();return Promise.resolve(result).catch(error=>{if(error.name!=='AbortError')notify('No se pudo abrir el detalle: '+error.message);});
   };
  }

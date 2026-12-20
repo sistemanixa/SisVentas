@@ -83,3 +83,55 @@ test('Sin acceso a OT el reclamo queda abierto',()=>{
  const f=fixture('admin');f.c.PERMISOS_ROLES.admin.bloqueados.push('ordentrabajo');
  f.c.spVerOT('ot1');a.equal(f.c.SP_MODAL_KEY,'r');a.deepEqual(f.opened,[]);
 });
+function fromClaim(role){
+ const f=fixture(role),{c}=f;
+ Object.assign(c,{SisVentas:{carga:{ejecutar:async(_,fn)=>fn()}},CustomEvent:Event,
+  _block(){},_hide(){},renderOTTabla(){},_svRestoreOTListReturn(){},
+  verOT:key=>{c.otActualId=key;f.opened.push(key)}});
+ load(c,['volverListaOT','volverDesdeDetalleOT']);
+ c.otData[0].reclamoKey='r';
+ c.SP_DATA.r.id='R-1';
+ c.SP_DATA.other={...c.SP_DATA.r,id:'R-2'};
+ c.spVerOT('ot1');
+ a.equal(c.otActualId,'ot1');a.equal(c.SP_MODAL_KEY,null);
+ return f;
+}
+for(const role of ['admin','tecnico'])test('Volver desde OT recupera sólo el reclamo de partida '+role,()=>{
+ const {c,by,calls}=fromClaim(role);
+ c.volverDesdeDetalleOT();
+ a.ok(by('page-soporte').classList.contains('active'));
+ a.equal(c.SP_MODAL_KEY,'r');a.equal(by('sp-modal').style.display,'flex');
+ a.equal(c.otActualId,null);a.deepEqual(calls,[]);
+});
+for(const [reason,change] of Object.entries({
+ actor:c=>c.fbAuth.currentUser={uid:'u'},base:c=>c.fbDB={},rol:c=>c.currentRole='tecnico',
+ permiso:c=>c.PERMISOS_ROLES.admin.bloqueados.push('soporte'),
+ revision:c=>c.PERMISOS_ROLES.admin.indiceRevision=99,
+ ficha:c=>c.otActualId='ot2',otraApertura:c=>c._svAperturaOTToken++,
+ eliminado:c=>delete c.SP_DATA.r,vinculo:c=>c.SP_DATA.r.otKey='ot2',
+ inverso:c=>c.otData[0].reclamoKey='other',reemplazo:c=>c.SP_DATA.r=c.SP_DATA.other
+}))test('OT no restaura reclamo obsoleto por '+reason,()=>{
+ const {c}=fromClaim('admin');change(c);c.volverDesdeDetalleOT();a.equal(c.SP_MODAL_KEY,null);
+});
+for(const mode of ['vigente','otra ficha','sesión','vínculo','navegación'])test('Retorno con lectura puntual de reclamo: '+mode,async()=>{
+ const {c}=fromClaim('admin');
+ let finish,job;
+ const reads=[],opened=[];
+ c.SP_DATA.r._svListSummary=true;
+ c.SisVentas.carga.ejecutar=(_,task)=>job=task();
+ c.SVRecordLists={detail:(domain,key)=>{reads.push([domain,key]);return new Promise(resolve=>finish=resolve)},open:(domain,key)=>opened.push(key)};
+ const start=source.indexOf(' const api=window.SVRecordLists;if(!api)return;',source.indexOf('// Point detail is prepared'));
+ const end=source.indexOf(" wrap('verOT'",start);
+ a.ok(start>0&&end>start);
+ vm.runInContext("(function(){"+source.slice(start,end)+"wrap('spAbrirModal','reclamos');})();",c);
+ c.volverDesdeDetalleOT();
+ a.deepEqual(reads,[['reclamos','r']]);
+ if(mode==='otra ficha'){c.spAbrirModal('other');c.spCerrarModal();}
+ if(mode==='sesión')c._svOperacionesSesionEpoch=1;
+ if(mode==='navegación')c.showPage('ordentrabajo');
+ finish({...c.SP_DATA.r,_svListSummary:false,otKey:mode==='vínculo'?'otro':'ot1'});
+ await job;
+ a.equal(c.SP_MODAL_KEY,mode==='vigente'?'r':null);
+ a.deepEqual(opened,mode==='vigente'?['r']:[]);
+ a.equal(c.SP_DATA.r._svListSummary,mode!=='vigente');
+});
