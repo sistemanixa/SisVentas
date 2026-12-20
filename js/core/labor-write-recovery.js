@@ -198,9 +198,11 @@
    if(attempt.status==='sending')return {status:'pending'};
    const user=root.fbAuth?.currentUser,current=uid();if(!current||current!==attempt.uid||root._impersonacionOriginal)throw fail('SV_LABOR_SESSION','Volvé a tu cuenta para consultar el guardado.');
    checking=attempt;emit();
+   let assertCurrent;
    try{
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Error('Servicio no disponible');
-    const opened=owner,valid=root.svCapturarContextoOperacion?.(),assertCurrent=()=>{if(opened!==owner||!opened?.()||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
+    const opened=owner,valid=root.svCapturarContextoOperacion?.();
+    assertCurrent=()=>{if(opened!==owner||!opened?.()||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
     const body=JSON.stringify({id:attempt.id,digest:attempt.digest});let response;
     for(let refresh=0;refresh<2;refresh++){
      assertCurrent();const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);assertCurrent();
@@ -223,6 +225,10 @@
     }
     else if(data.status!=='pending')throw Error('No se recibió una confirmación definitiva.');
     return {status:data.status};
+   }catch(error){
+    // Las promesas rechazadas tampoco deben entregar errores a otra sesión.
+    assertCurrent?.();
+    throw error;
    }finally{if(checking===attempt){checking=false;emit();}}
   }
   async function checkReference({id,digest}={}){

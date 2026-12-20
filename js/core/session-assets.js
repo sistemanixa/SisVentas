@@ -36,10 +36,13 @@
         if (error) {
           error.code='SV_ASSET_LOAD';error.message+=' ['+name+']';script.remove();
           try { if (sameContext(context)) await window.SVSessionRecovery?.diagnoseLocalServer?.(error); } catch (_) {}
-          if (sameContext(context)) {
-            lastFailure={context:context,detail:{module:name,src:asset.src,time:new Date().toISOString(),message:error.message}};
-            console.warn('[SisVentas] fallo de módulo',lastFailure.detail);
+          // La descarga compartida no debe propagar el diagnóstico de otra sesión.
+          if (!sameContext(context)) {
+            reject(Object.assign(new Error('La sesión cambió.'),{name:'AbortError'}));
+            return;
           }
+          lastFailure={context:context,detail:{module:name,src:asset.src,time:new Date().toISOString(),message:error.message}};
+          console.warn('[SisVentas] fallo de módulo',lastFailure.detail);
           reject(error);
         }
         else resolve();
