@@ -33,6 +33,13 @@ function checkCycle(sale,ref,key){
     (sale.conversionId!==undefined&&(!sale.presupuestoFbKey||typeof sale.conversionId!=='string'||!sale.conversionId)))
   throw fail(409,'La venta o su conversión cambió. Volvé a abrir la ficha.','SV_PAYMENT_SALE_CHANGED');
 }
+// Fijar la identidad y el pago anulado, sin congelar el saldo de la venta.
+// El recibo anterior sólo guardaba claves reutilizables y no prueba el ciclo.
+function annulmentDigest(link,sale,payment){
+ return digest({schema:1,link,ventaId:String(sale.id||sale.numero||link.ventaKey),
+  presupuestoFbKey:sale.presupuestoFbKey,conversionId:sale.conversionId,
+  payment:Index.normalizeRtdb(payment)});
+}
 function collectionResult(payment,sale,saleKey,collectionOperation){
  // Collection permission never grants the caller the commercial document.
  const venta=publicFields(sale,['id','idOriginal','numeroOriginal','ventaIdOriginal','numero','ventaId','idVenta','nro','codigo','ventaFbKey','ventaKey','cliente','clienteFbKey','clienteKey','clienteId','idCliente','direccion','dir','direccionInstalacion','totalPagado','pagado','montoPagado','estadoPago','comisionHabilitada']);
@@ -86,10 +93,15 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
    // Keep the two read phases separate. The pool preserves receipt order
    // and drains in-flight work on error before we exit this attempt.
    const links=result.links||[];
+   if(action==='anular'&&(!Array.isArray(links)||links.length!==1||typeof result.annulmentDigest!=='string'))
+    throw fail(409,'El recibo de anulación requiere revisión.');
    const rows=await pool(links,async link=>{
     const payment=await store.readAsUser('sisventas/pagos/'+link.pagoKey,actor),sale=await store.read('sisventas/ventas/'+link.ventaKey);
     if(!payment||!sale)throw fail(409,'El cobro está confirmado, pero su venta o registro ya no está disponible');
     checkCycle(sale,payment,link.ventaKey);
+    if(action==='anular'&&(payment.anulado!==true||payment.estado!=='anulado'||
+       result.annulmentDigest!==annulmentDigest(link,sale,payment)))
+     throw fail(409,'La anulación ya no corresponde al registro actual.');
     return {hash:digest(sale),view:collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined)};
    });
    for(const row of rows){saleDigests.push(row.hash);out.push(row.view);}
@@ -149,14 +161,21 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
    }
    const snapshot=await load(scope,actor,[body.ventaKey]),sale=snapshot.sales[body.ventaKey],payment=snapshot.payments[body.pagoKey];
    if(!payment||!Index.belongsToSale(payment,sale))throw fail(409,'No se pudo identificar la venta de este cobro');
+   if(!validPayment(payment))throw fail(409,'El cobro ya está anulado.','SV_PAYMENT_ALREADY_ANNULLED');
    for(const p of snapshot.bySale[body.ventaKey])if(validPayment(p))checkCycle(sale,p,body.ventaKey);
    const next={...payment,anulado:true,estado:'anulado',anuladoFecha:String(body.fecha||new Date(now()).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'})),anuladoPor:person.name,anuladoMotivo:String(body.motivo||'').slice(0,2000)};
    const related=snapshot.bySale[body.ventaKey].map(p=>p.fbKey===body.pagoKey?next:p);
    const totals=summary(sale,related),patch={['sisventas/pagos/'+body.pagoKey]:next,['sisventas/ventas/'+body.ventaKey+'/totalPagado']:totals.pagado,['sisventas/ventas/'+body.ventaKey+'/estadoPago']:totals.estadoPago};
-   await scope.update(patch);confirmedRows=[collectionResult(next,{...sale,totalPagado:totals.pagado,estadoPago:totals.estadoPago},body.ventaKey)];return {ok:true,committed:true,links:[{pagoKey:body.pagoKey,ventaKey:body.ventaKey}]};
+   await scope.update(patch);confirmedRows=[collectionResult(next,{...sale,totalPagado:totals.pagado,estadoPago:totals.estadoPago},body.ventaKey)];
+   const link={pagoKey:body.pagoKey,ventaKey:body.ventaKey};
+   return {ok:true,committed:true,links:[link],annulmentDigest:annulmentDigest(link,sale,next)};
   });
-  if(confirmedRows)return {...result,resultados:confirmedRows,replayed:false};
-  try{return await hydrate(actor,result,captured,body.kind,body.id);}
+  try{
+   const response=confirmedRows?{...result,resultados:confirmedRows,replayed:false}:
+    await hydrate(actor,result,captured,body.kind,body.id);
+   delete response.annulmentDigest;
+   return response;
+  }
   catch(_){throw fail(503,'El cobro se guardó, pero no se pudo recuperar su resultado. Consultá la operación antes de repetirlo.','SV_LABOR_COMMIT_UNCONFIRMED');}
  }
  return {authorize,execute,capability:()=>enabled};

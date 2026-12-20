@@ -299,3 +299,84 @@ for(const mode of ['legacy','wrong-id','missing-id','new-cycle'])test('Cobro ant
   assert.deepEqual(copy(f.state.sisventas),before);
  }
 });
+
+function annulCase(cycle=true){
+ const origin={presupuestoFbKey:'pp',...(cycle?{conversionId:'cycle1'}:{})};
+ const sale={id:'V1',total:100,totalPagado:20,...origin};
+ const payment={ventaFbKey:'v',ventaId:'V1',monto:20,...(cycle?origin:{})};
+ const f=fixture({sales:{v:sale},payments:{p:payment}});
+ const body={id:'synthetic-annul-cycle',kind:'anular',pagoKey:'p',ventaKey:'v',fecha:'2026-10-20',motivo:'Original'};
+ return {...f,body,run:(extra={})=>f.commands.execute(f.actor,{...body,...extra})};
+}
+for(const change of ['same','other','status-only','flag-only'])test('anulación protegida, nueva operación sobre anulado '+change,async()=>{
+ const f=annulCase();
+ await f.run();
+ const {ventas,pagos}=f.state.sisventas;
+ if(change==='other')ventas.v.conversionId='cycle2';
+ if(change==='status-only')delete pagos.p.anulado;
+ if(change==='flag-only')delete pagos.p.estado;
+ const before=copy(f.state.sisventas);
+ await assert.rejects(f.run({id:'synthetic-repeat-annul',motivo:'Cambio'}),{statusCode:409});
+ assert.deepEqual(f.state.sisventas,before);
+ assert.equal(f.commits.length,1);assert.equal(f.get('sv_labor_receipts/synthetic-repeat-annul'),null);
+});
+
+for(const change of ['both','active','old-receipt','number','budget','amount','missing-cycle'])test('anulación protegida, sin vista ante '+change,async()=>{
+ const f=annulCase();
+ await f.run();
+ const {ventas,pagos}=f.state.sisventas;
+ const receipt=f.state.sv_labor_receipts[f.body.id];
+ if(change==='old-receipt')receipt.result={ok:true,committed:true,links:[{pagoKey:'p',ventaKey:'v'}]};
+ if(change==='both')ventas.v.conversionId=pagos.p.conversionId='cycle2';
+ if(change==='active'){delete pagos.p.anulado;delete pagos.p.estado;}
+ if(change==='number')ventas.v.id=pagos.p.ventaId='V2';
+ if(change==='budget')ventas.v.presupuestoFbKey=pagos.p.presupuestoFbKey='pp2';
+ if(change==='amount')pagos.p.monto=70;
+ if(change==='missing-cycle'){delete ventas.v.conversionId;delete pagos.p.conversionId;}
+ ventas.v.totalPagado=70;
+ const before=copy(f.state.sisventas);
+ await assert.rejects(f.run(),e=>e.code==='SV_LABOR_COMMIT_UNCONFIRMED'&&e.statusCode===503&&!e.resultados);
+ assert.equal(f.commits.length,1);assert.deepEqual(f.state.sisventas,before);
+});
+
+for(const cycle of [false,true])test('anulación protegida, reenvío conserva una escritura y permite saldo vigente, UUID '+cycle,async()=>{
+ const f=annulCase(cycle);
+ const ack=await f.run();
+ assert.equal(ack.resultados[0].venta.totalPagado,0);
+ assert.equal(ack.resultados[0].pago.anulado,true);
+ const body=f.register(30);
+ Object.assign(body.opciones.solicitudes[0],{ventaId:'V1',...(cycle?{conversionId:'cycle1',presupuestoFbKey:'pp'}:{})});
+ await f.commands.execute(f.actor,body);
+ const replay=await f.run();
+ assert.equal(replay.replayed,true);assert.equal(replay.currentView,true);
+ assert.equal(replay.resultados[0].venta.totalPagado,30);
+ assert.equal(replay.resultados[0].pago.anuladoMotivo,'Original');
+ assert.equal(f.commits.length,2);
+ for(const result of [ack,replay])assert.equal(Object.hasOwn(result,'annulmentDigest'),false);
+ assertIndex(f);
+});
+
+test('anulación protegida, recibo histórico sin ciclo no relee importes ni habilita otro envío',async()=>{
+ const f=annulCase(false);
+ await f.run();
+ const receipt=f.state.sv_labor_receipts[f.body.id];
+ delete receipt.result.annulmentDigest;
+ const before=copy(receipt);
+ let reads=0;
+ const read=f.store.readAsUser;
+ f.store.readAsUser=async(...args)=>{reads++;return read(...args);};
+ await assert.rejects(f.run(),{code:'SV_LABOR_COMMIT_UNCONFIRMED'});
+ assert.equal(reads,0);assert.equal(f.commits.length,1);
+ assert.deepEqual(receipt,before);
+});
+
+test('anulación protegida, la sustitución de venta y pago por otro ciclo activo no expone su saldo',async()=>{
+ const f=annulCase();
+ await f.run();
+ const {ventas,pagos}=f.state.sisventas;
+ ventas.v={...ventas.v,conversionId:'cycle2',totalPagado:75};
+ pagos.p={ventaFbKey:'v',ventaId:'V1',monto:75,presupuestoFbKey:'pp',conversionId:'cycle2'};
+ const before=copy(f.state.sisventas);
+ await assert.rejects(f.run(),e=>e.code==='SV_LABOR_COMMIT_UNCONFIRMED'&&!e.resultados);
+ assert.deepEqual(f.state.sisventas,before);assert.equal(f.commits.length,1);
+});
