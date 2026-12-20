@@ -547,3 +547,169 @@ test('F4 · indicador sin domicilio incompatible con sede o dirección',async t=
  await v.click('principal','grupo');
  a.deepEqual(v.events,[]);a.deepEqual(v.live(),v.before);
 });
+
+// F4/F7. Segunda conexión a la base ficticia para modelar una edición concurrente.
+const f47Digest=require('../cotizador/labor-guard').digest;
+const f47File=f=>path.join(f.directory,'client-coordinator.sqlite');
+function f47Edit(file,key,edit){
+ const db=new DatabaseSync(file);
+ try{
+  const row=db.prepare('SELECT body,hash FROM records WHERE k=?').get(key);
+  const data=JSON.parse(row.body);a.equal(f47Digest(data),row.hash);
+  edit(data);
+  a.equal(db.prepare('UPDATE records SET body=?,hash=? WHERE k=? AND hash=?')
+   .run(JSON.stringify(data),f47Digest(data),key,row.hash).changes,1);
+ }finally{db.close();}
+}
+const f47Faults=[
+ ['sede sin enlace','sisventas/clientes_unificados_indice',x=>delete x.segunda],
+ ['propietario actual','sisventas/credencialesPorCliente',x=>x.principal.demoA.owner='otro'],
+ ['propietario legacy','sisventas/credenciales',x=>x['102'].demoB.owner='otro'],
+ ['identidad de marcador renovada','sisventas/credenciales',x=>{x['102'].nuevo=x['102'].demoB;delete x['102'].demoB;}],
+ ['revocación del perfil','sv_chat_roles',x=>x.u.activo=false],
+ ['revisión de acceso retirada','sv_access_resets',x=>x.u.required=true]
+];
+for(const [i,[name,key,change]] of f47Faults.entries())test('F47 · cambio posterior a preview · '+name,async t=>{
+ const f=await setup(t),{host}=f.connect(),r=await preview(host);
+ const file=f47File(f);
+ f47Edit(file,key,change);
+ const latest=rows(file);
+ const reason=['index','credential-marker','credential-marker','source','busy','busy'][i];
+ await a.rejects(host.send('confirm',r),{code:i===0?'SV_CLIENT_DELETE_REVIEW':'SV_LOCAL_DELETE_REVIEW',reason});
+ a.equal(host.current(),reason!=='busy');
+ a.deepEqual(rows(file),latest);
+ a.equal(f.read('sv_labor_receipts/'+r.id),null);
+ a.equal(f.read('head','meta'),null);a.equal(f.read(r.id,'archives'),null);
+ a.equal(fs.existsSync(path.join(f.directory,'vault')),false);
+});
+function f47Args(f,receipt,name){
+ return {mode:'v4-fictional',vault:path.join(f.directory,'vault'),destination:path.join(f.directory,name),uid:'u',receipt};
+}
+test('F47 · verificar otra vez la copia antes de entregarla al operador',async t=>{
+ const f=await setup(t),{host}=f.connect(),r=await preview(host);
+ const receipt=await host.send('confirm',r),active=rows(f47File(f));
+ const archive=f.read(r.id,'archives');
+ const original=await host.send('backup',r);
+ a.deepEqual(original,receipt);
+ for(const [i,[,key,change]] of f47Faults.slice(0,4).entries()){
+  const file=restore(f47Args(f,original,'scratch-'+i));
+  const verified=rows(file);
+  a.deepEqual(JSON.parse(verified.find(row=>row.k===key).body),archive.originals[key]);
+  f47Edit(file,key,change);
+  const db=new DatabaseSync(file,{readOnly:true});
+  try{a.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');}finally{db.close();}
+
+  const copyVault=path.join(f.directory,'copy-'+i);
+  fs.mkdirSync(copyVault);
+  fs.copyFileSync(file,path.join(copyVault,receipt.backupHash+'.sqlite'),fs.constants.COPYFILE_EXCL);
+  const args={...f47Args(f,original,'reject-'+i),vault:copyVault};
+  a.throws(()=>restore(args),{reason:'snapshot-proof'});
+  a.equal(fs.existsSync(args.destination),false);
+ }
+ a.deepEqual(await host.send('backup',r),receipt);
+ a.deepEqual(rows(f47File(f)),active);
+});
+test('F47 · sesión vencida tras leer respaldo · límite del restaurador offline',async t=>{
+ const f=await setup(t),{host,user}=f.connect(),r=await preview(host);
+ const receipt=await host.send('confirm',r),active=rows(f47File(f));
+ a.deepEqual(await host.send('backup',r),receipt);
+ user.sessionId='otra-sesion';
+ a.equal(host.current(),false);
+ await a.rejects(host.send('backup',r),{reason:'busy'});
+ const args=f47Args(f,receipt,'offline-only');
+ // El utilitario local valida el UID del archivo, no consulta sesiones.
+ const copy=restore(args);
+ a.equal(JSON.parse(rows(copy).find(row=>row.k==='sisventas/clientes').body).segunda.id,'102');
+ a.deepEqual(rows(f47File(f)),active);
+});
+
+const {openTrial}=require('../cotizador/client-restore-trial-v4');
+async function trialFixture(t,...options){
+ const gates=[];
+ t.after(()=>{for(const gate of gates)gate.close();});
+ const f=await setup(t,...options);
+ return {...f,gates};
+}
+function trial(f,user,checkpoint){
+ const gate=openTrial({kind:'v4-fictional',directory:f.directory,session:()=>user,checkpoint});
+ f.gates.push(gate);return gate;
+}
+test('F47 · recuperación autorizada de una copia independiente y de un solo uso',async t=>{
+ const f=await trialFixture(t,false,undefined,sharedContact),{host,user}=f.connect();
+ const r=await preview(host),before=rows(f47File(f));
+ const receipt=await host.send('confirm',r),active=rows(f47File(f));
+ const gate=trial(f,user),handle=await gate.prepare(r);
+ const other=trial(f,f.connect('v').user);
+ await a.rejects(other.prepare(r));await a.rejects(other.recover(handle));
+ await a.rejects(gate.recover({...handle}));
+ const copy=await gate.recover(handle);
+ a.equal(copy.sourceCut,f.read(r.id,'reviews').cutId);a.equal(copy.id,r.id);a.equal(copy.revision,receipt.cutId);
+ a.deepEqual(copy.records,Object.fromEntries(before.map(row=>[row.k,JSON.parse(row.body)])));
+ copy.records['sisventas/clientes'].otro.nombre='copia';
+ await a.rejects(gate.recover(handle));
+ a.deepEqual(await host.send('backup',r),receipt);
+ a.deepEqual(rows(f47File(f)),active);
+});
+for(const phase of ['antes','después'])for(const reason of ['sesión','revisión','perfil','permiso']){
+ test('F47 · perder '+reason+' '+phase+' de copiar impide entregar',async t=>{
+  const f=await trialFixture(t),{host,user}=f.connect(),r=await preview(host,site('segunda'));
+  const receipt=await host.send('confirm',r);
+  const advance=async()=>{
+   if(reason==='sesión')user.sessionId='sesion-renovada';
+   if(reason==='permiso')f47Edit(f47File(f),'sv_permisos',x=>x.admin.indiceRevision++);
+   if(reason==='perfil')f47Edit(f47File(f),'sv_chat_roles',x=>x.u.activo=false);
+   if(reason==='revisión'){
+    const next=await preview(host);
+    a.equal((await host.send('confirm',next)).status,'committed');
+   }
+  };
+  let staged=0;
+  const gate=trial(f,user,async()=>{staged++;if(phase==='después')await advance();});
+  const handle=await gate.prepare(r);
+  if(phase==='antes')await advance();
+  await a.rejects(gate.recover(handle),e=>e.code==='SV_RESTORE_DENIED'&&!e.message.includes(f.directory)&&!e.path);
+  a.equal(staged,phase==='antes'?0:1);await a.rejects(gate.recover(handle));
+  a.equal(f.read('sisventas/clientes').segunda,undefined);
+  a.equal(!!f.read('sisventas/clientes').principal,reason!=='revisión');
+  a.equal(f.read('sv_labor_receipts/'+r.id).result.backupHash,receipt.backupHash);
+  a.ok(fs.existsSync(path.join(f.directory,'vault',receipt.backupHash+'.sqlite')));
+ });
+}
+test('F47 · una copia íntegra con referencia ajena rota queda retenida',async t=>{
+ const f=await trialFixture(t,false,s=>{
+  s.sisventas.clientes_unificados.grupo2.sedes.sede_otro.legacyId='incompatible';
+ },sharedContact);
+ const {host,user}=f.connect(),r=await preview(host);
+ const receipt=await host.send('confirm',r),active=rows(f47File(f));
+ a.deepEqual(await host.send('backup',r),receipt);
+ let checked=false;
+ const gate=trial(f,user,()=>{checked=true;}),handle=await gate.prepare(r);
+ await a.rejects(gate.recover(handle),{code:'SV_RESTORE_DENIED'});
+ a.equal(checked,false);
+ a.deepEqual(rows(f47File(f)),active);
+ a.deepEqual(await host.send('backup',r),receipt);
+});
+
+test('F47 · recuperación de dos cortes exige revisar cada uno con la revisión vigente',async t=>{
+ const f=await trialFixture(t),{host,user}=f.connect();
+ const first=await preview(host,site('segunda')),original=rows(f47File(f));
+ const one=await host.send('confirm',first),middle=rows(f47File(f));
+ const second=await preview(host),two=await host.send('confirm',second);
+ const gate=trial(f,user);
+ for(const [ref,expected] of [[first,original],[second,middle]]){
+  const handle=await gate.prepare(ref);
+  a.equal(handle.revision,two.cutId);
+  a.equal(handle.sourceCut,ref===first?host.databaseId:one.cutId);
+  const out=await gate.recover(handle);
+  a.deepEqual(out.records,Object.fromEntries(expected.map(x=>[x.k,JSON.parse(x.body)])));
+ }
+ a.equal(f.read('head','meta'),two.cutId);
+});
+test('F47 · bóveda inaccesible no devuelve ruta privada',async t=>{
+ const f=await trialFixture(t),{host,user}=f.connect(),r=await preview(host);
+ const receipt=await host.send('confirm',r);
+ const gate=openTrial({kind:'v4-fictional',directory:f.directory,vault:path.join(f.directory,'ausente'),session:()=>user});
+ f.gates.push(gate);
+ await a.rejects(gate.prepare(r),e=>e.code==='SV_RESTORE_DENIED'&&!e.path&&!e.message.includes(f.directory));
+ a.deepEqual(await host.send('backup',r),receipt);
+});
