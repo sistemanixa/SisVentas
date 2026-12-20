@@ -18,6 +18,10 @@ Coordinación comunicó a las 14:55 ART que las raíces completas `sv_sale_finan
 | Interfaz | 93966562 y 3b492279 revalidan sede y contexto al duplicar presupuesto o venta. | QA 6ca8004a, escritorio con datos ficticios. Presupuesto con domicilio 0102, cantidad 4 y precio 200. Venta con 16 ítems, precio 137 y costo 37. Se revisó la copia sin guardar. |
 | Paquete y vuelta | La reconstrucción inicial produjo los 452 archivos exactos. El generador rechazó una huella de servicio distinta antes de crear la salida. El servicio svc-b conservó el aprobador de Compras y cerró las dependencias de 314 módulos locales por inspección de require literales. | No iniciar el retorno con operaciones sin conciliar. |
 
+## Corte de rendimiento
+
+[Mediciones locales y límites](tiempos-relevo.md). El corte 61a48cc3 conserva la negociación previa de pagos. El servicio reducido svc-d tiene huella `0c5b99a6019f71890e2ca68b4e3fc37156dd86df19a4c9b00898031ad7a82947` y 314 módulos locales en el grafo estático con la base. Se mantiene el aprobador de Compras. La prueba de recepción usó un puerto de ensayo. Sin exclusión verificable y proveedor compatible, la recepción de V4 permanece cerrada. El servicio anterior requiere confirmar su capacidad real antes de todo cobro. El ensayo de reducción de una lectura del guard de escritura quedó fuera del montaje.
+
 ## Armado local
 
 Desde un checkout limpio del commit elegido, con Node y Git disponibles, ejecutar `node scripts/v4-local-pair.cjs CAPA SERVICIO HUELLA DESTINO`. CAPA contiene únicamente los dos archivos adicionales que se leen en `css/sv-ui.css` y `js/modules/sv-ui.js`. SERVICIO debe proporcionar `pins.json` y `service/` del armado comercial revisado. HUELLA es el SHA-256 hexadecimal de los bytes UTF-8 de JSON.stringify del objeto leído de pins.json, conservando el orden. DESTINO debe ser un directorio nuevo fuera del checkout.

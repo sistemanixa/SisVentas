@@ -1,6 +1,6 @@
 ## V4 local · 20 de diciembre de 2026 · relevo desde bf5026c0
 
-Integración en curso en codex/v4-integral-1912. [Matriz de nueve controles](v4/matriz-relevo-12h.md) y [condiciones de reversión](v4/acta-reversion-ot-compras.md). El corte 4e2b3a36 conserva el perfil de tres índices de lectura y exige respaldo para retirar ventas. Las pruebas de escritura usaron entradas ficticias. El paquete con servicio reducido se construye por separado. La recepción directa por línea está en revisión. Mantener la versión instalada y sus diarios. Sin publicación, migraciones ni cambios de permisos.
+Integración en curso en codex/v4-integral-1912. [Matriz de nueve controles](v4/matriz-relevo-12h.md) y [condiciones de reversión](v4/acta-reversion-ot-compras.md). El corte 4e2b3a36 conserva el perfil de tres índices de lectura y exige respaldo para retirar ventas. Las pruebas de escritura usaron entradas ficticias. El paquete con servicio reducido se construye por separado. La recepción independiente por línea sigue bloqueada por el contrato de aprobación y proyección. [Tiempos de uso diario](v4/tiempos-relevo.md) en 61a48cc3 y servicio local svc-d. Las 38 comprobaciones focales de integración pasaron. Se conserva la consulta previa de capacidad de pago desde c0e20b95. Mantener la versión instalada y sus diarios. Sin publicación, migraciones ni cambios de permisos.
 
 ## V4 local · 20 de diciembre de 2026 · congelado 5c4219c0
 
