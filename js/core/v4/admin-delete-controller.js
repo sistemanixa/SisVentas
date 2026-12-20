@@ -145,9 +145,10 @@
     return dispatch('cancel',t,true);
    });
   }
-  function resolve(ref){
+  function resolve(ref,{pendingOnly=false}={}){
    return run('resolve',ref,()=>{
     const t=ref?ticket(ref):pending();requireState(t,'TICKET');
+    if(pendingOnly)requireState(matches(t,pending()||{}),'JOURNAL');
     return dispatch('resolve',t);
    });
   }

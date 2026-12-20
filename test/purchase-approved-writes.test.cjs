@@ -47,3 +47,22 @@ for(const [client,issuer]of [[null,'demo-pagos123'],['demo-pagos123',null],['dem
   assert.equal(f.listeners.size,0);
  });
 }
+for(const stage of ['approval','receipt','projection'])test('OC · conserva el reemplazo durante '+stage,async()=>{
+ const f=fixture(),job=f.api.execute({kind:'receipt',input:{orderKey:'order'}});
+ const other={operationId:'otherOrder',kind:'receipt',input:{orderKey:'otra'},phase:'request'};
+ await tick();
+ if(stage==='approval')f.descriptors.set('actor',other);
+ f.emit('sv_purchase_approvals/operation1',f.approval);
+ if(stage!=='approval'){
+  await tick();
+  if(stage==='receipt')f.descriptors.set('actor',other);
+  f.emit('sv_purchase_receipts/operation1',{operationId:'operation1',actorUid:'actor',committed:true});
+  if(stage==='projection'){
+   await tick();f.descriptors.set('actor',other);f.emit('sv_purchase_pending/operation1',null);
+  }
+ }
+ await assert.rejects(job,{code:'SV_PURCHASE_UNRESOLVED'});
+ assert.deepEqual(f.descriptors.get('actor'),other);
+ assert.equal(f.writes.length,stage==='approval'?1:2);
+ assert.equal(f.listeners.size,0);
+});

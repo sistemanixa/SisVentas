@@ -129,17 +129,17 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |asistente.consultar|[renderProductosAsistente](../js/app.v4.0.0.js#L43569)|—|local|productos, categorias|mapped|
 |asistente.dictado|[text](../js/modules/ai-dictation.js#L29)|—|external|audio|pending|
 |balancecompra.cancelar-preparacion|[plan](../js/core/purchase-exterior-ports.v1.js#L18) · [plan](../js/core/purchase-exterior-review.v1.js#L53)|—|firebase|listas_materiales, compras_resumen, ordenes, Graph|pending|
-|balancecompra.close-exterior-purchase|[captureExteriorDraft](../js/modules/purchase-orders.js#L843)|[runExteriorDirect](../js/modules/purchase-orders.js#L851)|mixed|listas_materiales, ordenes|pending|
-|balancecompra.close-purchase|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.confirm|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.close-exterior-purchase|[captureExteriorDraft](../js/modules/purchase-orders.js#L861)|[runExteriorDirect](../js/modules/purchase-orders.js#L869)|mixed|listas_materiales, ordenes|pending|
+|balancecompra.close-purchase|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.confirm|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
 |balancecompra.consultar|[renderBalanceCompra](../js/app.v4.0.0.js#L12399)|—|local|listas_materiales, ordenes|mapped|
-|balancecompra.discard-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L843)|[runExteriorDirect](../js/modules/purchase-orders.js#L851)|firebase|listas_materiales, ordenes|pending|
-|balancecompra.discard-preparation|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.joint-split|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.materialize-split|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.recover-journal|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
-|balancecompra.save-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L843)|[runExteriorDirect](../js/modules/purchase-orders.js#L851)|firebase|listas_materiales, ordenes|pending|
-|balancecompra.save-materials|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.discard-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L861)|[runExteriorDirect](../js/modules/purchase-orders.js#L869)|firebase|listas_materiales, ordenes|pending|
+|balancecompra.discard-preparation|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.joint-split|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.materialize-split|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.recover-journal|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
+|balancecompra.save-draft|[captureExteriorDraft](../js/modules/purchase-orders.js#L861)|[runExteriorDirect](../js/modules/purchase-orders.js#L869)|firebase|listas_materiales, ordenes|pending|
+|balancecompra.save-materials|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|listas_materiales, ventas, ordenes|pending|
 |caja.consultar|[fbCargarCaja](../js/app.v4.0.0.js#L29655)|—|firebase|caja|mapped|
 |caja.guardar|[fbCargarCaja](../js/app.v4.0.0.js#L29655)|[_cajaGuardarIntento](../js/app.v4.0.0.js#L33283)|firebase|caja|pending|
 |catalogo.consultar|[renderCatalogo](../js/app.v4.0.0.js#L23750)|—|local|productos, categorias|mapped|
@@ -214,14 +214,14 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |ordenes.analizar-pdf|[analyze](../js/modules/purchase-pdf-import.js#L67)|—|external|PDF|pending|
 |ordenes.consultar|[fbCargarOrdenes](../js/app.v4.0.0.js#L32370)|—|firebase|ordenes, proveedores|mapped|
 |ordenes.desvincular|[preview](../js/core/purchase-order-links.v1.js#L9)|—|local|ordenes, listas_materiales, ventas|pending|
-|ordenes.edit-order|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
-|ordenes.manual-order|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
-|ordenes.order-cancel-received|[detail](../js/modules/purchase-orders.js#L628)|[cancelOrder](../js/core/financial-commands.js#L287)|mixed|ordenes, /compras/ordenes|mapped|
-|ordenes.order-delete|[detail](../js/modules/purchase-orders.js#L628)|[deleteOrder](../js/core/financial-commands.js#L188)|mixed|ordenes, /compras/ordenes|mapped|
-|ordenes.order-reconcile|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
-|ordenes.order-status|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
-|ordenes.receipt|[prepare](../js/modules/purchase-orders.js#L2185) · [prepare](../js/core/purchase-order-receipt-adapter.v1.js#L28)|[commit](../js/modules/purchase-orders.js#L2193) · [commit](../js/core/purchase-order-receipt-adapter.v1.js#L78)|mixed|ordenes, ventas, inventario_operativo, compras_resumen, compareAndUpdate|pending|
-|ordenes.recover-journal|[detail](../js/modules/purchase-orders.js#L628)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
+|ordenes.edit-order|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
+|ordenes.manual-order|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
+|ordenes.order-cancel-received|[detail](../js/modules/purchase-orders.js#L646)|[cancelOrder](../js/core/financial-commands.js#L287)|mixed|ordenes, /compras/ordenes|mapped|
+|ordenes.order-delete|[detail](../js/modules/purchase-orders.js#L646)|[deleteOrder](../js/core/financial-commands.js#L188)|mixed|ordenes, /compras/ordenes|mapped|
+|ordenes.order-reconcile|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
+|ordenes.order-status|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
+|ordenes.receipt|[prepare](../js/modules/purchase-orders.js#L2203) · [prepare](../js/core/purchase-order-receipt-adapter.v1.js#L28)|[commit](../js/modules/purchase-orders.js#L2211) · [commit](../js/core/purchase-order-receipt-adapter.v1.js#L78)|mixed|ordenes, ventas, inventario_operativo, compras_resumen, compareAndUpdate|pending|
+|ordenes.recover-journal|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordentrabajo.archivar|[prepareOTDelete](../js/core/financial-commands.js#L202)|[deletePreparedOT](../js/core/financial-commands.js#L235)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
 |ordentrabajo.checklist|[fbCargarOTs](../js/app.v4.0.0.js#L9084)|[otGuardarChecklistDirecto](../js/app.v4.0.0.js#L55079)|firebase|ordenesTrabajo, productos|pending|
 |ordentrabajo.close|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|server|/ot/ciclo/disponible, /ot/ciclo|mapped|

@@ -127,7 +127,25 @@
   }
   async function verifyCommercialPending(){
     if(!canVerifyPurchasePending()){window.notify?.('No tenés permiso para verificar esta operación pendiente.');return;}
-    try{await commercialBusy('verifyingPurchase','[data-commercial-pending] button',async()=>{var result=await window.SVPurchaseCommercial.resolvePending();state.commercialUncertain=false;applyCommercialPending();if(result.committed){closeOrderDetail();window.notify('Guardado confirmado. Volvé a abrir la compra para ver su estado.');}else window.notify('No se realizó el guardado. Podés revisar los datos y guardar.');});}catch(error){window.notify(error.message);applyCommercialPending();}
+    const context=captureReadContext(),api=window.SVPurchaseCommercial,order=state.activeOrder,list=state.activeList;
+    const epoch=state.epoch,opening=state.detailEpoch,editing=state.editingOrderKey;
+    function current(refreshed=false){
+      return api===window.SVPurchaseCommercial&&sameReadContext(context)&&epoch===state.epoch&&(refreshed||opening===state.detailEpoch)&&
+        order===state.activeOrder&&list===state.activeList&&editing===state.editingOrderKey;
+    }
+    if(!current())return;
+    try{
+      await commercialBusy('verifyingPurchase','[data-commercial-pending] button',async()=>{
+        const result=await api.resolvePending();
+        if(!current())return;
+        if(typeof result?.committed!=='boolean'){window.notify('No se pudo verificar el intento anterior. Revisá la compra.');return;}
+        state.commercialUncertain=false;
+        applyCommercialPending(); // Puede invalidar detailEpoch al actualizar sus propios controles.
+        if(!current(true))return;
+        if(result.committed){closeOrderDetail();window.notify('Guardado confirmado. Volvé a abrir la compra para ver su estado.');}
+        else window.notify('No se realizó el guardado. Podés revisar los datos y guardar.');
+      });
+    }catch(error){if(current()){window.notify(error.message);applyCommercialPending();}}
   }
   async function commercialBusy(key,selector,task){
     if(state[key])throw Error('Ya se está guardando esta compra.');state[key]=true;var button=document.querySelector(selector),label=button&&button.innerHTML;

@@ -38,3 +38,17 @@ test('a missing intent on readback stops the first request',async()=>{
  await assert.rejects(f.api.execute('receipt',{orderKey:'order',lines:[]},snapshot),session);
  assert.equal(f.writes.length,0);
 });
+for(const entry of ['resolvePending','resolveReceipt'])for(const step of ['token','get','ack'])test('F2 · '+entry+' conserva otro intento durante '+step,async()=>{
+ const f=fixture();f.seed(f.a,'pending_first_123');
+ const swap=()=>f.seed(f.a,'pending_other_456');
+ if(step==='token')f.setTokenHook(swap);
+ else if(step==='get')f.setGetHook(ref=>{if(ref.path.startsWith('sv_purchase_requests/'))swap();});
+ else f.setUpdateHook(swap);
+ await assert.rejects(f.api[entry]('order'),{code:'SV_PURCHASE_UNRESOLVED'});
+ assert.equal(JSON.parse(f.storage.get(f.key(f.a))).operationId,'pending_other_456');
+ assert.equal(f.writes.length,step==='ack'?1:0);
+ for(const {patch} of f.writes){
+  const [command]=Object.values(patch);
+  assert.equal(command.kind,'resolve');assert.equal(command.input.targetOperationId,'pending_first_123');
+ }
+});

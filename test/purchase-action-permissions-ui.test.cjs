@@ -93,3 +93,22 @@ test('La recepción y la anulación no se pisan durante resolución ni abren dos
   assert.deepEqual(order,before);
  });
 }
+for(const mode of ['ficha','sesión','error','vigente'])test('F2 · verificación tardía de Compras · '+mode,async()=>{
+ const {c,state,document,notes}=fixture({registrarRecepcion:true});
+ let closed=0,verified=0;
+ c.closeOrderDetail=()=>closed++;
+ document.querySelector=()=>null;document.querySelectorAll=()=>[];
+ state.commercialUncertain=true;
+ Object.assign(c.SVPurchaseCommercial,{hasPending:()=>true,canResolvePending:()=>true,
+  resolvePending:async()=>{
+   verified++;
+   if(mode==='sesión')c._svOperacionesSesionEpoch=(c._svOperacionesSesionEpoch||0)+1;
+   if(mode==='ficha'||mode==='error')state.activeOrder={...state.activeOrder};
+   if(mode==='error')throw Error('Error de la ficha anterior');
+   return {committed:true};
+  }});
+ await c.verifyCommercialPending();
+ assert.equal(verified,1);assert.equal(closed,mode==='vigente'?1:0);
+ assert.equal(notes.length,mode==='vigente'?1:0);
+ assert.equal(state.commercialUncertain,mode!=='vigente');
+});

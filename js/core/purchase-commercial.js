@@ -93,18 +93,30 @@
   if(actor.authorityRevision!==session().authorityRevision)throw fail();return writer.execute({kind,input:{...structuredClone(input),expectedHash}});
  }
  async function gatherSources(input){const actor=await ready();if(!allowed(actor,'gather-sources',input)||!input||!Array.isArray(input.sources)||input.sources.length<1||input.sources.length>20)throw fail();const expectedHash=input.preparationKey===null?await Snapshot.digest(null):input.expectedPreparationHash;if(typeof expectedHash!=='string'||!/^[a-f0-9]{64}$/.test(expectedHash))throw fail();return writer.execute({kind:'gather-sources',input:{...structuredClone(input),expectedHash}});}
- async function resolvePending(){await ready();return writer.resolvePending();}
+ async function pendingAtClick(resolveOnly){
+  const uid=root.currentUserUid;
+  if(!uid||root.fbAuth?.currentUser?.uid!==uid||root._impersonacionOriginal)throw fail();
+  const before=pendingFor(uid);
+  const actor=await ready({resolveOnly});
+  const pending=pendingFor(uid);
+  if(canonical(before)!==canonical(pending))throw Object.assign(Error('Cambió la operación pendiente. Revisá la compra antes de verificar.'),{code:'SV_PURCHASE_UNRESOLVED'});
+  return {actor,pending};
+ }
+ async function resolvePending(){
+  const {pending}=await pendingAtClick(false);
+  if(!pending)return {pending:false};
+  return writer.resolvePending(pending.operationId);
+ }
  async function verifyReceiptAccess(){
   const actor=await ready();if(!allowed(actor,'receipt',{}))throw denied();
  }
  async function resolveReceipt(orderKey){
-  const actor=await ready({resolveOnly:true});
+  const {actor,pending}=await pendingAtClick(true);
   if(!actor){
    checkBinding();
    if(hasPending())throw Object.assign(Error('Hay una operación pendiente. Volvé a verificarla.'),{code:'SV_PURCHASE_UNRESOLVED'});
    return {status:'none',orderKey};
   }
-  const pending=pendingFor(actor.uid);
   if(!pending)return {status:'none',orderKey};
   if(pending.kind!=='receipt'||pending.input?.orderKey!==orderKey)throw Object.assign(Error('Verificá la otra operación pendiente antes de recibir esta orden.'),{code:'SV_PURCHASE_UNRESOLVED'});
   const result=await writer.resolvePending(pending.operationId);

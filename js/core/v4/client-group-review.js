@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  // An explicit provider owns the transaction. The UI never deletes child paths.
- const busy=new WeakSet();
+ const busy=new WeakSet(),last=new WeakMap();
  async function review({port,target,title,names,keys,anchorKey=null,current,ask,report}){
   if(!port||!current()||busy.has(port))return;
   busy.add(port);
@@ -10,14 +10,29 @@
    api=root.SVAdminDeleteControllerV4.create(port);
    const outstanding=api.pending();
    if(outstanding){
-    const previous=await api.resolve(outstanding);
-    if(!current())return;
-    if(previous.status==='prepared'){
-     if(await ask('Hay una revisión anterior pendiente. ¿Querés cancelarla antes de continuar?',{titulo:'Revisión pendiente',textoAceptar:'Cancelar revisión'})&&current())
-      return await api.cancel(outstanding);
+    const id=outstanding.id,previous=last.get(port);
+    const same=previous?.id===id&&previous.reviewHash===outstanding.reviewHash&&previous.anchorKey===anchorKey&&previous.scope===target.scope&&
+     previous.groupKey===target.groupKey&&previous.clientKey===target.clientKey;
+    if(!same){
+     const accepted=await ask('Hay una operación anterior pendiente ('+id+'). Puede corresponder a otra ficha. ¿Consultar sólo ese ID? No se enviará una baja.',{titulo:'Verificar operación anterior',textoAceptar:'Consultar estado'});
+     if(accepted!==true||!current())return;
     }
-    return previous;
+    const result=await api.resolve(outstanding,{pendingOnly:true});
+    if(!current())return;
+    if(result.status==='prepared'){
+     if(await ask('La operación '+id+' está preparada y no se confirmó. ¿Cancelar esa revisión?',{titulo:'Revisión pendiente',textoAceptar:'Cancelar revisión'})===true&&current()){
+      const cancelled=await api.cancel(outstanding);
+      if(current()&&same)return cancelled;
+      if(current())await report('Operación '+id+(cancelled.status==='cancelled'?' cancelada.':' pendiente de verificar.'));
+     }
+     return;
+    }
+    if(same)return result;
+    const message={committed:'confirmada',restored:'restaurada',cancelled:'cancelada',stale:'desactualizada',unknown:'sin confirmar'};
+    await report('Operación anterior '+id+': '+message[result.status]+'. No se inició una baja desde esta ficha.');
+    return;
    }
+   last.delete(port);
    const preview=await api.preview(api.request(target));
    if(!current()){await api.cancel(preview);return;}
    const n=preview.counts,group=target.scope==='grupo';
@@ -39,8 +54,14 @@
    const message=[title,question,detail,'Credenciales a eliminar: '+n.credenciales,
      'Se guardará un respaldo antes del borrado. ¿Confirmás?'].join('\n\n');
    const ok=await ask(message,{titulo:group?'Eliminar grupo':'Eliminar domicilio',textoAceptar:'Eliminar definitivamente',peligro:true});
-   if(ok!==true||!current())return await api.cancel(preview);
-   return await api.confirm(preview);
+   if(ok!==true||!current()){
+    const cancelled=await api.cancel(preview);
+    return current()?cancelled:undefined;
+   }
+   const result=await api.confirm(preview);
+   if(!current())return;
+   if(result.status==='unknown')last.set(port,{...preview.target,anchorKey,id:preview.id,reviewHash:preview.reviewHash});
+   return result;
   }finally{api?.dispose();busy.delete(port);}
  }
  root.SVClientGroupReview=Object.freeze({review});

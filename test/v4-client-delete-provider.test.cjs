@@ -41,7 +41,7 @@ function setup(t){
   finally{db.close();}
  }
  t.after(()=>{for(const h of hosts)h.close();fs.rmSync(directory,{recursive:true,force:true});});
- return {start,actor,user,read,originals};
+ return {start,actor,user,read,originals,map,storage};
 }
 for(const scope of ['grupo','principal','segunda'])test('dos sedes inactivas, baja explícita '+scope,async t=>{
  const f=setup(t),{api,host}=await f.start(true,true),before=f.read();
@@ -148,4 +148,40 @@ for(const scenario of ['grupo','principal','segunda','cancel','stale','mismatch'
  }else a.equal(result.status,'committed');
  a.equal(dialogs,1);a.equal(actions.filter(x=>x==='confirm').length,1);
  a.notDeepEqual(f.read(),before);
+});
+for(const mode of ['cerrada','rechaza','consulta','sesión','reemplazo'])test('F4 · revisión de otra sede · '+mode,async t=>{
+ const f=setup(t),first=await f.start(true,true);
+ const p=await first.api.preview(first.api.request(site('segunda')));
+ a.equal((await first.api.confirm(p)).status,'unknown');
+ first.host.close();
+ f.user.sessionId='nueva';
+ const next=await f.start(false),before=f.read(),reports=[],asks=[];
+ let current=true;
+ const port={...next.host,storage:f.storage},storage=f.map;
+ const slot='sv.admin.delete.v4:'+JSON.stringify([port.databaseId,port.uid]);
+ a.equal(storage.get(slot),JSON.stringify(Controller.ticket(p)));
+ const sent=[];
+ port.send=async(action,body)=>{
+  sent.push(action);a.deepEqual(body,Controller.ticket(p));
+  const ack=await next.host.send(action,body);
+  if(mode==='sesión')f.user.sessionId='retirada';
+  if(mode==='cerrada')current=false;
+  return ack;
+ };
+ const job=ui().review({port,target:site('principal'),names:['Principal'],title:'Principal',
+  current:()=>current,ask:msg=>{asks.push(msg);if(mode==="reemplazo")storage.set(slot,JSON.stringify({...Controller.ticket(p),id:require("node:crypto").randomUUID()}));return mode!=='rechaza';},report:msg=>reports.push(msg)});
+ if(mode==='reemplazo')await a.rejects(job,{code:'SV_DELETE_JOURNAL'});else if(mode==='sesión')await a.rejects(job,{code:'SV_DELETE_SESSION'});else a.equal(await job,undefined);
+ a.deepEqual(sent,['rechaza','reemplazo'].includes(mode)?[]:['resolve']);
+ a.equal(asks.length,1);a.ok(asks[0].includes(p.id));a.doesNotMatch(asks[0],/Principal|Segunda/);
+ a.equal(reports.length,mode==='consulta'?1:0);
+ if(mode==='consulta')a.ok(reports[0].includes(p.id));
+ if(['sesión','rechaza'].includes(mode))a.equal(storage.get(slot),JSON.stringify(Controller.ticket(p)));
+ a.deepEqual(f.read(),before);
+});
+test('F4 · acuse posterior a dejar la sede no anuncia éxito en otra',async t=>{
+ const f=setup(t),{host}=await f.start(),mem=new Map(),sent=[];let current=true;
+ const port={...host,storage:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)},
+  send:async(action,body)=>{sent.push(action);const r=await host.send(action,body);if(action==='confirm')current=false;return r;}};
+ const result=await ui().review({port,target:site('segunda'),names:['Segunda'],current:()=>current,ask:()=>true,report:a.fail});
+ a.deepEqual(sent,['preview','confirm']);a.equal(result,undefined);
 });
