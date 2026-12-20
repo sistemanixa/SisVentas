@@ -146,6 +146,15 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
      if(!(amount>0)||Money.cents(Money.decimal(amount))>Money.cents(Money.decimal(available))||(s.pago?.saldoTotalSolicitado===true&&amount!==available))throw fail(409,'El saldo de '+(sale.id||s.ventaId||'')+' cambió. Revisá la imputación antes de reintentar.','SV_PAYMENT_BALANCE_CHANGED');
      if(await scope.get('sisventas/pagos/'+paymentKey))throw fail(409,'La clave del cobro ya existe sin una operación confirmada','SV_PAYMENT_KEY_EXISTS');
      const nextPaid=Money.sum([prior,amount]),payment={...(s.pago||{}),fbKey:paymentKey,venta:String(sale.id||s.ventaId||key),ventaId:String(sale.id||s.ventaId||key),ventaFbKey:key,ventaKey:key,monto:amount,totalVenta:total,saldoAnterior:available,saldoRestante:Math.max(0,Money.sum([total,-nextPaid])),origen:String(o.origen||'cobranzas'),grupoPago:o.grupoPago,pagoGrupoTotal:totalRequested,imputacionOrden:i+1,imputacionesTotal:o.solicitudes.length};
+     if(payment.origen==='cuenta_corriente'||Object.hasOwn(payment,'clienteFbKey')||Object.hasOwn(payment,'clienteKey')){
+      // La cabecera es común. La identidad de cada imputación viene de su venta bajo el mismo bloqueo.
+      const clientKey=sale.clienteFbKey||sale.clienteKey||'';
+      if(String(payment.clienteFbKey||payment.clienteKey||'')!==String(clientKey)||
+         (payment.clienteKey&&String(payment.clienteKey)!==String(clientKey)))
+       throw fail(409,'El cliente de la venta cambió. Volvé a abrir la cuenta.','SV_PAYMENT_SALE_CHANGED');
+      payment.cliente=sale.cliente||'';
+      payment.clienteFbKey=clientKey;
+     }
      delete payment.conversionId;delete payment.presupuestoFbKey;
      if(sale.conversionId!==undefined)payment.conversionId=sale.conversionId;
      if(sale.presupuestoFbKey!==undefined)payment.presupuestoFbKey=sale.presupuestoFbKey;
@@ -156,6 +165,10 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
      rows.push(collectionResult(payment,{...sale,totalPagado:nextPaid,estadoPago:patch['sisventas/ventas/'+key+'/estadoPago']},key,body.id));
     }
     patch[group]={...(o.cabecera||{}),grupoPago:o.grupoPago,origen:String(o.origen||'cobranzas'),monto:totalRequested,pagoKeys:paymentKeys,adjuntoKey:attachmentKey,cantidadImputaciones:links.length,usuario:o.usuario||person.name,ts:Number(o.ts)||now(),commandId:body.id,commandDigest:digest(body)};
+    if(o.origen!=='cuenta_corriente'&&links.length===1){
+     const saved=patch['sisventas/pagos/'+links[0].pagoKey];
+     if(Object.hasOwn(saved,'clienteFbKey'))Object.assign(patch[group],{cliente:saved.cliente,clienteFbKey:saved.clienteFbKey});
+    }
     if(o.comprobante){const attachment='sisventas/cobros_adjuntos/'+attachmentKey;if(await scope.get(attachment))throw fail(409,'La referencia del comprobante ya está ocupada');patch[attachment]=o.comprobante;}
     await scope.update(patch);confirmedRows=rows;return {ok:true,committed:true,grupoPago:o.grupoPago,links};
    }

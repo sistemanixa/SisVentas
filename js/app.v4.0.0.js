@@ -8141,6 +8141,16 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
         imputacionOrden:indice + 1,
         imputacionesTotal:solicitudes.length
       });
+      if (origen === 'cuenta_corriente' || Object.hasOwn(pago,'clienteFbKey') || Object.hasOwn(pago,'clienteKey')) {
+        // El titular de la cuenta puede agrupar ventas de varias sedes.
+        var claveClienteVenta = venta.clienteFbKey || venta.clienteKey || '';
+        if (String(pago.clienteFbKey || pago.clienteKey || '') !== String(claveClienteVenta) ||
+            (pago.clienteKey && String(pago.clienteKey) !== String(claveClienteVenta))) {
+          throw Error('El cliente de la venta cambió. Volvé a abrir la cuenta.');
+        }
+        pago.cliente = venta.cliente || '';
+        pago.clienteFbKey = claveClienteVenta;
+      }
       if (metaComprobante) {
         pago.comprobanteAdjunto = metaComprobante;
         pago.comprobanteRef = adjuntoKey;
@@ -8162,6 +8172,10 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
       usuario:opciones.usuario || (typeof currentUser !== 'undefined' ? currentUser : '') || '',
       ts:Number(opciones.ts) || Date.now()
     });
+    if (origen !== 'cuenta_corriente' && confirmados.length === 1 && Object.hasOwn(confirmados[0].pago,'clienteFbKey')) {
+      cabecera.cliente = confirmados[0].pago.cliente;
+      cabecera.clienteFbKey = confirmados[0].pago.clienteFbKey;
+    }
     updates['cobros_grupos/' + grupo] = cabecera;
     if (opciones.comprobante) updates['cobros_adjuntos/' + adjuntoKey] = opciones.comprobante;
     var propietario = await leer('control_cobros');
@@ -29601,7 +29615,7 @@ async function confirmarPagoCuentaCorriente() {
         var pagoKey = window.fbPush(window.fbRef(window.fbDB, 'sisventas/pagos')).key;
         var pago = {
           fbKey:pagoKey, venta:venta.id||venta.fbKey, ventaId:venta.id||venta.fbKey, ventaFbKey:venta.fbKey,
-          cliente:window._ccNombreActual||venta.cliente||'', clienteFbKey:venta.clienteFbKey||venta.clienteKey||window._ccClienteKeyActual||'',
+          cliente:venta.cliente||'', clienteFbKey:venta.clienteFbKey||venta.clienteKey||'',
           monto:item.monto, moneda:'ARS', montoOriginal:item.monto, tipoCambio:1, totalVenta:_svTotalVentaCanonico(venta),
           saldoAnterior:item.saldoAnterior, saldoRestante:item.saldoRestante, medio:medio, fecha:fecha, obs:referencia,
           usuario:currentUser||'', ts:Date.now()+indice, origen:'cuenta_corriente', grupoPago:grupo,

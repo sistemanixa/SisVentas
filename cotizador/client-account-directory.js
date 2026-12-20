@@ -21,6 +21,14 @@ async function resolve(source,{read,previous=null,preserveUnresolved=false}={}){
  let steps=0;for(const key of pending){if(++steps>256)throw fail();const client=await readPoint(ROOT+'/clients/'+key);if(!client){if(required.has(key))throw fail();continue;}clients[key]=client;const entry=await readPoint(ROOT+'/index/'+key);if(entry){index[key]=entry;const group=entry.clienteKey;if(!M.key(group))throw fail();if(!Object.hasOwn(structures,group)){structures[group]=await readPoint(ROOT+'/structures/'+group)||{};const principal=structures[group].principalLegacyFbKey;if(principal){if(!M.key(principal))throw fail();pending.add(principal);}}}if(client.clientePrincipalFbKey){if(!M.key(client.clientePrincipalFbKey))throw fail();pending.add(client.clientePrincipalFbKey);}}
  const model=Identity.create({clients,index,structures}),calculated=model.resolve(source),frozen=preserveUnresolved&&previous&&['legacy','unresolved','ambiguous'].includes(previous.status),identity=frozen?{...previous,label:calculated.label}:preserveUnresolved&&previous?.status==='linked'&&calculated.accountKey!==previous.accountKey&&['legacy','unresolved'].includes(calculated.status)?{...previous,status:'unresolved',recordKey:''}:calculated;
  if(identity.status==='linked'&&clients[identity.recordKey]?.nombre)identity.label=String(clients[identity.recordKey].nombre).slice(0,300);
- return{identity,address:frozen?{key:'',status:previous.status==='ambiguous'?'ambiguous':'unknown'}:model.resolveAddress(source),dependencies:[...dependencies].sort(),identityStamp:stamp(source)};
+ // La cuenta se agrupa por titular. La fila representa al cliente de la venta,
+ // nunca al domicilio de instalación ni a una coincidencia por nombre.
+ const key=String(source.clienteFbKey||source.clienteKey||'');
+ let rowLabel=identity.label;
+ if(identity.status==='linked'&&key&&key!==identity.recordKey){
+  const record=Object.hasOwn(clients,key)&&model.resolveAddress({clienteFbKey:key}).key===key?clients[key]:null;
+  rowLabel=String(record?.nombre||source.cliente||'Sin cliente').slice(0,300);
+ }
+ return{identity,rowLabel,address:frozen?{key:'',status:previous.status==='ambiguous'?'ambiguous':'unknown'}:model.resolveAddress(source),dependencies:[...dependencies].sort(),identityStamp:stamp(source)};
 }
 module.exports={ROOT,prepare,update,resolve,stamp,hash};

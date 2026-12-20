@@ -37,8 +37,15 @@ async function prepare({sources,generation,commercialGeneration,revision=1,accou
  const common={sales:sources.sales,payments:sources.payments,owner,revision};
  const accounts=await Accounts.prepare({...common,customers:sources.customers,budgets:sources.budgets,owners,generation});
  const identities=Object.fromEntries(Object.keys(sources.sales).map(key=>[key,accounts.patch[P.ROOT+'/sources/sales/'+key].identity]));
- const sales=Object.fromEntries(Object.entries(sources.sales).map(([key,row])=>[key,identities[key].status==='linked'?{...row,cliente:identities[key].label}:row]));
- const commercial=await Commercial.prepare({...common,sales,clientKey:(row,key)=>identities[key].status==='linked'?identities[key].sourceKey:M.clientIdentity(row),generation:commercialGeneration,nativeCollections:true});
+ // Usar las mismas etiquetas por fila que el escritor incremental, sin tocar originales.
+ function namedRows(kind,rows){
+  return Object.fromEntries(Object.entries(rows).map(([key,row])=>{
+   const member=accounts.patch[P.ROOT+'/sources/'+kind+'/'+key];
+   return [key,member.identity.status==='linked'?{...row,cliente:member.public.client}:row];
+  }));
+ }
+ const sales=namedRows('sales',sources.sales),payments=namedRows('payments',sources.payments);
+ const commercial=await Commercial.prepare({...common,sales,payments,clientKey:(row,key)=>identities[key].status==='linked'?identities[key].sourceKey:M.clientIdentity(row),generation:commercialGeneration,nativeCollections:true});
  const membership=Membership.buildIndex(sources.payments,{generation:commercialGeneration,ready:true});
  const coverage=accounts.patch[P.ROOT+'/coverage/all'],evidence=accounts.patch[P.ROOT+'/ownerEvidence'];
  if(coverage?.ownerEvidenceVersion!==1||evidence?.salesRecords!==Object.keys(sources.sales).length||evidence.generation!==generation||evidence.revision!==revision)throw Error('La evidencia de responsables está incompleta.');
