@@ -23,7 +23,7 @@
    if(root.navigator?.onLine===false)throw fail('SV_FINANCIAL_OFFLINE','Sin conexión. Reintentá cuando vuelva Internet.',503);
    let release;try{release=root.SVForegroundSession?.holdDatabase?.();return await task();}finally{try{release?.();}catch(_){/* No cambia un acuse confirmado. */}}
   }
-  async function request(path,body,session,{capability=false,orderDelete=false,signal}={}){
+  async function request(path,body,session,{capability=false,orderDelete=false,signal,onAnnulConflict}={}){
    let attempted=false;
    const check=()=>{signal?.throwIfAborted();session.check();};
    try{
@@ -49,6 +49,8 @@
     if(capability&&[404,405].includes(response.status))return {payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1}};
     if(!response.ok||!data||data.ok!==true||!capability&&data.committed!==true){
      const correction=path==='/operaciones/ot/corregir-producto-instalado',error=fail(data?.code||(correction&&response.status===404?'SV_OT_INSTALLED_PRODUCT_UNAVAILABLE':'SV_LABOR_COMMIT_UNCONFIRMED'),data?.mensaje||data?.message||'No se pudo confirmar la operación. Revisá su estado antes de reintentar.',response.status||503);
+     if(path==='/cobranzas/operacion'&&body.kind==='anular'&&response.status===409&&
+      data?.ok===false&&data.code==='SV_PAYMENT_ALREADY_ANNULLED'&&!Object.hasOwn(data,'committed'))onAnnulConflict?.(error);
      if(correction){error.svOTProductCorrection=true;const denied=['SV_OT_INSTALLED_PRODUCT_REVIEW','SV_OT_INSTALLED_PRODUCT_QUOTE','SV_OT_PRODUCT_QUOTE_UNAVAILABLE','SV_OT_MATERIAL_CORRECTION_STOCK','SV_OT_MATERIAL_REVIEW','SV_OT_INSTALLED_PRODUCT_CONFLICT'];
       if(error.code!=='SV_LABOR_COMMIT_UNCONFIRMED'&&data?.committed!==true&&(response.status===404||response.status===409&&denied.includes(error.code)||response.status===503&&error.code==='SV_OT_INSTALLED_PRODUCT_DISABLED'))error.svOTProductCorrectionRejected=true;
      }throw error;
@@ -107,7 +109,13 @@
    // producir un segundo envío por un doble clic durante ese await.
    active.promise=(async()=>{
     const digest=await hash(active.body);active.session.check();
-    const send=()=>request(active.path,active.body,active.session).then(data=>{project(data);return data;});
+    let annulConflict;
+    const send=()=>{
+     const first=feature==='payments'&&active.body.kind==='anular'&&!active.annulSent;
+     if(first)active.annulSent=true;
+     return request(active.path,active.body,active.session,first?{onAnnulConflict:error=>{annulConflict=error;}}:{}).then(data=>{project(data);return data;});
+    };
+    if(feature==='payments'&&active.body.kind==='anular')send.isAnnulConflict=error=>!!error&&error===annulConflict;
     let data=await recovery.execute({uid:active.session.uid,id:active.body.id,digest},send,active.session.check);
     // Recovery conserva sólo uid/id/digest. Una confirmación manual retoma
     // exactamente el mismo comando para hidratar sus registros autorizados.

@@ -151,7 +151,8 @@
    else if(!error)try{attempt.validate();}catch(changed){error=changed;}
    if(error)attempt.reject(error);else attempt.resolve(result);
   }
-  function uncertain(error){
+  function uncertain(error,send){
+   if(error?.statusCode===409&&error.code==='SV_PAYMENT_ALREADY_ANNULLED'&&send?.isAnnulConflict?.(error)===true)return false;
    if(error?.svOTProductCorrectionRejected===true)return false;
    if(error?.svOTProductCorrection===true&&error?.code==='SV_CAS_CONFLICT')return true;
    if(error?.statusCode===409&&error?.code==='SV_SALE_DELETE_OT_PHYSICAL')return false;
@@ -179,7 +180,7 @@
     attempt.sent=true;return send();
    }).then(result=>finish(attempt,result),async error=>{
     if(attempts.get(attempt.id)!==attempt)return;
-    if(!uncertain(error)){finish(attempt,null,error);return;}
+    if(!uncertain(error,send)){finish(attempt,null,error);return;}
     attempt.rejectionError=error?.statusCode===409&&/^SV_OT_[A-Z0-9_]+$/.test(error?.code||'')?error:
      Object.assign(fail('SV_LABOR_REJECTED',error?.message||'El intento no se guardó. Podés volver a intentarlo.'),{cause:error});
     if(meta.otClose===true&&error?.statusCode===409&&attempt.current()){

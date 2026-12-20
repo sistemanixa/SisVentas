@@ -7957,6 +7957,9 @@ function _cobroObservarContexto() {
   ['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(evento) {
     document.addEventListener('sisventas:'+evento, _cobroLimpiarIntentosSesion);
   });
+  document.addEventListener('sisventas:labor-write-recovery',function(){
+    if (!window._cobroGuardadoEnCurso && typeof _cobroBotonGuardar === 'function') _cobroBotonGuardar(false);
+  });
   window._cobroIntentosEscucha = true;
 }
 
@@ -7981,7 +7984,7 @@ function _cobroPrepararIntento(firma, datos, slot) {
   return payload;
 }
 
-function _cobroLimpiarIntentosSesion() {
+function _cobroLimpiarIntentosSesion(evento) {
   // Retirar el formulario no resuelve el intento ni borra su referencia de consulta.
   if (window._cobroIntento || window._cobroGuardadoEnCurso) window._cobroFormularioRetirado = true;
   if (window._ccPagoIntento || window._pagoCuentaGuardando) window._ccFormularioRetirado = true;
@@ -7993,9 +7996,11 @@ function _cobroLimpiarIntentosSesion() {
   window._cobroIntento = null;window._ccPagoIntento = null;
   window._cobroOperacionGuardado = null;window._pagoCuentaOperacion = null;
   window._cobroGuardadoEnCurso = false;window._pagoCuentaGuardando = false;
+  if (typeof _cobroBotonGuardar === 'function') _cobroBotonGuardar(false, null, evento?.type === 'sisventas:session-ended');
 }
 
 function _cobroReiniciarIntento(slot) {
+  if (slot === 'cobranzas') _cobroObservarContexto();
   window.SVLaborWriteRecovery?.assertAvailable();
   var cuenta = slot === 'cuenta';
   if (cuenta ? window._pagoCuentaGuardando : window._cobroGuardadoEnCurso) throw new Error('Hay un cobro en proceso. Esperá su confirmación antes de abrir otro.');
@@ -36426,16 +36431,20 @@ function _guardarVentaConCreditosHistoricosAtomico(venta) {
 }
 window.creditoHistoricoDisponible = creditoHistoricoDisponible;
 
-function _cobroBotonGuardar(ocupado, texto) {
+function _cobroBotonGuardar(ocupado, texto, sesionCerrada) {
   var btn = document.querySelector('#page-cobranzas button[onclick="registrarPago()"]');
   if (!btn) return;
-  if (ocupado) {
+  var autorizado = !sesionCerrada && !window._impersonacionOriginal && !!currentUserUid &&
+    window.fbAuth?.currentUser?.uid === currentUserUid && window.tienePermiso?.('cobranzas.registrar') === true;
+  btn.hidden = !autorizado;
+  if (btn.style) btn.style.display = autorizado ? '' : 'none';
+  if (ocupado && autorizado) {
     if (!btn.dataset.svTextoOriginal) btn.dataset.svTextoOriginal = btn.innerHTML;
     btn.disabled = true;
     btn.setAttribute?.('aria-busy','true');
     btn.innerHTML = '<span class="sv-operation-spinner" aria-hidden="true"></span> ' + (texto || 'Registrando cobro…');
   } else {
-    btn.disabled = false;
+    btn.disabled = !autorizado || !!window._cobroFormularioRetirado || !!window.SVLaborWriteRecovery?.state?.();
     btn.removeAttribute?.('aria-busy');
     if (btn.dataset.svTextoOriginal) btn.innerHTML = btn.dataset.svTextoOriginal;
     delete btn.dataset.svTextoOriginal;
