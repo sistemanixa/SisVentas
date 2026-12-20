@@ -49464,10 +49464,17 @@ window.SVBudgetLevels = (function(){
         var el=f&&by(f.id);if(el){el.value=f.value;if(el.type==='checkbox')el.checked=f.checked;}
       });
       var result=finish();
-      if(!saved && state?.valid() && _svElementoVisible(by('ppto-list-view'))){
-        var anchor=row(state.key);
-        if(anchor)apply(state.position,anchor);
-        else by('ppto-buscar')?.focus({preventScroll:true});
+      var active=document.activeElement;
+      var restoreFocus=!saved || (by('page-presupuesto')?.classList.contains('active') &&
+        (!active || active===document.body || active.closest?.('#ppto-form-view')));
+      if(restoreFocus && state?.valid() && _svElementoVisible(by('ppto-list-view'))){
+        var anchor=state.key && row(state.key);
+        if(_svElementoVisible(anchor))apply(state.position,anchor);
+        else {
+          apply(state.position,null);
+          var search=by('ppto-buscar');
+          if(_svElementoVisible(search))search.focus({preventScroll:true});
+        }
       }
       return result!==false && _svElementoVisible(by('ppto-list-view'));
     }

@@ -119,3 +119,33 @@ test('El número automático de solo lectura no ensucia el presupuesto',async()=
  f.c.svConfirm=async()=>{calls++;return false;};await f.c.volverListaPpto();
  a.equal(calls,0);a.equal(f.doc.activeElement,f.edit());a.deepEqual(f.records,f.baseline);
 });
+for(const mode of ['misma fila','filtrada','oculta','otra página','otra sesión','foco nuevo']){
+ test('Guardado confirmado · '+mode,()=>{
+  const f=fixture(),{c,doc}=f,button=doc.createElement('button');
+  f.form.appendChild(button);button.focus();
+  const original=c.renderPptoTabla;
+  c.renderPptoTabla=()=>{
+   original();
+   if(mode==='filtrada')f.row().remove();
+   if(mode==='oculta')f.row().hidden=true;
+   if(mode==='otra página')f.page.classList.remove('active');
+   if(mode==='otra sesión')c.currentUserUid='otro';
+   if(mode==='foco nuevo')f.filter.focus();
+  };
+  f.list.scrollTop=0;f.list.scrollLeft=0;
+  f.filter.value='';f.search.value='nuevo';
+  c._pptoGuardadoEnCurso=true;
+  c._pptoEditandoFbKey=c._pptoEditandoId=c._pptoEditorBase=null;
+  c.volverListaPpto(true);
+  a.ok(!f.list.hidden&&f.form.hidden&&f.detail.hidden);
+  a.equal(f.search.value,'nuevo');a.equal(f.filter.value,'');
+  a.deepEqual(f.records,f.baseline);
+  if(mode==='otra página'||mode==='otra sesión'){
+   a.notEqual(doc.activeElement,f.row());a.notEqual(doc.activeElement,f.search);return;
+  }
+  if(mode==='foco nuevo'){a.equal(doc.activeElement,f.filter);return;}
+  const target=mode==='misma fila'?f.row():f.search;
+  a.ok(doc.activeElement===target,'El foco debe volver a la fila por clave o al buscador visible');
+  a.deepEqual([f.page.scrollTop,f.list.scrollTop,f.list.scrollLeft],[82,333,46]);
+ });
+}
