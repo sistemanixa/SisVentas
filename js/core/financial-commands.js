@@ -70,6 +70,8 @@
      if(root.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion!==1||service!==root.SISVENTAS_FUNCTIONS?.cotizadorProveedor)throw unavailable();
     };
     session.check();
+    // No inferir una capacidad ante una respuesta vacía. Se exige al aplicar el lote.
+    if(root.SISVENTAS_FUNCTIONS.paymentReceiptInline===true){session.paymentInline=true;return;}
     // Un doble clic comparte la consulta en curso, nunca una capacidad de otro cobro.
     if(paymentCheck&&paymentCheck.service===service&&same(paymentCheck.session,session))return paymentCheck.promise;
    }else if(capabilities&&same(capabilities.session,session))return capabilities.promise;
@@ -115,11 +117,12 @@
    else{const available=feature==='otDelete'&&requiredVersion===2
      ? {otDelete:await freshOTDeleteCapability(session)}
      : await flags(session,feature);session.check();
-    if(feature==='payments'&&available.payments.recoveryVersion===1){
+    const inline=feature==='payments'&&session.paymentInline===true;
+    if(feature==='payments'&&(inline||available.payments.recoveryVersion===1)){
      if(typeof root.SVLaborWriteRecovery?.paymentViewPending!=='function')throw fail('SV_LABOR_RECOVERY','Recargá para guardar el cobro.',409);
      paymentView=payload.kind;
     }
-    if(!available[feature].enabled||(requiredVersion!==undefined&&available[feature].version!==requiredVersion)){if(requiredVersion===undefined&&['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
+    if(!inline&&(!available[feature].enabled||(requiredVersion!==undefined&&available[feature].version!==requiredVersion))){if(requiredVersion===undefined&&['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
    // Otro clic pudo completar la consulta de capacidades mientras esperábamos.
    attempt=attempt||(reference&&typeof reference==='object'?rememberedAttempt(reference):null)||pending.get(key);
    if(attempt){attempt.session.check();if(!same(attempt.session,session)||attempt.signature!==signature)throw fail('SV_PAYMENT_ATTEMPT_CHANGED','Hay un intento anterior de guardado. Confirmalo antes de cambiar sus datos.',409);if(attempt.promise)return attempt.promise;}
@@ -139,7 +142,9 @@
     const send=()=>{
      const first=feature==='payments'&&active.body.kind==='anular'&&!active.annulSent;
      if(first)active.annulSent=true;
-     return request(active.path,active.body,active.session,first?{onAnnulConflict:error=>{annulConflict=error;}}:{}).then(data=>{project(data);return data;});
+     // El diario, el digest y la consulta de acuse siguen ligados al comando interior.
+     const wire=active.session.paymentInline?{paymentReceiptViewVersion:1,command:active.body}:active.body;
+     return request(active.path,wire,active.session,first?{onAnnulConflict:error=>{annulConflict=error;}}:{}).then(data=>{project(data);return data;});
     };
     if(feature==='payments'&&active.body.kind==='anular')send.isAnnulConflict=error=>!!error&&error===annulConflict;
     let data=await recovery.execute({uid:active.session.uid,id:active.body.id,digest,...(active.paymentView?{paymentView:active.paymentView,paymentCount:active.body.opciones?.solicitudes?.length??1}:{})},send,active.session.check);

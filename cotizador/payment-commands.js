@@ -174,6 +174,14 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentVi
  async function execute(actor,body){
   if(!enabled)throw fail(503,'El nuevo circuito de cobros todavía no está habilitado','SV_PAYMENTS_NOT_ENABLED');
   if(!actor?.uid||actor.claims?.uid!==actor.uid)throw fail(403,'Sesión requerida');
+  // Un emisor anterior rechaza esta forma por carecer de id/kind en la raíz.
+  // No asignar ID ni cambiar el digest al negociar la recuperación en el mismo POST.
+  const inline=record(body)&&Object.hasOwn(body,'paymentReceiptViewVersion');
+  if(inline){
+   if(paymentView!==true||body.paymentReceiptViewVersion!==1||!Object.hasOwn(body,'command')||Object.keys(body).length!==2)
+    throw fail(400,'No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación.','SV_FINANCIAL_CAPABILITIES');
+   body=body.command;
+  }
   validate(body);
   // Also recheck before receipt recovery, whose callback is intentionally not
   // executed a second time. Current read permission alone is not an action grant.
@@ -189,6 +197,18 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentVi
    if(kind==='registrar'){
     const o=body.opciones,group='sisventas/cobros_grupos/'+o.grupoPago;
     if(await scope.get(group))throw fail(409,'La referencia del cobro ya existe. Revisá la operación antes de volver a guardar.','SV_PAYMENT_GROUP_EXISTS');
+    // El guard conserva estas lecturas sólo en la operación actual. El plan
+    // y el delta del índice vuelven a exigirlas por las mismas rutas exactas.
+    if(inline){
+     Index.validateCoverage(await scope.get(Index.COVERAGE_PATH));
+     const paths=[];
+     for(const s of o.solicitudes){
+      const key=s.pagoKey||s.pago.fbKey;
+      paths.push('sisventas/ventas/'+s.ventaFbKey,'sisventas/pagos/'+key,Index.reversePath(key));
+     }
+     if(o.comprobante)paths.push('sisventas/cobros_adjuntos/'+(o.adjuntoKey||o.grupoPago));
+     await pool(paths,path=>scope.get(path));
+    }
     const snapshot=await load(scope,actor,o.solicitudes.map(s=>s.ventaFbKey)),patch=Object.create(null),links=[],paymentKeys=Object.create(null),rows=[];
     const totalRequested=Money.sum(o.solicitudes.map(s=>s.monto??s.pago?.monto));
     if(o.montoTotal!=null&&Money.cents(Money.decimal(o.montoTotal))!==Money.cents(Money.decimal(totalRequested)))throw fail(400,'Las imputaciones no coinciden con el total recibido');
