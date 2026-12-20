@@ -98,7 +98,7 @@ Con N ventas afectadas e índice montado, el incremento es 2 × (1 + 2N) lectura
 | Imagen y reconstrucción íntegra | `cotizador/sale-financial-dependencies-model.js`, funciones `validateCoverage`, `image`, `sourceDigest` y `prepare` |
 | Control parcial en cobros | `cotizador/sale-financial-dependencies-delta.js`, líneas 11 y 15 de la referencia |
 | Manifiesto 23, SHA256 | `a0f48b69ce8b2948f57cc910c9493b5f9c09b5753a1df8e9697dee1d0a91bafd` |
-| Proyector 22f, SHA256 LF | `055ad0a000fb9cf71128e46dd2234064b70324ff697e5bb152dc0da7770a268c` |
-| Proyector fin22 y 23, SHA256 LF | `1194283574616ce00f24350f7b14f06e07869d7e816ce98b1217319ea20fdc56` |
+| purchase-exterior-close-projections.js en 22f, SHA256 LF | `055ad0a000fb9cf71128e46dd2234064b70324ff697e5bb152dc0da7770a268c` |
+| purchase-exterior-close-projections.js en fin22 y 23, SHA256 LF | `1194283574616ce00f24350f7b14f06e07869d7e816ce98b1217319ea20fdc56` |
 | Evidencia de proyección, SHA256 de final.tap | `307ec242a9c35cb4d498681253ba5385e0593bbe15c4993e7149ef17578e8665` |
 | Evidencia de comandos, SHA256 de payment2.tap | `4db134200a729d2c8ba0e72d1425f826df57384cd8ca155823828a77f45706f7` |
