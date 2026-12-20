@@ -134,3 +134,29 @@ test('Cuenta · domicilio de instalación distinto y venta sin clave de cliente 
   solicitudes:[{ventaFbKey:'v1',ventaId:'V-1',monto:40,pagoKey:'p1',pago:{fecha:'2026-09-23',cliente:'Principal'}}]});
  a.equal(f.db.pagos.p1.cliente,'Venta anterior');a.equal(f.db.pagos.p1.clienteFbKey,'');
 });
+
+for(const kind of ['cuenta','cobranzas']){
+ test('F5 · '+kind+' rechaza referencias de cliente contradictorias en el original aunque coincida el ciclo',async t=>{
+  // Capturar una solicitud legítima. El original que recibe el escritor conserva
+  // la misma venta, conversión y sede, pero declara además la clave de un tercero.
+  const clean=await two(t),o=await operator(clean,kind,kind==='cuenta'?150.25:30);
+  if(kind==='cuenta')await select(clean,o);
+  await o.start();a.equal(clean.db.count(),1,o.notices.join());
+  const body=clean.requests[0],row=body.opciones.solicitudes.find(x=>x.ventaFbKey==='b');
+  const initial=structuredClone(clean.initial);
+  a.equal(row.pago.clienteFbKey,'other');
+  a.equal(row.conversionId,initial.ventas.b.conversionId);a.ok(row.conversionId);
+  initial.clientes.third={id:'third',nombre:'Tercero ficticio'};
+  initial.ventas.b.clienteKey='third';
+  const {createCoordinatedBackend}=require('./helpers/coordinated-backend.cjs');
+  const {createPaymentCommands}=require('../cotizador/payment-commands');
+  const b=await createCoordinatedBackend(initial);
+  a.equal(b.get('sv_client_accounts/v1/sources/sales/b/identity/status'),'ambiguous');
+  const db={ref:path=>({get:async()=>({val:()=>b.get(path)})})};
+  const writer=createPaymentCommands({authorize:b.gateway.authorize,db,guard:b.guard,store:b.store,enabled:true});
+  const actor=await b.gateway.authorize({method:'POST',url:'/cobranzas/operacion',headers:{authorization:'Bearer fixture-token'}});
+  const before=structuredClone(b.state);
+  await a.rejects(writer.execute(actor,body),{statusCode:409,code:'SV_PAYMENT_SALE_CHANGED'});
+  a.equal(b.commits.length,0);a.deepEqual(b.state,before);
+ });
+}

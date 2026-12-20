@@ -22,7 +22,16 @@ function summary(sale,related){const total=Sales.saleTotal(sale),selected=relate
 function publicFields(record,fields){
  const out={};for(const field of fields){const value=record?.[field];if(value===null||['string','boolean'].includes(typeof value)||typeof value==='number'&&Number.isFinite(value))out[field]=value;}return out;
 }
+function clientReference(row){
+ const keys=[row?.clienteFbKey,row?.clienteKey].filter(key=>key!=null&&key!=='');
+ if(keys.some(key=>!(typeof key==='string'&&key.trim()===key&&key.length||Number.isSafeInteger(key))||String(key)!==String(keys[0])))
+  throw fail(409,'La venta tiene referencias de cliente contradictorias. Revisá la ficha.','SV_PAYMENT_SALE_CHANGED');
+ return keys[0]??'';
+}
 function checkCycle(sale,ref,key){
+ const original=clientReference(sale),declared=clientReference(ref);
+ if(declared!==''&&original!==''&&String(original)!==String(declared))
+  throw fail(409,'El cliente de la venta cambió. Revisá la ficha.','SV_PAYMENT_SALE_CHANGED');
  const id=String(sale.id||sale.numero||key);
  const legacyBudget=sale.conversionId===undefined&&ref.presupuestoFbKey===undefined&&
   typeof sale.presupuestoFbKey==='string'&&sale.presupuestoFbKey.length>0&&
@@ -148,9 +157,8 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
      const nextPaid=Money.sum([prior,amount]),payment={...(s.pago||{}),fbKey:paymentKey,venta:String(sale.id||s.ventaId||key),ventaId:String(sale.id||s.ventaId||key),ventaFbKey:key,ventaKey:key,monto:amount,totalVenta:total,saldoAnterior:available,saldoRestante:Math.max(0,Money.sum([total,-nextPaid])),origen:String(o.origen||'cobranzas'),grupoPago:o.grupoPago,pagoGrupoTotal:totalRequested,imputacionOrden:i+1,imputacionesTotal:o.solicitudes.length};
      if(payment.origen==='cuenta_corriente'||Object.hasOwn(payment,'clienteFbKey')||Object.hasOwn(payment,'clienteKey')){
       // La cabecera es común. La identidad de cada imputación viene de su venta bajo el mismo bloqueo.
-      const clientKey=sale.clienteFbKey||sale.clienteKey||'';
-      if(String(payment.clienteFbKey||payment.clienteKey||'')!==String(clientKey)||
-         (payment.clienteKey&&String(payment.clienteKey)!==String(clientKey)))
+      const clientKey=clientReference(sale);
+      if(String(clientReference(payment))!==String(clientKey))
        throw fail(409,'El cliente de la venta cambió. Volvé a abrir la cuenta.','SV_PAYMENT_SALE_CHANGED');
       payment.cliente=sale.cliente||'';
       payment.clienteFbKey=clientKey;
