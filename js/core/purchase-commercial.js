@@ -1,12 +1,24 @@
 (function(root,factory){'use strict';if(typeof module==='object'&&module.exports)module.exports={create:factory};else root.SVPurchaseCommercial=factory(root);})(typeof window==='object'?window:null,function create(root,options){
  'use strict';
+
+
+ function verifyExclusion(protocol,origin,time){
+  const c=protocol?.receiptExclusion;
+  if(protocol?.schema!==1||protocol.ready!==true||protocol.approvalSchema!==2||
+     protocol.paymentHistorySession!==undefined||!c||Object.keys(c).sort().join(',')!=='databaseURL,expiresAt,issuedAt,purpose,schema'||
+     c.schema!==1||c.purpose!=='receipt-v3-exclusive'||c.databaseURL!==origin||
+     typeof origin!=='string'||!/^https:\/\/[a-z0-9.-]+$/.test(origin)||new URL(origin).origin!==origin||
+     !Number.isSafeInteger(c.issuedAt)||!Number.isSafeInteger(c.expiresAt)||c.issuedAt<0||
+     c.expiresAt-c.issuedAt>300000||!Number.isSafeInteger(time)||time<c.issuedAt||time>=c.expiresAt)
+   throw Object.assign(Error('La recepción comercial no está disponible. Podés consultar la orden.'),{code:'SV_OC_EXCLUSION_UNAVAILABLE'});
+ }
  const paymentHistoryDemo=options?.paymentHistoryDemo;
  const Snapshot=typeof module==='object'&&module.exports?require('./purchase-source-snapshot.v1'):root.SVPurchaseSourceSnapshot,Writer=typeof module==='object'&&module.exports?require('./purchase-approved-writes'):root.SVPurchaseApprovedWritesFactory;
  const policy=()=>root.SVPurchaseActionPolicy||(typeof module==='object'&&module.exports?require('./purchase-action-policy.v1'):null);
  const allowed=(actor,kind,input,original)=>policy()?.allowed({role:actor.role,permissions:actor.permissions,kind,input,original})===true;
  const canonical=value=>value===null||typeof value!=='object'?JSON.stringify(value):Array.isArray(value)?
   '['+value.map(canonical).join(',')+']':'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
- const snapshots=new WeakMap();let sdk,writer,tokenSession,binding;
+ const snapshots=new WeakMap(),orderAccess=new WeakMap();let sdk,writer,tokenSession,binding;
  const fail=()=>Object.assign(Error('Volvé a abrir Compras con tu cuenta para guardar.'),{code:'SV_PURCHASE_SESSION'});
  const denied=()=>Object.assign(Error('Tu rol no permite esta acción de Compras. Revisá los permisos en Roles.'),{code:'SV_PURCHASE_DENIED'});
  function databaseId(db,app){
@@ -34,7 +46,7 @@
   const accessVersion=tokenSession.accessVersion;
   return {uid,role,permissions,...(tokenSession.paymentHistorySession?{paymentHistorySession:tokenSession.paymentHistorySession}:{}),permissionRevision:revision,accessVersion,authorityRevision:canonical([binding.database,uid,role,tokenSession.epoch,revision,accessVersion,permissions,...(tokenSession.paymentHistorySession?[tokenSession.paymentHistorySession]:[])])};
  }
- async function ready({resolveOnly=false,verification=false}={}){
+ async function ready({captureOrder=false,exclusive=false,resolveOnly=false,verification=false}={}){
   if(!sdk||!writer||root._impersonacionOriginal)throw fail();checkBinding();
   const user=root.fbAuth?.currentUser,epoch=root._svOperacionesSesionEpoch||0,role=root.currentRole,permissions=root.PERMISOS_ROLES?.[role],authority=canonical(permissions);
   if(!user||root.currentUserUid!==user.uid)throw fail();
@@ -57,8 +69,14 @@
   // La configuración remota nunca habilita el ensayo. La verificación histórica sólo resuelve por ID.
   const normal=protocol?.schema===1&&protocol.paymentHistorySession===undefined;
   if(!(normal||demo&&(verification||protocol.paymentHistorySession===paymentHistoryDemo))||protocol.ready!==true||protocol.approvalSchema!==2)throw Object.assign(Error('El guardado de Compras todavía no está habilitado.'),{code:'SV_PURCHASE_NOT_READY'});
+  if(exclusive){
+   if(!normal||paymentHistoryDemo!==undefined||captured.accessVersion!==null&&(!Number.isSafeInteger(captured.accessVersion)||captured.accessVersion<0))throw fail();
+   verifyExclusion(protocol,binding.database,Date.now());
+  }
   if(demo)captured.paymentHistorySession=protocol.paymentHistorySession;
-  return session();
+  const result=session();
+  if(captureOrder)orderAccess.set(result,structuredClone(protocol));
+  return result;
  }
 
  function notifyStatus(){if(root.document&&typeof root.CustomEvent==='function')root.document.dispatchEvent(new root.CustomEvent('sisventas:purchase-write-status'));}
@@ -89,8 +107,11 @@
   sdk=installed;writer=prepared;
  }
 
- async function capture(path){const actor=await ready();if(typeof path!=='string'||!/^sisventas\/(ordenes|listas_materiales|ventas)\/[-A-Za-z0-9_]{1,160}$/.test(path))throw fail();if(path.startsWith('sisventas/ordenes/')?policy()?.moduleAllowed(actor.role,actor.permissions,'ordenes')!==true:!allowed(actor,'prepare-sale',{}))throw denied();const value=(await sdk.get(sdk.ref(binding.db,path))).val();if(!value||actor.authorityRevision!==session().authorityRevision)throw fail();const result=Object.freeze({path,value:structuredClone(value),expectedHash:await Snapshot.digest(value)});if(actor.authorityRevision!==session().authorityRevision)throw fail();snapshots.set(result,{path,expectedHash:result.expectedHash,authorityRevision:actor.authorityRevision});return result;}
- async function execute(kind,input,snapshot){const actor=await ready();if(!allowed(actor,kind,input))throw denied();let expectedHash;
+ async function capture(path){const actor=await ready({captureOrder:typeof path==='string'&&path.startsWith('sisventas/ordenes/')});if(typeof path!=='string'||!/^sisventas\/(ordenes|listas_materiales|ventas)\/[-A-Za-z0-9_]{1,160}$/.test(path))throw fail();if(path.startsWith('sisventas/ordenes/')?policy()?.moduleAllowed(actor.role,actor.permissions,'ordenes')!==true:!allowed(actor,'prepare-sale',{}))throw denied();const value=(await sdk.get(sdk.ref(binding.db,path))).val();if(!value||actor.authorityRevision!==session().authorityRevision)throw fail();const result=Object.freeze({path,value:structuredClone(value),expectedHash:await Snapshot.digest(value)});if(actor.authorityRevision!==session().authorityRevision)throw fail();snapshots.set(result,{protocol:orderAccess.get(actor),path,expectedHash:result.expectedHash,authorityRevision:actor.authorityRevision});return result;}
+ async function execute(kind,input,snapshot,checkReceipt,localCurrent){
+  const actor=await ready({exclusive:kind==='receipt'&&!!checkReceipt});
+  if(kind==='receipt'){localCurrent?.();checkReceipt?.();}
+  if(!allowed(actor,kind,input))throw denied();let expectedHash;
   if(kind==='manual-order'){if(snapshot)throw fail();expectedHash=await Snapshot.digest(null);}
   else{const saved=snapshots.get(snapshot),domain=kind==='prepare-sale'?'ventas':(['confirm','apply-costs','save-materials','cancel-preparation','discard-preparation','close-purchase','joint-split','materialize-split'].includes(kind)||kind==='recover-journal'&&input.target==='list')?'listas_materiales':'ordenes',id=kind==='recover-journal'?input.key:domain==='ventas'?input.saleKey:domain==='ordenes'?input.orderKey:input.listKey;if(!saved||saved.authorityRevision!==actor.authorityRevision||saved.path!=='sisventas/'+domain+'/'+id)throw fail();expectedHash=saved.expectedHash;}
   if(actor.authorityRevision!==session().authorityRevision)throw fail();return writer.execute({kind,input:{...structuredClone(input),expectedHash}});
@@ -109,6 +130,13 @@
   const {pending}=await pendingAtClick(false);
   if(!pending)return {pending:false};
   return writer.resolvePending(pending.operationId);
+ }
+ function verifyHistoricalReceiptAccess(snapshot){
+  const saved=snapshots.get(snapshot),actor=session();
+  if(!saved?.protocol||saved.authorityRevision!==actor.authorityRevision||
+     paymentHistoryDemo!==undefined||actor.accessVersion!==null&&(!Number.isSafeInteger(actor.accessVersion)||actor.accessVersion<0))throw fail();
+  if(!allowed(actor,'receipt',{}))throw denied();
+  verifyExclusion(saved.protocol,binding.database,Date.now());
  }
  async function verifyReceiptAccess(){
   const actor=await ready({verification:hasPending()});if(!allowed(actor,'receipt',{}))throw denied();
@@ -138,5 +166,5 @@
   catch(error){stop();throw error;}return stop;
  }
 
- return Object.freeze({install,capture,execute,gatherSources,resolvePending,resolveReceipt,verifyReceiptAccess,hasPending,canResolvePending,watchActive});
+ return Object.freeze({install,capture,execute,gatherSources,resolvePending,resolveReceipt,verifyHistoricalReceiptAccess,verifyReceiptAccess,hasPending,canResolvePending,watchActive});
 });

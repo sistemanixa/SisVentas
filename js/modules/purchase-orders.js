@@ -152,7 +152,12 @@
   async function commercialBusy(key,selector,task){
     if(state[key])throw Error('Ya se está guardando esta compra.');state[key]=true;var button=document.querySelector(selector),label=button&&button.innerHTML;
     if(button){button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite" aria-hidden="true"></i> '+button.textContent;}
-    try{return await task();}finally{state[key]=false;if(button&&button.isConnected){var blocked=key!=='verifyingPurchase'&&(state.purchaseCommercialPending===true||window.SVPurchaseCommercial?.hasPending?.());button.disabled=blocked||key==='manualSavePending'&&state.manualSaveCompleted===true;if(blocked)button.dataset.purchasePendingDisabled='true';button.removeAttribute('aria-busy');button.innerHTML=label;}if(key==='receiptBusy')state.refreshReceiptView?.();}
+    try{return await task();}finally{state[key]=false;if(button&&button.isConnected){var blocked=key!=='verifyingPurchase'&&(state.purchaseCommercialPending===true||window.SVPurchaseCommercial?.hasPending?.());button.disabled=blocked||key==='manualSavePending'&&state.manualSaveCompleted===true;if(blocked)button.dataset.purchasePendingDisabled='true';button.removeAttribute('aria-busy');button.innerHTML=label;}if(key==='receiptBusy'){
+      const resume=state.resumeReceiptView;
+      state.resumeReceiptView=null;
+      resume?.();
+      state.refreshReceiptView?.();
+    }}
   }
   var PATH_ORDERS = 'sisventas/ordenes';
   var PATH_LISTS = 'sisventas/listas_materiales';
@@ -662,10 +667,10 @@
     return modal;
   }
 
-  async function detail(path,key){
+  async function detail(path,key,snapshots=commercialSnapshots){
     var uid=window.currentUserUid,user=window.fbAuth?.currentUser,epoch=state.epoch,value;
-    var sourcePath=path+'/'+key;commercialSnapshots.delete(sourcePath);
-    if(window.SVPurchaseCommercial?.capture){try{var captured=await window.SVPurchaseCommercial.capture(sourcePath);commercialSnapshots.set(sourcePath,captured);value=captured.value;}catch(error){if(!['SV_PURCHASE_SESSION','SV_PURCHASE_NOT_READY'].includes(error?.code))throw error;value=(await window.fbGet(window.fbRef(window.fbDB,sourcePath))).val();}}
+    var sourcePath=path+'/'+key;snapshots.delete(sourcePath);
+    if(window.SVPurchaseCommercial?.capture){try{var captured=await window.SVPurchaseCommercial.capture(sourcePath);snapshots.set(sourcePath,captured);value=captured.value;}catch(error){if(!['SV_PURCHASE_SESSION','SV_PURCHASE_NOT_READY'].includes(error?.code))throw error;value=(await window.fbGet(window.fbRef(window.fbDB,sourcePath))).val();}}
     else value=(await window.fbGet(window.fbRef(window.fbDB,sourcePath))).val();
     if(epoch!==state.epoch||uid!==window.currentUserUid||user!==window.fbAuth?.currentUser)throw Error('La sesión cambió. Volvé a abrir el detalle.');
     if(!value)throw Error('El registro ya no está disponible.');return Object.assign({fbKey:key},value);
@@ -2053,11 +2058,30 @@
   async function openOrder(key) {
     var order = state.orders.find(function (o) { return o.fbKey === key || o.numero === key; });
     if (!order && !/^[A-Za-z0-9_-]{1,128}$/.test(String(key||''))) return;
-    var opening=++state.detailEpoch;
-    try{order=await detail(PATH_ORDERS,order?order.fbKey:key);}catch(error){window.notify(error.message);return;}
-    if(opening!==state.detailEpoch)return;
+    const opening=++state.detailEpoch,context=captureReadContext(),captures=new Map();
+    const orderKey=order?order.fbKey:key,path=PATH_ORDERS+'/'+orderKey;
+    state.resumeReceiptView=null;
+    window.SVReceiptBootstrapV4?.bind(window)?.observeConditional?.();
+    try{order=await detail(PATH_ORDERS,orderKey,captures);}catch(error){
+      if(opening===state.detailEpoch&&sameReadContext(context))window.notify(error.message);
+      return;
+    }
+    if(opening!==state.detailEpoch||!sameReadContext(context)||order.fbKey!==orderKey)return;
+    // Publish only the snapshot belonging to the winning detail, even for two reads of the same key.
+    const snapshot=captures.get(path);
+    if(snapshot)commercialSnapshots.set(path,snapshot);
+    else commercialSnapshots.delete(path);
     state.orders=state.orders.map(function(row){return row.fbKey===order.fbKey?order:row;});window.ordenesData=state.orders;
     state.activeOrder = JSON.parse(JSON.stringify(order));
+    const bootstrap=window.SVReceiptBootstrapV4?.bind(window),display=state.activeOrder;
+    if(state.receiptBusy&&bootstrap?.openHistorical){
+      // Retire the previous handle now. Only remount the view when the earlier action has settled.
+      bootstrap.openHistorical(null);
+      state.resumeReceiptView=()=>{
+        if(state.activeOrder===display&&opening===state.detailEpoch&&sameReadContext(context)&&
+           commercialSnapshots.get(path)===snapshot)bootstrap.openHistorical(snapshot);
+      };
+    }else bootstrap?.openHistorical?.(snapshot);
     var modal = ensureModal('oc-order-modal', '980px');
     if(!orderDetailHistory)orderDetailOrigin = document.activeElement;
     var panel = modal.querySelector('.modal'), close = modal.querySelector('.modal-head button');
@@ -2274,33 +2298,60 @@
       current:context=>sameReadContext(context)&&(!ports.sessionCurrent||ports.sessionCurrent()),canReceive:()=>purchaseActionAllowed('receipt')}));
     receiptSession=installed;receiptSessionDatabase=database;state.refreshReceiptView?.();return installed;
   }
-  function installApprovedReceiptSession(){
+  function installApprovedReceiptSession(historical,localCurrent){
     if(state.receiptBusy||receiptSession)throw Error('Ya hay un servicio de recepción instalado.');
     var commercial=window.SVPurchaseCommercial,database=window.fbDB;
     if(!database||typeof commercial?.capture!=='function'||typeof commercial.execute!=='function'||typeof commercial.resolveReceipt!=='function')throw Error('Falta el escritor comercial de recepción.');
     var handles=new WeakMap(),installed;
     function check(context){
+      localCurrent?.();
       if(receiptSession!==installed||database!==window.fbDB||!sameReadContext(context))throw Error('La sesión cambió.');
     }
     installed=Object.freeze({
       async prepare({orderKey,expectedRevision,lines}){
         var context=captureReadContext();check(context);
-        var snapshot=await commercial.capture('sisventas/ordenes/'+orderKey);check(context);
+        if(historical){
+          historical.guard(orderKey);
+          lines=lines.map(({index,quantity,unitCost,providerKey})=>({index,quantity,unitCost,providerKey}));
+        }
+        var path='sisventas/ordenes/'+orderKey;
+        var snapshot=historical?commercialSnapshots.get(path):await commercial.capture(path);check(context);
+        if(!snapshot||historical&&state.purchaseCommercialPending)throw Error('Volvé a abrir la orden antes de recibir.');
         if((snapshot.value._svReadRevision??0)!==expectedRevision)throw Error('La orden cambió. Volvé a abrirla.');
         var handle=Object.freeze({});
-        handles.set(handle,{context,snapshot,input:{orderKey,lines:structuredClone(lines)}});
+        handles.set(handle,{context,snapshot,input:{orderKey,lines:structuredClone(lines)},
+          view:historical?state.activeOrder:null,opening:historical?state.detailEpoch:null});
         return handle;
       },
       async commit(handle){
         var saved=handles.get(handle);
         if(!saved)throw Error('Volvé a revisar la recepción.');
         handles.delete(handle);check(saved.context);
-        var receipt=await commercial.execute('receipt',saved.input,saved.snapshot);check(saved.context);
+        if(historical){
+          check(saved.context);
+          historical.guard(saved.input.orderKey);
+          if(state.purchaseCommercialPending||saved.snapshot!==commercialSnapshots.get(PATH_ORDERS+'/'+saved.input.orderKey))
+            throw Error('La orden cambió. Volvé a abrirla.');
+        }
+        var receipt;
+        try{
+          receipt=await commercial.execute('receipt',saved.input,saved.snapshot,historical?()=>{
+            check(saved.context);historical.guard(saved.input.orderKey);
+            if(saved.view!==state.activeOrder||saved.opening!==state.detailEpoch||
+               state.purchaseCommercialPending||saved.snapshot!==commercialSnapshots.get(PATH_ORDERS+'/'+saved.input.orderKey))
+              throw Error('La orden cambió. Volvé a abrirla.');
+          }:undefined,localCurrent);
+        }catch(error){
+          if(historical&&['SV_OC_EXCLUSION_UNAVAILABLE','SV_PURCHASE_NOT_READY'].includes(error?.code))historical.unavailable();
+          throw error;
+        }
+        check(saved.context);
         if(receipt?.committed!==true)throw Error('La recepción sigue sin confirmarse.');
         return {status:'committed'};
       },
       async resolve(orderKey){
         var context=captureReadContext();check(context);
+        if(historical)historical.guard(orderKey);
         var result=await commercial.resolveReceipt(orderKey);check(context);return result;
       }
     });
@@ -2793,6 +2844,7 @@
   }
 
   function reset() {
+    state.resumeReceiptView=null;
     if(cancellationPort)uninstallCancellation(cancellationPort);
     var balanceView=document.getElementById('balance-compra-content');if(balanceView){balanceView.innerHTML='';delete balanceView._svExteriorMarkup;delete balanceView._svExteriorContext;}clearPurchaseScreenLoaders();exteriorDraftViews.clear();exteriorCardSimulators.clear();stopExteriorDraftStatuses();stopExteriorDraftCards();suspendExteriorRequests();exteriorTab='current';exteriorPageEntered=false;exteriorRequestsReturn=null;
     commercialSnapshots.clear();state.purchaseCommercialPending=false;
@@ -2847,6 +2899,7 @@
     uninstallCancellation: uninstallCancellation,
     verifyOrderCancellation: verifyOrderCancellation,
     installReceiptSession: installReceiptSession,
+    installHistoricalReceiptSession: installApprovedReceiptSession,
     installApprovedReceiptSession: installApprovedReceiptSession,
     uninstallReceiptSession: uninstallReceiptSession,
     verifyOrderReceipt: verifyOrderReceipt,

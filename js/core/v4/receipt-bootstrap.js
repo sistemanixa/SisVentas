@@ -12,24 +12,40 @@
  }
 })(globalThis,function(){
  'use strict';
- const hosts=new WeakMap(),marker='sisventas/config/stockFlow';
+ const hosts=new WeakMap(),conditionalBases=new WeakSet(),conditionalOrigins=new Set(),marker='sisventas/config/stockFlow';
  const fail=code=>{throw Object.assign(Error('No se pudo verificar la sesión o el corte de la recepción.'),{code});};
  function bind(root){
   if(hosts.has(root))return hosts.get(root);
   const session=root.SVV4Session.bind(root),doc=root.document;
   let active=null,disposed=false,reason='waiting';
   let annul=null,approvedOptIn=false;
+  // Remember every observed provider for this page, including re-created SDK handles.
+  function observeProvider(){
+   const provider=root.SVReceiptConditionalV4,db=root.fbDB;
+   let origin;
+   try{origin=new URL(db?.app?.options?.databaseURL||root.fbApp?.options?.databaseURL).origin;}catch{}
+   if(provider!==undefined){
+    if(db&&typeof db==='object')conditionalBases.add(db);
+    if(origin&&origin!=='null')conditionalOrigins.add(origin);
+   }
+   const pinned=provider!==undefined||conditionalBases.has(db)||conditionalOrigins.has(origin);
+   if(pinned){
+    approvedOptIn=false;
+    if(active?.historical||active?.approved)retireReceipt();
+   }
+   return {provider,pinned};
+  }
   function retireAnnul(){
    const old=annul;annul=null;old?.host?.retire();
   }
   function refreshAnnul(){
-   const ui=root.SisVentasCompras,provider=root.SVReceiptConditionalV4;
+   const ui=root.SisVentasCompras,provider=observeProvider().provider;
    if(annul?.attached()&&(!annul.host||annul.host.current()))return annul.task;
    retireAnnul();
    if(disposed||!ui?.installCancellation||!provider?.cancellation||
       !root.SVReceiptAnnulHostV4?.install)return Promise.resolve(false);
    const state={};annul=state;
-   state.attached=()=>!disposed&&annul===state&&ui===root.SisVentasCompras&&provider===root.SVReceiptConditionalV4;
+   state.attached=()=>!disposed&&annul===state&&ui===root.SisVentasCompras&&provider===observeProvider().provider;
    state.task=Promise.resolve().then(()=>root.SVReceiptAnnulHostV4.install(root,provider,state.attached))
     .then(host=>{
      if(!state.attached()){host.retire();return false;}
@@ -43,9 +59,12 @@
    if(old?.installed)old.ui.uninstallReceiptSession(old.installed);
   }
   function eligible(s){
+   const {provider}=observeProvider();
    return !disposed&&active===s&&s.ui===root.SisVentasCompras&&root.fbDB===s.db&&
     root.fbAuth?.currentUser===s.user&&root.fbApp?.options?.databaseURL===s.databaseURL&&
-    root.SVReceiptConditionalV4===s.conditional&&(!s.approved||approvedOptIn&&root.SVPurchaseCommercial===s.commercial)&&session.current(s.actor)&&!s.actor.viewing&&
+    provider===s.conditional&&
+    (!(s.historical||s.approved)||s.approved===approvedOptIn&&root.SVPurchaseCommercial===s.commercial)&&
+    session.current(s.actor)&&!s.actor.viewing&&
     session.canOpen(s.actor,'ordenes')&&session.canRead(s.actor,'ordenes')&&
     root.SVPurchaseActionPolicy?.allowed({role:s.actor.role,permissions:root.PERMISOS_ROLES,kind:'receipt',input:{}})===true;
   }
@@ -53,16 +72,24 @@
    const [receipt]=await Promise.all([refreshReceipt(),refreshAnnul()]);
    return receipt;
   }
-  function refreshReceipt(){
+  function openHistorical(snapshot){
+   if(disposed||observeProvider().pinned||approvedOptIn)return false;
+   if(!snapshot){if(active?.historical)retireReceipt();return false;}
+   return refreshReceipt(snapshot);
+  }
+  function refreshReceipt(snapshot){
    if(disposed)return Promise.resolve(false);
-   if(active&&eligible(active))return active.task;
+   const observed=observeProvider();
+   if(active&&eligible(active)&&(!active.historical||!snapshot))return active.task;
    retireReceipt();
    const ui=root.SisVentasCompras;
    if(!ui?.installReceiptSession||!ui.uninstallReceiptSession){reason='module';return Promise.resolve(false);}
    let actor;
    try{actor=session.capture();}catch{reason='session';return Promise.resolve(false);}
    const s={actor,ui,db:root.fbDB,user:root.fbAuth?.currentUser,databaseURL:root.fbApp?.options?.databaseURL,
-    conditional:root.SVReceiptConditionalV4,approved:approvedOptIn,commercial:root.SVPurchaseCommercial};
+    conditional:observed.provider,approved:approvedOptIn,commercial:root.SVPurchaseCommercial};
+   s.historical=!s.approved&&!observed.pinned;
+   if(s.historical&&!snapshot){reason='order-required';return Promise.resolve(false);}
    active=s;
    const current=()=>eligible(s);
    function check(){if(!current()||root.navigator?.onLine===false)fail('SV_OC_SESSION');}
@@ -71,9 +98,27 @@
     if(s.approved){
      if(s.conditional||typeof ui.installApprovedReceiptSession!=='function'||typeof s.commercial?.verifyReceiptAccess!=='function')fail('SV_OC_APPROVED_PORT_CONFLICT');
      await s.commercial.verifyReceiptAccess();check();
-     s.installed=ui.installApprovedReceiptSession();
+     s.installed=ui.installApprovedReceiptSession(undefined,check);
      if(!s.installed)fail('SV_OC_INSTALL');
      reason='approved-local';return true;
+    }
+    if(s.historical){
+     if(typeof ui.installHistoricalReceiptSession!=='function'||typeof s.commercial?.verifyHistoricalReceiptAccess!=='function'||
+        typeof s.commercial.hasPending!=='function')fail('SV_OC_CONDITIONAL_REQUIRED');
+     s.commercial.verifyHistoricalReceiptAccess(snapshot);check();
+     // Same namespace as purchase-order-receipt-adapter.v1. Never consume a Joint intent here.
+     const dbId=new URL(s.databaseURL).hostname.replaceAll('.','_');
+     function guard(orderKey){
+      check();
+      if(root.sessionStorage.getItem('sv.oc.receipt.pending.v1:'+dbId+':'+actor.uid+':'+orderKey)!==null)
+       fail('SV_OC_RECEIPT_UNCONFIRMED');
+     }
+     s.installed=ui.installHistoricalReceiptSession({guard,unavailable(){
+      if(active!==s)return;
+      retireReceipt();reason='SV_OC_EXCLUSION_UNAVAILABLE';
+     }});
+     if(!s.installed)fail('SV_OC_INSTALL');
+     reason='commercial-v3';return true;
     }
     if(typeof s.conditional?.create!=='function')fail('SV_OC_CONDITIONAL_REQUIRED');
     if(typeof root.SVOTFirebaseRead?.createReceipt!=='function')fail('SV_OC_READER_REQUIRED');
@@ -111,15 +156,16 @@
   }
   const end=['sisventas:session-ended','firebase-ready'];
   const renew=['sisventas:session-ready','sisventas:database-changed','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed'];
-  function ended(){approvedOptIn=false;retire();}
+  function ended(){observeProvider();approvedOptIn=false;retire();}
   function changed(event){
+   observeProvider();
    if(event?.type==='sisventas:database-changed'||event?.type==='sisventas:session-changed')approvedOptIn=false;
    retire();Promise.resolve().then(refresh);
   }
   function retry(){if(!active||!annul)refresh();}
   function enableLocalApproved(){
    const location=root.location;
-   if(disposed||location?.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(location.hostname)||root.SVReceiptConditionalV4)return Promise.resolve(false);
+   if(disposed||observeProvider().pinned||location?.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return Promise.resolve(false);
    if(!approvedOptIn){retireReceipt();approvedOptIn=true;}
    return refresh();
   }
@@ -128,16 +174,17 @@
    approvedOptIn=false;retireReceipt();return true;
   }
   function dispose(){
-   disposed=true;retire();hosts.delete(root);
+   observeProvider();disposed=true;retire();hosts.delete(root);
    for(const type of end)doc.removeEventListener(type,ended);
    for(const type of renew)doc.removeEventListener(type,changed);
    root.removeEventListener?.('online',retry);
   }
-  const api=Object.freeze({refresh,dispose,enableLocalApproved,disableLocalApproved,state:()=>reason,annulReady:()=>annul?.host?.current()===true});
+  const api=Object.freeze({refresh,observeConditional:()=>observeProvider().pinned,openHistorical,dispose,enableLocalApproved,disableLocalApproved,state:()=>reason,annulReady:()=>annul?.host?.current()===true});
   hosts.set(root,api);
   for(const type of end)doc.addEventListener(type,ended);
   for(const type of renew)doc.addEventListener(type,changed);
   root.addEventListener?.('online',retry);
+  observeProvider();
   if(root.isAuthenticated===true)refresh();
   return api;
  }
