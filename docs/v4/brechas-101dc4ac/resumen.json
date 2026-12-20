@@ -1,0 +1,52 @@
+{
+  "base": "101dc4ac",
+  "ids": 114,
+  "casos": 61,
+  "prioridad": {
+    "P0": 56,
+    "P1": 58
+  },
+  "transporte": {
+    "mixed": 52,
+    "server": 14,
+    "firebase": 37,
+    "local": 6,
+    "excluded": 3,
+    "external": 2
+  },
+  "situacion": {
+    "sin defecto demostrado": 68,
+    "alias": 1,
+    "integración pendiente": 3,
+    "condición documentada": 18,
+    "condicional": 1,
+    "alcance restringido": 9,
+    "secuencia separada": 1,
+    "excluida": 3,
+    "embebida": 1,
+    "política": 1,
+    "veto de diseño": 1,
+    "recuperación histórica": 3,
+    "retirada": 1,
+    "montaje bloqueado": 1,
+    "sólo local": 1,
+    "referencia conciliada": 1
+  },
+  "exclusion": {
+    "normal": 99,
+    "efecto externo o difusión excluidos": 9,
+    "fiscal": 3,
+    "sin acción productiva autónoma": 3
+  },
+  "cobertura": {
+    "referencia y ensayo de grupo localizado": 48,
+    "referencia de código": 62,
+    "excluida": 3,
+    "sólo política": 1
+  },
+  "diferencias": [
+    "creditofiscal.eliminar-periodo",
+    "facturas.eliminar-periodo",
+    "sesion.verificar-pendiente"
+  ]
+}

@@ -52,3 +52,23 @@ test('El registro concilia los canales sin ampliar la cobertura funcional',()=>{
   a.throws(()=>build(review(),data));
  }
 });
+
+test('El inventario por rol distingue exclusiones del transporte registrado',()=>{
+ const inventory=require('../docs/v4/brechas-101dc4ac/inventario.json');
+ const summary=require('../docs/v4/brechas-101dc4ac/resumen.json');
+ const byId=new Map(inventory.map(item=>[item.id,item]));
+ a.equal(byId.size,inventory.length);
+ a.equal(summary.ids,byId.size);
+ a.equal(summary.casos,new Set(inventory.map(item=>item.caso)).size);
+ a.deepEqual([...byId.keys()].sort(),rows.map(row=>row.id).sort());
+ const totals={};
+ for(const row of rows){
+  const item=byId.get(row.id);
+  a.equal(item.caso,row.caseId);
+  a.equal(item.transporte,row.scope==='excluded'?'excluded':row.registered,row.id);
+  a.ok(item.siguientePasoLocal && item.aceptacionPorRol && item.activacion,row.id);
+  const key=item.exclusion??'normal';
+  totals[key]=(totals[key]??0)+1;
+ }
+ a.deepEqual(totals,summary.exclusion);
+});
