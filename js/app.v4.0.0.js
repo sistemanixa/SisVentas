@@ -2322,7 +2322,7 @@ function volverListaVentas() {
   var dv  = document.getElementById('venta-detalle-view');
   var lv  = document.getElementById('ventas-list-view') || document.getElementById('venta-list-view');
   var origen = window._ventaDesdeHistorialOrigen;
-  if (origen === 'historialcliente' && window.SVSaleReturnV4?.backClient?.()) return;
+  if ((origen === 'historialcliente' || origen === 'cobranzas') && window.SVSaleReturnV4?.backClient?.()) return;
   if (origen) {
     window._ventaDesdeHistorialOrigen = null;
     if (dv)  dv.style.display  = 'none';
@@ -8774,33 +8774,43 @@ function _svCrearRetornoVenta() {
   let entry = null, generation = 0;
   const clientPage = 'historialcliente';
   function invalidate() {
-    if (entry?.client && window._ventaDesdeHistorialOrigen === clientPage) window._ventaDesdeHistorialOrigen = null;
+    if (entry?.client && window._ventaDesdeHistorialOrigen === entry.source) window._ventaDesdeHistorialOrigen = null;
     entry?.release?.();
     entry = null;
     generation++;
   }
-  function fromClient(reference) {
+  function fromClient(reference, source=clientPage, payment) {
     invalidate();
-    entry = {client:true,reference:String(reference),generation,valid:svCapturarContextoOperacion(),
+    entry = {client:true,source,payment:payment?.key,offsets:payment?.offsets,reference:String(reference),generation,valid:svCapturarContextoOperacion(),
       uid:window.currentUserUid,db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
+  }
+  function collectionPosition(button) {
+    if (!button?.dataset?.paymentKey) return;
+    return {key:button.dataset.paymentKey, offsets:position(button.closest('tr')||button)};
   }
   function backClient() {
     if (!entry?.client) return false;
     if (!current(entry) || !_svEsPaginaActiva('detalle')) { invalidate(); return true; }
-    const stack = window._svHistorialPaginas;
-    if (stack?.[stack.length-1] !== clientPage || !permisoModulo(clientPage)) {
+    const origin = entry.source;
+    if (origin === 'cobranzas' && (!svPuedeLeerDominio('pagos') || entry.id !== window._ventaDetActualId)) {
       invalidate();
       volverListaVentas();
       return true;
     }
-    if (window.SVBackNavigation?.back?.('detalle',clientPage)) return true;
+    const stack = window._svHistorialPaginas;
+    if (stack?.[stack.length-1] !== origin || !permisoModulo(origin)) {
+      invalidate();
+      volverListaVentas();
+      return true;
+    }
+    if (window.SVBackNavigation?.back?.('detalle',origin)) return true;
     const previous = _svNavegandoAtras;
     _svNavegandoAtras = true;
     try {
       const ticket = entry;
-      showPage(clientPage,null);
-      if (_svEsPaginaActiva(clientPage) && ticket.valid() && ticket.db === window.fbDB &&
-          stack[stack.length-1] === clientPage) {
+      showPage(origin,null);
+      if (_svEsPaginaActiva(origin) && ticket.valid() && ticket.db === window.fbDB &&
+          stack[stack.length-1] === origin) {
         stack.pop();
         _svGuardarHistorialPaginas();
       }
@@ -8811,10 +8821,43 @@ function _svCrearRetornoVenta() {
     const e = entry;
     if (!e?.client) return;
     const page = event.detail?.page;
+    if (e.source === 'cobranzas' && page === e.source && current(e) && e.level === 'detail') {
+      window._ventaDesdeHistorialOrigen = null;
+      if (!e.payment) return invalidate();
+      e.previousFocus = document.activeElement;
+      e.level = 'payment';
+      return;
+    }
     if (current(e) && page === 'venta' && e.edit && e.level === 'detail') return;
     if (current(e) && page === 'detalle' && e.returning && resume()) return;
     invalidate();
   });
+  function paymentPainted(body) {
+    const e = entry;
+    if (e?.level !== 'payment') return;
+    const previous = e.previousFocus;
+    e.level = 'restoring';
+    requestAnimationFrame(()=>{
+      if (entry !== e) return;
+      const valid = current(e) && _svEsPaginaActiva('cobranzas') && permisoModulo('cobranzas') && svPuedeLeerDominio('pagos');
+      invalidate();
+      if (!valid || (document.activeElement !== previous && document.activeElement !== document.body)) return;
+      // La grilla mueve los botones al preparar el menú. Enfocar después de esa operación.
+      prepararTarjetasMovilesGrilla(body.closest('table'));
+      const matches = Array.from(body.querySelectorAll('[data-collection-action="sale"]')).filter(b=>b.dataset.paymentKey===e.payment);
+      if (matches.length !== 1 || !matches[0].isConnected || matches[0].disabled) return;
+      const action=matches[0];
+      const target=action.getClientRects().length?action:action.closest('td')?.querySelector('.sv-grid-actions-trigger');
+      target?.focus({preventScroll:true});
+      let parent=(action.closest('tr')||action).parentElement;
+      for (const [top,left] of e.offsets) {
+        if (!parent) break;
+        parent.scrollTop=top;
+        parent.scrollLeft=left;
+        parent=parent.parentElement;
+      }
+    });
+  }
   function current(e) {
     return !!e && e.generation === generation && e.valid() && e.uid === window.fbAuth?.currentUser?.uid && e.db === window.fbDB &&
       e.url === window.fbDB?.app?.options?.databaseURL;
@@ -8856,7 +8899,7 @@ function _svCrearRetornoVenta() {
       db:window.fbDB,url:window.fbDB?.app?.options?.databaseURL};
   }
   function detail(sale) {
-    if (entry?.client && current(entry) && window._ventaDesdeHistorialOrigen === clientPage &&
+    if (entry?.client && current(entry) && window._ventaDesdeHistorialOrigen === entry.source &&
         _svEsPaginaActiva('detalle') && sale.fbKey && [sale.fbKey,sale.id].some(id=>id!=null && String(id)===entry.reference)) {
       entry.key = sale.fbKey;
       entry.id = window._ventaDetActualId;
@@ -8964,7 +9007,7 @@ function _svCrearRetornoVenta() {
       return rows.length === 1 ? rows[0] : null;
     },e.list,false,previousFocus),()=>{ if (current(e)) notify("No se pudo recuperar la lista de ventas."); });
   }
-  return Object.freeze({select,detail,editing,baseline,list,resume,invalidate,fromClient,backClient});
+  return Object.freeze({select,detail,editing,baseline,list,resume,invalidate,fromClient,backClient,collectionPosition,paymentPainted});
 }
 window.SVSaleReturnV4 = _svCrearRetornoVenta();
 
@@ -28150,19 +28193,16 @@ function imprimirExtractoCuentaCorriente() {
   _ccAbrirVistaPreviaExtracto(html, extracto.nombre, tituloDocumento);
 }
 
-function irAVentaDesdeCobranza(ventaId) {
+function irAVentaDesdeCobranza(ventaId, button) {
   if (!ventaId || ventaId === '—') return;
   var vid = String(ventaId).trim();
-  var num = vid.replace(/[^0-9]/g, '');
   var v = _svResolverVentaRegistro({ ventaId: vid, venta: vid, idVenta: vid });
   if (!v) { notify('Venta ' + vid + ' no encontrada'); return; }
-  window._ventaDesdeHistorialOrigen = 'cobranzas';
-  // Navegar al módulo de ventas primero, luego mostrar el detalle
-  window._ventaDesdeHistorialOrigen = 'cobranzas';
-  // Ocultar la lista antes de navegar para evitar el flash
+  const payment = window.SVSaleReturnV4?.collectionPosition?.(button);
   svNavegarDirecto('detalle', function() {
-    verDetalleVenta(v.id);
-    window._ventaDesdeHistorialOrigen = null;
+    window.SVSaleReturnV4?.fromClient(v.fbKey || v.id, 'cobranzas', payment);
+    window._ventaDesdeHistorialOrigen = 'cobranzas';
+    verDetalleVenta(v.id || v.fbKey);
   }, document.querySelector('[onclick*=detalle]'));
 }
 
@@ -37166,6 +37206,16 @@ function imprimirRecibo(tiempos) {
     ? '<div style="font-size:12px;color:#666;margin-top:5px">Imputado: $' + (parseFloat(pago.monto)||0).toLocaleString('es-AR') + ' ARS · TC ' + escapeHTML(String(pago.cotizacionTipo||'manual').toUpperCase()) + ' $' + tcRecibo.toLocaleString('es-AR') + (pago.cotizacionEditada ? ' · cotización manual' : '') + (ajusteRecibo ? ' · Ajuste de redondeo ' + ajusteRecibo.toLocaleString('es-AR',{signDisplay:'always',minimumFractionDigits:2,maximumFractionDigits:2}) + ' ARS' : '') + '</div>'
     : '';
 
+  // Dirección vigente de la ficha exacta. No reemplaza datos históricos del recibo.
+  var sedeRecibo = null;
+  if (typeof svPuedeLeerDominio === 'function' && svPuedeLeerDominio('clientes') && typeof spSedeExacta === 'function') {
+    const claveVenta = ventaObj?._svPagedCollectionRecord && ventaObj.fbKey === pago.ventaFbKey &&
+      ventaObj.id && ventaObj.id === pago.ventaId ? ventaObj.clienteFbKey : null;
+    const claves = [pago.domicilioFbKey,pago.clienteFbKey,pago.clienteKey,claveVenta].filter(Boolean);
+    if (claves.length && claves.every(k=>k===claves[0])) {
+      sedeRecibo = spSedeExacta({clienteFbKey:claves[0],clientePrincipalKey:pago.clientePrincipalKey});
+    }
+  }
   var tituloRecibo = 'Recibo de pago - ' + String(pago.cliente || 'Cliente') + ' - ' + String(pago.venta || numRecibo);
   var nombrePdf = tituloRecibo.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]/g, '').trim() + '.pdf';
   var htmlRecibo = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+escapeHTML(tituloRecibo)+'</title>'+
@@ -37189,7 +37239,8 @@ function imprimirRecibo(tiempos) {
     '<div style="font-size:12px;color:#666">'+escapeHTML(pago.fecha)+'</div>'+
     '</div></div>'+
     '<div class="grid">'+
-    '<div class="field"><label>Cliente</label><strong>'+escapeHTML(nombreClienteVigente(pago,''))+'</strong></div>'+
+    '<div class="field"><label>Cliente</label><strong>'+escapeHTML(nombreClienteVigente(pago,''))+'</strong>' +
+    (sedeRecibo?.vinculo.direccion ? '<div>Sede actual · '+escapeHTML(sedeRecibo.vinculo.direccion)+'</div>' : '')+'</div>'+
     '<div class="field"><label>Venta vinculada</label><strong>'+escapeHTML(etiquetaVenta)+'</strong></div>'+
     '<div class="field"><label>Medio de pago</label>'+escapeHTML(formatoMedioPago(pago.medio))+'</div>'+
     '<div class="field"><label>Fecha de pago</label>'+escapeHTML(String(pago.fecha||''))+'</div>'+
