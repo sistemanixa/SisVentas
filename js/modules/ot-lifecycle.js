@@ -67,24 +67,38 @@ return function create(root){
  function rememberSnapshot(ot){if(!ot?.fbKey)return;confirmed.delete(ot.fbKey);confirmed.set(ot.fbKey,{...identity(),signature:signature(ot)});while(confirmed.size>4)confirmed.delete(confirmed.keys().next().value);refreshNotice(ot.fbKey);}
  function snapshotStatus(ot){const id=ot?.fbKey,pending=intents.get(id),saved=confirmed.get(id);if(pending&&same(pending))return 'pending';if(saved&&!same(saved)){confirmed.delete(id);return null;}return saved?(saved.signature===signature(ot)?'confirmed':'changed'):null;}
  function refreshNotice(id,showUnknown=false){if(!root.otHuellaDetalle||!root._otDetalleHuella||!root.document)return;const current=(root.otData||[]).find(o=>o.fbKey===id);if(!current||![current.fbKey,current.id].includes(root.otActualId))return;const detail=root.document.getElementById('ot-detalle-view'),notice=root.document.getElementById('ot-aviso-cambio-externo');if(!notice||detail?.style.display!=='block')return;const status=snapshotStatus(current),next=signature(current);if(status==='confirmed'){root._otDetalleHuella=next;notice.style.display='none';}else if((status==='changed'||showUnknown&&status===null)&&next!==root._otDetalleHuella)notice.style.display='flex';}
+ // One current service preparation per OT, including while headers are pending.
+ const latestDelivery=new Map();
+ for(const event of ['sisventas:permissions-changed','sisventas:database-changed'])root.document?.addEventListener?.(event,()=>latestDelivery.clear());
+ function checkDelivery(key,generation){
+  if(!generation||latestDelivery.get(key)!==generation)
+   throw Object.assign(Error('La preparación de la entrega cambió. Volvé a verificar la OT.'),{svLaborAttempted:false});
+ }
  async function prepare(context,{kind='custody',deliveryTicket,stockIndexes}={}){
   if(route(kind)==='direct')return direct.prepare(context,{kind});
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
   const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
   if(!base||!context?.fbKey)throw Error('No está listo el registro de la OT.');
+  const generation=kind==='delivery'?Symbol():null;
+  if(generation){
+   latestDelivery.delete(context.fbKey);
+   latestDelivery.set(context.fbKey,generation);
+   if(latestDelivery.size>32)latestDelivery.delete(latestDelivery.keys().next().value);
+  }
   const headers=await root.SVServiceAuth.headers();check();
   const response=await root.fetch(base+'/ot/ciclo/disponible?otKey='+encodeURIComponent(context.fbKey)+'&kind='+encodeURIComponent(kind),{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
   const data=await response.json();check();
   if(!response.ok||data.ok!==true||data.ready!==true||data.version!==1)throw Error(data.mensaje||'El circuito de OT está pendiente de habilitar. No se movió stock.');
   const revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
   if(hasSource&&(!/^[a-f0-9]{64}$/.test(data.expectedOTHash||'')||data.otKey!==context.fbKey||!Number.isSafeInteger(data.otRevision)||data.otRevision<0||data.otRevision!==revision))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');
+  if(generation)checkDelivery(context.fbKey,generation);
   const proof=data.stockProof;
   const stockChecked=typeof deliveryTicket==='symbol'&&kind==='delivery'&&hasSource&&data.atomicStock===true&&
    Array.isArray(stockIndexes)&&stockIndexes.length>0&&proof!==null&&typeof proof==='object'&&!Array.isArray(proof)&&
    stockIndexes.every(i=>Number.isSafeInteger(i)&&i>=0&&Object.hasOwn(proof,i)&&typeof proof[i]==='string'&&/^[a-f0-9]{64}$/.test(proof[i]));
   const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true,...(stockChecked?{stockChecked:true,deliveryTicket}:{})});
-  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,deliveryTicket:stockChecked?deliveryTicket:null,stockProof:stockChecked?Object.freeze(Object.fromEntries(stockIndexes.map(i=>[i,proof[i]]))):undefined,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
+  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,generation,deliveryTicket:stockChecked?deliveryTicket:null,stockProof:stockChecked?Object.freeze(Object.fromEntries(stockIndexes.map(i=>[i,proof[i]]))):undefined,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
  async function save(context,draft,{kind='custody',action='',prepared,deliveryTicket}={}){
   if(route(kind)==='direct'){
@@ -115,6 +129,7 @@ return function create(root){
      throw Object.assign(Error('Actualizá SisVentas y volvé a abrir la entrega. No se movió stock.'),{svLaborAttempted:false});
    }
    if(prepared!==undefined){preparation=preparations.get(prepared);if(!preparation||preparation.used||preparation.uid!==uid||preparation.user!==user||preparation.role!==role||preparation.db!==db||preparation.permissionRevision!==permissionRevision||preparation.epoch!==epoch||preparation.otKey!==context.fbKey||preparation.revision!==(context._svListRevision??0)||preparation.kind!==kind)throw Error('La preparación de la OT cambió. Volvé a verificar antes de guardar.');preparation.used=true;expectedOTHash=preparation.hash;}
+   if(kind==='delivery'&&draft?.entregas)checkDelivery(context.fbKey,preparation.generation);
    if(!expectedOTHash){const original=(await root.fbGet(root.fbRef(root.fbDB,path))).val();check();if(!original||(original._svListRevision||0)!==(context._svListRevision||0))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');expectedOTHash=await root.SVLaborWrites.hash(original);check();}
    const changes={};for(const key of fields[kind])if(Object.hasOwn(draft,key))changes[key]=clone(draft[key]);
    const command={id:root.crypto.randomUUID(),otKey:context.fbKey,expectedOTHash,kind,changes,action:String(action).slice(0,240)};check();
@@ -132,6 +147,7 @@ return function create(root){
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
     if(!base)throw Object.assign(Error('No está disponible el guardado del cierre.'),{svLaborAttempted:false});
     const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();
+    if(kind==='delivery'&&changes.entregas)checkDelivery(command.otKey,preparation.generation);
     checkUndo();const response=await root.fetch(base+'/ot/ciclo',{method:'POST',headers,body:JSON.stringify(command),cache:'no-store',signal:AbortSignal.timeout(90000)});
     const data=await response.json();check();
     if(!response.ok||data.ok!==true||data.committed!==true||data.operationId!==command.id)throw Object.assign(Error(data.mensaje||data.message||'No se pudo confirmar el cierre. Consultá la operación antes de reintentar.'),{statusCode:response.status,code:data.code,...(data.svLaborAttempted===false?{svLaborAttempted:false}:{})});
@@ -162,7 +178,7 @@ return function create(root){
   if(result.status==='committed'&&result.ot)rememberSnapshot(result.ot);
   return result;
  }
- for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
+ for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();latestDelivery.clear();});
  const hasJointCommit=()=>direct?.jointCommit===true;
  // Only a host that has verified this specific service may declare its undo contract.
  function canUndoDelivery(){

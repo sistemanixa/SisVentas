@@ -14,7 +14,8 @@ function fixture(){
   'ot-btn-todo-instalado','ot-btn-excepciones','page-ordentrabajo','ot-detalle-view']){
   nodes[id]={id,style:{},classList:{contains:()=>true,remove(){}},querySelectorAll:()=>[],parentNode:{insertBefore(){}}};
  }
- const document={body:{},documentElement:{},getElementById:id=>nodes[id]||null,createElement:()=>({style:{},querySelectorAll:()=>[]}),addEventListener(){}};
+ const target=new EventTarget();
+ const document={body:{},documentElement:{},getElementById:id=>nodes[id]||null,createElement:()=>({style:{},querySelectorAll:()=>[]}),addEventListener:target.addEventListener.bind(target),dispatchEvent:target.dispatchEvent.bind(target)};
  const proof=digest({sku:'p',revision:1}),hash=digest(ot);
  const w={document,otData:[ot],otActualId:'ot',currentUserUid:'u',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},
   crypto:webcrypto,fbAuth:{currentUser:{uid:'u'}},fbDB:{},location:{hash:'#/ordentrabajo'},tienePermiso:()=>true,
@@ -80,4 +81,40 @@ test('ciclo anterior que sólo devuelve stockChecked no abre el selector',async(
  }};
  await w.otCustodiaEntregar(0);
  assert.deepEqual(events,['GET']);assert.match(notes.at(-1),/versión de stock/);
+});
+
+for(const mode of ['visible','session','reopen','epoch','late','headers','permissions','database'])test('delivery preparation retirement '+mode,async()=>{
+ const {api,ot,w,sent}=fixture();
+ const prepare=async()=>{
+  const deliveryTicket=Symbol(),kind='delivery';
+  const prepared=await api.prepare({...ot},{kind,deliveryTicket,stockIndexes:[0]});
+  return {kind,prepared,deliveryTicket};
+ };
+ const save=options=>api.save(ot,{entregas:[{index:0,cantidad:1}]},options);
+ const headers=w.SVServiceAuth.headers;
+ let release,entered;
+ const gate=new Promise(r=>release=r),waiting=new Promise(r=>entered=r);
+ w.SVServiceAuth.headers=async(...args)=>{w.SVServiceAuth.headers=headers;entered();await gate;return headers(...args);};
+ if(mode!=='late')w.SVServiceAuth.headers=headers;
+ const pending=prepare();
+ if(mode==='late')await waiting;
+ let first=mode==='late'?null:await pending;
+ for(const hidden of [true,false]){
+  w.document.hidden=hidden;w.document.dispatchEvent(new Event('visibilitychange'));
+ }
+ if(mode==='epoch')w._svOperacionesSesionEpoch=1;
+ if(mode==='session'||mode==='reopen'||mode==='epoch')w.document.dispatchEvent(new Event('sisventas:session-ended'));
+ if(mode==='reopen')w.document.dispatchEvent(new Event('sisventas:session-ready'));
+ let oldSend;
+ if(mode==='headers'){
+  w.SVServiceAuth.headers=async()=>{w.SVServiceAuth.headers=headers;entered();await gate;return {};};
+  oldSend=save(first);await waiting;
+ }
+ const revoked=mode==='permissions'||mode==='database';
+ if(revoked)w.document.dispatchEvent(new Event('sisventas:'+mode+'-changed'));
+ const second=revoked||mode==='session'||mode==='epoch'?null:await prepare();
+ release();
+ await assert.rejects(mode==='late'?pending:oldSend||save(first),/cambió|actualiz|prepar/i);
+ assert.equal(sent.length,0);
+ if(second){await save(second);assert.equal(sent.length,1);}
 });
