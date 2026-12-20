@@ -139,14 +139,39 @@
    if(!result?.record||await creationHash(creationRecord(result.record))!==meta.recordHash)throw Object.assign(Error('El alta anterior sigue sin confirmarse o cambió. No se reenvió.'),{code:'SV_SALE_CREATE_UNCONFIRMED'});
    scope.check();clearCreation(scope,meta);return {status:'committed',record:{...result.record,fbKey:meta.key}};
   }
+  // La edición puede omitir el vínculo, pero no sustituirlo ni borrarlo.
+  function editIdentity(key,original,draft){
+   const fields=['id','presupuestoFbKey','conversionId'];
+   const expected=original&&{...original};
+   function matches(value,partial=false){
+    return value&&(!Object.hasOwn(value,'fbKey')||value.fbKey===key)&&fields.every(field=>
+     (partial&&value[field]===undefined)||(value[field]??null)===(expected[field]??null));
+   }
+   return (current,base,next)=>{
+    if(!matches(current)||!matches(base)||!matches(draft,true)||draft.fbKey!==key||
+       (original&&!matches(original))||(next&&!matches(next,true))){
+     throw Object.assign(Error('Cambió la identidad de la venta. Volvé a abrir la ficha.'),{code:'SV_SALE_EDIT_IDENTITY'});
+    }
+    return true;
+   };
+  }
   async function saveExisting(record,baseline,{productPoints}={}){
    const check=session(),key=record?.fbKey;
    if(!key&&loadCreation(creationScope()))return (await resolveCreate(record)).record;
-   if(key){const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();baseline=prepared.baseline||prepared.record;}
+   let verify,current;
+   if(key){
+    if(baseline){verify=editIdentity(key,baseline,record);verify(baseline,baseline);}
+    const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();
+    current=prepared.record;baseline=prepared.baseline||current;
+    verify??=editIdentity(key,current,record);
+    verify(current,baseline);
+   }
    const stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{productPoints});check();
    if(key){
     if(!baseline||!root.SVGuardedWrites)throw Error('No está listo el guardado protegido de la venta.');
-    const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true);check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
+    const beforeSend=()=>verify(current,baseline,next);
+    beforeSend();
+    const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true,{beforeSend});check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
    }
    const scope=creationScope();
    root.SVLaborWriteRecovery?.assertAvailable?.();

@@ -88,7 +88,7 @@
     const result=await transact(path,current=>{
       if(requireUnchanged&&(!current||!equal(comparable(current),comparable(base))))return undefined;
       return merge(current,ignoreUpdated?{...base,actualizadoEn:current?.actualizadoEn}:base,draft);
-    },true);
+    },true,false,false,options?.beforeSend);
     return result.snapshot?result.snapshot.val():result.value;
   }
   async function conditionalUpdate(path,validate,updates,beforeSend){

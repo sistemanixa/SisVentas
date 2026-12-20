@@ -427,3 +427,90 @@ test('La evidencia de otra conversión no autoriza la devolución actual',async(
  a.match(messages.at(-1),/auditoría|revisá/i);
  a.equal(commands.length,sent);a.equal(f.commits.length,n);a.deepEqual(f.state.sisventas,before);
 });
+
+test('F5 pago y edición en conversión identificada sin reenvío',async()=>{
+ const x=await screen('aceptado'),{c,f,k,sp,bp,commands}=x;
+ const reviewed={...f.get(bp),fbKey:k.budget};
+ const sale=await recover(x,()=>convert(x),Port.isConversion);
+ await x.pay();
+ const before=f.get(sp),budget=f.get(bp),payment=f.get('sisventas/pagos/payment-one');
+ a.equal(payment.conversionId,sale.conversionId);
+ a.equal(payment.presupuestoFbKey,k.budget);
+ a.equal(payment.ventaFbKey,k.sale);
+ a.equal(payment.ventaId,sale.id);
+ const count=commands.length,n=f.commits.length;
+ const existing=await c._convertirPresupuestoEnVentaAtomico(reviewed,x.original,{fecha:reviewed.fecha,usuario:c.currentUser});
+ a.equal(existing.reutilizada,true);a.equal(existing.venta.conversionId,sale.conversionId);
+ a.equal(f.commits.length,n);a.equal(commands.length,count);
+ a.deepEqual(f.get(sp),before);
+ vm.runInContext(fs.readFileSync(require.resolve('../js/core/guarded-writes'),'utf8'),c);
+ load(c,['ventasPagosPersistirGuardarVenta','fbGuardarVenta','fechaVentaOrdenISO']);
+ c.SVV4CommercialObservationController=require('../js/core/v4/commercial-observation-controller');
+ c.SVV4SaleObservationEdit=require('../js/core/v4/sale-observation-edit');
+ const baseline={...before,fbKey:k.sale};
+ const save=base=>c.fbGuardarVenta({...base,observaciones:'Nota posterior',obs:'Nota posterior'},base);
+ const physical=f.get('sisventas/inventario_operativo');
+ await a.rejects(save({...sale,fbKey:k.sale}),{code:'SV_V4_SALE_EDIT_CONFLICT'});
+ a.equal(f.commits.length,n);
+ const allowed=c.tienePermiso;c.tienePermiso=()=>false;
+ await a.rejects(save(baseline),{code:'SV_V4_SALE_EDIT_DENIED'});
+ c.tienePermiso=allowed;
+ a.equal(f.commits.length,n);
+ a.equal(await save(baseline),k.sale);
+ a.equal(f.commits.length,n+1);
+ a.equal(commands.length,count+1);
+ a.deepEqual(Object.keys(commands.at(-1).value).sort(),[sp+'/obs',sp+'/observaciones']);
+ a.deepEqual(f.get(sp),{...before,obs:'Nota posterior',observaciones:'Nota posterior'});
+ a.deepEqual(f.get('sisventas/inventario_operativo'),physical);
+ cycle(x,f.get(sp));
+ a.equal(f.get(sp).observaciones,'Nota posterior');
+ a.deepEqual(f.get(bp),budget);a.deepEqual(f.get('sisventas/pagos/payment-one'),payment);
+});
+
+for(const field of ['omit','conversionId','presupuestoFbKey','id','clear','stale','headers','fbKey'])test('F5 vínculo comercial '+field,async()=>{
+ const x=await screen('aceptado'),{c,f,k,sp,bp,commands}=x;
+ await convert(x);
+ await x.pay();
+ const before=f.get(sp),baseline={...before,fbKey:k.sale};
+ vm.runInContext(fs.readFileSync(require.resolve('../js/core/guarded-writes'),'utf8'),c);
+ load(c,['ventasPagosPersistirGuardarVenta','fbGuardarVenta','fechaVentaOrdenISO']);
+ c.SVV4CommercialObservationController=require('../js/core/v4/commercial-observation-controller');
+ c.SVV4SaleObservationEdit=require('../js/core/v4/sale-observation-edit');
+ const draft={...baseline,observaciones:'Nota',obs:'Nota'};
+ if(field==='omit'){
+  delete draft.presupuestoFbKey;delete draft.conversionId;
+  draft.ventaEditada=true;draft.editadaPor=c.currentUser;
+  draft.audit=[...before.audit,{accion:'Venta editada',usuario:c.currentUser,fecha:before.fecha}];
+ }
+ const count=commands.length,n=f.commits.length;
+
+ if(field==='omit'){
+  await c.fbGuardarVenta(draft,baseline);
+  const current=f.get(sp);
+  a.equal(current.conversionId,before.conversionId);
+  a.equal(current.presupuestoFbKey,k.budget);
+  a.equal(current.id,before.id);a.equal(current.totalPagado,100);
+  a.deepEqual(current.items,before.items);
+  a.equal(current.observaciones,'Nota');
+  a.equal(f.commits.length,n+1);a.equal(commands.length,count+1);
+  cycle(x,current);
+  return;
+ }
+ const budget=f.get(bp),payment=f.get('sisventas/pagos/payment-one');
+ if(field==='headers'){
+  draft.ventaEditada=true;
+  const auth=c.SVServiceAuth.headers;
+  c.SVServiceAuth.headers=async(...args)=>{
+   const result=await auth(...args);
+   draft.conversionId='otro';
+   return result;
+  };
+ }else if(field==='stale'){
+  baseline.conversionId=draft.conversionId='previo';draft.ventaEditada=true;
+ }else if(field==='clear')draft.conversionId=null;
+ else draft[field]='otro';
+ await a.rejects(c.fbGuardarVenta(draft,baseline),{code:'SV_SALE_EDIT_IDENTITY',...(field==='headers'?{svLaborAttempted:false}:{})});
+ a.equal(commands.length,count);a.equal(f.commits.length,n);
+ a.deepEqual(f.get(sp),before);a.deepEqual(f.get(bp),budget);
+ a.deepEqual(f.get('sisventas/pagos/payment-one'),payment);
+});
