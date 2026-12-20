@@ -199,3 +199,19 @@ test('F5 · dos ventas, el mismo pendiente bloquea otra ficha, el retorno y la r
  assert.equal(restored.state().id,sends[0].grupoPago);
  assert.equal(sends.length,1);
 });
+for(const stage of ['adjunto','acuse'])for(const change of ['venta','sede','usuario','revisión'])test('F5 Cobranzas · '+stage+' con otra selección · '+change,async()=>{
+ const f=fixture('cobranzas'),gate=deferred(),c=f.c;
+ c._histDomicilioSeleccionado='a';
+ f.setDoc({nombre:'ficticio.pdf',tipo:'application/pdf',data:'data:application/pdf;base64,AA=='});
+ f.setError(null);
+ if(stage==='adjunto')f.setFileGate(gate.promise);else f.setSendGate(gate.promise);
+ const job=f.start();await flush();assert.equal(f.calls.length,stage==='adjunto'?0:1);
+ if(change==='venta')f.nodes['cob-venta'].value='V-2';
+ if(change==='sede')c._histDomicilioSeleccionado='b';
+ if(change==='usuario')c.currentUserUid='otro';
+ if(change==='revisión')c.PERMISOS_ROLES.admin.indiceRevision++;
+ gate.resolve();await job;
+ assert.equal(f.calls.length,stage==='adjunto'?0:1);
+ assert.equal(c.printed||0,0);assert.equal(f.nodes['cob-venta'].value,change==='venta'?'V-2':'V-1');
+ assert.equal(f.notices.length,0);assert.equal(c._cobroGuardadoEnCurso,false);
+});

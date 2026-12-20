@@ -28512,14 +28512,32 @@ async function anularPago(fbKey) {
   if (typeof window.tienePermiso === 'function' && !window.tienePermiso('cobranzas.anular', { args:[fbKey] })) { notify('No tenés permiso para anular cobros'); return; }
   if (typeof window.tienePermiso !== 'function') { notify('No tenés permiso para anular cobros'); return; }
   if (_cobrosAnulando.has(fbKey)) return;
+  const base=window.fbDB, usuario=window.fbAuth?.currentUser, puerto=window.SVFinancialCommands;
+  const origen=()=>JSON.stringify([window.currentUserUid,window.currentRole,window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision,
+    window._svOperacionesSesionEpoch,window.location?.hash,window._histDomicilioRaiz,window._histDomicilioSeleccionado,
+    window._svSolicitudFichaRevision,window._ventaDetalleActual?.fbKey,base?.app?.options?.databaseURL]);
+  const inicio=origen();
+  const vigente=()=>base===window.fbDB&&usuario===window.fbAuth?.currentUser&&puerto===window.SVFinancialCommands&&
+    !window._impersonacionOriginal&&inicio===origen()&&window.tienePermiso?.('cobranzas.anular',{args:[fbKey]})===true;
+  function referencia(){
+    const filas=(window._historialPagosCompleto||[]).filter(item=>item?.fbKey===fbKey);
+    const p=filas.length===1&&filas[0],v=p&&_svResolverVentaRegistro(p);
+    if(!v?.fbKey||p.anulado||p.estado==='anulado'||(p.ventaFbKey&&p.ventaFbKey!==v.fbKey))return null;
+    return {venta:v,firma:JSON.stringify([p.ventaFbKey,p.ventaId,p.clienteFbKey,p.domicilioFbKey,p.conversionId,p.comprobanteRef,
+      v.fbKey,v.id,v.clienteFbKey,v.domicilioFbKey,v.sedeFbKey,v.conversionId])};
+  }
+  if(!vigente())return;
+  const previo=referencia();
+  if(!previo)return notify('No se pudo identificar la venta de este cobro. No se realizó la anulación.');
   _cobrosAnulando.set(fbKey, false);
   try {
     if (!await svConfirm('¿Anular este cobro? Quedará registrado como anulado en rojo.')) return;
+    if(!vigente()||referencia()?.firma!==previo.firma)return;
     var motivo = await svPrompt('Motivo de la anulación (opcional):') || '';
+    if(!vigente())return;
     if (!window.fbDB) { notify('Sin conexión'); return; }
-    var pago = (window._historialPagosCompleto || []).find(function(item) { return item && item.fbKey === fbKey; });
-    var venta = pago && _svResolverVentaRegistro(pago);
-    if (!pago || !venta || !venta.fbKey) {
+    const ahora=referencia(),venta=ahora?.venta;
+    if (ahora?.firma!==previo.firma) {
       notify('No se pudo identificar la venta de este cobro. No se realizó la anulación.');
       return;
     }
@@ -28533,6 +28551,7 @@ async function anularPago(fbKey) {
     };
     if (window.SVFinancialCommands) {
       var anulacionAcotada = await window.SVFinancialCommands.annul(fbKey, venta.fbKey, {motivo:motivo,fecha:cambiosAnulacion.anuladoFecha});
+      if(!vigente()||(!anulacionAcotada&&referencia()?.firma!==previo.firma))return;
       if (anulacionAcotada) { _svModeloVentasV3Cache = null; notify('✓ Cobro anulado · saldo de la venta recalculado'); return; }
     }
     var pagosTrasAnulacion = (window._historialPagosCompleto || []).map(function(item) {
@@ -28545,9 +28564,9 @@ async function anularPago(fbKey) {
     updatesAnulacion['ventas/' + venta.fbKey + '/estadoPago'] = resumen.estadoPago;
     await window.fbUpdate(window.fbRef(window.fbDB, 'sisventas'), updatesAnulacion);
     _svModeloVentasV3Cache = null;
-    notify('✓ Cobro anulado · saldo de la venta recalculado');
+    if(vigente())notify('✓ Cobro anulado · saldo de la venta recalculado');
   } catch (error) {
-    notify('Error al anular el cobro: ' + error.message);
+    if(vigente())notify('Error al anular el cobro: ' + error.message);
   } finally {
     try { if (_cobrosAnulando.get(fbKey)) _cobroProgresoAnulacion(fbKey, false); }
     finally { _cobrosAnulando.delete(fbKey); }
@@ -35539,7 +35558,7 @@ async function anularVenta(fbKey, marca) {
       : 'Venta sin factura marcada como anulada');
     volverListaVentas();
   } catch (e) {
-    notify('Error: ' + e.message);
+    if(seleccion(true)&&window.tienePermiso('ventas.anular'))notify('Error: ' + e.message);
   } finally {
     procesoAnulacion.finalizar();
     delete window._ventasEliminacionEnCurso[fbKey];
@@ -36595,7 +36614,12 @@ function registrarPago() {
   var contextoCobroBase = svCapturarContextoOperacion(), campoCobro = document.getElementById('cob-venta');
   var operacionCobro = {};
   window._cobroOperacionGuardado = operacionCobro;
-  function contextoConfirmacionCobro() { return contextoCobroBase() && dbCobro===window.fbDB && urlCobro===dbCobro.app?.options?.databaseURL && window._cobroOperacionGuardado === operacionCobro && campoCobro === document.getElementById('cob-venta') && campoCobro?.isConnected !== false; }
+  var sedeCobro=window._histDomicilioSeleccionado, raizCobro=window._histDomicilioRaiz;
+  function mismoFormularioCobro() { return contextoCobroBase() && dbCobro===window.fbDB && urlCobro===dbCobro.app?.options?.databaseURL && window._cobroOperacionGuardado === operacionCobro && campoCobro === document.getElementById('cob-venta') && campoCobro?.isConnected !== false; }
+  function contextoConfirmacionCobro() {
+    return mismoFormularioCobro() && campoCobro.value.trim()===ventaIdInput && campoCobro._svCobroOrigen===origenCobro &&
+      sedeCobro===window._histDomicilioSeleccionado && raizCobro===window._histDomicilioRaiz;
+  }
   _cobroBotonGuardar(true, archivoSeleccionado ? 'Preparando comprobante…' : 'Registrando cobro…');
   var documentoCobro = null;
   var medirCobro = ['127.0.0.1','localhost'].includes(window.location?.hostname) && window.performance;
@@ -36605,7 +36629,7 @@ function registrarPago() {
   var envioCobro = inicioCobro;
   return _leerDocumentoGestion(archivoSeleccionado)
     .then(function(documento) {
-      if (!contextoConfirmacionCobro() || campoCobro.value.trim()!==ventaIdInput || campoCobro._svCobroOrigen!==origenCobro) throw Object.assign(new Error('La sesión cambió antes de registrar el cobro.'),{code:'SV_LABOR_SESSION',svLaborAttempted:false});
+      if (!contextoConfirmacionCobro()) throw Object.assign(new Error('La sesión cambió antes de registrar el cobro.'),{code:'SV_LABOR_SESSION',svLaborAttempted:false});
       documentoCobro = documento;
       if (archivoSeleccionado) _cobroBotonGuardar(true, 'Registrando cobro…');
       var firmaIntento = JSON.stringify([
@@ -36675,7 +36699,7 @@ function registrarPago() {
       window._cobroIntento = null;
     })
     .catch(function(e){ if (contextoConfirmacionCobro()) { if (window._cobroIntento?.confirmado) notify('El cobro se guardó. No se pudo completar un paso posterior: '+e.message+'. No vuelvas a registrar el mismo cobro.');else { if (e?.svFinancialRejected === true || e?.svLaborAttempted === false || ['SV_LABOR_REJECTED','SV_LABOR_CANCELLED'].includes(e?.code)) window._cobroIntento = null;notify('Error al guardar: ' + e.message); } } })
-    .finally(function(){ if (window._cobroOperacionGuardado !== operacionCobro) return; window._cobroGuardadoEnCurso = false; if (contextoConfirmacionCobro()) _cobroBotonGuardar(false); });
+    .finally(function(){ if (window._cobroOperacionGuardado !== operacionCobro) return; window._cobroGuardadoEnCurso = false; if (mismoFormularioCobro()) _cobroBotonGuardar(false); });
 }
 
 function verReciboDesdeHistorial(idx) {

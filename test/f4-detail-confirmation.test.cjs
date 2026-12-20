@@ -67,3 +67,8 @@ test('Presupuesto cambia de sede en la revalidación previa a eliminar',async()=
  };
  await c.eliminarPpto('a');a.equal(allowed,false);
 });
+test('F5 · rechazo tardío de anulación no se presenta en otra sede',async()=>{
+ const {c,notes,closed}=fixture(true);
+ c.SVSaleWriter.save=async()=>{c._histDomicilioSeleccionado='otra';throw Error('rechazo de A');};
+ await c.anularVenta('a');a.deepEqual(notes,[]);a.deepEqual(closed,[]);
+});
