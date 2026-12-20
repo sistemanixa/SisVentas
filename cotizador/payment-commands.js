@@ -61,7 +61,7 @@ function collectionResult(payment,sale,saleKey,collectionOperation){
  if(record(payment?.comprobanteAdjunto))pago.comprobanteAdjunto=publicFields(payment.comprobanteAdjunto,['nombre','tipo','ts','refKey']);
  return {pago,venta};
 }
-function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.now}={}){
+function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentView=false,now=Date.now}={}){
  if(typeof authorize!=='function'||!guard?.run||!store?.readAsUser)throw TypeError('Falta el circuito de cobros');
  const load=createPaymentSnapshot({store,financialSales:true});
  async function access(scope,actor,action){
@@ -93,7 +93,14 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
   }
   if(o.comprobante!=null&&(!record(o.comprobante)||typeof o.comprobante.data!=='string'||!/^data:(application\/pdf|image\/(jpeg|png|webp));base64,[A-Za-z0-9+/=\r\n]+$/.test(o.comprobante.data)))throw fail(400,'Comprobante inválido');
  }
- async function hydrate(actor,result,captured,action,operationId){
+ // Vincula todas las imputaciones en orden, sin guardar datos comerciales
+ // en el recibo ni congelar el saldo que pueden cambiar cobros posteriores.
+ function registrationPart(link,sale,payment){
+  return digest({schema:1,link,ventaId:String(sale.id||sale.numero||link.ventaKey),
+   presupuestoFbKey:sale.presupuestoFbKey,conversionId:sale.conversionId,
+   cliente:clientReference(sale),payment:Index.normalizeRtdb(payment)});
+ }
+ async function hydrate(actor,result,captured,action,operationId,proof=false){
   // Receipt recovery returns a current, internally consistent view. Payment
   // sequence brackets the exact reads; a sale-only edit is checked separately.
   // No financial operation is replayed and no hydration receipt is written.
@@ -108,11 +115,19 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
     const payment=await store.readAsUser('sisventas/pagos/'+link.pagoKey,actor),sale=await store.read('sisventas/ventas/'+link.ventaKey);
     if(!payment||!sale)throw fail(409,'El cobro está confirmado, pero su venta o registro ya no está disponible');
     checkCycle(sale,payment,link.ventaKey);
+    if(proof){
+     if(!validSale(sale)||!Index.belongsToSale(payment,{...sale,fbKey:link.ventaKey})||
+        (action==='registrar'&&(!validPayment(payment)||payment.grupoPago!==result.grupoPago)))
+      throw fail(409,'El comprobante no corresponde al movimiento vigente.');
+     Index.validateReverse(link.pagoKey,payment,await store.read(Index.reversePath(link.pagoKey)));
+    }
     if(action==='anular'&&(payment.anulado!==true||payment.estado!=='anulado'||
        result.annulmentDigest!==annulmentDigest(link,sale,payment)))
      throw fail(409,'La anulación ya no corresponde al registro actual.');
-    return {hash:digest(sale),view:collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined)};
+    return {part:proof&&action==='registrar'?registrationPart(link,sale,payment):null,hash:digest(sale),view:collectionResult({...payment,fbKey:link.pagoKey},sale,link.ventaKey,action==='registrar'?operationId:undefined)};
    });
+   if(proof&&action==='registrar'&&digest(rows.map(row=>row.part))!==result.registrationDigest)
+    throw fail(409,'La imputación del cobro cambió.');
    for(const row of rows){saleDigests.push(row.hash);out.push(row.view);}
    let changed=false;
    for(let i=0;i<links.length;i+=6){
@@ -127,6 +142,27 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
    }
   }
   throw fail(409,'El cobro está confirmado y su vista cambió. Volvé a consultar la operación.');
+ }
+ // Sólo lo invoca el gateway tras verificar uid, ID y huella contra el recibo.
+ // El tipo procede del recibo, nunca de la operación declarada por el navegador.
+ async function recoverView(actor,ref,result){
+  if(!enabled||paymentView!==true||!actor?.uid||actor.claims?.uid!==actor.uid||
+     result?.ok!==true||result.committed!==true||!Array.isArray(result.links)||
+     !result.links.length||result.links.length>100)throw fail(409,'Falta acreditar el comprobante.');
+  const register=Object.hasOwn(result,'registrationDigest');
+  if(register===Object.hasOwn(result,'annulmentDigest')||
+     !/^[a-f0-9]{64}$/.test(register?result.registrationDigest:result.annulmentDigest))
+   throw fail(409,'El comprobante requiere revisión.');
+  const kind=register?'registrar':'anular',sales=new Set(),payments=new Set();
+  if(register)Index.recordKey(result.grupoPago);
+  for(const link of result.links){
+   Index.recordKey(link.ventaKey);Index.recordKey(link.pagoKey);
+   sales.add(link.ventaKey);payments.add(link.pagoKey);
+  }
+  if(sales.size!==result.links.length||payments.size!==result.links.length)throw fail(409,'Imputación repetida.');
+  const captured=await access({get:path=>store.read(path)},actor,kind);
+  const view=await hydrate(actor,result,captured,kind,ref.id,true);
+  return {version:1,kind,id:ref.id,digest:ref.digest,uid:actor.uid,resultados:view.resultados};
  }
  async function execute(actor,body){
   if(!enabled)throw fail(503,'El nuevo circuito de cobros todavía no está habilitado','SV_PAYMENTS_NOT_ENABLED');
@@ -178,7 +214,9 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
      if(Object.hasOwn(saved,'clienteFbKey'))Object.assign(patch[group],{cliente:saved.cliente,clienteFbKey:saved.clienteFbKey});
     }
     if(o.comprobante){const attachment='sisventas/cobros_adjuntos/'+attachmentKey;if(await scope.get(attachment))throw fail(409,'La referencia del comprobante ya está ocupada');patch[attachment]=o.comprobante;}
-    await scope.update(patch);confirmedRows=rows;return {ok:true,committed:true,grupoPago:o.grupoPago,links};
+    const proof=paymentView===true?{registrationDigest:digest(links.map(link=>
+     registrationPart(link,snapshot.sales[link.ventaKey],patch['sisventas/pagos/'+link.pagoKey])))}:{};
+    await scope.update(patch);confirmedRows=rows;return {ok:true,committed:true,grupoPago:o.grupoPago,links,...proof};
    }
    const snapshot=await load(scope,actor,[body.ventaKey]),sale=snapshot.sales[body.ventaKey],payment=snapshot.payments[body.pagoKey];
    if(!payment||!Index.belongsToSale(payment,sale))throw fail(409,'No se pudo identificar la venta de este cobro');
@@ -194,11 +232,11 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,now=Date.
   try{
    const response=confirmedRows?{...result,resultados:confirmedRows,replayed:false}:
     await hydrate(actor,result,captured,body.kind,body.id);
-   delete response.annulmentDigest;
+   delete response.annulmentDigest;delete response.registrationDigest;
    return response;
   }
   catch(_){throw fail(503,'El cobro se guardó, pero no se pudo recuperar su resultado. Consultá la operación antes de repetirlo.','SV_LABOR_COMMIT_UNCONFIRMED');}
  }
- return {authorize,execute,capability:()=>enabled};
+ return {authorize,execute,capability:()=>enabled,...(enabled&&paymentView===true?{recoverView}:{})};
 }
 module.exports={createPaymentCommands,collectionResult,paid,summary,validPayment,validSale};

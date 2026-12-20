@@ -71,8 +71,12 @@
     return await root.SVLaborWrites.hash(['ot-close-v1',storageKey(),uid,id,digest,role,revision,code,at]);
    }catch(_){return null;}
   }
-  function metadataRow({uid,id,digest,otReason:h}){
+  function metadataRow({uid,id,digest,paymentView,paymentRole,paymentConfirmed,paymentCount,otReason:h}){
    const row={uid,id,digest};
+   if(paymentView!==undefined){
+    row.paymentView=paymentView;row.paymentRole=paymentRole;row.paymentCount=paymentCount;
+    if(paymentConfirmed===true)row.paymentConfirmed=true;
+   }
    if(validReason(h))row.otReason={code:h.code,at:h.at,binding:h.binding};
    return row;
   }
@@ -81,7 +85,7 @@
   function stored(){let rows=[];try{rows=JSON.parse(root.sessionStorage.getItem(scope||storageKey())||'[]');}catch(_){return[];}return Array.isArray(rows)?rows.filter(a=>typeof a?.uid==='string'&&a.uid.length>0&&a.uid.length<=128&&/^[a-zA-Z0-9_-]{8,160}$/.test(a.id||'')&&/^[a-f0-9]{64}$/.test(a.digest||'')).map(metadataRow):[];}
   function persist(required=false){try{const all=new Map(stored().filter(a=>!removed.has(storageId(a))).map(a=>[storageId(a),a]));for(const a of metadata())all.set(storageId(a),a);if(all.size)root.sessionStorage.setItem(scope||storageKey(),JSON.stringify([...all.values()]));else root.sessionStorage.removeItem(scope||storageKey());removed.clear();}catch(error){if(required)throw fail('SV_LABOR_RECOVERY_STORAGE','No se pudo preparar el guardado. Reintentá.');}}
   function pending(){if(!owner?.()||root._impersonacionOriginal)return;const current=uid();return [...attempts.values()].find(attempt=>attempt.uid===current&&attempt.status!=='sending');}
-  function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,status:checking?'checking':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
+  function state(){const attempt=pending();return attempt?{uid:attempt.uid,id:attempt.id,digest:attempt.digest,status:checking?'checking':attempt.paymentConfirmed?'confirmedWithoutView':'unknown',count:[...attempts.values()].filter(a=>a.uid===attempt.uid&&a.status!=='sending').length}:null;}
   function render(){
    const current=state(),document=root.document;
    if(!current){
@@ -123,7 +127,7 @@
    if(hidden){layer.classList.add('open');layer.style.display='grid';}
    if(document.body.style.overflow!=='hidden')document.body.style.overflow='hidden';
    if(document.documentElement&&document.documentElement.style.overflow!=='hidden')document.documentElement.style.overflow='hidden';
-   layer._message.textContent=checking?'Comprobando guardado…':'No se pudo confirmar el guardado. Consultá la operación antes de volver a guardar.';
+   layer._message.textContent=checking?'Comprobando guardado…':current.status==='confirmedWithoutView'?'El movimiento se guardó. Consultá el saldo para continuar.':'No se pudo confirmar el guardado. Consultá la operación antes de volver a guardar.';
    layer._button.disabled=checking;
    if(moved||hidden){root.svSincronizarPilaModales?.();(checking?layer._card:layer._button).focus?.({preventScroll:true});}
   }
@@ -170,7 +174,11 @@
    validate();assertAvailable();if(!meta.uid||meta.uid!==uid()||root._impersonacionOriginal)throw fail('SV_LABOR_SESSION','La sesión cambió.');
    if(attempts.has(meta.id))throw fail('SV_LABOR_PENDING_OPERATION','El guardado ya está en curso.');
    let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
-   const attempt={uid:meta.uid,id:meta.id,digest:meta.digest,status:'sending',current:owner,resolve,reject,validate};attempts.set(meta.id,attempt);
+   if(meta.paymentView!==undefined&&(!databaseURL()||!root.currentRole||!['registrar','anular'].includes(meta.paymentView)))
+    throw fail('SV_LABOR_SESSION','Revisá tu sesión y la base antes de cobrar.');
+   const attempt={uid:meta.uid,id:meta.id,digest:meta.digest,status:'sending',current:owner,resolve,reject,validate};
+   if(meta.paymentView!==undefined)Object.assign(attempt,{paymentView:meta.paymentView,paymentCount:meta.paymentCount,paymentRole:root.currentRole});
+   attempts.set(meta.id,attempt);
    try{persist(true);}catch(error){attempts.delete(meta.id);throw error;}
    // The response can fail after a commit. Keep raw messages only in memory,
    // and report it only after the receipt explicitly confirms rejection.
@@ -193,6 +201,26 @@
    });
    return promise;
   }
+  function paymentViewPending(){
+   if(!owner?.()||loadedUid!==uid())restore();
+   return [...attempts.values()].some(a=>a.uid===uid()&&a.paymentView!==undefined&&a.status!=='sending');
+  }
+  function paymentRows(attempt,view){
+   if(view?.version!==1||view.uid!==attempt.uid||view.id!==attempt.id||view.digest!==attempt.digest||
+      view.kind!==attempt.paymentView||!Array.isArray(view.resultados)||!view.resultados.length||
+      view.resultados.length!==attempt.paymentCount||view.resultados.length>(view.kind==='anular'?1:100))return false;
+   const sales=new Set(),payments=new Set();
+   for(const row of view.resultados){
+    const sale=row?.venta,p=row?.pago;
+    if(!sale?.fbKey||!p?.fbKey||sales.has(sale.fbKey)||payments.has(p.fbKey)||
+       !(p.monto>0)||!Number.isFinite(sale.total)||!Number.isFinite(sale.totalPagado)||
+       (p.ventaFbKey||p.ventaKey)!==sale.fbKey||p.conversionId!==sale.conversionId||
+       (sale.conversionId!==undefined&&(!sale.presupuestoFbKey||p.presupuestoFbKey!==sale.presupuestoFbKey))||
+       (view.kind==='anular'?p.anulado!==true:sale.cobroOperacionId!==attempt.id||p.anulado===true))return false;
+    sales.add(sale.fbKey);payments.add(p.fbKey);
+   }
+   return true;
+  }
   async function check(id){
    restore();if(checking)return {status:'pending'};
    const attempt=id?attempts.get(id):pending();if(!attempt)return {status:'none'};
@@ -203,8 +231,13 @@
    try{
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Error('Servicio no disponible');
     const opened=owner,valid=root.svCapturarContextoOperacion?.();
-    assertCurrent=()=>{if(opened!==owner||!opened?.()||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
-    const body=JSON.stringify({id:attempt.id,digest:attempt.digest});let response;
+    const payment=attempt.paymentView!==undefined;
+    const serviceChanged=()=>payment&&base!==(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
+    assertCurrent=()=>{if(serviceChanged()||opened!==owner||!opened?.()||attempts.get(attempt.id)!==attempt||uid()!==current||root.fbAuth.currentUser!==user||root._impersonacionOriginal||valid&&!valid())throw fail('SV_LABOR_SESSION','La sesión cambió.');};
+    if(payment&&(!databaseURL()||!attempt.paymentRole||attempt.paymentRole!==root.currentRole||
+       !['registrar','anular'].includes(attempt.paymentView)))
+     throw fail('SV_LABOR_SESSION','Volvé al perfil original para consultar el cobro.');
+    const body=JSON.stringify({id:attempt.id,digest:attempt.digest,...(payment?{paymentView:1}:{})});let response;
     for(let refresh=0;refresh<2;refresh++){
      assertCurrent();const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'},refresh===1);assertCurrent();
      response=await root.fetch(base+'/laboral/operacion',{method:'POST',headers,body,cache:'no-store',signal:AbortSignal.timeout(20000)});assertCurrent();
@@ -212,6 +245,27 @@
     }
     const data=await response.json();assertCurrent();
     if(!response.ok||data.ok!==true)throw Error(data.mensaje||'No se pudo comprobar el guardado.');
+    if(payment){
+     if(attempt.paymentConfirmed&&data.status!=='confirmed')return {status:'confirmedWithoutView'};
+     if(data.status==='confirmed'||data.status==='rejected'){
+      if(data.id!==attempt.id||data.digest!==attempt.digest)throw fail('SV_LABOR_RECOVERY','Revisá el comprobante del cobro.');
+      if(data.status==='confirmed'){
+       if(!paymentRows(attempt,data.paymentView)){
+        attempt.paymentConfirmed=true;persist(true);
+        return {status:'confirmedWithoutView'};
+       }
+       attempt.validate?.();assertCurrent();
+       const rows=data.paymentView.resultados;
+       finish(attempt,{ok:true,committed:true,resultados:rows});
+       if(!attempt.resolve&&opened===owner&&opened()&&(!valid||valid())){
+        try{root._svVentaPaymentHistoryReader?.paymentConfirmed?.(rows);}catch(_){}
+        try{root.document?.dispatchEvent?.(new root.CustomEvent('sisventas:commercial-write-confirmed'));}catch(_){}
+        root.notify?.('Movimiento confirmado. Consultá el saldo actualizado.');
+       }
+       return {status:'confirmed'};
+      }
+     }
+    }
     if(data.status==='confirmed'){finish(attempt,{ok:true,committed:true,recovered:true});if(!attempt.resolve)root.notify?.('Guardado confirmado.');}
     else if(data.status==='rejected'){
      let message='El intento no se guardó. Podés volver a intentarlo.';
@@ -254,6 +308,6 @@
   root.document?.addEventListener?.('sisventas:session-ended',clear);
   root.document?.addEventListener?.('sisventas:session-ready',restore);
   root.document?.addEventListener?.('sisventas:role-changed',restore);
-  return {execute,check,checkReference,assertAvailable,restore,state,clear,get STORAGE_KEY(){return storageKey();}};
+  return {execute,check,checkReference,assertAvailable,restore,state,clear,paymentViewPending,get STORAGE_KEY(){return storageKey();}};
  };
 });

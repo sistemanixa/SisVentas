@@ -109,7 +109,7 @@ const expenseReimbursement=require('./bonus-payment').createBonusPayment({author
 const expensePaymentAdjustment=require('./expense-payment-adjustment').createExpensePaymentAdjustment({authorize:laborWriteGateway.authorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled});
 const expensePayment=require('./bonus-payment').createBonusPayment({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled,expense:true});
 const bonusPayment=require('./bonus-payment').createBonusPayment({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled});
-const paymentCommands=require('./payment-commands').createPaymentCommands({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.PAYMENT_SCOPED_ENABLED==='true'});
+const paymentCommands=require('./payment-commands').createPaymentCommands({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.PAYMENT_SCOPED_ENABLED==='true',paymentView:process.env.PAYMENT_RECEIPT_VIEW_V1==='true'});
 const adminExpenseCreate=require('./admin-expense-create').createAdminExpenseCreate({authorize:laborWriteGateway.authorize,db,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.ADMIN_EXPENSE_SCOPED_ENABLED==='true'});
 const adminExpenseEdit=require('./admin-expense-edit').createAdminExpenseEdit({authorize:laborWriteGateway.authorize,store:laborRuntime.store,guard:laborRuntime.guard,enabled:laborScopedEnabled&&process.env.ADMIN_EXPENSE_SCOPED_ENABLED==='true'});
 const laborOperations = require('./labor-operations').createLaborOperations({auth:businessAuth,db,transaction:laborTransaction});
@@ -2316,7 +2316,7 @@ const server = http.createServer(async (req, res) => {
           send(res,200,{ok:true,saleReturn,revision});
           return;
         }
-        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},orderDelete:{version:1,enabled:await purchaseDeleteService.capability()},otDelete:{version:1,enabled:otDeleteLegacyService.capability()},...(otDeleteStockVersion===1?{otDeletePrepared:await otDeleteCapabilityDetails(req)}:{}),otCreate:{version:1,enabled:otSaleCreateEnabled},coordination,saleReturn,revision});
+        send(res,200,{ok:true,payments:{enabled:paymentCommands.capability(),version:1,...(paymentCommands.recoverView?{recoveryVersion:1}:{})},adminExpense:adminExpenseCreate.capability(),saleDelete:{version:1,enabled:saleDeleteService.capability()},orderDelete:{version:1,enabled:await purchaseDeleteService.capability()},otDelete:{version:1,enabled:otDeleteLegacyService.capability()},...(otDeleteStockVersion===1?{otDeletePrepared:await otDeleteCapabilityDetails(req)}:{}),otCreate:{version:1,enabled:otSaleCreateEnabled},coordination,saleReturn,revision});
       }else send(res,200,await service[['/cobranzas/operacion','/laboral/gastos/editar-administrativo'].includes(pathname)?'execute':'create'](actor,body));
     }catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el guardado. Comprobá el intento antes de repetirlo.',...(error.code?{code:error.code}:{})});}return;
   }
@@ -2387,7 +2387,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(['/laboral/escritura','/laboral/operacion'].includes(pathname)){
     res.setHeader('Cache-Control','private, no-store');
-    try{const actor=await laborWriteGateway.authorize(req),body=await readBody(req,pathname.endsWith('/operacion')?2048:16*1024*1024);send(res,200,await laborWriteGateway[pathname.endsWith('/operacion')?'resolve':'write'](actor,body));}
+    try{const actor=await laborWriteGateway.authorize(req),body=await readBody(req,pathname.endsWith('/operacion')?2048:16*1024*1024);send(res,200,pathname.endsWith('/operacion')?await laborWriteGateway.resolve(actor,body,paymentCommands.recoverView):await laborWriteGateway.write(actor,body));}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el guardado. Comprobá el intento antes de repetirlo.',...(error.code?{code:error.code}:{})});}return;
   }
   if(req.method==='POST' && pathname==='/comisiones/redistribuir'){

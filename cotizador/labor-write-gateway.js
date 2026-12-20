@@ -149,13 +149,23 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseComm
   // digest ya verifica que un replay corresponde al mismo valor solicitado.
   return {...result,...(body.kind==='compare'?{value:result.operationalRevision!=null?{...body.value,_svReadRevision:result.operationalRevision,_svReadOperation:result.operationalOperation}:body.value}:{})};
  }
- async function resolve(actor,body){
+ async function resolve(actor,body,recoverPayment){
   if(!actor?.uid||actor.claims?.uid!==actor.uid)throw fail(403,'Sesión requerida');
-  if(!body||Object.keys(body).some(k=>!['id','digest'].includes(k))||!/^[A-Za-z0-9_-]{8,160}$/.test(body.id)||!/^[a-f0-9]{64}$/.test(body.digest))throw fail(400,'Identificador de comprobación inválido');
+  const view=body?.paymentView===1&&typeof recoverPayment==='function';
+  if(!body||Object.keys(body).some(k=>!['id','digest'].includes(k)&&!(view&&k==='paymentView'))||!/^[A-Za-z0-9_-]{8,160}$/.test(body.id)||!/^[a-f0-9]{64}$/.test(body.digest))throw fail(400,'Identificador de comprobación inválido');
   try{
    // Reservar el MISMO intento antes de declararlo rechazado. Si una petición
    // demorada llega después, encuentra este recibo y no puede volver a guardar.
    const result=await guard.run({uid:actor.uid,claims:actor.claims,mode:'user',opId:body.id,transportDigest:body.digest,operation:'resolve'},async()=>({ok:false,committed:false,code:'SV_LABOR_CANCELLED',mensaje:'El intento no se guardó. Podés volver a intentarlo.'}));
+   if(view){
+    const ref={id:body.id,digest:body.digest};
+    if(result.ok===false&&result.committed===false&&result.code==='SV_LABOR_CANCELLED')
+     return {ok:true,status:'rejected',...ref};
+    if(result.ok!==true||result.committed!==true)return {ok:true,status:'pending'};
+    const confirmed={ok:true,status:'confirmed',...ref};
+    try{return {...confirmed,paymentView:await recoverPayment(actor,ref,result)};}
+    catch(_){return confirmed;}
+   }
    return {ok:true,status:result.ok===true&&result.committed===true?'confirmed':'rejected'};
   }catch(error){if(error.statusCode===423)return {ok:true,status:'pending'};throw error;}
  }

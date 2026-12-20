@@ -65,7 +65,8 @@
    state.promise=request('/laboral/capacidades',{},session,{capability:true}).then(data=>{
     for(const key of ['payments','adminExpense'])if(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1)throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la versión del guardado seguro.',503);
     for(const key of ['saleDelete','orderDelete','otCreate'])if(data[key]!==undefined&&(!data[key]||typeof data[key].enabled!=='boolean'||data[key].version!==1))throw fail('SV_FINANCIAL_CAPABILITIES','No se pudo comprobar la operación protegida.',503);
-    session.check();return {payments:{enabled:data.payments.enabled,version:1},adminExpense:{enabled:data.adminExpense.enabled,version:1},saleDelete:{enabled:data.saleDelete?.enabled===true,version:1},orderDelete:{enabled:data.orderDelete?.enabled===true,version:1},otDelete:otDeleteCapability(data.otDelete),otCreate:{enabled:data.otCreate?.enabled===true,version:1}};
+    if(data.payments.recoveryVersion!==undefined&&data.payments.recoveryVersion!==1)throw fail('SV_FINANCIAL_CAPABILITIES','Verificá la versión de cobros.',503);
+    session.check();return {payments:{enabled:data.payments.enabled,version:1,recoveryVersion:data.payments.recoveryVersion},adminExpense:{enabled:data.adminExpense.enabled,version:1},saleDelete:{enabled:data.saleDelete?.enabled===true,version:1},orderDelete:{enabled:data.orderDelete?.enabled===true,version:1},otDelete:otDeleteCapability(data.otDelete),otCreate:{enabled:data.otCreate?.enabled===true,version:1}};
    }).catch(error=>{if(capabilities===state)capabilities=null;if(error&&typeof error==='object')error.svLaborAttempted=false;throw error;});
    capabilities=state;return state.promise;
   }
@@ -88,11 +89,19 @@
     attempt.session.check();
     if(!same(attempt.session,session)||attempt.signature!==signature)throw fail('SV_PAYMENT_ATTEMPT_CHANGED','Hay un intento anterior de guardado. Confirmalo antes de cambiar sus datos.',409);
     if(attempt.promise)return attempt.promise;
+    if(attempt.paymentResolved)throw fail('SV_PAYMENT_ALREADY_CONFIRMED','El movimiento ya se guardó. Consultá el saldo actualizado.',409);
    }
+   let paymentView=attempt?.paymentView;
+   if(feature==='payments'&&root.SVLaborWriteRecovery?.paymentViewPending?.())
+    throw fail('SV_LABOR_PENDING_OPERATION','Consultá el cobro pendiente antes de continuar.',409);
    if(feature===null){if(path!=='/operaciones/ot/corregir-producto-instalado')throw fail('SV_FINANCIAL_SERVICE','La operación no es válida.',400);session.check();}
    else{const available=feature==='otDelete'&&requiredVersion===2
      ? {otDelete:await freshOTDeleteCapability(session)}
      : await flags(session,feature);session.check();
+    if(feature==='payments'&&available.payments.recoveryVersion===1){
+     if(typeof root.SVLaborWriteRecovery?.paymentViewPending!=='function')throw fail('SV_LABOR_RECOVERY','Recargá para guardar el cobro.',409);
+     paymentView=payload.kind;
+    }
     if(!available[feature].enabled||(requiredVersion!==undefined&&available[feature].version!==requiredVersion)){if(requiredVersion===undefined&&['saleDelete','orderDelete','otDelete','otCreate'].includes(feature)&&capabilities&&same(capabilities.session,session))capabilities=null;return null;}}
    // Otro clic pudo completar la consulta de capacidades mientras esperábamos.
    attempt=attempt||(reference&&typeof reference==='object'?rememberedAttempt(reference):null)||pending.get(key);
@@ -101,7 +110,7 @@
    if(typeof recovery?.execute!=='function'||typeof recovery?.assertAvailable!=='function')throw fail('SV_LABOR_RECOVERY','Recargá la aplicación para guardar con confirmación segura.',400);
    if(!attempt){
     recovery.assertAvailable();const body={id:uuid(),...clone(payload)};
-    attempt={session,signature,body,path,promise:null};
+    attempt={session,signature,body,path,promise:null,paymentView};
     pending.set(key,attempt);if(reference&&typeof reference==='object')rememberedStore(reference,attempt);
    }
    const active=attempt;
@@ -116,11 +125,13 @@
      return request(active.path,active.body,active.session,first?{onAnnulConflict:error=>{annulConflict=error;}}:{}).then(data=>{project(data);return data;});
     };
     if(feature==='payments'&&active.body.kind==='anular')send.isAnnulConflict=error=>!!error&&error===annulConflict;
-    let data=await recovery.execute({uid:active.session.uid,id:active.body.id,digest},send,active.session.check);
-    // Recovery conserva sólo uid/id/digest. Una confirmación manual retoma
+    let data=await recovery.execute({uid:active.session.uid,id:active.body.id,digest,...(active.paymentView?{paymentView:active.paymentView,paymentCount:active.body.opciones?.solicitudes?.length??1}:{})},send,active.session.check);
+    if(active.paymentView&&data?.recovered===true)throw fail('SV_LABOR_PENDING_OPERATION','Revisá el cobro confirmado antes de continuar.',409);
+    // En la vía anterior una confirmación manual retoma
     // exactamente el mismo comando para hidratar sus registros autorizados.
     while(data?.recovered===true){active.session.check();data=await recovery.execute({uid:active.session.uid,id:active.body.id,digest},send,active.session.check);}
     active.session.check();const confirmed=project(data);
+    if(active.paymentView)active.paymentResolved=true;
     // Una falla de presentación no cambia el resultado del comando.
     if(feature==='payments'){
      try{root._svVentaPaymentHistoryReader?.paymentConfirmed?.(confirmed);}catch(_){}
