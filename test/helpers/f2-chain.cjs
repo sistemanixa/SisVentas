@@ -130,7 +130,9 @@ async function run(t,request,second,{setup,final,partial=false,stopInCustody=fal
    });
    a.equal(await lab.recover(operationId),null);
    a.deepEqual(await lab.read(),prior);
-   for(const step of steps)a.ok(await other(()=>lab.recover(step.operationId)));
+   const rows=await other(()=>lab.recoverMany(prior.revision,steps.map(step=>step.operationId)));
+   a.equal(rows.length,steps.length);
+   for(const row of rows)a.ok(row?.receipt&&row.backup);
    const trace=observer.report();
    a.deepEqual([trace.seeds,trace.commits,trace.conflicts],[1,5,1]);
    t.diagnostic(JSON.stringify({steps,trace}));
@@ -145,10 +147,14 @@ async function run(t,request,second,{setup,final,partial=false,stopInCustody=fal
     (partial?[[1,1,1,0,42],[0,1,2,2,42],[1,1,3,0,42],[0,0,4,0,40]]:[[2,0,1,0,44],[0,0,2,2,44],[2,0,3,0,44],[0,0,4,0,40]])[i]);
  }
  const saved=await lab.read();
- for(const {operationId} of steps){
-  const ack=await other(()=>lab.recover(operationId));
+ const requested=steps.map(step=>step.operationId);
+ const peer=await other(()=>lab.recoverMany(saved.revision,requested));
+ const own=await lab.recoverMany(saved.revision,requested);
+ a.equal(peer.length,steps.length);
+ a.equal(own.length,steps.length);
+ for(const [i,ack] of peer.entries()){
   a.ok(ack?.receipt&&ack.backup);
-  a.deepEqual(await lab.recover(operationId),ack);
+  a.deepEqual(own[i],ack);
  }
  a.deepEqual(await other(()=>lab.read()),saved);
  a.equal(data.sisventas.ordenes_trabajo.ot.audit[0].reintegro,partial?1:2);

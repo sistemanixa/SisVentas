@@ -172,6 +172,7 @@ function createLab({request,current,publicKeys,preparationKeys}){
   session();
   check(state.revision===revision,'version');
   const rows=requested.map(id=>{
+   session();
    const row=recoverFrom(state,id);
    check(row,'receipt');
    return row;

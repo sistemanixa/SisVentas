@@ -98,12 +98,14 @@ async function final({lab,current,keys,other,saved,steps}){
  const directory=Directory.prepare({clients:raw.clientes,index:raw.clientes_unificados_indice||{},structures:raw.clientes_unificados||{}});
  const expected={};apply(expected,directory);
  a.deepEqual(end.data.sv_client_accounts.v1.directory,expected.sv_client_accounts.v1.directory);
- for(const {operationId} of steps)a.ok((await other(()=>lab.recover(operationId)))?.receipt);
+ const rows=await other(()=>lab.recoverMany(end.revision,steps.map(step=>step.operationId)));
+ a.equal(rows.length,steps.length);
+ for(const row of rows)a.ok(row?.receipt&&row.backup);
  a.deepEqual(await lab.read(),end);a.equal(commits,1);
  return {revision:end.revision,restored:ticket.revision,credentials:n.credenciales};
 }
-async function run(t,first,second){
- const result=await require('./f2-chain.cjs').run(t,first,second,{setup,final});
+async function run(t,first,second,{partial=false}={}){
+ const result=await require('./f2-chain.cjs').run(t,first,second,{setup,final,partial});
  const {trace,revision}=result;
  a.deepEqual([trace.seeds,trace.commits,trace.conflicts,revision],[1,8,1,9]);
  return result;
