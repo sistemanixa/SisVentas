@@ -27428,6 +27428,7 @@ function setFiltroCC(filtro) {
 }
 
 function buscarCC(q) {
+  if (window._impersonacionOriginal || (window.permisoModulo && !window.permisoModulo('cuentacorriente'))) return;
   var rows = document.querySelectorAll('#cc-tbody .ccrow');
   var txt = (q||'').toLowerCase();
   var visibles = 0;
@@ -28773,6 +28774,7 @@ function _cobroSaldoRestanteHistorialHTML(p, listaOrdenada, indice, preparados) 
 }
 
 function renderTablaCuentaCorriente(lista) {
+  if (window._impersonacionOriginal || (window.permisoModulo && !window.permisoModulo('cuentacorriente'))) return;
   if (!_svEsPaginaActiva('cuentacorriente')) return;
   if (window.SVDataReadiness?.status && !_ccEsperarFuentesCompletas()) return;
   var ccTbody = document.getElementById('cc-tbody');
@@ -28788,10 +28790,12 @@ function renderTablaCuentaCorriente(lista) {
 }
 
 function _ccEsperarFuentesCompletas() {
+  if (window._impersonacionOriginal || (window.permisoModulo && !window.permisoModulo('cuentacorriente'))) return false;
   var keys = ['ventas','pagos','clientes'].filter(function(key){return typeof window.svPuedeLeerDominio !== 'function' || window.svPuedeLeerDominio(key);});
   var state = window.SVDataReadiness.status(keys);
   var detail = document.getElementById('cc-detail');
   if (state.ready && !state.errors?.length) { if (detail) detail.removeAttribute('inert'); return true; }
+  ['cc-met-clientes-sub','cc-met-vencidos-sub'].forEach(function(id){var node=document.getElementById(id);if(node)node.textContent='';});
   var message = state.errors?.length ? 'No se pudieron verificar las cuentas. Revisá la conexión y actualizá.' : 'Cargando cuentas…';
   var table = document.getElementById('cc-tbody');
   if (table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">' + message + '</td></tr>';
@@ -28872,9 +28876,11 @@ function actualizarConciliacionComercial() {
       if(_e('vm-cobrado-sub2')) _e('vm-cobrado-sub2').textContent=pagosMes.length+' cobros este mes';
       if(_e('cob-met-promedio')) _e('cob-met-promedio').textContent='$'+promedioCobro.toLocaleString('es-AR');
       if(_e('cob-met-promedio-sub')) _e('cob-met-promedio-sub').textContent=pagosMes.length ? 'en '+pagosMes.length+' cobros' : 'sin cobros este mes';
-      if(_e('cc-met-clientes')) _e('cc-met-clientes').textContent=conSaldo;
-      if(_e('cc-met-clientes-sub')) _e('cc-met-clientes-sub').textContent='de '+ccLista.length+' activos';
-      if(_e('cc-met-deuda')) _e('cc-met-deuda').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
+      if(!window._impersonacionOriginal && (!window.permisoModulo || window.permisoModulo('cuentacorriente'))) {
+        if(_e('cc-met-clientes')) _e('cc-met-clientes').textContent=conSaldo;
+        if(_e('cc-met-clientes-sub')) _e('cc-met-clientes-sub').textContent='de '+ccLista.length+' activos';
+        if(_e('cc-met-deuda')) _e('cc-met-deuda').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
+      }
       if(_e('cob-met-pendiente')) _e('cob-met-pendiente').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
       if(_e('cob-met-pendiente-sub')) _e('cob-met-pendiente-sub').textContent=conSaldo+' clientes con saldo';
       if(document.getElementById('kpi-deuda')) document.getElementById('kpi-deuda').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
