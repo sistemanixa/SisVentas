@@ -2553,27 +2553,33 @@ function refrescarStockOperativoCatalogo() {
   var venta = document.getElementById('det-body'), presupuesto = document.getElementById('pp-body');
   var body = document.getElementById('page-venta')?.classList.contains('active') ? venta :
     document.getElementById('page-presupuesto')?.classList.contains('active') ? presupuesto : null;
-  if (!_svElementoVisible(body)) return;
+  var manual = _svManualClassicContext;
+  var formularioVisible = _svElementoVisible(body);
+  if (!formularioVisible && !manual) return;
   var cambio = false;
-  body.querySelectorAll('tr').forEach(function(tr) {
+  if (formularioVisible) body.querySelectorAll('tr').forEach(function(tr) {
     var badge = tr.querySelector('.stock-ind'), cod = tr.querySelector('.prod-sel-cod')?.textContent;
     if (!badge || !cod || tr.dataset.creditoHistorico === '1') return;
     var html = stockBadgeHTML(cod, parseFloat(tr.querySelector('.qty')?.value) || 1);
     if (badge.innerHTML !== html) { badge.innerHTML = html; cambio = true; }
   });
   if (cambio && body === venta) actualizarResumenStock();
-  if (_svManualClassicContext) return;
+  if (manual && (manual.session || !manual.opener || !manual.captureContext?.()?.allowed)) return;
   function refrescarLista(id, origen, avanzada) {
-    if (!origen || origen.closest('#'+body.id) !== body) return;
+    if (!origen || (manual ? origen !== manual.opener : origen.closest('#'+body.id) !== body)) return;
     var lista = document.getElementById(id), vista = lista?._svSeleccionCatalogo;
     if (!vista || !_svElementoVisible(lista) || !vista.vigente() || vista.base !== window.fbDB || !vista.mostrados.has(prodData)) return;
-    var visibles = Object.values(prodData).filter(function(p){return vista.mostrados.has(p);});
-    Array.from(lista.children).forEach(function(fila,i) {
-      var p = visibles[i], etiqueta = fila.lastElementChild?.lastElementChild;
+    var porIdentidad = new Map();
+    Object.values(prodData).forEach(function(p) {
+      if (!vista.mostrados.has(p)) return;
+      var identidad = JSON.stringify([String(p.fbKey || p.id || ''), String(p.codigo)]);
+      porIdentidad.set(identidad, porIdentidad.has(identidad) ? null : p);
+    });
+    Array.from(lista.children).forEach(function(fila) {
+      var datos = avanzada ? /^seleccionarProdAvanz\('([^']*)','([^']*)',/.exec(fila.getAttribute('onclick') || '') : null;
+      var identidad = avanzada ? datos && [datos[1], datos[2]] : [fila.dataset.pid, fila.dataset.cod];
+      var p = identidad && porIdentidad.get(JSON.stringify(identidad)), etiqueta = fila.lastElementChild?.lastElementChild;
       if (!p || !etiqueta || vista.mostrados.get(p) !== String(p.codWeb || p.urlProveedor || '')) return;
-      var clave = String(p.fbKey || p.id || '');
-      if (avanzada ? !fila.getAttribute('onclick')?.startsWith("seleccionarProdAvanz('"+clave+"','"+p.codigo+"',") :
-          fila.dataset.pid !== clave || fila.dataset.cod !== String(p.codigo)) return;
       var saldo = stockOperativoProducto(p).general;
       var texto = saldo === null ? 'Disponible por consultar' : saldo > 0 ? saldo+' disponible' : avanzada ? 'Compra a demanda' : 'a comprar';
       if (etiqueta.textContent !== texto) {

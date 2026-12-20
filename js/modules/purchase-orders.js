@@ -1411,7 +1411,7 @@
   }
   function refreshInventoryView() {
     if (!state.started) return;
-    if (!sameReadContext(state.readContext) || !canReadPurchases()) {reset();return;}
+    if (!sameReadContext(state.readContext) || !canReadPurchases()) {retireExpiredRead();return;}
     if (document.hidden) {state.inventoryDeferred=true;return;}
     state.inventoryDeferred=false;
     if (!purchasePageVisible('ordenes')) return;
@@ -2748,10 +2748,10 @@
   }
   function canReadPurchases(){return typeof window.svPuedeLeerDominio!=='function'||window.svPuedeLeerDominio('ordenes');}
   function start() {
-    if(state.started){if(sameReadContext(state.readContext)&&canReadPurchases())return;reset();}
+    if(state.started){if(sameReadContext(state.readContext)&&canReadPurchases())return;retireExpiredRead();}
     var context=captureReadContext();if(!sameReadContext(context)||!canReadPurchases())return;
     state.readContext=context;state.started=true;state.commercialUncertain=!!window.SVPurchaseCommercial?.hasPending?.();var epoch=state.epoch;
-    function current(){if(epoch!==state.epoch)return false;if(!sameReadContext(context)||!canReadPurchases()){reset();return false;}return true;}
+    function current(){if(epoch!==state.epoch)return false;if(!sameReadContext(context)||!canReadPurchases()){retireExpiredRead();return false;}return true;}
     // Register cleanup before SDK subscription: callbacks may run synchronously.
     function attach(install,readiness){var closed=false,dispose=null;function stop(){if(closed)return;closed=true;dispose?.();readiness?.cancel();}state.stops.push(stop);try{dispose=install();if(closed)dispose?.();}catch(error){stop();throw error;}}
     if(window.SVPurchaseCommercial?.watchActive&&window.currentRole==='admin'){state.purchaseCommercialPending=true;attach(()=>window.SVPurchaseCommercial.watchActive(status=>{if(!current())return;state.purchaseCommercialPending=status.pending===true||status.error===true;applyCommercialPending();}));}
@@ -2785,6 +2785,11 @@
       state.inventory=data;
       if (valid === false) throw Error('El stock recibido no coincide con el conteo de OT. Volvé a consultar.');
       refreshInventoryView();if(typeof window.refrescarStockOperativoCatalogo==='function')window.refrescarStockOperativoCatalogo();if(typeof window.actualizarStatProductos==='function')window.actualizarStatProductos();});
+  }
+
+  function retireExpiredRead() {
+    reset();
+    window._svRetirarStockDocumento?.();
   }
 
   function reset() {
@@ -2911,6 +2916,11 @@
   document.addEventListener('sisventas:page-changed', function (event) {
     if (event.detail && event.detail.page === 'ordenes') { start(); renderAll(); }
     var next=event.detail&&event.detail.page;
+    if ((next==='venta'||next==='presupuesto') && state.started && state.loaded.inventario_operativo &&
+        sameReadContext(state.readContext) && canReadPurchases()) {
+      if (document.hidden) state.inventoryDeferred=true;
+      else window.refrescarStockOperativoCatalogo?.();
+    }
     if(next==='balancecompra'){
       start();
       if(!exteriorPageEntered){exteriorTab=exteriorRequestsReturn&&sameReadContext(exteriorRequestsReturn)?'requests':'current';exteriorRequestsReturn=null;exteriorPageEntered=true;}
@@ -2921,7 +2931,7 @@
     }
   });
   document.addEventListener('visibilitychange',function(){if(document.hidden){stopExteriorDraftStatuses(true);stopExteriorDraftCards(true);suspendExteriorRequests();}else {
-      if (state.started && (!sameReadContext(state.readContext) || !canReadPurchases())) {reset();return;}
+      if (state.started && (!sameReadContext(state.readContext) || !canReadPurchases())) {retireExpiredRead();return;}
       if(state.inventoryDeferred){
       refreshInventoryView();
       if(state.started && sameReadContext(state.readContext) && canReadPurchases()){
