@@ -5,15 +5,15 @@ const host=fs.readFileSync(require.resolve('../js/modules/collections-indexed-ho
 function fixture(){
  const row={key:'p',saleKey:'s',saleNumber:'V1',amountCents:2000,cancelled:false};
  const page={revision:1,rows:[row]},detail={summary:{...row},record:{fbKey:'p',ventaFbKey:'s',ventaId:'V1',venta:'V1',monto:20,totalVenta:100,fecha:'2026-12-20'}};
- let previews=0,reads=0;
+ let previews=0,reads=0,html='';
  const notes=[],node={isConnected:true,setAttribute(){},removeAttribute(){}};
  const document={hidden:false,getElementById:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  const root={document,SVCommercialPagesHost:{},fbDB:{app:{options:{databaseURL:'https://demo.invalid'}}},fbAuth:{currentUser:{uid:'u'}},currentUserUid:'u',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},_svPaginaDesdeRuta:()=> 'cobranzas',permisoModulo:()=>true,svPuedeLeerDominio:()=>true,notify:m=>notes.push(m),svCapturarContextoOperacion:()=>()=>true};
  const sdk={detail:async()=>{reads++;return detail},selection:async()=>({row:{key:'s',number:'V1',paidCents:2000,totalCents:10000}})};
- const c={window:root,document,page,sdk,notify:root.notify,logoImpresionActualUrl:()=>'',escapeHTML:String,nombreClienteVigente:()=> 'Demo',formatoMedioPago:String,_cobroAbrirRecibo:()=>previews++,clearTimeout};
+ const c={window:root,document,page,sdk,notify:root.notify,logoImpresionActualUrl:()=>'',escapeHTML:String,nombreClienteVigente:()=> 'Demo',formatoMedioPago:String,_cobroAbrirRecibo:value=>{html=value;previews++;},clearTimeout};
  root.imprimirRecibo=vm.runInNewContext('('+functionSource('imprimirRecibo')+')',c);
  const api=vm.runInNewContext(host.slice(0,host.indexOf('root.SVCollectionsIndexedHost='))+'bootReady=enabled=true;bootContext=capture();state=page;reader=sdk;return {action};})(window);',c);
- return {node,root,row,page,sdk,detail,notes,run:()=>api.action('receipt','p',node),count:()=>previews,reads:()=>reads};
+ return {node,root,row,page,sdk,detail,notes,c,html:()=>html,run:()=>api.action('receipt','p',node),count:()=>previews,reads:()=>reads};
 }
 test('Cobro vigente abre sólo la vista previa y reemplaza contexto previo',async()=>{
  const f=fixture();f.root._ultimoPagoVigente=()=>false;await f.run();
@@ -61,4 +61,15 @@ for(const delta of [{key:'s2'},{number:'V2'},{conversionId:'nuevo'},{presupuesto
 test('Consulta rechazada tras cambio de cuenta no propaga mensaje previo',async()=>{
  const f=fixture();f.sdk.detail=async()=>{changes.usuario(f);throw Error('Mensaje previo')};
  await f.run();a.equal(f.count(),0);a.deepEqual(f.notes,[]);
+});
+
+test('Sede actual sólo con directorio vigente y claves concordantes',async()=>{
+ const f=fixture();
+ Object.assign(f.root,{_clientesListenerActivo:true,_clientesSnapshotToken:2,_clientesSnapshotProcesadoToken:2});
+ Object.assign(f.c,{svPuedeLeerDominio:()=>true,spSedeExacta:()=>({vinculo:{direccion:'Norte 123'}})});
+ f.detail.record.clienteFbKey=f.row.clientRecordKey=f.detail.summary.clientRecordKey='norte';
+ await f.run();a.match(f.html(),/Sede actual · Norte 123/);
+ f.row.clientRecordKey='sur';await f.run();a.doesNotMatch(f.html(),/Norte 123/);
+ f.row.clientRecordKey='norte';f.root._clientesSnapshotToken++;await f.run();a.doesNotMatch(f.html(),/Norte 123/);
+ a.equal(f.count(),3);a.equal(f.reads(),3);
 });

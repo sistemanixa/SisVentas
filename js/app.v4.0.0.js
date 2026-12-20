@@ -37150,7 +37150,7 @@ function _cobroAbrirRecibo(html, titulo, tiempos) {
   window.addEventListener('focus', verificarSesion);
   window.addEventListener('hashchange', cerrarAlNavegar);
 }
-function imprimirRecibo(tiempos) {
+function imprimirRecibo(tiempos, clavesSede) {
   if (window._ultimoPago && (window._ultimoPagoVigente ? !window._ultimoPagoVigente() : window.fbAuth)) {
     window._ultimoPago = window._ultimoPagoVenta = window._ultimoPagoVigente = null;
     window._ultimoPagoId = '';
@@ -37208,11 +37208,13 @@ function imprimirRecibo(tiempos) {
 
   // Dirección vigente de la ficha exacta. No reemplaza datos históricos del recibo.
   var sedeRecibo = null;
-  if (typeof svPuedeLeerDominio === 'function' && svPuedeLeerDominio('clientes') && typeof spSedeExacta === 'function') {
+  if (window._clientesListenerActivo && window._clientesSnapshotToken &&
+      window._clientesSnapshotProcesadoToken === window._clientesSnapshotToken &&
+      typeof svPuedeLeerDominio === 'function' && svPuedeLeerDominio('clientes') && typeof spSedeExacta === 'function') {
     const claveVenta = ventaObj?._svPagedCollectionRecord && ventaObj.fbKey === pago.ventaFbKey &&
       ventaObj.id && ventaObj.id === pago.ventaId ? ventaObj.clienteFbKey : null;
     const claves = [pago.domicilioFbKey,pago.clienteFbKey,pago.clienteKey,claveVenta].filter(Boolean);
-    if (claves.length && claves.every(k=>k===claves[0])) {
+    if (claves.length && claves.concat(Array.isArray(clavesSede)?clavesSede:[]).filter(Boolean).every(k=>k===claves[0])) {
       sedeRecibo = spSedeExacta({clienteFbKey:claves[0],clientePrincipalKey:pago.clientePrincipalKey});
     }
   }

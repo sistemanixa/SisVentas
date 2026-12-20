@@ -119,13 +119,13 @@ async function previewReceipt(row,node,current){
   if(!linked()||selected.key!==saleKey||selected.number!==number||
    ['conversionId','presupuestoFbKey'].some(k=>record[k]&&selected[k]!==record[k]))return;
   // La venta sólo acredita el vínculo. El recibo conserva los importes históricos del pago.
-  sale={fbKey:saleKey,id:number,clienteFbKey:selected.clientRecordKey,_svPagedCollectionRecord:true};
+  sale={fbKey:saleKey,id:number,...(selected.clientRecordKey?{clienteFbKey:selected.clientRecordKey}:{}),_svPagedCollectionRecord:true};
  }
  if(document.getElementById('cobro-recibo-visor'))return;
  root._cobroObservarContexto?.();
  root._ultimoPagoVigente=()=>root._ultimoPago===record&&root._ultimoPagoVenta===sale&&root._ultimoPagoId===key&&linked();
  root._ultimoPagoId=key;root._ultimoPago=record;root._ultimoPagoVenta=sale;
- return root.imprimirRecibo?.();
+ return root.imprimirRecibo?.(undefined,[row.clientRecordKey,summary.clientRecordKey]);
 }
 async function action(kind,key,node){if(!active()||actions.has(key))return;const row=state?.rows.find(item=>item.key===key);if(!row)return;const context=capture();
  const saleKey=row.saleKey,site=root._histDomicilioSeleccionado,parent=root._histDomicilioRaiz,session=root._svOperacionesSesionEpoch;
