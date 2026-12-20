@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {create}=require('./helpers/commercial-reader-metrics.cjs');
+const Reader=require('../js/core/commercial-pages-reader.v1.js');
+const search=require('../js/core/smart-search.v1.js');
+test('páginas comerciales respetan acentos, espacios, puntuación y filtros combinados',async t=>{
+ const old=globalThis.SVSmartSearch;
+ t.after(()=>{if(old===undefined)delete globalThis.SVSmartSearch;else globalThis.SVSmartSearch=old;search.clear()});
+ globalThis.SVSmartSearch=search;
+ const f=await create({count:25});
+ const path=Object.keys(f.data).find(k=>k.includes('/pages/all/sales/'));
+ assert.ok(path);const sale=f.data[path];sale.client='José Pérez';sale.notes='Cámara P-4154';
+ const r=Reader.create({sdk:f.sdk,capture:()=>f.session});
+ const count=async(text,more={})=>(await r.page('sales',{filters:{text,...more}})).rows.length;
+ assert.equal(await count('José Pérez'),1);
+ assert.equal(await count('jose perez'),1);
+ assert.equal(await count('JOSÉ   PÉREZ'),1);
+ assert.equal(await count('Camara P-4154'),1);
+ assert.equal(await count('camara P4154'),0);
+ assert.equal(await count('camara',{month:'1998-01'}),0);
+ assert.equal(await count('josefina'),0);
+ delete globalThis.SVSmartSearch;
+ assert.equal(await count('JOSÉ'),1);
+});
