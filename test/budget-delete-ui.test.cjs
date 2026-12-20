@@ -51,7 +51,7 @@ function setup(options={}){
   confirmDelete:(_domain,id,context)=>{if(!c.SVCommercialOwnership.isWriteContext(context))throw Error('La sesión cambió');calls.events.push('ack');c.pptoData=c.pptoData.filter(p=>p.fbKey!==id);},
   refresh:()=>{calls.reads++;throw Error('No debe descargar de nuevo el listado');}
  };
- load(c,['_pptoEliminacionEnCurso','_eliminarPptoConConfirmacion','eliminarPptoDesdeTabla','eliminarPpto','pptoPersistirEliminar']);
+ load(c,['_svVigenciaBajaDetalle','_pptoEliminacionEnCurso','_eliminarPptoConConfirmacion','eliminarPptoDesdeTabla','eliminarPpto','pptoPersistirEliminar']);
  return {c,calls,nodes,persisted,linkedSale,revoke:()=>{allowed=false;}};
 }
 

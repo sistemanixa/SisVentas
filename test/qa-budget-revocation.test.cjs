@@ -10,7 +10,7 @@ function setup(){
  c.svConfirm=async()=>true;c.svFechaLocalISO=()=>new Date().toISOString().slice(0,10);
  c.buscarPptoPorRef=key=>f.record(key);c.navigator={onLine:true};
  c.fbUpdate=async(ref,values)=>f.foreign(ref.path.split('/').at(-1),values);
- load(c,['pptoExtenderAuditoria','anularPptoDesdeTabla','pptoPersistirActualizar','pptoPersistirEliminar']);
+ load(c,['_svVigenciaBajaDetalle','pptoExtenderAuditoria','anularPptoDesdeTabla','pptoPersistirActualizar','pptoPersistirEliminar']);
  return f;
 }
 for(const scenario of ['cancelar','permiso','sesión','convertido','editado','eliminado','vigente'])test('V4-01 anular desde tabla con confirmación pendiente · '+scenario,async()=>{

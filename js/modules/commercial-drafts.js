@@ -290,7 +290,14 @@
     var scope = root(kind); if (!scope) return null;
     var rows = Array.from(document.querySelectorAll(kind === 'venta' ? '#det-body tr' : '#pp-body tr')).map(function (tr) {
       var price = tr.querySelector('.price');
-      return { cod: (tr.querySelector('.prod-sel-cod') || {}).textContent || '', desc: (tr.querySelector('.desc-txt-clean,.desc-txt') || {}).textContent || '', qty: (tr.querySelector('.qty') || {}).value || '', price: price ? getMontoRaw(price) : 0, priceText: price ? price.value : '', priceData: price ? Object.assign({}, price.dataset) : {}, disc: (tr.querySelector('.disc') || {}).value || '', data: Object.assign({}, tr.dataset) };
+      var data = Object.assign({}, tr.dataset);
+      if (kind === 'presupuesto') {
+        // El orden lo conserva la secuencia de filas, incluso antes del render móvil.
+        delete data.svCardReady;
+        delete data.svItemOrderReady;
+        delete data.itemOrder;
+      }
+      return { cod: (tr.querySelector('.prod-sel-cod') || {}).textContent || '', desc: (tr.querySelector('.desc-txt-clean,.desc-txt') || {}).textContent || '', qty: (tr.querySelector('.qty') || {}).value || '', price: price ? getMontoRaw(price) : 0, priceText: price ? price.value : '', priceData: price ? Object.assign({}, price.dataset) : {}, disc: (tr.querySelector('.disc') || {}).value || '', data: data };
     });
     return { creadoConIA: kind === 'presupuesto' && window._pptoCreadoConIA === true, fields: fields(scope), rows: rows, edit: kind === 'venta' ? window._ventaEditandoFbKey || '' : window._pptoEditandoFbKey || '', editId: kind === 'presupuesto' ? window._pptoEditandoId || '' : '', iva: kind === 'venta' ? _ventaConIva : _pptoConIva, detail: kind === 'venta' ? _ventaImpConDetalle : _pptoConDetalle, currency: kind === 'venta' ? _ventaMonedaActual : _pptoMonedaActual };
   }

@@ -16,7 +16,7 @@ async function screen(){
    svConfirm:async()=>true,puedeEditarVentaPermiso:()=>true,_ventaMostrarProcesoPantalla:()=>({finalizar(){}}),
    volverListaVentas:()=>actions.push('list'),svNavegarDirecto:(_,f)=>f(),cargarRegistroVentaEnEditor:x=>actions.push(x.id),
    _svPrepararDuplicadoVenta:x=>{actions.push(x.id);throw Error('fin del ensayo de copia');}});
- load(c,['svCapturarContextoOperacion','_svCicloVenta','_svAnularVentaConvertida','ventaEstaAnulada','ventaTieneNotaCreditoActiva','anularVenta','duplicarVenta','abrirEditorVenta','jsStringAttr','renderVentasAccionesTabla']);
+ load(c,['_svVigenciaBajaDetalle','svCapturarContextoOperacion','_svCicloVenta','_svAnularVentaConvertida','ventaEstaAnulada','ventaTieneNotaCreditoActiva','anularVenta','duplicarVenta','abrirEditorVenta','jsStringAttr','renderVentasAccionesTabla']);
  return {b,c,local,actions,messages,mark:c._svCicloVenta(local).firma};
 }
 test('anula venta y su presupuesto exacto en un único cambio coordinado',async()=>{
@@ -99,4 +99,15 @@ for(const domain of ['ventas','presupuestos'])test('el permiso de anular no sust
  const before=structuredClone(b.state.sisventas);
  await c.anularVenta(key,mark);
  a.equal(b.commands.length,0);a.deepEqual(b.state.sisventas,before);a.match(messages.at(-1),/asignación/);
+});
+test('Cambio de sede antes de construir la anulación coordinada conserva ambos originales',async()=>{
+ const {b,c,local,mark,actions}=await screen();
+ c._ventaDetalleActual=local;c._ventaDetActualId=key;c._histDomicilioSeleccionado='s1';
+ const original=c.SVLaborWrites, before=structuredClone(b.state.sisventas);
+ let builds=0;
+ c.SVLaborWrites={...original,atomic:opts=>original.atomic({...opts,build(...args){
+  builds++;c._histDomicilioSeleccionado='s2';return opts.build(...args);
+ }})};
+ await c.anularVenta(key,mark);
+ a.ok(builds>0);a.equal(b.commits.length,0);a.deepEqual(b.state.sisventas,before);a.deepEqual(actions,[]);
 });

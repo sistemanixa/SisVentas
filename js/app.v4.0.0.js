@@ -8829,7 +8829,7 @@ function _svCicloVenta(v,marca) {
   return {vigente,exigir,leer,firma};
 }
 
-async function _svAnularVentaConvertida(v,ciclo,cambios){
+async function _svAnularVentaConvertida(v,ciclo,cambios,seleccion){
   const key=v.fbKey, origen=v.presupuestoFbKey, venta=FB_PATHS.ventas+'/'+key, presupuesto=FB_PATHS.presupuestos+'/'+origen;
   if(typeof origen!=='string'||!origen||/[.#$\[\]\/]/.test(origen)||key!=='ppto_'+origen.replace(/[^A-Za-z0-9_-]/g,'_')||!window.SVLaborWrites?.atomic||!window.SVGuardedWrites?.equal)throw Error('Revisá el vínculo y el guardado autorizado de la venta.');
   const {fbKey,...base}=v;
@@ -8837,6 +8837,7 @@ async function _svAnularVentaConvertida(v,ciclo,cambios){
   const ack=await window.SVLaborWrites.atomic({paths:[venta,presupuesto],build(records){
     const actual=records[venta], p=records[presupuesto];
     ciclo.exigir(actual);
+    if(!seleccion())throw Error('La ficha cambió. Revisá la venta antes de anular.');
     if(!window.tienePermiso('ventas.anular')||ventaEstaAnulada(actual)||!window.SVGuardedWrites.equal(base,actual))
       throw Error('La venta o el permiso cambió. Volvé a revisar la ficha.');
     if(window.currentRole!=='admin'&&[actual,p].some(row=>!row?.responsableUid||row.responsableUid!==window.currentUserUid))
@@ -35332,6 +35333,8 @@ async function eliminarVenta(fbKey, soloVista) {
   }
   var mostrado = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
   if (!mostrado) return;
+  var seleccion=_svVigenciaBajaDetalle('venta',mostrado);
+  if(!seleccion())return;
   var ficha = window._ventaDetalleActual;
   var referencias = [mostrado];
   if (ficha?.fbKey === fbKey && ficha !== mostrado) referencias.push(ficha);
@@ -35349,7 +35352,7 @@ async function eliminarVenta(fbKey, soloVista) {
   try {
     if (!window.fbDB || !window.fbGet || !window.fbRef) throw Error('No se pudo comprobar la venta original.');
     var snapshotOriginal = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/ventas/' + fbKey));
-    if (!contextoInicial()) return;
+    if (!contextoInicial() || !seleccion()) return;
     var original = snapshotOriginal.val();
     if (!original) throw Error('La venta ya no está disponible. Actualizá el listado.');
     if (original.fbKey != null && original.fbKey !== fbKey) throw Error('La referencia de la venta requiere revisión.');
@@ -35362,7 +35365,7 @@ async function eliminarVenta(fbKey, soloVista) {
   var reclamoVinculado;
   try {
     reclamoVinculado = await spLeerReclamoParaDesvincular(v);
-    if (!contextoInicial()) return;
+    if (!contextoInicial() || !seleccion()) return;
   } catch(error) { if (contextoInicial()) notify('No se pudo comprobar el reclamo de origen: ' + error.message); return; }
 
   // Una factura con CAE sólo permite eliminar la venta cuando una NC activa
@@ -35381,7 +35384,7 @@ async function eliminarVenta(fbKey, soloVista) {
       if (baseVista !== window.fbDB) return;
       if (reclamoVinculado) { notify('Revisá el retiro desde el reclamo de origen.'); return; }
       const impact = await window.SVFinancialCommands.previewSaleDeletion(v);
-      if (!contextoInicial() || baseVista !== window.fbDB || !window.tienePermiso('ventas.eliminar')) return;
+      if (!contextoInicial() || !seleccion() || baseVista !== window.fbDB || !window.tienePermiso('ventas.eliminar')) return;
       const moneda = ['ARS','USD'].includes(v.moneda) ? ' '+v.moneda : '';
       const mensaje = ['Venta '+v.id, 'Total registrado: '+impact.total.toLocaleString('es-AR',{maximumFractionDigits:20})+moneda,
         'Cobros: '+impact.pagos, 'Órdenes de trabajo: '+impact.ordenes, 'Visitas de Agenda: '+impact.agenda,
@@ -35391,7 +35394,7 @@ async function eliminarVenta(fbKey, soloVista) {
     return;
   }
   if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea.\n\nSi la entrega no se realizó, revisá el remito en la OT. Al deshacerla, solo vuelve al stock lo descontado. Si hubo regularización, se anula sin sumar unidades.\n\nSi el material se entregó, registrá la devolución cuando vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
-  if (!contextoInicial()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
+  if (!contextoInicial() || !seleccion() || !window.tienePermiso('ventas.eliminar')) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
 
   var own = window.SVCommercialOwnership, contexto = own && own.captureWriteContext('ventas');
@@ -35406,6 +35409,7 @@ async function eliminarVenta(fbKey, soloVista) {
     confirmado = true;
     if (contextoInicial() && own && own.isWriteContext(contexto)) {
       own.confirmDelete('ventas', fbKey, contexto);
+      if(!seleccion(true))return;
       notify('Venta eliminada y vínculos verificados.');
       volverListaVentas();
     }
@@ -35416,6 +35420,36 @@ async function eliminarVenta(fbKey, soloVista) {
   }
   } finally { delete window._ventasEliminacionEnCurso[fbKey]; }
 }
+// La ruta puede ser idéntica para dos fichas. El acuse pertenece al comando,
+// pero un diálogo sólo autoriza actuar sobre la selección que lo abrió.
+function _svVigenciaBajaDetalle(tipo, registro) {
+  const venta=tipo==='venta', key=registro.fbKey, db=window.fbDB, user=window.fbAuth?.currentUser;
+  const pageId=venta?'page-detalle':'page-presupuesto', panelId=venta?'venta-detalle-view':'ppto-detalle-view';
+  const node=id=>window.document?.getElementById?.(id);
+  const visible=()=>{const page=node(pageId),panel=node(panelId);
+    return !!panel && !panel.hidden && panel.style?.display!=='none' && (!page||page.classList?.contains?.('active')===true);
+  };
+  const identidad=row=>row&&[row.fbKey,row.id,row.numero,row.conversionId,row.presupuestoFbKey,
+    row.clienteFbKey,row.domicilioFbKey,row.sedeFbKey,row.clienteSedeFbKey,row.domicilioId,row.sedeId];
+  const firma=()=>JSON.stringify([window.location?.hash,window._svSolicitudFichaRevision,window._svOperacionesSesionEpoch,
+    window.currentUserUid,window.currentRole,window.PERMISOS_ROLES?.[window.currentRole]?.indiceRevision,
+    db?.app?.options?.databaseURL,window._histDomicilioRaiz,window._histDomicilioSeleccionado,
+    venta?window._ventaDetActualId:window.pptoActualId,venta?identidad(window._ventaDetalleActual):null,identidad(registro)]);
+  const inicial=firma(), detalle=visible(), panel=node(panelId);
+  const destino=JSON.stringify(identidad(registro));
+  return function(trasEnvio){
+    if(window.document?.hidden||window._impersonacionOriginal||db!==window.fbDB||user!==window.fbAuth?.currentUser||
+       firma()!==inicial||visible()!==detalle)return false;
+    if(!detalle)return true;
+    if(node(panelId)!==panel)return false;
+    if(trasEnvio!==true){
+      const rows=venta ? (ventasList||[]).filter(row=>row.fbKey===key) : [buscarPptoPorRef(key)];
+      if(rows.length!==1||JSON.stringify(identidad(rows[0]))!==destino)return false;
+    }
+    return venta ? window._ventaDetalleActual?.fbKey===key : window.pptoActualId===key;
+  };
+}
+
 // Entrada explícita de sólo lectura. No acepta el envío de la eliminación.
 async function previsualizarEliminacionVenta(fbKey) { return eliminarVenta(fbKey, true); }
 async function anularVenta(fbKey, marca) {
@@ -35444,6 +35478,8 @@ async function anularVenta(fbKey, marca) {
     fecha: notaCreditoActiva.fecha || '',
     origen: notaCreditoActiva.origen || ''
   } : null;
+  var seleccion=_svVigenciaBajaDetalle('venta',v);
+  if(!seleccion())return;
   var msg = 'ANULAR VENTA COMERCIAL\n\nVenta: ' + (v.id || fbKey) + '\n' +
     (tieneFacturaFiscal
       ? 'Factura: ' + (v.factura.tipo || 'Factura') + ' · CAE ' + v.factura.cae + '\n' +
@@ -35451,7 +35487,7 @@ async function anularVenta(fbKey, marca) {
       : 'Venta sin factura fiscal emitida.\n\n') +
     'La venta quedará en el historial como anulada y se conservarán sus comprobantes. ¿Continuar?';
   if (!await svConfirm(msg)) return;
-  if(!window.tienePermiso('ventas.anular')||(ciclo&&!ciclo.vigente()))return notify('La venta o el permiso cambió. Volvé a abrir la ficha.');
+  if(!seleccion()||!window.tienePermiso('ventas.anular')||(ciclo&&!ciclo.vigente()))return notify('La venta o el permiso cambió. Volvé a abrir la ficha.');
   if (!window.fbDB) { notify('Sin conexión'); return; }
   window._ventasEliminacionEnCurso = window._ventasEliminacionEnCurso || {};
   if (window._ventasEliminacionEnCurso[fbKey]) { notify('Esta venta ya se está procesando'); return; }
@@ -35460,7 +35496,7 @@ async function anularVenta(fbKey, marca) {
   try {
     if(ciclo){
       var original=await ciclo.leer();
-      if(!window.tienePermiso('ventas.anular')||ventaEstaAnulada(original)||
+      if(!seleccion()||!window.tienePermiso('ventas.anular')||ventaEstaAnulada(original)||
          !window.SVGuardedWrites?.equal(v.factura||null,original.factura||null)||
          !window.SVGuardedWrites.equal(v.notaCredito||null,original.notaCredito||null))
         throw Error('La venta cambió. Volvé a revisar los comprobantes.');
@@ -35484,12 +35520,13 @@ async function anularVenta(fbKey, marca) {
     };
     if (documentoRespaldo) cambiosAnulacion.documentoAnulacion = documentoRespaldo;
     if(ciclo){
-      await _svAnularVentaConvertida(v,ciclo,cambiosAnulacion);
+      await _svAnularVentaConvertida(v,ciclo,cambiosAnulacion,seleccion);
       if(!ciclo.vigente())return;
     }else await Promise.all([
       _preservarPresupuestoPorVentaRetirada(v, 'anulada'),
       window.SVSaleWriter.save(Object.assign({},cambiosAnulacion,{fbKey:fbKey}),v)
     ]);
+    if(!seleccion(true))return;
     notify(documentoRespaldo
       ? 'Venta anulada y respaldada por la nota de crédito registrada'
       : 'Venta sin factura marcada como anulada');
@@ -35839,6 +35876,8 @@ async function _eliminarPptoConConfirmacion(ref) {
   if (!own?.captureWriteContext || !own?.isWriteContext || !own?.confirmDelete) return notify('Recargá la aplicación para confirmar la eliminación');
   var clave = p.fbKey;
   if (_pptoEliminacionEnCurso(clave)) return;
+  var seleccion=_svVigenciaBajaDetalle('presupuesto',p);
+  if(!seleccion())return;
   var operacion = {contexto:own.captureWriteContext('presupuestos'),base:JSON.parse(JSON.stringify(p))};
   if (!own.isWriteContext(operacion.contexto)) return;
   _pptoEliminaciones.set(clave, operacion);
@@ -35846,17 +35885,17 @@ async function _eliminarPptoConConfirmacion(ref) {
   var cerrarCarga = null, procesando = false;
   try {
     if (!await svConfirm('¿Eliminar el presupuesto ' + (p.id || p.numero || clave) + '? Esta acción no se puede deshacer.')) return;
-    if (!vigente()) return;
+    if (!vigente() || !seleccion()) return;
     procesando = true;
     cerrarCarga = window.SisVentas.carga.mostrar('Eliminando presupuesto…', {persistirAlNavegar:true});
     var pagina = document.getElementById('page-presupuesto'), lista = document.getElementById('ppto-list-view');
     if (pagina?.classList.contains('active') && lista?.style.display !== 'none') renderPptoTabla();
-    await pptoPersistirEliminar(clave, operacion.contexto, operacion.base);
+    await pptoPersistirEliminar(clave, operacion.contexto, operacion.base, undefined, seleccion);
     if (!vigente()) return;
     var detalle = buscarPptoPorRef(pptoActualId);
     // confirmDelete ya quitó el registro. El detalle conserva su clave técnica;
     // no cerrar otro presupuesto que el usuario haya abierto durante la espera.
-    if (pagina?.classList.contains('active')) {
+    if (seleccion(true) && pagina?.classList.contains('active')) {
       var panelDetalle = document.getElementById('ppto-detalle-view');
       if (panelDetalle && panelDetalle.style.display !== 'none' && (pptoActualId === clave || detalle?.fbKey === clave)) volverListaPpto();
       else if (lista?.style.display !== 'none') renderPptoTabla();
@@ -35899,7 +35938,8 @@ async function anularPptoDesdeTabla(pptoId) {
   if(p.estado==='convertido'||p.estado==='anulado'||p.anulado===true)return notify('El presupuesto ya está convertido o anulado');
   if(!own?.captureWriteContext||!window.SVGuardedWrites?.save)return notify('Recargá la aplicación para anular el presupuesto');
   var contexto=own.captureWriteContext('presupuestos'),clave=p.fbKey;
-  var vigente=function(){return own.isWriteContext(contexto)&&window.tienePermiso('presupuestos.anular');};
+  var seleccion=_svVigenciaBajaDetalle('presupuesto',p);
+  var vigente=function(){return seleccion()&&own.isWriteContext(contexto)&&window.tienePermiso('presupuestos.anular');};
   if(!vigente())return;
   var original=JSON.parse(JSON.stringify(p));
   try{
@@ -35910,14 +35950,14 @@ async function anularPptoDesdeTabla(pptoId) {
     if(!base||base.estado==='convertido'||base.estado==='anulado'||base.anulado===true)throw Error('Reabrí el presupuesto para verificar su estado.');
     var audit=pptoExtenderAuditoria(base.audit,[{accion:'Anulado',fecha:svFechaLocalISO(),user:currentUser||'Admin'}]);
     var guardado=await window.SVGuardedWrites.save(FB_PATHS.presupuestos+'/'+clave,base,{estado:'anulado',audit:audit},true);
-    if(!vigente())return;
+    if(!own.isWriteContext(contexto)||!window.tienePermiso('presupuestos.anular'))return;
     own.confirmWrite('presupuestos',Object.assign({},guardado,{fbKey:clave}),contexto);
   }catch(e){
     if(vigente())notify('No se pudo confirmar la anulación: '+e.message);
     return false;
   }
   own.refresh('presupuestos');
-  notify('Presupuesto anulado');
+  if(seleccion(true))notify('Presupuesto anulado');
   return true;
 }
 
@@ -49378,18 +49418,18 @@ async function pptoPersistirActualizar(fbKey, cambios) {
   }).then(function(resultado){window.SVCommercialOwnership?.refresh('presupuestos');return resultado;});
 }
 
-function pptoPersistirEliminar(fbKey, contextoGuardado, baseEliminacion, origen) {
+function pptoPersistirEliminar(fbKey, contextoGuardado, baseEliminacion, origen, seleccion) {
   var own = window.SVCommercialOwnership;
   if (!own?.captureWriteContext || !own?.isWriteContext || !own?.confirmDelete) return Promise.reject(new Error('Recargá la aplicación para confirmar la eliminación'));
   contextoGuardado = contextoGuardado || own.captureWriteContext('presupuestos');
   return Promise.resolve().then(function() {
-    if (!own.isWriteContext(contextoGuardado) || !window.tienePermiso('presupuestos.eliminar')) throw new Error('La sesión o el permiso cambió antes de eliminar');
+    if ((seleccion && !seleccion()) || !own.isWriteContext(contextoGuardado) || !window.tienePermiso('presupuestos.eliminar')) throw new Error('La sesión o el permiso cambió antes de eliminar');
     if (typeof fbKey !== 'string' || !fbKey || /[.#$\[\]\/\x00-\x1f\x7f]/.test(fbKey)) throw new Error('Clave de presupuesto inválida');
     if (window.navigator?.onLine === false) throw new Error('Sin conexión. Volvé a intentar cuando vuelva Internet.');
     if (origen !== 'cascada-cliente') {
       if (!baseEliminacion || typeof window.SVGuardedWrites?.removeRecord !== 'function') throw Error('Abrí el presupuesto completo para eliminarlo de forma segura.');
       return window.SVGuardedWrites.removeRecord(FB_PATHS.presupuestos + '/' + fbKey, baseEliminacion, function() {
-        return own.isWriteContext(contextoGuardado) && window.tienePermiso('presupuestos.eliminar');
+        return (!seleccion || seleccion()) && own.isWriteContext(contextoGuardado) && window.tienePermiso('presupuestos.eliminar');
       });
     }
     return pptoV3Invocar('remove', [fbKey], function() {
