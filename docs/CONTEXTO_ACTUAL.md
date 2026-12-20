@@ -1,3 +1,7 @@
+## V4 local · 20 de diciembre de 2026 · interfaz 27aed18c
+
+El [corte 22f](v4/candidata-20-servicio.md#corte-de-integración-con-22f) documenta las 22 fuentes, pruebas de sede y acuse, y restricciones de salida. Antes de habilitar cualquier cambio quedan pendientes el precontrol de vínculos históricos, la compatibilidad de Compras por perfil y la conciliación de operaciones en curso. No se publicó ni se modificaron instancias.
+
 ## V4 local · 20 de diciembre de 2026 · interfaz 084706b7
 
 El [segundo corte de servicio](v4/candidata-20-servicio.md#segundo-corte-local-del-20-de-diciembre) recoge la comparación con V3, la recuperación de OT y las limitaciones de migración. Quedan diferencias de transporte y reversión en el ensayo ampliado, y validación de la salida de edición de venta. Sin despliegue ni cambios de datos reales.
