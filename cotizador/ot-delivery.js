@@ -52,9 +52,11 @@ function reverse(ot,inventory,id,actor,at){
  next.audit=[...Object.values(next.audit||{}),{tipo:'entrega_deshecha',operationId:actor.opId,actorUid:actor.uid,fecha:at,accion:'Entrega anulada · '+r.numero,remito:r,ajusteAnulado:proof.adjustment,reintegro:proof.transfer}];
  return {ot:next,inventory:{[p]:inv}};
 }
-function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=Date.now}){
+function createOTDelivery({requireDeliveryStockProof=false,store,guard,enabled=false,commercialPages=false,now=Date.now}){
+ if(typeof requireDeliveryStockProof!=='boolean')throw TypeError('Política de entrega inválida.');
  async function protocol(read){
   const [labor,operational,records]=await Promise.all(['sv_labor_config','sv_operational_read_config','sv_record_list_config'].map(read)),proof=await store.verifyOTDeliveryFence?.();
+  if(requireDeliveryStockProof&&labor?.otDeliveryStockVersion!==1)throw fail(503,'La entrega requiere la versión de stock verificada.');
   // Delivery uses the deployed operational writer and its certified OT index.
   // It does not require enabling unrelated financial/history writers.
   if(!enabled||labor?.otLifecycleVersion!==1||[labor,operational,records].some(c=>c?.schema!==1||c.ready!==true)||typeof operational.generation!=='string'||!operational.generation||proof?.verified!==true||proof.schema!==1||proof.canonicalOT!==true||proof.inventory!==true||!/^[a-f0-9]{64}$/.test(proof.rulesDigest||''))throw fail(503,'La entrega requiere el protocolo conjunto de OT y stock verificado.');

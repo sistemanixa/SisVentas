@@ -24,8 +24,8 @@ async function checkClaim(ot,otKey,sale,track){
     !agrees([claim.ventaId],[sale?.id,sale?.numero,ot.ventaFbKey]))throw conflict();
 }
 async function batch(values,work){const out=[];for(let i=0;i<values.length;i+=6)out.push(...await Promise.all(values.slice(i,i+6).map((value,j)=>work(value,i+j))));return out;}
-function createOTLifecycle({db,store,guard,enabled=false,commercialPages=false,now=Date.now}){
- const delivery=require('./ot-delivery').createOTDelivery({store,guard,enabled,commercialPages,now});
+function createOTLifecycle({requireDeliveryStockProof=false,db,store,guard,enabled=false,commercialPages=false,now=Date.now}){
+ const delivery=require('./ot-delivery').createOTDelivery({store,guard,enabled,commercialPages,now,requireDeliveryStockProof});
  const read=async path=>(await db.ref(path).get()).val();
  async function activation(readCurrent=read){let pages=null;const [configs,pageValues]=await Promise.all([Promise.all([readCurrent('sv_labor_config'),readCurrent('sv_operational_read_config'),readCurrent('sv_record_list_config')]),commercialPages?Promise.all([readCurrent('sv_commercial_pages_config'),readCurrent('sv_commercial_pages/v1/coverage')]):null]);if(!enabled||configs[0]?.otLifecycleVersion!==1||configs.some(c=>c?.schema!==1||c?.ready!==true))throw fail(503,'El nuevo circuito de OT todavía no está habilitado.','SV_OT_LIFECYCLE_DISABLED');if(commercialPages){const [config,coverage]=pageValues;if(config?.schema!==1||config.ready!==true||typeof config.generation!=='string'||!config.generation||coverage?.schema!==1||coverage.ready!==true||coverage.generation!==config.generation||!Number.isSafeInteger(coverage.revision)||coverage.revision<0)throw fail(503,'El listado comercial todavía no está preparado.','SV_COMMERCIAL_PAGES_NOT_READY');pages={config,coverage};}return{configs,pages};}
  async function initialSources(identity,path){
