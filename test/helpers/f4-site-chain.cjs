@@ -126,14 +126,18 @@ function open(options){
  const actor=structuredClone(session());
  const guarded=(name,scope)=>{
   const store=storeFactory(name,scope);
-  return {...store,atomic:fn=>store.atomic(tx=>{
-   const row=JSON.parse(tx.read(slot)),{receipt,prior}=row.chain;
-   const {site,ack}=proof(tx,receipt);
+  function verify(v){
+   const row=JSON.parse(v.read(slot)),{receipt,prior}=row.chain;
+   const {site,ack}=proof(v,receipt);
    check(digest(row.chain)===row.source&&digest(prior)===site.review.revision);
-   authority(tx,row,session,actor);
-   if(!tx.one(row.id))pinned(file,receipt.id,ack);
-   return fn(tx);
-  })};
+   check(same(row.authority,site.review.authority)&&same(row.authority,prior.authority));
+   authority(v,row,session,actor);
+   if(!v.one(row.id))pinned(file,receipt.id,ack);
+  }
+  return {...store,atomic:fn=>store.atomic(tx=>{verify(tx);return fn(tx);}),snapshot(){
+   const v=store.snapshot();
+   try{verify(v);return v;}catch(error){v.close();throw error;}
+  }};
  };
  const writer=Point.open({...options,storeFactory:guarded});
  return Object.freeze({preview:writer.preview,confirm:writer.confirm,resolve:writer.resolve,close:writer.close});

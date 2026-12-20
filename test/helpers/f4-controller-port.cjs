@@ -11,7 +11,9 @@ const {target}=require('./f4-group-contract.cjs');
 const {base}=require('./oc-integral-sqlite.cjs');
 const slot='_local_f4/plan/demoSites',cancelled=id=>'_local_f4/cancelled/'+id;
 const check=x=>{if(!x)throw Error('F4_PORT_REVIEW');};
-function open({kind,file,session,storage,selection,storeFactory=Store.open,checkpoint=()=>{},observe=()=>{}}){
+function open(options){return bind(options,false);}
+function openAfterPrimary(options){return bind(options,true);}
+function bind({kind,file,session,storage,selection,storeFactory=Store.open,checkpoint=()=>{},observe=()=>{}},anchored){
  check(kind==='v4-fictional');
  const actor=structuredClone(session());
  const databaseId='f4-'+digest([base,realpathSync(file)]);
@@ -22,7 +24,9 @@ function open({kind,file,session,storage,selection,storeFactory=Store.open,check
  function current(){if(!active())invalid=true;return !invalid;}
  check(current());
  const store=storeFactory(file,base);
- const point=Point.open({kind,file,session,storeFactory,checkpoint});
+ const writer=anchored?require('./f4-site-chain.cjs'):Point;
+ const point=writer.open({kind,file,session,storeFactory,checkpoint});
+ const siteCount=anchored?2:3;
  function authorize(v,authority){
   check(current());
   const profile=v.read('sv_chat_roles/u'),reset=v.read('sv_access_resets/u'),cfg=v.read('sv_permisos/admin');
@@ -31,20 +35,37 @@ function open({kind,file,session,storage,selection,storeFactory=Store.open,check
  }
  function checkSelection(){
   const selected=structuredClone(selection());
-  check(same(selected.target,target)&&selected.primary==='demoMain'&&!selected.anchorKey);
+  check(same(selected.target,target)&&selected.primary==='demoMain'&&(anchored?selected.anchorKey===selected.primary:!selected.anchorKey));
   const v=store.snapshot();
   try{
    const g=v.read('sisventas/clientes_unificados/demoSites');
-   check(g.principalLegacyFbKey===selected.primary&&g.cantidadSedes===3&&Array.isArray(selected.keys)&&
+   check(g.principalLegacyFbKey===selected.primary&&g.cantidadSedes===siteCount&&Object.keys(g.sedes).length===siteCount&&Array.isArray(selected.keys)&&
     same([...selected.keys].sort(),[...g.legacyFbKeys].sort())&&new Set(selected.keys).size===3);
+   const sites=new Set();
    for(const k of selected.keys){
     const link=v.read('sisventas/clientes_unificados_indice/'+k);
-    check(link.clienteKey===target.groupKey&&g.sedes[link.sedeKey].legacyFbKey===k);
+    check(link.clienteKey===target.groupKey);
+    if(anchored&&k===selected.primary){
+     const row=v.read('sisventas/clientes/'+k);
+     check(same(link,{clienteKey:target.groupKey,sinDomicilio:true})&&row.activo===false&&
+      !Object.hasOwn(row,'dir')&&!Object.hasOwn(row,'direccion')&&!row.clientePrincipalFbKey&&
+      v.read('sisventas/credencialesPorCliente/'+k)===null);
+     continue;
+    }
+    check(!link.sinDomicilio&&g.sedes[link.sedeKey].legacyFbKey===k);
+    sites.add(link.sedeKey);
+   }
+   check(sites.size===siteCount);
+   if(anchored){
+    const plan=JSON.parse(v.read(slot));
+    check(plan.chain&&digest(plan.chain)===plan.source&&plan.paths.length===19&&
+     v.read('_local_f4/valid')===true&&digest(Object.fromEntries(plan.paths.map(p=>[p,v.read(p)])))===plan.beforeHash);
    }
   }finally{v.close();}
  }
  function lookup(v,t){
   const row=JSON.parse(v.read(slot));
+  check(Boolean(row.chain)===anchored);
   authorize(v,row.authority);
   const previous=v.read(cancelled(t.id));
   if(previous){
@@ -81,7 +102,7 @@ function open({kind,file,session,storage,selection,storeFactory=Store.open,check
    if(action==='preview'){
     check(same(payload,{target,reverseSales:[]}));
     const full=point.preview();
-    check(same(full.target,target)&&full.counts.clientes===3&&full.counts.domicilios===3&&full.counts.credenciales===3);
+    check(same(full.target,target)&&full.counts.clientes===3&&full.counts.domicilios===siteCount&&full.counts.credenciales===siteCount);
     check(Object.entries(full.counts).every(([k,n])=>['clientes','domicilios','credenciales'].includes(k)||n===0));
     checkSelection();
     issued=Controller.ticket(full);
@@ -109,4 +130,4 @@ function open({kind,file,session,storage,selection,storeFactory=Store.open,check
  return Object.freeze({port:Object.freeze({databaseId,uid:actor.uid,current,send,storage}),
   close(){if(!closed){closed=true;point.close();store.close();}}});
 }
-module.exports={open};
+module.exports={open,openAfterPrimary};

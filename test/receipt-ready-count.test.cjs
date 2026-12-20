@@ -80,10 +80,21 @@ for(const [label,mutate] of [
 test('un intento pendiente vuelve a verificar identidad aunque antes no hubiera ninguno',async t=>{
  const {api,state,client,f,reads}=await setup(t);
  a.equal((await api.resolveReceipt('o')).status,'none');
- client.sessionStorage.setItem('sv:purchase:commercial:u','{}');
+ const key='sv:purchase:commercial:v2:'+encodeURIComponent('https://purchase-fixture.invalid')+':u';
+ const raw=JSON.stringify({kind:'receipt',phase:'committing',operationId:'order_operation',input:{orderKey:'o'}});
+ client.sessionStorage.setItem(key,raw);
  state.onToken=()=>{client.currentRole='otro'};
  await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_SESSION'});
  a.equal(state.tokens,1);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
+ a.equal(client.sessionStorage.getItem(key),raw);
+});
+test('un intento anterior sin base acreditada queda retenido antes de pedir identidad remota',async t=>{
+ const {api,state,client,f,reads}=await setup(t);
+ const key='sv:purchase:commercial:u';
+ client.sessionStorage.setItem(key,'{}');
+ await a.rejects(api.resolveReceipt('o'),{code:'SV_PURCHASE_PENDING_DATABASE_UNKNOWN'});
+ a.equal(client.sessionStorage.getItem(key),'{}');
+ a.equal(state.tokens,0);a.deepEqual(reads,[]);a.equal(f.sdkWrites.length,0);
 });
 test('no comunica ausencia si otra orden queda pendiente justo antes de devolver la consulta',async t=>{
  const {api,state,client,f,reads}=await setup(t);
