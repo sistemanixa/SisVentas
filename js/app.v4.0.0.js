@@ -29472,6 +29472,11 @@ function _ccLimpiarCobroSeleccionado() {
   var volver=document.getElementById('cob-volver-cuenta');if(volver)volver.style.display='none';
 }
 
+function _ccRetirarRetornoAnterior(){
+  window._ccRetornoEpoch=(window._ccRetornoEpoch||0)+1;
+  if(window._ccRetornoCobro && !window._ccRetornoCobro.nativeAccount)_ccLimpiarCobroSeleccionado();
+}
+
 function abrirCobroDesdeCuentaCorriente(indice) {
   if(typeof permisoModulo!=='function'||!permisoModulo('cobranzas')){notify('Tu rol no permite acceder a Cobranzas');return;}
   if(!_svEsPaginaActiva('cuentacorriente'))return;
@@ -29480,28 +29485,41 @@ function abrirCobroDesdeCuentaCorriente(indice) {
   if(!keys || !keys.length){notify('Este movimiento no tiene un cobro individual vinculado');return;}
   var campo=function(id){return (document.getElementById(id)||{}).value||'';},content=document.querySelector('.content');
   var retorno={cuenta:window._ccCuentaKeyActual||extracto.clienteKey,desde:campo('cc-extracto-desde'),hasta:campo('cc-extracto-hasta'),busqueda:campo('cc-buscador'),filtro:_ccFiltroActual,scroll:content?content.scrollTop:0,scrollPagina:document.scrollingElement?document.scrollingElement.scrollTop:0,cobTexto:campo('cob-buscador'),cobMedio:campo('cob-filtro-medio'),cobFiltro:_cobFiltroActual,cobPagina:_cobPaginaActual};
-  showPage('cobranzas');if(!_svEsPaginaActiva('cobranzas'))return;
+  if(!window._ccRetornoObservado && typeof document.addEventListener==='function'){
+    ['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(evento){
+      document.addEventListener('sisventas:'+evento,_ccRetirarRetornoAnterior);
+    });
+    window._ccRetornoObservado=true;
+  }
+  var epoch=window._ccRetornoEpoch,base=window.fbDB,contexto=typeof svCapturarContextoOperacion==='function'?svCapturarContextoOperacion():null;
+  function vigente(){
+    return epoch===window._ccRetornoEpoch && base===window.fbDB && (!contexto||contexto()) && permisoModulo('cobranzas') && permisoModulo('cuentacorriente');
+  }
+  Object.defineProperty(retorno,'vigente',{value:vigente});
+  showPage('cobranzas');if(!_svEsPaginaActiva('cobranzas')||!vigente())return;
   window._ccRetornoCobro=retorno;window._ccCobrosSeleccionados=keys;window._cobOrigenVentaId=null;
   var page=document.getElementById('page-cobranzas');if(page)page.dataset.ccConsulta='1';
   var origenVenta=document.getElementById('cob-volver-venta');if(origenVenta)origenVenta.style.display='none';
   var volver=document.getElementById('cob-volver-cuenta');if(volver)volver.style.display='';
   ['cob-buscador','cob-filtro-medio'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
   _cobPaginaActual=1;setFiltroCob('todos');
-  requestAnimationFrame(function(){if(!_svEsPaginaActiva('cobranzas'))return;var content=document.querySelector('.content');if(content)content.scrollTop=0;if(document.scrollingElement)document.scrollingElement.scrollTop=0;});
+  requestAnimationFrame(function(){if(window._ccRetornoCobro!==retorno||!vigente()||!_svEsPaginaActiva('cobranzas'))return;var content=document.querySelector('.content');if(content)content.scrollTop=0;if(document.scrollingElement)document.scrollingElement.scrollTop=0;});
 }
 
 function volverACuentaDesdeCobro() {
   var retorno=window._ccRetornoCobro;if(!retorno)return;
   _ccLimpiarCobroSeleccionado();
+  if(!retorno.vigente?.())return;
   var campos={'cob-buscador':retorno.cobTexto,'cob-filtro-medio':retorno.cobMedio};Object.keys(campos).forEach(function(id){var el=document.getElementById(id);if(el)el.value=campos[id];});
   _cobFiltroActual=retorno.cobFiltro;_cobPaginaActual=retorno.cobPagina;_cobUltimaConsulta=JSON.stringify([retorno.cobTexto,retorno.cobMedio,retorno.cobFiltro]);
   var navegandoAtras=_svNavegandoAtras;_svNavegandoAtras=true;
   try{svNavegarDirecto('cuentacorriente',function(){
+    if(!retorno.vigente())return;
     var camposCuenta={'cc-buscador':retorno.busqueda,'cc-extracto-desde':retorno.desde,'cc-extracto-hasta':retorno.hasta};Object.keys(camposCuenta).forEach(function(id){var el=document.getElementById(id);if(el)el.value=camposCuenta[id];});
     setFiltroCC(retorno.filtro);
     if(window._ccMapActual && window._ccMapActual[retorno.cuenta])verCuentaClienteReal(retorno.cuenta);else volverListaCuentaCorriente();
   });}finally{_svNavegandoAtras=navegandoAtras;}
-  requestAnimationFrame(function(){if(_svEsPaginaActiva('cuentacorriente') && window._ccCuentaKeyActual===retorno.cuenta){var content=document.querySelector('.content');if(content)content.scrollTop=retorno.scroll;if(document.scrollingElement)document.scrollingElement.scrollTop=retorno.scrollPagina;}});
+  requestAnimationFrame(function(){if(retorno.vigente() && _svEsPaginaActiva('cuentacorriente') && window._ccCuentaKeyActual===retorno.cuenta){var content=document.querySelector('.content');if(content)content.scrollTop=retorno.scroll;if(document.scrollingElement)document.scrollingElement.scrollTop=retorno.scrollPagina;}});
 }
 
 
