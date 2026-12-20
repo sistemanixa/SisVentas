@@ -40,7 +40,7 @@ assert(r.next.includes("'./"+urls[0]+"'")&&read(bell).includes('global.toggleNot
 const manifest=names.map(n=>[n,sha(data.get(n))]);
 const pins=JSON.parse(fs.readFileSync(path.join(server,'pins.json'),'utf8'));
 assert.equal(sha(JSON.stringify(pins)),expected,'El servidor no coincide con el corte revisado');
-for(const moduleName of ['client-group-authority-v4.js','client-group-commercial-v4.js','client-group-vault-v4.js','client-scope-plan-v4.js','legacy-client-delete-plan-v4.js']){
+for(const moduleName of ['client-group-authority-v4.js','client-group-commercial-v4.js','client-group-source-v4.js','client-scope-plan-v4.js','legacy-client-delete-plan-v4.js']){
  assert(Object.hasOwn(pins,moduleName),'Falta el módulo de Clientes '+moduleName);
 }
 const backend=new Map();
@@ -49,6 +49,12 @@ for(const [file,digest] of Object.entries(pins)){
  const bytes=fs.readFileSync(path.join(server,'service',file));
  assert.equal(sha(bytes),digest,file);
  backend.set(file,bytes);
+}
+// Comprobar dependencias del corte elegido sin imponer un proveedor de respaldo.
+for(const [name,bytes] of backend){
+ if(!name.endsWith('.js'))continue;
+ for(const [,dep] of bytes.toString().matchAll(/require\(\s*['"]\.\/(client-group-[\w-]+)(?:\.js)?['"]\s*\)/g))
+  assert(backend.has(dep+'.js'),name+' requiere '+dep);
 }
 const docker=backend.get('Dockerfile').toString();
 assert.deepEqual(Array.from(docker.matchAll(/^COPY (\S+) \/app\/\1$/gm),m=>m[1]).sort(),[...backend.keys()].filter(x=>x!=='Dockerfile').sort());
