@@ -73,3 +73,18 @@ test('El rechazo no deja el formulario listo ni impide un intento válido poster
   assert.equal(await f.click(),true);
   assert.equal(f.opens(),1);
 });
+for(const migrate of [true,false])for(const mode of ['teclado','otro control','obsoleto']){
+ test((migrate?'Sin ítems':'Cabecera')+' · foco diferido '+mode,async()=>{
+  const f=await setup(migrate),doc=f.c.document;
+  const other={};doc.activeElement=doc.body={};
+  let focusCalls=0;
+  f.title.focus=opts=>{assert.equal(opts.preventScroll,true);focusCalls++;doc.activeElement=f.title;};
+  const task=f.click();
+  if(mode==='otro control')doc.activeElement=other;
+  if(mode==='obsoleto')f.p._svListRevision++;
+  f.ready.resolve();
+  assert.equal(await task,mode!=='obsoleto');
+  assert.equal(focusCalls,mode==='teclado'?1:0);
+  assert.equal(doc.activeElement,mode==='teclado'?f.title:mode==='otro control'?other:doc.body);
+ });
+}

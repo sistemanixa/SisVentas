@@ -50168,6 +50168,9 @@ function abrirEditorPpto(id, origenDetalle) {
     if (typeof calcPpTotales === 'function') calcPpTotales();
     if (window.svDrafts) window.svDrafts.begin('presupuesto');
     window.SVBudgetLevels?.begin(returnPoint);
+    if (origenDetalle && (document.activeElement === document.body || document.activeElement === origenDetalle)) {
+      document.getElementById('pp-titulo-solucion')?.focus?.({preventScroll:true});
+    }
     notify('Editando presupuesto ' + (p.id||'') + ' — guardá cuando termines');
     return true;
   }
