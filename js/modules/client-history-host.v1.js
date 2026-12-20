@@ -34,7 +34,16 @@
   function session(){return {uid:root.currentUserUid,auth:root.fbAuth?.currentUser,db:root.fbDB,role:root.currentRole,revision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision,epoch:root._svOperacionesSesionEpoch,route:root.location?.hash,permissions:JSON.stringify(root.PERMISOS_ROLES?.[root.currentRole]||null),domains:JSON.stringify(allowed()),credentials:canRetainCredentials()};}
   function valid(captured,at){if(disposed||!onHistory||at!==epoch||document.hidden||availabilityStatus!=='ready')return false;if(!sameActor(captured)){reset();return false;}return true;}
   function message(name,value){const body=node(bodies[name]);if(!body)return;body.replaceChildren();const item=document.createElement(name==='timeline'?'div':'tr'),cell=name==='timeline'?item:document.createElement('td');cell.textContent=value;if(name!=='timeline'){cell.colSpan=6;item.appendChild(cell);}body.appendChild(item);}
-  function clear(){for(const name of Object.keys(bodies))message(name,'Historial pendiente de verificar.');for(const id of ['hc-total','hc-saldo','hc-equipos','hc-tel','hc-email','hc-dir','hc-estado-badge','hc-avatar','hc-nombre'])text(id,'—');text('hc-titulo','Consultando historial…');node('hc-sedes')?.replaceChildren();if(node('hc-sedes'))node('hc-sedes').style.display='none';text('hc-saldo-sub','Pendiente de verificar');text('hc-garantia-sub','');for(const id of ['hc-eliminar-cliente','hc-agregar-domicilio','hc-editar-cliente']){const action=node(id);if(action)action.style.display='none';}document.querySelectorAll('[data-sv-history-controls]').forEach(element=>element.remove());}
+  function retireDeleteAction(){
+   const action=node('hc-eliminar-cliente');
+   if(!action)return;
+   action.style.display='none';
+   action.disabled=true;
+   delete action.dataset?.cid;
+   delete action.dataset?.alcance;
+   delete action._svHistorialVigente;
+  }
+  function clear(){retireDeleteAction();for(const name of Object.keys(bodies))message(name,'Historial pendiente de verificar.');for(const id of ['hc-total','hc-saldo','hc-equipos','hc-tel','hc-email','hc-dir','hc-estado-badge','hc-avatar','hc-nombre'])text(id,'—');text('hc-titulo','Consultando historial…');node('hc-sedes')?.replaceChildren();if(node('hc-sedes'))node('hc-sedes').style.display='none';text('hc-saldo-sub','Pendiente de verificar');text('hc-garantia-sub','');for(const id of ['hc-agregar-domicilio','hc-editar-cliente']){const action=node(id);if(action)action.style.display='none';}document.querySelectorAll('[data-sv-history-controls]').forEach(element=>element.remove());}
   function allowed(){const domains=getAllowedDomains();return Array.isArray(domains)?[...new Set(domains.concat(ticketReader&&domains.includes('reclamos')?['tickets']:[]))].filter(name=>bodies[name]&&name!=='timeline'):[];}
   function sameActor(captured){const now=session();return !disposed&&onHistory&&!root._impersonacionOriginal&&captured?.uid&&captured.auth?.uid===captured.uid&&Object.keys(now).every(key=>now[key]===captured[key]);}
   function rememberView(){view={actor:session(),nodes:Object.values(bodies).map(id=>node(id))};verified=true;}
@@ -138,6 +147,8 @@
    }catch(error){if(at===epoch){reset();publishError(error);message(tab,error.message||'No se pudo verificar el cliente.');}return false;}
   }
   function open(id){
+   if(disposed)return Promise.resolve(false);
+   retireDeleteAction();
    const start=session(),requested=++openSequence;
    currentTask=Promise.resolve().then(()=>{
     const now=session();

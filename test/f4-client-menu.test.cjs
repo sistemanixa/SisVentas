@@ -13,7 +13,7 @@ function menu(role='admin',anchor=false){
  svTransaccionConEstadoActual:a.fail,SVLaborWrites:{atomic:a.fail},SVGuardedWrites:{equal:a.fail},SVClientAccountHost:{coordinated:()=>true},
  clienteRaizRegistro:()=>root,clientesDelGrupo:()=>rows,showPage(){throw stop},SVAdminDeleteControllerV4:require('../js/core/v4/admin-delete-controller.js')};
  const stop=new Error('fin del montaje del menú');
- load(c,['rolActualNormalizado','esAdmin','esAdministrativo','esAdminOAdministrativo','obtenerEstructuraClientePorLegacy','renderTablaClientes','verHistorialCliente','eliminarClienteDesdeHistorial']);
+ load(c,['svCapturarContextoOperacion','rolActualNormalizado','esAdmin','esAdministrativo','esAdminOAdministrativo','obtenerEstructuraClientePorLegacy','renderTablaClientes','verHistorialCliente','eliminarClienteDesdeHistorial']);
  if(require('./helpers/active-app').readActiveApp().source.includes('function svControlesCliente('))load(c,['svControlesCliente']);
  vm.runInContext(fs.readFileSync('js/core/v4/client-group-review.js','utf8'),c);
  const group=()=>c.SVClientGroupPort={db:c.fbDB,uid:'u',current:()=>true,reload:a.fail,send:a.fail,storage:{getItem:a.fail,setItem:a.fail,removeItem:a.fail},databaseId:'lab'};
@@ -71,4 +71,55 @@ test('Dependencia de baja cargada tras montar la fila sólo habilita una sede au
  a.equal(active(),0);a.match(list().join(''),/toggleActivoCliente/);
  c.tienePermiso=()=>false;
  a.doesNotMatch(list().join(''),/toggleActivoCliente|eliminarCliente/);
+});
+
+function twoClients(){
+ const f=menu(),c=f.c;
+ const other={fbKey:'another',nombre:'Demo',dir:'Calle 3'};
+ c.clientesData.push(other);
+ c.clientesUnificadosIndice.another={clienteKey:'otro',sedeKey:'z'};
+ c.clientesUnificadosData.otro={sedes:{z:{legacyFbKey:'another'}}};
+ c.clienteRaizRegistro=r=>r===other?r:c.clientesData[0];
+ c.clientesDelGrupo=r=>r===other?[other]:c.clientesData.slice(0,2);
+ c.notify=()=>{};
+ return f;
+}
+for(const [reason,change] of Object.entries({
+ oculto:(c,b)=>b.style.display='none',deshabilitado:(c,b)=>b.disabled=true,
+ 'sin clave':(c,b)=>delete b.dataset.cid,
+ 'otra sede':(c,b)=>b.dataset.cid='root',
+ 'otra selección':c=>c._histDomicilioSeleccionado='root',
+ 'otro cliente':c=>c.clienteActualId='another',
+ 'otro alcance':(c,b)=>b.dataset.alcance='grupo',
+ 'otra sesión':c=>c.fbAuth.currentUser={uid:'u'},
+ 'otro vínculo':c=>c.clientesUnificadosIndice.child.sedeKey='s'
+}))test('Historial rechaza acción inválida: '+reason,()=>{
+ const {open,c}=twoClients(),b=open('child');
+ c.eliminarCliente=c.revisarBorradoClienteV4=()=>a.fail('acción sin selección vigente');
+ change(c,b);c.eliminarClienteDesdeHistorial();
+});
+test('Cambiar de cliente durante la confirmación de baja no escribe en la ficha anterior',async()=>{
+ const {open,c}=twoClients();
+ load(c,['eliminarCliente','svCapturarContextoOperacion']);
+ c.FB_PATHS={clientes:'sisventas/clientes'};
+ let finish,asks=0,writes=0;
+ c.svConfirm=msg=>{a.match(msg,/Calle 2/);asks++;return new Promise(ok=>finish=ok)};
+ c.SVLaborWrites.atomic=async()=>{writes++;return {committed:true}};
+ open('child');
+ const task=c.eliminarClienteDesdeHistorial();
+ a.equal(asks,1);open('another');finish(true);
+ await task;a.equal(writes,0);
+});
+test('Relectura de grupo tardía tras cambiar ficha no ofrece la confirmación',async()=>{
+ const {open,c,group}=twoClients();group();
+ load(c,['revisarBorradoClienteV4','svCapturarContextoOperacion']);
+ c.location={hash:'#/historialcliente'};
+ let finish,asks=0;
+ c.SVClientGroupReview={async review({current,ask}){
+  await new Promise(ok=>finish=ok);if(current())await ask('confirmar');
+ }};
+ c.svConfirm=async()=>{asks++;return false};
+ open('child');const job=c.eliminarClienteDesdeHistorial();
+ a.equal(typeof finish,'function');open('another');finish();
+ await job;a.equal(asks,0);
 });

@@ -9,7 +9,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 // V4 prints the selected record using its database key before the displayed number.
 const v4Reviewed={
  // V4 conserva el acuse para el grupo o domicilio elegido en Historial.
- eliminarClienteDesdeHistorial:'84da658b12f5c8976b3ac6b3d97c3b2c100c828bca72341e41cbcd368707efb4',
+ eliminarClienteDesdeHistorial:'e1171080faa13161d3efc7683c2d6aa69d18f5220e2e8163200d8b9d8ac3d590',
  // La limpieza exige la clave técnica, el mismo contexto y una ruta propia.
  firmaLimpiar:'504680bfedddf9cebbc5207f0e258815ee88141bd18ef73757305f78805b6142',
  firmaTecnicoLimpiar:'9532d13583b64651e641dfa92f003e82880c439cfbfaa55adbc894984b076452',
@@ -57,7 +57,7 @@ test('wizard module patch returns existing commit and keeps rollback intact',()=
 test('Historial V4 delega la sede seleccionada sin sustituirla por la ficha principal',()=>{
  const sent=[],ack=Promise.resolve('ok');
  const c={clienteActualId:'principal',document:{getElementById(id){
-  assert.equal(id,'hc-eliminar-cliente');return {dataset:{cid:'sede2'}};
+  assert.equal(id,'hc-eliminar-cliente');return {_svHistorialVigente:()=>true,dataset:{cid:'sede2'}};
  }},eliminarCliente(el){sent.push(el.dataset.cid);return ack;},revisarBorradoClienteV4:assert.fail};
  c.window=c;
  vm.runInNewContext(extract(active,'eliminarClienteDesdeHistorial').text,c);

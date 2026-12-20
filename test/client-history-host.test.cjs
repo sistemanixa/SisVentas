@@ -143,3 +143,20 @@ test('al volver de otra pestaña el botón conservado sigue seleccionando la sed
  await btn.onclick();assert.equal(f.calls.at(-1).address,'A');
  assert.equal(f.elements.get('hc-dir').textContent,'Domicilio A');
 });
+test('Historial retira el destino de baja antes de leer otra ficha',async()=>{
+ const f=fixture();
+ await f.host.open('c');
+ const button=f.elements.get('hc-eliminar-cliente');
+ Object.assign(button,{dataset:{cid:'sede-anterior',alcance:'domicilio'},disabled:false,_svHistorialVigente:()=>true});
+ button.style.display='';
+ const release=f.hold(),pending=f.host.open('other');
+ try{
+  assert.equal(button.style.display,'none');
+  assert.equal(button.disabled,true);
+  assert.equal(button.dataset.cid,undefined);
+  assert.equal(button.dataset.alcance,undefined);
+  assert.equal(button._svHistorialVigente,undefined);
+ }finally{release();await pending;}
+ assert.equal(button.dataset.cid,undefined);
+ assert.equal(button.disabled,true);
+});

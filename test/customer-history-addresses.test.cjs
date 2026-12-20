@@ -7,7 +7,9 @@ function setup(sede=''){
  const nodes={};const button={classList:{add(){},remove(){}},getAttribute:()=>"switchHistTab('pagos',this)"};
  const c={window:{_histDomicilioRaiz:'r',_histDomicilioSeleccionado:sede,_pagosListaActual:pagos,_historialTickets:[{clienteFbKey:'b',numero:'T-B',descripcion:'Ticket sucursal',estado:'Abierto'}]},clientesData:group,ventasList:ventas,pptoData:[{clienteFbKey:'r',id:'P-R',total:10},{clienteFbKey:'b',id:'P-B',total:20}],equiposData:[{clienteFbKey:'b',descripcion:'Equipo sucursal',estado:'Instalado',serie:'S',fechaInstalacion:'2026-10-01'}],clienteActualId:'r',esAdmin:()=>true,esAdminOAdministrativo:()=>true,showPage(){},notify(){},clienteRaizRegistro:()=>group[0],clientesDelGrupo:()=>group,_clienteCategoriaSede:()=>'',_svClienteClaves:c=>[c.fbKey,c.id],_svRegistroPerteneceCliente:(r,c,n)=>r.clienteFbKey?r.clienteFbKey===c.fbKey:!!n&&r.cliente===c.nombre,_svRegistroPerteneceVenta:(r,v)=>r.ventaFbKey===v.fbKey,_svTotalVentaCanonico:v=>v.total,_svSaldoPendienteVenta:v=>v.total,_svPagoValido:p=>!p.anulado,_svPagosCanonicosVenta:v=>pagos.filter(p=>p.ventaFbKey===v.fbKey&&!p.anulado),credSetCliente(){},credSetGrupo:g=>{c.owners=g;},renderClienteTimeline:(cli,v,p,pa)=>{c.timeline={ventas:v,pptos:p,pagos:pa};},huellaHistorialCliente:(g,v)=>v.length,escapeHTML:v=>String(v||''),_set:(id,v)=>{c.document.getElementById(id).textContent=v;},_mostrarFecha:v=>v,ventaEstadoBadge:()=>'',estadoPagoEfectivoVenta:()=>'',ventaEstadoInstBadge:()=>'',pptoStateBadge:()=>'',document:{getElementById:id=>nodes[id]||(nodes[id]={style:{},dataset:{},setAttribute(k,v){this[k]=v;},classList:{add(){},remove(){}}}),querySelector:()=>button,querySelectorAll:()=>[]}};
  c.obtenerEstructuraClientePorLegacy=()=>null;c.window.document=c.document;
- c.window.tienePermiso=()=>true;load(c,['historialRegistroEnDomicilio','verHistorialCliente','switchHistTab','seleccionarDomicilioHistorial']);return {c,nodes,group};
+ Object.assign(c,{currentUserUid:'u',currentRole:'admin',clientesUnificadosIndice:{}});
+ Object.assign(c.window,{currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{}});
+ c.window.tienePermiso=()=>true;load(c,['svCapturarContextoOperacion','historialRegistroEnDomicilio','verHistorialCliente','switchHistTab','seleccionarDomicilioHistorial']);return {c,nodes,group};
 }
 test('seleccionar sucursal filtra ventas, pagos vinculados sin cliente, presupuestos, equipos, tickets, timeline y credenciales',()=>{
  const {c,nodes}=setup('b');c.verHistorialCliente('r');assert.equal(nodes['hc-total'].textContent,'$200');
@@ -60,7 +62,17 @@ test('la fila móvil distingue dos sedes con la misma categoría y conserva su c
 });
 test('V4 delega el alcance vigente del historial y conserva el acuse del proveedor',()=>{
  const {c,nodes}=setup(),calls=[],pending=Promise.resolve('acuse');
- c.window.SVClientGroupPort={};c.obtenerEstructuraClientePorLegacy=()=>({clienteKey:'grupo'});
+ const {window:w}=c;
+ c.clientesUnificadosIndice={r:{clienteKey:'grupo',sedeKey:'s'},b:{clienteKey:'grupo',sedeKey:'t'}};
+ c.clientesUnificadosData={grupo:{sedes:{s:{legacyFbKey:'r'},t:{legacyFbKey:'b'}}}};
+ c.obtenerEstructuraClientePorLegacy=row=>c.clientesUnificadosIndice[row.fbKey];
+ w.SVAdminDeleteControllerV4=require('../js/core/v4/admin-delete-controller.js');
+ w.SVClientGroupReview={review:assert.fail};
+ w.SVClientGroupPort={db:w.fbDB,uid:'u',current:()=>true,reload:assert.fail,send:assert.fail,
+  storage:{getItem:assert.fail,setItem:assert.fail,removeItem:assert.fail},databaseId:'lab'};
+ w.SVLaborWrites={atomic:assert.fail};w.SVGuardedWrites={equal:assert.fail};w.SVClientAccountHost={coordinated:()=>true};
+ load(c,['svControlesCliente']);
+ c.document.getElementById('page-historialcliente').classList.contains=name=>name==='active';
  c.revisarBorradoClienteV4=el=>{calls.push({...el.dataset});return pending;};
  c.eliminarCliente=()=>assert.fail('No delegar una sede al borrado individual');
  load(c,['eliminarClienteDesdeHistorial']);

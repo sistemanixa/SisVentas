@@ -42,7 +42,12 @@ for(const mode of ['cancel','confirm','lost','second','staged','protected','stal
  c.window=c;
  load(c,['svCapturarContextoOperacion','rolActualNormalizado','esAdmin','_svTxtClave','_svTxtNombre','_svVentaClaves','_svRegistroPerteneceVenta','_svVariantesClaveCliente','_svClienteClaves','_svRegistroPerteneceCliente','obtenerEstructuraClientePorLegacy','eliminarCliente','eliminarClienteDesdeHistorial']);
  if(history){
-  c.clienteActualId='old';
+  const button={style:{},dataset:{},setAttribute(){}},rendered=new Error('botón creado');
+  Object.assign(c,{document:{getElementById:id=>id==='hc-eliminar-cliente'?button:null},
+   clienteRaizRegistro:r=>r,clientesDelGrupo:r=>[r],showPage(){throw rendered;}});
+  load(c,['verHistorialCliente','svControlesCliente','esAdminOAdministrativo']);
+  a.throws(()=>c.verHistorialCliente('old'),e=>e===rendered);
+  a.equal(button.disabled,false);a.equal(button.dataset.cid,'old');
   if(mode==='historyAlias')c.clientesData[1].id='old';
   if(mode==='historyDenied')c.tienePermiso=()=>false;
   await c.eliminarClienteDesdeHistorial();

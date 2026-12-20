@@ -39,7 +39,7 @@ for(const change of ['none','session','permission','database','view','revision',
 }
 
 for(const group of [false,true])test('Historial entrega exactamente el acuse de la ruta elegida, grupo='+group,()=>{
- const button={dataset:group?{alcance:'grupo',cid:'demo'}:{}},calls=[],pending=Promise.resolve('acuse');
+ const button={_svHistorialVigente:()=>true,dataset:group?{alcance:'grupo',cid:'demo'}:{cid:'demo'}},calls=[],pending=Promise.resolve('acuse');
  const c={clienteActualId:'demo',document:{getElementById:id=>{assert.equal(id,'hc-eliminar-cliente');return button;}},
   revisarBorradoClienteV4:b=>{assert.equal(b,button);calls.push('grupo');return pending;},
   eliminarCliente:b=>{assert.equal(b.dataset.cid,'demo');calls.push('individual');return pending;}};

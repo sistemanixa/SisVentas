@@ -44860,7 +44860,7 @@ async function revisarImpactoCliente(el) {
 async function revisarBorradoClienteV4(el){
   const port=window.SVClientGroupPort,db=window.fbDB,cid=el.dataset.cid,scope=el.dataset.alcance;
   if(!port||!db||!['grupo','domicilio'].includes(scope)||!esAdmin()||!window.tienePermiso('clientes.eliminar')||window._impersonacionOriginal)return;
-  const session=svCapturarContextoOperacion();
+  const session=svCapturarContextoOperacion(), historyCurrent=el._svHistorialVigente;
   const lookup=()=>{
     const matches=(clientesData||[]).filter(c=>c.fbKey===cid);
     if(matches.length!==1)return;
@@ -44889,7 +44889,7 @@ async function revisarBorradoClienteV4(el){
       keys,anchorKey,names:sites.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
   };
   const info=lookup(),original=JSON.stringify(info),route=location.hash;
-  const current=()=>session()&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
+  const current=()=>session()&&(!historyCurrent||historyCurrent())&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
     port.current()===true&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&
     route===location.hash&&original===JSON.stringify(lookup());
   if(!info||typeof port.reload!=='function'||!current())return notify('Volvé a abrir el cliente para revisar el grupo.');
@@ -44913,8 +44913,8 @@ async function eliminarCliente(el) {
   if (!esAdmin() || !window.tienePermiso('clientes.eliminar')) { notify('Solo el administrador puede eliminar clientes'); return; }
   if(!el?.dataset)return;
   if(el.dataset.alcance)return revisarBorradoClienteV4(el);
-  var sesion=svCapturarContextoOperacion(),db=window.fbDB;
-  function vigente(){return sesion()&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar');}
+  var sesion=svCapturarContextoOperacion(),db=window.fbDB,historialVigente=el._svHistorialVigente;
+  function vigente(){return sesion()&&(!historialVigente||historialVigente())&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar');}
   if(!db||!vigente())return;
   var cid = el.dataset.cid;
   function fichaUnica() {
@@ -45080,8 +45080,8 @@ async function eliminarCliente(el) {
 function eliminarClienteDesdeHistorial() {
   if (!clienteActualId) { notify('Cliente no seleccionado'); return; }
   const button=window.document?.getElementById('hc-eliminar-cliente');
-  if(button?.dataset?.alcance)return revisarBorradoClienteV4(button);
-  return eliminarCliente({ dataset: { cid: button?.dataset?.cid || clienteActualId } });
+  if(!button || button.disabled || button._svHistorialVigente?.()!==true)return;
+  return button.dataset.alcance ? revisarBorradoClienteV4(button) : eliminarCliente(button);
 }
 
 function eliminarProducto(el) {
@@ -57020,6 +57020,13 @@ function seleccionarDomicilioHistorial(key) {
 }
 
 function verHistorialCliente(id, nombre) {
+  var eliminarHistorial=document.getElementById('hc-eliminar-cliente');
+  if(eliminarHistorial){
+    eliminarHistorial.disabled=true;
+    delete eliminarHistorial._svHistorialVigente;
+    delete eliminarHistorial.dataset.cid;
+    delete eliminarHistorial.dataset.alcance;
+  }
   var candidatos=(clientesData||[]).filter(function(c){return c.fbKey && String(c.fbKey)===String(id);});
   if(!candidatos.length)candidatos=(clientesData||[]).filter(function(c){return c.id!=null&&String(c.id)===String(id);});
   var cli=candidatos.length===1?candidatos[0]:null;
@@ -57034,11 +57041,9 @@ function verHistorialCliente(id, nombre) {
   if(!domicilioSeleccionado)window._histDomicilioSeleccionado='';
   var miembrosAmbito=domicilioSeleccionado?[domicilioSeleccionado]:clientesGrupoActual;
   clienteActualId = cli.fbKey || cli.id;
-  var eliminarHistorial=document.getElementById('hc-eliminar-cliente');
   if(eliminarHistorial)eliminarHistorial.style.display=esAdmin()&&window.tienePermiso('clientes.eliminar')?'':'none';
   if(eliminarHistorial){
     const group=window.SVClientGroupPort&&obtenerEstructuraClientePorLegacy(cli)&&obtenerEstructuraClientePorLegacy(domicilioSeleccionado||cli);
-    delete eliminarHistorial.dataset.alcance;
     if(group)eliminarHistorial.dataset.alcance=domicilioSeleccionado?'domicilio':'grupo';
     eliminarHistorial.dataset.cid=(domicilioSeleccionado||cli).fbKey||'';
     const controls=globalThis.svControlesCliente?.(domicilioSeleccionado||cli,eliminarHistorial.dataset.alcance);
@@ -57046,6 +57051,25 @@ function verHistorialCliente(id, nombre) {
     if(controls?.anchor&&(!group||domicilioSeleccionado))eliminarHistorial.style.display='none';
     eliminarHistorial.title=group?(domicilioSeleccionado?'Eliminar domicilio':'Eliminar grupo'):obtenerEstructuraClientePorLegacy(domicilioSeleccionado||cli)?(domicilioSeleccionado?'Dar de baja este domicilio':'Dar de baja domicilio principal'):'Eliminar cliente';
     eliminarHistorial.setAttribute('aria-label',eliminarHistorial.title);
+    const button=eliminarHistorial, target=button.dataset.cid, scope=button.dataset.alcance;
+    const site=window._histDomicilioSeleccionado, db=window.fbDB, url=db?.app?.options?.databaseURL;
+    const session=svCapturarContextoOperacion(), port=window.SVClientGroupPort;
+    const link=clientesUnificadosIndice?.[target], groupKey=link?.clienteKey, siteKey=link?.sedeKey;
+    button._svHistorialVigente=function current(){
+      if(!target || button._svHistorialVigente!==current || document.getElementById('hc-eliminar-cliente')!==button ||
+         button.isConnected===false || button.hidden || button.style.display==='none' || document.hidden ||
+         button.dataset.cid!==target || button.dataset.alcance!==scope || button.dataset.verificar ||
+         clienteActualId!==raizKey || window._histDomicilioRaiz!==raizKey || window._histDomicilioSeleccionado!==site ||
+         (site||raizKey)!==target || !session() || db!==window.fbDB || url!==db?.app?.options?.databaseURL ||
+         port!==window.SVClientGroupPort)return false;
+      const page=document.getElementById('page-historialcliente');
+      if(page && !page.classList.contains('active'))return false;
+      const rows=(clientesData||[]).filter(row=>row.fbKey===target);
+      const live=clientesUnificadosIndice?.[target];
+      return rows.length===1 && (clienteRaizRegistro(rows[0])||rows[0]).fbKey===raizKey &&
+        live?.clienteKey===groupKey && live?.sedeKey===siteKey &&
+        globalThis.svControlesCliente?.(rows[0],scope)?.remove===true;
+    };
   }
   var agregarHistorial=document.getElementById('hc-agregar-domicilio');
   if(agregarHistorial)agregarHistorial.style.display=window.tienePermiso('clientes.editar')?'':'none';
