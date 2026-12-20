@@ -45012,7 +45012,8 @@ async function revisarBorradoClienteV4(el){
   const origin=info=>JSON.stringify([db?.app?.options?.databaseURL,port.databaseId,info,
     info?.keys.map(k=>clientesUnificadosIndice[k].sedeKey??null)]);
   const info=lookup(),original=origin(info);
-  let retired=false,dismiss=null;
+  let retired=false,dismiss=null,reportNode=null;
+  const expired='La consulta ya no está vigente.';
   const current=()=>!retired&&session()&&(!historyCurrent||historyCurrent())&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
     port.current()===true&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&
     route===location.hash&&revision===window._svSolicitudFichaRevision&&
@@ -45026,7 +45027,18 @@ async function revisarBorradoClienteV4(el){
     if(retired||(event?.type!=='sisventas:session-ended'&&current()))return;
     retired=true;
     release();
+    if(reportNode)reportNode.textContent=expired;
     dismiss?.();
+  }
+  async function report(msg){
+    release();
+    if(!current())return;
+    try{
+      await svAlert(msg,{onMessageNode(node){
+        reportNode=node;
+        if(!current())node.textContent=expired;
+      }});
+    }finally{reportNode=null;}
   }
   async function ask(msg,opts,progress){
     release();
@@ -45045,11 +45057,11 @@ async function revisarBorradoClienteV4(el){
   events.forEach(name=>window.document?.addEventListener?.(name,retire,true));
   window.addEventListener?.('hashchange',retire);
   try{
-    const result=await window.SVClientGroupReview.review({...info,port,current,ask,report:msg=>{release();return svAlert(msg);}});
-    if(!result||retired||!session()||port!==window.SVClientGroupPort||db!==window.fbDB)return;
+    const result=await window.SVClientGroupReview.review({...info,port,current,ask,report});
+    if(!result||!current())return;
     if(result.status==='committed'){
       notify('Eliminación confirmada con respaldo.');
-      try{await port.reload();}catch{notify('Eliminación confirmada. Actualizá la lista de clientes.');}
+      try{await port.reload();}catch{if(current())notify('Eliminación confirmada. Actualizá la lista de clientes.');}
     }else if(result.status==='unknown'||result.status==='prepared')notify('Hay una operación pendiente. Volvé a verificar antes de continuar.');
     else if(result.status==='stale')notify('Los datos cambiaron. Volvé a revisar la ficha.');
   }catch(error){

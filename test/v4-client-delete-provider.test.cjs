@@ -281,3 +281,60 @@ for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente','
  a.equal(dismissed,['cancelar','ruta rápida'].includes(mode)?0:1);a.deepEqual(f.read(),before);
  a.deepEqual(notes,[]);a.ok(!progress.some(v=>v.includes('Confirmando')));
 });
+for(const mode of ['recarga vigente','recarga otra ficha','consulta tardía','aviso abierto'])test('F4 · sede tras confirmación · '+mode,async t=>{
+ const f=setup(t),one=await f.start(),sent=[],notes=[],reports=[],asks=[],events=new Map();
+ let reloads=0;
+ const db={},principal={fbKey:'principal',nombre:'Titular',dir:'A'},segunda={fbKey:'segunda',nombre:'Titular',dir:'B'};
+ const el={dataset:{cid:'segunda',alcance:'domicilio'}};
+ const c={fbDB:db,location:{hash:'#/clientes'},currentUserUid:one.host.uid,currentRole:'admin',fbAuth:{currentUser:{uid:one.host.uid}},
+  document:{addEventListener(k,fn){events.set(k,fn);},removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k);}},
+  esAdmin:()=>true,tienePermiso:()=>true,clientesData:[principal,segunda],clienteRaizRegistro:()=>principal,clientesDelGrupo:()=>c.clientesData,
+  _clienteCategoriaSede:()=> 'Sede',clientesUnificadosIndice:{principal:{clienteKey:'grupo1',sedeKey:'sede_principal'},segunda:{clienteKey:'grupo1',sedeKey:'sede_segunda'}},
+  notify:m=>notes.push(m),svConfirm:async msg=>{asks.push(String(msg));return true;}};
+ c.window=c;
+ require('./helpers/app-functions.cjs').load(c,['svCapturarContextoOperacion','revisarBorradoClienteV4']);
+ function other(key){
+  el.dataset.cid=key;c._svSolicitudFichaRevision=(c._svSolicitudFichaRevision||0)+1;
+  const type='sisventas:data-state-changed';events.get(type)?.({type});
+ }
+ c.svAlert=async(msg,opts)=>{
+  const node={textContent:String(msg)};opts?.onMessageNode?.(node);
+  if(mode==='aviso abierto')other('segunda');
+  reports.push(node.textContent);
+ };
+ function bind(host,lose){
+  c.SVClientGroupReview=ui();
+  c.SVClientGroupPort={...host,storage:f.storage,db,reload:async()=>{
+   reloads++;if(mode==='recarga otra ficha')other('principal');throw Error('sin conexión');
+  },send:async(action,body)=>{
+   sent.push(action);const r=await host.send(action,body);
+   if(lose&&action==='confirm'){other('principal');throw Error('acuse perdido');}
+   if(action==='resolve'&&mode==='consulta tardía'&&sent.length===3)other('segunda');
+   return r;
+  }};
+ }
+ const lose=!mode.startsWith('recarga');
+ bind(one.host,lose);
+ await c.revisarBorradoClienteV4(el);
+ a.deepEqual(sent,['preview','confirm']);a.equal(events.size,0);
+ const committed=f.read();a.equal(committed['sisventas/clientes'].segunda,undefined);
+ if(!lose){
+  a.equal(reloads,1);a.equal(notes.length,mode==='recarga vigente'?2:1);a.equal(f.map.size,0);return;
+ }
+ a.deepEqual(notes,[]);a.equal(f.map.size,1);
+ const ticket=JSON.parse([...f.map.values()][0]);
+ one.host.close();f.user.sessionId='nueva';
+ bind((await f.start(false)).host,false);
+ await c.revisarBorradoClienteV4(el);
+ a.ok(asks[1].includes(ticket.id));a.deepEqual(sent,['preview','confirm','resolve']);
+ if(mode==='consulta tardía'){
+  a.equal(reports.length,0);a.equal(f.map.size,1);
+  other('principal');c.SVClientGroupReview=ui();
+  await c.revisarBorradoClienteV4(el);
+  a.deepEqual(sent,['preview','confirm','resolve','resolve']);
+  a.ok(reports[0].includes(ticket.id));a.match(reports[0],/confirmada/);
+ }else{
+  a.equal(reports.length,1);a.ok(!reports[0].includes(ticket.id));a.doesNotMatch(reports[0],/confirmada/);
+ }
+ a.equal(events.size,0);a.equal(f.map.size,0);a.equal(reloads,0);a.deepEqual(notes,[]);a.deepEqual(f.read(),committed);
+});

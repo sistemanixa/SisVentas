@@ -5,9 +5,11 @@
  async function review({port,target,title,names,keys,anchorKey=null,current,ask,report}){
   if(!port||!current()||busy.has(port))return;
   busy.add(port);
-  let api;
+  let api,consulting=false;
   try{
-   api=root.SVAdminDeleteControllerV4.create(port);
+   // El controlador retira el ticket al recibir una respuesta vigente. Si
+   // se dejó la ficha antes de verla, debe seguir disponible para consulta.
+   api=root.SVAdminDeleteControllerV4.create({...port,current:()=>port.current()===true&&(!consulting||current())});
    let outstanding;
    try{outstanding=api.pending();}
    catch(error){if(error?.code==='SV_DELETE_SESSION')return;throw error;}
@@ -21,12 +23,14 @@
      if(accepted!==true||!current())return;
     }
     let result;
+    consulting=true;
     try{result=await api.resolve(outstanding,{pendingOnly:true});}
     catch(error){
+     if(!current())return;
      if(error?.code==='SV_DELETE_SESSION'||error?.code==='SV_DELETE_JOURNAL')throw error;
      if(current())await report('No se pudo consultar la operación anterior'+(verified?' '+id:'')+'. Verificá su estado antes de continuar. No se envió una baja.');
      return;
-    }
+    }finally{consulting=false;}
     if(!current())return;
     if(result.status==='prepared'){
      if(await ask('La operación '+id+' está preparada y no se confirmó. ¿Cancelar esa revisión?',{titulo:'Revisión pendiente',textoAceptar:'Cancelar revisión'},'Cancelando revisión anterior…')===true&&current()){
