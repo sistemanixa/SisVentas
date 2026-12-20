@@ -35,6 +35,8 @@ El responsable debe registrar por base el corte, las generaciones activas, la ho
 | Recibo terminal confirmado o rechazado | Conciliar committed con los efectos observados. Permitir que el cliente original cierre su diario sólo tras resultado inequívoco. | Estado contradictorio, operación ajena, firma o identidad no verificable. |
 | Sesión revocada, diario sin base o error al verificar | Conservar el intento. Recuperar mediante contexto autorizado y correlación inequívoca o escalar a revisión. | Nunca recrear el intento, reasignarlo a otro usuario ni borrar el diario para desbloquear. |
 
+Para ventas vinculadas, comprobar también cobertura, generación, revisión y ambas huellas financieras contra el original, incluso sin pendiente. Ver la [conciliación de Exterior](conciliacion-exterior-22f-23.md). Si las huellas difieren o el proyector carece de autoridad, detener la transición. Reentregar el evento no corrige un rechazo persistente ni vuelve a proyectar un cierre ya liberado. Conservar comprobantes y solicitudes sin repetir el lote ni cambiar a una versión anterior.
+
 ## Aborto y reversión
 
 Antes de mover el marcador, si falla una barrera, congelar la transición y conservar diarios, eventos y aprobaciones. Si ready se retiró prematuramente, sólo considerar restablecer la consulta con ingreso y emisores anteriores excluidos, marcador intacto y capacidad aún retirada. Una renovación prematura puede aprobar una solicitud antigua. Reiniciar el inventario de decisiones si hubo cualquier emisión tardía.
