@@ -71,7 +71,7 @@
     !Number.isSafeInteger(permissions?.indiceRevision)||permissions.indiceRevision<0)return false;
   try{
    const pending=pendingFor(uid);
-   return typeof pending?.operationId==='string'&&/^[-A-Za-z0-9_]{8,160}$/.test(pending.operationId)&&
+   return (pending?.originRole===undefined||pending.originRole===role)&&typeof pending?.operationId==='string'&&/^[-A-Za-z0-9_]{8,160}$/.test(pending.operationId)&&
     ['request','committing','projecting'].includes(pending.phase)&&typeof pending.kind==='string'&&
     !!pending.input&&typeof pending.input==='object'&&!Array.isArray(pending.input)&&
     allowed({role,permissions},'resolve',{targetOperationId:pending.operationId},pending);

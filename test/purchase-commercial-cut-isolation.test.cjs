@@ -25,11 +25,12 @@ function fixture({protocol=2,opt,browser,tag=demo,reject,resolve,onRead}={}){
    writes.push(patch);
    const q=Object.values(patch)[0];
    if(q.kind==='resolve'){
-    values.set('sv_purchase_approvals/'+q.operationId,{operationId:q.operationId,actorUid:'actor',status:'resolved',targetOperationId:id,committed:resolve});
-    values.set('sv_purchase_receipts/'+id,{operationId:id,actorUid:'actor',committed:resolve,rejected:!resolve});
+    values.set('sv_purchase_approvals/'+q.operationId,{schema:1,role:q.role,permissionRevision:q.permissionRevision,accessVersion:q.accessVersion,operationId:q.operationId,actorUid:'actor',status:'resolved',targetOperationId:id,committed:resolve});
+    values.set('sv_purchase_receipts/'+id,{schema:1,approvalId:id,operationId:id,actorUid:'actor',committed:resolve,rejected:!resolve});
    }else values.set('sv_purchase_approvals/'+q.operationId,{schema:1,operationId:q.operationId,actorUid:'actor',status:'rejected',...reject});
   }});
  return {api,store,writes,reads,config,seed(marker){
+  values.set('sv_purchase_requests/'+id,{schema:1,operationId:id,actorUid:'actor',kind:'receipt',role:'admin',permissionRevision:1,input:{orderKey:'order'},...(marker?{paymentHistorySession:marker}:{})});
   store.set('sv:purchase:commercial:v2:'+encodeURIComponent('https://purchase-fixture.invalid')+':actor',
    JSON.stringify({operationId:id,kind:'receipt',phase:'committing',input:{orderKey:'order'},...(marker?{paymentHistorySession:marker}:{})}));
  }};

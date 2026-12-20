@@ -38,7 +38,7 @@ for(const interrupt of [false,true])test('explicit approved UI with lost ACK, in
     const [p,body]=entry;write(p,body);
     if(body.kind==='resolve'){
      resolution++;assert.equal(body.input.targetOperationId,operationId);
-     write('sv_purchase_approvals/'+body.operationId,{status:'resolved',operationId:body.operationId,actorUid:'actor',targetOperationId:operationId,committed:true});await emit();return;
+     write('sv_purchase_approvals/'+body.operationId,{schema:1,role:body.role,permissionRevision:body.permissionRevision,accessVersion:body.accessVersion,status:'resolved',operationId:body.operationId,actorUid:'actor',targetOperationId:operationId,committed:true});await emit();return;
     }
     requests++;operationId=body.operationId;
     const planned=await require('../cotizador/purchase-business-planner').plan({request:body,read,actor:'actor',stamp:200});
@@ -96,8 +96,8 @@ test('operator denial preserves the receipt draft and Verify resolves without a 
    const [p,body]=entry;write(p,body);
    if(body.kind==='resolve'){
     verifies++;assert.equal(body.input.targetOperationId,operationId);
-    write('sv_purchase_approvals/'+body.operationId,{status:'resolved',operationId:body.operationId,actorUid:'actor',targetOperationId:operationId,committed:false});
-    write('sv_purchase_receipts/'+operationId,{operationId,actorUid:'actor',committed:false,rejected:true});
+    write('sv_purchase_approvals/'+body.operationId,{schema:1,role:body.role,permissionRevision:body.permissionRevision,accessVersion:body.accessVersion,status:'resolved',operationId:body.operationId,actorUid:'actor',targetOperationId:operationId,committed:false});
+    write('sv_purchase_receipts/'+operationId,{schema:1,approvalId:operationId,operationId,actorUid:'actor',committed:false,rejected:true});
    }else{
     requests++;operationId=body.operationId;
     const planned=await require('../cotizador/purchase-business-planner').plan({request:body,read,actor:'actor',stamp:200});
