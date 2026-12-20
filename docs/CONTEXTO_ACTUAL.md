@@ -1,3 +1,7 @@
+## V4 local · 20 de diciembre de 2026 · relevo desde bf5026c0
+
+Integración en curso en codex/v4-integral-1912. [Matriz de nueve controles](v4/matriz-relevo-12h.md) y [condiciones de reversión](v4/acta-reversion-ot-compras.md). El corte 4e2b3a36 conserva el perfil de tres índices de lectura y exige respaldo para retirar ventas. Las pruebas de escritura usaron entradas ficticias. El paquete con servicio reducido se construye por separado. La recepción directa por línea está en revisión. Mantener la versión instalada y sus diarios. Sin publicación, migraciones ni cambios de permisos.
+
 ## V4 local · 20 de diciembre de 2026 · congelado 5c4219c0
 
 Interfaz 4.0.0 de ensayo en la rama local codex/v4-integral-1912. [Regresión del corte](v4/regresion-5c4219c0.md) con 10.089 aprobaciones, cero fallos y 51 omisiones en el lote acotado. [Matriz de capacidades y reversión](v4/matriz-candidata-limitada.md) y [diferencias con 22f](v4/f7-proyecciones-5c.md). Los commits posteriores al congelado corresponden a documentación. La capa de Coordinación y el servicio de ensayo se verifican como artefactos separados.
