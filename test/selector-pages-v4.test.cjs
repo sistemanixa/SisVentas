@@ -83,3 +83,36 @@ test('Página sin coincidencias con cursor permite continuar sin declarar agotad
   await c._svLoadMoreClassic();
   assert.equal(list.html,'unico');
 });
+for(const advanced of [false,true]){
+  function choose(duplicate){
+    const {c,list,fields,render}=fixture(advanced,135);
+    const site=advanced?'pp-domicilio-seleccion':'det-dir';
+    fields[site]={value:'Calle 2',textContent:'Central · Calle 2'};
+    const price={value:'',dataset:{}},messages=[];
+    const tr={dataset:{},closest:id=>id===(advanced?'#pp-body':'#det-body'),querySelector:id=>id==='.price'?price:null};
+    Object.assign(c,{_prodDropTR:tr,_busqAvanzTR:tr,_svProductContinuationEpoch:0,
+      tienePermiso:()=>true,notify:s=>messages.push(s),advertirStockProveedorFavorito(){},
+      _pptoItemConCostoCatalogo:s=>s,_pptoAsegurarFilaVacia(){},cerrarBusquedaAvanzada(){}});
+    load(c,['_selProdGlobal','seleccionarProdAvanz']);
+    for(const p of c.prodData){p.id='repetido';p.codigo='MISMO';p.marca='Marca';p.categoria='Cat';}
+    if(duplicate)c.prodData[134].fbKey='k0';
+    fields['ba-cat']={value:'CAT'};fields['ba-marca']={value:'MARCA'};
+    render();list.more.onclick();
+    const vm=require('node:vm');
+    const callbacks=[];
+    c.setTimeout=cb=>callbacks.push(cb);
+    if(advanced)vm.runInContext(Array.from(list.html.matchAll(/onclick="(seleccionarProdAvanz[^"]+)"/g)).at(-1)[1],c);
+    else c._selProdGlobal({dataset:Object.fromEntries(Array.from(list.html.split('class="prod-drop-item"').at(-1).matchAll(/data-(\w+)="([^"]*)"/g),m=>[m[1],m[2]]))});
+    assert.deepEqual(fields[site],{value:'Calle 2',textContent:'Central · Calle 2'});
+    assert.equal(fields['ba-texto'].value,'fabrica sur');assert.equal(fields['ba-cat'].value,'CAT');assert.equal(fields['ba-marca'].value,'MARCA');
+    return {tr,price,messages,callbacks};
+  }
+  test('Clave distinta con código e id repetidos conserva precio y sede '+advanced,()=>{
+    const {tr,price}=choose(false);
+    assert.equal(tr.dataset.productoFbKey,'k134');assert.equal(price.value,234);
+  });
+  test('Clave ambigua no mezcla descripción y precio '+advanced,()=>{
+    const {tr,price,messages,callbacks}=choose(true);
+    assert.equal(price.value,'');assert.deepEqual(tr.dataset,{});assert.equal(messages.length,1);assert.equal(callbacks.length,0);
+  });
+}

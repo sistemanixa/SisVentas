@@ -61072,6 +61072,9 @@ function abrirSelectorProducto(selectorEl, manualContext) {
 
   // Ajustar si sale de la pantalla por la derecha
   drop.style.display = 'block';
+  // Medir con las filas presentes, incluso en la primera apertura.
+  if (inp) inp.value = '';
+  _renderDropGlobal('');
   var dropRect = drop.getBoundingClientRect();
   if (dropRect.right > window.innerWidth - 8) {
     drop.style.left = Math.max(8, window.innerWidth - dropRect.width - 8) + 'px';
@@ -61081,8 +61084,7 @@ function abrirSelectorProducto(selectorEl, manualContext) {
     drop.style.top = Math.max(8, rect.top - dropRect.height - 4) + 'px';
   }
 
-  if (inp) { inp.value = ''; inp.focus(); }
-  _renderDropGlobal('');
+  if (inp) inp.focus();
 }
 
 function _svMasProductosLocales(lista,productos,limite,fila) {
@@ -61349,7 +61351,14 @@ function _selProdGlobal(item) {
   var esFilaPpto = !!(filaSeleccionada && filaSeleccionada.closest('#pp-body'));
   var esFilaVenta = !!(filaSeleccionada && filaSeleccionada.closest('#det-body'));
   var pid = item.dataset.pid || '';
-  var prod = Object.values(prodData||{}).find(function(p){ return (pid && String(p.fbKey || p.id || '') === String(pid)) || (!pid && (p.codigo === cod || p.nombre === desc)); });
+  var coincidencias = Object.values(prodData||{}).filter(function(p){
+    return pid ? String(p.fbKey || p.id || '') === String(pid) : p.codigo === cod || p.nombre === desc;
+  });
+  if (coincidencias.length > 1 || (pid && !coincidencias.length)) {
+    notify('No se pudo identificar un único producto. Volvé a buscarlo antes de agregarlo.');
+    return;
+  }
+  var prod = coincidencias[0];
   if (prod && !productoEstaActivo(prod)) {
     notify('El producto ' + (prod.codigo || prod.nombre || '') + ' está inactivo y no puede agregarse a una venta o presupuesto');
     return;
