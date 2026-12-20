@@ -1146,6 +1146,11 @@ function reactivarSedeUnificada(boton) {
 
 function svRetirarControlesClientes() {
   _clientesUltimoRenderVersion=-1;
+  var tabla = document.getElementById('cli-tbody');
+  tabla?.querySelectorAll?.('[data-cliente-opciones]').forEach(function(trigger){
+    trigger.disabled=true;
+    trigger.nextElementSibling?.close?.();
+  });
   document.getElementById('cli-verificar-eliminacion')?.remove();
   document.querySelectorAll('#cli-tbody [onclick*="eliminarCliente"], #cli-tbody [onclick*="editarClienteById"], #cli-tbody [onclick*="abrirNuevaSedeCliente"], #cli-tbody [onclick*="reactivarSedeUnificada"], #cli-tbody [onclick*="toggleActivoCliente"], #cli-tbody [onchange*="toggleActivoCliente"], #cli-tbody [onclick*="revisarImpactoCliente"], #hc-eliminar-cliente').forEach(function(control){
     control.disabled=true;
@@ -1189,6 +1194,51 @@ function svControlesCliente(c, scope) {
     }
     return {...available,remove};
   } catch (_) { return denied; }
+}
+
+function svMenuBajasClientes(tbody) {
+  var tabla = tbody.closest('table');
+  if (!tabla) return;
+  // La capa integrada ya ofrece el menú y retira sus acciones al cambiar de fila.
+  if (typeof window.svCompactActions === 'function') {
+    window.svCompactActions(tabla);
+    return;
+  }
+  tbody.querySelectorAll('button[data-alcance]').forEach(function(control) {
+    var celda = control.closest('td');
+    if (!celda || celda.dataset.svActionsReady === '1' || control.disabled) return;
+    var menu = document.createElement('dialog');
+    if (typeof menu.showModal !== 'function') return;
+    var trigger = document.createElement('button');
+    var titulo = celda.querySelector('[data-alcance="grupo"]') ? 'Acciones del grupo' : 'Acciones del domicilio';
+    trigger.type = 'button';
+    trigger.className = 'icon-btn';
+    trigger.setAttribute('aria-label', titulo);
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.innerHTML = '<i class="ti ti-dots-vertical"></i>';
+    menu.setAttribute('aria-label', titulo);
+    var cerrar = document.createElement('button');
+    cerrar.type = 'button';
+    cerrar.className = 'btn btn-sm';
+    cerrar.textContent = 'Cerrar';
+    cerrar.onclick = function(){ menu.close(); };
+    menu.appendChild(cerrar);
+    celda.querySelectorAll('button').forEach(function(boton) {
+      if (boton.disabled) return;
+      boton.className = 'sv-grid-actions-item';
+      boton.append(boton.getAttribute('title') || boton.getAttribute('aria-label') || '');
+      boton.addEventListener('click', function(){ menu.close(); }, true);
+      menu.appendChild(boton);
+    });
+    menu.onclick = function(event){ event.stopPropagation(); };
+    trigger.onclick = function(event){
+      event.stopPropagation();
+      if (trigger.isConnected && !trigger.disabled && !menu.open) menu.showModal();
+    };
+    trigger.dataset.clienteOpciones = '1';
+    celda.dataset.svActionsReady = '1';
+    celda.append(trigger, menu);
+  });
 }
 
 function renderTablaClientes(filtro) {
@@ -1244,6 +1294,8 @@ function renderTablaClientes(filtro) {
     var principalUnificado = !!obtenerEstructuraClientePorLegacy(c);
     var permiteGrupo=principalUnificado&&!!window.SVClientGroupPort;
     var controles=globalThis.svControlesCliente?.(c,permiteGrupo?'grupo':'')||{};
+    var domicilioUnico = permiteGrupo && miembros.length === 1 && !controles.anchor &&
+      controles.remove && globalThis.svControlesCliente(c,'domicilio').remove;
     var accionPrincipal = permiteGrupo?'Eliminar grupo':principalUnificado ? 'Dar de baja domicilio principal' : 'Eliminar cliente';
     var iconoPrincipal = principalUnificado&&!permiteGrupo ? 'ti-user-off' : 'ti-trash';
     var estadoPrincipal = activo
@@ -1262,6 +1314,7 @@ function renderTablaClientes(filtro) {
         (!principalUnificado && c.fbKey && typeof window!=='undefined' && typeof window.SVClientDeletePreviewV4?.preview==='function' &&
          !window._impersonacionOriginal && esAdmin() && window.tienePermiso('clientes.eliminar')
           ? '<button type="button" class="icon-btn" data-cid="' + escapeHTML(ckey) + '" onclick="event.stopPropagation();revisarImpactoCliente(this)" title="Revisar impacto" aria-label="Revisar impacto"><i class="ti ti-list-check"></i></button>' : '') +
+        (domicilioUnico ? '<button type="button" class="icon-btn" data-cid="'+escapeHTML(ckey)+'" data-alcance="domicilio" onclick="event.stopPropagation();eliminarCliente(this)" title="Eliminar domicilio" aria-label="Eliminar domicilio"><i class="ti ti-trash"></i></button>' : '') +
         (controles.anchor&&!permiteGrupo?'':'<button '+(controles.remove?'':'disabled ')+'class="icon-btn" data-cid="' + escapeHTML(ckey) + '" '+(permiteGrupo?'data-alcance="grupo" ':'')+'onclick="event.stopPropagation();eliminarCliente(this)" title="' + escapeHTML(accionPrincipal) + '" aria-label="' + escapeHTML(accionPrincipal) + '" style="color:var(--text3)" onmouseenter="this.style.color=\'var(--red)\'" onmouseleave="this.style.color=\'var(--text3)\'"><i class="ti ' + iconoPrincipal + '" style="font-size:15px"></i></button>') +
       '</td>' +
     '</tr>';
@@ -1301,6 +1354,7 @@ function renderTablaClientes(filtro) {
     htmlFilas += '<tr><td colspan="6" style="text-align:center;padding:14px"><button class="btn btn-sm" onclick="mostrarMasClientes()">Mostrar 80 más <span style="color:var(--text3)">('+lista.length+' de '+totalGrupos+')</span></button></td></tr>';
   }
   tbody.innerHTML = htmlFilas;
+  if (window.SVClientGroupPort && typeof svMenuBajasClientes === 'function') svMenuBajasClientes(tbody);
   _svBusquedaListaTerminar(tbody);
   _clientesUltimoRenderVersion = _clientesCacheVersion;
   _clientesUltimoFiltro = String(filtro || '');
