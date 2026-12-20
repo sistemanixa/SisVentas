@@ -31,7 +31,12 @@ function author(sale,claim,creation,actor){
   creation.conversionId===sale.conversionId&&creation.presupuestoFbKey===sale.presupuestoFbKey;
 }
 function inspect(cut,context,claimKey,saleKey){
- const {profile,permissions:p,reset,claim,sale,summary,creation}=cut;
+ const {profile,permissions:p,reset,claim:original,sale,summary,creation}=cut;
+ // La venta de visita guarda r.id || r.numero || rKey. Sólo se admite
+ // la clave como último recurso si faltan ambos campos en el original.
+ check(plain(original));
+ const claim=Object.hasOwn(original,'id')?original:
+  {...original,id:Object.hasOwn(original,'numero')?original.numero:claimKey};
  const {uid:actor,role}=context;
  check(same(context,cut.context)&&cut.claimAuthorized===true);
  check(plain(profile)&&profile.activo===true&&profile.rol===role&&aliases(profile,['uid'],actor));

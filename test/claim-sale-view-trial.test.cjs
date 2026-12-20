@@ -60,3 +60,46 @@ test('Retirar permiso de detalle en el proveedor impide mostrar importes',async(
  const f=setup();f.cut.permissions.indiceModulos.detalle=false;
  a.equal(await f.view.open(),false);a.equal(f.region.textContent,'Venta de reclamo no disponible.');
 });
+for(const [uid,role] of [['a','vendedor'],['b','administrativo'],['root','admin']]){
+ test('Reclamo de alta sin número conserva vínculo por clave para '+role,async()=>{
+  const f=setup(uid,role);
+  delete f.local.id;
+  delete f.cut.claim.id;
+  f.cut.sale.reclamoId=f.cut.creation.claimId='r';
+  const prior=structuredClone(f.cut);
+  a.equal(await f.view.open(),true);
+  a.match(f.region.textContent,/Venta V1 · Reclamo vinculado · /);
+  a.deepEqual(f.count(),[1,2]);
+  a.deepEqual(f.cut,prior);
+ });
+}
+test('Sin número no se acepta otra clave, otro comprobante ni un identificador vacío',async()=>{
+ for(const change of [
+  f=>f.cut.sale.reclamoId='other',
+  f=>f.cut.creation.claimId='other',
+  f=>f.cut.claim.id='',
+  f=>f.cut.claim.numero='R2',
+  f=>f.cut.claim.ventaKey='other',
+  f=>f.cut.sale.reclamoKey='other'
+ ]){
+  const f=setup();
+  delete f.local.id;
+  delete f.cut.claim.id;
+  f.cut.sale.reclamoId=f.cut.creation.claimId='r';
+  change(f);
+  a.equal(await f.view.open(),false);
+  a.doesNotMatch(f.region.textContent,/V1|100,07/);
+ }
+});
+test('Número presente en lugar del id exige la misma referencia y se retira al cambiar',async()=>{
+ const f=setup();
+ delete f.local.id;
+ delete f.cut.claim.id;
+ f.local.numero=f.cut.claim.numero='R1';
+ a.equal(await f.view.open(),true);
+ a.match(f.region.textContent,/Reclamo R1/);
+ f.local.numero='R2';
+ f.events.dispatchEvent(new Event('sisventas:data-state-changed'));
+ a.equal(f.region.hidden,true);
+ a.equal(f.region.textContent,'');
+});

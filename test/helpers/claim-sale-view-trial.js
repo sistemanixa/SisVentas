@@ -18,15 +18,16 @@
   let active=null,disposed=false;
   function snapshot(){
    const c=current(),r=selected();
+   const id=r&&(Object.hasOwn(r,'id')?r.id:Object.hasOwn(r,'numero')?r.numero:r.fbKey);
    if(!region.isConnected||events.hidden||port.read!==read||!c||!r||!key(c.uid)||!key(c.role)||
       !label(c.session)||!label(c.base)||c.active===false||c.viewing||c.impersonating||c.passwordChangeRequired||
       [c.authUid,c.realUid].some(uid=>uid!==undefined&&uid!==c.uid)||
       ![c.access,c.revision,c.saleRevision,c.claimRevision].every(positive)||
-      !key(r.fbKey)||!key(r.ventaFbKey)||!label(r.id)||!label(r.ventaId)||r.eliminado||
+      !key(r.fbKey)||!key(r.ventaFbKey)||!label(id)||!label(r.ventaId)||r.eliminado||
       [r.ventaKey,r.ventaFBKey,r.ventaGeneradaFbKey].some(k=>k!==undefined&&k!==r.ventaFbKey)||
       (r.venta!==undefined&&r.venta!==r.ventaId))return null;
-   return {claimKey:r.fbKey,claimId:r.id,saleKey:r.ventaFbKey,saleId:r.ventaId,signature:JSON.stringify([c.uid,c.role,c.base,c.session,c.access,c.revision,c.saleRevision,c.claimRevision,
-    c.route,r.fbKey,r.id,r.ventaFbKey,r.ventaId,r.ventaConversionId,r.conversionId,r.presupuestoFbKey,r.clienteFbKey,r.otKey,r.otId])};
+   return {claimKey:r.fbKey,claimId:id,saleKey:r.ventaFbKey,saleId:r.ventaId,signature:JSON.stringify([c.uid,c.role,c.base,c.session,c.access,c.revision,c.saleRevision,c.claimRevision,
+    c.route,r.fbKey,r.id,r.numero,r.ventaFbKey,r.ventaId,r.ventaConversionId,r.conversionId,r.presupuestoFbKey,r.clienteFbKey,r.otKey,r.otId])};
   }
   function close(){
    if(!active)return;
@@ -62,7 +63,7 @@
        typeof row.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||
        new Date(row.date).toISOString().slice(0,10)!==row.date||!Number.isSafeInteger(row.totalCents)||row.totalCents<0)throw Error();
     const cents=String(row.totalCents).padStart(3,'0');
-    region.textContent='Venta '+saleId+' · Reclamo '+claimId+' · '+row.date.split('-').reverse().join('/')+' · Total $ '+cents.slice(0,-2)+','+cents.slice(-2);
+    region.textContent='Venta '+saleId+' · Reclamo '+(claimId===claimKey?'vinculado':claimId)+' · '+row.date.split('-').reverse().join('/')+' · Total $ '+cents.slice(0,-2)+','+cents.slice(-2);
     return true;
    }).catch(()=>{
     if(active===state&&refresh()){state.failed=true;region.textContent='Venta de reclamo no disponible.';region.hidden=false;}
