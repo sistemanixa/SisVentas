@@ -11,6 +11,28 @@
     return allowed() && material?.stockPendiente === true && material.adicionalOT === true
       ? '<button type="button" class="btn btn-sm" onclick="SVOTOfficeCount.open(' + Number(index) + ')">Contar stock de oficina</button>' : '';
   }
+  // Scope the outstanding OT summaries to this exact subscription, never to a UID alone.
+  const pending = new WeakMap();
+  function reconcileInventory(context, data) {
+    const rows = pending.get(context);
+    if (!rows) return true;
+    let valid = true;
+    for (const [key, ack] of rows) {
+      const incoming = data[key], revision = incoming?._svReadRevision;
+      if (revision > ack.revision || (revision === ack.revision &&
+          canonical(root.SVOperationalReadModel.summary('inventario_operativo', incoming)) === ack.proof)) {
+        rows.delete(key);
+      } else if (!ack.conflict && incoming && revision < ack.revision) {
+        data[key] = ack.row;
+      } else {
+        // Absence or an inconsistent image is not evidence of zero available stock.
+        ack.conflict = true;
+        data[key] = {invalid:true};
+        valid = false;
+      }
+    }
+    return valid;
+  }
   async function open(index) {
     if (!allowed() || document.getElementById('sv-ot-office-count')) return;
     const current = (root.otData || []).find(ot => ot.fbKey === root.otActualId || ot.id === root.otActualId);
@@ -19,7 +41,10 @@
     const otKey = current?.fbKey, productKey = material?.productoKey || product?.fbKey;
     if (!keyOK(otKey) || !keyOK(productKey)) { root.notify?.('No se encontró el producto o la OT.'); return; }
     const uid = root.currentUserUid, user = root.fbAuth?.currentUser, captured = root.svCapturarContextoOperacion?.();
-    const live = () => allowed() && uid === root.currentUserUid && user === root.fbAuth?.currentUser && (!captured || captured());
+    const db = root.fbDB, purchases = root.SisVentasCompras?.state;
+    const context = purchases?.readContext, epoch = purchases?.epoch, initialMap = purchases?.inventory, initialRow = initialMap?.[productKey];
+    const initialValue = canonical(initialRow);
+    const live = () => db === root.fbDB && allowed() && uid === root.currentUserUid && user === root.fbAuth?.currentUser && (!captured || captured());
     const focus = document.activeElement, overflow = document.body.style.overflow, dialog = document.createElement('dialog');
     let busy = false, closed = false, originalOT, inventory, command;
     dialog.id = 'sv-ot-office-count';
@@ -83,7 +108,26 @@
         const data = await response.json(); check();
         if (!response.ok || data.ok !== true || data.committed !== true || data.operationId !== command.id || !data.ot || !data.inventory) throw Object.assign(Error(data.mensaje || 'No se pudo confirmar el ajuste. Reintentá para comprobar la misma operación.'),{statusCode:response.status});
         Object.assign(current,data.ot,{fbKey:otKey});
-        if (root.SisVentasCompras?.state?.inventory) root.SisVentasCompras.state.inventory[productKey] = data.inventory;
+        // A receipt may have updated the live summary while the OT response was in flight.
+        const map = purchases?.inventory;
+        if (map && epoch === purchases.epoch && purchases === root.SisVentasCompras?.state) {
+          const row = map[productKey], revision = row?._svReadRevision, next = data.inventory._svReadRevision;
+          const unchanged = map === initialMap && row === initialRow && canonical(row) === initialValue;
+          const newer = Number.isSafeInteger(next) && next >= 0 &&
+            (revision === undefined ? unchanged : Number.isSafeInteger(revision) && revision >= 0 && next > revision);
+          const legacy = revision === undefined && next === undefined && unchanged;
+          if (newer || legacy) {
+            if (newer && context && purchases.readContext === context && purchases.started && root.SVOperationalReadModel) {
+              const rows = pending.get(context) || new Map();
+              let proof;
+              try { proof = canonical(root.SVOperationalReadModel.summary('inventario_operativo', data.inventory)); }
+              catch { /* The OT was confirmed, but its local inventory image is unusable. */ }
+              rows.set(productKey, {revision:next, proof, row:data.inventory, conflict:!proof});
+              pending.set(context, rows);
+            }
+            map[productKey] = pending.get(context)?.get(productKey)?.conflict ? {invalid:true} : data.inventory;
+          }
+        }
         root.otCustodiaRenderMateriales?.(current); root.otCustodiaActualizarResumenGlobal?.(); root.actualizarPanelIntegridadOT?.();
         busy = false; dialog.close(); root.notify?.('Stock de oficina y uso registrados.');
       } catch (error) {
@@ -101,5 +145,5 @@
       } finally { busy = false; }
     };
   }
-  root.SVOTOfficeCount = Object.freeze({allowed,button,open});
+  root.SVOTOfficeCount = Object.freeze({allowed,button,open,reconcileInventory});
 })(window);
