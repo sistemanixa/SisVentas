@@ -10,6 +10,10 @@ En memoria, tras perder la respuesta de OC-0001 de V4, V3 no detectó el intento
 
 En cobros, la misma pestaña y el origen principal compartieron el diario. V3 detectó el intento y confirmó por identificador y huella con un solo cobro. En una base alternativa ficticia el diario con sufijo quedó fuera de la vista de V3 y repetir voluntariamente un pago de 20 sobre una venta histórica llevó el total a 40. En ventas convertidas el servicio 22f rechazó el pago V3 por falta de ciclo. No deducir la base del intento ni copiar el diario entre versiones.
 
+La [recepción parcial](recepcion-parcial-entre-versiones.md) exige cotejar la cantidad física por fila. En RAM, V4 aplicó una de dos unidades y perdió el acuse. Tras proyectar, V3 admitió una segunda confirmación manual sobre la fila renovada. El segundo identificador completó la orden. Resolver el primero no deshizo esa segunda operación. Otra pestaña puede no compartir el diario, incluso en el mismo origen web.
+
+En [entregas de OT entre pestañas](entregas-entre-pestanas.md), una ventana anterior sin prueba que confirmó segunda sobre el mismo producto generó un ajuste indebido en modo compatible. Para el corte exigir `otDeliveryStockVersion` numérico 1 en el servicio, verificar la pareja de módulos actualizada en cada pestaña y excluir los servicios anteriores. El rechazo conserva la primera entrega. Si la disponibilidad cambió, revisar los datos actuales antes de iniciar una entrega nueva.
+
 ## Alcance por operación
 
 | Operación | Comprobación local | Condición pendiente o alternativa |
