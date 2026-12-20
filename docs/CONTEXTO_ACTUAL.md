@@ -1,3 +1,11 @@
+## V4 local · 20 de diciembre de 2026 · primera candidata de integración
+
+* Rama local `codex/v4-integral-1912`, base `4748efbb`, interfaz agrupada `be61d27c` y comprobación previa a transmitir en `d5171633`. Sin publicación. Coordinación prepara por separado el paquete de 452 archivos con la capa visual. El inventario de esta rama tiene 450 recursos. La caché del segundo debe recalcularse en cada armado.
+* Presupuestos. Abrir sólo PDF o fallar la apertura de WhatsApp conserva el estado. Una ventana abierta requiere completar el envío. Una selección vencida antes de transmitir impide cambiar el estado. Tras transmitir, consultar el intento original. En aislamiento pasaron 264 casos de escritura, revisión y recuperación. Sin mensajería real.
+* Saldo. Se retira el detalle al cambiar la sesión, base, rol o política efectiva local. Al confirmar un pago o su anulación se vuelve a leer la venta afectada si permanece activa. El historial directo sigue apagado. La búsqueda global pertenece a la capa adicional y tiene pendiente retirar sus resultados vencidos.
+* OT. Seis casos de interfaz en memoria contra cada contrato y cuatro controles de integridad acreditan cierre por comprobante, checklist independiente y cantidades. La referencia rechaza deshacer la entrega. El candidato sólo lo ofrece con soporte declarado. Falta aceptación de operador.
+* [Compatibilidad comercial y reversión](v4/compatibilidad-retorno-20.md). La referencia de servidor del 17 no ofrece la vista previa de impacto ni la capacidad para reabrir ciclos identificados de V4. Parche de servidor separado sin construir ni publicar. Pendientes la coexistencia de versiones, la coherencia de índices de Compras y la autoridad con respaldo para las bajas. No se montaron proveedores de ensayo ni se modificaron permisos remotos.
+
 ## V4 local · 19 de diciembre de 2026 · confirmación y reinicio
 
 * Interfaz 2394e214. Cuenta descarta respuestas de otra sede. Cobranzas vuelve a identificar el cobro tras la confirmación y el motivo. Cancelar no envía una anulación. En 4c76eab7 se retiran confirmaciones de baja vencidas y se comprueba la autorización antes de mostrar el identificador del diario. La variante paginada de 3f522b6e permanece fuera del arranque.
