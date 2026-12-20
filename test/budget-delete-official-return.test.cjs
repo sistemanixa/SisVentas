@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const src=fs.readFileSync(require.resolve('./budget-delete-context-headers.test.cjs'),'utf8');
+const {attempt,sale,cycle}=vm.compileFunction(src.slice(src.indexOf('const source='),src.indexOf('const historical='))+'\nreturn {attempt,sale,cycle}', ['require','vm','fs','assert'])(require,vm,fs,assert);
+const root={document:{addEventListener(){}},SVCommercialOwnership:{author:()=> 'Autor'}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../js/modules/commercial-document-controls.js'),'utf8'),{window:root,document:root.document});
+const server=require('../cotizador/commercial-models/sale-budget-transition.v1'),ui=require('../js/core/sale-budget-transition.v1');
+for(const estado of ['aprobado_int','enviado','visto','aceptado'])test('PP oficial · '+estado+' conserva origen, sin vínculo activo después de volver',async()=>{
+ const budget={id:'PP-0010',estado,total:100,cliente:'Cliente ficticio A',items:[{qty:1,punit:100}]};
+ if(['visto','aceptado'].includes(estado))Object.assign(budget,{vistoPor:'original',vistoEn:'original'});
+ if(estado==='aceptado')Object.assign(budget,{aceptadoPor:'original',aceptadoEn:'original'});
+ const {venta,event}=structuredClone(root.SVCommercialDocument.conversion(budget,{id:'V-000001',presupuestoFbKey:'budget-a'},{nombre:'U',uid:'u'},100,{conversionId:cycle,ventaFbKey:sale}));
+ const contact={usuario:'U',fecha:event.fecha,accion:'Cliente considerado visto y aceptado al convertir a venta',ventaId:venta.id,ventaFbKey:sale,presupuestoFbKey:'budget-a',conversionId:cycle};
+ const pp={vistoEn:event.fecha,vistoPor:'U',aceptadoEn:event.fecha,aceptadoPor:'U',...budget,estado:'convertido',ventaFbKey:sale,ventaId:venta.id,audit:[contact,event]};
+ const args=[venta,pp,sale,'u',200,'ba7ed680-5002-4bbb-9060-efc44919c05f'];
+ const out=server.reopenOriginal(...args);
+ assert.deepEqual(out,ui.reopenOriginal(...args));assert.equal(out.estado,estado);
+ assert.equal(out.ventaOrigenFbKey,sale);assert.equal(out.ventaOrigenId,venta.id);
+ assert.equal(out.audit.at(-1).ventaFbKey,sale);
+ for(const key of ['ventaId','ventaFbKey','ventaGeneradaId','ventaGeneradaFbKey'])assert.equal(Object.hasOwn(out,key),false);
+ assert.equal((await attempt(pp)).posts.length,0);
+ const {posts}=await attempt(out);assert.equal(posts.length,1);assert.equal(posts[0].path,'sisventas/presupuestos/budget-a');assert.equal(posts[0].value,null);
+});
