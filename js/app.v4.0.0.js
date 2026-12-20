@@ -56882,6 +56882,16 @@ document.addEventListener('sisventas:data-state-changed', function(){
 });
 
 function renderKPIsDashboard(forzar) {
+  // Retirar ambas listas antes de cualquier salida por carga o caché.
+  var ultVentasEl = document.getElementById('dash-ultimas-ventas');
+  var ultVentasMobileEl = document.getElementById('dash-ventas-mobile-lista');
+  var mostrarUltimasVentas = typeof window.tienePermiso === 'function' && window.tienePermiso('ventas.verDashboard') === true &&
+    typeof permisoModulo === 'function' && permisoModulo('dashboard') &&
+    typeof svPuedeLeerDominio === 'function' && svPuedeLeerDominio('ventas');
+  if (!mostrarUltimasVentas) {
+    if (ultVentasEl) ultVentasEl.textContent = '';
+    if (ultVentasMobileEl) ultVentasMobileEl.textContent = '';
+  }
   var pagedFinance=window.SVCommercialPagesHost?.activeRoute()?window.SVCommercialPagesHost.financialState():null;
   if(window.SVCommercialPagesHost?.activeRoute()&&!pagedFinance)return window.SVCommercialPagesHost.paintLoading();
   var contextoRender = String(currentUserUid||'') + '|' + String(currentRole||'') + '|' + String(currentUser||'');
@@ -56994,8 +57004,7 @@ function renderKPIsDashboard(forzar) {
     }
   }
   if (typeof dashRenderEvolucionMensual === 'function') dashRenderEvolucionMensual(ventas);
-  var ultVentasEl = document.getElementById('dash-ultimas-ventas');
-  if (ultVentasEl) {
+  if (mostrarUltimasVentas && ultVentasEl) {
     var ultimas = ventas.slice(0, 5);
     if (ultimas.length) {
       ultVentasEl.innerHTML = ultimas.map(function(v) {
@@ -57023,8 +57032,7 @@ function renderKPIsDashboard(forzar) {
       ultVentasEl.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:16px;color:var(--text3)">Sin ventas recientes</td></tr>';
     }
   }
-  var ultVentasMobileEl = document.getElementById('dash-ventas-mobile-lista');
-  if (ultVentasMobileEl) {
+  if (mostrarUltimasVentas && ultVentasMobileEl) {
     var ultimasM = ventas.slice(0, 5);
     if (ultimasM.length) {
       ultVentasMobileEl.innerHTML = ultimasM.map(function(v) {
