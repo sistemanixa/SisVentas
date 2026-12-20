@@ -24,6 +24,10 @@ async function fixture({enabled=true,loseAck=false,changeSession=false}={}){
    const body=JSON.parse(options.body);calls.push({url,body});
    if(url.endsWith('/laboral/capacidades'))return Response.json({ok:true,payments:{enabled:false,version:1},adminExpense:{enabled:false,version:1},saleDelete:{enabled,version:1}});
    if(url.endsWith('/laboral/operacion'))return Response.json({ok:true,status:backend.get('sv_labor_receipts/'+body.id)?'confirmed':'rejected'});
+   if(url.endsWith('/comerciales/ventas/eliminacion/impacto')){
+    const reply=await adapter.handle({method:'POST',url:'/comerciales/ventas/eliminacion/impacto'},body);
+    return Response.json(reply.body,{status:reply.statusCode});
+   }
    assert(url.endsWith('/comerciales/ventas/eliminar'));
    const reply=await adapter.handle({method:'POST',url:'/comerciales/ventas/eliminar'},body),result=reply.body;
    if(changeSession)root.currentUserUid='other';
@@ -31,11 +35,11 @@ async function fixture({enabled=true,loseAck=false,changeSession=false}={}){
    return Response.json(result);
   }
  };
- root.window=root;root.SVLaborWriteRecovery=Recovery.create(root);root.SVFinancialCommands=Financial.create(root);vm.createContext(root);vm.runInContext(source.slice(start,end)+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),root);
+ root.window=root;root.SVLaborWrites=require("../js/core/labor-writes").create(root);root.SVLaborWriteRecovery=Recovery.create(root);root.SVFinancialCommands=Financial.create(root);vm.createContext(root);vm.runInContext(source.slice(start,end)+'\n'+require('./helpers/app-functions.cjs').functionSource('spLeerReclamoParaDesvincular'),root);
  return {root,backend,calls,messages,ui};
 }
 async function until(check){for(let attempt=0;attempt<200;attempt++){if(check())return;await new Promise(resolve=>setTimeout(resolve,2));}assert.fail('fixture did not reach recovery');}
-test('real UI and transport disabled capability never mutate or locally acknowledge',async()=>{const f=await fixture({enabled:false});await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,0);assert.deepEqual(f.ui,['finalized']);assert.equal(f.calls.length,1);assert(f.backend.get('sisventas/ventas/s'));});
+test('real UI and transport disabled capability never mutate or locally acknowledge',async()=>{const f=await fixture({enabled:false});await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,0);assert.deepEqual(f.ui,[]);assert.match(f.messages.at(-1),/No se eliminó la venta/);assert.equal(f.calls.length,1);assert(f.backend.get('sisventas/ventas/s'));});
 test('real UI cascades through adapter and coordinated projections preserving fiscal, stock and commissions',async()=>{const f=await fixture(),before={fiscal:f.backend.get('sisventas/comprobantesVenta'),stock:f.backend.get('sisventas/stock'),commissions:f.backend.get('sisventas/comisiones')};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,1,JSON.stringify(f.messages));assert.deepEqual(f.ui,['deleted','returned','finalized']);assert.deepEqual({fiscal:f.backend.get('sisventas/comprobantesVenta'),stock:f.backend.get('sisventas/stock'),commissions:f.backend.get('sisventas/comisiones')},before);assert.equal(f.calls.filter(call=>call.url.endsWith('/comerciales/ventas/eliminar')).length,1);assert.equal(f.backend.get('sisventas/pagos/p'),null);assert.equal(f.backend.get('sisventas/ordenes_trabajo/ot'),null);const P=require('../cotizador/client-account-projection');assert.equal(f.backend.get(P.ROOT+'/totals/all/balanceCents'),0);assert.equal(f.backend.get('sv_commercial_pages/v1/records/sales/s'),null);});
 test('uncertain ACK recovery reuses receipt and original command ID without another commit',async()=>{const f=await fixture({loseAck:true}),pending=f.root.eliminarVenta('s');await until(()=>f.root.SVLaborWriteRecovery.state());const attempt=f.root.SVLaborWriteRecovery.state();await f.root.SVLaborWriteRecovery.check(attempt.id);await pending;assert.equal(f.backend.commits.length,1);const sent=f.calls.filter(call=>call.url.endsWith('/comerciales/ventas/eliminar'));assert.equal(sent.length,2);assert.equal(sent[0].body.id,sent[1].body.id);assert(f.ui.includes('deleted'));});
 test('session change after commit suppresses local UI acknowledgement',async()=>{const f=await fixture({changeSession:true});await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,1);assert(!f.ui.includes('deleted'));assert(!f.ui.includes('returned'));assert(f.ui.includes('finalized'));});
@@ -45,7 +49,7 @@ test('real coordinated cascade retires account members and all three history sou
  await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,1);assert.equal(f.backend.get(History.ROOT+'/state/records'),0);for(const [domain,id]of [['ventas','s'],['pagos','p'],['ordenes_trabajo','ot']])assert.equal(f.backend.get(History.ROOT+'/sources/'+domain+'/'+id),null);assert.equal(f.backend.get(Accounts.ROOT+'/sources/sales/s'),null);assert.equal(f.backend.get(Accounts.ROOT+'/sources/payments/p'),null);assert.equal(f.backend.get(Accounts.ROOT+'/totals/all/balanceCents'),0);
 });
 
-test('double click while original is loading starts one confirmation and command',async()=>{const f=await fixture(),get=f.root.fbGet;let release;const held=new Promise(resolve=>release=resolve);let calls=0,confirmations=0;f.root.fbGet=async path=>{calls++;await held;return get(path);};f.root.svConfirm=async()=>{confirmations++;return true;};const first=f.root.eliminarVenta('s'),second=f.root.eliminarVenta('s');release();await Promise.all([first,second]);assert.equal(calls,1);assert.equal(confirmations,1);assert.equal(f.backend.commits.length,1);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
+test('double click while original is loading starts one confirmation and command',async()=>{const f=await fixture(),get=f.root.fbGet;let release;const held=new Promise(resolve=>release=resolve);let calls=0,confirmations=0;f.root.fbGet=async path=>{calls++;await held;return get(path);};f.root.svConfirm=async()=>{confirmations++;return true;};const first=f.root.eliminarVenta('s'),second=f.root.eliminarVenta('s');assert.equal(calls,1);release();await Promise.all([first,second]);assert.equal(calls,2);assert.equal(confirmations,1);assert.equal(f.backend.commits.length,1);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
 test('leaving the sales route during original lookup never starts a destructive command',async()=>{const f=await fixture(),get=f.root.fbGet;f.root.location={hash:'#/detalle'};f.root.fbGet=async path=>{const value=await get(path);f.root.location.hash='#/clientes';return value;};await f.root.eliminarVenta('s');assert.equal(f.backend.commits.length,0);assert.equal(f.calls.length,0);assert.deepEqual(Object.keys(f.root._ventasEliminacionEnCurso),[]);});
 
 for(const approved of [false,true])test('admin deletion confirms once and never requests stock restoration '+approved,async()=>{
@@ -60,22 +64,22 @@ for(const code of ['SV_LABOR_COMMIT_UNKNOWN','SV_SALE_DELETE_ACTIVITY','SV_SALE_
  await f.root.eliminarVenta('s');assert.equal(confirmations,1);assert.equal(attempts,1);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);
 });
 test('session change during admin confirmation never starts deletion or stock restoration',async()=>{const f=await fixture();let confirmations=0,attempts=0;f.root.svConfirm=async()=>{confirmations++;f.root.currentUserUid='other';return true;};f.root.SVFinancialCommands.deleteSale=async()=>{attempts++;return {ventaKey:'s'};};await f.root.eliminarVenta('s');assert.equal(confirmations,1);assert.equal(attempts,0);assert(!f.ui.includes('deleted'));assert.equal(f.backend.commits.length,0);});
-for(const general of [0,1,5])test('delivered custody blocks deletion without changing stock, sale or OT at balance '+general,async()=>{
+for(const concurrent of [false,true])for(const general of [0,1,5])test((concurrent?"during confirmation ":"before preview ")+"delivered"+' custody blocks deletion without changing stock, sale or OT at balance '+general,async()=>{
  const f=await fixture(),original={general,reservado:4,consumido:0,asignaciones:{other:{reservado:4,consumido:0}}};
  const delivered=require('../cotizador/ot-physical-confirmation-model').confirm({kind:'delivery',inventory:original,productKey:'x',otKey:'ot',rowKey:'0',allocation:'s',beforeDelivered:0,targetDelivered:2,beforeInstalled:0,targetInstalled:0,heldByOthers:0,operationId:'delivery-1',at:1,actor:{uid:'u',role:'admin',allowed:true}});
  const order={id:'OT-FICTICIA',ventaFbKey:'s',custodiaIniciada:true,custodiaRendida:false,custodiaTecnico:'Técnico',materiales:[{productoKey:'x',productoFbKey:'x',pid:'P-X',cod:'P-X',desc:'Ficticio',qty:3,punit:12,sub:36,disc:0,costoCapturadoEn:1,costoOrigen:'original',costoTotalCompra:21,costoUnitarioCompra:7,costoUnitarioPresupuestado:7,costoVersion:1,esManoDeObra:false,garantiaConfig:{tipo:'proveedor',meses:12},garantiaLinea:'proveedor',imagenUrl:'https://fixture.invalid/product.png',orden:0,vendida:3,entregada:2,instalada:0,devuelta:0,devueltaPendiente:0,enTecnico:0,danada:0,faltante:0,custodiaActiva:true,custodiaClasificada:false,stockPendiente:false,stockRegistro:delivered.receipt,stockRevision:delivered.revision,entregadoEn:1}],remitosEntrega:{'delivery-1':{id:'delivery-1',otId:'OT-FICTICIA',items:[{index:0,productoKey:'x',ventaFbKey:'s',cantidad:2}]}},audit:[{tipo:'entrega_materiales',operationId:'delivery-1'}]};
- apply(f.backend.state,{'sisventas/ordenes_trabajo/ot':order,'sisventas/inventario_operativo/x':delivered.inventory});const before=structuredClone(f.backend.state.sisventas);
- let confirmations=0;f.root.svConfirm=async()=>{confirmations++;return true;};
+ let before;const deliver=()=>{apply(f.backend.state,{'sisventas/ordenes_trabajo/ot':order,'sisventas/inventario_operativo/x':delivered.inventory});before=structuredClone(f.backend.state.sisventas);};if(!concurrent)deliver();
+ let confirmations=0;f.root.svConfirm=async()=>{confirmations++;if(concurrent)deliver();return true;};
  await f.root.eliminarVenta('s');
  assert.equal(f.backend.commits.length,0);
- assert.equal(confirmations,1);
+ assert.equal(confirmations,concurrent?1:0);
  assert.deepEqual(f.backend.state.sisventas,before);
  assert(!f.ui.includes('deleted'));
  assert(!f.ui.includes('returned'));
  assert.match(f.messages.at(-1),/conserva materiales o trazas físicas/);
  const posts=f.calls.filter(c=>c.url.endsWith('/comerciales/ventas/eliminar'));
- assert.equal(posts.length,1);
- assert.equal(Object.hasOwn(posts[0].body,'undoUnperformedDelivery'),false);
+ assert.equal(posts.length,concurrent?1:0);
+ if(concurrent)assert.equal(Object.hasOwn(posts[0].body,'undoUnperformedDelivery'),false);
 });
 
 for(const existing of [true,false])test('sale checks the original claim and chooses its corresponding protected command '+existing,async()=>{
@@ -139,7 +143,7 @@ for(const change of ['base','sesion','vinculo','rol','incompleto'])test('impacto
 });
 test('aviso de eliminación distingue entrega no realizada, regularización y devolución física sin enviar',async()=>{
  const f=await fixture(),before=structuredClone(f.backend.state),dialogs=[];
- f.root.fetch=assert.fail;
+ const fetch=f.root.fetch;f.root.fetch=(url,init)=>{assert(url.endsWith("/eliminacion/impacto"));return fetch(url,init)};
  f.root.svConfirm=async message=>{dialogs.push(message);return false;};
  await f.root.eliminarVenta('s');
  assert.equal(dialogs.length,1);
@@ -150,7 +154,7 @@ test('aviso de eliminación distingue entrega no realizada, regularización y de
  assert.match(text,/regularización.*se anula.*sin sumar unidades/i);
  assert.match(text,/si el material se entregó.*vuelva físicamente/i);
  assert.doesNotMatch(text,/\d+\s*(unidades|artículos)|reintegro:\s*\d/i);
- assert.equal(f.calls.length,0);assert.equal(f.backend.commits.length,0);
+ assert.equal(f.calls.length,1);assert(f.calls[0].url.endsWith("/eliminacion/impacto"));assert.equal(f.backend.commits.length,0);
  assert.deepEqual(f.backend.state,before);assert.deepEqual(f.ui,[]);
 });
 

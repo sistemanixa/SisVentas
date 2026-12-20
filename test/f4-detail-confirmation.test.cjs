@@ -21,6 +21,11 @@ function fixture(sale){
   SVSaleWriter:{save:async obj=>writes.push(obj.fbKey)},_preservarPresupuestoPorVentaRetirada:async()=>{},
   SVGuardedWrites:{removeRecord:async path=>writes.push(path),save:async path=>{writes.push(path);return row}}};
  c.window=c;
+ if(sale){
+  row.total=100;c.crypto=require('node:crypto').webcrypto;
+  c.SVLaborWrites=require('../js/core/labor-writes').create(c);
+  c.SVFinancialCommands.previewSaleDeletion=async({fbKey,...data})=>({ventaKey:fbKey,expectedHash:await c.SVLaborWrites.hash(data),total:data.total,pagos:0,agenda:0,ordenes:0,presupuestos:0});
+ }
  const names=['svCapturarContextoOperacion','eliminarVenta','anularVenta','_pptoEliminacionEnCurso','_eliminarPptoConConfirmacion','eliminarPpto','pptoPersistirEliminar','anularPptoDesdeTabla','pptoExtenderAuditoria'];
  names.push('_svVigenciaBajaDetalle');
  load(c,names);
