@@ -14,13 +14,19 @@
     const same=previous?.id===id&&previous.reviewHash===outstanding.reviewHash&&previous.anchorKey===anchorKey&&previous.scope===target.scope&&
      previous.groupKey===target.groupKey&&previous.clientKey===target.clientKey;
     if(!same){
-     const accepted=await ask('Hay una operación anterior pendiente ('+id+'). Puede corresponder a otra ficha. ¿Consultar sólo ese ID? No se enviará una baja.',{titulo:'Verificar operación anterior',textoAceptar:'Consultar estado'});
+     const accepted=await ask('Hay una operación anterior pendiente ('+id+'). Puede corresponder a otra ficha. ¿Consultar sólo ese ID? No se enviará una baja.',{titulo:'Verificar operación anterior',textoAceptar:'Consultar estado'},'Consultando operación anterior…');
      if(accepted!==true||!current())return;
     }
-    const result=await api.resolve(outstanding,{pendingOnly:true});
+    let result;
+    try{result=await api.resolve(outstanding,{pendingOnly:true});}
+    catch(error){
+     if(error?.code==='SV_DELETE_SESSION'||error?.code==='SV_DELETE_JOURNAL')throw error;
+     if(current())await report('No se pudo consultar la operación anterior '+id+'. Verificá su estado antes de continuar. No se envió una baja.');
+     return;
+    }
     if(!current())return;
     if(result.status==='prepared'){
-     if(await ask('La operación '+id+' está preparada y no se confirmó. ¿Cancelar esa revisión?',{titulo:'Revisión pendiente',textoAceptar:'Cancelar revisión'})===true&&current()){
+     if(await ask('La operación '+id+' está preparada y no se confirmó. ¿Cancelar esa revisión?',{titulo:'Revisión pendiente',textoAceptar:'Cancelar revisión'},'Cancelando revisión anterior…')===true&&current()){
       const cancelled=await api.cancel(outstanding);
       if(current()&&same)return cancelled;
       if(current())await report('Operación '+id+(cancelled.status==='cancelled'?' cancelada.':' pendiente de verificar.'));

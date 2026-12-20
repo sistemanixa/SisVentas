@@ -158,15 +158,16 @@ test('Ficha reconvertida con mismo número y otra conversión no inicia cobro',a
  f.nodes['cob-venta']._svCobroOrigen={key:sale.fbKey,id:sale.id,presupuestoFbKey:'pp',conversionId:'cycle1',vigente:()=>true};
  await f.start();assert.equal(f.calls.length,0);assert.equal(f.keysReserved,0);assert.match(f.notices[0],/selección cambió/);
 });
-for(const stage of ['adjunto','acuse'])test('F5 · dos ventas, misma pantalla y cambio de sede durante '+stage,async()=>{
+for(const route of ['cuenta','historial'])for(const stage of ['adjunto','acuse'])test('F5 · dos ventas, misma pantalla y cambio de sede en '+route+' durante '+stage,async()=>{
  const f=fixture('cuenta'),c=f.c,gate=deferred(),sale=c._svResolverVentaRegistro();
- c._ccCuentaKeyActual='cuenta-A';
+ c._ccCuentaKeyActual='cuenta-A';c._histDomicilioRaiz='c0';c._histDomicilioSeleccionado='c1';
  c._ccPlanImputacion=()=>({plan:[sale,{...sale,fbKey:'v2',id:'V-2'}].map(venta=>({venta,monto:20,saldoAnterior:60,saldoRestante:40})),sinImputar:0});
  let closes=0;c.cerrarPagoCuentaCorriente=()=>closes++;
  f.setError(null);
  if(stage==='adjunto')f.setFileGate(gate.promise);else f.setSendGate(gate.promise);
  const job=f.start();await flush();
- c._ccClienteKeyActual='c2';c._ccCuentaKeyActual='cuenta-B';
+ if(route==='historial')c._histDomicilioSeleccionado='c2';
+ else {c._ccClienteKeyActual='c2';c._ccCuentaKeyActual='cuenta-B';}
  gate.resolve();await job;
  assert.equal(f.calls.length,stage==='adjunto'?0:1);
  if(f.calls.length){

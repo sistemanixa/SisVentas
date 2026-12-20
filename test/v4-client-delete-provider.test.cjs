@@ -185,3 +185,32 @@ test('F4 · acuse posterior a dejar la sede no anuncia éxito en otra',async t=>
  const result=await ui().review({port,target:site('segunda'),names:['Segunda'],current:()=>current,ask:()=>true,report:a.fail});
  a.deepEqual(sent,['preview','confirm']);a.equal(result,undefined);
 });
+for(const mode of ['confirmed','offline','cancel'])test('F4 · consulta desde otra sede tras reinicio · '+mode,async t=>{
+ const f=setup(t),first=await f.start(true,true);
+ const p=await first.api.preview(first.api.request(site('segunda')));
+ a.equal((await first.api.confirm(p)).status,'unknown');
+ first.host.close();f.user.sessionId='nueva';
+ const {host}=await f.start(false),before=f.read(),steps=[],reports=[],asks=[],sent=[];
+ const db={},principal={fbKey:'principal',nombre:'Titular',dir:'A'};
+ const port={...host,db,storage:f.storage,reload:a.fail,send:async(action,body)=>{
+  sent.push(action);a.deepEqual(body,Controller.ticket(p));
+  if(mode==='offline')throw Error('sin conexión');
+  return host.send(action,body);
+ }};
+ const c={SVClientGroupPort:port,SVClientGroupReview:ui(),fbDB:db,location:{hash:'#/clientes'},currentUserUid:host.uid,
+  currentRole:'admin',fbAuth:{currentUser:{uid:host.uid}},esAdmin:()=>true,tienePermiso:()=>true,
+  clientesData:[principal],clienteRaizRegistro:()=>principal,clientesDelGrupo:()=>[principal],_clienteCategoriaSede:()=> 'Principal',
+  clientesUnificadosIndice:{principal:{clienteKey:'grupo1',sedeKey:'sede_principal'}},
+  SisVentas:{carga:{mostrar:m=>{steps.push(m);return ()=>{};}}},notify:m=>reports.push(m),svAlert:m=>reports.push(m),
+  svConfirm:async msg=>{asks.push(msg);return mode!=='cancel';}};
+ c.window=c;
+ require('./helpers/app-functions.cjs').load(c,['svCapturarContextoOperacion','revisarBorradoClienteV4']);
+ await c.revisarBorradoClienteV4({dataset:{cid:'principal',alcance:'domicilio'}});
+ a.equal(asks.length,1,reports.join());a.ok(asks[0].includes(p.id));
+ a.deepEqual(sent,mode==='cancel'?[]:['resolve']);a.deepEqual(f.read(),before);
+ if(mode!=='cancel'){
+  a.match(steps.at(-1),/Consultando/);a.doesNotMatch(steps.join(),/Confirmando/);
+  a.ok(reports[0].includes(p.id));a.doesNotMatch(reports.join(),/confirmar la eliminación|Eliminación confirmada/);
+ }
+ a.equal(f.map.size,mode==='confirmed'?0:1);
+});

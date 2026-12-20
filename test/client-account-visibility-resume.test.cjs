@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),Host=require('../js/modules/client-account-host.v1'),Metadata=require('./helpers/client-account-mode-metadata.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-function fixture(){
+function fixture(configure){
  const events=new Map(),watches=[],counts={browse:0,reset:0,invalidate:0},ready={value:false};let revision=1,gate=null;
  const doc={hidden:false,getElementById:()=>null,addEventListener(n,fn){const list=events.get(n)||[];list.push(fn);events.set(n,list);}};
  const root={document:doc,SV_CLIENT_ACCOUNTS_ROLLOUT:{schema:1,enabled:true},currentUserUid:'u',currentRole:'admin',fbAuth:{currentUser:{uid:'u'}},fbDB:{},PERMISOS_ROLES:{admin:{indiceRevision:1}},navigator:{onLine:true},_svPaginaDesdeRuta:()=> 'cuentacorriente',permisoModulo:()=>true,svPuedeLeerDominio:()=>true,fbRef:(_,p)=>p,
@@ -12,6 +12,7 @@ function fixture(){
  };
  const coverageOnValue=root.fbOnValue,projectionWatches=[];
  root.fbOnValue=(path,next,error)=>{if(!['sv_commercial_pages_config','sv_client_accounts_config'].includes(path))return coverageOnValue(path,next,error);const watch={path,next,error,stopped:false};projectionWatches.push(watch);next({val:()=>Metadata.value(path,{schema:1,ready:true,generation:'g',writerMode:'coordinated-v1'})});return()=>watch.stopped=true;};
+ configure?.(root);
  const host=Host.install(root);const emit=(name,event)=>(events.get(name)||[]).forEach(fn=>fn(event));
  return {root,host,counts,ready,watches,hide(){doc.hidden=true;emit('visibilitychange');},show(){doc.hidden=false;emit('visibilitychange');},emit,revision(v){revision=v;},gate(p){gate=p;},coverage(w=watches.at(-1),v=revision){w.fn({val:()=>({schema:1,ready:true,generation:'g',revision:v})});}};
 }
@@ -71,4 +72,47 @@ for(const mode of ['confirmed','pending','sesión','sede'])test('F5 · recuperac
  a.match(nodes['cc-met-vencidos'].textContent,expected);
  a.equal(nodes['cc-met-clientes'].textContent,1);
  a.match(nodes['cc-tbody'].innerHTML,mode==='confirmed'?/40,00/:/0,00/);
+});
+for(const mode of ['misma','otra','lista'])test('F5 · acuse de A y dos sedes del mismo titular · '+mode,async()=>{
+ const node=()=>({style:{},setAttribute(){},removeAttribute(){},hasAttribute:()=>false,querySelectorAll:()=>[],querySelector:()=>null,replaceChildren(){},closest:()=>card,appendChild(){},insertBefore(){}});
+ const card=node(),nodes={},visits=[],members=[],notes=[];
+ for(const id of ['page-cuentacorriente','cc-movimientos','cc-detail','cc-native-ledger-pages','cc-movimientos-contador','cc-extracto-periodo-info','cc-nombre','cc-client-meta','cc-saldo','cc-total','cc-cobrado'])nodes[id]=node();
+ nodes['page-cuentacorriente'].querySelector=()=>card;
+ let release,settled=false;
+ const ack=new Promise(resolve=>{release=resolve;});
+ const f=fixture(r=>{
+  r.document.getElementById=id=>nodes[id]||null;r.document.createElement=node;
+  r.requestAnimationFrame=fn=>fn();r.notify=msg=>notes.push(msg);r.escapeHTML=String;
+  r.verCuentaClienteReal=r.volverListaCuentaCorriente=()=>{};
+  r.abrirPagoCuentaCorriente=()=>{nodes['modal-pago-cuenta']=node();};
+  r.cerrarPagoCuentaCorriente=()=>{delete nodes['modal-pago-cuenta'];};
+  r.confirmarPagoCuentaCorriente=async()=>{
+   r._pagoCuentaGuardando=true;
+   const modal=nodes['modal-pago-cuenta'];
+   await ack;
+   if(nodes['modal-pago-cuenta']===modal)r.cerrarPagoCuentaCorriente();
+   r._pagoCuentaGuardando=false;
+  };
+  r.actualizarVistaPagoCuentaCorriente=()=>a.fail('Se repintó el pago anterior');
+  const reader=r.SVClientAccountReader.create();
+  r.SVClientAccountReader.create=()=>({...reader,async ledger(id){
+   visits.push(id);
+   const paidCents=id==='A'?(settled?4000:0):1000;
+   return {account:{id,salesRecords:1,identity:{label:'Mismo titular',recordKey:'titular'},paidCents,totalCents:10000,balanceCents:10000-paidCents},rows:[],revision:settled?2:1,limit:50,totalMovements:0,openingCents:0,closingCents:10000-paidCents};
+  },async members(id){members.push(id);return{rows:[{key:id,balanceCents:10000}]};}});
+ });
+ const r=f.root;
+ await f.host.ensure();await r.verCuentaClienteReal('A');await r.abrirPagoCuentaCorriente();
+ a.ok(nodes['modal-pago-cuenta'],notes.join());
+ const job=r.confirmarPagoCuentaCorriente();
+ settled=true;f.revision(2);f.emit('sisventas:commercial-write-confirmed');
+ if(mode==='otra')await r.verCuentaClienteReal('B');
+ if(mode==='lista')r.volverListaCuentaCorriente();
+ const stale=mode!=='misma'&&!!nodes['modal-pago-cuenta'];
+ release();await job;
+ a.equal(stale,false);a.deepEqual(members,['A']);a.deepEqual(notes,[]);
+ if(mode==='lista'){a.equal(nodes['cc-detail'].style.display,'none');return;}
+ a.equal(r._ccCuentaKeyActual,mode==='otra'?'B':'A');
+ a.match(nodes['cc-saldo'].textContent,mode==='otra'?/90,00/:/60,00/);
+ a.match(nodes['cc-cobrado'].textContent,mode==='otra'?/10,00/:/40,00/);
 });
