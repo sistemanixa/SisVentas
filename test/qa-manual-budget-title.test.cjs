@@ -142,3 +142,80 @@ test('Dos editores abiertos sobre el alta → el rezagado conserva el formulario
   assert.equal(a.nodes[title].value,'Mi propuesta');
   assert.deepEqual(a.records,before);
 });
+
+function visualizar(c,event={records:[]}){
+  const vm=require('node:vm'),fs=require('node:fs');
+  load(c,['buscarPptoPorRef']);
+  let snapshot;
+  c.isAuthenticated=true;
+  c.addEventListener=c.document.addEventListener=()=>{};
+  c.svDrafts.subscribe=notify=>{
+    notify({ownerUid:c.currentUserUid,ready:true,...event});
+    return ()=>{};
+  };
+  c.SVBudgetPresentationView={create:()=>({render:value=>{snapshot=value;},close(){}})};
+  c.SVBudgetLivePresentationModel=require('../js/core/budget-presentation-model.js');
+  const file='modules/budget-presentation';
+  vm.runInContext(fs.readFileSync(require.resolve('../js/'+file+'.js'),'utf8'),c);
+  c.SVBudgetPresentation.open(key);
+  c.SVBudgetPresentation.close();
+  return snapshot?.title;
+}
+
+test('V4-01 Volver y Visualizar respeta el último confirmado local hasta refrescar',async()=>{
+  const a=await session(),b=await session(a.records);
+  await b.rename('Confirmado B');
+  assert.equal(visualizar(b.c),'Confirmado B');
+  Object.assign(a.records,a.clone(b.records));
+  await a.rename('Rechazado A');
+  assert.match(a.calls.notices.at(-1).message,/Otro usuario modificó/);
+  assert.equal(a.nodes[title].value,'Rechazado A');
+  const draft={id:'local',schema:1,kind:'presupuesto',updated:Date.now(),original:a.clone(a.c.buscarPptoPorRef(key)),
+    data:{edit:key,fields:[{id:title,value:a.nodes[title].value}]}};
+  const source=require('node:fs').readFileSync(require.resolve('../js/modules/commercial-drafts.js'),'utf8');
+  // El borrador ya está en memoria. Reutilizamos la salida y el evento de la versión activa.
+  const leave=source.match(/leave: (function \(kind\) \{[\s\S]*?\}) \};/)[1];
+  const observer=source.match(/function observerSnapshot\(\) \{[\s\S]*?\n  \}/)[0];
+  const owner=a.c.currentUserUid;
+  const drafts=require('node:vm').runInNewContext('({leave:'+leave+',snapshot:'+observer+'})',{
+    flush(){},sessions:{presupuesto:{id:draft.id}},localScope:()=>true,records:()=>[draft],
+    leftBudgets:new Map(),notifyObservers(){},owner,user:()=>owner,canSync:()=>true,
+    prefix:()=>'',localStorage:{},cloudReady:true,cloudOwner:owner
+  });
+  a.c.svDrafts.leave=drafts.leave;
+  await a.c.volverListaPpto();
+  assert.equal(a.c._pptoEditandoFbKey,null);
+  assert.equal(visualizar(a.c),'Original');
+  const event=drafts.snapshot();
+  assert.equal(visualizar(a.c,event),'Original');
+  assert.deepEqual([...event.leftBudgetIds],['local']);
+  assert.equal(visualizar(a.c,{records:[draft]}),'Rechazado A');
+  await a.c.SVCommercialOwnership.refresh('presupuestos');
+  assert.equal(visualizar(a.c,event),'Confirmado B');
+  assert.equal(a.calls.commits.length,0);
+  assert.deepEqual(a.records,b.records);
+});
+
+
+test('V4-01 edición por acción y módulo, veto al convertido o vinculado',()=>{
+  const c={document:{addEventListener(){}},setTimeout(){},permisoModulo:m=>m==='presupuesto'};
+  c.window=c;
+  load(c,['pptoPuedeEditar','puedeEditarPresupuestoPermiso']);
+  require('node:vm').runInContext(require('node:fs').readFileSync(require.resolve('../js/modules/action-permissions.js'),'utf8'),c);
+  for(const role of ['admin','administrativo','vendedor','tecnico_vendedor','tecnico']){
+    c.currentRole=role;
+    const config={bloqueados:[]};
+    c.PERMISOS_ROLES={[role]:config};
+    const edit=c.puedeEditarPresupuestoPermiso;
+    assert.equal(edit({estado:'borrador'}),['admin','administrativo'].includes(role),role);
+    config.acciones={presupuestos:{editar:true}};
+    assert.equal(edit({estado:'borrador'}),true,role);
+    assert.equal(edit({estado:'convertido'}),false,role);
+    assert.equal(edit({estado:'borrador',ventaId:'VE-demo'}),false,role);
+    config.bloqueados=['presupuesto'];
+    assert.equal(edit({estado:'borrador'}),false,role);
+    config.bloqueados=[];
+    config.acciones.presupuestos.editar=false;
+    assert.equal(edit({estado:'borrador'}),false,role);
+  }
+});
