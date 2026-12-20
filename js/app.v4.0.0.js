@@ -38933,7 +38933,7 @@ function spAbrirModal(fbKey) {
     if (!otParaAbrir && !r.otKey && !r.otId && !r.otNumero && ventaParaAbrir) {
       links += '<span>Sin OT vinculada</span> ';
     }
-    if (ventaParaAbrir) {
+    if (ventaParaAbrir && window.permisoModulo?.('detalle') === true && window.svPuedeLeerDominio?.('ventas') === true) {
       links += '<button class="btn btn-sm" onclick="spVerVenta()"><i class="ti ti-receipt"></i> Ver venta ' + escapeHTML(r.ventaId || otParaAbrir && otParaAbrir.ventaId || '') + '</button> ';
       links += '<button class="btn btn-sm" onclick="spRepararVinculoVenta(\''+escapeHTML(fbKey)+'\')"><i class="ti ti-link"></i> Buscar / reparar venta</button>';
     }
@@ -39834,8 +39834,23 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion, soloRecuperar) {
 function spVerOT(otKey) {
   var ot = _buscarOTCanonicaPorClave(otKey, otKey);
   if (!ot) { notify('La OT vinculada ya no existe. Buscala o repará el vínculo desde el reclamo.'); return; }
-  spCerrarModal();
-  svNavegarDirecto('ordentrabajo', function(){ abrirOTConCarga(ot.fbKey || ot.id); });
+  var sesion = svCapturarContextoOperacion(), db = window.fbDB, url = db?.app?.options?.databaseURL;
+  function autorizado() {
+    return sesion() && db === window.fbDB && url === db?.app?.options?.databaseURL &&
+      !window._impersonacionOriginal && window.fbAuth?.currentUser?.uid === currentUserUid &&
+      permisoModulo('soporte') && permisoModulo('ordentrabajo') && svPuedeLeerDominio('ordenesTrabajo');
+  }
+  if (!autorizado()) { notify('No tenés acceso a la orden de trabajo en esta sesión.'); return; }
+  return svNavegarDirecto('ordentrabajo', function(){
+    if (!autorizado()) return;
+    spCerrarModal();
+    var ruta = window.location.hash, revision = window._svSolicitudFichaRevision;
+    abrirOTConCarga(ot.fbKey || ot.id, function(){
+      return autorizado() && revision === window._svSolicitudFichaRevision &&
+        !document.hidden && window.location.hash === ruta &&
+        document.getElementById('page-ordentrabajo')?.classList.contains('active');
+    });
+  });
 }
 
 function spVerVenta() {
@@ -52332,11 +52347,11 @@ function _svRestoreOTListReturn() {
   });
 }
 var _svAperturaOTToken = 0;
-function abrirOTConCarga(id) {
+function abrirOTConCarga(id, vigenteOrigen) {
   _svRememberOTListReturn(id);
   var token = ++_svAperturaOTToken;
   return window.SisVentas.carga.ejecutar('Cargando orden de trabajo…', function() {
-    if (token !== _svAperturaOTToken) return;
+    if (token !== _svAperturaOTToken || (vigenteOrigen && !vigenteOrigen())) return;
     return verOT(id);
   }).catch(function(error) { notify('No se pudo abrir la OT: ' + error.message); });
 }
