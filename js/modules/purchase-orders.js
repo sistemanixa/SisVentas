@@ -23,7 +23,20 @@
     if(!window.SVPurchaseCommercial?.execute)throw Error('Recargá para preparar el guardado de Compras.');
     var snapshot=path?commercialSnapshots.get(path):undefined;
     if(path&&!snapshot)throw Error('Volvé a abrir la compra antes de guardar.');
-    state.commercialUncertain=false;try{return await window.SVPurchaseCommercial.execute(kind,input,snapshot);}catch(error){state.commercialUncertain=uncertainPurchaseError(error);applyCommercialPending();throw error;}
+    state.commercialUncertain=false;try{return await window.SVPurchaseCommercial.execute(kind,input,snapshot);}catch(error){
+      state.commercialUncertain=uncertainPurchaseError(error);
+      applyCommercialPending();
+      if(kind==='manual-order'||kind==='edit-order'){
+        const rejected=['SV_PURCHASE_APPROVAL_REJECTED','SV_PURCHASE_NOT_COMMITTED'].includes(error?.code);
+        if(state.commercialUncertain||rejected){
+          const message=state.commercialUncertain
+            ? 'Orden sin confirmar. Usá Verificar guardado para consultar el mismo intento. No vuelvas a enviarla.'
+            : 'No se guardó ningún cambio de la orden. '+error.message;
+          throw Object.assign(new Error(message,{cause:error}),{code:error.code});
+        }
+      }
+      throw error;
+    }
   }
   function applyCommercialPending(){
     var ownPending=!!window.SVPurchaseCommercial?.hasPending?.(),pending=state.purchaseCommercialPending===true||ownPending;
@@ -59,7 +72,7 @@
       if(gate.rendering&&!pending)return;
       if(pending){
         gate.check=null;
-        note.textContent='Actualizando compra…';
+        note.textContent=ownPending&&state.commercialUncertain?'Guardado sin confirmar. No vuelvas a enviarlo.':'Actualizando compra…';
         if(ownPending&&state.commercialUncertain&&canVerifyPurchasePending()){
           const verify=document.createElement('button');
           verify.type='button';verify.className='btn btn-sm';verify.textContent='Verificar guardado';
@@ -2246,7 +2259,7 @@
     if(!requirePurchaseAction('receipt',{orderKey:order.fbKey}))return;
     if(order.recepcionPendiente){finishReceipt(order,[]).catch(function(e){window.notify(e.message);});return;}
     var rows = Array.from(document.querySelectorAll('#oc-order-modal-body tr[data-order-index]'));
-    var movements = [], invalidQuantity = false;
+    var movements = [], issues = [];
     rows.forEach(function (row) {
       var index = parseInt(row.dataset.orderIndex, 10);
       var input = row.querySelector('.oc-receive-now');
@@ -2256,7 +2269,7 @@
       var raw = String(input?.value ?? '').trim();
       var whole = /^unidad(?:es)?$/i.test(String(order.items[index].unidad || 'Unidad').trim());
       var qty = Number(raw.replace(',', '.'));
-      if (!(whole ? /^\d*$/ : /^\d*(?:[,.]\d{0,2})?$/).test(raw) || !Number.isFinite(qty)) invalidQuantity = true;
+      var invalidQuantity = !(whole ? /^\d*$/ : /^\d*(?:[,.]\d{0,2})?$/).test(raw) || !Number.isFinite(qty);
       var realUnitCost = costInput ? parseFloat(costInput.value) || 0 : 0;
       var providerName = providerOption ? (providerOption.dataset.name || providerOption.textContent || '').trim() : '';
       var providerKey = providerSelect ? providerSelect.value : '';
@@ -2265,12 +2278,17 @@
       var pending = Math.max(0, ordered - (parseFloat(item.cantidadRecibida) || 0));
       var received = parseFloat(item.cantidadRecibida) || 0;
       if (Number.isFinite(qty) && qty > 0 && (window.SVCommercialMoney ? window.SVCommercialMoney.quantitySum([received, qty]) > ordered : qty > pending)) invalidQuantity = true;
+      var reason = invalidQuantity ? 'Revisá la cantidad recibida y el saldo pendiente.'
+        : qty > 0 && !providerKey ? 'Elegí el proveedor real del material recibido.'
+        : qty > 0 && !(realUnitCost > 0) ? 'Indicá el costo unitario real del material recibido.' : '';
+      if (reason) {
+        var product = [item.codigo, item.descripcion || item.nombre].filter(Boolean).join(' · ');
+        issues.push('Ítem '+(index+1)+(product?' ('+product+')':'')+': '+reason);
+      }
       if (qty > 0) movements.push({ index: index, item: item, qty: qty, costoUnitarioReal: realUnitCost, proveedor: providerName, proveedorKey: providerKey });
     });
-    if (invalidQuantity) { window.notify('Revisá la cantidad recibida y el saldo pendiente.'); return; }
+    if (issues.length) { window.notify('No se guardó la recepción. '+issues.join(' ')); return; }
     if (!movements.length) { if (typeof window.notify === 'function') window.notify('Indicá qué cantidades llegaron'); return; }
-    if (movements.some(function (m) { return !m.proveedorKey; })) { if (typeof window.notify === 'function') window.notify('Elegí el proveedor real de cada material recibido'); return; }
-    if (movements.some(function (m) { return !(m.costoUnitarioReal > 0); })) { if (typeof window.notify === 'function') window.notify('Indicá el costo unitario real de cada material recibido'); return; }
     var context=captureReadContext(),session=receiptSession;
     finishReceipt(order,movements).catch(function(error){
       if(state.activeOrder!==order||!sameReadContext(context)||session!==receiptSession||!purchaseActionAllowed('receipt',{orderKey:order.fbKey}))return;
@@ -2435,7 +2453,9 @@
     var invalid=state.manualItems.findIndex(function(row){return row.costoUnitario==null||String(row.costoUnitario).trim()===''||!Number.isFinite(Number(row.costoUnitario))||Number(row.costoUnitario)<0;});
     if(invalid<0)return;
     document.querySelector('.oc-manual-cost[data-index="'+invalid+'"]')?.focus({preventScroll:true});
-    throw Error('Ingresá un costo unitario válido para cada producto. Puede ser cero si lo indicás expresamente.');
+    var row=state.manualItems[invalid];
+    var product=[row.codigo,row.descripcion||row.nombre].filter(Boolean).join(' · ');
+    throw Error('No se guardó la orden. Ítem '+(invalid+1)+(product?' ('+product+')':'')+': ingresá un costo unitario válido. Puede ser cero si lo indicás expresamente.');
   }
 
   function renderManualItemsV2() {
