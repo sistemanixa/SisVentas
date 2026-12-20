@@ -36858,6 +36858,16 @@ function imprimirRecibo(tiempos) {
   var pago     = window._ultimoPago;
   var ventaObj = window._ultimoPagoVenta;
   if (!pago) { notify('Sin datos de pago para imprimir'); return; }
+  var etiquetaVenta = pago.venta;
+  if (etiquetaVenta == null || etiquetaVenta === '') {
+    const id = pago.ventaId, clave = pago.ventaFbKey;
+    const coincide = (dato, esperado) => dato == null || dato === esperado;
+    const identificada = typeof id === 'string' && id.trim() && typeof clave === 'string' && clave.trim() &&
+      [pago.ventaKey, pago.ventaOrigenFbKey, pago.ventaGeneradaFbKey, ventaObj?.fbKey].every(k => coincide(k, clave)) &&
+      [pago.idVenta, ventaObj?.id].every(n => coincide(n, id)) &&
+      ['conversionId','presupuestoFbKey'].every(k => pago[k] == null || coincide(ventaObj?.[k], pago[k]));
+    etiquetaVenta = identificada ? id : '';
+  }
   var empresa = {
     nombre: (document.getElementById('cfg-empresa-nombre')||{}).value || 'Nixa',
     dir:    (document.getElementById('cfg-empresa-dir')||{}).value    || '',
@@ -36919,7 +36929,7 @@ function imprimirRecibo(tiempos) {
     '</div></div>'+
     '<div class="grid">'+
     '<div class="field"><label>Cliente</label><strong>'+escapeHTML(nombreClienteVigente(pago,''))+'</strong></div>'+
-    '<div class="field"><label>Venta vinculada</label><strong>'+escapeHTML(pago.venta)+'</strong></div>'+
+    '<div class="field"><label>Venta vinculada</label><strong>'+escapeHTML(etiquetaVenta)+'</strong></div>'+
     '<div class="field"><label>Medio de pago</label>'+escapeHTML(formatoMedioPago(pago.medio))+'</div>'+
     '<div class="field"><label>Fecha de pago</label>'+escapeHTML(String(pago.fecha||''))+'</div>'+
     (pagoEsUSD ? '<div class="field"><label>Cotización aplicada</label>$'+tcRecibo.toLocaleString('es-AR')+' ARS/USD'+(pago.cotizacionEditada?' · Manual':'')+'</div><div class="field"><label>Importe imputado</label>$'+(parseFloat(pago.monto)||0).toLocaleString('es-AR')+' ARS</div>' : '')+

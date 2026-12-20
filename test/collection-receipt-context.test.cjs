@@ -49,7 +49,7 @@ test('Cambio durante lectura de venta complementaria',async()=>{
 test('Fila desconectada no consulta',async()=>{const f=fixture();f.node.isConnected=false;await f.run();a.equal(f.reads(),0)});
 test('Venta complementaria concordante y callback reemplazado',async()=>{
  const f=fixture();delete f.detail.record.totalVenta;await f.run();
- a.equal(f.count(),1);a.equal(f.root._ultimoPagoVenta.fbKey,'s');const valid=f.root._ultimoPagoVigente;
+ a.equal(f.count(),1);a.equal(f.root._ultimoPagoVenta.fbKey,'s');a.deepEqual(Object.keys(f.root._ultimoPagoVenta).sort(),['_svPagedCollectionRecord','fbKey','id']);const valid=f.root._ultimoPagoVigente;
  f.root._ultimoPago={...f.detail.record};a.equal(valid(),false);
 });
 for(const delta of [{key:'s2'},{number:'V2'},{conversionId:'nuevo'},{presupuestoFbKey:'b'}])test('Venta complementaria incompatible '+Object.keys(delta)[0],async()=>{

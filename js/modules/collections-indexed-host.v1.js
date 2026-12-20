@@ -98,7 +98,8 @@ async function previewReceipt(row,node,current){
   const {row:selected}=await reader.selection(saleKey);
   if(!linked()||selected.key!==saleKey||selected.number!==number||
    ['conversionId','presupuestoFbKey'].some(k=>record[k]&&selected[k]!==record[k]))return;
-  sale={fbKey:saleKey,id:number,cliente:selected.client,total:selected.totalCents/100,totalPagado:selected.paidCents/100,_svPagedCollectionRecord:true};
+  // La venta sólo acredita el vínculo. El recibo conserva los importes históricos del pago.
+  sale={fbKey:saleKey,id:number,_svPagedCollectionRecord:true};
  }
  if(document.getElementById('cobro-recibo-visor'))return;
  root._cobroObservarContexto?.();
