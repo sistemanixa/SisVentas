@@ -44,6 +44,15 @@ test('the actual claim modal displays an unlinked state and retains sparse histo
  a.equal(element('sp-modal-ot-link').textContent,'Sin OT ni venta vinculadas');
  a.match(element('sp-modal-historial').innerHTML,/Cerrado.*Retiradas/);
  claim.ventaKey='sale';
+ for(const [detail,sales] of [[false,false],[true,false],[false,true]]){
+  c.window.permisoModulo=name=>name==='detalle'&&detail;
+  c.window.svPuedeLeerDominio=name=>name==='ventas'&&sales;
+  c.spAbrirModal('claim');
+  a.doesNotMatch(element('sp-modal-ot-link').innerHTML,/Ver venta|Reparar venta/i);
+  a.match(element('sp-modal-historial').innerHTML,/Cerrado.*Retiradas/);
+ }
+ c.window.permisoModulo=name=>name==='detalle';
+ c.window.svPuedeLeerDominio=name=>name==='ventas';
  c.spAbrirModal('claim');
  a.match(element('sp-modal-ot-link').innerHTML,/Sin OT vinculada.*Ver venta/);
 });
