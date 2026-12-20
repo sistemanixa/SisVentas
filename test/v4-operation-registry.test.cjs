@@ -41,7 +41,10 @@ test('el navegador obtiene los mismos datos sin red, DOM ni código dinámico',(
 test('mantiene servicios privilegiados y proveedores externos diferenciados',()=>{
  for(const id of ['cobranzas.registrar','cobranzas.anular','gastos.crear-administrativo','distribuidora.emitir-comprobante','usuarios.administrar-acceso','proyectos.modificar'])
   assert.equal(registry.requireOperation(id).transport,'server');
- for(const id of ['facturas.emitir','facturas.probar-tfapp'])assert.equal(registry.requireOperation(id).transport,'external');
+ for(const id of ['facturas.emitir','facturas.probar-arca'])assert.equal(registry.requireOperation(id).transport,'external');
+ assert.equal(registry.get('facturas.probar-tfapp'),null);
+ assert.throws(()=>registry.requireOperation('facturas.probar-tfapp'),RangeError);
+ assert.equal(registry.requireOperation('facturas.probar-arca').writer,'svConexionEmisor');
 });
 test('el registro no convierte planes incompletos en comandos activos',()=>{
  for(const id of ['procesos.consultar','tareas.consultar','balancecompra.cancelar-preparacion']){
