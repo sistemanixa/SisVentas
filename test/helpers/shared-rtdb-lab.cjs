@@ -144,8 +144,8 @@ function createLab({request,current,publicKeys,preparationKeys}){
    backup:JSON.stringify(state.data),receipt:JSON.stringify(receipt)};
   return save(tag,{revision:state.revision+1,data,archive:{...state.archive,[slot]:entry}},expiresAt);
  }
- async function recover(id){
-  const {state}=await snapshot(),entry=state.archive?.[digest(id)];
+ function recoverFrom(state,id){
+  const entry=state.archive?.[digest(id)];
   if(!entry)return null;
   const receipt=JSON.parse(entry.receipt),backup=JSON.parse(entry.backup);
   if(prep&&entry.purpose!=='delivery'&&entry.purpose!=='undoDelivery'&&!entry.purpose.startsWith('client'))
@@ -157,7 +157,29 @@ function createLab({request,current,publicKeys,preparationKeys}){
   check(entry.operationId===id&&receipt.actorUid===actor.uid&&same(state.data.sv_labor_receipts[entry.opId],normalize(receipt)),'receipt');
   return {backup,receipt};
  }
- const api={databaseURL,seed,read,commit,recover};
+ async function recover(id){
+  const {state}=await snapshot();
+  return recoverFrom(state,id);
+ }
+ // One sealed read per connection and explicit revision. No cross-call state.
+ async function recoverMany(revision,ids){
+  check(Number.isSafeInteger(revision)&&revision>0,'version');
+  check(Array.isArray(ids)&&ids.length>0&&ids.length<=32,'ids');
+  const requested=[...ids];
+  check(new Set(requested).size===requested.length&&requested.every(id=>
+   typeof id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(id)),'ids');
+  const {state}=await snapshot();
+  session();
+  check(state.revision===revision,'version');
+  const rows=requested.map(id=>{
+   const row=recoverFrom(state,id);
+   check(row,'receipt');
+   return row;
+  });
+  session();
+  return rows;
+ }
+ const api={databaseURL,seed,read,commit,recover,recoverMany};
  if(prep)Object.defineProperties(api,{prepare:{value:prepare,enumerable:true},coordinatedSession:{get:()=>coordinatedSession,enumerable:true}});
  return Object.freeze(api);
 }
