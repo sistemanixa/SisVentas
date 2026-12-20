@@ -1,3 +1,7 @@
+## V4 local · 20 de diciembre de 2026 · interfaz 85d969f2
+
+Consultar la [matriz de operación y reversión](v4/matriz-candidata-limitada.md). Se conserva V3 en origen. La recuperación de Compras verifica autoridad antes del envío y el rol original al consultar. En los ensayos V3 no detectó el diario de Compras V4. El cambio de versión exige conciliar primero cada intento en su instancia de origen. Siguen pendientes la exclusión efectiva de escritores y la comprobación del inventario visible después de recibir. Sin publicación.
+
 ## V4 local · 20 de diciembre de 2026 · interfaz 27aed18c
 
 El [corte 22f](v4/candidata-20-servicio.md#corte-de-integración-con-22f) documenta las 22 fuentes, pruebas de sede y acuse, y restricciones de salida. Antes de habilitar cualquier cambio quedan pendientes el precontrol de vínculos históricos, la compatibilidad de Compras por perfil y la conciliación de operaciones en curso. No se publicó ni se modificaron instancias.
