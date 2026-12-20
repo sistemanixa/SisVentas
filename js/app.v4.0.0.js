@@ -8921,13 +8921,19 @@ function abrirEditorVenta(fbKey, button, marca) {
   var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
   if(!ciclo)return abrir(v);
   const ficha=window._ventaDetalleActual, numero=window._ventaDetActualId;
+  const contextoFoco=svCapturarContextoOperacion(), baseFoco=window.fbDB, urlFoco=baseFoco?.app?.options?.databaseURL;
   return ciclo.leer().then(abrir).catch(error=>{
     notify(error.message);
     if(button?.isConnected && typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{
-      if(document.hidden || document.activeElement!==document.body || !button.isConnected || button.disabled ||
+      if(document.hidden || document.activeElement!==document.body || !button.isConnected ||
          !_svEsPaginaActiva('detalle') || ficha!==window._ventaDetalleActual || numero!==window._ventaDetActualId ||
-         !ciclo.vigente() || !puedeEditarVentaPermiso(v))return;
-      button.focus({preventScroll:true});
+         !contextoFoco() || !baseFoco || baseFoco!==window.fbDB || urlFoco!==baseFoco.app?.options?.databaseURL ||
+         window._impersonacionOriginal || !puedeEditarVentaPermiso(v))return;
+      if(ciclo.vigente() && !button.disabled)return button.focus({preventScroll:true});
+      const detalle=document.getElementById('venta-detalle-view');
+      if(!detalle?.contains(button) || detalle.hidden || detalle.style.display==='none')return;
+      const volver=detalle.querySelector('button[onclick="volverListaVentas()"]');
+      if(volver?.isConnected && !volver.disabled)volver.focus({preventScroll:true});
     });
   });
   function abrir(v){
@@ -36029,7 +36035,18 @@ async function _eliminarPptoConConfirmacion(ref) {
   if (!own?.captureWriteContext || !own?.isWriteContext || !own?.confirmDelete) return notify('Recargá la aplicación para confirmar la eliminación');
   var clave = p.fbKey;
   if (_pptoEliminacionEnCurso(clave)) return;
-  var seleccion=_svVigenciaBajaDetalle('presupuesto',p);
+  var vinculado = row => row?.estado==='convertido' ||
+    ['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId'].some(k=>row?.[k]!=null && row[k]!=='');
+  if(vinculado(p))return notify('No se puede eliminar un presupuesto vinculado a una venta.');
+  var vista=_svVigenciaBajaDetalle('presupuesto',p);
+  var seleccion=function(trasEnvio){
+    if(!vista(trasEnvio))return false;
+    if(trasEnvio===true)return true;
+    var actual=buscarPptoPorRef(clave);
+    if(!actual || actual.fbKey!==clave || vinculado(actual))return false;
+    if(!operacion)return true;
+    return ['id','numero','estado','conversionId','_svReadRevision','_svReadOperation'].every(k=>actual[k]===operacion.base[k]);
+  };
   if(!seleccion())return;
   var operacion = {contexto:own.captureWriteContext('presupuestos'),base:JSON.parse(JSON.stringify(p))};
   if (!own.isWriteContext(operacion.contexto)) return;

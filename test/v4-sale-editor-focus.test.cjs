@@ -60,3 +60,23 @@ for(const mode of ['guardada','conflicto','usuario','base','ruta','control','otr
   a.deepEqual(f.focused,mode==='guardada'?['vf-numero-preview']:mode==='conflicto'?['venta-obs']:[]);
  });
 }
+
+for(const mode of ['ciclo','actor','rol','base','ficha','lista','nuevo foco','permiso']){
+ test('Ciclo local sustituido antes de editar · '+mode,async()=>{
+  const f=fixture(),{c,document,button}=f,edit=button('editar'),back=button('volver');
+  const original=c._ventaDetalleActual=c.ventasList[0],marca=c._svCicloVenta(original).firma;
+  const detail=f.nodes['venta-detalle-view']={style:{},contains:n=>n===edit,querySelector:s=>s.includes('volverListaVentas')?back:null};
+  c.ventasList=[{...original,conversionId:'second'}];
+  edit.disabled=true;
+  await c.abrirEditorVenta('k',edit,marca);
+  a.match(f.notes.at(-1),/cambió/);
+  if(mode==='actor')c.currentUserUid='b';
+  if(mode==='rol')c.currentRole='otro';
+  if(mode==='base')c.fbDB={};
+  if(mode==='ficha')c._ventaDetalleActual=c.ventasList[0];
+  if(mode==='lista')detail.style.display='none';
+  if(mode==='nuevo foco')document.activeElement=button('buscar');
+  if(mode==='permiso')c.puedeEditarVentaPermiso=()=>false;
+  f.flush();a.deepEqual(f.focused,mode==='ciclo'?['volver']:[]);
+ });
+}

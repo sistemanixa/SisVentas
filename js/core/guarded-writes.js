@@ -115,6 +115,9 @@
        (record.fbKey!==undefined&&record.fbKey!==route[2])||
        (budget&&['_svPagedSummary','_svListSummary','_svPagedCollectionRecord','_svPageRow'].some(key=>record[key]))||typeof allowed!=='function')
       throw new Error('Revisá el registro y sus permisos antes de guardar.');
+    if(budget && remove && (record.estado==='convertido' ||
+       ['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId'].some(k=>record[k]!=null&&record[k]!=='')))
+      throw Object.assign(Error('No se puede eliminar un presupuesto vinculado a una venta.'),{code:'SV_BUDGET_LINKED'});
     const data=snapshot(record);
     delete data.fbKey;
     if(!Object.keys(data).some(k=>data[k]!=null))throw Error('Faltan datos del registro.');
@@ -124,7 +127,7 @@
       if(allowed(snapshot(current))!==true){refused=true;return undefined;}
       if(remove)return current&&equal(current,data)?null:undefined;
       return current===null?data:undefined;
-    },budget,budget,remove&&route[1]==='agenda').catch(err=>{
+    },budget,budget,remove&&route[1]==='agenda',budget&&remove?()=>allowed(snapshot(data))===true:undefined).catch(err=>{
       if(refused&&err.code==='SV_CONFLICT')throw denied();
       throw err;
     });

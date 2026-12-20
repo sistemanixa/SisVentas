@@ -149,3 +149,26 @@ for(const failure of [false,true])test('respuesta '+(failure?'fallida':'exitosa'
 test('número duplicado o referencia ausente nunca eligen otro presupuesto para eliminar',async()=>{
  for(const ref of ['PP-0010','missing','']){const f=setup();await f.c.eliminarPptoDesdeTabla(ref);assert.equal(f.calls.removed.length,0);assert.equal(f.calls.confirmations.length,0);assert.equal(f.c.pptoData.length,2);}
 });
+
+for(const key of ['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId','estado']){
+ test('Presupuesto vinculado no propone baja desde tabla o detalle · '+key,async()=>{
+  const f=setup(), row=f.c.pptoData.find(x=>x.fbKey==='budget-a');
+  row[key]=key==='estado'?'convertido':'sale-linked';
+  Object.assign(f.persisted['budget-a'],plain(row));
+  for(const remove of [f.c.eliminarPptoDesdeTabla,f.c.eliminarPpto])await remove('budget-a');
+  assert.equal(f.calls.confirmations.length,0);assert.equal(f.calls.removed.length,0);
+  assert.ok(f.persisted['budget-a']);assert.match(f.calls.messages.at(-1),/venta/i);
+ });
+}
+test('Presupuesto cambia en la lista durante confirmación y no se transmite',async()=>{
+ const f=setup({confirm:c=>{c.pptoData=c.pptoData.map(p=>p.fbKey==='budget-a'?{...p,ventaFbKey:'sale-new'}:p);}});
+ await f.c.eliminarPptoDesdeTabla('budget-a');
+ assert.equal(f.calls.confirmations.length,1);assert.equal(f.calls.removed.length,0);
+ assert.ok(f.persisted['budget-a']);
+});
+test('Un retorno histórico sin vínculo vigente conserva la baja',async()=>{
+ const f=setup(),row=f.c.pptoData.find(x=>x.fbKey==='budget-a');
+ Object.assign(row,{estado:'enviado',audit:[{tipo:'conversion_presupuesto_venta',ventaId:'old'}]});
+ Object.assign(f.persisted['budget-a'],plain(row));
+ await f.c.eliminarPptoDesdeTabla('budget-a');assert.equal(f.calls.removed.length,1);
+});
