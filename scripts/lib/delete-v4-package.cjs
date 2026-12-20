@@ -26,7 +26,7 @@ const sale = Object.freeze({
 const proofInputs = Object.freeze({
   'ot-physical-confirmation-model.js': '1a1518221a4d57a47b74284ae39514975cc2f051d54a28a7dbd825ebb78ec618',
   'ot-delivery-model.js': '004cdf77dc2e50a90a75b256f72437b80349db60d3b065f1cd4ea2e674a82c2e',
-  'ot-delivery.js': '7b08ccdff819993be9ddec62c243c6ed7883838dbe6cddcfec53b904e217c92f'
+  'ot-delivery.js': '686fe68bc2701bd6746509da519437459b6748a1c27ed0d78dd21f621d49a66a'
 });
 const proofName = 'sale-delete-ot-proof-v4.js';
 function checked(sources, pins, fail) {
@@ -73,6 +73,11 @@ function saleDependencies(sources, fail) {
     section(delivery, 'function verifyUndoStock(', 'function reverse('),
     'module.exports=Object.freeze({key,confirmationSignature,undoProof,verifyUndoStock});', ''
   ].join('\n'));
+  // The stock revision check added in b2dd261b must not change the
+  // private proof reader or include the installed delivery writer.
+  if (sha(files[proofName]) !== '891b14b1928ee0f7e22978174b95793cf874333e56937b3366b07c5bb064f4be') {
+    fail('Unexpected OT proof reader');
+  }
   const reversal = 'sale-delete-delivery-reversal.js';
   let text = lf(files[reversal]);
   for (const [moduleName, count] of [['ot-delivery-model',1],['ot-physical-confirmation-model',1],['ot-delivery',2]]) {
