@@ -18,7 +18,7 @@ async function setup(t,role='admin'){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'oc-manual-test-')),file=path.join(dir,'demo.sqlite'),db=DB.open(file,initial);
  t.after(()=>{db.close();fs.rmSync(dir,{recursive:true,force:true});});
  const call=(command,beforeCommit)=>run({file,current:()=>actor,command,beforeCommit});
- return {db,actor,call,initial};
+ return {db,actor,call,initial,file};
 }
 function edit(orderKey,order){
  return {kind:'edit-order',operationId:'edit_demo_01',input:{orderKey,expectedHash:F.sourceDigest(order),providerKey:'fixture',date:'2026-12-17',
@@ -123,4 +123,84 @@ for(const editing of [false,true])test('only one writer wins competing '+(editin
  a.equal(db.count(),editing?2:1);
  a.equal(db.point('sisventas/inventario_operativo/p0/enCompra'),5);
  verify(db,initial,ack.orderKey);
+});
+
+const status=(key,order,value)=>({kind:'order-status',operationId:'status_'+value,input:{orderKey:key,status:value,expectedHash:F.sourceDigest(order)}});
+async function pair(t){
+ const ctx=await setup(t),{db,actor,file}=ctx;
+ db.mutate('sv_chat_roles/peer',db.point('sv_chat_roles/u'));
+ const reset=db.point('sv_access_resets/u');
+ if(reset)db.mutate('sv_access_resets/peer',reset);
+ const peer=(command,beforeCommit)=>run({file,current:()=>({...actor,uid:'peer'}),command,beforeCommit});
+ const {orderKey:key}=await ctx.call(create());
+ const p='sisventas/ordenes/'+key;
+ return {...ctx,key,p,peer,first:db.point(p)};
+}
+test('two sessions edit, send, recover after a later status and cancel only open quantities',async t=>{
+ const {db,key,p,peer,call,first,initial,file,actor}=await pair(t);
+ const change=edit(key,first);
+ await peer(change); // discard the response, then advance the order in a different session
+ const revised=db.point(p);
+ a.equal(revised.items[0].costoUnitario,14);a.equal(revised.total,42);
+ await call(status(key,revised,'enviada'));
+ verify(db,initial,key);
+ const sent=db.point(p),before=db.load();
+ a.equal(sent.estado,'enviada');
+ await a.rejects(call(change),{code:'OC_REVIEW'});
+ const recover=command=>run({file,current:()=>({...actor,uid:'peer'}),command,recoverOnly:true});
+ a.deepEqual(await recover(change),db.one(change.operationId));
+ a.deepEqual(db.load(),before);
+ const cancel=status(key,sent,'cancelada');
+ await a.rejects(recover(cancel),{code:'OC_REVIEW'});
+ a.deepEqual(db.load(),before);
+ await peer(cancel);
+ a.equal(db.point(p).estado,'cancelada');
+ a.equal(db.point(p).total,42);
+ const s=db.load().sisventas;
+ a.deepEqual(s.compras_resumen.ordenes[key],F.normalizeRtdb(Op.summary('ordenes',db.point(p))));
+ const stock=s.inventario_operativo.p0;
+ a.deepEqual([stock.general,stock.enCompra,stock.stockFlowRevision],[0,0,0]);
+ a.deepEqual(s.compras_resumen.inventario_operativo.p0,F.normalizeRtdb(Op.summary('inventario_operativo',stock)));
+ a.deepEqual(await recover(cancel),db.one(cancel.operationId));
+ a.equal(db.count(),4);
+ for(const k of ['ventas','pagos','comisiones','listas_materiales'])a.deepEqual(s[k],initial.sisventas[k]);
+ for(const k of ['sv_client_history','sv_sale_financial_dependencies','sv_sale_payment_history'])a.deepEqual(db.load()[k],initial[k]);
+ account(db.load(),100);
+});
+test('peer edits before send commits, stale transition cannot overwrite it',async t=>{
+ const {db,key,p,peer,call,first,initial}=await pair(t);
+ await a.rejects(call(status(key,first,'enviada'),()=>peer(edit(key,first))),{code:'OC_REVIEW'});
+ a.equal(db.point(p).estado,'borrador');a.equal(db.point(p).total,42);
+ verify(db,initial,key);a.equal(db.count(),2);
+});
+for(const [field,v] of [['recepciones',[{id:'prior'}]],['ventaFbKey','s'],['listaMaterialesId','l'],['items/0/cantidadRecibida',1],['cancelacionPendiente',true]])
+test('manual path stops before planning on '+field,async t=>{
+ const {db,key,p,peer}=await pair(t);
+ const next=db.point(p);if(field.startsWith('items/'))next.items[0].cantidadRecibida=v;else next[field]=v;db.mutate(p,next);
+ const order=db.point(p),before=db.load();
+ for(const command of [edit(key,order),status(key,order,'enviada'),status(key,order,'cancelada')])
+  await a.rejects(peer(command),{code:'OC_REVIEW'});
+ a.deepEqual(db.load(),before);a.equal(db.count(),1);
+});
+test('missing receipt never submits a command during recovery',async t=>{
+ const {file,actor,db}=await setup(t),before=db.load();
+ await a.rejects(run({file,current:()=>actor,command:create(),recoverOnly:true}),{code:'OC_REVIEW'});
+ a.deepEqual(db.load(),before);a.equal(db.count(),0);
+});
+test('no independent unlink, veto cancellation on concurrent receipt and revocation',async t=>{
+ const {db,key,p,peer,first}=await pair(t);
+ const links=require('../js/core/purchase-order-links.v1');
+ const before=db.load(),sale=Object.values(before.sisventas.ventas)[0];
+ a.equal(links.preview(sale,'ordenesCompraIds',key),undefined);
+ await a.rejects(links.remove(key),{code:'SV_OC_JOINT_REQUIRED'});
+ a.deepEqual(db.load(),before);
+ const cancel=status(key,first,'cancelada');
+ let after;
+ await a.rejects(peer(cancel,()=>{
+  db.mutate(p+'/recepcionPendiente',true);after=db.load();
+ }),{code:'OC_REVIEW'});
+ a.deepEqual(db.load(),after);
+ db.mutate('sv_permisos/admin/acciones/ordenes/cancelarBorrador',false);
+ await a.rejects(peer(cancel),{statusCode:403});
+ a.equal(db.count(),1);
 });

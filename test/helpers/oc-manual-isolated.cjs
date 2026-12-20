@@ -11,7 +11,7 @@ const {overlay}=require('../../cotizador/client-history-projections');
 const Wire=require('../../cotizador/commercial-models/purchase-approved-wire.v1');
 const check=ok=>{if(!ok)throw Object.assign(Error('Revisá la orden y la sesión de prueba.'),{code:'OC_REVIEW',statusCode:409});};
 const valid=k=>typeof k==='string'&&/^[-a-zA-Z0-9_]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
-async function run({file,current,command,beforeCommit}){
+async function run({file,current,command,beforeCommit,recoverOnly=false}){
  const actor=structuredClone(current()),stamp=Date.now();
  const {uid,role,permissionRevision,svAccessVersion:accessVersion,sessionId}=actor;
  const {operationId,kind,input}=structuredClone(command);
@@ -20,7 +20,7 @@ async function run({file,current,command,beforeCommit}){
  const create=kind==='manual-order';
  const fields=kind==='order-status'?['orderKey','expectedHash','status']:['providerKey','date','items','expectedHash',create?'number':'orderKey'];
  check(input&&Object.keys(input).every(k=>fields.includes(k)));
- if(kind==='order-status')check(input.status==='enviada');
+ if(kind==='order-status')check(['enviada','cancelada'].includes(input.status));
  const key=create?require('../../cotizador/purchase-manual-order-plan').newKey(operationId):input.orderKey;
  check(valid(key));
  const path='sisventas/ordenes/'+key;
@@ -57,8 +57,16 @@ async function run({file,current,command,beforeCommit}){
    check(prior.binding===binding&&prior.proof===G.digest(read(receipt))&&read(receipt)?.committed===true);
    return atomic(tx=>{check(same(tx.one(operationId),prior));return prior;});
   }
+  check(recoverOnly===false);
   Cut.requireFreeId(read,operationId);
-  if(!create)check(read(path)?.origen==='manual');
+  if(!create){
+   const order=read(path);
+   check(order?.origen==='manual'&&['borrador','enviada'].includes(order.estado));
+   check(order.ventaFbKey==null&&order.listaMaterialesId==null&&!order.anulada&&
+    !order.recepcionPendiente&&!order.cancelacionPendiente&&!order.generacionPendiente);
+   check(order.recepciones==null||Array.isArray(order.recepciones)&&!order.recepciones.length);
+   check(Array.isArray(order.items)&&order.items.length&&order.items.every(i=>i?.cantidadRecibida===0));
+  }
   const query=(p,field,n)=>{
    check(create&&p==='sisventas/ordenes'&&field==='numero'&&n===input.number&&free());
    return {};
