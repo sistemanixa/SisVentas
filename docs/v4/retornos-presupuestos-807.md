@@ -4,6 +4,10 @@
 
 QA aprobó los tres recorridos locales con datos sintéticos y capa A67F7CE5. El control exige foco en la acción de origen y el filtro, desplazamiento final de hasta 1 px y cero escrituras registradas. El máximo final observado fue 0,676 px. Esta acta consolida resultados existentes y no acredita aceptación comercial.
 
+## Control posterior de privacidad
+
+En `807f3f83` el aviso de edición podía mantener el número del presupuesto al perder permisos. La corrección `0f0cfdb5` retira sólo el aviso del editor vigente y vacía el texto, tanto en la salida como en la revocación. Conserva cualquier aviso posterior. En Chrome aislado con la capa A67F7CE5 pasaron los siete controles de `dash6/epoch/notice0f.tap`, SHA256 `CBAA9C3B438DA368BE20E66FF733C2D8B9468619C6427D43452FCE96CBF5B311`. Se comprobó el cambio de administrador a técnico en 390 y 1280 px y ambos retornos en 390, 820 y 1280 px. La desviación final máxima fue de 0,02 px. El contraste independiente de descarte pendiente y avisos registró 16/16 en VM.
+
 ## Evolución del desvío vertical
 
 Cada par expresa el desvío absoluto en píxeles del **botón de detalle / filtro de Notificaciones** respecto de su propia posición de partida. Se redondea a tres decimales para informar. La primera serie midió al aparecer la vista. Las siguientes distinguen la posición inmediata de la estabilizada al terminar las animaciones finitas.

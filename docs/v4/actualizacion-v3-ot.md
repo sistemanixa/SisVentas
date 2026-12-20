@@ -2,6 +2,17 @@
 
 Complemento del [contraste de entregas](entregas-entre-pestanas.md). Sólo revisión local. Base f6d65558, versión 3.25.2, con v3-pair.patch SHA-256 210F5ACD83E7718A5D5684502C6722C4F917A9AC65DA76E04FE3965EA334CAE1. El parche modifica dos hojas de cliente. No constituye una publicación. No se asignó un número de versión. N designa una versión numérica de tres partes superior a la última autorizada.
 
+## Última copia de ensayo
+
+Aplicar primero `v3-pair.patch` y después `v3-retire.patch` de SHA256 `3DB322B60EE4B110E63391D8AFBFBC7EB944DB1882F11F53A265E20A84BFE3E4` exclusivamente en una copia de prueba. El segundo cambio invalida la preparación previa antes del envío. Los valores de la tercera columna de `ot-pair3/pins.json` reemplazan a los de la segunda en ese armado.
+
+| Archivo | SHA256 sobre los bytes de la copia final |
+|---|---|
+| js/modules/ot-lifecycle.js | 44eacd0dc2ffa6cdd5121d09f12bdeaaf27b483d1d8cd1d48f044b633de79cc1 |
+| js/modules/ot-material-custody.js | 39086d019c7101ac3d9330985e8db845449c62ff050dbecb16fd32f69b1cba5a |
+
+Las verificaciones de la sección final corresponden al primer armado. Para el segundo, usar la ruta de ot-pair3 y las huellas de esta tabla. El ciclo de V4 cambió en `9d6a14eb`. Ver [resultados y condiciones para el cambio](convivencia-entregas-ot.md).
+
 ## Pendientes de armado
 
 | Fuente del corte original | Mantener sincronizado para N |
