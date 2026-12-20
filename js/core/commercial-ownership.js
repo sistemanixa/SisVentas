@@ -111,7 +111,7 @@
  function contextChanged(){const next=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole,root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0].join('|');if(next!==key){const reload=subscriptions.size>0;stop();key=next;if(reload)queueMicrotask(()=>{root.fbCargarVentas?.();root.fbCargarPresupuestos?.();});}}
  // Avisos del mismo regreso comparten la lectura pendiente. Las llamadas
  // explícitas a refresh conservan again para no perder un cambio real.
- function refreshVisible(){
+ function refreshVisible(deferredOnly=false){
   if(document.hidden||root.navigator?.onLine===false)return;
   // These screens do not consume the commercial lists. Preserve their last
   // projection and defer reconciliation until navigation needs it again.
@@ -121,9 +121,12 @@
   // reached after one of them. Point reads and explicit write refreshes remain
   // independent. Products keeps its existing foreground deferral above.
   const salesConsumers=['page-dashboard','page-historialcliente','page-productos','page-comisiones','page-facturas','page-detalle','page-cuentacorriente','page-cobranzas','page-balancecompra'];
-  for(const [domain,s]of subscriptions){if(unrelated||domain==='ventas'&&page&&!salesConsumers.includes(page)){s.foregroundDeferred=true;continue;}s.foregroundDeferred=false;refresh(domain,{joinPending:true});}
+  for(const [domain,s]of subscriptions){
+   // Navegar sólo reactiva fuentes postergadas. Visibilidad y reconexión reciben un evento.
+   if(deferredOnly===true&&!s.foregroundDeferred)continue;
+   if(unrelated||domain==='ventas'&&page&&!salesConsumers.includes(page)){s.foregroundDeferred=true;continue;}s.foregroundDeferred=false;refresh(domain,{joinPending:true});}
  }
- function refreshDeferred(){if([...subscriptions.values()].some(s=>s.foregroundDeferred))refreshVisible();}
+ function refreshDeferred(){refreshVisible(true);}
  function onValue(domain,callback,error){contextChanged();const previous=subscriptions.get(domain);if(previous)retain(domain,previous);previous?.loading?.cancel();const s={...takeRetained(domain),callback,error,loading:root.SVDataReadiness?.beginSource(domain)};subscriptions.set(domain,s);refresh(domain);return ()=>{if(subscriptions.get(domain)===s){retain(domain,s);s.loading?.cancel();subscriptions.delete(domain);}};}
  function belongs(r){return !!r&&(r.responsableUid||r._svOwnerUid)===root.currentUserUid;}
  // Sólo devuelve la proyección ya autorizada de esta sesión. No inicia lecturas
