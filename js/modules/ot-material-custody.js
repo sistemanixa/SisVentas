@@ -442,7 +442,7 @@
     }
     if (allInstalled) allInstalled.style.display = !isClosed && mayRend(ot) && deliveryStarted && (!state.review || state.recoverable) && (!renditionDone || correcting(ot) || needsRendition(ot)) ? '' : 'none';
     if (exceptions) exceptions.style.display = !isClosed && mayRend(ot) && deliveryStarted && !state.review && (!renditionDone || correcting(ot) || needsRendition(ot)) ? '' : 'none';
-    if (receive) receive.style.display = admin && totals.devolucionPendiente > 0 ? '' : 'none';
+    if (receive) receive.style.display = canReceive(ot, totals) ? '' : 'none';
 
     var status = document.getElementById('ot-custodia-estado');
     var correction = document.getElementById('ot-corregir-materiales');
@@ -470,6 +470,8 @@
         (!renditionDone ? 'Material bajo responsabilidad de ' + (ot.custodiaTecnico || ot.tecnico || 'técnico') + ' · falta rendición' :
           (totals.devolucionPendiente ? 'Rendición realizada · falta confirmar la devolución en depósito' :
             (totals.enTecnico || totals.danados || totals.faltantes ? 'Rendición realizada con materiales pendientes' : 'Rendición completa')));
+      if (!state.review && admin && !renditionDone && deliveryStarted && !closedRecord && window.SVOTLifecycle?.canUndoDelivery?.() !== true)
+        status.textContent += '. Para devolver material sin instalar, registrá la excepción en la rendición y confirmá su recepción en depósito.';
       status.style.color = state.review ? 'var(--amber)' : historicalWarning ? 'var(--red)' : '';
       status.style.fontWeight = state.review ? '600' : historicalWarning ? '700' : '';
     }
@@ -552,7 +554,7 @@
         var proof=window.SVStockCleanOTPatch?.undoTarget(ot,id??Object.keys(ot.remitosEntrega)[0],ot.fbKey);
         return proof?.selected.some(x=>x.rowKey===String(index))?proof:undefined;
       }
-      if(window.SVOTLifecycle?.route('delivery')!=='service'||!ot.deshacerEntrega)return;
+      if(window.SVOTLifecycle?.route('delivery')!=='service'||!ot.deshacerEntrega||window.SVOTLifecycle.canUndoDelivery?.()!==true)return;
     }catch(_){return;}
     var receipts=Object.values(ot.remitosEntrega||{}), r=receipts[0], m=ot.materiales?.[index];
     if ((id!=null&&id!==r?.id)||receipts.length!==1 || r?.items?.length!==1 || r.items[0].index!==index || !m?.custodiaActiva ||
@@ -583,11 +585,13 @@
     var view=confirmedView(ot,'ot.entregarMateriales');
     function signature(target){
       if(!target)return null;
-      return JSON.stringify([ot._svListRevision,target.receipt,target.moves,ot.stockTransition,ot.deshacerEntrega,
+      return JSON.stringify([window.SVOTLifecycle.route('delivery'),ot._svListRevision,target.receipt,target.moves,ot.stockTransition,ot.deshacerEntrega,
         target.receipt.items.map(it=>ot.materiales[it.index])]);
     }
     var baseline=signature(proof), lifecycle=window.SVOTLifecycle, retired=false, dismiss, finish;
-    function active(){return !retired&&lifecycle===window.SVOTLifecycle&&view.session();}
+    var route=lifecycle.route('delivery'), service=window.SISVENTAS_FUNCTIONS?.cotizadorProveedor;
+    function active(){return !retired&&lifecycle===window.SVOTLifecycle&&view.session()&&
+      (route!=='service'||service===window.SISVENTAS_FUNCTIONS?.cotizadorProveedor);}
     function valid(){return active() && view.visible() && currentOT()===ot && signature(undoTarget(ot,index,r.id))===baseline;}
     if(!valid())return;
     function stopProgress(){
@@ -909,9 +913,13 @@
   }
 
   var receptionBusy = false;
+  function canReceive(ot, totals) {
+    return !!ot && !window._impersonacionOriginal && isAdministration() && (totals || summary(ot)).devolucionPendiente > 0;
+  }
+  window.otCustodiaPuedeRecibir = function(){return canReceive(currentOT());};
   async function confirmReception() {
     var ot = currentOT();
-    if (!ot || !isAdministration() || receptionBusy || deliveryBusy || renditionBusy || additionalBusy) return;
+    if (!canReceive(ot) || receptionBusy || deliveryBusy || renditionBusy || additionalBusy) return;
     var source=ot,view=confirmedView(ot,'ot.entregarMateriales'),baseline=deliveryFingerprint(ot);
     var revision=ot._svListRevision,stockRevision=ot.stockFlowRevision;
     function valid(){return view.visible()&&currentOT()===source&&source._svListRevision===revision&&

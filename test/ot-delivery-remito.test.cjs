@@ -62,6 +62,7 @@ for(const scenario of ['confirm','cancel','revoke','direct'])test('deshacer desd
  const {w,original,nodes}=fixture({ot:{_svListOperation:'remito01',deshacerEntrega:{transfer:0,adjustment:34},remitosEntrega:{remito01:{id:'remito01',numero:'RE-1',items:[{index:0,cantidad:34,codigo:'FIC-A'}]}},materiales:[{cod:'FIC-A',entregada:34,vendida:34,instalada:0,custodiaActiva:true,stockRevision:1}]}});
  const requests=[],dialogs=[];
  w.svConfirm=async message=>{dialogs.push(message);if(scenario==='revoke')w.currentRole='tecnico';return scenario!=='cancel';};
+ w.SVOTLifecycle.canUndoDelivery=()=>scenario!=='direct';
  w.SVOTLifecycle.route=()=>scenario==='direct'?'direct':'service';
  nodes['ot-materiales']={innerHTML:''};
  w.otCustodiaRenderMateriales(original);

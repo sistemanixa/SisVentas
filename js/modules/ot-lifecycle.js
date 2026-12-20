@@ -95,7 +95,11 @@ return function create(root){
   if(busy.has(context.fbKey))throw Error('La OT ya se está guardando.');
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};
-  check();busy.add(context.fbKey);intents.set(context.fbKey,identity());
+  const undoService=kind==='delivery'&&draft?.undoDelivery?root.SISVENTAS_FUNCTIONS?.cotizadorProveedor:null;
+  function checkUndo(){
+   if(kind==='delivery'&&draft?.undoDelivery&&(direct||!canUndoDelivery()||root.SISVENTAS_FUNCTIONS.cotizadorProveedor!==undoService||role!=='admin'||!root.tienePermiso?.('ot.entregarMateriales')))throw Object.assign(Error('Este servicio no permite deshacer la entrega.'),{svLaborAttempted:false});
+  }
+  checkUndo();check();busy.add(context.fbKey);intents.set(context.fbKey,identity());
   try{
    if(!root.SVLaborWrites?.hash||!root.SVLaborWriteRecovery?.execute||!root.SVServiceAuth?.headers)throw Error('No está listo el guardado del cierre. Recargá la aplicación.');
    root.SVLaborWriteRecovery.assertAvailable();
@@ -110,7 +114,7 @@ return function create(root){
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');
     if(!base)throw Object.assign(Error('No está disponible el guardado del cierre.'),{svLaborAttempted:false});
     const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();
-    const response=await root.fetch(base+'/ot/ciclo',{method:'POST',headers,body:JSON.stringify(command),cache:'no-store',signal:AbortSignal.timeout(90000)});
+    checkUndo();const response=await root.fetch(base+'/ot/ciclo',{method:'POST',headers,body:JSON.stringify(command),cache:'no-store',signal:AbortSignal.timeout(90000)});
     const data=await response.json();check();
     if(!response.ok||data.ok!==true||data.committed!==true||data.operationId!==command.id)throw Object.assign(Error(data.mensaje||data.message||'No se pudo confirmar el cierre. Consultá la operación antes de reintentar.'),{statusCode:response.status,code:data.code,...(data.svLaborAttempted===false?{svLaborAttempted:false}:{})});
     return data;
@@ -142,6 +146,12 @@ return function create(root){
  }
  for(const event of ['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed'])root.document?.addEventListener?.(event,()=>{confirmed.clear();intents.clear();});
  const hasJointCommit=()=>direct?.jointCommit===true;
- return Object.freeze({hasJointCommit,canUndoDelivery:hasJointCommit,save,prepare,resolve,route,snapshotStatus,rememberSnapshot,installDirect,uninstallDirect,startDirectTest});
+ // Only a host that has verified this specific service may declare its undo contract.
+ function canUndoDelivery(){
+  if(direct)return hasJointCommit();
+  const service=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor;
+  return !directRetired&&typeof service==='string'&&!!service.trim()&&root.SISVENTAS_FUNCTIONS.otUndoDeliveryBase===service;
+ }
+ return Object.freeze({hasJointCommit,canUndoDelivery,save,prepare,resolve,route,snapshotStatus,rememberSnapshot,installDirect,uninstallDirect,startDirectTest});
 };
 });

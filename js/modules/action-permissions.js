@@ -344,7 +344,10 @@
         }
       }
       el.dataset.svPermission = permiso;
-      el.style.display = window.tienePermiso(permiso) ? '' : 'none';
+      const visible = funcion?.[1] === 'otCustodiaConfirmarRecepcion'
+        ? window.otCustodiaPuedeRecibir?.() === true
+        : window.tienePermiso(permiso);
+      el.style.display = visible ? '' : 'none';
     });
   };
 

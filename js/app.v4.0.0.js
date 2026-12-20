@@ -8045,6 +8045,16 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
   }
   var solicitudes = Array.isArray(opciones.solicitudes) ? opciones.solicitudes : [];
   if (!solicitudes.length) throw new Error('No hay ventas para imputar el cobro');
+  var lectorAlCobrar = window._svVentaPaymentHistoryReader, baseAlCobrar = window.fbDB;
+  var vigenteAlCobrar = lectorAlCobrar && window.svCapturarContextoOperacion?.();
+  function actualizarDetalleCobrado(resultados) {
+    try {
+      if (lectorAlCobrar && baseAlCobrar === window.fbDB && lectorAlCobrar === window._svVentaPaymentHistoryReader && vigenteAlCobrar?.()) {
+        lectorAlCobrar.paymentConfirmed?.(resultados);
+      }
+    } catch (_) {}
+    return resultados;
+  }
   if (!window.fbDB || !window.fbGet || !window.fbUpdate || !window.fbRunTransaction) {
     throw new Error('Sin conexión segura para registrar el cobro');
   }
@@ -8062,7 +8072,7 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
       var venta = ventaKey ? await leer('ventas/' + ventaKey) : null;
       if (venta) resultados.push({ pago:Object.assign({fbKey:pagoKeys[i]},pago), venta:Object.assign({fbKey:ventaKey},venta) });
     }
-    return resultados;
+    return actualizarDetalleCobrado(resultados);
   };
 
   var yaGuardado = await leer('cobros_grupos/' + grupo);
@@ -8155,7 +8165,7 @@ async function _svCargaOperacion_registrarCobrosCanonicos(opciones) {
     updates['control_cobros'] = null;
     await window.fbUpdate(ref(''), updates);
     _svModeloVentasV3Cache = null;
-    return confirmados;
+    return actualizarDetalleCobrado(confirmados);
   } finally {
     try {
       // Con cache vacia, null permite verificar/reintentar contra el servidor.
@@ -11743,19 +11753,19 @@ function normalizarPermisosRolesGuardados(data) {
   normalizados._version = version;
   return normalizados;
 }
-function aplicarPermisosRolesGuardados(data, lectura) {
+function aplicarPermisosRolesGuardados(data, lectura, sigueApplyRole) {
   const ruta=window.svRutaPermisos?.(), db=window.fbDB, url=db?.app?.options?.databaseURL;
   const origen=aplicarPermisosRolesGuardados.origen;
   const mismaBase=origen && origen.db===db && origen.url===url && origen.ruta===ruta;
   const normalizados=normalizarPermisosRolesGuardados(data);
+  // Comparar la política normalizada, no el orden de propiedades del snapshot.
+  function iguales(a,b) {
+    if (a===b) return true;
+    if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+    const claves=Object.keys(a);
+    return claves.length===Object.keys(b).length && claves.every(k=>Object.hasOwn(b,k)&&iguales(a[k],b[k]));
+  }
   if (lectura) {
-    // Comparar la política normalizada, no el orden de propiedades del snapshot.
-    function iguales(a,b) {
-      if (a===b) return true;
-      if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
-      const claves=Object.keys(a);
-      return claves.length===Object.keys(b).length && claves.every(k=>Object.hasOwn(b,k)&&iguales(a[k],b[k]));
-    }
     for (const [rol,recibido] of Object.entries(normalizados)) {
       if (rol==='_version') continue;
       const previo=mismaBase && PERMISOS_ROLES?.[rol];
@@ -11772,10 +11782,18 @@ function aplicarPermisosRolesGuardados(data, lectura) {
           (!iguales(previo,recibido) || window._svDashboardRawBlockedPresence?.[rol]?.present!==Object.hasOwn(fila,'bloqueados'))) return false;
     }
   }
+  const propio=window.currentRole, anterior=PERMISOS_ROLES?.[propio], actual=normalizados[propio];
+  // La revisión puede avanzar por la edición de otro rol. Comparar sólo el acceso propio.
+  function politica(fila) {
+    return {...fila,indiceRevision:undefined,bloqueados:[...fila.bloqueados].sort(),permitidos:[...fila.permitidos].sort()};
+  }
+  const avisar=!sigueApplyRole && mismaBase && window.currentUserUid && anterior && actual &&
+    (!iguales(politica(anterior),politica(actual)) ||
+      window._svDashboardRawBlockedPresence?.[propio]?.present!==Object.hasOwn(data?.[propio]||{},'bloqueados'));
   aplicarPermisosRolesGuardados.origen={db,url,ruta};
   window._svDashboardRawBlockedPresence = Object.freeze(Object.fromEntries(Object.entries(data||{}).filter(function(entry){return entry[1]&&typeof entry[1]==='object'&&!Array.isArray(entry[1]);}).map(function(entry){return [entry[0],Object.freeze({revision:entry[1].indiceRevision,present:Object.prototype.hasOwnProperty.call(entry[1],'bloqueados')})];})));
   PERMISOS_ROLES = normalizados;
-  // Refrescar la navegación sin disparar otro cambio de sesión durante la edición.
+  if (avisar) window.SisVentas?.Access?.emit?.('permissions-changed',{role:propio});
   try { window.sv361ApplyRoleGuard?.(); } catch (_) { console.warn('[Roles] No se pudo actualizar la navegación.'); }
 }
 // Fuente única para decisiones de permisos en botones/acciones.
@@ -26645,14 +26663,19 @@ function cargarPermisosRoles(opciones) {
   var epochCarga=window._svOperacionesSesionEpoch, rolCarga=window.currentRole;
   var revisionCarga=window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision;
   var vigenteCarga=opciones?.isCurrent, rutaCarga=window.svRutaPermisos(), urlCarga=dbCarga.app?.options?.databaseURL;
+  function vigente() {
+    return uidCarga===currentUserUid && dbCarga===window.fbDB && authCarga===window.fbAuth?.currentUser &&
+      rutaCarga===window.svRutaPermisos() && urlCarga===dbCarga.app?.options?.databaseURL &&
+      epochCarga===window._svOperacionesSesionEpoch && rolCarga===window.currentRole &&
+      (!vigenteCarga || vigenteCarga());
+  }
   return window.fbGet(window.fbRef(dbCarga, rutaCarga)).then(function(snap) {
-    if (uidCarga !== currentUserUid || dbCarga!==window.fbDB || authCarga!==window.fbAuth?.currentUser ||
-        rutaCarga!==window.svRutaPermisos() || urlCarga!==dbCarga.app?.options?.databaseURL ||
-        epochCarga!==window._svOperacionesSesionEpoch || rolCarga!==window.currentRole ||
-        revisionCarga!==window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision || (vigenteCarga && !vigenteCarga())) return false;
+    if (!vigente() || revisionCarga!==window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision) return false;
     var data = snap.val();
-    if (aplicarPermisosRolesGuardados(data || {},true)===false) return false;
-    if (typeof applyRole === 'function') applyRole();
+    const aplicar=typeof applyRole==='function' ? applyRole : null;
+    if (aplicarPermisosRolesGuardados(data || {},true,!!aplicar)===false) return false;
+    if (!vigente()) return false;
+    if (aplicar) aplicar();
     return true;
   });
 }
@@ -28537,7 +28560,10 @@ async function anularPago(fbKey) {
     updatesAnulacion['ventas/' + venta.fbKey + '/estadoPago'] = resumen.estadoPago;
     await window.fbUpdate(window.fbRef(window.fbDB, 'sisventas'), updatesAnulacion);
     _svModeloVentasV3Cache = null;
-    if(vigente())notify('✓ Cobro anulado · saldo de la venta recalculado');
+    if(vigente()){
+      try { window._svVentaPaymentHistoryReader?.paymentConfirmed?.([{venta:venta}]); } catch (_) {}
+      notify('✓ Cobro anulado · saldo de la venta recalculado');
+    }
   } catch (error) {
     if(vigente())notify('Error al anular el cobro: ' + error.message);
   } finally {
@@ -58216,7 +58242,7 @@ function renderDetalleVenta(v) {
     if (ventaEsSinCargo(venta)) return 'sin_cargo';
     totalVenta = parseFloat(totalVenta) || 0;
     pagadoVenta = parseFloat(pagadoVenta) || 0;
-    if (totalVenta > 0 && pagadoVenta >= (totalVenta - 1)) return 'pago_total';
+    if (totalVenta > 0 && window.SVCommercialMoney.amount(pagadoVenta) >= window.SVCommercialMoney.amount(totalVenta)) return 'pago_total';
     if (pagadoVenta > 0) return 'seniado';
     return 'pendiente_pago';
   }
@@ -58327,15 +58353,15 @@ function renderDetalleVenta(v) {
   var historialPagosError = !historialPagosListo && !historialPagosCargando;
   var pagosHistorialDetalle = historialPagosListo ? estadoHistorialPagos.payments : [];
   var pagos = pagosHistorialDetalle.filter(_svPagoValido);
-  var pagosSinVerificar = window.SVSalePaymentHistorySDK === true && !historialPagosListo;
+  var pagosSinVerificar = !historialPagosListo && (window.SVSalePaymentHistorySDK === true || lectorPagosDetalle?.outdated?.(v) === true);
   var pagado = pagosSinVerificar ? null : historialPagosListo ? estadoHistorialPagos.paidAmount : (resumenPostventa ? resumenPostventa.paidCents/100 : _svResumenPagoLegacyVenta(v));
   if (pagosSinVerificar) {
     ep = { label: historialPagosCargando ? 'Consultando pagos' : 'Pagos sin verificar', color:'var(--text3)', icon:historialPagosCargando ? 'ti-loader-2 ti-spin' : 'ti-alert-circle' };
   } else {
     ep = ESTADO_PAGO[_estadoPagoPorImporteDetalle(total, pagado, v)] || ep;
   }
-  var saldo = pagosSinVerificar ? null : Math.max(0, total - pagado);
-  var porcPagado = !pagosSinVerificar && total > 0 ? Math.min(100, (pagado / total) * 100) : 0;
+  var saldo = pagosSinVerificar ? null : Math.max(0, window.SVCommercialMoney.sum([window.SVCommercialMoney.amount(total), -window.SVCommercialMoney.amount(pagado)]));
+  var porcPagado = !pagosSinVerificar && total > 0 ? (saldo > 0 ? Math.min(99, (pagado / total) * 100) : 100) : 0;
   var comisionDetalle = 0;
   if (Array.isArray(v.comisiones)) {
     comisionDetalle = v.comisiones.reduce(function(s,c){ return s + (parseFloat(c.monto)||0); }, 0);

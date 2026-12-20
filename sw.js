@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-38094722712bc5654c79bdbb7700162d93ab9e7896b605987851c7452ad153dd';
+const BUILD_CACHE = CACHE + '-b260a6f7106e15a77f0d846ff887c88cb9bfec8daf5396f2bc52347c99be6acb';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
