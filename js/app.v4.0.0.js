@@ -49454,9 +49454,10 @@ var pptoActualId = null;
 /* Retorno interno de Presupuestos. El cursor de módulos pertenece al router. */
 window.SVBudgetLevels = (function(){
   var list=null, editor=null, closing=null, detail=null, unregister=null;
-  var cancelDetailFocus=null;
+  var cancelDetailFocus=null, cancelAnchor=null;
   function detach(){
     cancelDetailFocus?.();
+    cancelAnchor?.();
     if(unregister)unregister();
     unregister=null;
   }
@@ -49493,10 +49494,16 @@ window.SVBudgetLevels = (function(){
     }
     return {points:points,top:node?.getBoundingClientRect().top};
   }
-  function apply(saved,target){
+  function apply(saved,target,valid){
     if(!saved)return;
     saved.points.forEach(function(p){if(p.parent.isConnected){p.parent.scrollLeft=p.x;p.parent.scrollTop=p.y;}});
     if(!target?.isConnected || !_svElementoVisible(target))return;
+    align(saved,target);
+    if(target.tagName==='TR')target.setAttribute('tabindex','-1');
+    target.focus({preventScroll:true});
+    if(valid)watch(saved,target,valid);
+  }
+  function align(saved,target){
     // En móvil la página puede desbordarse sin desplazar el contenido por sí misma.
     var root=document.scrollingElement;
     for(var parent=target.parentElement;parent;parent=parent.parentElement){
@@ -49512,8 +49519,55 @@ window.SVBudgetLevels = (function(){
       var rest=target.getBoundingClientRect().top-saved.top;
       if(Number.isFinite(rest)&&Math.abs(rest)>1)root.scrollTop+=rest;
     }
-    if(target.tagName==='TR')target.setAttribute('tabindex','-1');
-    target.focus({preventScroll:true});
+  }
+  function watch(saved,target,valid){
+    cancelAnchor?.();
+    if(!saved||!target||document.activeElement!==target||!window.ResizeObserver)return;
+    var epoch=window._svDataEpoch||0;
+    var parents=[], animations=new Set(), events=['pointerdown','wheel','touchstart','keydown','focusin','visibilitychange','sisventas:page-changed'];
+    function stop(){
+      if(cancelAnchor!==stop)return;
+      cancelAnchor=null;
+      observer.disconnect();
+      events.forEach(function(name){document.removeEventListener(name,stop,true);});
+      document.removeEventListener('scroll',scroll,true);
+    }
+    function snapshot(){
+      parents.forEach(function(p){p.y=p.el.scrollTop;p.x=p.el.scrollLeft;p.h=p.el.scrollHeight;});
+    }
+    function scroll(){
+      if(parents.some(function(p){
+        var dy=p.el.scrollTop-p.y,dh=p.el.scrollHeight-p.h;
+        return p.x!==p.el.scrollLeft || (dy!==0 && (!dh || Math.abs(dy-dh)>1));
+      }))stop();
+    }
+    function settle(){
+      if(cancelAnchor!==stop)return;
+      scroll();
+      if(cancelAnchor!==stop)return;
+      if(document.hidden||document.activeElement!==target||!target.isConnected||!_svElementoVisible(target)||
+         (window._svDataEpoch||0)!==epoch||!valid())return stop();
+      var moved=Math.abs(target.getBoundingClientRect().top-saved.top)>1;
+      if(moved)align(saved,target);
+      snapshot();
+      if(moved&&!animations.size)stop();
+    }
+    var observer=new window.ResizeObserver(settle);
+    cancelAnchor=stop;
+    for(var n=target;n;n=n.parentElement){
+      parents.push({el:n});
+      observer.observe(n);
+      (n.getAnimations?.()||[]).forEach(function(animation){
+        if(animation.playState==='running' && Number.isFinite(animation.effect?.getComputedTiming().endTime))animations.add(animation);
+      });
+    }
+    snapshot();
+    events.forEach(function(name){document.addEventListener(name,stop,true);});
+    document.addEventListener('scroll',scroll,true);
+    animations.forEach(function(animation){
+      function done(){animations.delete(animation);settle();}
+      animation.finished.then(done,done);
+    });
   }
   function signature(){
     var form=by('ppto-form-view');
@@ -49558,6 +49612,7 @@ window.SVBudgetLevels = (function(){
     mount();
   }
   function retire(){
+    cancelAnchor?.();
     if(!list&&!editor&&!detail)return;
     detach();
     editor=detail=list=closing=null;
@@ -49605,10 +49660,16 @@ window.SVBudgetLevels = (function(){
           window._pptoEditorBase=window._pptoEditandoFbKey=window._pptoEditandoId=null;
           verPpto(origin.key);
           var panel=by('ppto-detalle-view'), target=panel.querySelector(origin.selector);
-          if(!target || _svElementoVisible(target))apply(origin.position,target);
+          var owner=detail;
+          function sameDetail(){
+            return !editor && detail===owner && origin.valid() && owner?.valid() && pptoActualId===origin.key &&
+              by('page-presupuesto')?.classList.contains('active') && !target.disabled && panel.querySelector(origin.selector)===target &&
+              (!target._svEdicionVigente||target._svEdicionVigente(origin.key));
+          }
+          if(!target || _svElementoVisible(target))apply(origin.position,target,sameDetail);
           else {
             // El detalle puede seguir oculto hasta que readiness retire sv-data-pending.
-            var owner=detail, dataEpoch=window._svDataEpoch||0;
+            var dataEpoch=window._svDataEpoch||0;
             function stop(){
               if(cancelDetailFocus!==stop)return;
               cancelDetailFocus=null;
@@ -49630,7 +49691,7 @@ window.SVBudgetLevels = (function(){
                  (target._svEdicionVigente&&!target._svEdicionVigente(origin.key)))return stop();
               if(!_svElementoVisible(target))return;
               stop();
-              apply(origin.position,target);
+              apply(origin.position,target,sameDetail);
             }
             cancelDetailFocus=stop;
             document.addEventListener('sisventas:data-state-changed',restore);
@@ -49675,7 +49736,7 @@ window.SVBudgetLevels = (function(){
     if(!by('page-presupuesto')?.classList.contains('active'))detach();
     else if(editor||detail)mount();
   });
-  return {showDetail:showDetail,beforeEdit:beforeEdit,captureList:captureList,begin:begin,leave:leave};
+  return {position:position,apply:apply,showDetail:showDetail,beforeEdit:beforeEdit,captureList:captureList,begin:begin,leave:leave};
 })();
 
 
@@ -50301,18 +50362,24 @@ window.filtrarClientesDuplicadoPpto = filtrarClientesDuplicadoPpto;
 window.seleccionarClienteDuplicadoPpto = seleccionarClienteDuplicadoPpto;
 window.confirmarDuplicadoPresupuesto = confirmarDuplicadoPresupuesto;
 
-function abrirEditorPpto(id, origenDetalle) {
+function abrirEditorPpto(id, origenDetalle, posicionInicial) {
   if (origenDetalle && !origenDetalle._svEdicionVigente?.(id)) {
     notify('La ficha cambió. Volvé a abrir el presupuesto antes de editar.');
     return false;
   }
-  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){return abrirEditorPpto(id, origenDetalle);});
+  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id)){
+    var inicio=window.SVBudgetLevels?.beforeEdit?.(id,origenDetalle);
+    return window._svBudgetNoticeDetailHost.enterForm(id,function(){return abrirEditorPpto(id,origenDetalle,inicio);});
+  }
   toggleImagenComprobante('ppto', false);
   var p = buscarPptoPorRef(id);
   if (!p) { notify('Presupuesto no encontrado o número duplicado. Abrilo nuevamente desde la lista.'); return false; }
   if (!puedeEditarPresupuestoPermiso(p)) { notify('Sin permisos o presupuesto ya convertido a venta'); return false; }
 
   var returnPoint=window.SVBudgetLevels?.beforeEdit(p.fbKey,origenDetalle);
+  if(returnPoint && posicionInicial && posicionInicial.key===returnPoint.key && posicionInicial.selector===returnPoint.selector && posicionInicial.valid===returnPoint.valid){
+    returnPoint.position=posicionInicial.position;
+  }
   abrirNuevoPresupuesto();
   iaMarcarPresupuesto(p.creadoConIA === true);
   window._pptoEditorBase = JSON.parse(JSON.stringify(p));
