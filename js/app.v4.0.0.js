@@ -35580,12 +35580,19 @@ function buscarPptoPorRef(pptoId) {
 
 var _svPptoVistaActual = null;
 function _pptoContextoVista() {
+  var db=window.fbDB, url=db?.app?.options?.databaseURL, seleccion=window.pptoActualId;
   var actor = window.fbAuth?.currentUser, uid = typeof currentUserUid === 'undefined' ? '' : currentUserUid, role = typeof currentRole === 'undefined' ? '' : currentRole;
   var revision = window.PERMISOS_ROLES?.[role]?.indiceRevision, epoch = window._svOperacionesSesionEpoch || 0;
   var dataEpoch = window._svDataEpoch || 0, route = window.location.hash, view = window._impersonacionOriginal;
-  return function() { return typeof isAuthenticated !== 'undefined' && isAuthenticated && !!actor && !!uid && actor === window.fbAuth?.currentUser && uid === currentUserUid && role === currentRole && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision && epoch === (window._svOperacionesSesionEpoch || 0) && dataEpoch === (window._svDataEpoch || 0) && route === window.location.hash && view === window._impersonacionOriginal && permisoModulo('presupuesto'); };
+  return function() { return typeof isAuthenticated !== 'undefined' && isAuthenticated && !!actor && !!uid &&
+    actor === window.fbAuth?.currentUser && actor.uid === uid && uid === currentUserUid &&
+    db === window.fbDB && url === db?.app?.options?.databaseURL && seleccion === window.pptoActualId &&
+    role === currentRole && revision === window.PERMISOS_ROLES?.[role]?.indiceRevision &&
+    epoch === (window._svOperacionesSesionEpoch || 0) && dataEpoch === (window._svDataEpoch || 0) &&
+    route === window.location.hash && view === window._impersonacionOriginal && permisoModulo('presupuesto'); };
 }
 function _pptoCrearVisor(vigente) {
+  var eventos=['session-ended','session-changed','role-changed','permissions-changed','database-changed'];
   if (_svPptoVistaActual) _svPptoVistaActual.close();
   var origin = document.activeElement, content = document.querySelector('.content'), oldOverflow = content?.style.overflow;
   var scroll = content?.scrollTop, dialog = document.createElement('dialog'); dialog.id = 'ppto-document-preview';
@@ -35594,12 +35601,14 @@ function _pptoCrearVisor(vigente) {
   dialog.innerHTML = '<style>#ppto-document-preview::backdrop{background:rgba(3,8,20,.76)}#ppto-document-preview .ppv-shell{height:100%;display:flex;flex-direction:column;min-height:0}#ppto-document-preview .ppv-head{background:var(--bg2,#101b2e);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border2,#334155);flex-wrap:wrap;flex-shrink:0}#ppto-document-preview .ppv-title{font-size:15px;margin:0;overflow-wrap:anywhere}#ppto-document-preview .ppv-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#ppto-document-preview .ppv-status{margin:0;padding:10px 18px;color:var(--text2,#aebbd0);font-size:13px;background:var(--bg2,#101b2e)}#ppto-document-preview iframe{display:block;flex:1;min-height:0;width:100%;border:0;background:#e2e8f0}#ppto-document-preview [data-ppv-action]{min-height:36px}@media(max-width:600px){#ppto-document-preview{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0}#ppto-document-preview .ppv-head{padding:12px;gap:10px}#ppto-document-preview .ppv-actions{width:100%}#ppto-document-preview .ppv-actions button:last-child{margin-left:auto}}</style><div class="ppv-shell"><header class="ppv-head"><h2 class="ppv-title">Vista previa del presupuesto</h2><div class="ppv-actions"><button type="button" class="btn btn-sm" data-ppv-action="print" disabled><i class="ti ti-printer"></i> Imprimir</button><button type="button" class="btn btn-sm" data-ppv-action="download" disabled><i class="ti ti-download"></i> PDF</button><button type="button" class="btn btn-sm" data-ppv-action="share" disabled><i class="ti ti-share"></i> Compartir</button><button type="button" class="btn btn-sm" data-ppv-close aria-label="Cerrar vista previa"><i class="ti ti-x"></i> Cerrar</button></div></header><p class="ppv-status" role="status" aria-live="polite"><i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite"></i> Cargando presupuesto…</p><iframe title="Documento del presupuesto" hidden></iframe></div>';
   document.body.appendChild(dialog); if (content) content.style.overflow = 'hidden';
   var frame = dialog.querySelector('iframe'), status = dialog.querySelector('[role=status]'), actions = dialog.querySelectorAll('[data-ppv-action]');
-  var api = {key:'',pending:null,active:function(){return dialog.isConnected && dialog.open && vigente();},close:function(){if(!dialog.isConnected)return;dialog.close();dialog.remove();document.removeEventListener('sisventas:data-state-changed',check);window.removeEventListener('hashchange',check);if(content){content.style.overflow=oldOverflow;content.scrollTop=scroll;}if(_svPptoVistaActual===api)_svPptoVistaActual=null;if(origin?.isConnected)origin.focus({preventScroll:true});},error:function(message){if(api.active())status.textContent=message;},setHtml:function(html,title){if(!api.active())return false;dialog.querySelector('.ppv-title').textContent=title;frame.onload=function(){if(!api.active()){api.close();return;}status.textContent='Vista previa lista';actions.forEach(function(b){b.disabled=false;});try{frame.contentDocument.addEventListener('keydown',function(event){if(event.key==='Escape'){event.preventDefault();api.close();}else if(event.key==='Tab'){var inside=Array.from(frame.contentDocument.querySelectorAll('a[href],button:not([disabled]),input,select,[tabindex]')).filter(function(el){return el.getClientRects().length;});if(!inside.length){event.preventDefault();var target=event.shiftKey?dialog.querySelector('[data-ppv-close]'):dialog.querySelector('[data-ppv-action]:not([disabled])');target?.focus();}}});}catch(_){}};frame.hidden=false;frame.srcdoc=html.replace('</head>','<style>@media screen{body{margin:0;padding:24px;background:#e2e8f0}#presupuesto-pdf{background:#fff;max-width:900px;margin:0 auto;padding:28px;box-shadow:0 4px 22px #0f172a1f}.acciones-doc{display:none!important}}@media screen and (max-width:600px){body{padding:10px}#presupuesto-pdf{padding:16px}.header{gap:12px;flex-wrap:wrap}.comp-area{text-align:left}.info-grid{grid-template-columns:1fr}th,td{padding:5px;font-size:11px}.empresa-text{font-size:10px}.tipo-badge{font-size:12px}.comp-num{font-size:18px}}</style></head>');return true;}};
+  var api = {key:'',pending:null,active:function(){return dialog.isConnected && dialog.open && vigente();},close:function(){if(!dialog.isConnected)return;dialog.close();dialog.remove();eventos.forEach(function(name){document.removeEventListener('sisventas:'+name,api.close);});document.removeEventListener('sisventas:page-changed',check);document.removeEventListener('sisventas:data-state-changed',check);window.removeEventListener('hashchange',check);if(content){content.style.overflow=oldOverflow;content.scrollTop=scroll;}if(_svPptoVistaActual===api)_svPptoVistaActual=null;if(origin?.isConnected && vigente())origin.focus({preventScroll:true});},error:function(message){if(api.active())status.textContent=message;},setHtml:function(html,title){if(!api.active())return false;dialog.querySelector('.ppv-title').textContent=title;frame.onload=function(){if(!api.active()){api.close();return;}status.textContent='Vista previa lista';actions.forEach(function(b){b.disabled=false;});try{frame.contentDocument.addEventListener('keydown',function(event){if(event.key==='Escape'){event.preventDefault();api.close();}else if(event.key==='Tab'){var inside=Array.from(frame.contentDocument.querySelectorAll('a[href],button:not([disabled]),input,select,[tabindex]')).filter(function(el){return el.getClientRects().length;});if(!inside.length){event.preventDefault();var target=event.shiftKey?dialog.querySelector('[data-ppv-close]'):dialog.querySelector('[data-ppv-action]:not([disabled])');target?.focus();}}});}catch(_){}};frame.hidden=false;frame.srcdoc=html.replace('</head>','<style>@media screen{body{margin:0;padding:24px;background:#e2e8f0}#presupuesto-pdf{background:#fff;max-width:900px;margin:0 auto;padding:28px;box-shadow:0 4px 22px #0f172a1f}.acciones-doc{display:none!important}}@media screen and (max-width:600px){body{padding:10px}#presupuesto-pdf{padding:16px}.header{gap:12px;flex-wrap:wrap}.comp-area{text-align:left}.info-grid{grid-template-columns:1fr}th,td{padding:5px;font-size:11px}.empresa-text{font-size:10px}.tipo-badge{font-size:12px}.comp-num{font-size:18px}}</style></head>');return true;}};
   function check(){if(!vigente())api.close();}
   dialog.querySelector('[data-ppv-close]').onclick=api.close;
   dialog.addEventListener('keydown',function(event){if(event.key!=='Tab')return;var list=Array.from(dialog.querySelectorAll('button:not([disabled]),iframe:not([hidden])')).filter(function(el){return el.getClientRects().length;}),first=list[0],last=list[list.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}});
   dialog.addEventListener('cancel',function(event){event.preventDefault();api.close();});
   actions.forEach(function(button){button.onclick=async function(){if(!api.active())return api.close();var w=frame.contentWindow;try{if(button.dataset.ppvAction==='print')await w.imprimirVistaPresupuesto(button);else await w.generarPdfPresupuesto(button.dataset.ppvAction==='share'?'compartir':'descargar',button);}catch(error){api.error(error.message||'No se pudo preparar el documento.');}};});
+  eventos.forEach(function(name){document.addEventListener('sisventas:'+name,api.close);});
+  document.addEventListener('sisventas:page-changed',check);
   document.addEventListener('sisventas:data-state-changed',check);window.addEventListener('hashchange',check);dialog.showModal();_svPptoVistaActual=api;return api;
 }
 async function imprimirPresupuestoDesdeListado(ppto) {
@@ -49798,56 +49807,8 @@ function abrirEditorPpto(id) {
 }
 
 function editarPptoParaMigrar(id) {
-  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){editarPptoParaMigrar(id);});
-  var p = buscarPptoPorRef(id);
-  if (!p) return;
-
-  // Abrir el formulario (inicializa y muestra ppto-form-view)
-  abrirNuevoPresupuesto();
-  window._pptoEditorBase = JSON.parse(JSON.stringify(p));
-  window._pptoEditandoFbKey = p.fbKey;
-  window._pptoEditandoId    = p.id;
-
-  setTimeout(function() {
-    // Número
-    var numEl = document.getElementById('pp-numero');
-    if (numEl) numEl.value = p.id;
-
-    // Cliente — el campo es un buscador, seteamos el valor directamente
-    var cliEl = document.getElementById('pp-cli');
-    if (cliEl) cliEl.value = p.cliente || '';
-
-    // Fecha
-    var fechaEl = document.getElementById('pp-fecha');
-    if (fechaEl) {
-      // Convertir formato dd/mm/aaaa o aaaa-mm-dd
-      var fecha = p.fecha || '';
-      if (fecha.includes('/')) {
-        var parts = fecha.split('/');
-        if (parts.length === 3) fecha = parts[2] + '-' + parts[1].padStart(2,'0') + '-' + parts[0].padStart(2,'0');
-      }
-      fechaEl.value = fecha;
-    }
-
-    // Vencimiento (readonly, lo seteamos directamente)
-    var vencEl = document.getElementById('pp-venc');
-    if (vencEl) vencEl.value = p.vence || '';
-
-    // Descuento
-    var descEl = document.getElementById('pp-descuento');
-    if (descEl) {
-      descEl.disabled = false;
-      descEl.readOnly = false;
-      descEl.removeAttribute('disabled');
-      descEl.removeAttribute('readonly');
-      descEl.value = pptoNumeroGuardado(p.descuentoGeneral ?? p.descuentoPct ?? p.porcentajeDescuento ?? p.descuento);
-    }
-
-    pptoCargarItemsEnEditor(p);
-
-    calcPpTotales();
-    notify('Presupuesto ' + p.id + ' abierto para editar — agregá los ítems y guardá');
-  }, 150);
+  // Los presupuestos sin ítems usan los mismos permisos, título y retorno.
+  return abrirEditorPpto(id);
 }
 
 function verPpto(id) {
@@ -49861,6 +49822,7 @@ function verPpto(id) {
   // refresca Firebase, las acciones deben volver al mismo registro exacto.
   window.SVBudgetLevels?.showDetail(p.fbKey || p.id || id);
   pptoActualId = p.fbKey || p.id || id;
+  if (window._svPptoVistaActual && !window._svPptoVistaActual.active()) window._svPptoVistaActual.close();
   _hide('ppto-list-view');
   _block('ppto-detalle-view');
   _hide('ppto-form-view');
@@ -50058,9 +50020,9 @@ function verPpto(id) {
     '<tr><td colspan="'+(mostrarComparacion ? '9' : '5')+'" style="padding:16px;text-align:center">' +
       '<div style="color:var(--text3);font-size:13px;margin-bottom:8px">Este presupuesto no tiene ítems guardados en Firebase.</div>' +
       '<div style="font-size:12px;color:var(--text3);margin-bottom:10px">Total del presupuesto: <strong>$' + (parseFloat(p.total)||0).toLocaleString('es-AR') + '</strong></div>' +
-      '<button class="btn btn-sm" onclick="editarPptoParaMigrar(\'' + jsStringAttr(p.fbKey||p.id) + '\')" style="color:var(--blue);border-color:var(--blue)">' +
+      (puedeEditarPresupuestoPermiso(p) ? '<button class="btn btn-sm" onclick="editarPptoParaMigrar(\'' + jsStringAttr(p.fbKey||p.id) + '\')" style="color:var(--blue);border-color:var(--blue)">' +
         '<i class="ti ti-edit"></i> Abrir para editar y guardar ítems' +
-      '</button>' +
+      '</button>' : '') +
     '</td></tr>';
 
     var puedeVerMargenPpto = puedeVerMargenPresupuesto();
@@ -51472,6 +51434,7 @@ function volverListaPpto() {
   if (window.SVBudgetLevels) return window.SVBudgetLevels.leave(arguments[0],finish);
   return finish();
   function finish(){
+  window._svPptoVistaActual?.close();
   if (window.svDrafts) window.svDrafts.leave('presupuesto');
   if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.ownsPointView('presupuesto'))return window._svBudgetNoticeDetailHost.back();
   window.SVProjects?.resetBudgetContext();

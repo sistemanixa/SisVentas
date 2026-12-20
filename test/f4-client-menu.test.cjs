@@ -56,3 +56,19 @@ test('Cambio de contexto retira controles y fuerza reconstrucción del listado',
  c.svRetirarControlesClientes();a.equal(c._clientesUltimoRenderVersion,-1);
  a.ok(controls.every(x=>x.disabled));
 });
+test('Dependencia de baja cargada tras montar la fila sólo habilita una sede autorizada',()=>{
+ const {c,list}=menu();
+ delete c.SVGuardedWrites;
+ const active=()=>list().filter(tag=>tag.includes('title="Dar de baja domicilio principal"')).length;
+ a.equal(active(),0);
+ const tbody=c.document.getElementById('cli-tbody');
+ const rendered=tbody.innerHTML;
+ vm.runInContext(fs.readFileSync('js/core/guarded-writes.js','utf8'),c);
+ a.equal(typeof c.SVGuardedWrites.equal,'function');
+ a.equal(tbody.innerHTML,rendered);
+ a.equal(active(),1);
+ c.tienePermiso=key=>key==='clientes.editar';
+ a.equal(active(),0);a.match(list().join(''),/toggleActivoCliente/);
+ c.tienePermiso=()=>false;
+ a.doesNotMatch(list().join(''),/toggleActivoCliente|eliminarCliente/);
+});

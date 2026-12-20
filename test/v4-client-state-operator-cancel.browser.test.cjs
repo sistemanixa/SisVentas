@@ -43,7 +43,12 @@ for(const width of [390,1280])for(const action of actions)test('Clientes operado
   const row=page.locator('#cli-tbody .cli-grupo-row[data-cid="'+(action==='reactivar'?'inactive':action==='baja-domicilio'||action==='secundario'||linked?'unified':'alone')+'"]');await row.waitFor();
   if(action==='baja-domicilio'||action==='reactivar'||linked){
    // dev-module-audit omite este módulo de la página de ensayo.
-   if(!await page.evaluate(()=>!!window.SVGuardedWrites))await page.addScriptTag({url:new URL('/js/core/guarded-writes.js',local.url).href});
+   if(!await page.evaluate(()=>!!window.SVGuardedWrites)){
+    if(action==='baja-domicilio')assert.equal(await row.getByRole('button',{name:'Dar de baja domicilio principal',exact:true}).isDisabled(),true);
+    await page.addScriptTag({url:new URL('/js/core/guarded-writes.js',local.url).href});
+    await page.evaluate(()=>renderTablaClientes());
+   }
+   if(action==='baja-domicilio')assert.equal(await row.getByRole('button',{name:'Dar de baja domicilio principal',exact:true}).isEnabled(),true);
    assert.equal(await page.evaluate(()=>typeof window.SVGuardedWrites?.equal==='function'&&typeof window.SVLaborWrites?.atomic==='function'&&typeof window.SVClientAccountHost?.prepareWrite==='function'),true);
   }
   if(action==='eliminar'){
