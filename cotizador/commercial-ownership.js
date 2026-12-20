@@ -49,8 +49,8 @@ function originalAuthor(record,domain,budgets){
  return {name:String(candidate.creadorOriginalNombre||created?.usuario||candidate.creadaPor||candidate.creadoPor||candidate.usuario||candidate.empleado||'Sin registrar'),uid:candidate.creadorOriginalUid||candidate.creadaPorUid||candidate.creadoPorUid||candidate.empleadoUid||''};
 }
 function historicalConversionAudit(record,budgets){
- if(Object.values(record.audit||{}).some(e=>e.tipo==='conversion_presupuesto_venta'))return null;
  const sourceKey=linkedBudgetKey(record.presupuestoFbKey),source=sourceKey?budgets?.[sourceKey]:null;if(!source)return null;
+ if(Object.values(record.audit||{}).some(e=>e.tipo==='conversion_presupuesto_venta'))return null;
  const events=Object.values(source.audit||{}).filter(e=>e.usuario&&e.fecha&&(/Cliente considerado visto y aceptado al convertir a venta/i.test(e.accion||'')||e.tipo==='conversion_presupuesto_venta'));
  if(events.length!==1)return null;
  const event=events[0],author=originalAuthor(record,'ventas',budgets);
@@ -111,8 +111,11 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
    const [group,name]=a.split('.'),value=c.permissions[actor.role]?.acciones?.[group]?.[name];return typeof value==='boolean'?value:actor.role==='admin';
   }))throw fail(403,'Módulo no habilitado para este rol');
  }
+ function needsDirectory(candidate){
+  return !Object.hasOwn(candidate,'responsableUid')&&!['creadaPorUid','creadoPorUid','usuarioUid','empleadoUid'].some(k=>candidate[k]);
+ }
  async function legacyPeople(c,candidate){
-  if(!c.scoped||Object.hasOwn(candidate,'responsableUid')||['creadaPorUid','creadoPorUid','usuarioUid','empleadoUid'].some(k=>candidate[k]))return;
+  if(!c.scoped||!needsDirectory(candidate))return;
   if(!c.peopleTask)c.peopleTask=(async()=>{
    const values=await Promise.allSettled([read('sv_usuarios'),read('sv_chat_roles')]),error=values.find(r=>r.status==='rejected');if(error)throw error.reason;
    c.people=profiles(values[0].value,values[1].value);
@@ -182,10 +185,13 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
    useCollectionReader?records:actor.role==='admin'?{}:Object.values(records).filter(r=>!Object.hasOwn(r,'responsableUid')),
    useCollectionReader?listReadConcurrency:6):null;
   if(c.scoped)for(const r of Object.values(records)){
-   const source=domain==='ventas'?budgets?.[linkedBudgetKey(r?.presupuestoFbKey)]:null,candidate=Object.hasOwn(r,'responsableUid')?r:source||r;
-   // Sólo la resolución histórica por nombre necesita el directorio completo
-   // para detectar homónimos. No volver a leer permisos de todos los roles.
+   if(Object.hasOwn(r,'responsableUid'))continue;
+   const candidate=ownerSource(r,domain,budgets).record;
+   if(!needsDirectory(candidate))continue;
+   // Una sola espera por el directorio completo de esta petición. También
+   // cubre las filas históricas siguientes y la detección de homónimos.
    await legacyPeople(c,candidate);
+   break;
   }
   return {c,records,budgets};
  }
