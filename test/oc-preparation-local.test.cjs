@@ -121,3 +121,14 @@ test('F2 nunca recupera la colección de pendientes para comprobar su ausencia',
  a.equal(db.count(),0);
  a.equal(db.point('sv_purchase_pending/other/body').length,100000);
 });
+test('F2 bloquea preparación con índice ausente o lista codificada como array',async t=>{
+ const {db,run,first,file}=await setup(t,100);
+ db.mutate('sisventas/listas_materiales',[{ventaId:db.point(sale).id}]);
+ await a.rejects(run(first),{code:'SV_PURCHASE_PREPARATION_READ'});
+ a.equal(db.count(),0);
+ db.mutate('sisventas/listas_materiales',null);
+ const sql=new (require('node:sqlite').DatabaseSync)(file);
+ try{sql.exec('DROP INDEX oc_material_sale');}finally{sql.close();}
+ await a.rejects(run(first),{code:'SV_PURCHASE_PREPARATION_READ'});
+ a.equal(db.count(),0);
+});

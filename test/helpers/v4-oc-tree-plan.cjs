@@ -38,7 +38,7 @@ async function plan({coordinatedSession,initial,readPoint,databaseId,cutId,ident
  // already present, bounded search buckets; never replace an OLD by a hash.
  // Point readers only assemble values already captured. The receiver checks
  // the exact set of descendants inside its transaction before applying.
- if(readPoint&&Object.keys(old).length>318){
+ if(readPoint&&Object.keys(old).length>320){
   const groups=new Map();
   for(const p of Object.keys(old)){
    if(!/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\//.test(p))continue;

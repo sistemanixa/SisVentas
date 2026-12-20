@@ -33,9 +33,18 @@ async function fixture(t,{setup,afterSeed,storeFactory,preparationFactory=Store.
   const memory=new Map(),storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
   const common={capture:()=>identity,current:active,databaseId:new URL(Command.databaseURL).searchParams.get('ns'),cutId,readFresh,
    operationId:()=>purpose+'01'};
+  // Valid only for this invocation. A later query reads its own proof.
+  let verified;
   const send=async intent=>{
    a.ok(!commands[purpose]);commands[purpose]=structuredClone(intent);
-   const p=open();try{return await p.send(purpose,intent);}finally{p.close();}
+   const p=open();
+   try{
+    const ack=await p.send(purpose,intent);
+    a.ok(active()&&ack?.committed===true&&ack.operationId===intent.operationId&&
+     ['committed','replay'].includes(ack.status)&&Number.isSafeInteger(ack.decisionRevision)&&ack.decisionRevision>0);
+    verified=structuredClone(ack);
+    return ack;
+   }finally{p.close();}
   };
   if(purpose==='receipt'){
    const port=Joint.client(send,q=>readFresh('sv_purchase_receipt_origins/v1/'+q.operationId)).create({current:active,actor:identity,cutId});
@@ -47,7 +56,9 @@ async function fixture(t,{setup,afterSeed,storeFactory,preparationFactory=Store.
    await client.submit({orderKey,expectedHash:F.sourceDigest(order),declaration:{kind:'incorrect-entry',reason:'Ingreso incorrecto ficticio',
     receiptIds:['receipt01'],quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'}});
   }
-  a.equal(memory.size,0);return recover(purpose);
+  a.equal(memory.size,0);
+  a.ok(active()&&verified&&verified.operationId===commands[purpose].operationId);
+  return {...verified,status:'replay'};
  }
  function readOC(id){
   const p=require('./oc-point-backup.cjs').open({file,current,databaseURL:Command.databaseURL,storeFactory,

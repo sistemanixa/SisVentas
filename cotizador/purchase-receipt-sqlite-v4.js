@@ -66,6 +66,7 @@ function open(file,databaseId){
   }
   const indexed=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='oc_material_sale' AND tbl_name='oc_data'").get();
   function materialKeys(field,value){
+   ensure(indexed&&!ancestor.get('sisventas')&&!ancestor.get('sisventas/listas_materiales'));
    ensure(['ventaFbKey','ventaId'].includes(field)&&typeof value==='string'&&value.length>0);
    const rows=db.prepare("SELECT path FROM oc_data INDEXED BY oc_material_sale WHERE path GLOB 'sisventas/listas_materiales/*/venta*' AND value=? ORDER BY path").all(JSON.stringify(value));
    const keys=[];
@@ -98,7 +99,7 @@ function open(file,databaseId){
    ensure(leaves>0&&rows.n<n+64&&rows.leaves===leaves);
    return n;
   }
-  return {read,one,hasPending,exactSearch,...(indexed?{materialKeys}:{})};
+  return {read,one,hasPending,exactSearch,materialKeys};
  }
  function snapshot(){
   const db=connect(true);
@@ -143,7 +144,7 @@ function open(file,databaseId){
   const scoped=fn=>(...args)=>{ensure(active);return fn(...args);};
   try{
    const result=fn({read:scoped(access.read),one:scoped(access.one),hasPending:scoped(access.hasPending),exactSearch:scoped(access.exactSearch),
-    ...(access.materialKeys?{materialKeys:scoped(access.materialKeys)}:{}),write:scoped(write),
+    materialKeys:scoped(access.materialKeys),write:scoped(write),
     insert:scoped(ack=>ensure(ackInsert.run(ack.operationId,JSON.stringify(ack),digest(ack)).changes===1))});
    active=false;
    ensure(!result?.then);
