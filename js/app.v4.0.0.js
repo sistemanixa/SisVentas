@@ -11566,6 +11566,13 @@ function _limpiarDatosSesionEnMemoria() {
   empData = {};
   clientesData = [];
   invalidarCacheClientes();
+  // Sin conciliación vigente, Dashboard debe calcular desde las ventas de la sesión.
+  window._ccMapActual = null;
+  window._ccExtractoActual = null;
+  window._ccVistaExtractoActual = null;
+  window._ccNombreActual = '';
+  window._ccCuentaKeyActual = '';
+  window._ccClienteKeyActual = '';
   gastosData = [];
   todasNotifs = [];
   window.usuariosData = [];
