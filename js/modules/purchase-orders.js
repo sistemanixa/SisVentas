@@ -1998,9 +1998,7 @@
     // Ya no aparece ni interviene en las métricas del circuito operativo.
   }
 
-  function showOrdersTab(tab) {
-    state.activeTab = tab === 'lists' ? 'lists' : 'orders';
-    renderPageShell();
+  function syncOrdersTab(tab) {
     document.querySelectorAll('.oc2-tab').forEach(function (button) { button.classList.toggle('active', button.dataset.tab === tab); });
     var orders = document.getElementById('oc2-orders');
     var lists = document.getElementById('oc2-lists');
@@ -2008,6 +2006,12 @@
     if (searchbar) searchbar.style.display = tab === 'orders' ? 'flex' : 'none';
     if (orders) orders.style.display = tab === 'orders' ? '' : 'none';
     if (lists) lists.style.display = tab === 'lists' ? '' : 'none';
+  }
+
+  function showOrdersTab(tab) {
+    state.activeTab = tab === 'lists' ? 'lists' : 'orders';
+    renderPageShell();
+    syncOrdersTab(state.activeTab);
     if (tab === 'lists') renderLists(); else renderOrders();
   }
 
@@ -2793,8 +2797,19 @@
     state.legacyEpoch++;
     state.legacyRead = null;
     state.orders = [];window.ordenesData=[];
-    var orderList = document.getElementById('oc2-orders');
-    if (orderList) orderList.innerHTML = '';
+    // Una suscripción vencida también puede provocar el retiro sin evento de sesión.
+    var materialModal = document.getElementById('oc-material-list-modal');
+    if (materialModal) materialModal.style.display = 'none';
+    ['oc2-orders','oc2-lists','oc-material-list-modal-title','oc-material-list-modal-body'].forEach(function(id) {
+      var node = document.getElementById(id);
+      if (node) node.innerHTML = '';
+    });
+    ['oc2-total','oc2-buy','oc2-general'].forEach(function(id) {
+      var node = document.getElementById(id);
+      if (node) node.textContent = '';
+    });
+    if (state.activeTab === 'lists') syncOrdersTab('orders');
+    state.materialVisit = null;
     state.lists = [];
     state.inventoryDeferred=false;
     state.inventory = {};
@@ -2905,7 +2920,9 @@
       exteriorPageEntered=false;clearPurchaseScreenLoaders();stopExteriorDraftStatuses(true);stopExteriorDraftCards(true);suspendExteriorRequests();
     }
   });
-  document.addEventListener('visibilitychange',function(){if(document.hidden){stopExteriorDraftStatuses(true);stopExteriorDraftCards(true);suspendExteriorRequests();}else {if(state.inventoryDeferred){
+  document.addEventListener('visibilitychange',function(){if(document.hidden){stopExteriorDraftStatuses(true);stopExteriorDraftCards(true);suspendExteriorRequests();}else {
+      if (state.started && (!sameReadContext(state.readContext) || !canReadPurchases())) {reset();return;}
+      if(state.inventoryDeferred){
       refreshInventoryView();
       if(state.started && sameReadContext(state.readContext) && canReadPurchases()){
         refreshMaterialStock();
