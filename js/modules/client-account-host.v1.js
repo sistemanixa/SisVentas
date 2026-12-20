@@ -212,7 +212,11 @@ function install(root){
    return pending||load();
   }
   return pending||(el('modal-pago-cuenta')?refresh():load());}endList();
-  if(opening===entry)opening=null;
+  if(opening===entry){
+   opening=null;
+   // La pantalla pudo dibujarse esperando clientAccounts antes de elegir las fuentes clásicas.
+   root.SVDataReadiness?.render?.();
+  }
   // La comprobación de disponibilidad retiró el mapa al entrar. Reanudar sólo el retorno clásico.
   root.SVClientAccountLegacyReconcile?.handoff?.();
   return typeof legacy==='function'?legacy():original.svCargarDatosDePaginaActual?.('cuentacorriente');}catch(error){if(entry&&!currentEntry(entry))return;reportFailure(error);}finally{if(opening===entry)opening=null;}}
