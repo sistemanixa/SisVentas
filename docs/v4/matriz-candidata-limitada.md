@@ -2,7 +2,9 @@
 
 **Decisión de este corte**. Conservar la operación vigente de V3 en su origen. Mantener V4 en un entorno aislado de prueba hasta garantizar continuidad de recepción, ausencia de intentos sin conciliar y control de los escritores. No hay autorización de publicación ni de limpieza real.
 
-El corte de interfaz `85eea3b3` reúne cambios validados en varios cortes. Las referencias incluyen las capas externas `002DFC1C` y `A67F7CE5` (esta última en el paquete de Coordinación para `85eea3b3`), V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
+El corte de interfaz `807f3f83` reúne cambios validados en varios cortes. Las referencias incluyen las capas externas `002DFC1C` y `A67F7CE5` (esta última en el paquete de Coordinación para `85eea3b3`), V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
+
+En Chrome aislado, `807f3f83` con `A67F7CE5` recuperó la posición y el foco al volver del editor al presupuesto y de allí a Notificaciones en 390, 820 y 1280 px. La diferencia máxima al terminar la animación fue de 0,68 px. En `85eea3b3` se había observado una diferencia de 307,85 px en móvil. El ajuste conserva la posición previa al segundo pintado y sólo retira el aviso del editor si sigue siendo el mismo. Los controles de Ver compras y del menú de WhatsApp sobre la capa nueva se hicieron a 390 y 1280 px sin enviar mensajes.
 
 ## Riesgo de duplicación al volver de versión
 
@@ -10,9 +12,11 @@ En memoria, tras perder la respuesta de OC-0001 de V4, V3 no detectó el intento
 
 En cobros, la misma pestaña y el origen principal compartieron el diario. V3 detectó el intento y confirmó por identificador y huella con un solo cobro. En una base alternativa ficticia el diario con sufijo quedó fuera de la vista de V3 y repetir voluntariamente un pago de 20 sobre una venta histórica llevó el total a 40. En ventas convertidas el servicio 22f rechazó el pago V3 por falta de ciclo. No deducir la base del intento ni copiar el diario entre versiones.
 
-La [recepción parcial](recepcion-parcial-entre-versiones.md) exige cotejar la cantidad física por fila. En RAM, V4 aplicó una de dos unidades y perdió el acuse. Tras proyectar, V3 admitió una segunda confirmación manual sobre la fila renovada. El segundo identificador completó la orden. Resolver el primero no deshizo esa segunda operación. Otra pestaña puede no compartir el diario, incluso en el mismo origen web.
+La [recepción parcial](recepcion-parcial-entre-versiones.md) exige cotejar la cantidad física por fila. En RAM, V4 aplicó una de dos unidades y perdió el acuse. Tras proyectar, V3 admitió una segunda confirmación manual sobre la fila renovada. El segundo identificador completó la orden. El ensayo no montó historial ni dependencias financieras. Conservar V3 sola no identifica la entrega física. Exigir constancia independiente por remito, línea, SKU y destino. Resolver el primero no deshizo esa segunda operación. Otra pestaña puede no compartir el diario, incluso en el mismo origen web.
 
 En [entregas de OT entre pestañas](entregas-entre-pestanas.md), una ventana anterior sin prueba que confirmó segunda sobre el mismo producto generó un ajuste indebido en modo compatible. Para el corte exigir `otDeliveryStockVersion` numérico 1 en el servicio, verificar la pareja de módulos actualizada en cada pestaña y excluir los servicios anteriores. El rechazo conserva la primera entrega. Si la disponibilidad cambió, revisar los datos actuales antes de iniciar una entrega nueva.
+
+El [armado V3 con prueba de stock](actualizacion-v3-ot.md) es una copia de ensayo. Antes de una eventual distribución quedan pendientes el versionado, los marcadores y la comprobación de cada pestaña. El [contraste de conversión con cambio de perfil](conversion-perfil-85.md) distingue la recuperación por titular de la autorización de escritura efectiva.
 
 ## Alcance por operación
 
