@@ -6,6 +6,9 @@ Mediciones locales en Node con datos sintéticos. Cada comparación usa el mismo
 | --- | --- | --- | --- |
 | Ventas, vendedor, 20 resultados de búsqueda | 1,83 → 1,72 | 24 → 4 lecturas | 0 → 0 |
 | Ventas, abrir el detalle | 1,62 → 1,01 | 4 → 4 lecturas | 1 → 1 por historial |
+| Presupuesto asignado, guardar título | 1,65 → 2,43 | 3 → 2 | 0 → 0 |
+| Presupuesto asignado, convertir en venta desde ficha | 64,39 → 78,56 | 11 → 11 | 4 → 3 |
+| Vuelta inmediata a presupuesto | 30,76 → 30,05 | 0 → 0 | 2 → 2 |
 | Clientes, administrador, 450 fichas hasta solicitar render | 89,11 → 0,60 | 3 suscripciones en ambos | 0 → 0 |
 | Alta de cliente hasta volver de guardar | 1,77 → 0,92 | 3 → 0 lecturas adicionales | 1 → 1 POST |
 | Alta de sede | 1,67 → 0,68 | 3 → 0 lecturas adicionales | 1 → 1 POST |
@@ -16,6 +19,21 @@ Mediciones locales en Node con datos sintéticos. Cada comparación usa el mismo
 En b50ac416 Ventas reutiliza los resúmenes propios validados durante la paginación. La lectura del original por sí sola no acredita el saldo. El historial configurado usa un lector separado. La edición de Clientes aprovecha las instantáneas activas y mantiene la comparación de versiones y la actualización coordinada de índices. Una alta genera la clave localmente. Consulta y guardado se cronometraron por separado. La consulta evita esperas fijas si la preparación aún cabe en el turno actual.
 
 En b6430824 se solapan la lectura de la OT y el vínculo del técnico. La prueba muestra una etapa menos sin mejora de tiempo local. La nota del reclamo ya era directa y se midió con el mismo código. La entrega conserva la prueba de stock y el comprobante coordinado.
+
+En 24c8f24f el título se edita desde una lista vigente con igualdad del original. Al convertir desde ficha se usa la asignación explícita para orientar la consulta de Firebase y se conserva el bloqueo de operación. El servidor sigue resolviendo la escritura coordinada y la vuelta por vínculos, pagos y existencias. Se midieron menos consultas, sin mejora de duración acreditada. Los controles están en `test/qa-budget866.test.cjs`.
+
+## Ver venta desde Cuenta o Cobranzas
+
+La búsqueda de la referencia y el detalle usan la misma generación del índice. Se mantiene la comprobación final de cobertura. Antes se iniciaba una segunda ventana de lecturas para el detalle. Control con administrador, venta de 200, pago previo de 20 y saldo 180 visible en el HTML. Cinco pares alternados tras calentamiento, en memoria, sin escritura.
+
+| Perfil entregado, lectura del original por servicio | ms hasta saldo | SDK | GET servidor |
+| --- | --- | --- | --- |
+| Cuenta | 4,175 → 4,298 | 8 → 5 | 2 → 2 |
+| Cobranzas | 5,529 → 4,128 | 12 → 9 | 2 → 2 |
+
+La opción `saleOriginalSDK` permanece apagada. Con la opción en el ensayo de administrador, el original de venta pasó del servicio al SDK. Se exige acceso vigente a Ventas y detalle y no se reintenta por HTTP si se deniega el acceso. El historial completo conserva el servicio porque no hay garantía de actualización integral de la proyección de pagos. Para los demás roles el responsable inferido no acredita titularidad explícita.
+
+En la medición inicial del cambio de canal, Cuenta pasó de 6,049 a 3,366 ms y Cobranzas de 8,196 a 3,147 ms. Se sustituyó uno de los dos GET comerciales por un GET SDK. En una medición separada con esa opción, compartir la revisión del índice bajó de 9 a 6 lecturas SDK en Cuenta y de 13 a 10 en Cobranzas. Se mantuvo un GET de historial. Los tiempos respectivos fueron de 6,441 a 6,334 ms y de 5,546 a 6,129 ms. No combinar tiempos entre series. Control en `test/v4-payment-sale-original.test.cjs`.
 
 ## Recepción en el árbol de desarrollo
 

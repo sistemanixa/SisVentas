@@ -54,7 +54,12 @@ async function start(resume){
    const cfg=(await root.fbGet(root.fbRef(context.db,'sv_commercial_pages_config'))).val();
    if(sequence!==bootSequence||!same(context,capture()))return;
    enabled=cfg?.ready===true&&cfg.schema===1&&cfg.nativeCollectionsReady===true&&cfg.nativeCollectionsSchema===1;
-   reader=enabled?(root.SVCommercialPagesReader.createShared||root.SVCommercialPagesReader.create)({sdk:{ref:root.fbRef,get:root.fbGet,query:root.fbQuery,orderByKey:root.fbOrderByKey,startAt:root.fbStartAt,limitToFirst:root.fbLimitToFirst},capture,readiness:root.SVDataReadiness,detailRead:async(kind,id,c)=>kind==='sales'?(await root.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(id))).record:(await root.fbGet(root.fbRef(c.db,'sisventas/pagos/'+id))).val()}):null;
+   reader=enabled?(root.SVCommercialPagesReader.createShared||root.SVCommercialPagesReader.create)({sdk:{ref:root.fbRef,get:root.fbGet,query:root.fbQuery,orderByKey:root.fbOrderByKey,startAt:root.fbStartAt,limitToFirst:root.fbLimitToFirst},capture,readiness:root.SVDataReadiness,detailRead:async(kind,id,c)=>{
+    if(kind!=='sales')return (await root.fbGet(root.fbRef(c.db,'sisventas/pagos/'+id))).val();
+    if(root.SISVENTAS_FUNCTIONS?.saleOriginalSDK===true&&c.role==='admin'&&root.permisoModulo?.('detalle')===true)
+     return root.SVCommercialPagesReader.saleOriginal(root,id,c,()=>c.valid()&&same(c,capture())&&active());
+    return (await root.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(id))).record;
+   }}):null;
    bootContext=context;bootReady=true;if(!enabled)endList();
   })().finally(()=>{if(sequence===bootSequence){bootTask=null;bootTaskContext=null;}});
  }
@@ -133,7 +138,7 @@ async function action(kind,key,node){if(!active()||actions.has(key))return;const
  const required=root.SISVENTAS_FUNCTIONS?.paymentReceiptViewVersion;
  if(required!==undefined&&(required!==1||root.SVFinancialCommands?.paymentReceiptViewVersion!==1))throw Error('No se pudo verificar el guardado seguro de cobros. Actualizá la aplicación antes de continuar.');
  annulling.set(key,context);paintAnnulButton(key,true);const result=await root.SVFinancialCommands.annul(key,saleKey,{motivo:reason,fecha:root.svFechaLocalISO()});if(!result)throw Error('Actualizá el guardado de cobros antes de anular.');if(!current()||root.tienePermiso?.('cobranzas.anular')!==true)return;root.notify?.('Cobro anulado · saldo actualizado');return refresh(true);}
- if(kind==='sale'){const full=await reader.detail('sales',row.saleKey);if(!same(context,capture()))return;root._svPagedCollectionSelected=null;const record={...full.record,fbKey:row.saleKey},at=(root.ventasList||[]).findIndex(item=>item.fbKey===record.fbKey);if(at<0)(root.ventasList||(root.ventasList=[])).push(record);else root.ventasList[at]=record;return root.irAVentaDesdeCobranza?.(record.id||record.fbKey);}
+ if(kind==='sale'){const full=await reader.detail('sales',row.saleKey);if(!current()||row.saleKey!==saleKey||!state?.rows.includes(row))return;root._svPagedCollectionSelected=null;const record={...full.record,fbKey:row.saleKey},at=(root.ventasList||[]).findIndex(item=>item.fbKey===record.fbKey);if(at<0)(root.ventasList||(root.ventasList=[])).push(record);else root.ventasList[at]=record;return root.irAVentaDesdeCobranza?.(record.id||record.fbKey);}
  if(kind==='receipt')return previewReceipt(row,node,current);
  const result=await reader.detail('payments',key);if(!same(context,capture()))return;root._svPagedPaymentDetail=result.record;
  if(kind==='document')return root.verOAdjuntarDocumentoCobro?.(key,result.summary.hasReceipt);

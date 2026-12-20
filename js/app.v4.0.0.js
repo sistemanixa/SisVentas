@@ -9531,6 +9531,7 @@ const SV_PUNTO_ARCA=3;
 var SISVENTAS_FUNCTIONS = {
   paymentReceiptViewVersion: 1,
   paymentReceiptInline: false,
+  saleOriginalSDK: false,
   emitirFactura: 'https://southamerica-east1-nixa-sisventas.cloudfunctions.net/emitirArca',
   salePaymentHistoryReader: 'https://sv-sale-payment-read-171899432710.us-central1.run.app',
   cotizadorProveedor: 'https://cotizador-171899432710.southamerica-east1.run.app',

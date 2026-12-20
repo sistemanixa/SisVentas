@@ -172,7 +172,7 @@ async function performResume(){
  paused=false;lastRevision=coverage.revision;lastGeneration=coverage.generation;ensure(false,true);if(meta&&(coverage.revision!==meta.revision||coverage.generation!==meta.generation))return refresh(true);
  }catch(error){if(at!==epoch||!same(c,capture()))return;retireVerified();searchStatus('No se pudo verificar el listado. Volvé a actualizar.');}
 }
-async function hydrate(id,intent){const c=capture(),result=await (intent?.reader||reader).detail('sales',id);if(!same(c,capture())||intent&&!currentSaleOpening(intent))return null;if(intent?.snapshot&&(result.revision!==intent.snapshot.revision||result.generation!==intent.snapshot.generation))throw Error('El listado cambió. Volvé a abrir la venta.');const record={...result.record,fbKey:id},index=(root.ventasList||[]).findIndex(v=>v.fbKey===id);if(index>=0)root.ventasList[index]=record;else(root.ventasList||(root.ventasList=[])).push(record);root._svPagedSaleDetail=result.summary;return record;}
+async function hydrate(id,intent,resolved){const c=capture(),result=resolved||await (intent?.reader||reader).detail('sales',id);if(!same(c,capture())||intent&&!currentSaleOpening(intent))return null;if(intent?.snapshot&&(result.revision!==intent.snapshot.revision||result.generation!==intent.snapshot.generation))throw Error('El listado cambió. Volvé a abrir la venta.');const record={...result.record,fbKey:id},index=(root.ventasList||[]).findIndex(v=>v.fbKey===id);if(index>=0)root.ventasList[index]=record;else(root.ventasList||(root.ventasList=[])).push(record);root._svPagedSaleDetail=result.summary;return record;}
 function clearSaleDetail(message,busy=false,central=false){
  root._ventaDetalleActual=null;root._ventaDetActualId=null;root._svPagedSaleDetail=null;
  const panel=document.getElementById('venta-detalle-view');if(!panel){text('ventas-search-status',message);return;}
@@ -213,12 +213,17 @@ async function openSale(reference){
    intent.started=intent.paymentOpening.read(id);
    intent.started.catch(()=>{});
   }
+  let resolved;
   if(!id){const bytes=new TextEncoder().encode(String(reference)),digest=await root.crypto.subtle.digest('SHA-256',bytes);
    if(!currentSaleOpening(intent))return;
-   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');id=(await intent.reader.lookup(reference,hash)).id;
+   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+   if(intent.reader.saleByReference){
+    resolved=await intent.reader.saleByReference(reference,hash);
+    id=resolved.record.fbKey;
+   }else id=(await intent.reader.lookup(reference,hash)).id;
   }
   if(!currentSaleOpening(intent))return;
-  const record=await hydrate(id,intent);
+  const record=await hydrate(id,intent,resolved);
   if(record&&currentSaleOpening(intent)){intent.paymentOpening.commit(record);root._svPagedOpening=true;try{root.verDetalleVenta?.(record.id||record.fbKey);}finally{root._svPagedOpening=false;}panel?.removeAttribute('aria-busy');detailIntent=null;}
  }catch(e){if(detailIntent===intent&&same(intent.context,capture())){clearSaleDetail('No se pudo abrir la venta. Volvé a intentarlo.');if(e.name!=='AbortError')root.notify?.(e.message);}}
  finally{intent.close?.();if(detailIntent===intent){intent.paymentOpening?.cancel();detailIntent=null;clearSaleDetail('No se pudo abrir la venta. Volvé a intentarlo.');}}
