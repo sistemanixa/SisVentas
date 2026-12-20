@@ -90,6 +90,11 @@ function installClientGroupCommercial({source,cutId,databaseId}){
   const storage=require('./client-group-vault-v4').createClientGroupVault({bucket:admin.storage().bucket(name),databaseId,cutId});
   clientGroupCommercial.install({databaseId,cutId,authority,storage});
 }
+if(process.env.CLIENT_GROUP_COMMIT_V1==='true'){
+  const cutId=process.env.CLIENT_GROUP_CUT_ID,databaseId=new URL(DATABASE_URL).hostname.split('.')[0];
+  const source=require('./client-group-source-v4').create({databaseURL:DATABASE_URL,databaseId,cutId,store:laborRuntime.store,accessToken:async()=>(await admin.app().options.credential.getAccessToken()).access_token});
+  installClientGroupCommercial({source,cutId,databaseId});
+}
 const saleWithdrawalMount=require('./sale-withdrawal-mount-v4').create({
   authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,databaseURL:DATABASE_URL,
   enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'
@@ -2177,7 +2182,14 @@ const server = http.createServer(async (req, res) => {
   if(clientGroupCommercial.matches(pathname)){
     res.setHeader('Cache-Control','private, no-store');
     try{const result=await clientGroupCommercial.handle(req,await readBody(req,65536));send(res,200,result);}
-    catch(error){send(res,[400,401,403,405,409].includes(error.statusCode)?error.statusCode:503,{ok:false,mensaje:'Revisá la autorización, los vínculos y el respaldo de Clientes.'});}
+    catch(error){
+      const conflict=error?.code==='SV_CLIENT_DELETE_REVIEW';
+      const reason=String(error?.reason||'');
+      const issue=!conflict?'':reason.startsWith('external:')||['site-reference','business'].includes(reason)?'linked':
+        ['shared','other-owner','outside-child','alias'].includes(reason)?'shared':'review';
+      send(res,conflict?409:[400,401,403,405,409].includes(error.statusCode)?error.statusCode:503,
+        {ok:false,issue,mensaje:'Revisá la autorización, los vínculos y el respaldo de Clientes.'});
+    }
     return;
   }
   if(Object.values(saleWithdrawalService.paths).includes(pathname)){

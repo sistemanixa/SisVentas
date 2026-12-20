@@ -54,7 +54,7 @@ function create({authorize,store,databaseURL,enabled=false}){
   else check(uuid(input.id)&&hash(input.reviewHash)&&same(input,{id:input.id,reviewHash:input.reviewHash}),400);
   const id=preview?randomUUID():input.id,slot='client_'+id;
   const verify=async()=>check(same(await identity(),auth),403);
-  return authority.transact({databaseId,cutId,id,auth:structuredClone(auth)},async tx=>{
+  return authority.transact({databaseId,cutId,id,action,auth:structuredClone(auth)},async tx=>{
    const previous=await tx.journal();
    const set=async(entry,mutation)=>{
     await verify();
@@ -79,7 +79,7 @@ function create({authorize,store,databaseURL,enabled=false}){
     check(action==='confirm'&&previous.stamp===stamp,403);
    }else check(!previous);
    const target=preview?input.target:previous.target;
-   const cut=await tx.readCut(Scope.roots);
+   const cut=await tx.readCut(Scope.roots,target);
    check(cut?.exhaustive===true&&cut.databaseId===databaseId&&cut.cutId===cutId&&Number.isSafeInteger(cut.revision)&&cut.revision>0);
    const snapshot={databaseId,cutId,exhaustive:true,originals:cut.originals};
    const sourceHash=digest(snapshot),revision=cut.revision;

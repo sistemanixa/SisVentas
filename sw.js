@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-f4b874ca4b7edd020597ca5c130bfef968b8791936b18364463c0cb97390d462';
+const BUILD_CACHE = CACHE + '-e09a0d39317b074c93f5a235e8eab6d3dfb8e0382b042672a68382dd703daf3d';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -410,7 +410,7 @@ const SHELL = [
   './js/modules/client-history-original-actions.v1.js',
   './js/modules/client-history-bootstrap.v1.js?v=3.19.1',
   './js/core/sale-economics-model.v1.js',
-  './js/core/v4/client-group-commercial.js?v=4.0.0',
+  './js/core/v4/client-group-commercial.js?v=4.0.0-96784f7927',
 ];
 
 self.addEventListener('install', (event) => {

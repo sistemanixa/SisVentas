@@ -10,20 +10,20 @@ const check=ok=>{if(!ok)throw Object.assign(Error('El corte coordinado de Client
 function create({databaseURL,cutId,source}){
  check(source?.databaseURL===databaseURL&&source.cutId===cutId&&typeof source.snapshot==='function'&&
   typeof source.compareAndCommit==='function'&&source.protocol==='client-group-fenced-v1');
- async function transact({databaseId,cutId:requested,id,auth},work){
+ async function transact({databaseId,cutId:requested,id,action,auth},work){
   check(requested===cutId);
   const journalPath='sv_client_group_operations/v1/'+id;
-  const view=await source.snapshot({databaseId,cutId,auth:structuredClone(auth)});
+  const view=await source.snapshot({databaseId,cutId,id,action,auth:structuredClone(auth)});
   check(view?.databaseId===databaseId&&view.cutId===cutId&&Number.isSafeInteger(view.revision)&&view.revision>0&&
-   view.exclusive===true&&same(view.auth,auth)&&typeof view.read==='function');
+   (view.exclusive===true||action!=='confirm')&&same(view.auth,auth)&&typeof view.read==='function');
   const raw=async path=>{const value=await view.read(path);check(value!==undefined);return value;};
   const previous=await raw(journalPath);
   let sent=false,snapshot;
-  return work({
+  try{return await work({
    journal:()=>structuredClone(previous),
-   async readCut(roots){
+   async readCut(roots,target){
     check(same(roots,Scope.roots)&&typeof view.originals==='function');
-    const cut=await view.originals(roots);
+    const cut=await view.originals(roots,target);
     check(cut?.exhaustive===true&&cut.revision===view.revision&&cut.manifestSchema===1&&
      cut.credentialOwnersVerified===true&&cut.dependenciesVerified===true);
     snapshot={databaseId,cutId,exhaustive:true,originals:cut.originals};
@@ -52,10 +52,10 @@ function create({databaseURL,cutId,source}){
       check(Object.hasOwn(mutation.patch,path)&&same(value,mutation.patch[path]));
     }
     patch[journalPath]=entry;
-    const result=await source.compareAndCommit({databaseId,cutId,revision:view.revision,auth,previous,journalPath,patch});
+    const result=await source.compareAndCommit({view,databaseId,cutId,revision:view.revision,auth,previous,journalPath,patch});
     check(result?.committed===true&&result.id===id&&result.patchHash===digest(patch));
    }
-  });
+  });}finally{await view.release?.();}
  }
  return Object.freeze({databaseURL,cutId,transact});
 }

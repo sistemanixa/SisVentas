@@ -35,7 +35,14 @@
    if(!current())fail();
    const response=await root.fetch(service.replace(/\/$/,'')+'/clientes/grupo/'+action,
     {method:'POST',body,headers,credentials:'omit',cache:'no-store',redirect:'error'});
-   if(!current()||!response.ok)fail();
+   if(!current())fail();
+   if(!response.ok){
+    if(action==='preview'&&response.status===409){
+     const issue=(await response.json().catch(()=>null))?.issue;
+     if(current()&&['linked','shared','review'].includes(issue))throw Object.assign(Error('Revisá la ficha.'),{code:'SV_GROUP_PREVIEW',issue});
+    }
+    fail();
+   }
    const result=await response.json();
    if(!current())fail();
    return result;

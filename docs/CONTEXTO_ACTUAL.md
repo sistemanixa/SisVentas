@@ -7608,3 +7608,7 @@ Cuatro pruebas del observador. La revisión sellada debe avanzar de a uno y cons
 
 ### V4 local, candidato de soporte y presupuestos del 19/12
 La interfaz 02ea0d19 normaliza conformidad y conserva controles confirmados. El servidor 3e9443f3 admite el valor corto anterior y distingue un rechazo de validación local del resultado incierto de una escritura. La recuperación muestra una causa acotada sólo tras confirmación de rechazo. El checklist independiente se consulta antes del cierre. Regresión conjunta en memoria con 131 pruebas aprobadas, incluidas edición de borrador, visita, confirmación perdida y limpieza simulada. No demuestra la causa del 409 observado ni acredita el entorno publicado. Pendientes verificación visual, conciliación de derivados y validación funcional por rol tras habilitación. Sin publicación.
+
+### V4 local · Clientes 98d2d2e7
+
+Integrada la fuente REST de baja de grupos y domicilios sobre f518bf4c. Cliente y servicio quedan apagados por defecto. Las reglas propuestas se limitan al emulador. El ensayo de origen usó un depósito simulado. Antes de habilitar falta validar el contrato vigente, excluir escritores Admin y disponer de un depósito privado dedicado con retención bloqueada para client-group-vault-v4. Sin cambios remotos.

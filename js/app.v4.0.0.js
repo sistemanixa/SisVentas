@@ -45379,7 +45379,12 @@ async function revisarBorradoClienteV4(el){
     }else if(result.status==='unknown'||result.status==='prepared')notify('Hay una operación pendiente. Volvé a verificar antes de continuar.');
     else if(result.status==='stale')notify('Los datos cambiaron. Volvé a revisar la ficha.');
   }catch(error){
-    if(current())notify(error?.code==='SV_DELETE_JOURNAL'
+    if(current()&&error?.code==='SV_GROUP_PREVIEW'){
+      const messages={linked:'Hay operaciones vinculadas a esta ficha. Revisá el historial antes de eliminar.',
+        shared:'Hay datos compartidos con otra ficha. Revisá el grupo y sus domicilios.',
+        review:'Revisá la relación entre el cliente, sus domicilios y sus credenciales.'};
+      notify(messages[error.issue]||messages.review);
+    }else if(current())notify(error?.code==='SV_DELETE_JOURNAL'
       ? 'Cambió la operación pendiente. Volvé a consultar su estado.'
       : 'No se pudo confirmar la eliminación. Revisá los vínculos y verificá el estado antes de reintentar.');
   }
