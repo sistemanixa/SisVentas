@@ -8,7 +8,7 @@ const sale='sisventas/ventas/s',claim='sisventas/reclamos/r',active='sv_claim_sa
 const summary='sv_commercial_pages/v1/records/sales/s';
 const request={action:'claim.sale.read',claimKey:'r',saleKey:'s'};
 const expected={saleKey:'s',claimKey:'r',claimId:'r',saleId:'V1',date:'2026-12-19',totalCents:10000};
-function reader(f,uid,override={}){
+function point(f,uid,override={}){
  const role=f.state.sv_chat_roles[uid].rol;
  const current=()=>({uid,role,base:'demo',session:'one',access:1,revision:1,saleRevision:f.b.commits.length,claimRevision:f.b.commits.length});
  const withSnapshot=async(context,read)=>{
@@ -18,7 +18,10 @@ function reader(f,uid,override={}){
    readClaimAsUser:(path,who)=>({value:point(path),authorized:path===claim&&who.uid===uid&&context.uid===uid,revision:context.claimRevision}),
    revisionOf:path=>path===sale?context.saleRevision:null,isCurrent:()=>digest(f.state)===revision});
  };
- return openPointTrial({kind:'v4-fictional',current,withSnapshot}).read(request);
+ return {current,port:openPointTrial({kind:'v4-fictional',current,withSnapshot})};
+}
+function reader(f,uid,override){
+ return point(f,uid,override).port.read(request);
 }
 async function reassign(f,to,opId){
  const source=require('./helpers/active-app').readActiveApp().source;
@@ -54,6 +57,10 @@ test('F5 alta sin id, reasignación, lectura por vínculo, retiro y ciclo nuevo'
  a.equal(b.get(summary).ownerUid,'b');
  a.deepEqual(b.get(active),event);
  for(const uid of ['u','b','admin'])a.deepEqual(await reader(f,uid),expected);
+ const selector=require('./helpers/f5-support-selector.cjs');
+ const beforeView=digest(state);
+ for(const uid of ['u','b','tech'])await selector(f,uid,point(f,uid),uid!=='tech');
+ a.equal(digest(state),beforeView);
  const denied={code:'SV_CLAIM_SALE_DENIED'};
  await a.rejects(reader(f,'tech'),denied);
  let revision;
@@ -81,6 +88,7 @@ test('F5 alta sin id, reasignación, lectura por vínculo, retiro y ciclo nuevo'
  a.deepEqual(await reader(f,'u'),expected);
  a.deepEqual(await reader(f,'admin'),expected);
  await a.rejects(reader(f,'b'),denied);
+ await selector(f,'b',point(f,'b'),false);
  await reassign(f,'otherOwner','assign-demo-02');
  a.equal(b.get(summary).ownerUid,'otherOwner');
  for(const uid of ['u','otherOwner','admin'])a.deepEqual(await reader(f,uid),expected);

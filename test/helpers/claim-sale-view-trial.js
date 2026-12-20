@@ -73,5 +73,57 @@
   }
   return Object.freeze({open,refresh,close,dispose(){close();disposed=true;}});
  }
- return Object.freeze({create});
+ // Sólo para el selector de una VM local. El cierre deja intacto el lector habitual.
+ const mounts=new WeakSet();
+ function installSelector({kind,root,port,current,region}={}){
+  if(port==null)return null;
+  const demand=root?.SVPostventaDemand,events=root?.document;
+  if(kind!=='v4-fictional'||!root||root!==root.window||mounts.has(root)||
+     typeof demand?.open!=='function'||typeof root.spCerrarModal!=='function'||
+     typeof root.spAbrirModal!=='function'||typeof current!=='function')throw Error('Selector de ensayo inválido.');
+  const previous=demand.open,show=root.spAbrirModal,hide=root.spCerrarModal;
+  let origin=null,mounted=true;
+  function selected(){
+   const o=origin,r=root.SP_DATA?.[root.SP_MODAL_KEY];
+   if(!o||!r||root.SP_MODAL_KEY!==o.key||o.record!==r||!o.valid()||
+      (Object.hasOwn(r,'fbKey')&&r.fbKey!==o.key))return null;
+   return {...r,fbKey:o.key};
+  }
+  function context(){
+   const c=current(),o=origin;
+   if(!c||!o||root.SVPostventaDemand!==demand||demand.open!==open||
+      root.isAuthenticated!==true||root.fbAuth?.currentUser!==o.user||o.user?.uid!==c.uid||
+      root.currentUserUid!==c.uid||root.currentRole!==c.role||root.fbDB!==o.db||!o.db||
+      o.url!==o.db.app?.options?.databaseURL||root._impersonacionOriginal||
+      root.PERMISOS_ROLES?.[c.role]?.indiceRevision!==c.revision||
+      events.querySelector('.page.active')?.id!=='page-soporte'||
+      !root.permisoModulo('soporte')||!root.permisoModulo('detalle')||
+      !root.svPuedeLeerDominio('reclamos')||!root.svPuedeLeerDominio('ventas'))return null;
+   return {...c,route:root.location.hash};
+  }
+  const view=create({kind,port,current:context,selected,region,events});
+  function close(){view.close();origin=null;}
+  function open(row,ot,valid){
+   const key=root.SP_MODAL_KEY,r=root.SP_DATA?.[key];
+   if(!mounted||!r||row?.fbKey!==key||typeof valid!=='function'||!valid()||
+      row.ventaFbKey!==r.ventaFbKey||row.ventaId!==r.ventaId||
+      (ot&&([ot.ventaFbKey,ot.ventaKey].some(k=>k&&k!==r.ventaFbKey)||ot.ventaId&&ot.ventaId!==r.ventaId))){
+    close();return Promise.resolve(false);
+   }
+   if(origin&&(!selected()||!context()))close();
+   origin={key,record:r,valid,user:root.fbAuth?.currentUser,db:root.fbDB,url:root.fbDB?.app?.options?.databaseURL};
+   return view.open();
+  }
+  function showClaim(...args){close();return show.apply(this,args);}
+  function hideClaim(...args){close();return hide.apply(this,args);}
+  demand.open=open;root.spAbrirModal=showClaim;root.spCerrarModal=hideClaim;mounts.add(root);
+  return Object.freeze({refresh:view.refresh,dispose(){
+   if(!mounts.has(root)||!mounted)return;
+   mounted=false;close();view.dispose();mounts.delete(root);
+   if(demand.open===open)demand.open=previous;
+   if(root.spAbrirModal===showClaim)root.spAbrirModal=show;
+   if(root.spCerrarModal===hideClaim)root.spCerrarModal=hide;
+  }});
+ }
+ return Object.freeze({create,installSelector});
 });

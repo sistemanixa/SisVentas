@@ -84,6 +84,11 @@ test('Alta manual RAM',async t=>{
  await page.selectOption('.pf-provider-name select','referencia-de-valor');
  const price=page.locator('input[oninput*="editarPrecioProveedorMoneda"][oninput*="ARS"]:visible').first();
  await price.fill('16450');await price.press('Tab');
+ await page.click('#btn-guardar-producto');
+ await page.waitForFunction(()=>__moduleAudit.notes.some(n=>n.includes('Completá Costo')));
+ const rejected=await page.evaluate(()=>({focus:document.activeElement.id,codes,saved:saved.length}));
+ console.log(width,rejected);
+ assert.deepEqual(rejected,{focus:'pf-precio-gremio',codes:0,saved:0});
  await page.fill('#pf-precio-gremio','16450'); await page.fill('#pf-margen-deseado','40'); await page.click('#btn-guardar-producto');
  await page.waitForFunction(()=>saved.length===1);
  const {p,c}=await page.evaluate(()=>({p:saved[0],c:codes}));
