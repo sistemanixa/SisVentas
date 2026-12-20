@@ -79,6 +79,33 @@ async function performResume(){
 }
 function cancelPicker(){clearTimeout(pickerTimer);pickerTimer=null;const done=pickerResolve;pickerResolve=null;done?.();}
 async function searchCollection(value){cancelPicker();const box=document.getElementById('cob-drop');if(!box||!active())return;const query=String(value||'').trim(),version=++selectionEpoch,context=capture();root._svPagedCollectionSelected=null;if(query.length<2){box.style.display='none';return;}box.style.display='block';box.textContent='Buscando…';await new Promise(resolve=>{pickerResolve=resolve;pickerTimer=setTimeout(()=>{pickerTimer=null;pickerResolve=null;resolve();},250);});if(version!==selectionEpoch||!active()||!same(context,capture()))return;try{const result=await reader.searchCollections('collection',{text:query,filters:{cancelled:false},take:15});if(version!==selectionEpoch||!same(context,capture()))return;box.replaceChildren();for(const row of result.rows){if(row.totalCents===0)continue;const node=document.createElement('button');node.type='button';node.className='di';node.style.width='100%';node.textContent=row.number+' · '+row.client+' · '+(row.balanceCents>0?'Saldo '+money(row.balanceCents):'✓ Cobrado');node.onmousedown=event=>event.preventDefault();node.onclick=async()=>{if(version!==selectionEpoch||!same(context,capture())||node.disabled||node.isConnected===false)return;node.disabled=true;try{const selected=await reader.selection(row.key);if(version!==selectionEpoch||!same(context,capture()))return;const actual=selected.row;if(!actual||['key','number','conversionId','presupuestoFbKey'].some(k=>actual[k]!==row[k]))throw Error('La venta cambió. Volvé a buscarla antes de cobrar.');root._svPagedCollectionSelected={...(actual.presupuestoFbKey?{presupuestoFbKey:actual.presupuestoFbKey}:{}),...(actual.conversionId?{conversionId:actual.conversionId}:{}),fbKey:actual.key,id:actual.number,cliente:actual.client,clienteFbKey:actual.clientRecordKey,total:actual.totalCents/100,totalPagado:actual.paidCents/100,_svPagedCollectionRecord:true};root.selVentaCob(actual.number,actual.client,money(actual.totalCents),money(actual.paidCents),money(actual.balanceCents));}catch(error){if(version===selectionEpoch&&same(context,capture()))root.notify?.(error.message);}finally{node.disabled=false;}};box.appendChild(node);}if(!box.childNodes.length)box.textContent=result.hasMore?'Hay más resultados por revisar. Agregá otro dato a la búsqueda.':'Sin coincidencias';}catch(error){if(version===selectionEpoch&&same(context,capture())&&error.name!=='AbortError')box.textContent=error.message;}}
+async function previewReceipt(row,node,current){
+ const page=state,at=epoch,key=row.key,saleKey=row.saleKey,number=row.saleNumber;
+ const revision=page.revision,amount=row.amountCents,valid=root.svCapturarContextoOperacion?.();
+ const live=()=>current()&&(!valid||valid())&&epoch===at&&state===page&&page.revision===revision&&
+  !listPending&&node.isConnected!==false&&page.rows.includes(row)&&!row.cancelled&&row.key===key&&
+  row.saleKey===saleKey&&row.saleNumber===number&&row.amountCents===amount;
+ if(!live()||document.getElementById('cobro-recibo-visor'))return;
+ const {record,summary}=await reader.detail('payments',key);
+ const linked=()=>live()&&summary.key===key&&!summary.cancelled&&summary.saleKey===saleKey&&
+  summary.saleNumber===number&&summary.amountCents===amount&&record.fbKey===key&&!record.anulado&&
+  String(record.estado||'').toLowerCase()!=='anulado'&&
+  [record.ventaFbKey,record.ventaKey].every(k=>!k||k===saleKey)&&
+  (!record.ventaId||String(record.ventaId)===number);
+ if(!linked())return;
+ let sale=null;
+ if(saleKey&&!(Number(record.totalVenta)>0)){
+  const {row:selected}=await reader.selection(saleKey);
+  if(!linked()||selected.key!==saleKey||selected.number!==number||
+   ['conversionId','presupuestoFbKey'].some(k=>record[k]&&selected[k]!==record[k]))return;
+  sale={fbKey:saleKey,id:number,cliente:selected.client,total:selected.totalCents/100,totalPagado:selected.paidCents/100,_svPagedCollectionRecord:true};
+ }
+ if(document.getElementById('cobro-recibo-visor'))return;
+ root._cobroObservarContexto?.();
+ root._ultimoPagoVigente=()=>root._ultimoPago===record&&root._ultimoPagoVenta===sale&&root._ultimoPagoId===key&&linked();
+ root._ultimoPagoId=key;root._ultimoPago=record;root._ultimoPagoVenta=sale;
+ return root.imprimirRecibo?.();
+}
 async function action(kind,key,node){if(!active()||actions.has(key))return;const row=state?.rows.find(item=>item.key===key);if(!row)return;const context=capture();
  const saleKey=row.saleKey,site=root._histDomicilioSeleccionado,parent=root._histDomicilioRaiz,session=root._svOperacionesSesionEpoch;
  const current=()=>same(context,capture())&&active()&&session===root._svOperacionesSesionEpoch&&
@@ -90,10 +117,10 @@ async function action(kind,key,node){if(!active()||actions.has(key))return;const
   state?.rows.some(item=>item.key===key&&!item.cancelled&&signature(item)===originalPayment);
  node.disabled=true;node.setAttribute('aria-busy','true');const task=(async()=>{if(kind==='annul'){if(root.tienePermiso?.('cobranzas.anular')!==true)throw Error('No tenés permiso para anular cobros.');if(!row.saleKey)throw Error('Este cobro no tiene una venta identificada.');if(!await root.svConfirm('¿Anular este cobro? Quedará registrado como anulado en rojo.'))return;if(!canAnnul())return;const reason=await root.svPrompt('Motivo de la anulación (opcional):');if(reason==null||!canAnnul())return;annulling.set(key,context);paintAnnulButton(key,true);const result=await root.SVFinancialCommands.annul(key,saleKey,{motivo:reason,fecha:root.svFechaLocalISO()});if(!result)throw Error('Actualizá el guardado de cobros antes de anular.');if(!current()||root.tienePermiso?.('cobranzas.anular')!==true)return;root.notify?.('Cobro anulado · saldo actualizado');return refresh(true);}
  if(kind==='sale'){const full=await reader.detail('sales',row.saleKey);if(!same(context,capture()))return;root._svPagedCollectionSelected=null;const record={...full.record,fbKey:row.saleKey},at=(root.ventasList||[]).findIndex(item=>item.fbKey===record.fbKey);if(at<0)(root.ventasList||(root.ventasList=[])).push(record);else root.ventasList[at]=record;return root.irAVentaDesdeCobranza?.(record.id||record.fbKey);}
+ if(kind==='receipt')return previewReceipt(row,node,current);
  const result=await reader.detail('payments',key);if(!same(context,capture()))return;root._svPagedPaymentDetail=result.record;
- if(kind==='receipt'){let sale=null;if(result.summary.saleKey&&!(Number(result.record.totalVenta)>0)){const current=await reader.selection(result.summary.saleKey);if(!same(context,capture()))return;sale={fbKey:current.row.key,id:current.row.number,cliente:current.row.client,total:current.row.totalCents/100,totalPagado:current.row.paidCents/100,_svPagedCollectionRecord:true};}root._ultimoPago=result.record;root._ultimoPagoVenta=sale;return root.imprimirRecibo?.();}
  if(kind==='document')return root.verOAdjuntarDocumentoCobro?.(key,result.summary.hasReceipt);
- })().catch(error=>{if(error.name!=='AbortError'&&(kind!=='annul'||current()))root.notify?.(error.message);}).finally(()=>{actions.delete(key);if(annulling.delete(key)&&sameActor(context,capture()))paintAnnulButton(key,false);if(node.isConnected){node.disabled=false;node.removeAttribute('aria-busy');}});actions.set(key,task);return task;}
+ })().catch(error=>{if(error.name!=='AbortError'&&(!['annul','receipt'].includes(kind)||current()))root.notify?.(error.message);}).finally(()=>{actions.delete(key);if(annulling.delete(key)&&sameActor(context,capture()))paintAnnulButton(key,false);if(node.isConnected){node.disabled=false;node.removeAttribute('aria-busy');}});actions.set(key,task);return task;}
 function retire({keep=false}={}){watchGeneration++;presentation=null;paused=false;cancelPicker();clearTimeout(searchTimer);searchTimer=null;epoch++;selectionEpoch++;reader?.reset({retainPages:keep});stop?.();stop=null;observed=null;pending=null;metadata=null;metadataContext=null;state=null;if(claimed){root._svPagedPaymentDetail=null;root._svPagedCollectionSelected=null;document.getElementById('cob-drop')?.replaceChildren();}}
 function leave(){if(!claimed)return;retire({keep:true});claimed=false;root.SVDataReadiness?.invalidate?.(['ventas','pagos']);}
 function reset(){const owned=claimed;retire();claimed=false;bootSequence++;bootReady=false;enabled=false;bootTask=null;bootContext=null;bootTaskContext=null;reader=null;if(owned&&target())clear();}
