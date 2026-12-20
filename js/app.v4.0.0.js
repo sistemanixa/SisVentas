@@ -11770,9 +11770,38 @@ function normalizarPermisosRolesGuardados(data) {
   normalizados._version = version;
   return normalizados;
 }
-function aplicarPermisosRolesGuardados(data) {
+function aplicarPermisosRolesGuardados(data, lectura) {
+  const ruta=window.svRutaPermisos?.(), db=window.fbDB, url=db?.app?.options?.databaseURL;
+  const origen=aplicarPermisosRolesGuardados.origen;
+  const mismaBase=origen && origen.db===db && origen.url===url && origen.ruta===ruta;
+  const normalizados=normalizarPermisosRolesGuardados(data);
+  if (lectura) {
+    // Comparar la política normalizada, no el orden de propiedades del snapshot.
+    function iguales(a,b) {
+      if (a===b) return true;
+      if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+      const claves=Object.keys(a);
+      return claves.length===Object.keys(b).length && claves.every(k=>Object.hasOwn(b,k)&&iguales(a[k],b[k]));
+    }
+    for (const [rol,recibido] of Object.entries(normalizados)) {
+      if (rol==='_version') continue;
+      const previo=mismaBase && PERMISOS_ROLES?.[rol];
+      const fila=data?.[rol];
+      if (fila?.indiceVersion===2) {
+        const indice=fila.indiceModulos;
+        if (!Number.isSafeInteger(fila.indiceRevision) || fila.indiceRevision<1 ||
+            !indice || typeof indice!=='object' || Array.isArray(indice) || !Object.keys(indice).length ||
+            Object.values(indice).some(v=>typeof v!=='boolean')) return false;
+      }
+      if (previo?.indiceVersion!==2) continue;
+      if (recibido.indiceVersion!==2 || recibido.indiceRevision<previo.indiceRevision) return false;
+      if (recibido.indiceRevision===previo.indiceRevision &&
+          (!iguales(previo,recibido) || window._svDashboardRawBlockedPresence?.[rol]?.present!==Object.hasOwn(fila,'bloqueados'))) return false;
+    }
+  }
+  aplicarPermisosRolesGuardados.origen={db,url,ruta};
   window._svDashboardRawBlockedPresence = Object.freeze(Object.fromEntries(Object.entries(data||{}).filter(function(entry){return entry[1]&&typeof entry[1]==='object'&&!Array.isArray(entry[1]);}).map(function(entry){return [entry[0],Object.freeze({revision:entry[1].indiceRevision,present:Object.prototype.hasOwnProperty.call(entry[1],'bloqueados')})];})));
-  PERMISOS_ROLES = normalizarPermisosRolesGuardados(data);
+  PERMISOS_ROLES = normalizados;
   // Refrescar la navegación sin disparar otro cambio de sesión durante la edición.
   try { window.sv361ApplyRoleGuard?.(); } catch (_) { console.warn('[Roles] No se pudo actualizar la navegación.'); }
 }
@@ -23992,6 +24021,14 @@ async function guardarProducto() {
   var ventaARSFormulario = monedaCarga === 'USD' ? Math.round(ventaVisual * tcCarga * 100) / 100 : Math.round(ventaVisual * 100) / 100;
   var gremioARSFormulario = monedaCarga === 'USD' ? Math.round(gremioVisual * tcCarga * 100) / 100 : Math.round(gremioVisual * 100) / 100;
 
+  if (!editingProdId && !esManoObra && soloReferenciaManual &&
+      proveedoresValidos.some(function(pv){ return Number(pv.precio) > 0; }) &&
+      !(compraARSFormulario > 0)) {
+    notify('Referencia de valor sólo registra el precio de referencia. Completá Costo para calcular la venta antes de guardar.');
+    document.getElementById('pf-precio-gremio')?.focus?.();
+    return;
+  }
+
   // Los precios cotizados pertenecen a cada proveedor; el costo de la
   // calculadora no debe reemplazarlos al guardar.
   var garantiaConfig = window.garantiaLeerFormulario ? garantiaLeerFormulario() : null;
@@ -26634,13 +26671,14 @@ function cargarPermisosRoles(opciones) {
   var uidCarga = currentUserUid, dbCarga=window.fbDB, authCarga=window.fbAuth?.currentUser;
   var epochCarga=window._svOperacionesSesionEpoch, rolCarga=window.currentRole;
   var revisionCarga=window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision;
-  var vigenteCarga=opciones?.isCurrent;
-  return window.fbGet(window.fbRef(window.fbDB, window.svRutaPermisos())).then(function(snap) {
+  var vigenteCarga=opciones?.isCurrent, rutaCarga=window.svRutaPermisos(), urlCarga=dbCarga.app?.options?.databaseURL;
+  return window.fbGet(window.fbRef(dbCarga, rutaCarga)).then(function(snap) {
     if (uidCarga !== currentUserUid || dbCarga!==window.fbDB || authCarga!==window.fbAuth?.currentUser ||
+        rutaCarga!==window.svRutaPermisos() || urlCarga!==dbCarga.app?.options?.databaseURL ||
         epochCarga!==window._svOperacionesSesionEpoch || rolCarga!==window.currentRole ||
         revisionCarga!==window.PERMISOS_ROLES?.[rolCarga]?.indiceRevision || (vigenteCarga && !vigenteCarga())) return false;
     var data = snap.val();
-    aplicarPermisosRolesGuardados(data || {});
+    if (aplicarPermisosRolesGuardados(data || {},true)===false) return false;
     if (typeof applyRole === 'function') applyRole();
     return true;
   });
@@ -26749,8 +26787,8 @@ function renderTablaRoles() {
         if (recibido?.indiceVersion!==2 || !Number.isSafeInteger(recibido.indiceRevision) ||
             recibido.indiceRevision<previo.indiceRevision) return fallo();
       }
+      if (data && aplicarPermisosRolesGuardados(data,true)===false) return fallo();
       _svRolesLoadedRaw = structuredClone(data);
-      if (data) aplicarPermisosRolesGuardados(data);
       _renderTablaRolesUI();
       _svRolesCerrarCarga=null;
       _svRolesListos = true;

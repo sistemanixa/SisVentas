@@ -240,9 +240,16 @@ test('F4 manual: alta con referencia activa, búsqueda, edición y descarte sin 
  a.equal(codes,0);a.equal(writes.length,0);
  c.seleccionarProveedorProducto(0,manual.proveedorKey);
  c.editarPrecioProveedorMoneda(0,'ARS',16450);
- c._setMontoInput(el('pf-precio-gremio'),16450);
- c._setMontoInput(el('pf-compra'),16450);
- c.recalcularCompraDesdeProveedores();
+ let focused='';
+ el('pf-precio-gremio').focus=()=>{focused='costo'};
+ a.equal(c.getMontoRaw(el('pf-compra')),0);
+ await c.guardarProducto();
+ a.equal(codes,0);a.equal(writes.length,0);
+ a.match(alerts.pop(),/Referencia de valor.*Costo/);
+ a.equal(focused,'costo');
+ a.equal(c.prodProveedoresActuales[0].precio,16450);
+ a.equal(c.getMontoRaw(el('pf-precio-gremio')),0);
+ c._setMontoInput(el('pf-precio-gremio'),15000);
  c.calcPrecioDesdeGremio();
  await c.guardarProducto();
  a.equal(writes.length,1,alerts.join(' '));
@@ -250,7 +257,7 @@ test('F4 manual: alta con referencia activa, búsqueda, edición y descarte sin 
  const p=c.prodData[0];
  a.equal(p.proveedores[0].nombre,'REFERENCIA DE VALOR');a.equal(p.proveedores[0].precio,16450);
  a.equal(p.codWeb,'');a.equal(p.proveedores[0].proveedorKey,manual.proveedorKey);
- a.equal(p.compra,16450);a.equal(p.venta,23030);
+ a.equal(p.compra,15000);a.equal(p.venta,21000);
  el('prod-search-field').value='nombre';
  a.ok(c._prodCoincideBusqueda(p,'camara'));
  a.ok(!c._prodCoincideBusqueda(p,'P-101'));
@@ -270,5 +277,5 @@ test('F4 manual: alta con referencia activa, búsqueda, edición y descarte sin 
  await c.guardarProducto();
  a.equal(writes.length,2);a.equal(codes,1);
  a.equal(writes[1].fbKey,'local');a.equal(writes[1].nombre,'CÁMARA TALLER NUEVA');
- a.equal(writes[1].codWeb,'');a.equal(writes[1].compra,16450);
+ a.equal(writes[1].codWeb,'');a.equal(writes[1].compra,15000);a.equal(writes[1].proveedores[0].precio,16450);
 });
