@@ -12156,14 +12156,30 @@ window.addEventListener('popstate', _svAbrirRutaActual);
 window.addEventListener('hashchange', _svAbrirRutaActual);
 
 function _svPrepararVistaModulo(id, demora, preparar) {
-  setTimeout(function(){
+  var comercial = id === 'detalle' || id === 'presupuesto';
+  var vigente = comercial && svCapturarContextoOperacion();
+  var db = window.fbDB, apertura = window._svSolicitudFichaRevision;
+  function actual() {
+    return !comercial || (vigente() && db === window.fbDB && apertura === window._svSolicitudFichaRevision &&
+      _svEsPaginaActiva(id) && permisoModulo(id));
+  }
+  function ejecutar() {
+    if (!actual()) return;
     try { if (typeof preparar === 'function') preparar(); }
     finally {
       requestAnimationFrame(function(){
-        document.dispatchEvent(new CustomEvent('sisventas:module-ready', { detail:{ page:id } }));
+        if (actual()) document.dispatchEvent(new CustomEvent('sisventas:module-ready', { detail:{ page:id } }));
       });
     }
-  }, demora || 0);
+  }
+  if (!comercial) return setTimeout(ejecutar, demora || 0);
+  // Consultar el estado tras page-changed, cuando los lectores ya actualizaron sus requisitos.
+  queueMicrotask(function(){
+    if (!actual()) return;
+    var estado = window.SVDataReadiness?.statusFor?.(id);
+    if (estado?.ready && !estado.errors?.length) ejecutar();
+    else setTimeout(ejecutar, demora || 0);
+  });
 }
 
 function _svEsPaginaActiva(id) {
