@@ -9293,47 +9293,6 @@ function fbGuardarOT(ot) {
     return res;
   });
 }
-function fbSeedDatos() {
-  if (!window.fbDB) { notify('Sin conexión Firebase'); return; }
-  notify('Cargando datos demo a Firebase...');
-
-  // Seed clientes
-  clientesData.forEach(function(c) {
-    var copia = Object.assign({}, c);
-    delete copia.fbKey;
-    window.fbPush(window.fbRef(window.fbDB, FB_PATHS.clientes), copia);
-  });
-
-  // Seed productos
-  Object.values(prodData).forEach(function(p) {
-    var copia = Object.assign({}, p);
-    delete copia.fbKey;
-    window.fbPush(window.fbRef(window.fbDB, FB_PATHS.productos), copia);
-  });
-
-  // Seed presupuestos
-  pptoData.forEach(function(p) {
-    var copia = Object.assign({}, p);
-    delete copia.fbKey;
-    window.fbPush(window.fbRef(window.fbDB, FB_PATHS.presupuestos), copia);
-  });
-
-  // Seed ventas
-  ventasList.forEach(function(v) {
-    var copia = Object.assign({}, v);
-    delete copia.fbKey;
-    ventasPagosPersistirGuardarVenta(copia).catch(function(e){notify(e.message);});
-  });
-
-  // Seed OTs
-  otData.forEach(function(o) {
-    var copia = Object.assign({}, o);
-    delete copia.fbKey;
-    window.fbPush(window.fbRef(window.fbDB, FB_PATHS.ordenesTrabajo), copia);
-  });
-
-  setTimeout(function() { notify('✓ Datos demo cargados en Firebase'); }, 2000);
-}
 function fbMostrarEstadoConexion() {
   var badges = [document.getElementById('fb-status'), document.getElementById('fb-status-cfg')].filter(Boolean);
   if (!badges.length) return;
@@ -26830,7 +26789,7 @@ function _renderTablaRolesUI() {
     moverPresupuesto:'Mover a presupuesto', contadoSinFactura:'Contado sin factura',
     aprobarMovimiento:'Aprobar movimientos', eliminarMovimiento:'Eliminar movimientos',
     impersonar:'Ingresar como usuario', limpiar:'Limpiar', migrar:'Migrar',
-    duplicados:'Resolver duplicados', normalizar:'Normalizar datos', seedDemo:'Crear datos demo'
+    duplicados:'Resolver duplicados', normalizar:'Normalizar datos'
   };
   var permisoLabels = {
     'ventas.verTodas':'Ver ventas de todos',

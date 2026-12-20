@@ -137,7 +137,6 @@
     'mantenimiento.duplicados':'Permite revisar y resolver registros duplicados desde mantenimiento.',
     'mantenimiento.normalizar':'Permite ejecutar herramientas de normalización de datos.',
     'actividad.limpiar':'Permite limpiar el registro de actividad del sistema.',
-    'datos.seedDemo':'Permite crear datos de demostración desde las herramientas de mantenimiento.',
     'configuracion.editar':'Permite guardar ajustes generales del sistema. La edición de Roles continúa reservada a administradores activos.',
     'usuarios.impersonar':'Permite ingresar temporalmente como otro usuario para revisar su experiencia y permisos.',
     'auditoria.ver':'Permite consultar herramientas e informes de auditoría del sistema.',

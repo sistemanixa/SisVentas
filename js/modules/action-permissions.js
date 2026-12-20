@@ -172,7 +172,6 @@
     'mantenimiento.duplicados':   { modulo:'configuracion', admin:true },
     'mantenimiento.normalizar':   { modulo:'configuracion', admin:true },
     'actividad.limpiar':          { modulo:'configuracion', admin:true },
-    'datos.seedDemo':             { modulo:'configuracion', admin:true },
     'configuracion.editar':      { modulo:'configuracion', admin:true },
     'registros.eliminar':        { validar:function(ctx){
       var coleccion = String((ctx.args||[])[0]||'');
@@ -303,7 +302,6 @@
     ['mntEliminarDuplicadosGastosFijos','mantenimiento.duplicados'],
     ['svAplicarPlanNormalizacionRelaciones','mantenimiento.normalizar'],
     ['limpiarLogActividad','actividad.limpiar'],
-    ['fbSeedDatos','datos.seedDemo'],
     ['eliminarRegistro','registros.eliminar'],
     ['svGuardarEmisor','configuracion.editar'],
     ['guardarTipoCambio','configuracion.editar'],
