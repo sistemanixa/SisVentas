@@ -84,11 +84,7 @@ const clientGroupCommercial=require('./client-group-commercial-v4').create({
 });
 function installClientGroupCommercial({source,cutId,databaseId}){
   const authority=require('./client-group-authority-v4').create({databaseURL:DATABASE_URL,cutId,source});
-  const name=process.env.CLIENT_GROUP_BACKUP_BUCKET;
-  if(!name||!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name)||name===admin.app().options.storageBucket)
-    throw Error('Falta el depósito privado dedicado a Clientes.');
-  const storage=require('./client-group-vault-v4').createClientGroupVault({bucket:admin.storage().bucket(name),databaseId,cutId});
-  clientGroupCommercial.install({databaseId,cutId,authority,storage});
+  clientGroupCommercial.install({databaseId,cutId,authority});
 }
 if(process.env.CLIENT_GROUP_COMMIT_V1==='true'){
   const cutId=process.env.CLIENT_GROUP_CUT_ID,databaseId=new URL(DATABASE_URL).hostname.split('.')[0];

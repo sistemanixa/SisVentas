@@ -7856,13 +7856,25 @@ function _svPagosGlobalesRelacionadosVenta(venta, listaPagos) {
 function fbCargarClientesUnificados() {
   if (!svPuedeLeerDominio('clientes_unificados')) return;
   if (!window.fbDB) return;
+  var pendiente = false;
   function refrescar() {
     invalidarCacheClientes();
-    if (_svEsPaginaActiva('clientes') && typeof renderTablaClientes === 'function') {
-      var inp = document.querySelector('#page-clientes .search-input');
-      renderTablaClientes(inp ? inp.value : '');
-    }
-    if (typeof actualizarStatClientes === 'function') actualizarStatClientes();
+    if (pendiente) return;
+    pendiente = true;
+    var vigente = svCapturarContextoOperacion();
+    Promise.resolve().then(function() {
+      pendiente = false;
+      if (!vigente()) return;
+      if (_svEsPaginaActiva('clientes') && typeof renderTablaClientes === 'function') {
+        // La ficha en curso programa tabla y estadísticas al terminar el lote.
+        if (window._clientesListenerActivo && window._clientesSnapshotToken &&
+            window._clientesSnapshotProcesadoToken !== window._clientesSnapshotToken &&
+            typeof programarRenderTablaClientes === 'function') return;
+        var inp = document.querySelector('#page-clientes .search-input');
+        renderTablaClientes(inp ? inp.value : '');
+      }
+      if (typeof actualizarStatClientes === 'function') actualizarStatClientes();
+    });
   }
   _suscribirModuloUnaVez('clientesUnificados', 'sisventas/clientes_unificados', function(snap) {
     clientesUnificadosData = snap.val() || {};
@@ -45374,7 +45386,7 @@ async function revisarBorradoClienteV4(el){
     const result=await window.SVClientGroupReview.review({...info,port,current,ask,report});
     if(!result||!current())return;
     if(result.status==='committed'){
-      notify('Eliminación confirmada con respaldo.');
+      notify('Eliminación definitiva confirmada.');
       try{await port.reload();}catch{if(current())notify('Eliminación confirmada. Actualizá la lista de clientes.');}
     }else if(result.status==='unknown'||result.status==='prepared')notify('Hay una operación pendiente. Volvé a verificar antes de continuar.');
     else if(result.status==='stale')notify('Los datos cambiaron. Volvé a revisar la ficha.');

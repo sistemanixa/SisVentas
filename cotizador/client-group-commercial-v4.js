@@ -3,7 +3,7 @@ const {randomUUID}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const Scope=require('./client-scope-plan-v4');
 const {digest}=require('./labor-guard');
-const base='/clientes/grupo/',actions=['preview','confirm','cancel','resolve','backup'];
+const base='/clientes/grupo/',actions=['preview','confirm','cancel','resolve'];
 const key=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x)&&!['constructor','prototype','__proto__'].includes(x);
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -27,16 +27,16 @@ function preimage(originals,patch){
 }
 function create({authorize,store,databaseURL,enabled=false}){
  let mounted;
- function install({databaseId,cutId,storage,authority}){
+ function install({databaseId,cutId,authority}){
   check(!mounted&&enabled&&key(databaseId)&&uuid(cutId)&&new URL(databaseURL).hostname.split('.')[0]===databaseId&&
-   authority?.databaseURL===databaseURL&&authority.cutId===cutId&&typeof authority.transact==='function'&&
-   typeof storage?.insertOnce==='function'&&typeof storage.lookup==='function',503);
-  mounted=Object.freeze({databaseId,cutId,storage,authority});
+   authority?.databaseURL===databaseURL&&authority.cutId===cutId&&typeof authority.transact==='function',503);
+  mounted=Object.freeze({databaseId,cutId,authority});
  }
  async function handle(req,body){
   check(mounted&&enabled,503);
-  const {databaseId,cutId,storage,authority}=mounted;
+  const {databaseId,cutId,authority}=mounted;
   const url=new URL(req.url,'http://localhost'),action=url.pathname.slice(base.length);
+  check(body?.permanent===true,400);
   check(req.method==='POST'&&!url.search&&url.pathname===base+action&&actions.includes(action)&&body?.databaseId===databaseId,400);
   async function identity(){
    const {uid,claims}=await authorize(req);
@@ -52,7 +52,7 @@ function create({authorize,store,databaseURL,enabled=false}){
   check(input&&typeof input==='object'&&!Array.isArray(input),400);
   if(preview)check(same(input,{target:input.target,reverseSales:[]})&&['grupo','domicilio'].includes(input.target?.scope),400);
   else check(uuid(input.id)&&hash(input.reviewHash)&&same(input,{id:input.id,reviewHash:input.reviewHash}),400);
-  const id=preview?randomUUID():input.id,slot='client_'+id;
+  const id=preview?randomUUID():input.id;
   const verify=async()=>check(same(await identity(),auth),403);
   return authority.transact({databaseId,cutId,id,action,auth:structuredClone(auth)},async tx=>{
    const previous=await tx.journal();
@@ -60,20 +60,15 @@ function create({authorize,store,databaseURL,enabled=false}){
     await verify();
     await tx.commit({entry,mutation,auth:structuredClone(auth)});
    };
-   const archived=async expected=>{
-    const copy=await storage.lookup(slot);
-    check(copy&&copy.id===slot&&copy.databaseId===databaseId&&copy.cutId===cutId&&copy.actorUid===actor.uid&&digest(copy)===expected);
-   };
    if(!preview){
     if(!previous){await verify();return {...input,status:'unknown'};}
-    check(previous.actorUid===actor.uid&&previous.databaseId===databaseId&&previous.cutId===cutId&&previous.reviewHash===input.reviewHash,403);
+    check(previous.permanent===true&&previous.actorUid===actor.uid&&previous.databaseId===databaseId&&previous.cutId===cutId&&previous.reviewHash===input.reviewHash,403);
     if(previous.status==='committed'){
-     await archived(previous.backupHash);
-     const receipt={...input,cutId,backupHash:previous.backupHash,status:'committed'};
+     const receipt={...input,cutId,status:'committed'};
      check(previous.receiptHash===digest({...receipt,actorUid:actor.uid}));
      await verify();return {...receipt,receiptHash:previous.receiptHash};
     }
-    check(action!=='backup');
+
     if(action==='resolve'||previous.status!=='prepared'){await verify();return {...input,status:previous.status};}
     if(action==='cancel'){await set({...previous,status:'cancelled'});return {...input,status:'cancelled'};}
     check(action==='confirm'&&previous.stamp===stamp,403);
@@ -83,7 +78,7 @@ function create({authorize,store,databaseURL,enabled=false}){
    check(cut?.exhaustive===true&&cut.databaseId===databaseId&&cut.cutId===cutId&&Number.isSafeInteger(cut.revision)&&cut.revision>0);
    const snapshot={databaseId,cutId,exhaustive:true,originals:cut.originals};
    const sourceHash=digest(snapshot),revision=cut.revision;
-   const binding={databaseId,cutId,id,actorUid:actor.uid,stamp,sourceHash,revision,target};
+   const binding={permanent:true,databaseId,cutId,id,actorUid:actor.uid,stamp,sourceHash,revision,target};
    const reviewHash=digest(binding);
    if(!preview&&reviewHash!==previous.reviewHash){await set({...previous,status:'stale'});return {...input,status:'stale'};}
    let proposed;
@@ -103,13 +98,10 @@ function create({authorize,store,databaseURL,enabled=false}){
      digest({root,alias,rows})===manifest.revision);
     before[path]=rows;
    }
-   const record={schema:1,databaseId,cutId,id:slot,reviewHash,sourceHash,revision,target,actorUid:actor.uid,before,patch:proposed};
-   const backupHash=digest(record);
-   await verify();await storage.insertOnce(slot,structuredClone(record));await archived(backupHash);
-   const patch=plan.decide(review,context,{verified:true,databaseId,cutId,sourceHash,backupId:slot});
+   const patch=plan.decidePermanent(review,context);
    check(same(patch,proposed));
-   const receipt={...input,cutId,backupHash,status:'committed'},receiptHash=digest({...receipt,actorUid:actor.uid});
-   await set({...previous,status:'committed',backupHash,receiptHash},{patch,sourceHash,revision,before});
+   const receipt={...input,cutId,status:'committed'},receiptHash=digest({...receipt,actorUid:actor.uid});
+   await set({id,actorUid:actor.uid,databaseId,cutId,reviewHash,sourceHash,permanent:true,status:'committed',receiptHash},{patch,sourceHash,revision,before});
    return {...receipt,receiptHash};
   });
  }

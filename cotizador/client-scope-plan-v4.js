@@ -121,6 +121,11 @@ function create(){
     backup.cutId===current.snapshot.cutId&&key(backup.backupId),'backup');
   return build(current).patch;
  }
- return Object.freeze({prepare,decide});
+ function decidePermanent(handle,current){
+  const previous=reviews.get(handle);reviews.delete(handle);
+  check(previous&&same(previous,current),'stale');
+  return build(current).patch;
+ }
+ return Object.freeze({prepare,decide,decidePermanent});
 }
 module.exports=Object.freeze({create,roots});

@@ -29,8 +29,8 @@
    });
   }
   async function send(action,payload){
-   if(!current()||!['preview','confirm','resolve','cancel','backup'].includes(action))fail();
-   const body=JSON.stringify({databaseId,payload,...(action==='preview'?{members:members(payload.target)}:{})});
+   if(!current()||!['preview','confirm','resolve','cancel'].includes(action))fail();
+   const body=JSON.stringify({permanent:true,databaseId,payload,...(action==='preview'?{members:members(payload.target)}:{})});
    const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});
    if(!current())fail();
    const response=await root.fetch(service.replace(/\/$/,'')+'/clientes/grupo/'+action,
@@ -52,7 +52,7 @@
    root.fbCargarClientes();root.fbCargarClientesUnificados();
    root.invalidarCacheClientes?.();
   }
-  return Object.freeze({db,uid,databaseId,current,send,reload,storage:root.sessionStorage});
+  return Object.freeze({permanent:true,db,uid,databaseId,current,send,reload,storage:root.sessionStorage});
  }
  Object.defineProperty(root,'SVClientGroupPort',{get(){
   try{

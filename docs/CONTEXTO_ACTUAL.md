@@ -7612,3 +7612,7 @@ La interfaz 02ea0d19 normaliza conformidad y conserva controles confirmados. El 
 ### V4 local · Clientes 98d2d2e7
 
 Integrada la fuente REST de baja de grupos y domicilios sobre f518bf4c. Cliente y servicio quedan apagados por defecto. Las reglas propuestas se limitan al emulador. El ensayo de origen usó un depósito simulado. Antes de habilitar falta validar el contrato vigente, excluir escritores Admin y disponer de un depósito privado dedicado con retención bloqueada para client-group-vault-v4. Sin cambios remotos.
+
+### V4 local · Baja definitiva 52b5273b
+
+Reemplaza el diseño anterior de Clientes. La baja definitiva exige permanent=true y prescinde de depósito y copia de la ficha. Desactivar conserva la ficha. Ambos interruptores siguen apagados. Pendientes contrato remoto, reglas y exclusión de escritores Admin. El listado agrupa actualizaciones recibidas en un mismo turno. Sin despliegue.

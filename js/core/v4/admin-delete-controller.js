@@ -45,15 +45,17 @@
   });
   return Object.freeze({...request,...ticket(data),counts:Object.freeze({...data.counts}),stock:Object.freeze(stock)});
  }
- function outcome(value,t){
+ function outcome(value,t,permanent=false){
   requireState(matches(ticket(value),t),'MISMATCH');
-  if(['committed','restored'].includes(value.status)){
+  if(permanent&&value.status==='committed'){
+   requireState(exact(value,'cutId,id,receiptHash,reviewHash,status')&&hash(value.receiptHash)&&uuid(value.cutId),'RECEIPT');
+  }else if(!permanent&&['committed','restored'].includes(value.status)){
    requireState(exact(value,'backupHash,cutId,id,receiptHash,reviewHash,status')&&
     hash(value.receiptHash)&&hash(value.backupHash)&&uuid(value.cutId),'RECEIPT');
   }else requireState(exact(value,'id,reviewHash,status')&&['prepared','cancelled','unknown','stale'].includes(value.status),'STATUS');
   return Object.freeze({...value});
  }
- function create({send,storage,current,databaseId,uid,authorizePending}){
+ function create({permanent=false,send,storage,current,databaseId,uid,authorizePending}){
   requireState(typeof send==='function'&&typeof current==='function'&&key(uid)&&key(databaseId)&&
    ['getItem','setItem','removeItem'].every(k=>typeof storage?.[k]==='function'),'HOST');
   const slot='sv.admin.delete.v4:'+JSON.stringify([databaseId,uid]);
@@ -117,7 +119,7 @@
    try{
     const value=await send(action,t);
     guard();
-    result=outcome(value,t);
+    result=outcome(value,t,permanent);
     if(action==='confirm')requireState(result.status!=='prepared','RECEIPT');
    }catch(error){
     guard();
@@ -169,7 +171,7 @@
     return result;
    });
   }
-  return Object.freeze({request,preview,confirm,cancel,resolve,backup,pending,dispose(){
+  return Object.freeze({request,preview,confirm,cancel,resolve,...(permanent?{}:{backup}),pending,dispose(){
    active=false;intent=review=null;
   }});
  }

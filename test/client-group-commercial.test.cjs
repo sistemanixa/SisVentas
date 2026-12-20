@@ -5,7 +5,6 @@ const Scope=require('../cotizador/client-scope-plan-v4');
 const Mount=require('../cotizador/client-group-commercial-v4'),Authority=require('../cotizador/client-group-authority-v4');
 const Controller=require('../js/core/v4/admin-delete-controller');
 const install=require('../js/core/v4/client-group-commercial');
-const Vault=require('../cotizador/client-group-vault-v4');
 function setup(){
  const databaseId='demo-clients',cutId=randomUUID(),databaseURL='https://demo-clients.invalid';
  const clients={p:{nombre:'Norte',dir:'Azul',id:'C101',activo:false},s:{nombre:'Sur',dir:'Roja',id:'C102',activo:false,clientePrincipalFbKey:'p'},
@@ -17,7 +16,7 @@ function setup(){
  const state={sisventas:{clientes:clients,clientes_unificados:groups,clientes_unificados_indice:index,credencialesPorCliente:{p:{demo:{owner:'p'}},z:{demo:{owner:'z'}}},credenciales:{C102:{demo:{owner:'s'}}}},
   sv_chat_roles:{u:{rol:'admin',activo:true}},sv_permisos:{admin:{indiceVersion:2,indiceRevision:1,indiceModulos:{clientes:true},acciones:{clientes:{eliminar:true}}}}};
  const read=path=>structuredClone(path.split('/').reduce((o,k)=>o?.[k],state)??null);
- let revision=1,changes=0,drop=false,broken=false;
+ let revision=1,changes=0,drop=false;
  const source={databaseURL,cutId,protocol:'client-group-fenced-v1',
   async snapshot({auth}){return {databaseId,cutId,auth,exclusive:true,revision,read,originals(roots){
    const originals=Object.fromEntries(roots.map(p=>[p,read(p)??{}]));
@@ -35,11 +34,8 @@ function setup(){
    if(patch[journalPath].status==='committed'){revision++;changes++;}
    return {id:patch[journalPath].id,committed:true,patchHash:digest(patch)};
   }};
- const files=new Map(),bucket={getMetadata:async()=>[{iamConfiguration:{uniformBucketLevelAccess:{enabled:true},publicAccessPrevention:'enforced'},retentionPolicy:{isLocked:true,retentionPeriod:'60'}}],
-  file:name=>({save:async data=>{if(files.has(name))throw Object.assign(Error(),{code:412});files.set(name,data);},download:async()=>[broken?Buffer.from('bad'):files.get(name)]})};
- const storage=Vault.createClientGroupVault({databaseId,cutId,bucket});
  const service=Mount.create({databaseURL,enabled:true,store:{read},authorize:async()=>({uid:'u',claims:{uid:'u',auth_time:1}})});
- service.install({databaseId,cutId,storage,authority:Authority.create({databaseURL,cutId,source})});
+ service.install({databaseId,cutId,authority:Authority.create({databaseURL,cutId,source})});
  const entries=new Map(),sessionStorage={getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};
  const root={fbDB:{app:{options:{databaseURL}}},fbAuth:{currentUser:{uid:'u'}},currentUserUid:'u',currentRole:'admin',
   clientesData:Object.entries(clients).map(([fbKey,c])=>({fbKey,...c})),clientesUnificadosData:groups,clientesUnificadosIndice:index,
@@ -52,7 +48,7 @@ function setup(){
   }};
  install(root);
  const open=()=>Controller.create(root.SVClientGroupPort);
- return {state,open,root,read,storage,changes:()=>changes,drop:()=>drop=true,breakVault:()=>broken=true};
+ return {state,open,root,read,changes:()=>changes,drop:()=>drop=true};
 }
 const group={scope:'grupo',groupKey:'g1'};
 for(const k of ['p','s',null])test('Clientes comercial '+(k||'grupo')+' con inactivos y comprobante',async()=>{
@@ -61,18 +57,17 @@ for(const k of ['p','s',null])test('Clientes comercial '+(k||'grupo')+' con inac
  a.equal(preview.counts.credenciales,k?1:2);
  f.drop();a.equal((await api.confirm(preview)).status,'unknown');
  const next=f.open(),receipt=await next.resolve(next.pending(),{pendingOnly:true});
- a.equal(receipt.status,'committed');a.equal((await next.backup(receipt)).backupHash,receipt.backupHash);
- const copy=await f.storage.lookup('client_'+receipt.id);a.equal(digest(copy),receipt.backupHash);
- a.deepEqual(copy.before[k==='s'?'sisventas/credenciales/C102':'sisventas/credencialesPorCliente/p'],{demo:{owner:k||'p'}});
+ a.equal(receipt.status,'committed');
+ a.equal(next.backup,undefined);a.equal('backupHash' in receipt,false);
+ const journal=f.read('sv_client_group_operations/v1/'+receipt.id);
+ a.deepEqual(Object.keys(journal).sort(),['actorUid','cutId','databaseId','id','permanent','receiptHash','reviewHash','sourceHash','status']);
  a.equal(f.changes(),1);a.deepEqual(f.read('sisventas/credencialesPorCliente/z'),other);
  a.equal(f.read('sisventas/clientes/z').nombre,'Otro');
  a.equal(!!f.read('sisventas/clientes/s'),k==='p');a.equal(!!f.read('sisventas/clientes/p'),!!k);
  if(k==='p')a.deepEqual(f.read('sisventas/clientes_unificados_indice/p'),{clienteKey:'g1',sinDomicilio:true});
 });
-test('No retirar si cambia el corte o falla el respaldo',async()=>{
- for(const stale of [true,false]){
-  const f=setup(),api=f.open(),preview=await api.preview(api.request(group));
-  if(stale)f.state.sisventas.clientes.s.dir='otra';else f.breakVault();
-  a.equal((await api.confirm(preview)).status,stale?'stale':'unknown');a.equal(f.changes(),0);
- }
+test('No retirar si cambia el corte',async()=>{
+ const f=setup(),api=f.open(),preview=await api.preview(api.request(group));
+ f.state.sisventas.clientes.s.dir='otra';
+ a.equal((await api.confirm(preview)).status,'stale');a.equal(f.changes(),0);
 });

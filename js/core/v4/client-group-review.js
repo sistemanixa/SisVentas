@@ -65,7 +65,7 @@
    const question=group?'Se eliminará el grupo completo con sus domicilios.':'Se eliminará únicamente este domicilio. Se conserva el grupo.';
    const detail=[...(anchor?['Ficha principal sin domicilio']:[]),...names.map(name=>'• '+name)].join('\n');
    const message=[title,question,detail,'Credenciales a eliminar: '+n.credenciales,
-     'Se guardará un respaldo antes del borrado. ¿Confirmás?'].join('\n\n');
+     'Esta acción no se puede deshacer. Si querés conservar los datos, elegí Inactivar. ¿Confirmás la eliminación definitiva?'].join('\n\n');
    const ok=await ask(message,{titulo:group?'Eliminar grupo':'Eliminar domicilio',textoAceptar:'Eliminar definitivamente',peligro:true});
    if(ok!==true||!current()){
     const cancelled=await api.cancel(preview);

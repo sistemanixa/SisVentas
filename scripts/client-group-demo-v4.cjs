@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
-const origin='http://127.0.0.1:9176/',databaseURL='https://demo-clients.invalid';
+const origin='http://127.0.0.1:9187/',databaseURL='https://demo-clients.invalid';
 const java=process.env.JAVA_EXE||'C:/SisVentas/tmp/sales-indexed31719/java/jdk-21.0.13+9-jre/bin/java.exe',jar=process.env.FIREBASE_JAR||process.env.USERPROFILE+'/.cache/firebase/emulators/firebase-database-emulator-v4.11.2.jar';
 const url=p=>origin+p+'.json?ns=demo-clients';
 const headers={Authorization:'Bearer owner','Content-Type':'application/json'};
@@ -8,7 +8,7 @@ async function io(p,body){
  const r=await fetch(url(p),{headers,method:body===undefined?'GET':'PUT',body:body===undefined?undefined:JSON.stringify(body)});
  if(!r.ok)throw Error(p+' '+r.status+' '+(await r.text()).slice(0,320));return r.json();
 }
-const child=spawn(java,['-Xmx2050m','-jar',jar,'--host','127.0.0.1','--port','9176'],{windowsHide:true});
+const child=spawn(java,['-Xmx2050m','-jar',jar,'--host','127.0.0.1','--port','9187'],{windowsHide:true});
 let output='';for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{output+=b;});
 (async()=>{
  let ok=false;
@@ -33,11 +33,11 @@ let output='';for(const stream of [child.stdout,child.stderr])stream.on('data',b
  const pre=input.slice(0,input.indexOf(' const source=')).replaceAll("require('../","require('./").replace("databaseURL='https://demo-clients.invalid'","databaseURL=localURL").replace("function setup()","async function setup(anchor)");
  const build=new Function('require','localURL','io','fetchImpl',pre+
  "const source=require('./cotizador/client-group-source-v4').create({databaseURL,databaseId,cutId,store:{read:p=>io(p)},accessToken:async()=>'owner',fetchImpl});if(anchor){state.sisventas.clientes.p.activo=true;delete state.sisventas.clientes.p.dir;delete state.sisventas.clientes_unificados.g1.sedes.siteP;state.sisventas.clientes_unificados.g1.cantidadSedes=1;state.sisventas.clientes_unificados_indice.p={clienteKey:'g1',sinDomicilio:true};}await io('',state);\n"+
- input.slice(input.indexOf(' const files='),input.indexOf(' const entries='))+
- 'return {service,storage,read,state};} return setup;')(require('node:module').createRequire(process.cwd()+'/package.json'),databaseURL,io,fetchImpl);
+ input.slice(input.indexOf(' const service='),input.indexOf(' const entries='))+
+ 'return {service,read,state};} return setup;')(require('node:module').createRequire(process.cwd()+'/package.json'),databaseURL,io,fetchImpl);
  for(const k of ['s','p',null]){
   const f=await build(k===null),target={scope:k?'domicilio':'grupo',groupKey:'g1',...(k?{clientKey:k}:{})};
-  const call=(action,payload,props={})=>f.service.handle({url:'/clientes/grupo/'+action,method:'POST'},{databaseId:'demo-clients',payload,...props});
+  const call=(action,payload,props={})=>f.service.handle({url:'/clientes/grupo/'+action,method:'POST'},{permanent:true,databaseId:'demo-clients',payload,...props});
   const members=(k?[k]:['p','s']).map(key=>{const c=f.state.sisventas.clientes[key];return [key,f.state.sisventas.clientes_unificados_indice[key].sedeKey||null,c.id,c.nombre,c.dir||'',c.activo,null]});
   const t=performance.now(),preview=await call('preview',{target,reverseSales:[]},{members}),t2=performance.now();
   const receipt=await call('confirm',{id:preview.id,reviewHash:preview.reviewHash}),t3=performance.now();
@@ -49,7 +49,8 @@ let output='';for(const stream of [child.stdout,child.stderr])stream.on('data',b
   assert.equal(!!state.clientes_unificados.g1,!!k);
   if(k==='p')assert.equal(state.clientes_unificados_indice.p.sinDomicilio,true);
   assert.equal(await io('sv_client_group_fence'),null);
-  assert((await f.storage.lookup('client_'+receipt.id)).before);
+  const log=await io('sv_client_group_operations/v1/'+receipt.id);
+  assert.deepEqual(Object.keys(log).sort(),['actorUid','cutId','databaseId','id','permanent','receiptHash','reviewHash','sourceHash','status']);
   console.log(k||'grupo','OK',Math.round(t2-t),Math.round(t3-t2));
  }
 })().catch(e=>{console.error(e.stack,e.reason);process.exitCode=1}).finally(()=>{child.kill();if(process.exitCode)console.log(output.slice(-280))});
