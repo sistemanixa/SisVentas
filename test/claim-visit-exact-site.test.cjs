@@ -83,3 +83,51 @@ test('la sede cambia al guardar la venta: no crear OT ni repetir la venta al rec
  assert.equal(sales.length,1);assert.equal(orders.length,0);
  assert.match(alerts.at(-1),/existe una venta/);
 });
+
+// UI en memoria. El rol es contexto de presentación, sin acreditar acceso remoto.
+function actaFixture(role){
+ const f=fixture(),{c,files,fields}=f,events=new Map();
+ c.currentRole=role;c.PERMISOS_ROLES={[role]:{indiceRevision:1}};
+ c._spOTGeneracionPorReclamo={};
+ c.svCrearProgresoBoton=()=>({actualizar(){},finalizar(){}});
+ const node=tag=>({
+  tagName:tag.toUpperCase(),style:{},children:[],setAttribute(){},addEventListener(){},
+  appendChild(child){child.parentNode=this;this.children.push(child);if(child.id)fields[child.id]=child;child.isConnected=true;},
+  removeChild(child){child.isConnected=false;delete fields[child.id];},
+  ...(tag==='iframe'?{contentWindow:{document:{write:s=>files.push(s),close(){}},print:assert.fail}}:{})
+ });
+ Object.assign(c.document,{createElement:node,body:node('body'),
+  addEventListener:(k,v)=>events.set(k,v),removeEventListener:k=>events.delete(k)});
+ for(const name of ['svCapturarContextoOperacion','spPasarAVisitaYGenerarOT','abrirVistaPreviaActaOT','imprimirActaOT'])
+  vm.runInContext(functionSource(name),c);
+ return {...f,events};
+}
+for(const role of ['admin','administrativo','vendedor','tecnico_vendedor']){
+ test('acta de sede exacta, cierre y ambigüedad en contexto '+role,async()=>{
+  const {c,fields,events,files,orders,sales,records,alerts}=actaFixture(role);
+  await c.spGuardarNuevo();await new Promise(setImmediate);
+  const ot=await c.spPasarAVisitaYGenerarOT('r');
+  assert.ok(ot,alerts.join());
+  for(const rows of [records,sales,orders]){
+   assert.equal(rows.length,1);
+   assert.equal(rows[0].domicilioFbKey,'B');assert.equal(rows[0].direccion,'Correcta 220');
+  }
+  c.otActualId='work';c.otData=[ot];
+  c.clientesData[1].dir='Mudanza 330';
+  c.imprimirActaOT();
+  assert.ok(fields['ot-acta-vista-previa'].isConnected);
+  assert.match(files[0],/Correcta 220/);assert.doesNotMatch(files[0],/Otra 100|Mudanza 330/);
+  events.get('sisventas:role-changed')();
+  assert.equal(fields['ot-acta-vista-previa'],undefined);
+  const old={fbKey:'work',cliente:'Prueba',clienteFbKey:'A',domicilioFbKey:'B'};
+  c.otData=[old];c.imprimirActaOT();
+  assert.match(files[1],/Sin dirección/);assert.doesNotMatch(files[1],/Otra 100|Mudanza 330|Correcta 220/);
+  const other=actaFixture(role);
+  other.c.clientesData.push({...other.c.clientesData[1],dir:'Ambigua 440'});
+  await other.c.spGuardarNuevo();await new Promise(setImmediate);
+  assert.equal(other.records.length,0);
+  other.c.SP_DATA.r={fbKey:'r',cliente:'Prueba',clienteFbKey:'B'};
+  await other.c.spPasarAVisitaYGenerarOT('r');
+  assert.equal(other.sales.length+other.orders.length+other.files.length,0);
+ });
+}
