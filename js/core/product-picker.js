@@ -68,6 +68,7 @@
       const context=capture(),scope=fingerprint(context),offers=new Map(),references=new Map(),cursors=new Set();
       const {productKey,method}=context.options;
       const targetedOffers=consumer==='compra-exterior'&&technical(productKey)&&['local','exterior'].includes(method);
+      const providerCatalog=consumer==='compra-manual'&&technical(context.options.providerKey);
       let closed=false,query='',filters={},searchTask=null,nextCursor=null,selection=null;
       function close(){
         if(closed)return;
@@ -119,7 +120,7 @@
       }
       function loadMore(){
         if(!current())return Promise.resolve({status:'discarded'});
-        if((!query&&!targetedOffers)||searchTask||nextCursor===null)return Promise.resolve({status:'ignored'});
+        if((!query&&!targetedOffers&&!providerCatalog)||searchTask||nextCursor===null)return Promise.resolve({status:'ignored'});
         return page(nextCursor);
       }
       async function verify(attempt,baseline){

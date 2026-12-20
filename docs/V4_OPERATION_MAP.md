@@ -235,7 +235,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |ordentrabajo.firma|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[firmaGuardarEnOT](../js/app.v4.0.0.js#L53930)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.firma-tecnico|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[firmaTecnicoGuardarEnOT](../js/app.v4.0.0.js#L54113)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.guardar|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[otPersistirGuardar](../js/app.v4.0.0.js#L9188)|mixed|ordenesTrabajo, productos|pending|
-|ordentrabajo.guardar-nota|[prepareOT](../js/core/labor-writes.js#L274)|[writeOTNote](../js/core/labor-writes.js#L246)|mixed|ordenesTrabajo|pending|
+|ordentrabajo.guardar-nota|[prepareOT](../js/core/labor-writes.js#L277)|[writeOTNote](../js/core/labor-writes.js#L249)|mixed|ordenesTrabajo|pending|
 |ordentrabajo.return|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58) · [save](../js/modules/ot-material-custody.js#L292)|mixed|ordenesTrabajo, inventario_operativo, stockFlow|mapped|
 |presupuesto.consultar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L9058)|—|firebase|presupuestos, productos, clientes|mapped|
 |presupuesto.eliminar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L9058)|[pptoPersistirEliminar](../js/app.v4.0.0.js#L49577)|mixed|presupuestos, productos, clientes|pending|
@@ -253,7 +253,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |productos.eliminar|[fbCargarProductos](../js/app.v4.0.0.js#L7245)|[eliminarProductoPorId](../js/app.v4.0.0.js#L45352)|firebase|productos, inventario_operativo|pending|
 |productos.guardar|[fbCargarProductos](../js/app.v4.0.0.js#L7245)|[productoPersistirGuardar](../js/app.v4.0.0.js#L18449)|firebase|productos, inventario_operativo|pending|
 |productos.importar-url|[leer](../js/modules/product-url-import.js#L26)|—|mixed|proveedores|pending|
-|productos.registrar-recuento|[open](../js/modules/inventory-count.js#L94)|[restTransaction](../js/core/guarded-writes.js#L138)|firebase|stockoficina, inventario_operativo|pending|
+|productos.registrar-recuento|[open](../js/modules/inventory-count.js#L94)|[restTransaction](../js/core/guarded-writes.js#L143)|firebase|stockoficina, inventario_operativo|pending|
 |proveedores.actualizar-cotizacion|[origenProveedorProducto](../js/app.v4.0.0.js#L24310)|[actualizarProveedoresDesdeFicha](../js/app.v4.0.0.js#L18214)|mixed|proveedores, productos|pending|
 |proveedores.consultar|[fbCargarProveedores](../js/app.v4.0.0.js#L49131)|—|firebase|proveedores|mapped|
 |proveedores.consultar-disponibilidad|[origenProveedorProducto](../js/app.v4.0.0.js#L24310)|—|local|proveedores, productos|mapped|

@@ -61085,6 +61085,26 @@ function abrirSelectorProducto(selectorEl, manualContext) {
   _renderDropGlobal('');
 }
 
+function _svMasProductosLocales(lista,productos,limite,fila) {
+  var vigente=svCapturarContextoOperacion(),base=window.fbDB,origen=prodData,contexto=_svManualClassicContext;
+  var boton=document.createElement('button'),indice=limite;
+  boton.type='button';
+  boton.className='btn btn-sm';
+  boton.textContent='Ver más productos';
+  boton.onclick=function(){
+    if(boton.parentNode!==lista||document.getElementById(lista.id)!==lista)return;
+    if(!vigente()||base!==window.fbDB||origen!==prodData||contexto!==_svManualClassicContext){
+      boton.remove();return;
+    }
+    var pagina=productos.slice(indice,indice+limite);
+    var html=pagina.map(fila).join('');
+    boton.insertAdjacentHTML('beforebegin',html);
+    indice+=pagina.length;
+    if(indice>=productos.length)boton.remove();
+  };
+  lista.appendChild(boton);
+}
+
 function _renderDropGlobal(filtro) {
   if(_svManualClassicContext?.session){if(!_svManualClassicContext.initialized){_svManualClassicContext.initialized=true;filtro=_svManualClassicContext.initialQuery||filtro;var input=document.getElementById('prod-drop-inp');if(input)input.value=filtro;}return _svRenderClassicResults(filtro,false);}
   var listEl = document.getElementById('prod-drop-list');
@@ -61093,9 +61113,9 @@ function _renderDropGlobal(filtro) {
   var items = Object.values(prodData).filter(productoEstaActivo).filter(function(p) {
     if (!f) return true;
     return _prodCoincideBusqueda(p, f, 'principales');
-  }).slice(0, 80);
+  });
 
-  listEl.innerHTML = items.length ? items.map(function(p) {
+  function fila(p) {
     var disp = stockOperativoProducto(p).general;
     var stkColor = disp > 0 ? 'var(--green)' : 'var(--text3)';
     var precioCanonico = precioVentaCanonicoProducto(p);
@@ -61119,7 +61139,9 @@ function _renderDropGlobal(filtro) {
       '</div>' +
       '<div style="font-size:11px;color:var(--text3);white-space:nowrap;margin-left:8px"><span class="badge b-blue" style="font-size:9px;margin-right:3px">ARS</span>'+precioLbl+equivARS2+' · <span style="color:'+stkColor+'">'+(disp===null?'Disponible por consultar':disp > 0 ? disp+' disponible' : 'a comprar')+'</span></div>' +
     '</div>';
-  }).join('') : '<div style="padding:14px;font-size:12px;color:var(--text3);text-align:center">Sin resultados</div>';
+  }
+  listEl.innerHTML = items.length ? items.slice(0, 80).map(fila).join('') : '<div style="padding:14px;font-size:12px;color:var(--text3);text-align:center">Sin resultados</div>';
+  if(items.length>80)_svMasProductosLocales(listEl,items,80,fila);
   if(_svManualClassicContext)listEl.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><small style="display:block;color:var(--text3);margin-bottom:8px">Precio público · Costo del proveedor al elegir</small><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
 }
 
@@ -61212,10 +61234,10 @@ async function _svRenderClassicResults(query,advanced) {
     if(result.status==='discarded'){_svFinishClassicContext(context);return;}
     if(result.status!=='results')return;
     context.results=result.items;context.hasMore=result.hasMore;context.advanced=advanced;
-    list.innerHTML=result.items.length?result.items.map(function(row,index){return _svClassicResultHTML(row,index,advanced);}).join(''):'<div style="padding:14px;color:var(--text3)">Sin resultados</div>';
+    list.innerHTML=result.items.length?result.items.map(function(row,index){return _svClassicResultHTML(row,index,advanced);}).join(''):result.hasMore?'':'<div style="padding:14px;color:var(--text3)">Sin resultados</div>';
     if(result.hasMore)list.insertAdjacentHTML('beforeend','<button type="button" class="btn btn-sm" onclick="_svLoadMoreClassic()">Ver más</button>');
     if(!advanced)list.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
-    if(counter)counter.textContent=result.items.length+' productos'+(result.hasMore?' · Afiná la búsqueda':'');
+    if(counter)counter.textContent=result.items.length+' productos'+(result.hasMore?' · Hay más resultados':'');
   }catch(error){if(context===_svManualClassicContext&&!context.closed&&sequence===context.sequence)list.textContent=error.message||'No se pudo buscar. Volvé a intentar.';}
 }
 async function _svLoadMoreClassic() {
@@ -61230,6 +61252,8 @@ async function _svLoadMoreClassic() {
     list.innerHTML=context.results.map(function(row,index){return _svClassicResultHTML(row,index,context.advanced);}).join('');
     if(result.hasMore)list.insertAdjacentHTML('beforeend','<button type="button" class="btn btn-sm" onclick="_svLoadMoreClassic()">Ver más</button>');
     if(!context.advanced)list.insertAdjacentHTML('beforeend','<div style="padding:10px;border-top:1px solid var(--border)"><button type="button" class="btn" onclick="abrirBusquedaAvanzada(_prodDropTR)">Búsqueda avanzada</button></div>');
+    var counter=context.advanced&&document.getElementById('ba-contador');
+    if(counter)counter.textContent=context.results.length+' productos'+(result.hasMore?' · Hay más resultados':'');
     list.scrollTop=scroll;
   }catch(error){if(context===_svManualClassicContext&&!context.closed)notify(error.message||'No se pudo completar la búsqueda.');}finally{context.loading=false;}
 }
@@ -61681,7 +61705,7 @@ function renderBusqAvanz() {
     return;
   }
 
-  lista.innerHTML = productos.slice(0, 120).map(function(p) {
+  function fila(p) {
     var disp = stockOperativoProducto(p).general;
     var stkColor = disp > 0 ? 'var(--green)' : 'var(--text3)';
     var precio = precioVentaCanonicoProducto(p).precioARS;
@@ -61706,7 +61730,9 @@ function renderBusqAvanz() {
         '<div style="font-size:11px;color:'+stkColor+'">' + (disp===null?'Disponible por consultar':disp > 0 ? disp + ' disponible' : 'Compra a demanda') + '</div>' +
       '</div>' +
     '</div>';
-  }).join('') + (productos.length > 120 ? '<div style="padding:10px;text-align:center;font-size:11px;color:var(--text3)">Mostrando los primeros 120 resultados — usá los filtros para acotar</div>' : '');
+  }
+  lista.innerHTML = productos.slice(0, 120).map(fila).join('');
+  if(productos.length>120)_svMasProductosLocales(lista,productos,120,fila);
 }
 
 function seleccionarProdAvanz(pid, cod, nombre, precio, moneda) {
