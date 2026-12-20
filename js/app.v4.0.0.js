@@ -49580,6 +49580,9 @@ window.SVBudgetLevels = (function(){
       if(!saved && origin && origin.valid() && origin.key===window._pptoEditandoFbKey){
         var record=buscarPptoPorRef(origin.key);
         if(record && record.fbKey===origin.key){
+          var outgoingForm=by('ppto-form-view');
+          var backButton=outgoingForm?.querySelector('button[onclick="volverListaPpto()"]');
+          var outgoingFocus=document.activeElement===backButton ? backButton : null;
           window.svDrafts?.leave('presupuesto');
           window._pptoEditorBase=window._pptoEditandoFbKey=window._pptoEditandoId=null;
           verPpto(origin.key);
@@ -49599,11 +49602,13 @@ window.SVBudgetLevels = (function(){
             function restore(){
               if(cancelDetailFocus!==stop)return;
               var active=document.activeElement;
+              var retainedBack=active===outgoingFocus && !!active && outgoingForm===by('ppto-form-view') &&
+                outgoingForm.querySelector('button[onclick="volverListaPpto()"]')===active && !_svElementoVisible(outgoingForm);
               if(editor||detail!==owner||!origin.valid()||!owner?.valid()||document.hidden||
                  (window._svDataEpoch||0)!==dataEpoch||pptoActualId!==origin.key||
                  !by('page-presupuesto')?.classList.contains('active')||
                  !target.isConnected||target.disabled||panel.querySelector(origin.selector)!==target||
-                 (active&&active!==document.body&&active!==document.documentElement)||
+                 (active&&!retainedBack&&active!==document.body&&active!==document.documentElement)||
                  (target._svEdicionVigente&&!target._svEdicionVigente(origin.key)))return stop();
               if(!_svElementoVisible(target))return;
               stop();
@@ -61804,7 +61809,26 @@ function _svRetirarContinuacionAlEditar(evento) {
   if(input?.matches?.('input.qty,input.ppqty,input.price,input.ppprice,input.disc')&&(input.closest('#pp-body')||input.closest('#det-body')))_svProductContinuationEpoch++;
 }
 ['focusin','input'].forEach(function(name){document.addEventListener(name,_svRetirarContinuacionAlEditar,true);});
-['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:page-changed'].forEach(function(name){document.addEventListener(name,_svCloseProductSelection);});
+document.addEventListener('sisventas:page-changed',_svCloseProductSelection);
+function _svRetirarStockDocumento(){
+  _svProductContinuationEpoch++;
+  _svCloseProductSelection();
+  var lista=document.getElementById('prod-drop-list');
+  if(lista)lista.replaceChildren();
+  stockData={};
+  ['det-body','pp-body'].forEach(function(id){
+    document.getElementById(id)?.querySelectorAll('tr').forEach(function(tr){
+      var badge=tr.querySelector('.stock-ind');
+      if(!badge||tr.dataset.creditoHistorico==='1')return;
+      var codigo=tr.querySelector('.prod-sel-cod')?.textContent;
+      if(codigo)badge.innerHTML=stockBadgeHTML(codigo,1);
+    });
+  });
+  var resumen=document.getElementById('venta-stock-resumen'), contenido=document.getElementById('stock-resumen-body');
+  if(resumen)resumen.style.display='none';
+  if(contenido)contenido.innerHTML='';
+}
+['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:database-changed'].forEach(function(name){document.addEventListener(name,_svRetirarStockDocumento);});
 var _ventaMonedaActual = 'ARS'; // 'ARS' o 'USD'
 
 function actualizarVisualMonedaVenta() {

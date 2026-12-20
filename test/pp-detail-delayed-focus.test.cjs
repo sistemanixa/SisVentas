@@ -5,14 +5,21 @@ const {load}=require('./helpers/app-functions.cjs');
 const {createDocument}=require('./helpers/exterior-tabs-dom.cjs');
 const text=fs.readFileSync(require.resolve('./v4-budget-levels.test.cjs'),'utf8');
 const fixture=Function('a','vm','fs','source','load','createDocument',text.slice(text.indexOf('function fixture()'),text.indexOf("test('botón interno"))+';return fixture')(a,vm,fs,source,load,createDocument);
-for(const mode of ['frame','ready','epoch','role','db','ref','revision','focus','detached','second','notification','pointerdown','keydown']){
+for(const mode of ['outgoing','otherBack','outgoingEpoch','outgoingPointer','outgoingField','frame','ready','epoch','role','db','ref','revision','focus','detached','second','notification','pointerdown','keydown']){
  test('PP detalle oculto temporalmente · '+mode,()=>{
   const f=fixture(),{c,doc}=f,frames=[];
   c.requestAnimationFrame=fn=>frames.push(fn);
   const show=c.verPpto;
   let visible=false,live=true,focused=0,button;
+  const back=doc.createElement('button'),other=doc.createElement('button');
+  const retained=mode.startsWith('outgoing')||mode==='otherBack';
+  back.setAttribute('onclick','volverListaPpto()');other.setAttribute('onclick','volverListaPpto()');
+  f.form.appendChild(back);f.form.appendChild(other);
+  const query=f.form.querySelector.bind(f.form);
+  f.form.querySelector=s=>s==='button[onclick="volverListaPpto()"]'?back:query(s);
+  if(retained)(mode==='outgoingField'?f.title:back).focus();
   c.verPpto=key=>{
-   show(key);button=f.edit();doc.activeElement=doc.body;
+   show(key);button=f.edit();if(!retained)doc.activeElement=doc.body;
    button.getClientRects=()=>visible?[{}]:[];
    button._svEdicionVigente=ref=>live&&ref===key;
    button.focus=opts=>{a.equal(opts.preventScroll,true);focused++;doc.activeElement=button};
@@ -29,6 +36,9 @@ for(const mode of ['frame','ready','epoch','role','db','ref','revision','focus',
   if(mode==='pointerdown'||mode==='keydown')doc.dispatchEvent({type:mode});
   a.equal(focused,0);a.equal(c._pptoEditandoFbKey,null);
   if(mode==='second')c.volverListaPpto();
+  if(mode==='otherBack')other.focus();
+  if(mode==='outgoingPointer')doc.dispatchEvent({type:'pointerdown'});
+  if(mode==='outgoingEpoch')c._svDataEpoch=5;
   if(mode==='epoch')c._svDataEpoch=3;
   if(mode==='role')c.currentRole='vendedor';
   if(mode==='db')c.fbDB={};
@@ -40,7 +50,7 @@ for(const mode of ['frame','ready','epoch','role','db','ref','revision','focus',
   for(const fn of frames.splice(0))fn();
   visible=true;doc.dispatchEvent({type:'sisventas:data-state-changed'});
   doc.dispatchEvent({type:'sisventas:data-state-changed'});
-  a.equal(focused,Number(['frame','ready','notification'].includes(mode)));
+  a.equal(focused,Number(['frame','ready','notification','outgoing'].includes(mode)));
   if(focused){a.ok(doc.activeElement===button);a.deepEqual([f.page.scrollTop,f.detail.scrollTop],[60,219]);c.volverListaPpto()}
   if(mode==='focus')a.ok(doc.activeElement===f.search);
   if(mode==='notification'){a.equal(c.location.hash,'#/notificaciones');a.ok(doc.activeElement===filter)}
