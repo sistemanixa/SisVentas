@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-8d95df82d7bd31d269f368738ec6f985e2f675fc17bfad8d8fbb9794a7e0a677';
+const BUILD_CACHE = CACHE + '-df54948e425d6a1cb45e6395f0d283d31993bafa90b7a361d8d7731eb1223607';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -84,13 +84,13 @@ const SHELL = [
   './js/core/v4/client-group-review.js?v=4.0.0-0981fb1926',
   './js/core/sales-search-model.v1.js?v=3.25.2',
   './js/core/collection-search-model.v1.js?v=3.18.13',
-  './js/modules/collections-indexed-host.v1.js?v=4.0.0-f67196d86a',
+  './js/modules/collections-indexed-host.v1.js?v=4.0.0-69fe35dc24',
   './js/core/client-account-mode.v1.js?v=3.18.20',
-  './js/core/client-account-reader.v1.js?v=3.22.0',
+  './js/core/client-account-reader.v1.js?v=4.0.0-0aa588b955',
   './js/core/client-account-writer-proof.v1.js?v=3.20.12',
-  './js/modules/client-account-host.v1.js?v=4.0.0-ae9912003d',
+  './js/modules/client-account-host.v1.js?v=4.0.0-6f537b0f44',
   './js/modules/client-account-legacy-reconcile.v1.js?v=3.19.11',
-  './js/core/commercial-pages-reader.v1.js?v=4.0.0-1539adf9ef',
+  './js/core/commercial-pages-reader.v1.js?v=4.0.0-3f04f8cf18',
   './js/core/payment-actor-names.v1.js?v=3.18.4',
   './js/modules/payment-actor-labels.v1.js?v=3.18.4',
   './js/modules/sales-indexed-host.v1.js?v=4.0.0-1060e423cd',

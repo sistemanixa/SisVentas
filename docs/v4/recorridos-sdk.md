@@ -55,3 +55,7 @@ La huella del manifiesto de servicio es `96f6b0867c64b61c3d524bbaac73cd753b20632
 ## Alcance de la comprobación
 
 Los controles focales están en `test/sales-visible-rows.test.cjs`, `test/client-daily-sdk.test.cjs`, `test/ot-technical-open.test.cjs` y `test/oc-receipt-channels.test.cjs`. El recuento de llamadas distingue solicitudes del cliente de las consultas internas del servicio. Las tandas miden orden de ejecución y no equivalen a viajes de red. Las bajas definitivas se coordinan por separado.
+
+## Actualización de saldo tras el cobro
+
+Sobre 2135ff70, con pago de 30 sobre 100 y administrador en VM local, Cuenta pasó de 13 a 9 lecturas SDK y Cobranzas de 6 a 5. Siguen dos solicitudes al servicio y una confirmación. Saldo final 70. Desde confirmación a saldo, las medianas de cinco pares fueron 1,349 a 1,073 ms y 0,785 a 0,686 ms. Desde registro a saldo fueron 12,474 a 18,696 ms y 13,489 a 12,315 ms. En Cuenta sólo se acredita ahorro de lecturas y de tiempo de actualización después del evento. Sin transporte real. Evidencia local hist2135/pair.jsonl y focal.tap.
