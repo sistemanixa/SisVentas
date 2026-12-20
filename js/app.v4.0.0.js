@@ -51411,6 +51411,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
       throw new Error('La conversión no quedó vinculada correctamente. No continúes: ejecutá la auditoría de mantenimiento');
     }
     lockTomado = false;
+    window.SVCommercialOwnership.rememberConversion?.(ventaFbKeyDeterminista,ventaVerificada,fbKey,presupuestoVerificado,verificacionConversion);
     progreso('Venta creada. Abriendo detalle…');
     return { presupuesto:presupuestoVerificado, venta:Object.assign({},ventaVerificada,{fbKey:ventaFbKeyDeterminista}), ventaFbKey:ventaFbKeyDeterminista, reutilizada:false };
   } finally {
@@ -57591,7 +57592,7 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
     if(!vigente())throw Error('La sesión o el permiso cambió.');
     if(window.SVTracePhases===true)console.info('[V4 retorno] Preparación (ms)',Date.now()-inicio);
     inicio=Date.now();
-    var acuse=await writer.atomic({paths:paths,purpose:'sale-return-to-budget',originalBudgetPath:originalKey?budgetPath:undefined,build:function(records){
+    var acuse=await writer.atomic({paths:paths,purpose:'sale-return-to-budget',firstOriginals:originalKey?own.takeConversion?.(v):undefined,originalBudgetPath:originalKey?budgetPath:undefined,build:function(records){
       if(!vigente())throw Error('La sesión cambió.');var original=records[salePath];if(!original)throw Error('La venta ya no está disponible. Volvé al listado.');comprobarOrigen(original);if(!originalKey&&records[budgetPath])throw Error('Esta venta ya tiene un presupuesto recuperado. No se duplicó.');
       if(originalKey){
         var eventosOrigen=Object.values(original.audit||{}).filter(e=>e?.tipo==='conversion_presupuesto_venta'&&(original.conversionId?e.conversionId===original.conversionId:e.ts===original.convertidaEn));

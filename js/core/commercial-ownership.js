@@ -86,7 +86,25 @@
   }})().finally(()=>{s.pending=null;if(s.again&&subscriptions.get(domain)===s){s.again=false;refresh(domain);}});
   return s.pending;
  }
- function stop(){generation++;retained.clear();for(const s of subscriptions.values())s.loading?.cancel();subscriptions.clear();accessBlocked.clear();root._ventasListenerActivo=false;root._pptoListenerActivo=false;root.ventasList=[];root.pptoData=[];root.ventasPendientesHistoricasList=[];}
+ // Sólo la última pareja verificada. El servidor compara ambas huellas en el commit.
+ let converted=null;
+ function rememberConversion(saleKey,sale,budgetKey,budget,snapshots){
+  converted=null;
+  if(!sale?.conversionId||sale.presupuestoFbKey!==budgetKey||budget?.ventaFbKey!==saleKey||budget.ventaId!==sale.id)return;
+  const sales=captureWriteContext('ventas'),budgets=captureWriteContext('presupuestos');
+  if(!isWriteContext(sales)||!isWriteContext(budgets))return;
+  converted={sales,budgets,db:root.fbDB,url:root.fbDB?.app?.options?.databaseURL,epoch:root._svOperacionesSesionEpoch,
+   at:Date.now(),saleKey,budgetKey,id:sale.id,cycle:sale.conversionId,snapshots};
+ }
+ function takeConversion(row){
+  const last=converted;converted=null;
+  if(!last||row.fbKey!==last.saleKey||row.presupuestoFbKey!==last.budgetKey||row.conversionId!==last.cycle||
+     row.id!==last.id||last.db!==root.fbDB||last.url!==root.fbDB?.app?.options?.databaseURL||
+     last.epoch!==root._svOperacionesSesionEpoch||Date.now()<last.at||Date.now()-last.at>15000||
+     !isWriteContext(last.sales)||!isWriteContext(last.budgets))return;
+  return {['sisventas/ventas/'+last.saleKey]:last.snapshots[0].val(),['sisventas/presupuestos/'+last.budgetKey]:last.snapshots[1].val()};
+ }
+ function stop(){converted=null;generation++;retained.clear();for(const s of subscriptions.values())s.loading?.cancel();subscriptions.clear();accessBlocked.clear();root._ventasListenerActivo=false;root._pptoListenerActivo=false;root.ventasList=[];root.pptoData=[];root.ventasPendientesHistoricasList=[];}
  // La revocación local puede no avanzar la revisión. No retener el ETag anterior.
  function retireSales(event){
   const reload=subscriptions.has('ventas');
@@ -107,7 +125,7 @@
   });
  }
  for(const name of ['permissions-changed','database-changed','session-changed'])document.addEventListener('sisventas:'+name,retireSales);
- function stopDomain(domain){const s=subscriptions.get(domain);if(s)retain(domain,s);s?.loading?.cancel();subscriptions.delete(domain);if(domain==='ventas')root._ventasListenerActivo=false;else if(domain==='presupuestos')root._pptoListenerActivo=false;}
+ function stopDomain(domain){converted=null;const s=subscriptions.get(domain);if(s)retain(domain,s);s?.loading?.cancel();subscriptions.delete(domain);if(domain==='ventas')root._ventasListenerActivo=false;else if(domain==='presupuestos')root._pptoListenerActivo=false;}
  function contextChanged(){const next=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole,root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0].join('|');if(next!==key){const reload=subscriptions.size>0;stop();key=next;if(reload)queueMicrotask(()=>{root.fbCargarVentas?.();root.fbCargarPresupuestos?.();});}}
  // Avisos del mismo regreso comparten la lectura pendiente. Las llamadas
  // explícitas a refresh conservan again para no perder un cambio real.
@@ -221,5 +239,5 @@
  }
  async function assign(domain,record,uid){const result=await request(domain,'reasignar',{id:record.fbKey,uid,revision:Number(record.responsableRevision||0),owner:record.responsableUid||''});refresh(domain);return result.record;}
  document.addEventListener('sisventas:session-ended',stop);document.addEventListener('visibilitychange',refreshVisible);document.addEventListener('sisventas:page-changed',refreshDeferred);root.addEventListener?.('online',refreshVisible);root.addEventListener?.('sisventas:connection-restored',refreshVisible);root.addEventListener?.('sisventas:connection-lost',()=>{for(const controller of readControllers)controller.abort();});
- root.SVCommercialOwnership={onValue,request,refresh,stop,stopDomain,contextChanged,belongs,cachedRecords,author,stamp,clean,prepare,assign,captureWriteContext,isWriteContext,confirmWrite,confirmDelete,options:async domain=>(await request(domain,'opciones')).users};
+ root.SVCommercialOwnership={rememberConversion,takeConversion,onValue,request,refresh,stop,stopDomain,contextChanged,belongs,cachedRecords,author,stamp,clean,prepare,assign,captureWriteContext,isWriteContext,confirmWrite,confirmDelete,options:async domain=>(await request(domain,'opciones')).users};
 })(window);

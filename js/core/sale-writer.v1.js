@@ -92,7 +92,7 @@
    const equal=root.SVGuardedWrites?.equal||((a,b)=>JSON.stringify(a)===JSON.stringify(b));
    const clean=value=>{const out=clone(value);if(out)delete out.fbKey;return out;};
    let reused=false;
-   check();const result=await root.SVLaborWrites.atomic({paths,readOriginal,purpose,build:values=>{
+   check();const result=await root.SVLaborWrites.atomic({paths,readOriginal,purpose,firstOriginals:budget?{[budgetPath]:budget}:undefined,build:values=>{
     check();const current=values[salePath];
     if(budget&&!equal(values[budgetPath],budget))throw Object.assign(Error('El presupuesto cambió. Volvé a abrirlo antes de convertirlo.'),{code:'SV_CONFLICT'});
     for(const p of Object.keys(relatedBaselines))if(!equal(clean(values[p]),clean(relatedBaselines[p])))throw Error('El reclamo o la OT cambió. Volvé a abrir la resolución para revisarlos.');

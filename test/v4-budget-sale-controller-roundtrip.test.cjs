@@ -514,3 +514,12 @@ for(const field of ['omit','conversionId','presupuestoFbKey','id','clear','stale
  a.deepEqual(f.get(sp),before);a.deepEqual(f.get(bp),budget);
  a.deepEqual(f.get('sisventas/pagos/payment-one'),payment);
 });
+
+test('Retorno inmediato consume una sola vez la pareja verificada del ciclo',async()=>{
+ const x=await screen('aceptado'),sale=await convert(x),row={...sale,fbKey:x.k.sale};
+ const take=x.c.SVCommercialOwnership.takeConversion;
+ const first=take(row);
+ a.deepEqual(structuredClone(first),{[x.bp]:x.f.get(x.bp),[x.sp]:x.f.get(x.sp)});
+ a.equal(take(row),undefined);
+ await back(x);
+});
