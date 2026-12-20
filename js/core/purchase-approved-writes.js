@@ -37,6 +37,19 @@
    throw fail('No se pudo verificar el pedido original. Conservamos el intento para revisión.','SV_PURCHASE_REQUEST_INVALID');
   if(value.role!==actor.role)throw wrongOrigin();
  }
+ // An explicit rejection can be older than the response we are recovering.
+ // Only the original operation's marker is relevant. Never query the global active order.
+ async function verifyRejection(receipt,id){
+  if(receipt.schema!==1||receipt.approvalId!==id||receipt.rejected!==true)
+   throw fail('El resultado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
+  let marker;
+  try{marker=(await bounded(sdk.get(sdk.ref(db,'sv_purchase_pending/'+id)))).val();}
+  catch(error){
+   if(error?.code==='SV_PURCHASE_SESSION')throw error;
+   throw fail('No se pudo verificar el guardado. Conservamos el intento.','SV_PURCHASE_APPROVAL_PENDING');
+  }
+  if(marker!==null)throw fail('La compra sigue pendiente de revisión. Conservamos el intento.','SV_PURCHASE_APPROVAL_PENDING');
+ }
  async function execute({kind,input}){
   if(busy)throw fail('Ya se está guardando esta compra.','SV_PURCHASE_BUSY');busy=true;
   try{
@@ -85,7 +98,11 @@
    const receipt=await wait('sv_purchase_receipts/'+pending.operationId,captured);
    checkIntent();
    if(receipt.operationId!==pending.operationId||receipt.actorUid!==actor.uid)throw fail('El resultado del guardado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
-   if(receipt.committed===false&&receipt.rejected===true){descriptor.remove(actor.uid);throw fail(receipt.message||'El guardado no se realizó. Podés volver a guardar.','SV_PURCHASE_NOT_COMMITTED');}
+   if(receipt.committed===false&&receipt.rejected===true){
+    await verifyRejection(receipt,pending.operationId);
+    checkIntent();descriptor.remove(actor.uid);
+    throw fail(receipt.message||'El guardado no se realizó. Podés volver a guardar.','SV_PURCHASE_NOT_COMMITTED');
+   }
    if(receipt.committed!==true)throw fail('El resultado del guardado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
    pending.phase='projecting';descriptor.set(actor.uid,pending);
    await wait('sv_purchase_pending/'+pending.operationId,captured,value=>value===null);
@@ -141,7 +158,7 @@
       receipt.actorUid!==actor.uid||receipt.committed!==result.committed||receipt.committed&&receipt.rejected===true)
     throw fail('El resultado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
    if(receipt.committed===true)await wait('sv_purchase_pending/'+pending.operationId,captured,value=>value===null);
-   else if(receipt.rejected!==true)throw fail('El resultado requiere revisión.','SV_PURCHASE_RECEIPT_INVALID');
+   else await verifyRejection(receipt,pending.operationId);
    checkResolution();descriptor.remove(actor.uid);return{pending:false,committed:receipt.committed};
   }finally{busy=false;}
  }
