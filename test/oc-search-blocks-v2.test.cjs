@@ -3,37 +3,13 @@ const test=require('node:test'),a=require('node:assert/strict');
 const {fixture}=require('./helpers/f2-point-fixture.cjs');
 const {prepare,expand}=require('./helpers/oc-search-blocks-v2.cjs');
 const {digest}=require('../cotizador/labor-guard');
-const {wire}=require('./helpers/v4-oc-lease-local.cjs');
+
 const {account}=require('./helpers/f8-linked-purchase.cjs');
-const Adapter=require('../js/core/purchase-order-receipt-adapter.v1'),Joint=require('../js/core/v4/receipt-joint');
-const Projection=require('../js/core/purchase-order-sale-projection.v1');
-const F=require('../cotizador/sale-financial-dependencies-model');
-const buckets=['sv_client_accounts/v1/search/all','sv_client_accounts/v1/search/u_u','sv_client_accounts/v1/searchByStatus/all',
- 'sv_client_accounts/v1/searchByStatus/u_u',...['all','collection','payments','u_u'].map(scope=>'sv_commercial_pages/v1/search/'+scope)];
+const {capture,buckets}=require('./helpers/oc-blocks-operator.cjs');
 async function setup(t){
  const x=await fixture(t,{setup:require('./helpers/f8-clients-chain.cjs').setup});
  for(const p of buckets)x.db.mutate(p+'/foreign/k','x'.repeat(100000));
  return x;
-}
-async function capture(x,purpose){
- const {orderKey}=x,readFresh=async p=>wire(x.db.point(p)),order=await readFresh('sisventas/ordenes/'+orderKey);
- const common={capture:()=>actor,current:()=>true,databaseId:'synthetic-A',cutId:'fixture-cut',readFresh,operationId:()=>purpose+'01'};
- const actor={uid:'u',claims:x.current()},memory=new Map();
- const storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
- let command;
- const captureOnly=async intent=>{command=intent;throw Error('stop before publish');};
- if(purpose==='receipt'){
-  const port=Joint.client(captureOnly,q=>readFresh('sv_purchase_receipt_origins/v1/'+q.operationId)).create({current:common.current,actor,cutId:common.cutId});
-  const adapter=Adapter.create({...common,...port,canReceive:common.current,pendingStorage:storage,projectSale:Projection.create()});
-  const plan=await adapter.prepare({orderKey,expectedRevision:order._svReadRevision,lines:[
-   {index:0,quantity:2,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]});
-  await a.rejects(adapter.commit(plan),{code:'SV_OC_RECEIPT_UNCONFIRMED'});
- }else{
-  const client=require('../js/core/v4/receipt-annul-session').create({...common,storage,sendIntent:captureOnly});
-  await a.rejects(client.submit({orderKey,expectedHash:F.sourceDigest(order),declaration:{kind:'incorrect-entry',reason:'Ingreso incorrecto ficticio',
-   receiptIds:['receipt01'],quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'}}),{code:'SV_OC_ANNUL_UNCONFIRMED'});
- }
- a.ok(command);return command;
 }
 test('eight mixed prefixes preserve every term and commit receipt and annul once',async t=>{
  const x=await setup(t);
@@ -48,7 +24,14 @@ test('eight mixed prefixes preserve every term and commit receipt and annul once
    const bad=structuredClone(ticket);change(bad.body.conditions.blocks);
    a.throws(()=>commit(bad),/signature/);
   }
-  const before=x.db.count();
+  const before=x.db.count(),session=x.sessionId;
+  x.sessionId='otra';
+  try{a.throws(()=>commit(ticket),/signature/);}finally{x.sessionId=session;}
+  a.throws(()=>commit({...ticket,extra:0}),/envelope/);
+  const badEnvelope={...ticket,extra:''};
+  badEnvelope.extra='z'.repeat(262145-Buffer.byteLength(JSON.stringify(badEnvelope)));
+  a.throws(()=>commit(badEnvelope),/budget/);
+  a.equal(x.db.count(),before);
   a.equal(commit(ticket).committed,true);a.throws(()=>commit(ticket),/busy/);
   a.equal(x.db.count(),before+1);
   for(const [p,v] of Object.entries(patch))a.deepEqual(x.db.point(p),v,p);

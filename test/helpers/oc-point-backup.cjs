@@ -13,7 +13,7 @@ const receiptPath=l=>'sv_labor_receipts/'+l.opId;
 function open({file,current,databaseURL,publicKeys,storeFactory=Store.open}){
  const keys={receipt:publicKeys.receipt,annul:publicKeys.annul};
  check(!keys.receipt.equals(keys.annul),'keys');
- const store=storeFactory(file,base),actor=structuredClone(current());
+ const actor=structuredClone(current()),store=storeFactory(file,base);
  function live(){check(same(actor,current())&&!actor.svPasswordChangeRequired,'session');}
  function commitWithBackup({cfg,url,init}){
   const {frame,signature}=init.demoFrame,{purpose,operationId:id,lease,patch,preconditions:old}=frame;

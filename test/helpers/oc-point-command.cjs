@@ -12,7 +12,27 @@ const {set}=require('./purchase-order-receipt-persistence.fixture.cjs');
 const DB=require('./oc-integral-sqlite.cjs');
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const databaseURL='http://127.0.0.1:9909/?ns=demo-point-f2',cutId='fixture-cut';
-function open({file,current,keys,beforeApply,storeFactory=Store.open,coordinatedSession}){
+// Optional synchronous host session generation, independent of the payment cut.
+// Legacy callers only revalidate claims and persisted authority. Never persist
+// this value. A changed or unreadable generation retires this handle for good.
+function open({file,current:claimsNow,keys,beforeApply,storeFactory=Store.open,coordinatedSession,currentSession}){
+ let active=true,generation;
+ function session(){
+  try{
+   const value=currentSession();
+   if(typeof value==='string'&&value.trim()&&value===value.trim())return value;
+  }catch{}
+  active=false;throw Error('session');
+ }
+ if(currentSession!==undefined)generation=session();
+ function current(){
+  check(active,'session');
+  const value=claimsNow();
+  if(generation!==undefined&&session()!==generation){
+   active=false;throw Error('session');
+  }
+  return value;
+ }
  const claims=structuredClone(current()),identity={uid:claims.uid,claims};
  const issuer=createOCSession({databaseURL,cutId,identity,claimsNow:current,keyPairs:keys});
  const sql=new DatabaseSync(file);
@@ -29,7 +49,11 @@ function open({file,current,keys,beforeApply,storeFactory=Store.open,coordinated
   SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'stale decision') END;
   DELETE FROM point_stage WHERE frame=json_extract(NEW.body,'$.frameHash');
  END;`);
- const db=storeFactory(file,DB.base),port=Port.open({file,current,databaseURL,publicKeys:issuer.publicKeys,storeFactory});
+ let db,port;
+ try{
+  db=storeFactory(file,DB.base);
+  port=Port.open({file,current,databaseURL,publicKeys:issuer.publicKeys,storeFactory});
+ }catch(error){db?.close();sql.close();throw error;}
  const live=()=>check(same(current(),claims),'session');
  const message=(purpose,id,binding,frame,rev)=>Buffer.from(JSON.stringify(['point-command-v1',databaseURL,cutId,claims.uid,purpose,id,binding,frame,rev]));
  function recover(purpose,input){
@@ -37,7 +61,7 @@ function open({file,current,keys,beforeApply,storeFactory=Store.open,coordinated
   const {operationId:id,orderKey}=input;
   check(['receipt','annul'].includes(purpose)&&typeof id==='string'&&/^[-_a-zA-Z0-9]{7,120}$/.test(id),'command');
   const row=sql.prepare('SELECT * FROM point_terminal WHERE id=?').get(id);
-  if(!row){const v=db.snapshot();try{check(!v.one(id),'unbound');return null;}finally{v.close();}}
+  if(!row){const v=db.snapshot();try{check(!v.one(id),'unbound');live();return null;}finally{v.close();}}
   const binding=digest(input);
   check(row.binding===binding&&verify(null,message(purpose,id,binding,row.frame,row.rev),
    issuer.publicKeys[purpose],Buffer.from(row.signature,'base64')),'binding');

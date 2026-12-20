@@ -53,13 +53,13 @@ function point(tx,p){
  const v=tx.read(p);check(v!==undefined,'missing read');return v;
 }
 async function prepare(x,purpose,input){
- const {file,sessionId,current}=x,claims=current(),actor={uid:claims.uid,claims};
+ const {file,sessionId,current,storeFactory=Store.open}=x,claims=structuredClone(current()),actor={uid:claims.uid,claims};
  const intent=structuredClone(input),{operationId:id,orderKey}=intent,start=Date.now();
  check(['receipt','annul'].includes(purpose)&&claims.uid==='u'&&claims.svAccessVersion===1,'actor');
- const {publicKey,privateKey}=x.keys[purpose],db=Store.open(file,base),view=db.snapshot();
+ const {publicKey,privateKey}=x.keys[purpose],db=storeFactory(file,base),view=db.snapshot();
  const opId='oc4_'+digest([actor.uid,orderKey,id]),receipt='sv_labor_receipts/'+opId;
  const old={},writes={};let ack;
- const live=()=>same(current(),claims);
+ const live=()=>same(x.current(),claims)&&x.sessionId===sessionId;
  function read(p){
   if(!Object.hasOwn(old,p))old[p]=point(view,p);
   return overlay(p,old[p],writes);
@@ -90,28 +90,63 @@ async function prepare(x,purpose,input){
  const ticket={body,signature:sign(null,message(body),privateKey).toString('base64')};
  check(bytes(ticket)<=262144&&Object.keys(patch).length<=256,'budget');
  const pin=digest(body);
+ const backup=x.f4Archive===true?seal(ticket,privateKey):null;
  function commit(candidate){
-  const {body:b,signature}=structuredClone(candidate);
+  const envelope=structuredClone(candidate);
+  check(bytes(envelope)<=262144,'budget');
+  check(same(Object.keys(envelope).sort(),['body','signature'])&&typeof envelope.signature==='string','envelope');
+  const {body:b,signature}=envelope;
   check(live()&&b.schema===2&&verify(null,message(b),publicKey,Buffer.from(signature,'base64')),'signature');
-  check(digest(b)===pin&&same(b,body),'binding');
+  check(signature===ticket.signature&&digest(b)===pin&&same(b,body),'binding');
   const expected=expand(b.conditions);
   check(same(expected,old),'coverage');
-  const writer=Store.open(file,base);
+  const writer=storeFactory(file,base);
   try{return writer.atomic(tx=>{
    check(live()&&Date.now()<lease.expiresAt,'expired');
    check(!tx.one(id)&&tx.read('sv_labor_guard')===null,'busy');
    for(const [path,value] of Object.entries(expected))check(same(point(tx,path),value),'stale '+path);
    Cut.requireCut(p=>expected[p],sessionId);Cut.requireFreeId(p=>expected[p],id);
-   const archive='_local_oc/v2/'+digest(id);
+   const archive=(backup?'_local_oc/backups/':'_local_oc/v2/')+digest(id);
    check(tx.read(archive)===null,'archive');
    tx.write('sv_labor_guard',lease);
-   tx.write(archive,JSON.stringify({body:b,signature}));
+   tx.write(archive,JSON.stringify(backup||{body:b,signature}));
    for(const [p,v] of Object.entries(b.patch))tx.write(p,v);
-   tx.insert(b.ack);
+   tx.insert(backup?{operationId:id,hash:digest(backup),frameHash:backup.frame.frameHash}:b.ack);
    check(live()&&Date.now()<lease.expiresAt&&tx.read('sv_labor_guard')===null&&same(tx.read(receipt),patch[receipt]),'final');
    return {committed:true,operationId:id,status:'committed'};
   });}finally{writer.close();}
  }
  return {ticket:structuredClone(ticket),commit};
 }
-module.exports={prepare,expand};
+
+// Signature extérieure de lecture historique. La version du contenu reste 2.
+const {databaseURL}=require('./oc-point-command.cjs');
+const archiveMessage=h=>Buffer.from(JSON.stringify(['demo-joint-exact-v1',databaseURL,h]));
+function fields({body,signature}){
+ const {schema,cutId,sessionId,claims,purpose,id,orderKey,conditions:{general,blocks},patch,lease,ack}=body;
+ const actorUid=claims.uid,role=general['sv_chat_roles/'+actorUid].rol;
+ check(role==='admin','fixture role');
+ return {schema,cutId,sessionId,claims,actorUid,accessVersion:claims.svAccessVersion,role,
+  permissionRevision:general['sv_permisos/'+role].indiceRevision,purpose,operationId:id,orderKey,patch,lease,ack,
+  preconditions:{...general,sv_labor_guard:lease},searchBlocks:blocks,blockSignature:signature};
+}
+function seal(ticket,key){
+ const raw=fields(ticket),frame={...raw,frameHash:digest(raw)};
+ const backup={frame,databaseURL,guardBefore:null,signature:sign(null,archiveMessage(frame.frameHash),key).toString('base64')};
+ check(bytes(backup)<=262144,'archive budget');
+ return backup;
+}
+function unpack({backup,receipt},key){
+ const {frame,signature}=backup,{frameHash,...raw}=frame;
+ const {schema,cutId,sessionId,claims,purpose,operationId:id,orderKey,patch,lease,ack}=raw;
+ check(schema===2&&backup.databaseURL===databaseURL&&backup.guardBefore===null&&bytes(backup)<=262144&&digest(raw)===frameHash&&
+  verify(null,archiveMessage(frameHash),key,Buffer.from(signature,'base64')),'archive');
+ const conditions={general:{...raw.preconditions,sv_labor_guard:null},blocks:raw.searchBlocks};
+ const body={schema,cutId,sessionId,claims,purpose,id,orderKey,conditions,patch,lease,ack};
+ const ticket={body,signature:raw.blockSignature};
+ check(same(fields(ticket),raw)&&verify(null,message(body),key,Buffer.from(ticket.signature,'base64')),'binding');
+ const old=expand(conditions);
+ check(Object.keys(patch).every(p=>Object.hasOwn(old,p))&&same(receipt,patch['sv_labor_receipts/'+lease.opId]),'coverage');
+ return {ticket,old};
+}
+module.exports={prepare,expand,unpack};
