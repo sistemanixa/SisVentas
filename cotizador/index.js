@@ -78,8 +78,11 @@ const laborTransaction = laborRuntime.transaction;
 const laborWriteGateway=require('./labor-write-gateway').createLaborWriteGateway({auth:businessAuth,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled,purchaseCommercialWrites:process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true'});
 laborRuntime.store.saleDeleteFenceReady=process.env.SALE_DELETE_FENCE_READY==='true';
 const saleDeleteAuthorize=require('./sale-delete-authorization').create({auth:firebaseAuth,db:admin.database(),enabled:laborScopedEnabled});
-const saleDeleteService=require('./sale-delete-http-adapter').createSaleDeleteHttpAdapter({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'});
-const claimDeleteService=require('./claim-delete-http-adapter').create({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'});
+const saleWithdrawalMount=require('./sale-withdrawal-mount-v4').create({
+  authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,databaseURL:DATABASE_URL,
+  enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'
+});
+const {saleDeleteService,claimDeleteService,saleWithdrawalService}=saleWithdrawalMount;
 const saleDeletePreparation=require('./sale-delete-target-preparation-http').create({authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled&&process.env.SALE_DELETE_RELATIONS_ENABLED==='true'});
 const purchaseDeleteReview=require('./purchase-order-delete-review').create({env:process.env,runtime:()=>({
  ...laborRuntime.capabilities(),operationalSummaries:process.env.OPERATIONAL_SUMMARIES_ENABLED==='true'
@@ -2159,10 +2162,10 @@ const server = http.createServer(async (req, res) => {
     try{const result=await claimDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el borrado. Consultá la operación antes de repetirla.',...(error.code?{code:error.code}:{})});}return;
   }
-  if(pathname==='/comerciales/ventas/eliminacion/impacto'){
+  if(Object.values(saleWithdrawalService.paths).includes(pathname)){
     res.setHeader('Cache-Control','private, no-store');
-    try{const result=await saleDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
-    catch(error){send(res,error.statusCode||503,{ok:false,mensaje:'No se pudo verificar el impacto. No se eliminó la venta.'});}return;
+    try{const result=await saleWithdrawalService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
+    catch(error){send(res,error.statusCode||503,{ok:false,mensaje:'No se pudo verificar el retiro. Consultá el estado antes de repetir.',code:error.code||'SV_SALE_WITHDRAWAL'});}return;
   }
   if(pathname==='/comerciales/ventas/eliminar'){
     res.setHeader('Cache-Control','private, no-store');
@@ -2508,6 +2511,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  installLocalSaleWithdrawal: saleWithdrawalMount.installLocal,
   verificarProveedor,
   cotizarLote,
   cotizarBiosegur,
