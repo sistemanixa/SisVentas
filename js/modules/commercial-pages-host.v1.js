@@ -31,14 +31,27 @@ function dataReady(result){if(availabilityStatus!=='ready')return;revealProjecti
 function filters(kind){if(kind==='payments')return{ text:document.getElementById('cob-buscador')?.value||'',medium:document.getElementById('cob-filtro-medio')?.value||'',...(root._cobFiltroActual==='hoy'?{day:root.svFechaLocalISO()}:root._cobFiltroActual==='mes'?{month:root.svMesLocalISO()}:{}),...(root._cobFiltroActual==='anulados'?{cancelled:true}:{})};const f=root._filtrosVentas||{},today=root.svFechaLocalISO();return{text:f.texto||'',month:f.mes||((f.tab==='mes')?today.slice(0,7):''),status:f.estado||'',cancelled:f.tab==='anuladas',...(f.tab==='cobrar'?{pending:true}:f.tab==='instalar'?{installPending:true}:f.tab==='hoy'?{day:today}:f.tab==='facturadas'?{invoiced:true}:{})};}
 async function onSale(record,row){const actual={...record,fbKey:row.key};selected.set(row.key,{record:actual,row});root.ventasList=[actual];root._svPagedSaleDetail=row;root._svPagedOpening=true;try{root.verDetalleVenta(actual.id||row.key);}finally{root._svPagedOpening=false;}}
 async function onPayment(record,row){root._svPagedPaymentDetail={...record,fbKey:row.key};const previous=root._historialPagosCompleto;try{root._historialPagosCompleto=[root._svPagedPaymentDetail];root._ultimoPago=root._svPagedPaymentDetail;root._ultimoPagoVenta=null;root.imprimirRecibo?.();}finally{root._historialPagosCompleto=previous;}}
-async function paymentAction(action,row){
+async function paymentAction(action,row,currentRow=()=>true){
  if(action==='document'){const result=await reader.detail('payments',row.key);root._svPagedPaymentDetail=result.record;return root.verOAdjuntarDocumentoCobro?.(row.key,!!result.summary.hasReceipt);}
  if(action!=='annul'||!root.tienePermiso?.('cobranzas.anular'))throw Error('No tenés permiso para anular cobros.');
  if(!row.saleKey)throw Error('No se pudo identificar la venta de este cobro.');
- if(!await root.svConfirm('¿Anular este cobro? Quedará registrado como anulado en rojo.'))return;
- const motivo=await root.svPrompt('Motivo de la anulación (opcional):')||'';
- const result=await root.SVFinancialCommands.annul(row.key,row.saleKey,{motivo,fecha:root.svFechaLocalISO()});
- if(result){root.notify?.('Cobro anulado · saldo de la venta recalculado');refresh();}
+ const actor=capture(),port=root.SVFinancialCommands,site=root._histDomicilioSeleccionado,parent=root._histDomicilioRaiz;
+ const signature=()=>JSON.stringify([row.key,row.saleKey,row.clientRecordKey,row.amountCents,row.amountUSD,row.currency,
+  row.exchangeRate,row.revision,row._svReadRevision,row._svListRevision]);
+ const initial=signature(),key=row.key,saleKey=row.saleKey;
+ function current(){
+  const now=capture();
+  return !!actor.uid&&actor.auth?.uid===actor.uid&&!!actor.db&&sameActor(actor,now)&&now.route===actor.route&&
+   !now.hidden&&now.canReadPayments&&port===root.SVFinancialCommands&&root.tienePermiso?.('cobranzas.anular')===true&&
+   site===root._histDomicilioSeleccionado&&parent===root._histDomicilioRaiz&&currentRow()&&!row.cancelled&&signature()===initial;
+ }
+ if(!current()||!await root.svConfirm('¿Anular este cobro? Quedará registrado como anulado en rojo.')||!current())return;
+ const motivo=await root.svPrompt('Motivo de la anulación (opcional):');
+ if(motivo==null||!current())return;
+ try{
+  const result=await port.annul(key,saleKey,{motivo,fecha:root.svFechaLocalISO()});
+  if(result&&current()){root.notify?.('Cobro anulado · saldo de la venta recalculado');refresh();}
+ }catch(error){if(current())throw error;}
 }
 function sameActor(a,b){return !!a&&!!b&&a.uid===b.uid&&a.role===b.role&&a.auth===b.auth&&a.db===b.db&&a.permissionRevision===b.permissionRevision&&a.permissions===b.permissions&&a.sessionEpoch===b.sessionEpoch&&a.databaseURL===b.databaseURL&&!b.viewing;}
 function canRetainView(page){return availabilityStatus==='ready'&&page===route()&&activeRoute()&&!!metadata&&sameActor(metadataContext,capture())&&(page==='dashboard'||views.has((page==='detalle'?'sales':'payments')+'/'+capture().uid));}
