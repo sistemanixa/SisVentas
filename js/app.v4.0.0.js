@@ -7952,11 +7952,16 @@ function _cobroNuevaClave(prefijo) {
   return String(prefijo || 'cobro') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
 }
 
+function _cobroObservarContexto() {
+  if (window._cobroIntentosEscucha || typeof document.addEventListener !== 'function') return;
+  ['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(evento) {
+    document.addEventListener('sisventas:'+evento, _cobroLimpiarIntentosSesion);
+  });
+  window._cobroIntentosEscucha = true;
+}
+
 function _cobroPrepararIntento(firma, datos, slot) {
-  if (!window._cobroIntentosEscucha) {
-    if (typeof document.addEventListener === 'function') document.addEventListener('sisventas:session-ended', _cobroLimpiarIntentosSesion);
-    window._cobroIntentosEscucha = true;
-  }
+  _cobroObservarContexto();
   var nombre = slot === 'cuenta' ? '_ccPagoIntento' : '_cobroIntento';
   var previo = window[nombre];
   if (previo && previo.datos) {
@@ -7977,6 +7982,14 @@ function _cobroPrepararIntento(firma, datos, slot) {
 }
 
 function _cobroLimpiarIntentosSesion() {
+  // Retirar el formulario no resuelve el intento ni borra su referencia de consulta.
+  if (window._cobroIntento || window._cobroGuardadoEnCurso) window._cobroFormularioRetirado = true;
+  if (window._ccPagoIntento || window._pagoCuentaGuardando) window._ccFormularioRetirado = true;
+  window._ultimoPago = window._ultimoPagoVenta = window._ultimoPagoVigente = null;
+  window._ultimoPagoId = '';
+  window._historialPagosActual = null;
+  var visor = document.getElementById?.("cobro-recibo-visor");
+  if (visor?.open) visor.close();
   window._cobroIntento = null;window._ccPagoIntento = null;
   window._cobroOperacionGuardado = null;window._pagoCuentaOperacion = null;
   window._cobroGuardadoEnCurso = false;window._pagoCuentaGuardando = false;
@@ -7986,8 +7999,8 @@ function _cobroReiniciarIntento(slot) {
   window.SVLaborWriteRecovery?.assertAvailable();
   var cuenta = slot === 'cuenta';
   if (cuenta ? window._pagoCuentaGuardando : window._cobroGuardadoEnCurso) throw new Error('Hay un cobro en proceso. Esperá su confirmación antes de abrir otro.');
-  if (cuenta) { window._ccPagoIntento = null;window._pagoCuentaOperacion = null; }
-  else { window._cobroIntento = null;window._cobroOperacionGuardado = null;if (typeof _cobroBotonGuardar === 'function') _cobroBotonGuardar(false); }
+  if (cuenta) { window._ccFormularioRetirado = false;window._ccPagoIntento = null;window._pagoCuentaOperacion = null; }
+  else { window._cobroFormularioRetirado = false;window._cobroIntento = null;window._cobroOperacionGuardado = null;if (typeof _cobroBotonGuardar === 'function') _cobroBotonGuardar(false); }
 }
 
 function _cobroPagoPorKey(fbKey) {
@@ -29482,6 +29495,9 @@ async function confirmarPagoCuentaCorriente() {
     notify('La cuenta cambió. Cerrá el formulario y volvé a abrir la cuenta correcta.');
     return;
   }
+  if (window._ccFormularioRetirado || (window._ccPagoIntento?.vigente && !window._ccPagoIntento.vigente())) {
+    notify('El contexto cambió. Cerrá este formulario y verificá el estado desde tu cuenta.');return;
+  }
   if (window._ccPagoIntento?.confirmado) { notify('Este pago ya está guardado. Abrí una nueva carga para registrar otro.');return; }
   var monto = getMontoRaw(document.getElementById('ccp-monto'));
   var fecha = (document.getElementById('ccp-fecha')||{}).value || '';
@@ -36541,6 +36557,9 @@ async function verOAdjuntarDocumentoCobro(fbKey, tieneAdjunto, botonDetalle) {
 
 function registrarPago() {
   if (window._cobroGuardadoEnCurso) { notify('Ya se está registrando este cobro'); return; }
+  if (window._cobroFormularioRetirado || (window._cobroIntento?.vigente && !window._cobroIntento.vigente())) {
+    notify('El contexto cambió. Cerrá este formulario y verificá el estado desde tu cuenta.');return;
+  }
   if (window._cobroIntento?.confirmado) { notify('Este cobro ya está guardado. Abrí una nueva carga para registrar otro.');return; }
   var venta  = document.getElementById('cob-venta').value.trim();
   var estadoMonto = _cobranzaEstadoMonto();
@@ -36670,6 +36689,7 @@ function registrarPago() {
       var pagoGuardado = resultado.pago;
       var ventaActualizada = resultado.venta;
       var confirmadoCobro = medirCobro ? medirCobro.now() : 0;
+      window._ultimoPagoVigente = window._cobroIntento?.vigente || contextoCobroBase;
       window._ultimoPagoId = pagoGuardado.fbKey || '';
       window._ultimoPago = pago.ajusteRedondeoARS && pagoGuardado.monto === pago.monto
         ? Object.assign({}, pagoGuardado, {ajusteRedondeoARS:pago.ajusteRedondeoARS}) : pagoGuardado;
@@ -36706,10 +36726,14 @@ function registrarPago() {
 }
 
 function verReciboDesdeHistorial(idx) {
+  _cobroObservarContexto();
   var lista = window._historialPagosActual;
   if (!lista || !lista[idx]) { notify('No se encontró el pago'); return; }
   var p = lista[idx];
   var ventaObj = _svResolverVentaRegistro(p) || null;
+  var vigente = svCapturarContextoOperacion(), db = window.fbDB, url = db?.app?.options?.databaseURL;
+  window._ultimoPagoVigente = function(){ return vigente() && db === window.fbDB && url === db?.app?.options?.databaseURL; };
+  window._ultimoPagoId = p.fbKey || '';
   window._ultimoPago = p;
   window._ultimoPagoVenta = ventaObj;
   imprimirRecibo();
@@ -36719,6 +36743,9 @@ function _cobroAbrirRecibo(html, titulo, tiempos) {
   if (document.getElementById('cobro-recibo-visor')) return;
   var origen = document.activeElement;
   var sesionVigente = svCapturarContextoOperacion();
+  var base = window.fbDB, url = base?.app?.options?.databaseURL;
+  var pagoVigente = window._ultimoPagoVigente, retirado = false;
+  var eventos = ['session-ended','session-changed','database-changed','role-changed','permissions-changed'];
   var contenido = document.querySelector('.content');
   var scrollAnterior = contenido?.scrollTop;
   var overflowAnterior = contenido?.style.overflow;
@@ -36732,11 +36759,24 @@ function _cobroAbrirRecibo(html, titulo, tiempos) {
   dialogo.querySelector('strong').textContent = titulo;
   dialogo.querySelector('button').onclick = function(){ dialogo.close(); };
   var marco = dialogo.querySelector('iframe');
-  function verificarSesion() { if (!sesionVigente()) dialogo.close(); }
+  function verificarSesion() {
+    if (retirado || !dialogo.open) return false;
+    if (window.fbDB === base && base?.app?.options?.databaseURL === url &&
+        sesionVigente() && (!pagoVigente || pagoVigente())) return true;
+    retirar();
+    return false;
+  }
+  marco.reciboVigente = verificarSesion;
+  function retirar() {
+    if (dialogo.open) dialogo.close();
+    limpiar();
+  }
   function limpiar() {
-    document.removeEventListener('sisventas:session-ended', verificarSesion);
-    document.removeEventListener('sisventas:role-changed', verificarSesion);
-    document.removeEventListener('sisventas:permissions-changed', verificarSesion);
+    if (retirado) return;
+    retirado = true;
+    eventos.forEach(function(nombre){ document.removeEventListener('sisventas:'+nombre, retirar); });
+    document.removeEventListener('visibilitychange', verificarSesion);
+    window.removeEventListener('focus', verificarSesion);
     window.removeEventListener('hashchange', cerrarAlNavegar);
     dialogo.remove();
     if (contenido) { contenido.style.overflow = overflowAnterior; contenido.scrollTop = scrollAnterior; }
@@ -36745,7 +36785,7 @@ function _cobroAbrirRecibo(html, titulo, tiempos) {
   function cerrarAlNavegar(){ dialogo.close(); }
   dialogo.addEventListener('close', limpiar, {once:true});
   marco.addEventListener('load', function() {
-    if (!dialogo.open || !marco.contentDocument?.getElementById('recibo-pdf')) return;
+    if (!verificarSesion() || !marco.contentDocument?.getElementById('recibo-pdf')) return;
     if (tiempos) {
       dialogo.dataset.preparacionMs = String(Math.round(tiempos.envio - tiempos.inicio));
       dialogo.dataset.confirmacionMs = String(Math.round(tiempos.confirmado - tiempos.envio));
@@ -36764,12 +36804,17 @@ function _cobroAbrirRecibo(html, titulo, tiempos) {
   document.body.appendChild(dialogo);
   dialogo.showModal();
   if (contenido) contenido.style.overflow = 'hidden';
-  document.addEventListener('sisventas:session-ended', verificarSesion);
-  document.addEventListener('sisventas:role-changed', verificarSesion);
-  document.addEventListener('sisventas:permissions-changed', verificarSesion);
+  eventos.forEach(function(nombre){ document.addEventListener('sisventas:'+nombre, retirar); });
+  document.addEventListener('visibilitychange', verificarSesion);
+  window.addEventListener('focus', verificarSesion);
   window.addEventListener('hashchange', cerrarAlNavegar);
 }
 function imprimirRecibo(tiempos) {
+  if (window._ultimoPago && (window._ultimoPagoVigente ? !window._ultimoPagoVigente() : window.fbAuth)) {
+    window._ultimoPago = window._ultimoPagoVenta = window._ultimoPagoVigente = null;
+    window._ultimoPagoId = '';
+    notify('El contexto cambió. Volvé a consultar el historial.');return;
+  }
   var pago     = window._ultimoPago;
   var ventaObj = window._ultimoPagoVenta;
   if (!pago) { notify('Sin datos de pago para imprimir'); return; }
@@ -36855,7 +36900,7 @@ function imprimirRecibo(tiempos) {
     '<div><div class="firma-line">Firma Nixa</div></div>'+
     '</div>'+
     '<nav class="acciones-recibo" data-html2canvas-ignore="true"><button onclick="imprimirVistaRecibo(this)" style="background:#1e293b"><span>🖨</span> Imprimir</button><button onclick="pdfRecibo(false,this)" style="background:#2563eb"><span>⬇</span> Descargar PDF</button><button onclick="pdfRecibo(true,this)" style="background:#16a34a"><span>↗</span> Compartir PDF</button></nav></main>'+
-    '<script>async function imprimirVistaRecibo(boton){boton.disabled=true;try{if(!window.SVPrintLayout)throw new Error("Actualizá la página para imprimir");await window.SVPrintLayout.ready(document);window.focus();window.print()}catch(error){alert(error.message||error)}finally{boton.disabled=false}}async function pdfRecibo(compartir,boton){boton.disabled=true;try{if(typeof html2pdf!=="function")await new Promise(function(resolve,reject){var script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=function(){script.remove();reject(new Error("No se pudo cargar el generador de PDF"))};document.head.appendChild(script)});if(!window.SVPrintLayout)throw new Error("Actualizá la página para generar el PDF");var recibo=document.getElementById("recibo-pdf");if(!recibo)throw new Error("No se encontró el recibo para exportar");var contenido=recibo.cloneNode(true);contenido.style.minHeight="0";contenido.style.height="auto";contenido.style.margin="0";contenido.style.paddingBottom="0";contenido.style.display="block";contenido.querySelectorAll(".acciones-recibo,[data-html2canvas-ignore]").forEach(function(el){el.remove()});var nombre='+JSON.stringify(nombrePdf).replace(/</g,'\u003c')+';var blob=await window.SVPrintLayout.pdf(contenido,{margin:0,widthPx:794,html2canvas:{scale:2,useCORS:true},atomicSelectors:".grid,.field"});var archivo=new File([blob],nombre,{type:"application/pdf"});if(compartir&&navigator.share&&navigator.canShare&&navigator.canShare({files:[archivo]})){await navigator.share({files:[archivo],title:document.title});return;}if(compartir)alert("Se descargará el PDF para que puedas compartirlo.");if(window.opener&&!window.opener.closed&&typeof window.opener._svDescargarBlobPresupuesto==="function"){await window.opener._svDescargarBlobPresupuesto(blob,nombre);return;}if(window.parent&&window.parent!==window&&typeof window.parent._svDescargarBlobPresupuesto==="function"){await window.parent._svDescargarBlobPresupuesto(blob,nombre);return;}var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=nombre;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);}catch(e){if(e.name!=="AbortError")alert(e.message);}finally{boton.disabled=false;}}</script></body></html>';
+    '<script>async function imprimirVistaRecibo(boton){if(!vigente())return;boton.disabled=true;try{if(!window.SVPrintLayout)throw new Error("Actualizá la página para imprimir");await window.SVPrintLayout.ready(document);if(!vigente())return;window.focus();if(vigente())window.print()}catch(error){if(vigente())alert(error.message||error)}finally{if(vigente())boton.disabled=false}}async function pdfRecibo(compartir,boton){if(!vigente())return;boton.disabled=true;try{if(typeof html2pdf!=="function")await new Promise(function(resolve,reject){var script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=function(){script.remove();reject(new Error("No se pudo cargar el generador de PDF"))};document.head.appendChild(script)});if(!vigente())return;if(!window.SVPrintLayout)throw new Error("Actualizá la página para generar el PDF");var recibo=document.getElementById("recibo-pdf");if(!recibo)throw new Error("No se encontró el recibo para exportar");var contenido=recibo.cloneNode(true);contenido.style.minHeight="0";contenido.style.height="auto";contenido.style.margin="0";contenido.style.paddingBottom="0";contenido.style.display="block";contenido.querySelectorAll(".acciones-recibo,[data-html2canvas-ignore]").forEach(function(el){el.remove()});var nombre='+JSON.stringify(nombrePdf).replace(/</g,'\u003c')+';var blob=await window.SVPrintLayout.pdf(contenido,{margin:0,widthPx:794,html2canvas:{scale:2,useCORS:true},atomicSelectors:".grid,.field"});if(!vigente())return;var archivo=new File([blob],nombre,{type:"application/pdf"});if(compartir&&navigator.share&&navigator.canShare&&navigator.canShare({files:[archivo]})){await navigator.share({files:[archivo],title:document.title});return;}if(compartir)alert("Se descargará el PDF para que puedas compartirlo.");if(!vigente())return;if(window.opener&&!window.opener.closed&&typeof window.opener._svDescargarBlobPresupuesto==="function"){await window.opener._svDescargarBlobPresupuesto(blob,nombre);return;}if(window.parent&&window.parent!==window&&typeof window.parent._svDescargarBlobPresupuesto==="function"){await window.parent._svDescargarBlobPresupuesto(blob,nombre);return;}var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=nombre;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);}catch(e){if(vigente()&&e.name!=="AbortError")alert(e.message);}finally{if(vigente())boton.disabled=false;}}var visorRecibo=window.frameElement;function vigente(){return !visorRecibo||visorRecibo.reciboVigente()===true}</script></body></html>';
   _cobroAbrirRecibo(htmlRecibo,tituloRecibo,tiempos);
 }
 function crearOT(ventaData) {

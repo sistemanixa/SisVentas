@@ -10,6 +10,7 @@ function functionSource(name){
  throw new Error('Función incompleta '+name);
 }
 function load(context,names){if(!vm.isContext(context))vm.createContext(context);
+ if(names.some(n=>['_cobroPrepararIntento','verReciboDesdeHistorial'].includes(n)))for(const helper of ['_cobroObservarContexto','_cobroLimpiarIntentosSesion'])if(!names.includes(helper))vm.runInContext(functionSource(helper),context);
  if(source.includes('var _svManualClassicContext=null;')&&!Object.prototype.hasOwnProperty.call(context,'_svManualClassicContext'))vm.runInContext('var _svManualClassicContext=null;',context);
  if(names.some(name=>['confirmarVenta','guardarPresupuesto'].includes(name))){
   if(!Object.prototype.hasOwnProperty.call(context,'_svProductContinuationEpoch'))vm.runInContext('var _svProductContinuationEpoch = 0, _svProductSelection = null, _prodDropTR = null;',context);

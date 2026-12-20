@@ -18,9 +18,11 @@ function open({view,options,phase,storage,reload}){
   return {primary,anchorKey:primary,keys:view.clientesDelGrupo(rows[0]).map(c=>c.fbKey),
    target:{scope:'grupo',groupKey:link.clienteKey}};
  };
+ const shared=options.sharedJournal===true?require('./f4-shared-journal.cjs').open(options,phase):null;
+ if(shared)options={...options,storeFactory:shared.factory};
  const host=phase==='principal'?Site.open({...options,clientKey:'demoMain',storage}):
   Group.openAfterPrimary({...options,selection,storage});
- const raw=host.port;
+ const raw=shared?shared.wrap(host.port):host.port;
  const other=['f4-'+digest([base,db.file]),...['demoMain','demoSecond','demoKeep'].map(k=>'f4-site-'+digest([db.file,k]))]
   .filter(id=>id!==raw.databaseId).map(id=>'sv.admin.delete.v4:'+JSON.stringify([id,raw.uid]));
  function current(){
@@ -46,6 +48,6 @@ function open({view,options,phase,storage,reload}){
    return result;
   }finally{api.dispose();}
  }
- return {port,consult,close:host.close};
+ return {port,consult,close(){host.close();shared?.close();}};
 }
 module.exports={open};

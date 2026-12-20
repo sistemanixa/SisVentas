@@ -3,21 +3,28 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {functionSource}=require('./helpers/app-functions.cjs');
 const read=n=>fs.readFileSync(require.resolve('../js/modules/'+n),'utf8');
 const indexed=read('collections-indexed-host.v1'),pages=read('commercial-pages-host.v1');
+const viewSource=read('commercial-pages-view.v1');
 const source=['svSincronizarPilaModales','_svModalEsVisible','_svCrearDialogoSistema','svDialogoSistema','svConfirm','svPrompt','svCapturarContextoOperacion','anularPago'].map(functionSource).join('\n')+'\n'+
  indexed.split('\n').filter(s=>/^const (capture|authorized|sameActor|same)=/.test(s)).join('\n')+'\n'+
  indexed.slice(indexed.indexOf('async function action('),indexed.indexOf('function retire('))+'\n'+
- pages.slice(pages.indexOf('async function paymentAction('),pages.indexOf('function sameActor('));
+
+ 'window.runPaged=(row)=>{const page={revision:1,rows:[row]},source=()=>page,type="payments",epoch=0,blocked=false,status=()=>{},onAction=paymentAction;let busy=false,error="";\n'+
+ pages.slice(pages.indexOf('function capture()'),pages.indexOf('function eligible()'))+
+ pages.slice(pages.indexOf('async function paymentAction('),pages.indexOf('function sameActor('))+
+ pages.split('\n').find(s=>s.startsWith('function sameActor('))+'\n'+
+ viewSource.slice(viewSource.indexOf('async function action('),viewSource.indexOf('async function open('))+
+ 'return action("annul",row).then(()=>{if(error)throw Error(error)});};';
 function setup(){
  const payment={fbKey:'pay',ventaFbKey:'v',monto:100},row={key:'pay',saleKey:'v',amountCents:10000};
  Object.assign(window,{root:window,currentUserUid:'u',currentUser:'Demo',currentRole:'admin',PERMISOS_ROLES:{admin:{indiceRevision:1}},
  fbAuth:{currentUser:{uid:'u'}},fbDB:{},_histDomicilioSeleccionado:'a',_historialPagosCompleto:[payment],
  _svResolverVentaRegistro:p=>({fbKey:p.ventaFbKey}),_cobrosAnulando:new Map(),_cobroProgresoAnulacion(){},
- tienePermiso:p=>p==='cobranzas.anular',notes:[],notify:m=>notes.push(m),svFechaLocalISO:()=>new Date().toISOString().slice(0,10),
+ permisoModulo:m=>m==='cobranzas',tienePermiso:p=>p==='cobranzas.anular',notes:[],notify:m=>notes.push(m),svFechaLocalISO:()=>new Date().toISOString().slice(0,10),
  active:()=>true,actions:new Map(),annulling:new Map(),paintAnnulButton(){},state:{rows:[row]},refresh(){},
  route:()=> 'cobranzas',allowed:()=>true,_svDialogoCola:Promise.resolve(),_svModalSyncPendiente:false,
  writes:[],SVFinancialCommands:{annul:async(k,v,meta)=>{writes.push([k,v,meta.motivo]);return true;}}});
  document.querySelector('#open').onclick=ev=>{
- window.job=pathway==='directa'?anularPago('pay'):pathway==='indexada'?action('annul','pay',ev.target):paymentAction('annul',row);
+ window.job=pathway==='directa'?anularPago('pay'):pathway==='indexada'?action('annul','pay',ev.target):runPaged(row);
  };
 }
 test('Anulación con diálogo activo y receptor en memoria',async t=>{
