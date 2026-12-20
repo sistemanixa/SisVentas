@@ -50474,7 +50474,12 @@ function verPpto(id) {
         ? ComparacionComercial.encabezados() + '<th class="tr">P. venta</th>'
         : '<th class="tr">P. venta</th>') +
       '<th class="tr">Subtotal venta</th>';
-    itemsBody.innerHTML = items.length ? items.map(function(it, itemIndex) {
+    // Durante la carga diferida se vuelve a validar el botón que inició la edición.
+    var migrarActual = !items.length && itemsBody.querySelector?.('button[onclick^="editarPptoParaMigrar"]');
+    var conservarMigrar = migrarActual && puedeEditarPresupuestoPermiso(p) &&
+      migrarActual.closest?.('td')?.colSpan === (mostrarComparacion ? 9 : 5) &&
+      migrarActual._svEdicionVigente?.(p.fbKey || p.id);
+    if (!conservarMigrar) itemsBody.innerHTML = items.length ? items.map(function(it, itemIndex) {
       var cod   = it.cod   || it.codigo      || '';
       var desc  = it.desc  || it.descripcion || it.nombre || '';
       var qty   = parseFloat(it.qty   || it.cantidad || 1) || 1;
