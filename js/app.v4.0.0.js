@@ -49650,6 +49650,8 @@ window.SVBudgetLevels = (function(){
       if(!current.valid()){retire();return false;}
       editor=null;
       var origin=entry?.origin;
+      // El cierre capturado por notify sólo retira su propio mensaje si sigue vigente.
+      origin?.retirarAviso?.();
       if(!saved && origin && origin.valid() && origin.key===window._pptoEditandoFbKey){
         var record=buscarPptoPorRef(origin.key);
         if(record && record.fbKey===origin.key){
@@ -50377,7 +50379,8 @@ function abrirEditorPpto(id, origenDetalle, posicionInicial) {
   if (!puedeEditarPresupuestoPermiso(p)) { notify('Sin permisos o presupuesto ya convertido a venta'); return false; }
 
   var returnPoint=window.SVBudgetLevels?.beforeEdit(p.fbKey,origenDetalle);
-  if(returnPoint && posicionInicial && posicionInicial.key===returnPoint.key && posicionInicial.selector===returnPoint.selector && posicionInicial.valid===returnPoint.valid){
+  if(returnPoint && posicionInicial && posicionInicial.key===returnPoint.key && posicionInicial.selector===returnPoint.selector && (
+     posicionInicial.valid===returnPoint.valid || (origenDetalle && posicionInicial.valid?.() && returnPoint.valid?.()))){
     returnPoint.position=posicionInicial.position;
   }
   abrirNuevoPresupuesto();
@@ -50436,7 +50439,9 @@ function abrirEditorPpto(id, origenDetalle, posicionInicial) {
     if (origenDetalle && (document.activeElement === document.body || document.activeElement === origenDetalle)) {
       document.getElementById('pp-titulo-solucion')?.focus?.({preventScroll:true});
     }
+    var avisoEditor=document.getElementById('notif'), previo=avisoEditor?._svHideNotice;
     notify('Editando presupuesto ' + (p.id||'') + ' — guardá cuando termines');
+    if(returnPoint && avisoEditor?._svHideNotice!==previo)returnPoint.retirarAviso=avisoEditor._svHideNotice;
     return true;
   }
 }
