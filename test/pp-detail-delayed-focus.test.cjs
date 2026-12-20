@@ -58,3 +58,20 @@ for(const mode of ['outgoing','otherBack','outgoingEpoch','outgoingPointer','out
   a.deepEqual(counts(),initial);
  });
 }
+test('PP · el desplazamiento móvil corresponde al documento, no al panel con overflow visible',()=>{
+ const {c,doc,edit,page,detail}=fixture();
+ const show=c.verPpto;
+ const root=doc.scrollingElement=doc.body;
+ Object.assign(root,{scrollHeight:2200,clientHeight:900,scrollTop:301,scrollLeft:0});
+ for(const n of [page,detail]){
+   n.style.overflowY='visible';
+   Object.defineProperty(n,'scrollTop',{get:()=>0,set:()=>{}});
+ }
+ c.verPpto=key=>{
+   show(key);
+   edit().getBoundingClientRect=()=>({top:1208-root.scrollTop});
+ };
+ c.volverListaPpto();
+ a.equal(doc.activeElement,edit());
+ a.equal(edit().getBoundingClientRect().top,221);
+});

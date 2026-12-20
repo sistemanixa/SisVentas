@@ -49491,9 +49491,21 @@ window.SVBudgetLevels = (function(){
     if(!saved)return;
     saved.points.forEach(function(p){if(p.parent.isConnected){p.parent.scrollLeft=p.x;p.parent.scrollTop=p.y;}});
     if(!target?.isConnected || !_svElementoVisible(target))return;
-    var delta=target.getBoundingClientRect().top-saved.top;
-    var inner=saved.points.find(function(p){return p.parent.isConnected && p.parent.scrollHeight>p.parent.clientHeight;});
-    if(inner && Math.abs(delta)>1)inner.parent.scrollTop+=delta;
+    // En móvil la página puede desbordarse sin desplazar el contenido por sí misma.
+    var root=document.scrollingElement;
+    for(var parent=target.parentElement;parent;parent=parent.parentElement){
+      var delta=target.getBoundingClientRect().top-saved.top;
+      if(!Number.isFinite(delta)||Math.abs(delta)<=1)break;
+      if(parent===root)break;
+      if(parent.scrollHeight<=parent.clientHeight)continue;
+      var overflow=getComputedStyle(parent).overflowY;
+      if(overflow==='visible'||overflow==='clip'||overflow==='hidden')continue;
+      parent.scrollTop+=delta;
+    }
+    if(root && root.scrollHeight>root.clientHeight){
+      var rest=target.getBoundingClientRect().top-saved.top;
+      if(Number.isFinite(rest)&&Math.abs(rest)>1)root.scrollTop+=rest;
+    }
     if(target.tagName==='TR')target.setAttribute('tabindex','-1');
     target.focus({preventScroll:true});
   }
