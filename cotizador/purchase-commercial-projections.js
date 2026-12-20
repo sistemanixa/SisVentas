@@ -33,12 +33,30 @@ async function prepare({operationId,read,exists}){
  const [pageCoverage,accountCoverage]=await group(['sv_commercial_pages/v1/coverage','sv_client_accounts/v1/coverage/all']);
  if(pageConfig.schema!==1||accountConfig.schema!==1||pageCoverage?.ready!==true||accountCoverage?.ready!==true||pageCoverage.schema!==1||accountCoverage.schema!==1||pageCoverage.generation!==pageConfig.generation||accountCoverage.generation!==accountConfig.generation||pageCoverage.sales!==accountCoverage.salesRecords||pageCoverage.payments!==accountCoverage.paymentRecords)throw fail();
  const before=new Map(),after=new Map(),patch={};
+ // Validate every destination before dispatching any reads for this group.
+ const paths=new Set(),entries=[];
  for(const [index,record]of approval.records.entries()){
   const privateRecord=privateSource.originals?.[index];
-  if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||before.has(record.path)||privateRecord?.path!==record.path||typeof privateRecord.present!=='boolean'||privateRecord.present&&(!privateRecord.value||typeof privateRecord.value!=='object'))throw fail();
-  const previous=privateRecord.present?privateRecord.value:null,current=await capture(record.path),inventory=record.path.startsWith('sisventas/inventario_operativo/');
-  if(inventory){if((record.graphKey??null)!==null)throw fail();}
-  else if(Graph.recordPath(record.path).split('/').at(-1)!==record.graphKey||!same(await capture(Graph.recordPath(record.path)),Graph.image(record.path,previous)))throw fail();
+  if(typeof record.path!=='string'||!/^sisventas\/(ventas|ordenes|listas_materiales|inventario_operativo)\/[-A-Za-z0-9_]{1,160}$/.test(record.path)||paths.has(record.path)||privateRecord?.path!==record.path||typeof privateRecord.present!=='boolean'||privateRecord.present&&(!privateRecord.value||typeof privateRecord.value!=='object'))throw fail();
+  const inventory=record.path.startsWith('sisventas/inventario_operativo/');
+  const graph=inventory?null:Graph.recordPath(record.path);
+  if((inventory?null:graph.split('/').at(-1))!==(record.graphKey??null))throw fail();
+  paths.add(record.path);
+  entries.push({record,graph,previous:privateRecord.present?privateRecord.value:null});
+ }
+ // Preserve snapshot order even when the independent point reads finish out of order.
+ const inputs=entries.flatMap(({record,graph})=>graph?[record.path,graph]:[record.path]);
+ for(let n=0;n<inputs.length;n+=4){
+  const batch=inputs.slice(n,n+4);
+  const results=await Promise.allSettled(batch.map(async path=>read(path)));
+  for(const [j,result]of results.entries()){
+   if(result.status==='rejected')throw result.reason;
+   snapshots.set(batch[j],structuredClone(result.value));
+  }
+ }
+ for(const {record,graph,previous}of entries){
+  const current=structuredClone(snapshots.get(record.path));
+  if(graph&&!same(snapshots.get(graph),Graph.image(record.path,previous)))throw fail();
   if((previous===null?null:Financial.sourceDigest(previous))!==(record.beforeSourceHash??null)||(current===null?null:Financial.sourceDigest(current))!==(record.afterSourceHash??null)||record.beforePresent!==(previous!==null))throw fail();
   before.set(record.path,structuredClone(previous));after.set(record.path,current);patch[record.path]=current;
  }

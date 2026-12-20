@@ -48,6 +48,18 @@
   const entries=Object.entries(value).map(([k,v])=>[k,persisted(v)]).filter(([,v])=>v!=null);
   return entries.length?Object.fromEntries(entries):null;
  }
+ // Guardar el snapshot del SDK, no la ficha editable del formulario.
+ const snapshots=new WeakMap();
+ function observe(root,kind,snap){
+  const user=root.fbAuth?.currentUser,role=root.currentRole;
+  const stop=kind==='clientes'?root._svClientesStop:root._svModuleListeners?.[kind];
+  if(typeof stop!=='function')return;
+  if(!user||typeof snap?.child!=='function'||root._impersonacionOriginal||user.uid!==root.currentUserUid){
+   snapshots.delete(stop);return;
+  }
+  snapshots.set(stop,{snap,user,kind,url:root.fbDB?.app?.options?.databaseURL,db:root.fbDB,role,revision:root.PERMISOS_ROLES?.[role]?.indiceRevision,
+   epoch:root._svOperacionesSesionEpoch,token:root._clientesSnapshotToken});
+ }
  function create(root){
   const writer=root.SVLaborWrites,guard=root.SVGuardedWrites,host=root.SVClientAccountHost;
   if(typeof writer?.atomic!=='function'||typeof guard?.equal!=='function'||typeof host?.coordinated!=='function')throw conflict();
@@ -190,7 +202,26 @@
    state.running=Promise.resolve().then(async()=>{
     try{
      if(state.ticket||(!retry&&port&&moving))return await coordinated();
-     const result=await writer.atomic({paths,build});
+     // Sólo propuestas con cambios reales. Un no-op o una recuperación
+     // deben comprobar el estado persistido antes de comunicar el resultado.
+     function clientSnapshot(){
+      if(old||moving||paths.length!==3||!root._clientesListenerActivo||!root._clientesSnapshotToken||
+       root._clientesSnapshotProcesadoToken!==root._clientesSnapshotToken||
+       !root.SVDataReadiness?.status?.(['clientes','clientes_unificados','clientes_unificados_indice'])?.ready||
+       editing&&!Object.keys(intended).some(field=>!guard.equal(intended[field],before[field])))return null;
+      check();
+      const values={};
+      for(const [kind,path,k]of [['clientes',client,id],['clientesUnificadosIndice',index,id],['clientesUnificados',structurePath,group]]){
+       const r=snapshots.get(kind==='clientes'?root._svClientesStop:root._svModuleListeners?.[kind]);
+       if(!r||r.kind!==kind||r.user!==user||r.db!==db||r.url!==db?.app?.options?.databaseURL||r.role!==role||r.revision!==revision||r.epoch!==root._svOperacionesSesionEpoch||
+        (kind==='clientes'&&r.token!==root._clientesSnapshotToken))return null;
+       values[path]=r.snap.child(k).val();
+      }
+      if(editing?!values[client]||!guard.equal(clean(values[client]),before):values[client]!==null)return null;
+      if(!guard.equal(values[index],connection??null)||!guard.equal(values[structurePath],expected??null))return null;
+      return values;
+     }
+     const result=await writer.atomic({paths,build,clientSnapshot});
      check();
      if(!matched&&(!state.after||result?.committed!==true))throw conflict();
      if(!state.after)attempts.delete(attempt);
@@ -205,5 +236,5 @@
   }
   return Object.freeze({save});
  }
- return Object.freeze({create,boundOT,address,planAddress});
+ return Object.freeze({create,boundOT,address,planAddress,observe});
 });

@@ -87,6 +87,10 @@ async function create({beforePointRead,databaseOrigin,receiptExclusion,partial=f
  const storage=new Map(),events=new EventTarget(),client={fbDB:{},fbAuth:{currentUser:{uid:'u',getIdTokenResult:async()=>({claims:{svAccessVersion:1}})}},currentUserUid:'u',currentRole:'admin',currentUser:'Admin ficticio',PERMISOS_ROLES:{admin:{indiceRevision:1}},crypto:{subtle:crypto.webcrypto.subtle,randomUUID:()=> 'receipt-interleave-'+(++sequence)},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{querySelector:()=>null,querySelectorAll:()=>[],getElementById:()=>null,addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events)}};
  require('./purchase-action-ui-fixture.cjs').configure(client,nativeProfile);
  client.fbApp={options:{databaseURL:'https://purchase-fixture.invalid/'}};client.fbDB.app=client.fbApp;
+ const sdkCounts={get:0,onValue:0,update:0};
+ for(const method of Object.keys(sdkCounts)){
+  const call=sdk[method];sdk[method]=(...args)=>{sdkCounts[method]++;return call(...args);};
+ }
  const commercial=require('../../js/core/purchase-commercial').create(client);commercial.install(sdk);client.SVPurchaseCommercial=commercial;
  const source=fs.readFileSync(path.join(root,'js/modules/purchase-orders.js'),'utf8').replace(/\r\n/g,'\n');function extract(name){const start=source.search(new RegExp('  (?:async )?function '+name+'\\('));a(start>=0,name);const next=source.slice(start+3).search(/\n  (?:async )?function /);return source.slice(start,next<0?undefined:start+3+next);}
  const snapshots=new Map(),context={window:client,commercialSnapshots:snapshots,state:{orders:[{...get('sisventas/ordenes/o'),fbKey:'o'}]},document:client.document,PATH_ORDERS:'sisventas/ordenes',PATH_LISTS:'sisventas/listas_materiales'};vm.createContext(context);require('./purchase-action-ui-fixture.cjs').install(context,source,nativeProfile);vm.runInContext(['commercialBusy','commercialRun','applyCommercialPending'].map(extract).join('\n'),context);if(!newSku&&!operatorBackend)snapshots.set('sisventas/ordenes/o',await commercial.capture('sisventas/ordenes/o'));
@@ -110,7 +114,7 @@ async function create({beforePointRead,databaseOrigin,receiptExclusion,partial=f
   const start=performance.now();
   return context.finishReceipt(order,[{index:0,qty:1,costoUnitarioReal:20,proveedorKey:'fixture',proveedor:'Proveedor ficticio',item:order.items[0]}]).then(result=>({result,message,elapsed,waves}));
  }
- return{visibleReceipt,execute:async(kind,input,p)=>commercial.execute(kind,input,kind==="manual-order"?undefined:await commercial.capture(p)),sdk,reopen,issuer,emit,endSession:()=>events.dispatchEvent(new Event('sisventas:session-ended')),get,state:()=>clone(F.normalizeRtdb(state)),runtime,saleDelete,orderDelete,sdkWrites,serverWrites,claims,requests,commercial,reached,errors,beforeBarrier(){
+ return{sdkCounts,visibleReceipt,execute:async(kind,input,p)=>commercial.execute(kind,input,kind==="manual-order"?undefined:await commercial.capture(p)),sdk,reopen,issuer,emit,endSession:()=>events.dispatchEvent(new Event('sisventas:session-ended')),get,state:()=>clone(F.normalizeRtdb(state)),runtime,saleDelete,orderDelete,sdkWrites,serverWrites,claims,requests,commercial,reached,errors,beforeBarrier(){
   const approval=operationId?get('sv_purchase_approvals/'+operationId):null;
   return {operationId,approvalStatus:approval?.status,approvalMessage:approval?.message,
    requests:requests.map(({method,path})=>({method,path})),beforeBarrierErrors};

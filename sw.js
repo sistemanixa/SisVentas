@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-ef9f7fde365907497838fc72f1e233c715cc2a21a3a306cffe508d49d35526dd';
+const BUILD_CACHE = CACHE + '-a22f7bcdbf4411119c1fc5516a313df07e52f92da57a6686a06c74b3a0d9fe67';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -90,10 +90,10 @@ const SHELL = [
   './js/core/client-account-writer-proof.v1.js?v=3.20.12',
   './js/modules/client-account-host.v1.js?v=3.23.8',
   './js/modules/client-account-legacy-reconcile.v1.js?v=3.19.11',
-  './js/core/commercial-pages-reader.v1.js?v=3.25.3',
+  './js/core/commercial-pages-reader.v1.js?v=4.0.0-6fd4a5ce32',
   './js/core/payment-actor-names.v1.js?v=3.18.4',
   './js/modules/payment-actor-labels.v1.js?v=3.18.4',
-  './js/modules/sales-indexed-host.v1.js?v=3.25.3',
+  './js/modules/sales-indexed-host.v1.js?v=4.0.0-5e07accf71',
   './js/core/sale-ot-link.js?v=3.25.0',
   './js/modules/ot-sale-create.js?v=3.22.15',
   './js/modules/ot-duplicate-deletion.js?v=3.23.12',
@@ -245,7 +245,7 @@ const SHELL = [
   './js/core/v4/operation-registry.js?v=4.0.0',
   './js/core/v4/financial-confirmation.js?v=4.0.0',
   './js/core/v4/sale-observation-edit.js?v=4.0.0',
-  './js/core/v4/client-address-edit.js?v=4.0.0',
+  './js/core/v4/client-address-edit.js?v=4.0.0-8335baeee2',
   './js/core/v4/commercial-observation-controller.js?v=4.0.0',
   './js/core/guarded-writes.js?v=4.0.0',
   './js/core/session-assets.js?v=3.25.3',

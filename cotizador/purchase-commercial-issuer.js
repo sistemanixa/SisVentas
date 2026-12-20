@@ -113,7 +113,18 @@ function create({guard,store,planner,databaseOrigin,enabled=false,now=Date.now,p
    }
    const request=await read(requestPath);if(F.digest(request)!==F.digest(initial))throw fail();
    const fresh=await Authority.readAuthority({read,request});if(F.digest(fresh)!==F.digest(access))throw fail();
-   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';if(protocol?.schema!==(sessionId?2:1)||protocol.paymentHistorySession!==sessionId||sessionId&&protocol.approvalSchema!==2||!resolving&&(protocol.ready!==true||await read('sv_purchase_pending')!==null||await read('sv_purchase_commercial_active')!==null)||await read('sv_purchase_receipts/'+operationId)!==null||await read('sv_purchase_approvals/'+operationId)!==null||await read('sv_purchase_approval_sources/'+operationId)!==null)throw fail();
+   const protocol=await read('sv_purchase_protocol/config'),resolving=request.kind==='resolve';
+   if(protocol?.schema!==(sessionId?2:1)||protocol.paymentHistorySession!==sessionId||sessionId&&protocol.approvalSchema!==2||!resolving&&protocol.ready!==true)throw fail();
+   // Keep admission and the operation's own empty destinations as separate barriers.
+   async function requireAbsent(paths){
+    const results=await Promise.allSettled(paths.map(read));
+    for(const result of results){
+     if(result.status==='rejected')throw result.reason;
+     if(result.value!==null)throw fail();
+    }
+   }
+   if(!resolving)await requireAbsent(['sv_purchase_pending','sv_purchase_commercial_active']);
+   await requireAbsent(['sv_purchase_receipts/','sv_purchase_approvals/','sv_purchase_approval_sources/'].map(prefix=>prefix+operationId));
    const strict=request.kind==='receipt'&&(databaseOrigin!==undefined||Object.hasOwn(protocol,'receiptExclusion'));
    if(strict){
     verifyExclusion(protocol,databaseOrigin,now());

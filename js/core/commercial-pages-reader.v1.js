@@ -20,7 +20,7 @@ function matchingYear(c,coverage){
  if(hit.data.generation!==coverage.generation||hit.data.revision!==coverage.revision)return null;
  return hit.data;
 }
-function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let generation=0,pending=new Map();const details=new Map(),preflight=new Map(),pages=pageCache||new Map(),aggregates=new Map(),trackedSources=new Set();
+function create({sdk,capture,readiness,detailRead,pageCache,liveSales,onEvent=()=>{}}){let generation=0,pending=new Map();const details=new Map(),preflight=new Map(),pages=pageCache||new Map(),aggregates=new Map(),trackedSources=new Set();
  function scope(){const captured=capture(),c=captured?{...captured}:null;if(!c||!key(c.uid)||!c.role||!c.db||c.hidden||c.viewing||c.online===false)throw abort();const epoch=generation;return{...c,epoch,valid(){const n=capture();return !!n&&!n.hidden&&!n.viewing&&epoch===generation&&n.uid===c.uid&&n.role===c.role&&n.auth===c.auth&&n.db===c.db&&n.permissionRevision===c.permissionRevision&&n.canReadPayments===c.canReadPayments&&n.route===c.route&&n.online!==false;}};}
  function check(c){if(!c.valid())throw abort();}
  async function get(c,path,initial=false){check(c);let task;if(initial){const k=JSON.stringify([c.epoch,c.uid,c.role,c.route,c.permissionRevision,path]),old=preflight.get(k);if(old&&old.auth===c.auth&&old.db===c.db)task=old.task;else{task=Promise.resolve().then(()=>sdk.get(sdk.ref(c.db,path))).then(s=>s.val());const entry={task,auth:c.auth,db:c.db};preflight.set(k,entry);const clear=()=>{if(preflight.get(k)===entry)preflight.delete(k);};task.then(clear,clear);}}else task=Promise.resolve().then(()=>sdk.get(sdk.ref(c.db,path))).then(s=>s.val());const value=await task;check(c);return value;}
@@ -137,18 +137,24 @@ function create({sdk,capture,readiness,detailRead,pageCache,onEvent=()=>{}}){let
  const cacheKey=JSON.stringify(['search',c.uid,c.role,c.permissionRevision,q.term,useAnnual?boundary:null]),cached=cursor===null?pages.get(cacheKey):null;if(c.role==='admin'&&cached&&cached.auth===c.auth&&cached.db===c.db&&cached.revision===coverage.revision&&cached.generation===coverage.generation&&cached.candidates){const rows=recent.concat(copy(cached.candidates).filter(row=>Search.matches(row,q.text)&&filters(row,{...f,text:''})));if(rows.length<=take)return{rows,cursor:cached.cursor,hasMore:false,scanned:cached.candidates.length,limit:take};}
  // Only reuse sales already authorized for this exact index snapshot.
  const visible=new Map();
- if(c.role==='admin'&&Number.isSafeInteger(coverage.revision)&&coverage.generation){
+ const ownLive=()=>retained===true&&c.route==='detalle'&&c.auth?.uid===c.uid&&
+  Number.isSafeInteger(c.permissionRevision)&&c.permissionRevision>0&&coverage.revision>0&&
+  expectedRevision===coverage.revision&&liveSales?.(c,coverage.revision,coverage.generation)===true;
+ if(Number.isSafeInteger(coverage.revision)&&coverage.generation&&(c.role==='admin'||ownLive())){
   for(const [k,p] of pages){
    if(!p.result||p.auth!==c.auth||p.db!==c.db||p.generation!==coverage.generation||p.revision!==coverage.revision)continue;
    const [uid,role,revision,domain,scope]=JSON.parse(k);
    if(uid!==c.uid||role!==c.role||revision!==c.permissionRevision||domain!=='sales'||scope!==bucket(c))continue;
-   for(const row of p.result.rows)visible.set(row.key,row);
+   for(const row of p.result.rows){
+    if(c.role==='admin'||row.ownerUid===c.uid)visible.set(row.key,row);
+   }
   }
  }
  let at=useAnnual?boundary:cursor,rows=recent.slice(),candidates=[],scanned=0,hasMore=false;
  for(let batch=0;batch<5&&rows.length<take;batch++){
  const count=useAnnual?LIMIT:take-rows.length,ref=sdk.ref(c.db,ROOT+'/search/'+bucket(c)+'/'+q.term),query=sdk.query(ref,sdk.orderByKey(),...(at?[sdk.startAt(at+' ')]:[]),sdk.limitToFirst(count));check(c);const snap=await sdk.get(query);check(c);const entries=Object.entries(snap.val()||{}).sort(([a],[b])=>a.localeCompare(b));if(entries.length>count)throw Error('La página supera el límite autorizado.');
- const values=await Promise.all(entries.map(async([sort,id])=>{if(!key(id))throw Error('Referencia de búsqueda inválida.');const prior=visible.get(id);const row=prior?.sort===sort?prior:await get(c,ROOT+'/records/sales/'+id);if(!row||row.key!==id||row.sort!==sort||!['totalCents','paidCents','balanceCents','netCents','ivaCents'].every(k=>Number.isSafeInteger(row[k]))||c.role!=='admin'&&row.ownerUid!==c.uid)throw Error('El índice de búsqueda requiere revisión.');return[sort,row];}));
+ const useVisible=visible.size>0&&(c.role==='admin'||ownLive());
+ const values=await Promise.all(entries.map(async([sort,id])=>{if(!key(id))throw Error('Referencia de búsqueda inválida.');const prior=useVisible&&visible.get(id);const row=prior?.sort===sort?prior:await get(c,ROOT+'/records/sales/'+id);if(!row||row.key!==id||row.sort!==sort||!['totalCents','paidCents','balanceCents','netCents','ivaCents'].every(k=>Number.isSafeInteger(row[k]))||c.role!=='admin'&&row.ownerUid!==c.uid)throw Error('El índice de búsqueda requiere revisión.');return[sort,row];}));
  let consumed=0;
  for(const[sort,row]of values){at=sort;scanned++;consumed++;if(candidates.length<=LIMIT)candidates.push(copy(row));if(Search.matches(row,q.text)&&filters(row,{...f,text:''}))rows.push(copy(row));if(rows.length===take)break;}
  hasMore=consumed<values.length||entries.length===count;if(!hasMore)break;

@@ -7123,6 +7123,8 @@ function fbCargarClientes() {
       var entradas = Object.entries(data);
       var nuevosClientes = [];
       var lote = 90;
+      var reloj = () => window.performance?.now?.() ?? Date.now();
+      var corte = reloj() + 6;
       for (var inicio = 0; inicio < entradas.length; inicio += lote) {
         if (!contextoCarga() || tokenCarga !== window._clientesSnapshotToken) return;
         entradas.slice(inicio, inicio + lote).forEach(function(e) {
@@ -7132,13 +7134,17 @@ function fbCargarClientes() {
           var pct = entradas.length ? Math.min(100, Math.round((inicio + lote) / entradas.length * 100)) : 100;
           mostrarEstadoCargaClientes('Preparando clientes… ' + pct + '%');
         }
-        // Ceder el hilo entre lotes permite navegar y pintar el indicador.
-        await new Promise(function(resolve){ setTimeout(resolve, 0); });
+        // Ceder sólo si queda trabajo y este turno agotó su presupuesto.
+        if (inicio + lote < entradas.length && reloj() >= corte) {
+          await new Promise(function(resolve){ setTimeout(resolve, 0); });
+          corte = reloj() + 6;
+        }
       }
       if (!contextoCarga() || tokenCarga !== window._clientesSnapshotToken) return;
       nuevosClientes.sort(function(a,b){ return (a.nombre||'').localeCompare(b.nombre||''); });
       clientesData = nuevosClientes;
       window._clientesSnapshotProcesadoToken = tokenCarga;
+      window.SVV4ClientAddressEdit?.observe?.(window,'clientes',snap);
       if(document.getElementById('modal-revision-clientes')?.classList.contains('open'))_renderRevisionClientesDuplicados();
       invalidarCacheClientes();
       if (typeof actualizarConciliacionComercial === 'function') actualizarConciliacionComercial();
@@ -7167,7 +7173,7 @@ function fbCargarClientes() {
       else setTimeout(tareasSecundariasClientes, 40);
     };
     if (paginaClientesVisible) {
-      requestAnimationFrame(function(){ requestAnimationFrame(function(){ setTimeout(function(){ procesarClientes().catch(function(error){ console.error('[Clientes] Error preparando listado', error); }); }, 0); }); });
+      requestAnimationFrame(function(){ procesarClientes().catch(function(error){ console.error('[Clientes] Error preparando listado', error); }); });
     } else {
       setTimeout(function(){ procesarClientes().catch(function(error){ console.error('[Clientes] Error preparando listado', error); }); }, 0);
     }
@@ -7860,10 +7866,12 @@ function fbCargarClientesUnificados() {
   }
   _suscribirModuloUnaVez('clientesUnificados', 'sisventas/clientes_unificados', function(snap) {
     clientesUnificadosData = snap.val() || {};
+    window.SVV4ClientAddressEdit?.observe?.(window,'clientesUnificados',snap);
     refrescar();
   });
   _suscribirModuloUnaVez('clientesUnificadosIndice', 'sisventas/clientes_unificados_indice', function(snap) {
     clientesUnificadosIndice = snap.val() || {};
+    window.SVV4ClientAddressEdit?.observe?.(window,'clientesUnificadosIndice',snap);
     refrescar();
   });
 }
