@@ -36,6 +36,18 @@ function initialize(file,linked){
  return databaseId;
 }
 function connect(file,current,hooks={}){
+ return localConnection(file,current,hooks,false);
+}
+// Sólo el bootstrap sintético de este archivo crea localPaymentLab.databaseId.
+// Ningún parámetro del comando o de la pantalla selecciona esta vía.
+async function openRecovering(file,current,hooks={}){
+ const client=localConnection(file,current,hooks,true);
+ try{
+  const opening=await client.resume();
+  return Object.freeze({...client,opening:Object.freeze(opening)});
+ }catch(error){client.close();throw error;}
+}
+function localConnection(file,current,hooks,recover){
  const session=structuredClone(current());
  const {uid,databaseId,sessionId,permissionRevision}=session;
  key(uid);check(databaseId&&sessionId&&Number.isSafeInteger(permissionRevision));
@@ -99,7 +111,7 @@ function connect(file,current,hooks={}){
      receipt.actorUid===uid&&receipt.fence===lease.fence&&receipt.result?.committed===true);
     for(const [p,v] of Object.entries(patch))tx.write(p,v);
     // Sólo correlación. El recibo y el pago siguen teniendo una sola fuente.
-    tx.insert({operationId,kind,uid,databaseId,requestDigest:lease.digest,
+    tx.insert({operationId,kind,uid,databaseId,requestDigest:lease.digest,receiptDigest:digest(receipt),
      generation:coverage.generation,sequence:coverage.sequence});
     tx.write(own+'/last/'+uid,operationId);
     tx.write(own+'/revision',n+1);
@@ -109,19 +121,29 @@ function connect(file,current,hooks={}){
    try{hooks.afterBusiness?.();}catch(e){throw Object.assign(e,{code:'SV_LABOR_COMMIT_UNCONFIRMED'});}
   }
  };
- function proof(tx,who,id){
-  const ack=tx.one(id),index=I.validateCoverage(tx.read(I.COVERAGE_PATH));
-  check(ack&&ack.uid===uid&&ack.databaseId===databaseId&&ack.operationId===id&&
+ function proof(tx,who,id,index=I.validateCoverage(tx.read(I.COVERAGE_PATH))){
+  const ack=tx.one(id);
+  check(ack&&['registrar','anular'].includes(ack.kind)&&ack.uid===uid&&ack.databaseId===databaseId&&ack.operationId===id&&
    ack.generation===index.generation&&Number.isSafeInteger(ack.sequence)&&ack.sequence>0&&ack.sequence<=index.sequence);
   authorize(tx,who,ack.kind);
   return ack;
  }
+ // Un comprobante previo sigue acreditando su propio cobro. No alcanza para
+ // publicar la generación de otro operador o una operación más reciente.
+ function exact(tx,ack){
+  const receipt=tx.read(receiptPath(ack.operationId));
+  check(receipt?.result?.committed===true&&receipt.result.ok===true&&receipt.actorUid===uid&&
+   receipt.digest===ack.requestDigest&&digest(receipt)===ack.receiptDigest);
+  return receipt;
+ }
  function meta(tx,who,t){
-  const id=t.operationId,ack=proof(tx,who,id);
+  const indexCoverage=I.validateCoverage(tx.read(I.COVERAGE_PATH));
+  const id=t.operationId,ack=proof(tx,who,id,indexCoverage);
   check(ack.kind===t.kind&&ack.requestDigest===t.requestDigest);
+  if(recover)check(tx.read(own+'/last/'+uid)===id&&indexCoverage.sequence===ack.sequence);
   return {databaseId,sessionId,permissionRevision,authorized:true,actorUid:uid,exclusive:true,
-   guard:tx.read(lock),complete:true,revision:revision(tx),receipt:tx.read(receiptPath(id)),
-   indexCoverage:tx.read(I.COVERAGE_PATH),historyCoverage:tx.read(H.ROOT+'/coverage')};
+   guard:tx.read(lock),complete:true,revision:revision(tx),receipt:recover?exact(tx,ack):tx.read(receiptPath(id)),
+   indexCoverage,historyCoverage:tx.read(H.ROOT+'/coverage')};
  }
  const source={
   kind:'exclusive-local-v1',
@@ -164,25 +186,79 @@ function connect(file,current,hooks={}){
  const gateway=createLaborWriteGateway({db,guard,store,enabled:true,auth:{async verifyIdToken(){throw Error('Sin red');}}});
  const commands=createPaymentCommands({authorize:gateway.authorize,db,guard,store,enabled:true});
  const api=Rebuild.create({source,commands:{execute(...args){counters.commands++;return commands.execute(...args);}}});
+ function readable(tx,k,index,h){
+  if(h?.ready!==true||h.schema!==1||!Number.isSafeInteger(h.revision)||h.revision<=0||
+   !['generation','matcherHash','sequence'].every(a=>index[a]===h[a]))return false;
+  const sale=tx.read('sisventas/ventas/'+k);
+  if(sale?.id==null)return false;
+  for(const group of ['current','records']){
+   const row=tx.read(H.ROOT+'/'+group+'/'+k);
+   if(row?.complete!==true||row.generation!==h.generation||row.revision!==h.revision||
+    row.saleId!==sale.id||(row.conversionId??null)!==(sale.conversionId??null))return false;
+  }
+  return true;
+ }
  function readPoint(p){
   return view(tx=>{
    authorize(tx,actor);
    const salePath='sisventas/ventas/',k=key(p.split('/').at(-1));
    if(p===salePath+k)return tx.read(p);
    check(p===H.ROOT+'/current/'+k||p===H.ROOT+'/records/'+k);
-   const c=I.validateCoverage(tx.read(I.COVERAGE_PATH)),h=tx.read(H.ROOT+'/coverage'),sale=tx.read(salePath+k);
-   check(h?.ready===true&&['generation','matcherHash','sequence'].every(a=>c[a]===h[a]));
-   for(const group of ['current','records']){
-    const row=tx.read(H.ROOT+'/'+group+'/'+k);
-    check(row?.complete===true&&row.generation===h.generation&&row.revision===h.revision&&
-     row.saleId===sale?.id&&(row.conversionId??null)===(sale?.conversionId??null));
-   }
+   check(readable(tx,k,I.validateCoverage(tx.read(I.COVERAGE_PATH)),tx.read(H.ROOT+'/coverage')));
    return tx.read(p);
   });
  }
- return {execute:body=>api.execute(actor,body),resolve:body=>api.resolve(actor,body),resume:()=>api.resume(actor),
+ // La vía automática sólo mira metadatos al abrir una base vigente.
+ // Una sola foto completa al detectar una secuencia atrasada. Sin sondeo.
+ async function repair(expected){
+  const pending=view(tx=>{
+   authorize(tx,actor);
+   const index=I.validateCoverage(tx.read(I.COVERAGE_PATH)),h=tx.read(H.ROOT+'/coverage');
+   check(h?.ready===true&&h.schema===1&&h.generation===index.generation&&h.matcherHash===index.matcherHash&&
+    Number.isSafeInteger(h.revision)&&h.revision>0&&Number.isSafeInteger(h.sequence)&&h.sequence>=0&&h.sequence<=index.sequence);
+   if(index.sequence===h.sequence)return null;
+   const id=tx.read(own+'/last/'+uid);
+   if(id===null||(expected&&expected!==id))return false;
+   const ack=proof(tx,actor,key(id),index);
+   if(ack.sequence!==index.sequence)return false;
+   exact(tx,ack);
+   return id;
+  });
+  if(pending===null)return {status:'none'};
+  if(!pending)return {historyStatus:'pending'};
+  const result=await api.resume(actor);
+  view(tx=>authorize(tx,actor));
+  check(result.operationId===pending);
+  return result;
+ }
+ async function checkRecovering(input){
+  const body=structuredClone(input);
+  check(typeof body?.id==='string'&&typeof body.digest==='string');
+  const verify=(tx,index)=>{
+   const ack=proof(tx,actor,key(body.id),index);
+   check(ack.requestDigest===body.digest);
+   return exact(tx,ack);
+  };
+  view(tx=>{authorize(tx,actor);verify(tx);});
+  const result=await gateway.resolve(actor,body);
+  if(result.status!=='confirmed')return result;
+  try{await repair(body.id);}
+  catch{/* La confirmación no depende de que la publicación termine. */}
+  // Una venta puede haber sido retirada individualmente sin mover la secuencia.
+  // Sólo informar disponibilidad si todas las imputaciones siguen legibles.
+  const ready=view(tx=>{
+   authorize(tx,actor);
+   const index=I.validateCoverage(tx.read(I.COVERAGE_PATH));
+   const {links}=verify(tx,index).result,h=tx.read(H.ROOT+'/coverage');
+   return Array.isArray(links)&&links.length>0&&
+    links.every(l=>readable(tx,key(l.ventaKey),index,h));
+  });
+  return {...result,historyStatus:ready?'ready':'pending'};
+ }
+ return {execute:body=>api.execute(actor,body),resolve:body=>api.resolve(actor,body),resume:recover?()=>repair():()=>api.resume(actor),
   // Consulta del navegador sólo para un comando ya registrado en este laboratorio.
   checkReceipt(body){
+   if(recover)return checkRecovering(body);
    const receipt=read(receiptPath(key(body.id)));
    check(receipt?.actorUid===uid&&receipt.digest===body.digest&&receipt.result?.committed===true);
    return gateway.resolve(actor,body);
@@ -190,4 +266,4 @@ function connect(file,current,hooks={}){
   paymentCapability:()=>commands.capability(),
   readPoint,counters,close(){observer.close();writer.close();}};
 }
-module.exports={initialize,connect};
+module.exports={initialize,connect,openRecovering};

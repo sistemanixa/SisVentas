@@ -15,7 +15,36 @@ process.once('message',({key,sessionId})=>{
    }
    return {key,sessionId,mode:'new'};
   };
+  const stats={reads:0,writes:0,conflicts:0,seeds:0};
+  async function native(url,init){
+   const target=require('./shared-rtdb-lab.cjs').endpoint();
+   a.equal(url,target);
+   const write=init.method==='PUT';
+   a.ok(write||(init.method??'GET')==='GET');
+   if(write)a.ok(new Headers(init.headers).get('if-match'));
+   const r=await fetch(target,{...init,redirect:'error'});
+   if(!write){
+    a.equal(r.status,200);stats.reads++;
+    if(stats.reads===1)a.equal(await r.clone().json(),null);
+    return r;
+   }
+   if(r.status===412){stats.conflicts++;return r;}
+   a.equal(r.status,200);
+   const next=JSON.parse(init.body);
+   if(next.revision===1)stats.seeds++;
+   a.equal(next.revision,++stats.writes);
+   if(!review)return r;
+   await r.arrayBuffer();
+   a.equal(next.revision,9);
+   const entry=next.archive[digest(review.id)];
+   a.equal(entry.revision,9);a.equal(entry.purpose,'clientDelete');
+   a.equal(digest(JSON.parse(entry.backup)),review.source);
+   // No se devuelve la respuesta al escritor ni se entrega la imagen al supervisor.
+   key.fill(0);
+   return new Promise(()=>process.send({review,pins,stats,expected:digest(next)},e=>process.exit(e?1:76)));
+  }
   async function request(url,init){
+   if(process.argv[2]==='--native-restart')return native(url,init);
    const revision=image?.revision??0,etag=JSON.stringify(String(revision));
    if(init.method!=='PUT')return Response.json(image,{headers:{etag}});
    if(new Headers(init.headers).get('if-match')!==etag)return Response.json(null,{status:412});

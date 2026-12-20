@@ -6,6 +6,7 @@ const cases=new Map([
  ['--oc-preparation','oc-one-tree'],
  ['--f2','f2-native'],
  ['--f4','f4-shared-manifests'],
+ ['--f8-restart','f8-authority-restart'],
  ['--f8','f8-clients-chain']
 ]);
 function select(args){
