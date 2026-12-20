@@ -87,7 +87,9 @@ return function create(root){
    if(latestDelivery.size>32)latestDelivery.delete(latestDelivery.keys().next().value);
   }
   const headers=await root.SVServiceAuth.headers();check();
-  const response=await root.fetch(base+'/ot/ciclo/disponible?otKey='+encodeURIComponent(context.fbKey)+'&kind='+encodeURIComponent(kind),{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const line=kind==='delivery'&&Array.isArray(stockIndexes)&&stockIndexes.length===1?stockIndexes[0]:null;
+  const suffix=Number.isInteger(line)&&line>=0&&line<500?'&stockIndex='+line:'';
+  const response=await root.fetch(base+'/ot/ciclo/disponible?otKey='+encodeURIComponent(context.fbKey)+'&kind='+encodeURIComponent(kind)+suffix,{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
   const data=await response.json();check();
   if(!response.ok||data.ok!==true||data.ready!==true||data.version!==1)throw Error(data.mensaje||'El circuito de OT está pendiente de habilitar. No se movió stock.');
   const revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));

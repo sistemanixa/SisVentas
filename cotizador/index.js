@@ -2359,7 +2359,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(pathname==='/ot/ciclo/disponible'){
     res.setHeader('Cache-Control','private, no-store');
-    try{if(req.method!=='GET')throw Object.assign(Error('Método no permitido'),{statusCode:405});const actor=await laborWriteGateway.authorize({method:'POST',url:req.url,headers:req.headers});send(res,200,await otLifecycle.available(actor,{otKey:requestUrl.searchParams.get('otKey'),kind:requestUrl.searchParams.get('kind')||'custody'}));}
+    try{if(req.method!=='GET')throw Object.assign(Error('Método no permitido'),{statusCode:405});const actor=await laborWriteGateway.authorize({method:'POST',url:req.url,headers:req.headers});send(res,200,await otLifecycle.available(actor,{otKey:requestUrl.searchParams.get('otKey'),stockIndex:requestUrl.searchParams.get('stockIndex'),kind:requestUrl.searchParams.get('kind')||'custody'}));}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo comprobar el circuito de OT.',...(error.code?{code:error.code}:{}),svLaborAttempted:false});}return;
   }
   if(pathname==='/ot/ciclo'){

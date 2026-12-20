@@ -35,8 +35,8 @@ function createOTLifecycle({requireDeliveryStockProof=false,db,store,guard,enabl
   const [activationState,profile]=first.map(r=>r.value),second=await Promise.allSettled([read('sv_permisos/'+profile?.rol),store.readAsUser(path,identity)]),denied=second.find(r=>r.status==='rejected');if(denied)throw denied.reason;
   const [cfg,ot]=second.map(r=>r.value);return{activationState,profile,cfg,ot};
  }
- async function available(identity,{otKey,kind='custody'}={}){
-  if(kind==='delivery')return delivery.available(identity,{otKey});
+ async function available(identity,{otKey,kind='custody',stockIndex}={}){
+  if(kind==='delivery')return delivery.available(identity,{otKey,stockIndex});
   if(!identity?.uid||identity.claims?.uid!==identity.uid||!key(otKey)||!['close','custody','return'].includes(kind))throw fail(400,'Solicitud de OT inválida.');
   const {profile,cfg,ot}=await initialSources(identity,'sisventas/ordenes_trabajo/'+otKey);
   if(!ot)throw fail(409,'La OT ya no existe.');const context=Policy.authority(profile,cfg,kind,Model.closed(ot));
