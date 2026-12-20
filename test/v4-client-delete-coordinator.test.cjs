@@ -767,3 +767,54 @@ test('F47 · error de lectura consume la revisión y no expone el archivo',async
  a.deepEqual(await host.send('backup',ref),receipt);
  a.deepEqual(f47Inventory(f.directory),before);
 });
+
+for(const revoke of ['ninguna','required','version']){
+ test('F47 dispositivo de reemplazo y acceso '+revoke,async t=>{
+  const f=await setup(t,false,undefined,sharedContact),{host,user}=f.connect();
+  const ref=await preview(host),before=rows(f47File(f));
+  const receipt=await host.send('confirm',ref);
+  host.close();
+  const after=rows(f47File(f)),source=f47Inventory(f.directory);
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'f47-device-'));
+  const vault=path.join(directory,'vault'),file=path.join(directory,'client-coordinator.sqlite');
+  const options={kind:'v4-fictional',directory,vault,session:()=>user};
+  try{
+   fs.cpSync(path.join(f.directory,'vault'),vault,{recursive:true,errorOnExist:true,force:false});
+   const inventory=f47Inventory(vault);
+   // El respaldo anterior a la baja por sí solo no acredita la sesión actual.
+   a.throws(()=>openTrial(options));
+   a.equal(fs.existsSync(file),false);
+   fs.copyFileSync(f47File(f),file,fs.constants.COPYFILE_EXCL);
+   const replacement=open({mode:'v4-fictional',directory,vault,session:()=>user});
+   try{
+    a.deepEqual(await replacement.send('backup',ref),receipt);
+    a.deepEqual(rows(file),after);
+   }finally{replacement.close();}
+   let verified=false;
+   const gate=openTrial({...options,checkpoint:()=>{
+    verified=true;
+    if(revoke!=='ninguna')f47Edit(file,'sv_access_resets',x=>{
+     if(revoke==='required')x.u.required=true;
+     else x.u.version++;
+    });
+   }});
+   try{
+    const handle=await gate.prepare(ref);
+    if(revoke==='ninguna'){
+     const out=await gate.recover(handle);
+     a.equal(out.revision,receipt.cutId);
+     a.deepEqual(out.records,Object.fromEntries(before.map(row=>[row.k,JSON.parse(row.body)])));
+     a.deepEqual(rows(file),after);
+    }else{
+     await a.rejects(gate.recover(handle),{code:'SV_RESTORE_DENIED'});
+     await a.rejects(gate.prepare(ref));
+     a.deepEqual(rows(file).filter(r=>r.k!=='sv_access_resets'),after.filter(r=>r.k!=='sv_access_resets'));
+    }
+    a.ok(verified);
+    await a.rejects(gate.recover(handle));
+   }finally{gate.close();}
+   a.deepEqual(f47Inventory(vault),inventory);
+   a.deepEqual(f47Inventory(f.directory),source);
+  }finally{fs.rmSync(directory,{recursive:true,force:true});}
+ });
+}

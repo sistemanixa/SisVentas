@@ -202,3 +202,73 @@ test('Alternar el flete en B sin retocar el precio, reabrir y volver a A conserv
  a.equal(back.data.proveedores[1].costoEnvioArs,20000);
  a.equal(back.data.proveedores[1].costoRealArs,41812.7);
 });
+
+test('F4 manual: alta con referencia activa, búsqueda, edición y descarte sin inventar URL', async()=>{
+ const {c,el}=open(seed(true));
+ const writes=[],alerts=[],panels=[];
+ let codes=0,discard=false;
+ Object.assign(c,{prodData:[],currentRole:'admin',_prodBusquedaListaCache:new WeakMap(),
+  _prodRevisionRetorno:null,actualizarStatProductos(){},_svReturnManualProductEditor:()=>false,
+  restaurarScrollListaProductos(){},_block:id=>panels.push(id),
+  contextoRetornoProductos:()=>()=>true,svConfirm:async()=>discard,
+  notify:m=>alerts.push(m),reservarCodigoProductoAutomatico:async()=>{codes++;return 'P-101';},
+  fbGuardarProducto:async(data,old,current)=>{
+   a.ok(current());
+   writes.push(JSON.parse(JSON.stringify(data)));
+   c.prodData=[{...structuredClone(data),fbKey:'local'}];
+   return true;
+  }});
+ c.document.querySelectorAll=()=>['pf-nombre','pf-cod-web','pf-descripcion'].map(el);
+ const {functionSource}=require('./helpers/app-functions.cjs');
+ for(const name of 'agregarFilaProveedor proveedoresConReferenciaDeValor editarPrecioProveedorMoneda actualizarProveedorProducto margenProductoDefault seleccionarProveedorProducto cerrarFormProducto firmaNavegacionEditorProducto _prodTextosBusqueda _prodNormalizarBusqueda _prodTextosBusquedaNormalizados _prodCoincideBusqueda'.split(' '))vm.runInContext(functionSource(name),c);
+ c.abrirFormProducto(null);
+ el('pf-nombre').value='Cámara taller';
+ el('pf-unidad').value='Unidad';
+ el('pf-iva').value='21';
+ el('pf-margen-deseado').value='40';
+ await c.guardarProducto();
+ a.match(alerts.pop(),/URL exacta/);
+ c.proveedoresData=c.proveedoresConReferenciaDeValor([{fbKey:'a',nombre:'A',activo:true}]);
+ c.tienePermiso=()=>false;
+ c.agregarFilaProveedor();
+ a.match(alerts.pop(),/rol no permite/);a.equal(c.prodProveedoresActuales.length,0);
+ c.tienePermiso=key=>key==='productos.agregarProveedor';
+ c.agregarFilaProveedor();
+ c.seleccionarProveedorProducto(0,'a');
+ await c.guardarProducto();
+ a.match(alerts.pop(),/URL exacta/);
+ a.equal(codes,0);a.equal(writes.length,0);
+ c.seleccionarProveedorProducto(0,manual.proveedorKey);
+ c.editarPrecioProveedorMoneda(0,'ARS',16450);
+ c._setMontoInput(el('pf-precio-gremio'),16450);
+ c._setMontoInput(el('pf-compra'),16450);
+ c.recalcularCompraDesdeProveedores();
+ c.calcPrecioDesdeGremio();
+ await c.guardarProducto();
+ a.equal(writes.length,1,alerts.join(' '));
+ a.equal(codes,1);a.equal(panels.at(-1),'prod-list-view');
+ const p=c.prodData[0];
+ a.equal(p.proveedores[0].nombre,'REFERENCIA DE VALOR');a.equal(p.proveedores[0].precio,16450);
+ a.equal(p.codWeb,'');a.equal(p.proveedores[0].proveedorKey,manual.proveedorKey);
+ a.equal(p.compra,16450);a.equal(p.venta,23030);
+ el('prod-search-field').value='nombre';
+ a.ok(c._prodCoincideBusqueda(p,'camara'));
+ a.ok(!c._prodCoincideBusqueda(p,'P-101'));
+ el('prod-search-field').value='codigo';
+ a.ok(c._prodCoincideBusqueda(p,'P-101'));
+ c.abrirFormProducto('local');
+ el('pf-nombre').value='Cambio descartado';
+ a.equal(await c.cerrarFormProducto(),false);
+ a.equal(panels.at(-1),'prod-form-view');
+ discard=true;
+ await c.cerrarFormProducto();
+ a.equal(panels.at(-1),'prod-list-view');a.equal(writes.length,1);
+ a.equal(el('prod-search-field').value,'codigo');
+ c.abrirFormProducto('local');
+ a.equal(el('pf-nombre').value,'CÁMARA TALLER');
+ el('pf-nombre').value='Cámara taller nueva';
+ await c.guardarProducto();
+ a.equal(writes.length,2);a.equal(codes,1);
+ a.equal(writes[1].fbKey,'local');a.equal(writes[1].nombre,'CÁMARA TALLER NUEVA');
+ a.equal(writes[1].codWeb,'');a.equal(writes[1].compra,16450);
+});
