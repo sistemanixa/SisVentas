@@ -56960,7 +56960,9 @@ function renderKPIsDashboard(forzar) {
     // Si Cobros ya terminó su conciliación, reutilizar exactamente ese mapa.
     // Así el KPI no reconstruye una variante mientras pagos y ventas llegan en
     // ciclos distintos y siempre coincide con Cuenta corriente/Cobranzas.
-    var resumenDeuda = window._ccMapActual
+    var resumenDeuda = pagedFinance
+      ? {pendiente:pagedFinance.debtCents/100,clientesConSaldo:pagedFinance.debtorCount}
+      : window._ccMapActual
       ? (function(mapa) {
           var saldos = Object.keys(mapa || {}).map(function(key) {
             var fila = mapa[key] || {};
@@ -56972,7 +56974,6 @@ function renderKPIsDashboard(forzar) {
           };
         })(window._ccMapActual)
       : _svResumenCuentaCorriente(ventasDeuda);
-    if(pagedFinance)resumenDeuda={pendiente:pagedFinance.debtCents/100,clientesConSaldo:pagedFinance.debtorCount};
     var deudaTotal = resumenDeuda.pendiente;
     var clientesUnicos = resumenDeuda.clientesConSaldo;
     _set('kpi-deuda', '$' + Math.round(deudaTotal).toLocaleString('es-AR'));
