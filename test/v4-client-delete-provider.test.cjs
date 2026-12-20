@@ -226,14 +226,14 @@ for(const mode of ['confirmed','offline','cancel'])test('F4 · consulta desde ot
  }
  a.equal(f.map.size,mode==='confirmed'?0:1);
 });
-for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente'])test('F4 · confirmación con ancla tras retirar principal · '+mode,async t=>{
+for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente','ruta','ruta rápida','sede','base','URL','botón'])test('F4 · confirmación con ancla tras retirar principal · '+mode,async t=>{
  const f=setup(t),{api,host}=await f.start();
  const first=await api.preview(api.request(site('principal')));
  a.equal((await api.confirm(first)).status,'committed');
- const before=f.read(),index=before['sisventas/clientes_unificados_indice'];
+ const before=f.read(),index=structuredClone(before['sisventas/clientes_unificados_indice']);
  a.equal(index.principal.sinDomicilio,true);
  const clients=Object.entries(before['sisventas/clientes']).filter(([key])=>['principal','segunda'].includes(key)).map(([fbKey,row])=>({...row,fbKey}));
- const db={},sent=[],notes=[],listeners=new Map(),progress=[];
+ const db={app:{options:{databaseURL:'https://a.invalid'}}},sent=[],notes=[],listeners=new Map(),progress=[];
  const port={...host,db,storage:f.storage,reload:async()=>{},send:async(action,body)=>{
   sent.push(action);return host.send(action,body);
  }};
@@ -243,6 +243,7 @@ for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente'])
   PERMISOS_ROLES:{admin:{indiceRevision:1}},clientesData:clients,clienteRaizRegistro:()=>clients.find(x=>x.fbKey==='principal'),
   clientesDelGrupo:()=>clients,_clienteCategoriaSede:()=> 'Sede',clientesUnificadosIndice:index,
   SisVentas:{carga:{mostrar:m=>{progress.push(m);return ()=>{};}}},notify:m=>notes.push(m),svAlert:m=>notes.push(m)};
+ const el={dataset:{cid:'principal',alcance:'grupo'}};
  let dismissed=0,prompt='';
  function expire(){
   if(mode==='expirada')f.user.sessionId='distinta';
@@ -255,15 +256,28 @@ for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente'])
   if(mode==='en cola')expire();
   opts.onConfirmMounted?.(()=>{dismissed++;});
   if(['expirada','revisión','fin'].includes(mode))expire();
+  const emit=type=>listeners.get(type)?.({type});
+  if(mode==='ruta'||mode==='ruta rápida'){
+   c._svSolicitudFichaRevision=1;c.location.hash='#/agenda';
+   if(mode==='ruta')emit('sisventas:page-changed');
+   c._svSolicitudFichaRevision=2;c.location.hash='#/clientes';
+   if(mode==='ruta')emit('sisventas:page-changed');
+  }
+  if(mode==='vigente')emit('sisventas:data-state-changed');
+  if(mode==='sede')index.segunda.sedeKey='otra-sede';
+  if(mode==='base')c.fbDB={};
+  if(mode==='URL')db.app.options.databaseURL='https://b.invalid';
+  if(mode==='botón')el.dataset.cid='segunda';
+  if(['base','URL','sede','botón'].includes(mode))emit('sisventas:data-state-changed');
   return !dismissed&&mode!=='cancelar';
  };
  c.window=c;
  require('./helpers/app-functions.cjs').load(c,['svCapturarContextoOperacion','revisarBorradoClienteV4']);
- await c.revisarBorradoClienteV4({dataset:{cid:'principal',alcance:'grupo'}});
+ await c.revisarBorradoClienteV4(el);
  a.match(prompt,/Ficha principal sin domicilio/,JSON.stringify({notes,sent}));
  a.equal(listeners.size,0);
  if(mode==='vigente'){a.deepEqual(sent,['preview','confirm']);a.notDeepEqual(f.read(),before);return;}
- a.equal(dismissed,mode==='cancelar'?0:1);
- a.ok(!sent.includes('confirm'));a.deepEqual(f.read(),before);
+ a.ok(!sent.includes('confirm'),sent.join(','));
+ a.equal(dismissed,['cancelar','ruta rápida'].includes(mode)?0:1);a.deepEqual(f.read(),before);
  a.deepEqual(notes,[]);a.ok(!progress.some(v=>v.includes('Confirmando')));
 });

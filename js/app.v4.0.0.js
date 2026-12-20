@@ -44962,16 +44962,21 @@ async function revisarBorradoClienteV4(el){
       title:principal.nombre||principal.razonSocial||principal.fbKey,
       keys,anchorKey,names:sites.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
   };
-  const info=lookup(),original=JSON.stringify(info),route=location.hash;
+  // Volver al mismo hash no restituye la revisión que abrió el diálogo.
+  const route=location.hash,revision=window._svSolicitudFichaRevision;
+  const origin=info=>JSON.stringify([db?.app?.options?.databaseURL,port.databaseId,info,
+    info?.keys.map(k=>clientesUnificadosIndice[k].sedeKey??null)]);
+  const info=lookup(),original=origin(info);
   let retired=false,dismiss=null;
   const current=()=>!retired&&session()&&(!historyCurrent||historyCurrent())&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
     port.current()===true&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&
-    route===location.hash&&original===JSON.stringify(lookup());
+    route===location.hash&&revision===window._svSolicitudFichaRevision&&
+    el.dataset.cid===cid&&el.dataset.alcance===scope&&original===origin(lookup());
   if(!info||typeof port.reload!=='function'||!current())return notify('Volvé a abrir el cliente para revisar el grupo.');
   let done=window.SisVentas?.carga?.mostrar?.('Revisando domicilios y credenciales…');
   let released=false;
   function release(){if(!released&&typeof done==='function')done();released=true;}
-  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed'];
+  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed','sisventas:page-changed'];
   function retire(event){
     if(retired||(event?.type!=='sisventas:session-ended'&&current()))return;
     retired=true;
