@@ -675,11 +675,14 @@
       var rows = eligible.map(function(m){
         return {index:m._indice,description:String(m.desc || m.descripcion || m.cod || 'Material'),unit:m.unidad,pending:quantitySum([quantity(m),-n(m.entregada)])};
       });
+      // Capture the service stock version before the user confirms quantities.
+      var capability = window.SVOTLifecycle.route?.('delivery')==='service' ? await window.SVOTLifecycle.prepare(ot,{kind:'delivery'}) : null;
+      if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
       var chosen = await window.SVOTDeliverySelection.choose({rows:rows,technician:ot.tecnico,valid:valid});
       if (!chosen) return;
       if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
       finish = window.SisVentas?.carga?.mostrar?.('Registrando entrega y remito…',{persistirAlNavegar:true});
-      var capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
+      if (!capability) capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
       if (!valid()) throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');
       if (capability?.atomicStock !== true) throw Error('La entrega segura está pendiente de habilitar. No se movió stock.');
       var result = await saveWithEvidence(ot,{entregas:chosen},{kind:'delivery',action:'Entrega de materiales al técnico',prepared:capability},confirmed);

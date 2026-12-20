@@ -54509,10 +54509,11 @@ function otIncorporarNotaConfirmada(ot,nota) {
   actuales[key]=Object.assign({},nota,actuales[key]||{});ot.notasTecnico=actuales;
 }
 async function otPersistirNota(ot,noteKey,before,after,attempt) {
+  if(ot.eliminado===true||otNotasRegistroActual(ot)?.eliminado===true)throw Error('La OT está archivada. Conservá el borrador.');
   var writer=window.SVLaborWrites;
   if(writer&&typeof writer.writeOTNote==='function'&&ot.id!=null){
     if(!attempt.transportId)attempt.transportId=window.crypto.randomUUID();
-    var result=await writer.writeOTNote({otKey:ot.fbKey||otActualId,otId:ot.id,noteKey:String(noteKey),before:before,after:after,id:attempt.transportId});
+    var result=await writer.writeOTNote({otKey:ot.fbKey||otActualId,otId:ot.id,archived:ot.eliminado??null,noteKey:String(noteKey),before:before,after:after,id:attempt.transportId});
     if(result&&result.installed===true){if(result.committed!==true)throw new Error('No se confirmó la nota');return;}
     if(!result||result.installed!==false)throw new Error('No se pudo verificar el guardado de notas');
   }

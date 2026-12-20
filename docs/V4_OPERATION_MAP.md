@@ -168,10 +168,10 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |cuentacorriente.consultar|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L28745)|—|local|clientes, ventas, pagos|mapped|
 |cuentacorriente.guardar-pago|[renderTablaCuentaCorriente](../js/app.v4.0.0.js#L28745)|[_ccGuardarPagoAcotado](../js/app.v4.0.0.js#L29479)|server|clientes, ventas, pagos|pending|
 |cuentacorriente.ventas-pendientes|[pendingSales](../js/modules/client-account-host.v1.js#L230)|—|firebase|ventas, pagos|pending|
-|dashboard.consultar|[renderKPIsDashboard](../js/app.v4.0.0.js#L56716)|—|local|ventas, pagos, ordenesTrabajo|mapped|
+|dashboard.consultar|[renderKPIsDashboard](../js/app.v4.0.0.js#L56717)|—|local|ventas, pagos, ordenesTrabajo|mapped|
 |dashboard.horas-personales|[load](../js/core/dashboard-personal-hours.v1.js#L145)|—|server|empleados|pending|
-|detalle.comision|[renderDetalleVenta](../js/app.v4.0.0.js#L58237)|[guardarComisionManualVenta](../js/app.v4.0.0.js#L48223)|mixed|ventas, pagos|pending|
-|detalle.consultar|[renderDetalleVenta](../js/app.v4.0.0.js#L58237)|—|local|ventas, pagos|mapped|
+|detalle.comision|[renderDetalleVenta](../js/app.v4.0.0.js#L58238)|[guardarComisionManualVenta](../js/app.v4.0.0.js#L48223)|mixed|ventas, pagos|pending|
+|detalle.consultar|[renderDetalleVenta](../js/app.v4.0.0.js#L58238)|—|local|ventas, pagos|mapped|
 |distribuidora.consultar|[request](../js/modules/distributor-documents.js#L155)|—|server|/distribuidora/comprobantes|mapped|
 |distribuidora.consultar-listas|[render](../js/modules/distribuidora-sales-balance.js#L11)|—|firebase|listas_materiales|pending|
 |distribuidora.editar-producto|[detail](../js/modules/distribuidora-access.js#L114)|[saveProduct](../js/modules/distribuidora-access.js#L59)|firebase|productos, sv_distribuidora|pending|
@@ -223,7 +223,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |ordenes.receipt|[prepare](../js/modules/purchase-orders.js#L2203) · [prepare](../js/core/purchase-order-receipt-adapter.v1.js#L28)|[commit](../js/modules/purchase-orders.js#L2211) · [commit](../js/core/purchase-order-receipt-adapter.v1.js#L78)|mixed|ordenes, ventas, inventario_operativo, compras_resumen, compareAndUpdate|pending|
 |ordenes.recover-journal|[detail](../js/modules/purchase-orders.js#L646)|[commercialRun](../js/modules/purchase-orders.js#L19)|mixed|ordenes, compras_resumen|pending|
 |ordentrabajo.archivar|[prepareOTDelete](../js/core/financial-commands.js#L207)|[deletePreparedOT](../js/core/financial-commands.js#L240)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
-|ordentrabajo.checklist|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[otGuardarChecklistDirecto](../js/app.v4.0.0.js#L55282)|firebase|ordenesTrabajo, productos|pending|
+|ordentrabajo.checklist|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[otGuardarChecklistDirecto](../js/app.v4.0.0.js#L55283)|firebase|ordenesTrabajo, productos|pending|
 |ordentrabajo.close|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58)|server|/ot/ciclo/disponible, /ot/ciclo|mapped|
 |ordentrabajo.conservar-vinculo|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[relinkDuplicateOT](../js/core/financial-commands.js#L254)|server|ordenesTrabajo, ventas, /operaciones/ot|mapped|
 |ordentrabajo.consultar|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|—|firebase|ordenesTrabajo, productos|mapped|
@@ -235,7 +235,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |ordentrabajo.firma|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[firmaGuardarEnOT](../js/app.v4.0.0.js#L53950)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.firma-tecnico|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[firmaTecnicoGuardarEnOT](../js/app.v4.0.0.js#L54133)|mixed|ordenesTrabajo, productos|pending|
 |ordentrabajo.guardar|[fbCargarOTs](../js/app.v4.0.0.js#L9107)|[otPersistirGuardar](../js/app.v4.0.0.js#L9188)|mixed|ordenesTrabajo, productos|pending|
-|ordentrabajo.guardar-nota|[prepareOT](../js/core/labor-writes.js#L277)|[writeOTNote](../js/core/labor-writes.js#L249)|mixed|ordenesTrabajo|pending|
+|ordentrabajo.guardar-nota|[prepareOT](../js/core/labor-writes.js#L282)|[writeOTNote](../js/core/labor-writes.js#L249)|mixed|ordenesTrabajo|pending|
 |ordentrabajo.return|[prepare](../js/modules/ot-lifecycle.js#L57)|[save](../js/modules/ot-lifecycle.js#L58) · [save](../js/modules/ot-material-custody.js#L292)|mixed|ordenesTrabajo, inventario_operativo, stockFlow|mapped|
 |presupuesto.consultar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L9058)|—|firebase|presupuestos, productos, clientes|mapped|
 |presupuesto.eliminar|[fbCargarPresupuestos](../js/app.v4.0.0.js#L9058)|[pptoPersistirEliminar](../js/app.v4.0.0.js#L49597)|mixed|presupuestos, productos, clientes|pending|
@@ -268,7 +268,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |relevamientos.guardar|[render](../js/modules/surveys.js#L95)|[save](../js/modules/surveys.js#L152)|firebase|relevamientos|pending|
 |remitos.consultar|[fbCargarRemitos](../js/app.v4.0.0.js#L40379)|—|firebase|remitos|mapped|
 |remitos.guardar|[fbCargarRemitos](../js/app.v4.0.0.js#L40379)|[guardarRemito](../js/app.v4.0.0.js#L40227)|mixed|remitos|pending|
-|rentabilidad.consultar|[renderRentabilidadDashboard](../js/app.v4.0.0.js#L56950)|—|local|ventas, gastos|mapped|
+|rentabilidad.consultar|[renderRentabilidadDashboard](../js/app.v4.0.0.js#L56951)|—|local|ventas, gastos|mapped|
 |reportes.consultar|[renderReportes](../js/app.v4.0.0.js#L29198)|—|local|ventas, pagos|mapped|
 |servicios.consultar|[fbCargarServicios](../js/app.v4.0.0.js#L29656)|—|firebase|servicios|mapped|
 |servicios.guardar|[fbCargarServicios](../js/app.v4.0.0.js#L29656)|[guardarServicio](../js/app.v4.0.0.js#L40261)|firebase|servicios|pending|
@@ -287,7 +287,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |soporte.note|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|mixed|reclamos, listados_resumen, compareAndUpdate|pending|
 |soporte.remote-close|[prepare](../js/core/claim-document-adapter.v1.js#L53)|[commit](../js/core/claim-document-adapter.v1.js#L82)|mixed|reclamos, listados_resumen, compareAndUpdate|pending|
 |soporte.vincular|[spRenderLista](../js/app.v4.0.0.js#L38803)|[_guardarVinculoReclamoExistente](../js/app.v4.0.0.js#L39509)|mixed|reclamos|pending|
-|tablero.consultar|[renderTablero](../js/app.v4.0.0.js#L55680)|—|local|ordenesTrabajo|mapped|
+|tablero.consultar|[renderTablero](../js/app.v4.0.0.js#L55681)|—|local|ordenesTrabajo|mapped|
 |tareas.consultar|—|—|local|tareas|pending|
 |tesoreria.consultar|[renderTesoreria](../js/app.v4.0.0.js#L12289)|—|local|pagos, gastos, caja|mapped|
 |usuarios.administrar-acceso|[adminAllowed](../js/core/user-access.js#L47)|[request](../js/core/user-access.js#L30)|server|FirebaseAuth, usuarios|mapped|

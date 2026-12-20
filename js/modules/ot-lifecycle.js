@@ -79,7 +79,7 @@ return function create(root){
   if(!response.ok||data.ok!==true||data.ready!==true||data.version!==1)throw Error(data.mensaje||'El circuito de OT está pendiente de habilitar. No se movió stock.');
   const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true}),revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
   if(hasSource&&(!/^[a-f0-9]{64}$/.test(data.expectedOTHash||'')||data.otKey!==context.fbKey||!Number.isSafeInteger(data.otRevision)||data.otRevision<0||data.otRevision!==revision))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');
-  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
+  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,stockProof:data.stockProof,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
   if(route(kind)==='direct'){
@@ -109,6 +109,14 @@ return function create(root){
    if(!expectedOTHash){const original=(await root.fbGet(root.fbRef(root.fbDB,path))).val();check();if(!original||(original._svListRevision||0)!==(context._svListRevision||0))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');expectedOTHash=await root.SVLaborWrites.hash(original);check();}
    const changes={};for(const key of fields[kind])if(Object.hasOwn(draft,key))changes[key]=clone(draft[key]);
    const command={id:root.crypto.randomUUID(),otKey:context.fbKey,expectedOTHash,kind,changes,action:String(action).slice(0,240)};check();
+   if(kind==='delivery'&&changes.entregas&&preparation?.stockProof!==undefined){
+    command.stockProof={};
+    for(const {index} of changes.entregas){
+     const hash=preparation.stockProof?.[index];
+     if(!/^[a-f0-9]{64}$/.test(hash))throw Error('No se pudo verificar el stock. Volvé a preparar la entrega.');
+     command.stockProof[index]=hash;
+    }
+   }
    const digest=await root.SVLaborWrites.hash(command);check();
    const send=async()=>{
     const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');

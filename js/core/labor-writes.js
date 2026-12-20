@@ -246,7 +246,7 @@
   }
   // Notes are independent children: keep server CAS, authorization and the
   // atomic summary update without downloading/reposting the entire OT.
-  async function writeOTNote({otKey,otId,noteKey,before,after,id}={}){
+  async function writeOTNote({otKey,otId,archived,noteKey,before,after,id}={}){
    const validKey=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
    if(!installed||!validKey(otKey)||!validKey(noteKey)||!validKey(id)||id.length<8||!['string','number'].includes(typeof otId)||!String(otId).trim()||typeof otId==='number'&&!Number.isFinite(otId))throw fail('SV_OT_NOTE_INPUT','No se pudo identificar la nota y su OT.');
    if(after!==null){
@@ -262,7 +262,12 @@
    const base=otRoot+'/'+otKey,path=base+'/notasTecnico/'+noteKey,check=capture();check();
    return prepareIdentity([path],async()=>{
     check();if(!coordinatedOT(path))return {installed:false};available();
-    const value=prepareValue(after),expectedHashes={[base+'/id']:await hash(otId),[path]:await hash(before)};check();
+    const value=prepareValue(after),expectedHashes={[base+'/id']:await hash(otId),[path]:await hash(before)};
+    if(archived!==undefined){
+     if(archived!==null&&archived!==false)throw fail('SV_CAS_CONFLICT','La OT está archivada. Conservá el borrador.');
+     expectedHashes[base+'/eliminado']=await hash(archived);
+    }
+    check();
     const result=await send({id,kind:'atomic',path:'',value:{[path]:value},expectedHashes},check);check();
     return {installed:true,committed:true,operationId:id};
    });
