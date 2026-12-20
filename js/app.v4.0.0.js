@@ -49520,7 +49520,25 @@ async function pptoPersistirGuardar(registro, baseEdicion) {
   });
 }
 
-async function pptoPersistirActualizar(fbKey, cambios) {
+async function pptoPersistirActualizar(fbKey, cambios, envio) {
+ if(envio){
+   const own=window.SVCommercialOwnership,guard=window.SVGuardedWrites;
+   const valid=()=>envio.vigente()&&own===window.SVCommercialOwnership&&guard===window.SVGuardedWrites;
+   if(!valid()||!guard?.conditionalUpdate||!guard.equal)throw Error('Volvé a abrir el presupuesto.');
+   const comparable=row=>{
+     const copy={...row};
+     delete copy.fbKey;delete copy._svOwnerUid;delete copy._svOriginalAuthor;
+     return copy;
+   };
+   const before=comparable(envio.original);
+   const matches=row=>row&&(!Object.hasOwn(row,'fbKey')||row.fbKey===fbKey)&&guard.equal(before,comparable(row));
+   const {record}=await own.prepare('presupuestos',fbKey);
+   if(!valid()||!matches(record))throw guard.conflict();
+   const result=await guard.conditionalUpdate(FB_PATHS.presupuestos+'/'+fbKey,row=>valid()&&matches(row),cambios);
+   if(result?.committed!==true)throw guard.conflict();
+   if(valid())own.refresh('presupuestos');
+   return result;
+ }
  var prepared=await window.SVCommercialOwnership.prepare('presupuestos',fbKey);cambios=window.SVCommercialDocument.preserve(cambios,prepared.record);
   return Promise.resolve().then(function() {
     return pptoV3Invocar('update', [fbKey, cambios], function() {
@@ -50470,19 +50488,40 @@ function pptoEnviarCliente() {
     '\n\nPodemos coordinarlo cuando quieras.'
   );
 
-  if (tel) {
-    // Tiene teléfono: abrir WhatsApp + imprimir PDF
-    var wa = 'https://wa.me/54' + tel + '?text=' + msg;
-    window.open(wa, '_blank');
-    setTimeout(function(){ imprimirPresupuestoDesdeListado(p); }, 800);
-  } else {
-    // Sin teléfono: solo PDF
-    notify('El cliente no tiene teléfono registrado — se abre el PDF para enviar manualmente');
-    setTimeout(function(){ imprimirPresupuestoDesdeListado(p); }, 300);
+  const session=svCapturarContextoOperacion(),ref=pptoActualId,key=p.fbKey,db=window.fbDB;
+  const url=db?.app?.options?.databaseURL,view=window.location?.hash,epoch=window._svDataEpoch;
+  let version=JSON.stringify(p);
+  function vigente(){
+    if(!session()||!key||!db||window.fbDB!==db||db.app?.options?.databaseURL!==url||
+       window.location?.hash!==view||window._svDataEpoch!==epoch||window._impersonacionOriginal||
+       pptoActualId!==ref)return false;
+    const current=buscarPptoPorRef(ref);
+    return current?.fbKey===key&&JSON.stringify(current)===version;
   }
-
-  // Igual registrar que se envió
-  pptoAccion('enviar_cliente');
+  if(!vigente())return;
+  let abierta=false;
+  if(tel){
+    try{
+      const destino=window.open('https://wa.me/54'+tel+'?text='+msg,'_blank');
+      abierta=!!destino&&destino.closed===false;
+    }catch(_){}
+  }
+  if(!vigente())return;
+  const pdf=()=>setTimeout(function(){
+    if(vigente())imprimirPresupuestoDesdeListado(p);
+  },abierta?800:300);
+  if(!abierta){
+    pdf();
+    notify((tel?'No se pudo abrir WhatsApp.':'El cliente no tiene teléfono válido.')+' Usá el PDF para enviarlo manualmente.');
+    return;
+  }
+  notify('Completá el envío en WhatsApp.');
+  const envio=pptoAccion('enviar_cliente',{
+    vigenteEnvio:vigente,
+    trasEnvio:actual=>{version=JSON.stringify(actual);}
+  });
+  if(envio?.then)return envio.then(()=>{if(vigente())pdf();});
+  pdf();
 }
 
 function pptoAccionPermitidaParaRol(p, accion) {
@@ -50919,6 +50958,8 @@ async function pptoAccion(accion, opts) {
   opts = opts || {};
   const pOriginal = buscarPptoPorRef(pptoActualId);
   const p = pOriginal ? JSON.parse(JSON.stringify(pOriginal)) : null;
+  const envio=accion==='enviar_cliente'&&opts.vigenteEnvio?{vigente:opts.vigenteEnvio,original:structuredClone(p)}:null;
+  if(accion==='enviar_cliente'&&!envio?.vigente())return;
   if (!p) { notify('Presupuesto no encontrado'); return; }
   if (!pptoAccionPermitidaParaRol(p, accion)) {
     notify('Esta acción no está habilitada para tu rol en el estado actual del presupuesto');
@@ -50973,7 +51014,7 @@ async function pptoAccion(accion, opts) {
     aprobar_directo:  { nuevoEstado:'aprobado_int', msg:'Presupuesto aprobado',            auditMsg:'Aprobado directamente por admin' },
     aprobar:          { nuevoEstado:'aprobado_int', msg:'Presupuesto aprobado',            auditMsg:'Aprobado internamente' },
     rechazar:         { nuevoEstado:'rechazado',    msg:'Presupuesto rechazado',           auditMsg:'Rechazado' },
-    enviar_cliente:   { nuevoEstado:'enviado',      msg:'Enviado al cliente',              auditMsg:'Enviado al cliente' },
+    enviar_cliente:   { nuevoEstado:'enviado',      msg:'Completá el envío en WhatsApp.', auditMsg:'WhatsApp abierto para enviar el presupuesto' },
     marcar_visto:     { nuevoEstado:'visto',        msg:'Marcado como visto por cliente',  auditMsg:'Cliente marcó como visto' },
     marcar_rechazado: { nuevoEstado:'rechazado',    msg:'Rechazo del cliente registrado',  auditMsg:'Rechazado por el cliente' },
     reactivar:        { nuevoEstado:'borrador',     msg:'Presupuesto reactivado',          auditMsg:'Reactivado como borrador' },
@@ -51111,7 +51152,9 @@ async function pptoAccion(accion, opts) {
     p.aprobadoUid = currentUserUid || '';
   }
   p.audit = p.audit || [];
-  p.audit.push({ fecha:ahora, usuario, accion: t.auditMsg, motivo: esRechazoPpto ? motivoRechazo : '' });
+  const eventoEstado={fecha:ahora,usuario,accion:t.auditMsg,motivo:esRechazoPpto?motivoRechazo:''};
+  if(envio)p.audit=pptoExtenderAuditoria(p.audit,[eventoEstado]);
+  else p.audit.push(eventoEstado);
   if (accion === 'enviar_cliente') {
     p.enviadoEn = ahora;
     p.enviadoTs = Date.now();
@@ -51142,11 +51185,13 @@ async function pptoAccion(accion, opts) {
       actualizacionEstadoPpto.autorizacionDescuento=p.autorizacionDescuento;
     }
     try {
-      await pptoPersistirActualizar(p.fbKey, actualizacionEstadoPpto);
+      await pptoPersistirActualizar(p.fbKey, actualizacionEstadoPpto,envio);
+      if(envio&&!envio.vigente())return;
       Object.assign(pOriginal,actualizacionEstadoPpto);
-      notify('✓ ' + t.msg);
+      if(envio)opts.trasEnvio?.(pOriginal);
+      else notify('✓ ' + t.msg);
       if (typeof generarNotificaciones === 'function') generarNotificaciones();
-    } catch(e) {notify('No se confirmó la aprobación o cambio de estado: ' + e.message);return;}
+    } catch(e) {if(!envio||envio.vigente())notify('No se confirmó la aprobación o cambio de estado: ' + e.message);return;}
   } else {
     if (!p.fbKey) notify('Error: presupuesto sin fbKey — no se puede guardar');
     else notify('Error: sin conexión a Firebase');
