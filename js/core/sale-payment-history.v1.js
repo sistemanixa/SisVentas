@@ -2,7 +2,7 @@
  'use strict';
  function create(env){
   let entries=new WeakMap(),generation=0,disposed=false;
-  const liveEntries=new Set(),events=['sisventas:page-changed','sisventas:session-ended','sisventas:session-ready','sisventas:role-changed'];
+  const liveEntries=new Set(),events=['sisventas:page-changed','sisventas:session-ended','sisventas:session-ready','sisventas:role-changed','sisventas:database-changed','sisventas:session-changed','sisventas:permissions-changed'];
   const validKey=k=>typeof k==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
   const idle=()=>({status:'idle',payments:null,complete:false});
   const snapshot=r=>JSON.stringify([r?.id,r?.conversionId,r?.presupuestoFbKey,r?.responsableUid,r?._svReadRevision,r?._svReadOperation,r?.totalPagado]);
