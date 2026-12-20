@@ -2729,6 +2729,8 @@
     state.legacyEpoch++;
     state.legacyRead = null;
     state.orders = [];window.ordenesData=[];
+    var orderList = document.getElementById('oc2-orders');
+    if (orderList) orderList.innerHTML = '';
     state.lists = [];
     state.inventory = {};
     state.metricView = '';
