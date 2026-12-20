@@ -8906,7 +8906,16 @@ function abrirEditorVenta(fbKey, button, marca) {
   if (!puedeEditarVentaPermiso(v)) { notify('Sin permisos o venta con pago total realizado'); return; }
   var ciclo=(marca||v.conversionId||String(fbKey).startsWith('ppto_'))?_svCicloVenta(v,marca):null;
   if(!ciclo)return abrir(v);
-  return ciclo.leer().then(abrir).catch(error=>notify(error.message));
+  const ficha=window._ventaDetalleActual, numero=window._ventaDetActualId;
+  return ciclo.leer().then(abrir).catch(error=>{
+    notify(error.message);
+    if(button?.isConnected && typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{
+      if(document.hidden || document.activeElement!==document.body || !button.isConnected || button.disabled ||
+         !_svEsPaginaActiva('detalle') || ficha!==window._ventaDetalleActual || numero!==window._ventaDetActualId ||
+         !ciclo.vigente() || !puedeEditarVentaPermiso(v))return;
+      button.focus({preventScroll:true});
+    });
+  });
   function abrir(v){
     if(ciclo&&(!ciclo.vigente()||ventaEstaAnulada(v)||!puedeEditarVentaPermiso(v)))return notify('Revisá la venta y los permisos.');
     window.SVSaleReturnV4?.editing(fbKey,button);
@@ -16035,6 +16044,18 @@ async function confirmarVenta() {
   _svCloseProductSelection();
   var contextoConfirmacionVenta = svCapturarContextoOperacion();
   var fichaEdicion=window._ventaEditandoOriginal, claveEdicion=window._ventaEditandoFbKey;
+  var baseFocoVenta=window.fbDB, urlFocoVenta=baseFocoVenta?.app?.options?.databaseURL;
+  function focoEdicionVenta(confirmada){
+    if(!claveEdicion || document.hidden || window._ventaGuardadoEnCurso || !contextoConfirmacionVenta() || window.fbDB!==baseFocoVenta ||
+       baseFocoVenta?.app?.options?.databaseURL!==urlFocoVenta || !document.getElementById('page-venta')?.classList?.contains('active') ||
+       (confirmada ? window._ventaEditandoFbKey || fbKeyGuardada!==claveEdicion :
+        window._ventaEditandoFbKey!==claveEdicion || window._ventaEditandoOriginal!==fichaEdicion))return;
+    var numero=document.getElementById('vf-numero-preview');
+    if(document.activeElement!==document.body && !(confirmada && document.activeElement===numero))return;
+    var destino=confirmada ? document.getElementById('modal-venta-confirmada')?.querySelector('button') || numero :
+      document.getElementById('venta-obs');
+    destino?.focus?.({preventScroll:true});
+  }
   var cicloEdicion=claveEdicion&&(fichaEdicion?.conversionId||String(claveEdicion).startsWith('ppto_'))
     ? _svCicloVenta(fichaEdicion||{fbKey:claveEdicion}) : null;
   function mismaEdicion(){
@@ -16377,7 +16398,11 @@ async function confirmarVenta() {
 
   if (confirmacionComisionVenta) notify(_svMensajeConfirmacionComisiones('✓ Venta guardada', [confirmacionComisionVenta]), undefined, {paymentNotice:true});
   actualizarProcesoVenta('Venta lista. Preparando confirmación…');
-  setTimeout(function() { if (contextoConfirmacionVenta()) mostrarConfirmacionVenta(nuevaVenta, fbKeyGuardada); }, 800);
+  setTimeout(function() {
+    if (!contextoConfirmacionVenta()) return;
+    mostrarConfirmacionVenta(nuevaVenta, fbKeyGuardada);
+    focoEdicionVenta(true);
+  }, 800);
   } catch (e) {
     console.error('[confirmarVenta]', e);
     if (contextoConfirmacionVenta()) notify('No se pudo guardar la venta: ' + (e && e.message ? e.message : 'error desconocido'));
@@ -16386,6 +16411,8 @@ async function confirmarVenta() {
     if (procesoPantallaVenta) procesoPantallaVenta.finalizar();
     progresoVenta.finalizar();
     if (contextoConfirmacionVenta()) _ventaCambiarEstadoGuardado(false);
+    if (claveEdicion && document.body && document.activeElement===document.body && typeof requestAnimationFrame==='function')
+      requestAnimationFrame(function(){ focoEdicionVenta(!!fbKeyGuardada); });
   }
 }
 
