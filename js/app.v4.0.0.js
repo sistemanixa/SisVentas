@@ -35556,7 +35556,7 @@ function _preservarPresupuestoPorVentaRetirada(venta, tipo) {
 async function eliminarVenta(fbKey, soloVista) {
   const baseVista = window.fbDB;
   if (!window.tienePermiso('ventas.eliminar')) {
-    notify('Solo el administrador puede eliminar definitivamente una venta');
+    notify('Solo el administrador puede retirar una venta');
     return;
   }
   var mostrado = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
@@ -35603,28 +35603,26 @@ async function eliminarVenta(fbKey, soloVista) {
     return;
   }
 
-  var avisoFiscalEliminacion = ventaTieneNotaCreditoActiva(v)
-    ? '\n\nLa factura y su nota de crédito seguirán visibles en el historial fiscal, pero se quitará su vínculo con esta venta.'
-    : '';
-  var avisoReclamo = reclamoVinculado ? '\n\nEl reclamo y su historial se conservarán. Se retirarán la venta, la OT con sus registros de trabajo y su visita de Agenda.' : '';
+  if (reclamoVinculado) { notify('La venta conserva un reclamo vinculado. Revisá el origen antes de continuar.'); return; }
+  if (v.factura || v.notaCredito) { notify('Esta venta conserva comprobantes. No se puede retirar.'); return; }
   const comandos = window.SVFinancialCommands;
   const vigenteBaja = () => contextoInicial() && seleccion() && comandos === window.SVFinancialCommands && window.tienePermiso('ventas.eliminar');
-  let impactoVenta, resumenImpacto = '';
-  if (reclamoVinculado && soloVista === true) { notify('Revisá el retiro desde el reclamo de origen.'); return; }
-  if (!reclamoVinculado) {
+  let impactoVenta, retirar, resumenImpacto = '';
+  {
     try {
       if (!vigenteBaja()) return;
       const impact = await comandos.previewSaleDeletion(v);
       if (!vigenteBaja()) return;
       if (impact.ventaKey !== fbKey || !/^[a-f0-9]{64}$/.test(impact.expectedHash) || impact.total !== v.total) throw Error();
       impactoVenta = impact.expectedHash;
+      retirar = impact.withdraw;
       const moneda = ['ARS','USD'].includes(v.moneda) ? ' '+v.moneda : '';
       const mensaje = ['Venta '+v.id, 'Total registrado: '+impact.total.toLocaleString('es-AR',{maximumFractionDigits:20})+moneda,
         'Cobros: '+impact.pagos, 'Órdenes de trabajo: '+impact.ordenes, 'Visitas de Agenda: '+impact.agenda,
         'Presupuestos vinculados: '+impact.presupuestos].join('\n');
       resumenImpacto = mensaje + '\n\n';
       if (soloVista === true) {
-        await svConfirm(mensaje+'\nEsta consulta no elimina ni modifica registros.'+avisoFiscalEliminacion,{titulo:'Revisar impacto de eliminación',textoAceptar:'Entendido'});
+        await svConfirm(mensaje+'\nEsta consulta no elimina ni modifica registros.',{titulo:'Revisar impacto de eliminación',textoAceptar:'Entendido'});
         return;
       }
     } catch(error) {
@@ -35634,15 +35632,16 @@ async function eliminarVenta(fbKey, soloVista) {
       return;
     }
   }
-  if (!await svConfirm('ELIMINACIÓN DEFINITIVA — SOLO ADMIN\n\n' + resumenImpacto + '¿Eliminar la venta ' + v.id + '?' + avisoFiscalEliminacion + (avisoReclamo || '\n\nSe eliminarán la venta y sus registros asociados. Esta acción no repone stock. Si la OT conserva entregas o custodia, la eliminación se bloquea.\n\nSi la entrega no se realizó, revisá el remito en la OT. Al deshacerla, solo vuelve al stock lo descontado. Si hubo regularización, se anula sin sumar unidades.\n\nSi el material se entregó, registrá la devolución cuando vuelva físicamente.') + ' Esta acción no se puede deshacer.')) return;
+  if (typeof retirar !== 'function') { notify('Retiro sin custodia verificada. La venta se conserva.'); return; }
+  if (!await svConfirm(resumenImpacto+'¿Retirar esta venta? Se guardará una copia verificable para restaurarla por separado. No se modificarán otros registros vinculados.',{titulo:'Retirar venta',textoAceptar:'Retirar'})) return;
   if (!vigenteBaja()) { notify('La pantalla o la sesión cambió. Volvé a abrir la venta.'); return; }
   if (!window.fbDB) { notify('Sin conexión'); return; }
 
   var own = window.SVCommercialOwnership, contexto = own && own.captureWriteContext('ventas');
-  var procesoEliminacion = _ventaMostrarProcesoPantalla('Eliminando ' + (v.id || 'la venta') + ' y revisando sus vínculos…');
+  var procesoEliminacion = _ventaMostrarProcesoPantalla('Retirando ' + (v.id || 'la venta') + ' y revisando sus vínculos…');
   var confirmado = false;
   try {
-    if (!reclamoVinculado) {
+    {
       const snapshot = await window.fbGet(window.fbRef(baseVista, 'sisventas/ventas/' + fbKey));
       if (!vigenteBaja()) return;
       const actual = snapshot.val();
@@ -35655,20 +35654,17 @@ async function eliminarVenta(fbKey, soloVista) {
       if (huella !== impactoVenta) throw Error('La venta cambió. Volvé a revisar el impacto.');
     }
     if (!vigenteBaja()) return;
-    if (typeof comandos?.[reclamoVinculado ? 'detachClaimChild' : 'deleteSale'] !== 'function') throw Error('Actualizá SisVentas para eliminar la venta con protección.');
-    var resultado = reclamoVinculado
-      ? await window.SVFinancialCommands.detachClaimChild(reclamoVinculado, v, 'sale')
-      : await window.SVFinancialCommands.deleteSale(fbKey, v);
+    var resultado = await retirar(vigenteBaja);
     if (!resultado) throw Error('La eliminación protegida aún no está habilitada. La venta se conserva.');
     confirmado = true;
     if (contextoInicial() && own && own.isWriteContext(contexto)) {
       own.confirmDelete('ventas', fbKey, contexto);
       if(!seleccion(true))return;
-      notify('Venta eliminada y vínculos verificados.');
+      notify('Venta retirada con respaldo verificado.');
       volverListaVentas();
     }
   } catch (error) {
-    if (contextoInicial()) notify(confirmado ? 'La venta quedó eliminada. Actualizá el listado; no repitas la operación.' : 'No se pudo confirmar la eliminación: ' + error.message);
+    if (contextoInicial()) notify(confirmado ? 'La venta quedó retirada. Actualizá el listado; no repitas la operación.' : 'No se pudo confirmar la eliminación: ' + error.message);
   } finally {
     procesoEliminacion.finalizar();
   }

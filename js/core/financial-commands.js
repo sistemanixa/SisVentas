@@ -166,11 +166,48 @@
    if(!ventaKey||original._svListSummary||original._svPagedSummary)throw fail('SV_SALE_DELETE_SOURCE','Abrí la venta original.');
    delete original.fbKey;
    const expectedHash=await hash(original);session.check();
-   const {impact}=await request('/comerciales/ventas/eliminacion/impacto',{ventaKey,expectedHash},session,{capability:true});
+   const {impact,withdrawal}=await request('/comerciales/ventas/eliminacion/impacto',{ventaKey,expectedHash},session,{capability:true});
    session.check();
    if(!impact||impact.ventaKey!==ventaKey||impact.expectedHash!==expectedHash||!Number.isFinite(impact.total)||impact.total!==original.total||
     !['pagos','ordenes','presupuestos','agenda'].every(k=>Number.isSafeInteger(impact[k])&&impact[k]>=0))throw fail('SV_SALE_DELETE_SOURCE','No se pudo verificar el impacto de esta venta.');
-   return Object.freeze(impact);
+   const view={ventaKey,expectedHash,total:impact.total,pagos:impact.pagos,ordenes:impact.ordenes,presupuestos:impact.presupuestos,agenda:impact.agenda};
+   if(!withdrawal)return Object.freeze(view);
+   if(withdrawal.version!==1||withdrawal.ventaKey!==ventaKey||withdrawal.expectedHash!==expectedHash||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(withdrawal.id)||
+      view.pagos||view.ordenes||view.presupuestos||view.agenda)throw fail('SV_SALE_CUSTODY','No se pudo comprobar el respaldo.');
+   const body={id:withdrawal.id,ventaKey,expectedHash},digest=await hash(body);
+   const base=root.SISVENTAS_FUNCTIONS?.cotizadorProveedor,recovery=root.SVLaborWriteRecovery;
+   let used=false;
+   session.check();
+   if(!base||typeof recovery?.execute!=='function'||typeof recovery.assertAvailable!=='function')return Object.freeze(view);
+   recovery.assertAvailable();
+   view.withdraw=async valid=>{
+    function check(){
+     session.check();
+     if(base!==root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||recovery!==root.SVLaborWriteRecovery||
+       !root.tienePermiso?.('ventas.eliminar'))throw fail('SV_LABOR_SESSION','Cambió el acceso al retiro.');
+    }
+    const before=()=>{check();if(!valid())throw fail('SV_LABOR_SESSION','Cambió la selección de venta.');};
+    before();
+    if(used)throw fail('SV_LABOR_PENDING_OPERATION','Volvé a consultar la venta.');
+    used=true;
+    const confirmed=data=>data?.committed===true&&data.status==='committed'&&data.operationId===body.id&&data.ventaKey===ventaKey;
+    let result=await recovery.execute({uid:session.uid,id:body.id,digest},async()=>{
+     before();
+     const data=await request('/comerciales/ventas/retiro/confirmar',body,{check:before});
+     if(!confirmed(data))throw fail('SV_LABOR_COMMIT_UNCONFIRMED','Consultá el retiro de la venta.',503);
+     return data;
+    },check);
+    check();
+    if(result?.recovered===true){
+     result=await request('/comerciales/ventas/retiro/verificar',{id:body.id,digest},session,{capability:true});
+     check();
+    }
+    if(!confirmed(result))throw fail('SV_LABOR_COMMIT_UNCONFIRMED','Verificá el respaldo del retiro. No repitas la operación.',503);
+    try{root.document?.dispatchEvent?.(new root.CustomEvent('sisventas:commercial-write-confirmed'));}catch(_){}
+    return {ventaKey};
+   };
+   return Object.freeze(view);
   }
   async function deleteSale(ventaKey,reference,{undoUnperformedDelivery=false}={}){const session=capture();if(!reference||reference.fbKey!==ventaKey||reference._svListSummary||reference._svPagedSummary)throw fail('SV_SALE_DELETE_SOURCE','Volvé a abrir la venta original antes de eliminarla.',409);const original=clone(reference);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('saleDelete','delete-sale:'+String(ventaKey),{ventaKey,expectedHash,...(undoUnperformedDelivery===true?{undoUnperformedDelivery:true}:{})},reference,'/comerciales/ventas/eliminar',data=>{if(data?.ventaKey!==ventaKey)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la venta eliminada.',503),{svLaborAttempted:true});return {ventaKey};});}
   async function claimRemoval(claim,reference,preserve){
