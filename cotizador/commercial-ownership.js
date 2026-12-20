@@ -61,7 +61,7 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
  if(scopedReads&&typeof queryReader!=='function')throw Error('La lectura acotada requiere consultas indexadas');
  // Instantánea privada, de un solo uso dentro de la petición que autorizó al actor.
  // No es una caché entre consultas: cada authorize vuelve a verificar Auth y roles.
- const requestContexts=new WeakMap(),requestBindings=new WeakMap(),authorizedOriginals=new WeakMap();
+ const budgetGets=new WeakMap(),requestContexts=new WeakMap(),requestBindings=new WeakMap(),authorizedOriginals=new WeakMap();
  const actorBinding=actor=>require('./labor-guard').digest({uid:actor.uid,realUid:actor.realUid,role:actor.role,domain:actor.domain,viewing:actor.viewing,claims:actor.claims,permissionRevision:actor.permissionRevision,permissionDigest:actor.permissionDigest});
  const read=async p=>(await db.ref(p).get()).val();
  async function readCollection(p,conditional,actor){
@@ -147,7 +147,12 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   Object.defineProperty(actor,'claims',{value:u});
   Object.defineProperty(actor,'permissionRevision',{value:c.permissions[identity.rol]?.indiceRevision??null});
   Object.defineProperty(actor,'permissionDigest',{value:require('./labor-guard').digest(c.permissions[identity.rol]||{})});
-  requestContexts.set(actor,c);requestBindings.set(actor,actorBinding(actor));return actor;
+  requestContexts.set(actor,c);requestBindings.set(actor,actorBinding(actor));
+  if(domain==='presupuestos'&&!actor.viewing&&req.method==='GET'){
+   const match=/^\/comerciales\/presupuestos\/registro\/([^/?]+)$/.exec(String(req.url).split('?')[0]);
+   if(match)budgetGets.set(actor,decodeURIComponent(match[1]));
+  }
+  return actor;
  }
  async function linkedBudgets(records,concurrency=6){
   const ids=[...new Set(Object.values(records||{}).map(record=>linkedBudgetKey(record?.presupuestoFbKey)).filter(Boolean))],budgets=Object.create(null);
@@ -307,9 +312,11 @@ function createCommercialOwnership({auth,db,enabled=false,now=Date.now,collectio
   // Sólo la ficha individual de una petición autenticada por esta instancia.
   // Solapar las dos lecturas como assertRecord. Validar el contexto fresco
   // antes de procesar el original. No reutilizar autorización ni datos.
-  if(domain==='ventas'&&ids.length===1&&actor.domain===domain&&requestContexts.has(actor)&&requestBindings.get(actor)===actorBinding(actor)){
+  const budgetGet=domain==='presupuestos'&&budgetGets.get(actor)===ids[0];
+  if(domain==='presupuestos')budgetGets.delete(actor);
+  if((domain==='ventas'||budgetGet)&&ids.length===1&&actor.domain===domain&&requestContexts.has(actor)&&requestBindings.get(actor)===actorBinding(actor)){
    const id=ids[0];
-   const [fresh,point]=await Promise.allSettled([context(scopedReads?actor.uid:undefined),read('sisventas/ventas/'+id)]);
+   const [fresh,point]=await Promise.allSettled([context(scopedReads?actor.uid:undefined),read('sisventas/'+domain+'/'+id)]);
    if(fresh.status==='rejected')throw fresh.reason;
    return selectedRecords(actor,domain,[id],fresh.value,false,async()=>{
     if(point.status==='rejected')throw point.reason;
