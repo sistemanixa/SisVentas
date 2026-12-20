@@ -7,7 +7,7 @@ const {wire}=require('./v4-oc-lease-local.cjs'),Command=require('./oc-point-comm
 const F=require('../../cotizador/sale-financial-dependencies-model');
 const Joint=require('../../js/core/v4/receipt-joint'),Adapter=require('../../js/core/purchase-order-receipt-adapter.v1');
 const Projection=require('../../js/core/purchase-order-sale-projection.v1');
-async function fixture(t,{setup,afterSeed,storeFactory,preparationFactory=Store.open,beforeApply,keys=createOCKeys()}={}){
+async function fixture(t,{setup,afterSeed,quantity=2,storeFactory,preparationFactory=Store.open,beforeApply,keys=createOCKeys()}={}){
  const sessionId='demo-pagos123',listKey='venta_s',cutId='fixture-cut';
  const initial=await require('./oc-preparation-seed.cjs')(t,100,sessionId);
  await setup?.(initial);
@@ -50,11 +50,11 @@ async function fixture(t,{setup,afterSeed,storeFactory,preparationFactory=Store.
    const port=Joint.client(send,q=>readFresh('sv_purchase_receipt_origins/v1/'+q.operationId)).create({current:active,actor:identity,cutId});
    const adapter=Adapter.create({...common,...port,canReceive:active,pendingStorage:storage,projectSale:Projection.create()});
    await adapter.commit(await adapter.prepare({orderKey,expectedRevision:order._svReadRevision,lines:[
-    {index:0,quantity:2,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]}));
+    {index:0,quantity,expectedItem:order.items[0],unitCost:22,providerKey:'fixture',provider:'Proveedor ficticio'}]}));
   }else{
    const client=require('../../js/core/v4/receipt-annul-session').create({...common,storage,sendIntent:send});
    await client.submit({orderKey,expectedHash:F.sourceDigest(order),declaration:{kind:'incorrect-entry',reason:'Ingreso incorrecto ficticio',
-    receiptIds:['receipt01'],quantities:[{index:0,quantity:2}],custody:'none-affected',priorEffect:'not-reversed'}});
+    receiptIds:['receipt01'],quantities:[{index:0,quantity}],custody:'none-affected',priorEffect:'not-reversed'}});
   }
   a.equal(memory.size,0);
   a.ok(active()&&verified&&verified.operationId===commands[purpose].operationId);

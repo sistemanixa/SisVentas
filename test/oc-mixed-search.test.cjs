@@ -88,3 +88,40 @@ test('an unavailable proof is not evidence of absence',async t=>{
  const before=x.db.load();
  await a.rejects(x.receive());a.ok(called);a.deepEqual(x.db.load(),before);
 });
+
+const sharedThree=[buckets[0],buckets[2],buckets[4]];
+for(const prefix of sharedThree)test('F2 post-sign stale leaf with three shared prefixes '+prefix,async t=>{
+ let changed,path;
+ const {x,committed}=await setup(t,sharedThree,(ctx,plan)=>{
+  path=[...plan.keys()].find(p=>p.startsWith(prefix+'/')&&plan.get(p)!==null);
+  a.ok(path);
+  ctx.db.mutate(path,null);
+  changed=ctx.db.load();
+ });
+ await a.rejects(x.receive());
+ a.ok(changed&&committed.has(path));
+ a.deepEqual(x.db.load(),changed);
+ a.equal(x.db.count(),3);
+ a.equal(x.db.one('receipt01'),null);
+ for(const p of sharedThree)a.equal(x.db.point(p+'/foreign/k'),'Z'.repeat(100000));
+});
+test('F2 post-sign foreign change stays outside all three signed prefixes',async t=>{
+ const {x,plan,committed}=await setup(t,sharedThree,ctx=>{
+  for(const p of sharedThree)ctx.db.mutate(p+'/foreign/k','other-sale-after-sign');
+ });
+ await x.receive();
+ const {backup}=x.readOC('receipt01'),old=backup.frame.preconditions;
+ a.equal(x.db.count(),4);
+ a.doesNotMatch(JSON.stringify(backup),/foreign\/k|other-sale-after-sign|Z{1000}/);
+ for(const p of sharedThree){
+  a.equal(x.db.point(p+'/foreign/k'),'other-sale-after-sign');
+  a.ok(!Object.hasOwn(old,p));
+  const keys=[...plan.keys()].filter(k=>k.startsWith(p+'/'));
+  a.ok(keys.length);
+  for(const k of keys){
+   a.ok(committed.has(k)&&Object.hasOwn(old,k));
+   a.deepEqual(old[k],plan.get(k));
+  }
+ }
+ t.diagnostic('signed OLD '+Object.keys(old).length);
+});
