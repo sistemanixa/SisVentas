@@ -2,7 +2,7 @@
 
 **Decisión de este corte**. Conservar la operación vigente de V3 en su origen. Mantener V4 en un entorno aislado de prueba hasta garantizar continuidad de recepción, ausencia de intentos sin conciliar y control de los escritores. No hay autorización de publicación ni de limpieza real.
 
-La evidencia identifica la interfaz de trabajo `85d969f2`, la capa visual externa `002DFC1C`, V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
+La evidencia identifica la interfaz de trabajo `88d4a941`, la capa visual externa `002DFC1C`, V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
 
 ## Riesgo de duplicación al volver de versión
 
@@ -30,6 +30,12 @@ En cobros, la misma pestaña y el origen principal compartieron el diario. V3 de
 3. En sentido inverso V3 ignora la clave de V4 que incluye la base. En el ensayo de alta con acuse perdido, repetir voluntariamente los artículos generó una segunda orden con otro número y elevó en compra de 2 a 4. Una respuesta sin pendientes en V3 no habilita a repetir la operación de V4.
 4. Conciliar recibo y proyección con el servicio correspondiente y verificar que ya no haya intentos, aprobaciones utilizables ni eventos pendientes. Separar el bloqueo de nuevas operaciones de la atención de consultas y trabajo iniciado. No poner en sólo lectura el servicio que aún debe resolver intentos o completar proyecciones.
 5. Antes de una reversión probar que el cliente y servicio anteriores pueden leer el estado resultante. Si hay conversiones o pagos que requieren otro contrato, suspender el cambio. Nunca suponer que recuperar archivos web revierte datos o comprobantes.
+
+## Inventario y recepción
+
+Con V3 y servicio 22f simulados se verificaron ocho recepciones parciales. De tres unidades en compra quedaron dos y luego una. Si el destino era libre, el saldo general subió de cero a dos. Si la orden estaba asignada a una venta, subió la reserva. Al instalar una unidad quedó una reservada y una consumida. Perder la respuesta requirió consultar el comprobante sin duplicar la recepción.
+
+El corte `18e04c06` actualiza la referencia visible en Listas sin modificar la decisión de cuánto comprar. También actualiza las métricas abiertas y el selector de productos. Ante respuestas de OT y Compras en orden inverso conserva la revisión acreditada en esa suscripción. Al reiniciar la fuente se requiere volver a verificar disponibilidad. La prueba de cliente estricto sobre `88d4a941` pasó 26 casos en una copia separada. La activación exige cumplir el [procedimiento de drenaje](drenaje-recepcion-oc.md), incluido el retiro de emisores anteriores y la conciliación de solicitudes aún sin aprobación.
 
 ## Evidencia y límites de operación
 
