@@ -585,7 +585,24 @@
  let news=false,who,prev=''
  const allowed=()=>typeof global.permisoModulo==='function'&&global.permisoModulo('notificaciones')===true
  const admin=()=>allowed()&&!!global.tienePermiso?.('notificaciones.comunicados')
+ // Tras deslizar el listado Chrome puede omitir el clic del toque siguiente.
+ // Consumir sólo un toque simple completo, sin generar un segundo clic al cerrar.
+ const all=btn('all')
+ let tap
+ all.addEventListener('touchstart',e=>{
+  tap=e.touches.length===1&&!news?e.touches[0]:null
+ },{passive:true})
+ all.addEventListener('touchcancel',()=>{tap=null})
+ all.addEventListener('touchmove',()=>{tap=null},{passive:true})
+ all.addEventListener('touchend',e=>{
+  const start=tap,end=e.changedTouches[0];tap=null
+  if(!start||!end||start.identifier!==end.identifier||e.touches.length||!e.cancelable||
+     news||box.hidden||!all.contains(document.elementFromPoint(end.clientX,end.clientY)))return
+  e.preventDefault()
+  all.click()
+ },{passive:false})
  function close(){
+  tap=null
   box.hidden=true;trigger.setAttribute('aria-expanded','false');feed.replaceChildren();prev=''
  }
  function position(){
