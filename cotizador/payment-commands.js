@@ -64,6 +64,11 @@ function collectionResult(payment,sale,saleKey,collectionOperation){
 function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentView=false,now=Date.now}={}){
  if(typeof authorize!=='function'||!guard?.run||!store?.readAsUser)throw TypeError('Falta el circuito de cobros');
  const load=createPaymentSnapshot({store,financialSales:true});
+ async function requireAbsentFinancialIndex(){
+  const Financial=require('./sale-financial-dependencies-model');
+  if(typeof store.exists!=='function'||await store.exists(Financial.ROOT)!==false)
+   throw fail(409,'Revisá la configuración financiera antes de continuar.','SV_PAYMENT_INDEX_INVALID');
+ }
  async function access(scope,actor,action){
   const identity=await scope.get('sv_chat_roles/'+actor.uid);
   if(identity?.activo!==true||!['admin','administrativo','vendedor','tecnico_vendedor','tecnico'].includes(identity.rol))throw fail(403,'Usuario sin acceso');
@@ -161,7 +166,9 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentVi
   }
   if(sales.size!==result.links.length||payments.size!==result.links.length)throw fail(409,'Imputación repetida.');
   const captured=await access({get:path=>store.read(path)},actor,kind);
+  await requireAbsentFinancialIndex();
   const view=await hydrate(actor,result,captured,kind,ref.id,true);
+  await requireAbsentFinancialIndex();
   return {version:1,kind,id:ref.id,digest:ref.digest,uid:actor.uid,resultados:view.resultados};
  }
  async function execute(actor,body){
@@ -175,6 +182,10 @@ function createPaymentCommands({authorize,db,guard,store,enabled=false,paymentVi
   const result=await guard.run({uid:actor.uid,claims:actor.claims,mode:'user',role:captured.role,permissionRevision:captured.permissionRevision,permissionDigest:captured.permissionDigest,financialAction:'cobranzas.'+body.kind,opId:body.id,transportDigest:digest(body),operation:'payment-'+body.kind,input:body},async scope=>{
    const person=await access(scope,actor,body.kind),kind=body.kind;
    if(person.role!==captured.role||person.permissionRevision!==captured.permissionRevision||person.permissionDigest!==captured.permissionDigest)throw fail(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
+   if(paymentView===true){
+    await requireAbsentFinancialIndex();
+    scope.beforeCommit(requireAbsentFinancialIndex);
+   }
    if(kind==='registrar'){
     const o=body.opciones,group='sisventas/cobros_grupos/'+o.grupoPago;
     if(await scope.get(group))throw fail(409,'La referencia del cobro ya existe. Revisá la operación antes de volver a guardar.','SV_PAYMENT_GROUP_EXISTS');

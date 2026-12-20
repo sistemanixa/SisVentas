@@ -62,12 +62,12 @@ test('dos sedes, cobro y anulación tras acuse perdido, una escritura por comand
  a.equal(first.digest,digest(f.calls.at(-1).body));a.ok(!JSON.stringify([...f.journal.values()]).includes('Sucursal'));
  const pivot=f.reads.length;
  a.deepEqual(await r.check(),{status:'confirmed'});const rows=await promise;
- a.equal(f.reads.length-pivot,15,'recibo, dos perfiles y permisos, dos coberturas, cuatro lecturas por imputación');
+ a.equal(f.reads.length-pivot,17,'recibo, dos perfiles y permisos, dos coberturas, dos comprobaciones de ausencia, cuatro lecturas por imputación');
  a.deepEqual(rows.map(x=>[x.venta.cliente,x.pago.cliente,x.venta.totalPagado]),[['Principal','Principal',20],['Sucursal','Sucursal',20]]);
  a.equal(f.sends(),1);a.equal(f.journal.size,0);
  const second=await lose(c,()=>c.SVFinancialCommands.annul('g1b','b',{motivo:'Duplicado'})),next=f.reads.length;
  a.equal((await r.check()).status,'confirmed');a.equal((await second.promise)[0].pago.anulado,true);
- a.equal(f.reads.length-next,11);a.equal(f.sends(),2);a.equal(f.commits.length,2);a.equal(f.get('sisventas/ventas/a/totalPagado'),20);
+ a.equal(f.reads.length-next,13);a.equal(f.sends(),2);a.equal(f.commits.length,2);a.equal(f.get('sisventas/ventas/a/totalPagado'),20);
  a.equal(f.get('sisventas/ventas/b/totalPagado'),0);a.equal(f.get(Index.COVERAGE_PATH).sequence,2);
  a.equal((await r.check()).status,'none');a.equal(f.hits.length,2);
 });
