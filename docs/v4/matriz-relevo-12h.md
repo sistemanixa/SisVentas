@@ -8,15 +8,15 @@ Coordinación comunicó a las 14:55 ART que las raíces completas `sv_sale_finan
 
 | Control | Evidencia local | Límite de salida |
 | --- | --- | --- |
-| Recepción | 9aedaa6f separa consulta y registro. En 22f con la variante de exclusión 5881BC4A se probaron orden libre, vinculada y parcial, cambio de revisión y aparición de índice. | La señal de exclusión de esa variante falta en la instalación informada. No reemplazar V3 con esa variante. |
+| Recepción | 9aedaa6f separa consulta y registro. En 22f con la variante de exclusión 5881BC4A se probaron orden libre, vinculada y parcial, cambio de revisión y aparición de índice. | La señal de exclusión de esa variante falta en la instalación informada. No reemplazar V3 con esa variante. El camino por ítem sin aprobador requiere un contrato distinto. Ver [dependencias restantes](compras-sin-recepcion-4e2b.md). |
 | Recuperación de compras | 93966562 comprueba la correspondencia de operaciones en dos cortes. [Drenaje](revision-drenaje-versiones.md) y [riesgo entre versiones](recepcion-parcial-entre-versiones.md). | Un mismo ingreso físico puede confirmarse con dos ID distintos si otra sesión no ve el diario. Exigir control por remito, fila, sede y cantidad. |
 | Stock y OT | 4715ff7c y 53a87f5c. Última unidad en ambos órdenes. Acuse perdido, consulta, veto por revisión y entrega nueva con ajuste de una unidad. Entrega de dos, instalación de una, devolución de una y cierre. | Se requiere otDeliveryStockVersion numérico 1 y preparación vigente. Las pestañas anteriores deben renovar código tras conciliar el diario. |
-| Clientes y sedes | 46ca8cd4 vuelve a cotejar identidad y dirección para desactivar o reactivar. Sin baja definitiva. | Revalidar con el escritor coordinado y reabrir ambas sedes. |
+| Clientes y sedes | 46ca8cd4 vuelve a cotejar identidad y dirección para desactivar o reactivar. Sin baja definitiva. | Chrome aislado, rol administrativo, 1280 px sobre 6ca8004a. Cancelar no escribió. Desactivación y reactivación tuvieron una escritura coordinada cada una con relectura y segunda sede intacta. |
 | Ventas y presupuestos | 561e4c52 y 6ca8004a. [Retiro y restitución](retiro-protegido-ventas.md), consulta de impacto, veto de vínculos y recuperación en copia. | Sin almacenamiento de custodia acreditado sólo se permite consultar. No usar eliminación antigua como alternativa. |
 | Cobros y Cuenta | 2f5ea06c y 2a1e7de0. Dos sedes, registro, anulación y consulta por ID y huella. El perfil de ausencia revisa el índice dos veces. | Requiere capacidad de recuperación v1 para evitar repetir el comando. Un acuse genérico no acredita saldo ni ciclo. |
 | Roles y sesiones | 46ca8cd4 detecta diarios de ambas generaciones y detiene el relevo ante sesiones inaccesibles. | La revisión offline no concede acceso ni garantiza que otras sesiones hayan dejado de escribir. |
-| Interfaz | 93966562 y 3b492279 revalidan sede y contexto al duplicar presupuesto o venta. | Confirmación visual pendiente en recorridos afectados. |
-| Paquete y vuelta | La reconstrucción inicial produjo los 452 archivos exactos. El generador rechazó una huella de servicio distinta antes de crear la salida. | No iniciar el retorno con operaciones sin conciliar. |
+| Interfaz | 93966562 y 3b492279 revalidan sede y contexto al duplicar presupuesto o venta. | QA 6ca8004a, escritorio con datos ficticios. Presupuesto con domicilio 0102, cantidad 4 y precio 200. Venta con 16 ítems, precio 137 y costo 37. Se revisó la copia sin guardar. |
+| Paquete y vuelta | La reconstrucción inicial produjo los 452 archivos exactos. El generador rechazó una huella de servicio distinta antes de crear la salida. El servicio svc-b conservó el aprobador de Compras y cerró las dependencias de 314 módulos locales por inspección de require literales. | No iniciar el retorno con operaciones sin conciliar. |
 
 ## Armado local
 
