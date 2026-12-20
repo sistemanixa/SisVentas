@@ -28942,8 +28942,10 @@ function actualizarConciliacionComercial() {
       }
       if(_e('cob-met-pendiente')) _e('cob-met-pendiente').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
       if(_e('cob-met-pendiente-sub')) _e('cob-met-pendiente-sub').textContent=conSaldo+' clientes con saldo';
-      if(document.getElementById('kpi-deuda')) document.getElementById('kpi-deuda').textContent='$'+Math.round(totalDeuda).toLocaleString('es-AR');
-      if(document.getElementById('kpi-deuda-sub')) document.getElementById('kpi-deuda-sub').textContent=conSaldo+' clientes con saldo';
+      var deudaVisible = window.tienePermiso?.('dashboard.metricasGlobales') === true &&
+        window.SVClientAccountHost?.dashboardDebtReady?.(true) !== false;
+      if (_e('kpi-deuda')) _e('kpi-deuda').textContent = deudaVisible ? '$'+Math.round(totalDeuda).toLocaleString('es-AR') : '—';
+      if (_e('kpi-deuda-sub')) _e('kpi-deuda-sub').textContent = deudaVisible ? conSaldo+' clientes con saldo' : '—';
     }
     var ccDetEl = document.getElementById('cc-detail');
     if (ccDetEl && ccDetEl.style.display === 'block' && window._ccNombreActual && typeof verCuentaClienteReal === 'function') {
@@ -56948,28 +56950,33 @@ function renderKPIsDashboard(forzar) {
   var cobradoHoySub = document.getElementById('kpi-cobrado-hoy-sub');
   if (cobradoHoySub) cobradoHoySub.textContent = (pagedFinance?window.SVCommercialPagesHost.dayTotals(svFechaLocalISO(hoyDate)).payments:pagosHoy.length) + ' cobros' + ' registrado' + (pagosHoy.length !== 1 ? 's' : '');
   // La deuda usa la misma conciliación de pagos que Ventas y Cobranzas.
-  var ventasDeuda = esAdmin ? todasVentas : ventas;
-  // Si Cobros ya terminó su conciliación, reutilizar exactamente ese mapa.
-  // Así el KPI no reconstruye una variante mientras pagos y ventas llegan en
-  // ciclos distintos y siempre coincide con Cuenta corriente/Cobranzas.
-  var resumenDeuda = window._ccMapActual
-    ? (function(mapa) {
-        var saldos = Object.keys(mapa || {}).map(function(key) {
-          var fila = mapa[key] || {};
-          return Math.max(0, (parseFloat(fila.total) || 0) - (parseFloat(fila.cobrado) || 0));
-        });
-        return {
-          pendiente:saldos.reduce(function(suma, saldo){ return suma + saldo; }, 0),
-          clientesConSaldo:saldos.filter(function(saldo){ return saldo > 0; }).length
-        };
-      })(window._ccMapActual)
-    : _svResumenCuentaCorriente(ventasDeuda);
-  if(pagedFinance)resumenDeuda={pendiente:pagedFinance.debtCents/100,clientesConSaldo:pagedFinance.debtorCount};
-  var deudaTotal = resumenDeuda.pendiente;
-  var clientesUnicos = resumenDeuda.clientesConSaldo;
-  _set('kpi-deuda', '$' + Math.round(deudaTotal).toLocaleString('es-AR'));
-  var deudaSubEl = document.getElementById('kpi-deuda-sub');
-  if (deudaSubEl) deudaSubEl.textContent = esAdmin ? (clientesUnicos + ' cliente' + (clientesUnicos !== 1 ? 's' : '') + ' con saldo') : 'mis ventas pendientes';
+  if (esAdmin !== true || (!pagedFinance && window.SVClientAccountHost?.dashboardDebtReady?.() === false)) {
+    _set('kpi-deuda','—');
+    _set('kpi-deuda-sub','—');
+  } else {
+    var ventasDeuda = todasVentas;
+    // Si Cobros ya terminó su conciliación, reutilizar exactamente ese mapa.
+    // Así el KPI no reconstruye una variante mientras pagos y ventas llegan en
+    // ciclos distintos y siempre coincide con Cuenta corriente/Cobranzas.
+    var resumenDeuda = window._ccMapActual
+      ? (function(mapa) {
+          var saldos = Object.keys(mapa || {}).map(function(key) {
+            var fila = mapa[key] || {};
+            return Math.max(0, (parseFloat(fila.total) || 0) - (parseFloat(fila.cobrado) || 0));
+          });
+          return {
+            pendiente:saldos.reduce(function(suma, saldo){ return suma + saldo; }, 0),
+            clientesConSaldo:saldos.filter(function(saldo){ return saldo > 0; }).length
+          };
+        })(window._ccMapActual)
+      : _svResumenCuentaCorriente(ventasDeuda);
+    if(pagedFinance)resumenDeuda={pendiente:pagedFinance.debtCents/100,clientesConSaldo:pagedFinance.debtorCount};
+    var deudaTotal = resumenDeuda.pendiente;
+    var clientesUnicos = resumenDeuda.clientesConSaldo;
+    _set('kpi-deuda', '$' + Math.round(deudaTotal).toLocaleString('es-AR'));
+    var deudaSubEl = document.getElementById('kpi-deuda-sub');
+    if (deudaSubEl) deudaSubEl.textContent = clientesUnicos + ' cliente' + (clientesUnicos !== 1 ? 's' : '') + ' con saldo';
+  }
   svPintarPresupuestosDashboard();
   actualizarDolarDashboard();
   actualizarVigenciaPreciosDashboard();

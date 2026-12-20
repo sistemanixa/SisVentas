@@ -2053,7 +2053,7 @@
         (order.cancelacionPendiente ? '<button class="btn" data-purchase-kind="order-status" data-purchase-status="cancelada" onclick="ocCambiarEstadoOrden(\'cancelada\')">Reintentar cancelación pendiente</button>' : '') +
         (order.estado === 'borrador' ? '<button class="btn" data-purchase-kind="order-status" data-purchase-status="enviada" onclick="ocCambiarEstadoOrden(\'enviada\')"><i class="ti ti-send"></i> Marcar enviada</button>' : '') +
         (editableReceipt ? '<button class="btn btn-primary" data-purchase-kind="receipt" onclick="ocRegistrarRecepcion()"><i class="ti ti-package-import"></i> Registrar recepción</button>' : '') +
-        (!legacyPending&&purchaseActionAllowed('receipt',{orderKey:order.fbKey})?'<button hidden class="btn" data-receipt-verify="true" data-purchase-kind="receipt" onclick="ocVerificarRecepcion()">Verificar recepción</button>':'') +
+        (!legacyPending&&purchaseActionAllowed('receipt',{orderKey:order.fbKey})?'<button hidden style="display:none" class="btn" data-receipt-verify="true" data-purchase-kind="receipt" onclick="ocVerificarRecepcion()">Verificar recepción</button>':'') +
         (order.estado !== 'cancelada' && order.estado !== 'recibida' ? '<button class="btn" style="color:var(--red)" data-purchase-kind="order-status" data-purchase-status="cancelada" onclick="ocCambiarEstadoOrden(\'cancelada\')">Cancelar</button>' : '') +
         (order.estado==='borrador'?'<button class="btn" style="color:var(--red)" data-purchase-kind="order-delete" onclick="ocEliminarOrdenActual()"><i class="ti ti-trash"></i> Eliminar borrador</button>':'') +
         (['recibida','recepcion_parcial'].includes(order.estado)?'<button class="btn" style="color:var(--red)" '+(cancellationAvailable()?'':'disabled title="La anulación todavía no está disponible en esta sesión"')+' data-purchase-kind="order-cancel-received" onclick="ocAnularOrdenActual()">Anular compra</button>':'') +
@@ -2065,7 +2065,11 @@
       const ready=!!receiptSession&&receiptSessionDatabase===window.fbDB;
       const allowed=purchaseActionAllowed('receipt',{orderKey:order.fbKey});
       const verify=body.querySelector('[data-receipt-verify]');
-      if(verify)verify.hidden=!ready||!allowed;
+      if(verify){
+        verify.hidden=!ready||!allowed;
+        // La clase btn fija display aun cuando el control tiene hidden.
+        verify.style.display=verify.hidden?'none':'';
+      }
       if(!editableReceipt)return;
       const unavailable=!ready||!allowed;
       const notice=body.querySelector('[data-receipt-unavailable]');

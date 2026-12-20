@@ -277,8 +277,30 @@ function install(root){
  wrap('imprimirExtractoCuentaCorriente',async()=>{if(!detail)return;try{const current=detail,at=epoch,revision=current.revision,rows=[];let cursor=null,official;do{const result=await readStatement(current.id,{...range(),order:'desc',cursor,statementRevision:official?.statementRevision,expectedRevision:revision});if(result.statementRevision!=null)official=result;if(at!==epoch||detail!==current||current.revision!==revision||!active())return;rows.push(...result.rows);cursor=result.hasMore?result.cursor:null;}while(cursor);await hydrateClient();if(at!==epoch||detail!==current||current.revision!==revision||!active())return;const previous=root._ccExtractoActual;root._ccExtractoActual={...previous,ordenMovimientos:'desc',movimientos:rows.map(movement),periodoOficial:official};try{return original.imprimirExtractoCuentaCorriente();}finally{root._ccExtractoActual=previous;}}catch(error){root.notify?.(error.message);}});
  doc.addEventListener('sisventas:page-changed',()=>{if(target()&&allowed()&&!doc.hidden){resumePayment();void enter();}else if(claimed||opening||availabilityStop){retireAvailability();claimed=false;cancel();root.SVDataReadiness?.invalidate?.(sources());}});
  doc.addEventListener('sisventas:page-changed',()=>{if(!target()&&(route()!=='cobranzas'||paymentPoint?.restoring))clearPaymentReturn();});
- doc.addEventListener('sisventas:permissions-changed',()=>{if(!allowed())reset();else clearPaymentReturn();});
- for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:database-changed'])doc.addEventListener(event,reset);
+ // A readiness flag can still belong to the previous role or database.
+ let retiredDebt=null;
+ const debtInputs=()=>[root.ventasList,root._historialPagosCompleto,root.clientesData];
+ function retireDebt(){
+  retiredDebt=new WeakSet(debtInputs().filter(value=>value&&typeof value==='object'));
+  root._ccMapActual=null;
+  root._ccExtractoActual=null;
+  text('kpi-deuda','—');text('kpi-deuda-sub','—');
+  root.marcarDashboardDatosSucios?.();
+ }
+ function dashboardDebtReady(reconciled=false){
+  if(!allowed()||root.permisoModulo?.('dashboard')!==true)return false;
+  if(!retiredDebt)return true;
+  if(!reconciled||!root.fbDB||!root.currentUserUid||root.fbAuth?.currentUser?.uid!==root.currentUserUid)return false;
+  const domains=['ventas','pagos','clientes'];
+  if(domains.some(key=>root.svPuedeLeerDominio?.(key)!==true))return false;
+  const state=root.SVDataReadiness?.status?.(domains);
+  if(!state?.ready||state.errors?.length||debtInputs().some(value=>!value||retiredDebt.has(value)))return false;
+  retiredDebt=null;
+  root.marcarDashboardDatosSucios?.();
+  return true;
+ }
+ doc.addEventListener('sisventas:permissions-changed',()=>{retireDebt();if(!allowed())reset();else clearPaymentReturn();});
+ for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:session-changed','sisventas:database-changed'])doc.addEventListener(event,()=>{reset();if(event!=='sisventas:session-ended')retireDebt();});
  // Tras recargar ya no existe la promesa que emite commercial-write-confirmed.
  // La consulta sólo invalida la vista. Los importes siempre salen del lector.
  doc.addEventListener('sisventas:labor-write-recovery',event=>{
@@ -296,7 +318,7 @@ function install(root){
   void refresh();
  });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)suspendVisibility();else resumeVisibility();});doc.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active()&&!doc.hidden)void refresh();else if(suspended)suspended.warm=false;});
- return Object.freeze({openLegacyReturn(id,valid){
+ return Object.freeze({dashboardDebtReady,openLegacyReturn(id,valid){
   return showDetailOpening(()=>{
    if(enabled!==false||!valid()||!original.verCuentaClienteReal)return false;
    original.verCuentaClienteReal.call(root,id);return true;
