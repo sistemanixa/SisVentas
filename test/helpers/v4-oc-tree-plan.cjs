@@ -8,14 +8,15 @@ const Provider=require('../../cotizador/purchase-receipt-conditional-provider-v4
 const Shape=require('../../cotizador/purchase-exterior-source-shape-authority');
 const {get,set}=require('./purchase-order-receipt-persistence.fixture.cjs');
 const must=v=>{if(!v)throw Object.assign(Error('Lote OC incompleto'),{code:'SV_OC_RECEIPT_CONFLICT'});};
-async function plan({coordinatedSession,initial,databaseId,cutId,identity,current,purpose,intent,Adapter,Projection,Joint}){
+async function plan({coordinatedSession,initial,readPoint,databaseId,cutId,identity,current,purpose,intent,Adapter,Projection,Joint}){
  const {orderKey,operationId}=intent,actorUid=identity.uid;
  const opId='oc4_'+digest([actorUid,orderKey,operationId]),receipt='sv_labor_receipts/'+opId;
  const old={},writes={},draft=structuredClone(initial),start=Date.now();
  let ack;
  function read(p){
   parts(p);
-  if(!Object.hasOwn(old,p))old[p]=get(initial,p);
+  if(!Object.hasOwn(old,p))old[p]=readPoint?readPoint(p):get(initial,p);
+  if(readPoint)return require('../../cotizador/client-history-projections').overlay(p,old[p],writes);
   return get(draft,p);
  }
  const one=id=>{must(id===operationId&&!read(receipt));return null;};
@@ -35,7 +36,27 @@ async function plan({coordinatedSession,initial,databaseId,cutId,identity,curren
  }
  // A parent equality is stronger than its individual descendants. Only use
  // already present, bounded search buckets; never replace an OLD by a hash.
- if(Object.keys(old).length>318){
+ // Point readers only assemble values already captured. The receiver checks
+ // the exact set of descendants inside its transaction before applying.
+ if(readPoint&&Object.keys(old).length>318){
+  const groups=new Map();
+  for(const p of Object.keys(old)){
+   if(!/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\//.test(p))continue;
+   const bucket=p.split('/').slice(0,4).join('/');
+   if(!groups.has(bucket))groups.set(bucket,[]);
+   groups.get(bucket).push(p);
+  }
+  for(const [bucket,paths] of groups){
+   if(paths.length<2||paths.includes(bucket))continue;
+   const subset={};
+   for(const path of paths)if(old[path]!==null)set(subset,path,old[path]);
+   const value=get(subset,bucket);
+   if(!value||Buffer.byteLength(JSON.stringify(value))>16384)continue;
+   old[bucket]=value;
+   for(const path of paths)delete old[path];
+  }
+ }
+ if(!readPoint&&Object.keys(old).length>318){
   for(const p of Object.keys(old)){
    if(!/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\//.test(p))continue;
    const bucket=p.split('/').slice(0,4).join('/');

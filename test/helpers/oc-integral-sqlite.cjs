@@ -12,6 +12,7 @@ function open(file,seed){
  const db=new DatabaseSync(file);
  if(seed){
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE oc_scope(id INTEGER PRIMARY KEY CHECK(id=1),name TEXT NOT NULL);CREATE TABLE oc_data(seq INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE,value TEXT NOT NULL);CREATE TABLE oc_ack(id TEXT PRIMARY KEY, body TEXT NOT NULL,hash TEXT NOT NULL)');
+  db.exec("CREATE INDEX oc_material_sale ON oc_data(value,path) WHERE path GLOB 'sisventas/listas_materiales/*/venta*'");
   db.prepare('INSERT INTO oc_scope VALUES(1,?)').run(base);
  }
  const store=Store.open(file,base);

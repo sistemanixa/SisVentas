@@ -104,3 +104,20 @@ test('confirmación exige proveedor vigente y rollback ante corte antes de guard
  a.equal(db.count(),3);
  account(db.load(),100);
 });
+for(const field of ['ventaFbKey','ventaId'])test('F2 detecta otra preparación indexada entre lectura y confirmación por '+field,async t=>{
+ const {db,run,first}=await setup(t,100);
+ const before=db.point(sale);
+ const rival={ [field]:field==='ventaFbKey'?'s':before.id,active:true };
+ a.equal(typeof rival[field],'string');
+ const path='sisventas/listas_materiales/other';
+ await a.rejects(run(first,()=>db.mutate(path,rival)),{code:'OC_REVIEW'});
+ a.deepEqual(db.point(path),rival);
+ a.deepEqual(db.point(sale),before);
+ a.equal(db.count(),0);
+});
+test('F2 nunca recupera la colección de pendientes para comprobar su ausencia',async t=>{
+ const {db,run,first}=await setup(t,100);
+ await a.rejects(run(first,()=>db.mutate('sv_purchase_pending/other',{body:'x'.repeat(100000)})),{code:'OC_REVIEW'});
+ a.equal(db.count(),0);
+ a.equal(db.point('sv_purchase_pending/other/body').length,100000);
+});

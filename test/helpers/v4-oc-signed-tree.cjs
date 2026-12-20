@@ -33,7 +33,7 @@ function createOCSession({databaseURL,cutId,identity,keyPairs=createOCKeys(),cla
  receiver(config(Object.keys(keys)[0])); // enforce the receiver's exact demo URL before any host call
  const base=new URL(databaseURL);
  must(!['24189','24204'].includes(base.port));
- async function execute({initial,phase,orderKey,intent},host){
+ async function execute({initial,phase,orderKey,intent,readPoint},host){
   current();
   must(typeof phase==='string'&&Object.hasOwn(keys,phase)&&intent?.orderKey===orderKey&&typeof orderKey==='string'&&
    initial?.sisventas?.config?.stockFlow?.cutId===cutId&&initial.sv_labor_guard==null);
@@ -77,8 +77,11 @@ function createOCSession({databaseURL,cutId,identity,keyPairs=createOCKeys(),cla
    }});
   let reply;
   try{
-   const {actor,frame}=await require('./v4-oc-tree-plan.cjs').plan({coordinatedSession:host?.coordinatedSession,initial:tree,databaseId:base.searchParams.get('ns'),
+   const {actor,frame}=await require('./v4-oc-tree-plan.cjs').plan({coordinatedSession:host?.coordinatedSession,initial:tree,readPoint,databaseId:base.searchParams.get('ns'),
     cutId,identity:pinned,current,purpose:phase,intent:request,Adapter,Projection,Joint});
+   if(readPoint)for(const [p,v] of Object.entries(frame.preconditions)){
+    if(p!=='sv_labor_guard'&&v!==null)set(tree,p,v);
+   }
    await store.acquire(frame.lease,actor);
    for(const [p,v]of Object.entries(frame.preconditions))must(same(v,read(p)));
    must(frame.lease.expiresAt>Date.now()&&current().uid===actor.uid);

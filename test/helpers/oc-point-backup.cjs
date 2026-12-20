@@ -10,10 +10,10 @@ const Authority=require('./v4-oc-demo-authority.cjs');
 const check=(v,reason)=>{if(!v)throw Error(reason);};
 const slot=id=>'_local_oc/backups/'+digest(id);
 const receiptPath=l=>'sv_labor_receipts/'+l.opId;
-function open({file,current,databaseURL,publicKeys}){
+function open({file,current,databaseURL,publicKeys,storeFactory=Store.open}){
  const keys={receipt:publicKeys.receipt,annul:publicKeys.annul};
  check(!keys.receipt.equals(keys.annul),'keys');
- const store=Store.open(file,base),actor=structuredClone(current());
+ const store=storeFactory(file,base),actor=structuredClone(current());
  function live(){check(same(actor,current())&&!actor.svPasswordChangeRequired,'session');}
  function commitWithBackup({cfg,url,init}){
   const {frame,signature}=init.demoFrame,{purpose,operationId:id,lease,patch,preconditions:old}=frame;
@@ -32,8 +32,14 @@ function open({file,current,databaseURL,publicKeys}){
    const prior={};
    let image={};
    for(const p of Object.keys(old)){
-    check(!p.startsWith('_local_oc')&&(p.includes('/')||p==='sv_labor_guard'||p==='sv_purchase_commercial_active'||/^sv_[a-z_]+_config$/.test(p)),'scope '+p);
-    const v=prior[p]=wire(tx.read(p));
+    check(!p.startsWith('_local_oc')&&(p.includes('/')||p==='sv_labor_guard'||p==='sv_purchase_commercial_active'||(p==='sv_purchase_pending'&&old[p]===null&&!Object.keys(patch).some(k=>k===p||k.startsWith(p+'/')))||/^sv_[a-z_]+_config$/.test(p)),'scope '+p);
+    const pending=p==='sv_purchase_pending';
+    if(pending)check(tx.hasPending()===false,'pending');
+    const search=/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\/[^/]+$/.test(p);
+    if(search)check(tx.exactSearch(p,old[p])>0,'search');
+    const raw=pending?null:search?old[p]:tx.read(p);
+    check(raw!==undefined,'unavailable');
+    const v=prior[p]=wire(raw);
     if(v!==null)image=put(image,parts(p),v);
    }
    const stats=receiver({purpose,databaseURL,current,publicKey:keys[purpose]})(url,init,image);

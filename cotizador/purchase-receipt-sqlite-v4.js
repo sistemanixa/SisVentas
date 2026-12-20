@@ -58,7 +58,47 @@ function open(file,databaseId){
    ensure(ack.operationId===id&&row.hash===digest(ack));
    return ack;
   }
-  return {read,one};
+  // A pending batch is a veto. Never materialize its records to test absence.
+  const pending=db.prepare("SELECT 1 FROM oc_data WHERE path=? OR (path>=? AND path<?) LIMIT 1");
+  function hasPending(){
+   const p='sv_purchase_pending';
+   return !!pending.get(p,p+'/',p+'0');
+  }
+  const indexed=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='oc_material_sale' AND tbl_name='oc_data'").get();
+  function materialKeys(field,value){
+   ensure(['ventaFbKey','ventaId'].includes(field)&&typeof value==='string'&&value.length>0);
+   const rows=db.prepare("SELECT path FROM oc_data INDEXED BY oc_material_sale WHERE path GLOB 'sisventas/listas_materiales/*/venta*' AND value=? ORDER BY path").all(JSON.stringify(value));
+   const keys=[];
+   for(const {path} of rows){
+    const parts=path.split('/');
+    if(parts.length===4&&parts[3]===field)keys.push(parts[2]);
+   }
+   return keys;
+  }
+  // Verify signed search leaves without fetching other terms. The range
+  // count tolerates up to 64 empty object markers left by SQLite deletes.
+  // Reject a non-exact nonempty prefix, even if a
+  // different operation merely added an unrelated entry under it.
+  function exactSearch(path,expected){
+   ensure(/^sv_(commercial_pages|client_accounts)\/v1\/search(ByStatus)?\/[^/]+$/.test(path));
+   ensure(expected&&typeof expected==='object'&&Buffer.byteLength(JSON.stringify(expected))<=16384);
+   const eq=db.prepare('SELECT 1 FROM oc_data WHERE path=? AND value=?');
+   let n=0,leaves=0;
+   function visit(p,v){
+    const object=v!==null&&typeof v==='object'&&!Array.isArray(v);
+    if(!object)leaves++;
+    ensure(++n<=2048&&eq.get(p,object?'{}':JSON.stringify(v)));
+    if(object)for(const [k,x] of Object.entries(v)){
+     ensure(k&&!k.includes('/')&&!['__proto__','prototype','constructor'].includes(k));
+     visit(p+'/'+k,x);
+    }
+   }
+   visit(path,expected);
+   const rows=db.prepare("SELECT COUNT(*) AS n, SUM(nonempty) AS leaves FROM (SELECT value<>'{}' AS nonempty FROM oc_data WHERE path>=? AND path<? LIMIT ?)").get(path+'/',path+'0',n+64);
+   ensure(leaves>0&&rows.n<n+64&&rows.leaves===leaves);
+   return n;
+  }
+  return {read,one,hasPending,exactSearch,...(indexed?{materialKeys}:{})};
  }
  function snapshot(){
   const db=connect(true);
@@ -102,7 +142,8 @@ function open(file,databaseId){
   let active=true;
   const scoped=fn=>(...args)=>{ensure(active);return fn(...args);};
   try{
-   const result=fn({read:scoped(access.read),one:scoped(access.one),write:scoped(write),
+   const result=fn({read:scoped(access.read),one:scoped(access.one),hasPending:scoped(access.hasPending),exactSearch:scoped(access.exactSearch),
+    ...(access.materialKeys?{materialKeys:scoped(access.materialKeys)}:{}),write:scoped(write),
     insert:scoped(ack=>ensure(ackInsert.run(ack.operationId,JSON.stringify(ack),digest(ack)).changes===1))});
    active=false;
    ensure(!result?.then);

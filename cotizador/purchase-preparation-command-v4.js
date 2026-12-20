@@ -21,15 +21,24 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
  check(Number.isSafeInteger(svAccessVersion)&&svAccessVersion>0);
  const request={schema:1,operationId,kind,input,role,permissionRevision,actorUid:uid,accessVersion:svAccessVersion,paymentHistorySession:sessionId};
  const binding=G.digest([store.databaseId,request]),snap=store.snapshot(),old=new Map();
+ const matches=[];
+ function point(view,path){
+  if(path==='sv_purchase_pending'&&view.hasPending){
+   check(view.hasPending()===false);
+   return null;
+  }
+  return view.read(path);
+ }
  function read(p){
   const root=group(p);
-  if(!old.has(root))old.set(root,snap.read(root));
+  if(!old.has(root))old.set(root,point(snap,root));
   return G.child(old.get(root),p===root?[]:p.slice(root.length+1).split('/'));
  }
  function commit(fn){
   return store.atomic(tx=>{
    check(equal(current(),actor));
-   for(const [p,v] of old)check(equal(tx.read(p),v));
+   for(const [p,v] of old)check(equal(point(tx,p),v));
+   for(const {field,value,keys} of matches)check(equal(tx.materialKeys(field,value),keys));
    return fn(tx);
   });
  }
@@ -48,6 +57,11 @@ async function execute({store,sessionId,current,command,beforeCommit,stamp=Date.
   const B=require('./sale-payment-history-invalidation');
   function query(path,field,value){
    check(path==='sisventas/listas_materiales'&&['ventaId','ventaFbKey'].includes(field));
+   if(snap.materialKeys){
+    const keys=snap.materialKeys(field,value);
+    matches.push({field,value,keys});
+    return Object.fromEntries(keys.map(key=>[key,read(path+'/'+key)]));
+   }
    return Object.fromEntries(Object.entries(read(path)||{}).filter(([,row])=>row[field]===value));
   }
   const plan=await require('./purchase-business-planner').plan({request,actor:uid,stamp,read,query,stockMode:'clean-v1'});
