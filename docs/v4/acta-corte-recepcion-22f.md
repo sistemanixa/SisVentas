@@ -50,6 +50,8 @@ La autoridad de referencia `cotizador/purchase-commercial-authority.js:6–16` e
 
 En `js/core/purchase-approved-writes.js:65–86`, resolve puede escribir una solicitud técnica de verificación. No repite la recepción. Exigir coincidencia de actor, ID de resolución, objetivo y resultado con el comprobante original. Para confirmación positiva comprobar además que desapareció el pendiente de proyección. Para negativa exigir rechazo explícito concordante. Una lectura fallida, una respuesta vacía, el vencimiento o el silencio no equivalen a esos resultados. Si el descriptor cambió durante la consulta, no borrar el nuevo.
 
-## Recontrol pendiente del diario
+## Recontrol del diario en 4b160da5
 
-Comprobar por separado el caso legítimo, el cambio de rol con la misma acción disponible, pérdida de permiso, cambio de sesión durante la respuesta, descriptor sin rol y recuperación con ID previo. Medir solicitudes de resolución y confirmar cero reenvíos del lote, conservación del diario ante incertidumbre y retiro sólo con evidencia terminal. La revisión del parche de diario es independiente de esta acta.
+El cliente exige el rol original y verifica la solicitud inicial con un GET puntual adicional. Si cambia la identidad, se pierde el acceso o la solicitud original no se puede acreditar, conserva el intento. Reutilizar una resolución requiere comprobar también su autoridad vigente. El cliente compara el contenido almacenado tras la normalización de RTDB y conserva el diario local exacto.
+
+La prueba `test/purchase-pending-origin.test.cjs` cubre 31 casos de recepción, incluidos cambio de rol, pérdida del acuse y reapertura con descriptor anterior. La prueba `test/purchase-pending-rtdb-contract.test.cjs` coteja las 18 formas de solicitud, con dos consultas puntuales y sin reenviar la operación comercial. Este segundo ensayo termina al emitir la solicitud de verificación. Ninguno acredita por sí solo la configuración de acceso desplegada, la entrega de eventos ni la exclusión entre escritores.
