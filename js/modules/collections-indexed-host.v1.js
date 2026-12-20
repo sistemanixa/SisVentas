@@ -79,6 +79,16 @@ async function performResume(){
 }
 function cancelPicker(){clearTimeout(pickerTimer);pickerTimer=null;const done=pickerResolve;pickerResolve=null;done?.();}
 async function searchCollection(value){cancelPicker();const box=document.getElementById('cob-drop');if(!box||!active())return;const query=String(value||'').trim(),version=++selectionEpoch,context=capture();root._svPagedCollectionSelected=null;if(query.length<2){box.style.display='none';return;}box.style.display='block';box.textContent='Buscando…';await new Promise(resolve=>{pickerResolve=resolve;pickerTimer=setTimeout(()=>{pickerTimer=null;pickerResolve=null;resolve();},250);});if(version!==selectionEpoch||!active()||!same(context,capture()))return;try{const result=await reader.searchCollections('collection',{text:query,filters:{cancelled:false},take:15});if(version!==selectionEpoch||!same(context,capture()))return;box.replaceChildren();for(const row of result.rows){if(row.totalCents===0)continue;const node=document.createElement('button');node.type='button';node.className='di';node.style.width='100%';node.textContent=row.number+' · '+row.client+' · '+(row.balanceCents>0?'Saldo '+money(row.balanceCents):'✓ Cobrado');node.onmousedown=event=>event.preventDefault();node.onclick=async()=>{if(version!==selectionEpoch||!same(context,capture())||node.disabled||node.isConnected===false)return;node.disabled=true;try{const selected=await reader.selection(row.key);if(version!==selectionEpoch||!same(context,capture()))return;const actual=selected.row;if(!actual||['key','number','conversionId','presupuestoFbKey'].some(k=>actual[k]!==row[k]))throw Error('La venta cambió. Volvé a buscarla antes de cobrar.');root._svPagedCollectionSelected={...(actual.presupuestoFbKey?{presupuestoFbKey:actual.presupuestoFbKey}:{}),...(actual.conversionId?{conversionId:actual.conversionId}:{}),fbKey:actual.key,id:actual.number,cliente:actual.client,clienteFbKey:actual.clientRecordKey,total:actual.totalCents/100,totalPagado:actual.paidCents/100,_svPagedCollectionRecord:true};root.selVentaCob(actual.number,actual.client,money(actual.totalCents),money(actual.paidCents),money(actual.balanceCents));}catch(error){if(version===selectionEpoch&&same(context,capture()))root.notify?.(error.message);}finally{node.disabled=false;}};box.appendChild(node);}if(!box.childNodes.length)box.textContent=result.hasMore?'Hay más resultados por revisar. Agregá otro dato a la búsqueda.':'Sin coincidencias';}catch(error){if(version===selectionEpoch&&same(context,capture())&&error.name!=='AbortError')box.textContent=error.message;}}
+function receiptMatches(payment,saleKey,number,amount){
+ const raw=payment.monto??payment.importe;
+ if(!Number.isSafeInteger(amount)||!['string','number'].includes(typeof raw)||!String(raw).trim()||!Number.isFinite(Number(raw)))return false;
+ const money=root.SVCommercialMoney;
+ if(money?money.cents(money.decimal(Number(raw)))!==amount:Number(raw)!==amount/100)return false;
+ const optional=(value,expected)=>value==null||value===''||
+  (['string','number'].includes(typeof value)&&String(value).trim()===expected);
+ return [payment.ventaFbKey,payment.ventaKey,payment.ventaGeneradaFbKey,payment.ventaOrigenFbKey].every(k=>optional(k,saleKey))&&
+  [payment.ventaId,payment.idVenta,payment.venta].every(n=>optional(n,number));
+}
 async function previewReceipt(row,node,current){
  const page=state,at=epoch,key=row.key,saleKey=row.saleKey,number=row.saleNumber;
  const revision=page.revision,amount=row.amountCents,valid=root.svCapturarContextoOperacion?.();
@@ -86,13 +96,16 @@ async function previewReceipt(row,node,current){
   !listPending&&node.isConnected!==false&&page.rows.includes(row)&&!row.cancelled&&row.key===key&&
   row.saleKey===saleKey&&row.saleNumber===number&&row.amountCents===amount;
  if(!live()||document.getElementById('cobro-recibo-visor'))return;
- const {record,summary}=await reader.detail('payments',key);
+ const {record:original,summary}=await reader.detail('payments',key);
+ const record=original.monto==null?{...original,monto:original.importe}:original;
  const linked=()=>live()&&summary.key===key&&!summary.cancelled&&summary.saleKey===saleKey&&
   summary.saleNumber===number&&summary.amountCents===amount&&record.fbKey===key&&!record.anulado&&
   String(record.estado||'').toLowerCase()!=='anulado'&&
-  [record.ventaFbKey,record.ventaKey].every(k=>!k||k===saleKey)&&
-  (!record.ventaId||String(record.ventaId)===number);
- if(!linked())return;
+  receiptMatches(record,saleKey,number,amount);
+ if(!linked()){
+  if(live())root.notify?.('El cobro no coincide con la fila. Actualizá Cobranzas antes de abrir el recibo.');
+  return;
+ }
  let sale=null;
  if(saleKey&&!(Number(record.totalVenta)>0)){
   const {row:selected}=await reader.selection(saleKey);

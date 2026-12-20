@@ -12478,7 +12478,32 @@ function notify(msg, duracionMs, opcionesAviso) {
     if (n.parentElement !== slot) slot.appendChild(n);
   }
   n._svPageScope = opcionesAviso && typeof opcionesAviso.page === 'string' ? opcionesAviso.page : '';
-  n._svHideNotice = function() { var prior=anchor();n.classList.remove('show');main?.classList.remove('sv-notice-visible');n._svPageScope='';keepAnchor(prior); };
+  var avisoPago = opcionesAviso?.paymentNotice === true;
+  function ocultarAviso() {
+    if (n._svHideNotice !== ocultarAviso) return;
+    var prior = anchor();
+    n.classList.remove('show');
+    main?.classList.remove('sv-notice-visible');
+    n._svPageScope = '';
+    if (avisoPago) {
+      n._svRetirarAvisoPago = null;
+      n.replaceChildren();
+    }
+    keepAnchor(prior);
+  }
+  n._svHideNotice = ocultarAviso;
+  n._svRetirarAvisoPago = avisoPago ? ocultarAviso : null;
+  if (avisoPago && !n._svObservaAvisoPago && document.addEventListener) {
+    n._svObservaAvisoPago = true;
+    function retirarPago() {
+      if (!n._svRetirarAvisoPago || n._svRetirarAvisoPago !== n._svHideNotice) return;
+      clearTimeout(notifT);
+      n._svRetirarAvisoPago();
+    }
+    ['session-ended','session-changed','role-changed','permissions-changed','database-changed'].forEach(function(evento) {
+      document.addEventListener('sisventas:'+evento, retirarPago, true);
+    });
+  }
   var icono = document.createElement('i');
   var texto = String(msg || '');
   var fallo = /^(?:[⚠❌]\s*)?(?:error\b|no se pud(?:o|ieron)\b|no ten[eé]s permiso\b|acceso restringido\b)/i.test(texto);
@@ -12498,7 +12523,7 @@ function notify(msg, duracionMs, opcionesAviso) {
   // Cada llamada puede pedir más tiempo; si no, permanecen 8 segundos.
   var tiempoVisible = Number(duracionMs);
   if (!(tiempoVisible > 0)) tiempoVisible = 8000;
-  notifT = setTimeout(function() { n._svHideNotice(); }, tiempoVisible);
+  notifT = setTimeout(ocultarAviso, tiempoVisible);
 }
 function puedeVerMargenVenta() {
   return typeof window.tienePermiso === 'function' ? window.tienePermiso('ventas.verMargen') : false;
@@ -29576,7 +29601,7 @@ async function confirmarPagoCuentaCorriente() {
     if (!contextoPagoCuenta()) return;
     if (typeof registrarActividad === 'function') registrarActividad('Pago de cuenta corriente', (window._ccNombreActual||'Cliente')+' · $'+monto.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' · '+resultado.plan.length+' venta(s)');
     cerrarPagoCuentaCorriente();
-    notify(_svMensajeConfirmacionComisiones('✓ Pago aplicado a '+resultado.plan.length+' venta'+(resultado.plan.length===1?'':'s'), confirmacionesComision));
+    notify(_svMensajeConfirmacionComisiones('✓ Pago aplicado a '+resultado.plan.length+' venta'+(resultado.plan.length===1?'':'s'), confirmacionesComision), undefined, {paymentNotice:true});
     window._ccPagoIntento = null;
   } catch (error) {
     if (contextoPagoCuenta()) {
@@ -36747,7 +36772,7 @@ function registrarPago() {
       }
       var confirmacionComision = await comisionPorConfirmar;
       if (!contextoConfirmacionCobro()) return;
-      notify(_svMensajeConfirmacionComisiones('✓ Pago registrado correctamente' + (pago.moneda === 'USD' ? ' · USD ' + pago.montoUSD.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' a $' + pago.tipoCambio.toLocaleString('es-AR') : ''), [confirmacionComision]));
+      notify(_svMensajeConfirmacionComisiones('✓ Pago registrado correctamente' + (pago.moneda === 'USD' ? ' · USD ' + pago.montoUSD.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' a $' + pago.tipoCambio.toLocaleString('es-AR') : ''), [confirmacionComision]), undefined, {paymentNotice:true});
       if (typeof registrarActividad === 'function') {
         registrarActividad('Pago registrado', venta + ' — ' + (pago.cliente||'') + ' — $' + Math.round(monto).toLocaleString('es-AR') + (pago.moneda === 'USD' ? ' · USD ' + pago.montoUSD.toLocaleString('es-AR',{maximumFractionDigits:2}) + ' TC $' + pago.tipoCambio.toLocaleString('es-AR') : '') + ' (' + medio + ')');
       }
