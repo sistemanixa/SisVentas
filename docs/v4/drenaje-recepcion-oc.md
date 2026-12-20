@@ -25,6 +25,12 @@ El responsable debe registrar por base el corte, las generaciones activas, la ho
 6. **Cerrar la aplicación anterior.** Sólo después de conciliar diarios y proyecciones retirar ready bajo control de la autoridad. Exigir que no queden aplicaciones en vuelo y que la hora de autoridad haya alcanzado o superado el mayor expiresAt de todas las aprobaciones expedidas, con rechazo de aplicación caducada acreditado en el transporte vigente. Una aprobación del ensayo dura 60 000 ms desde su emisión. Esperar ese tiempo desde el cierre no cubre una emisión tardía.
 7. **Autorizar el cambio por separado.** Volver a comprobar frontera completa, exclusión vigente, ninguna generación anterior operativa y coherencia de originales, espejos e índices. Mantener exclusión durante todo el cambio y su comprobación. No reabrir hasta verificar el contrato de los nuevos lectores y escritores. Esta prueba no autoriza mover el marcador.
 
+## Resultado negativo en el cliente congelado
+
+Desde `1c3f5f1e`, un recibo negativo explícito y propio exige una lectura puntual de `sv_purchase_pending/<id>` antes de liberar el diario en Guardar o Verificar. Sólo la ausencia expresa, con identidad y diario vigentes, permite cerrarlo. La prueba contradictoria se construyó en memoria y no acredita que el flujo habitual genere ese estado. Un rechazo de aprobación previo al lote mantiene su tratamiento previo. No se agrega lectura al reposo ni al resultado positivo.
+
+La lectura no es una barrera atómica ni descarta caché del SDK. El indicador global requiere otra autorización y no se solicita al operador. Si sólo queda activo el identificador propio sin un marcador individual, la ausencia del marcador no garantiza que pueda habilitarse la transición. Verificar ese estado con la autoridad del corte antes de levantar la exclusión.
+
 ## Recuperación por operación
 
 | Evidencia disponible | Acción durante el drenaje | Impide avanzar |

@@ -2,9 +2,19 @@
 
 **Decisión de este corte**. Conservar la operación vigente de V3 en su origen. Mantener V4 en un entorno aislado de prueba hasta garantizar continuidad de recepción, ausencia de intentos sin conciliar y control de los escritores. No hay autorización de publicación ni de limpieza real.
 
-El corte de interfaz `807f3f83` reúne cambios validados en varios cortes. Las referencias incluyen las capas externas `002DFC1C` y `A67F7CE5` (esta última en el paquete de Coordinación para `85eea3b3`), V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
+El corte congelado de interfaz es `5c4219c07421ad13fa94eb7ea0931bb87dee7959`. La evidencia distingue los cambios validados en cada versión. Las referencias incluyen las capas externas `002DFC1C` y `A67F7CE5` (esta última en el paquete de Coordinación para `85eea3b3`), V3 `f6d65558` y la [variante de servicio 22f](candidata-20-servicio.md). Son piezas separadas. El servidor de referencia informado por Coordinación es `cotizador-retorno-1217a`. La comparación local se hizo con las fuentes disponibles, sin consultar una instancia. Las cifras de pruebas corresponden a conjuntos que pueden solaparse.
 
 La [matriz de Chrome por rol, versión y ancho](matriz-chrome-807.md) separa nueve combinaciones del corte de las 21 previas. En los [retornos de Presupuestos](retornos-presupuestos-807.md), `807f3f83` con `A67F7CE5` recuperó la posición y el foco al volver del editor al presupuesto y de allí a Notificaciones en 390, 820 y 1280 px. La diferencia máxima al terminar la animación fue de 0,68 px. En `85eea3b3` se había observado una diferencia de 307,85 px en móvil. El ajuste conserva la posición previa al segundo pintado y sólo retira el aviso del editor si sigue siendo el mismo. Los controles de Ver compras y del menú de WhatsApp sobre la capa nueva se hicieron a 390 y 1280 px sin enviar mensajes.
+
+## Cambios posteriores a la matriz visual de 807f3f83
+
+| Corte | Cambio y evidencia | Límite |
+|---|---|---|
+| 0f0cfdb5 | Aviso del editor retirado al perder acceso. Siete controles de Chrome con A67F7CE5 y 16 de VM. Los retornos se estabilizaron a menos de 0,03 px. | Sesión simulada. |
+| 9d6a14eb | La segunda preparación de una OT invalida la anterior. Índice y caché piden la pareja ot3. Trece controles compartidos con la copia V3 y 22f. | Exige la barrera de servicio y la retirada de clientes anteriores. |
+| 1c3f5f1e | Tras un recibo negativo explícito y propio, tanto Guardar como Verificar comprueban que no quede pendiente esa operación. Error o marcador presente conservan el diario. | Una lectura puntual adicional por negativa, ninguna en reposo o resultado positivo. No comprueba el indicador global ni excluye un cambio posterior. |
+| 6ac79b1c | El escritor de Compras usa 4.0.0 en el índice y en la precaché. | Corregido tras detectar que el sufijo anterior incumplía la versión numérica. |
+| 5c4219c0 | Se regeneró el módulo de proyecciones del navegador con las tres fuentes de cuentas actualizadas en e51228a4. Se comprobó la correspondencia de las 38 fuentes, el orden de carga y los consumidores de Compras. | El servicio 22f sigue siendo una variante independiente. |
 
 ## Riesgo de duplicación al volver de versión
 
@@ -46,6 +56,8 @@ Con V3 y servicio 22f simulados se verificaron ocho recepciones parciales. De tr
 El corte `18e04c06` actualiza la referencia visible en Listas sin modificar la decisión de cuánto comprar. También actualiza las métricas abiertas y el selector de productos. Ante respuestas de OT y Compras en orden inverso conserva la revisión acreditada en esa suscripción. Al reiniciar la fuente se requiere volver a verificar disponibilidad. La prueba de cliente estricto sobre `88d4a941` pasó 26 casos en una copia separada. La [convivencia de entregas de OT](convivencia-entregas-ot.md) exige coordinar los dos módulos y el servicio. La activación exige cumplir el [procedimiento de drenaje](drenaje-recepcion-oc.md), incluido el retiro de emisores anteriores y la conciliación de solicitudes aún sin aprobación.
 
 ## Condiciones de salida de Compras
+
+El [cotejo de las 38 fuentes](f7-proyecciones-5c.md) identifica cinco diferencias con el servicio 22f. El módulo se carga en navegador, pero la proyección coordinada de una recepción vinculada exige un proveedor ausente en la candidata limitada. La consulta de resúmenes tiene otra vía.
 
 La [matriz de autoridad](autoridad-recepcion-85ee.md) distingue los permisos del operador, el emisor y el proyector e identifica los cinco controles de recepción vinculada.
 
