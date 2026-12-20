@@ -145,7 +145,13 @@ if(route()==='detalle')background?.label?.remove();
 if(!retain&&route()==='detalle'&&!root._svSalesDraftGrid){preview=local?.rows.length&&!hit?{inputText:String(f.text||'').trim(),rows:local.rows,verified:true,waiting:true,message:'Buscando en años anteriores…'}:{inputText:String(f.text||'').trim(),rows:[],waiting:true,message:'Cargando…'};paint();}
 document.getElementById('ventas-list-view')?.setAttribute('aria-busy','true');searchStatus(retain?'Actualizando…':preview?.message||'Cargando…',true);
 const cached=!retain&&meta&&sameActor(metaContext,c)&&lastRevision===meta.revision&&lastGeneration===meta.generation?meta:null;const task=(async()=>{const result=await Promise.all([cached?Promise.resolve(cached):reader.totals(),route()==='detalle'&&root._svSalesDraftGrid?Promise.resolve(null):route()==='dashboard'?reader.page('sales',{take:5,filters:f}):hit?Promise.resolve(hit).then(p=>{if(at!==epoch||!same(c,capture()))return null;if(p&&isLive(c))return p;const opts={text:f.text,cursor:current.cursor,filters:f,expectedRevision:cached?.revision,retained:!!cached};return f.text?reader.searchSales(opts):reader.page('sales',opts);}):f.text?reader.searchSales({text:f.text,cursor:current.cursor,filters:f,expectedRevision:current.revision??cached?.revision,retained:!!cached}):reader.page('sales',{cursor:current.cursor,filters:f,expectedRevision:current.revision??cached?.revision,retained:!!cached})]);if(at!==epoch||!same(c,capture()))return;if(result[1]&&(result[0].revision!==result[1].revision||result[0].generation!==result[1].generation)||stop&&lastGeneration!=null&&(result[0].revision!==lastRevision||result[0].generation!==lastGeneration))throw Object.assign(Error('Los datos cambiaron. Volvé a actualizar.'),{code:'SV_PAGE_CHANGED'});meta=result[0];metaContext=c;if(reusable&&!hit)remember(c,f,result[1]);state=current;preview=null;requestFilters=null;current.rows=result[1]?.rows||[];current.next=result[1]?.cursor||null;current.hasMore=result[1]?.hasMore||false;current.revision=result[0].revision;current.filters=f;presentation={context:c,page:route(),filters:JSON.stringify(f)};root.svMarcarDatoInicialListo?.('ventas');root.svMarcarDatoInicialListo?.('pagos');if(route()==='dashboard'){recent=current.rows.map(legacy);root.marcarDashboardDatosSucios?.();root.solicitarRenderDashboard?.(true);scheduleSales();}else if(root._svSalesDraftGrid){root.svDrafts?.renderGrid('venta');paintSalesStats();}else paint();})().catch(e=>{if(at===epoch&&same(c,capture())&&e.name!=='AbortError'){dashboardPresentation=null;searchStatus(e.message);if(cached&&['unavailable','network-request-failed','deadline-exceeded'].includes(String(e.code||'').replace(/^database\//,''))){preview={inputText:String(f.text||'').trim(),rows:[],waiting:false,message:'No se pudo completar la búsqueda. Volvé a intentar.'};requestFilters=null;paint();return;}if(e.code==='SV_PAGE_CHANGED'&&(cached||!reset)){pending=null;return refresh(retain);}meta=null;metaContext=null;reader.reset();clearRendered();root.SVDataReadiness?.invalidate?.(['ventas','pagos']);root.SVDataReadiness?.beginSource?.('ventas','commercial-pages/verification-failure')?.error(e.message);searchStatus(e.message);}}).finally(()=>{if(at===epoch){pending=null;document.getElementById('ventas-list-view')?.removeAttribute('aria-busy');if(state&&route()==='detalle')pager();}});pending=task;return task;}
-async function start(resume){if(!target()||bootReady)return resume();if(bootTask)return bootTask.then(resume);const c=capture();bootTask=(async()=>{const cfg=(await root.fbGet(root.fbRef(c.db,'sv_commercial_pages_config'))).val();if(!same(c,capture()))return;enabled=cfg?.ready===true&&cfg.searchReady===true&&cfg.searchSchema===1;bootReady=true;if(enabled)reader=root.SVCommercialPagesReader.create({sdk:salesSdk(),capture,readiness:root.SVDataReadiness,detailRead:async(kind,id,c)=>{if(c.role==='admin')return(await root.fbGet(root.fbRef(c.db,'sisventas/ventas/'+id))).val();return(await root.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(id))).record;}});return resume();})().finally(()=>bootTask=null);return bootTask;}
+let accessTurn=0;
+async function start(resume){
+ if(!target()||bootReady)return resume();
+ const turn=accessTurn;
+ if(bootTask)return bootTask.then(()=>turn===accessTurn?resume():undefined);
+ const c=capture();
+ bootTask=(async()=>{const cfg=(await root.fbGet(root.fbRef(c.db,'sv_commercial_pages_config'))).val();if(turn!==accessTurn||!same(c,capture()))return;enabled=cfg?.ready===true&&cfg.searchReady===true&&cfg.searchSchema===1;bootReady=true;if(enabled)reader=root.SVCommercialPagesReader.create({sdk:salesSdk(),capture,readiness:root.SVDataReadiness,detailRead:async(kind,id,c)=>{if(c.role==='admin')return(await root.fbGet(root.fbRef(c.db,'sisventas/ventas/'+id))).val();return(await root.SVCommercialOwnership.request('ventas','registro/'+encodeURIComponent(id))).record;}});return resume();})().finally(()=>{if(turn===accessTurn)bootTask=null;});return bootTask;}
 function ensure(force=false,resuming=false){if(!activeRoute()||document.hidden)return false;if(capture().online===false){loseConnection();return false;}offlineNotified=false;root._fbCargaTodoActiva=true;if(meta&&!sameActor(metaContext,capture())){meta=null;metaContext=null;state=null;preview=null;requestFilters=null;}if(force){discardPages();meta=null;metaContext=null;}if(!force&&lastRoute===route()&&state&&meta&&stop&&lastRevision===meta.revision&&lastGeneration===meta.generation&&JSON.stringify(state.filters)===JSON.stringify(route()==='dashboard'?{cancelled:false}:filters())){root.svMarcarDatoInicialListo?.('ventas');root.svMarcarDatoInicialListo?.('pagos');if(route()==='detalle'&&!canRetainView(route())){if(root._svSalesDraftGrid)root.svDrafts?.renderGrid('venta');else paint();}return Promise.resolve(meta);}if(force||lastRoute!==route()){epoch++;reader.reset({retainPages:true});pending=null;state=null;preview=null;requestFilters=null;lastRoute=route();}if(!resuming){root.fbCargarClientes?.();root.fbCargarClientesUnificados?.();}root.SVCommercialOwnership?.stopDomain?.('ventas');root._ventasListenerActivo=false;root._svPagosStop?.();root._svPagosStop=null;root._pagosListenerActivo=false;if(!stop&&root.fbOnValue){let initial=true;const watchId=++watchGeneration,watchActor=capture();const offConfig=watchConfig(watchId,watchActor);const offCoverage=root.fbOnValue(root.fbRef(root.fbDB,'sv_commercial_pages/v1/coverage'),s=>{if(document.hidden||watchId!==watchGeneration||!activeRoute()||!sameActor(watchActor,capture()))return;const coverage=s.val(),revision=coverage?.revision,generation=coverage?.generation;if(coverage?.ready!==true||coverage.schema!==1){retireVerified();text('ventas-search-status','No se pudo verificar el listado. Volvé a actualizar.');return;}if(dashboardPresentation&&(coverage?.ready!==true||coverage.schema!==1||revision!==dashboardPresentation.revision||generation!==dashboardPresentation.generation)){dashboardPresentation=null;root.SVDataReadiness?.render?.();}liveCoverage=true;if(initial){initial=false;lastRevision=revision;lastGeneration=generation;if(meta&&(meta.revision!==revision||meta.generation!==generation)&&!pending)refresh(true);else scheduleSales();return;}if(revision!==lastRevision||generation!==lastGeneration){lastRevision=revision;lastGeneration=generation;refresh(true);}},()=>{if(document.hidden||watchId!==watchGeneration||!activeRoute()||!sameActor(watchActor,capture()))return;retireVerified();text('ventas-search-status','No se pudo verificar el listado. Volvé a actualizar.');});stop=()=>{offConfig?.();offCoverage?.();liveConfig=null;liveCoverage=false;discardPages();};}return pending||(resuming&&state&&meta?Promise.resolve(meta):load(!state));}
 function prepareSalesConnection(){
  const endpoint=root.SISVENTAS_FUNCTIONS?.salePaymentHistoryReader;
@@ -168,10 +174,10 @@ async function hydrate(id,intent){const c=capture(),result=await (intent?.reader
 function clearSaleDetail(message,busy=false,central=false){
  root._ventaDetalleActual=null;root._ventaDetActualId=null;root._svPagedSaleDetail=null;
  const panel=document.getElementById('venta-detalle-view');if(!panel){text('ventas-search-status',message);return;}
- panel.replaceChildren();panel.removeAttribute('inert');panel.inert=false;
+ panel.replaceChildren();panel.removeAttribute('data-sale-retired');panel.removeAttribute('inert');panel.inert=false;
  if(busy)panel.setAttribute('aria-busy','true');else panel.removeAttribute('aria-busy');
  const back=document.createElement('button');back.type='button';back.className='btn btn-sm';back.textContent='Volver';
- back.onclick=()=>{cancelSaleOpening();root.volverListaVentas?.();};panel.append(back);
+ back.onclick=()=>{if(back.parentNode!==panel)return;cancelSaleOpening();root.volverListaVentas?.();};panel.append(back);
  if(central)return;
  const status=document.createElement('p');status.setAttribute('role','status');
  if(busy){const spinner=document.createElement('i');spinner.className='ti ti-loader-2 ti-spin';spinner.setAttribute('aria-hidden','true');status.append(spinner,document.createTextNode(' '));}
@@ -230,10 +236,37 @@ root.SVCommercialPagesHost={canRetainView,canRetainDashboard,dashboardPainted,ge
 root.addEventListener?.('sisventas:connection-lost',loseConnection);root.addEventListener?.('offline',loseConnection);root.addEventListener?.('sisventas:connection-restored',()=>{if(activeRoute()&&!document.hidden){offlineNotified=false;if(paused)void resumeVisible();else ensure();}});root.addEventListener?.('online',()=>{if(activeRoute()&&!document.hidden&&offlineNotified){offlineNotified=false;if(paused)void resumeVisible();else ensure();}});
 // El detalle confirmado ya no tiene una apertura pendiente que cancelar.
 // Descartar también lo visible, aunque el contexto vuelva al mismo objeto.
-function retireSaleContext(){
- const displayed=!detailIntent&&(root._ventaDetalleActual!=null||root._ventaDetActualId!=null);
+function retireSaleContext(event){
+ const panel=document.getElementById('venta-detalle-view'),list=document.getElementById('ventas-list-view');
+ const retired=detailIntent||root._ventaDetalleActual!=null||root._ventaDetActualId!=null||panel?.hasAttribute?.('data-sale-retired');
+ const turn=++accessTurn;
  reset();
- if(displayed)clearSaleDetail('',false,true);
+ if(!retired)return;
+ root._ventaDetalleActual=null;root._ventaDetActualId=null;
+ if(!panel)return;
+ panel.replaceChildren();panel.removeAttribute('aria-busy');panel.removeAttribute('data-sale-retired');
+ const here=()=>route()==='detalle'&&root._svEsPaginaActiva?.('detalle')===true;
+ if(event.type==='sisventas:session-ended'||!here()||list?.style.display!=='none')return;
+ root.SVSaleReturnV4?.invalidate?.();
+ root._ventaDesdeHistorialOrigen=null;
+ panel.style.display='block';panel.inert=false;panel.removeAttribute('inert');panel.setAttribute('data-sale-retired','');
+ const status=document.createElement('p');status.setAttribute('role','status');
+ status.textContent='Se cerró la venta porque cambió tu acceso. Elegí una sección del menú.';
+ const back=document.createElement('button');back.type='button';back.className='btn btn-sm';
+ const home=()=>root.permisoModulo?.('dashboard')===true;
+ back.textContent=home()?'Volver al inicio':'Volver al menú';
+ back.onclick=()=>{
+  if(turn!==accessTurn||back.parentNode!==panel||!here()||root._ventaDetalleActual||detailIntent)return;
+  if(home()){
+   root.showPage('dashboard',null);
+   if(!here()&&back.parentNode===panel){panel.removeAttribute('data-sale-retired');panel.replaceChildren();panel.style.display='none';}
+   return;
+  }
+  const menu=document.querySelector('.sidebar');
+  if(!root.sidebarDesktopActivo?.()&&!menu?.classList.contains('open'))root.toggleSidebar?.();
+  if(menu){menu.tabIndex=-1;menu.focus();}
+ };
+ panel.append(status,back);
 }
 for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:permissions-changed','sisventas:database-changed','sisventas:session-changed'])document.addEventListener(event,retireSaleContext);
 document.addEventListener('sisventas:page-changed',()=>{if(activeRoute())ensure();else{cancelSaleOpening();epoch++;reader?.reset({retainPages:true});stop?.();stop=null;pending=null;state=null;preview=null;requestFilters=null;meta=null;metaContext=null;}});document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseVisible();}else if(activeRoute())void resumeVisible();else if(target()&&!bootReady&&root.fbAuth?.currentUser){root.fbCargarVentas?.();root.fbCargarPagos?.();}});document.addEventListener('sisventas:commercial-write-confirmed',refresh);

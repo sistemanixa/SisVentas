@@ -50463,6 +50463,7 @@ function renderAcciones(p) {
     window.tienePermiso('presupuestos.actualizarExterior') &&
     ['anulado','convertido','rechazado'].indexOf(p.estado) < 0 && !p.ventaId && !p.ventaFbKey);
   acciones = acciones.filter(function(key) {
+    if (key === 'enviar_cliente' && !pptoAccionPermitidaParaRol(p,key)) return false;
     if (key === 'marcar_visto' || key === 'marcar_aceptado') return false;
     if (key === 'modificar_precio') return vencidoParaActualizar || exteriorParaRevisar;
     return !vencidoParaActualizar;
@@ -50571,6 +50572,7 @@ function pptoEnviarCliente() {
 }
 
 function pptoAccionPermitidaParaRol(p, accion) {
+  if (accion === 'enviar_cliente' && (!p?.fbKey || p.ventaId || p.ventaFbKey || p.ventaGeneradaId || p.ventaGeneradaFbKey)) return false;
   if (!p || !accion) return false;
   if (accion === 'convertir_venta') {
     return ['aprobado_int','enviado','visto','aceptado'].includes(p.estado) &&
@@ -58221,6 +58223,8 @@ function ultimaModificacionVentaVisible(v) {
 function _svAplicarHistorialPagosVenta(fresh) {
   var current = window._ventaDetalleActual;
   if (!current || (fresh && fresh.fbKey !== current.fbKey)) return;
+  // La misma clave puede reaparecer en otra sesión o base.
+  if (fresh && window._svVentaPaymentHistoryReader?.state(fresh)?.status !== 'ready') return;
   if (fresh) {
     Object.keys(current).filter(function(key){ return key.indexOf('_sv') === 0; }).forEach(function(key){ if (!Object.hasOwn(fresh,key)) fresh[key]=current[key]; });
     var index = (ventasList || []).findIndex(function(record){ return record.fbKey === fresh.fbKey; });
@@ -59765,6 +59769,7 @@ function _restaurarControlesFiltrosVentas() {
 
 // Ver detalle de una venta
 function verVenta(id, eventoFila) {
+  if (eventoFila?.currentTarget?.isConnected === false || eventoFila?.target?.isConnected === false) return;
   if (svFilaTieneTextoSeleccionado(eventoFila, eventoFila?.currentTarget)) return;
   window.SVSaleReturnV4?.select(eventoFila?.currentTarget);
   return verDetalleVenta(id);
