@@ -16375,7 +16375,7 @@ async function confirmarVenta() {
     if (typeof iniciarNuevaVenta === 'function') iniciarNuevaVenta();
   }, 300);
 
-  if (confirmacionComisionVenta) notify(_svMensajeConfirmacionComisiones('✓ Venta guardada', [confirmacionComisionVenta]));
+  if (confirmacionComisionVenta) notify(_svMensajeConfirmacionComisiones('✓ Venta guardada', [confirmacionComisionVenta]), undefined, {paymentNotice:true});
   actualizarProcesoVenta('Venta lista. Preparando confirmación…');
   setTimeout(function() { if (contextoConfirmacionVenta()) mostrarConfirmacionVenta(nuevaVenta, fbKeyGuardada); }, 800);
   } catch (e) {
@@ -29605,7 +29605,7 @@ async function confirmarPagoCuentaCorriente() {
     window._ccPagoIntento = null;
   } catch (error) {
     if (contextoPagoCuenta()) {
-      if (window._ccPagoIntento?.confirmado) notify('El pago se guardó. No se pudo completar un paso posterior: '+error.message+'. No vuelvas a registrar el mismo pago.');
+      if (window._ccPagoIntento?.confirmado) notify('El pago se guardó. No se pudo completar un paso posterior: '+error.message+'. No vuelvas a registrar el mismo pago.', undefined, {paymentNotice:true});
       else { if (error?.svFinancialRejected === true || error?.svLaborAttempted === false || ['SV_LABOR_REJECTED','SV_LABOR_CANCELLED'].includes(error?.code)) window._ccPagoIntento = null;notify('No se pudo registrar el pago: '+error.message); }
     }
   } finally {
@@ -36786,7 +36786,7 @@ function registrarPago() {
       iniciarMonedaCobranza();
       window._cobroIntento = null;
     })
-    .catch(function(e){ if (contextoConfirmacionCobro()) { if (window._cobroIntento?.confirmado) notify('El cobro se guardó. No se pudo completar un paso posterior: '+e.message+'. No vuelvas a registrar el mismo cobro.');else { if (e?.svFinancialRejected === true || e?.svLaborAttempted === false || ['SV_LABOR_REJECTED','SV_LABOR_CANCELLED'].includes(e?.code)) window._cobroIntento = null;notify('Error al guardar: ' + e.message); } } })
+    .catch(function(e){ if (contextoConfirmacionCobro()) { if (window._cobroIntento?.confirmado) notify('El cobro se guardó. No se pudo completar un paso posterior: '+e.message+'. No vuelvas a registrar el mismo cobro.', undefined, {paymentNotice:true});else { if (e?.svFinancialRejected === true || e?.svLaborAttempted === false || ['SV_LABOR_REJECTED','SV_LABOR_CANCELLED'].includes(e?.code)) window._cobroIntento = null;notify('Error al guardar: ' + e.message); } } })
     .finally(function(){ if (window._cobroOperacionGuardado !== operacionCobro) return; window._cobroGuardadoEnCurso = false; if (mismoFormularioCobro()) _cobroBotonGuardar(false); });
 }
 
