@@ -61117,7 +61117,11 @@ function _renderDropGlobal(filtro) {
     return _prodCoincideBusqueda(p, f, 'principales');
   });
 
+  var mostrados = new WeakMap();
+  mostrados.set(prodData, true);
+  listEl._svSeleccionCatalogo = { mostrados:mostrados, vigente:svCapturarContextoOperacion(), base:window.fbDB };
   function fila(p) {
+    mostrados.set(p, String(p.codWeb || p.urlProveedor || ''));
     var disp = stockOperativoProducto(p).general;
     var stkColor = disp > 0 ? 'var(--green)' : 'var(--text3)';
     var precioCanonico = precioVentaCanonicoProducto(p);
@@ -61352,18 +61356,25 @@ function _selProdGlobal(item) {
   var esFilaVenta = !!(filaSeleccionada && filaSeleccionada.closest('#det-body'));
   var pid = item.dataset.pid || '';
   var coincidencias = Object.values(prodData||{}).filter(function(p){
-    return pid ? String(p.fbKey || p.id || '') === String(pid) : p.codigo === cod || p.nombre === desc;
+    return pid ? String(p.fbKey || p.id || '') === String(pid) : cod ? p.codigo === cod : !!desc && (p.nombre || p.descripcion) === desc;
   });
   if (coincidencias.length > 1 || (pid && !coincidencias.length)) {
     notify('No se pudo identificar un único producto. Volvé a buscarlo antes de agregarlo.');
     return;
   }
   var prod = coincidencias[0];
+  var vista = document.getElementById(item.avanzada?'ba-resultados':'prod-drop-list')?._svSeleccionCatalogo;
+  if (vista && (item.isConnected===false || !vista.vigente() || vista.base!==window.fbDB || !vista.mostrados.has(prodData) ||
+      !prod || vista.mostrados.get(prod)!==String(prod.codWeb || prod.urlProveedor || '') ||
+      String(prod.codigo ?? '')!==String(cod ?? '') || (prod.nombre || prod.descripcion || '')!==desc)) {
+    notify('La selección cambió. Volvé a buscar el producto antes de agregarlo.');
+    return;
+  }
   if (prod && !productoEstaActivo(prod)) {
     notify('El producto ' + (prod.codigo || prod.nombre || '') + ' está inactivo y no puede agregarse a una venta o presupuesto');
     return;
   }
-  advertirStockProveedorFavorito(prod);
+
   var vigenciaPrecio = prod ? estadoVigenciaPrecioProducto(prod) : null;
   // La fuente del selector es siempre el precio canónico en ARS. USD es una
   // presentación temporal del formulario y nunca vuelve a convertirse dos
@@ -61372,6 +61383,11 @@ function _selProdGlobal(item) {
   var cotizTipo = tc.dolarConversion || 'oficial';
   var tcActual = parseFloat(tc[cotizTipo]) || 0;
   var precioARS = prod ? precioVentaCanonicoProducto(prod).precioARS : precio;
+  if (vista && Number(precioARS)!==precio) {
+    notify('El precio cambió. Volvé a buscar el producto antes de agregarlo.');
+    return;
+  }
+  advertirStockProveedorFavorito(prod);
   if (!prod && moneda === 'USD' && tcActual > 0) precioARS = precio * tcActual;
   precio = precioARS;
   moneda = 'ARS';
@@ -61399,6 +61415,7 @@ function _selProdGlobal(item) {
     delete tr.dataset.descripcionPersonalizada;
     tr.dataset.productoSeleccionNueva = '1';
     if (prod && (prod.fbKey || prod.id)) tr.dataset.productoFbKey = prod.fbKey || prod.id;
+    else delete tr.dataset.productoFbKey;
     tr.dataset.unidad = (prod && prod.unidad) || 'Unidad';
     if (vigenciaPrecio) {
       tr.dataset.precioVigencia = vigenciaPrecio.estado;
@@ -61714,7 +61731,11 @@ function renderBusqAvanz() {
     return;
   }
 
+  var mostrados = new WeakMap();
+  mostrados.set(prodData, true);
+  lista._svSeleccionCatalogo = { mostrados:mostrados, vigente:svCapturarContextoOperacion(), base:window.fbDB };
   function fila(p) {
+    mostrados.set(p, String(p.codWeb || p.urlProveedor || ''));
     var disp = stockOperativoProducto(p).general;
     var stkColor = disp > 0 ? 'var(--green)' : 'var(--text3)';
     var precio = precioVentaCanonicoProducto(p).precioARS;
@@ -61747,7 +61768,7 @@ function renderBusqAvanz() {
 function seleccionarProdAvanz(pid, cod, nombre, precio, moneda) {
   if (!_busqAvanzTR) { cerrarBusquedaAvanzada(); return; }
   // Simular la selección como si viniera del dropdown normal
-  var fakeItem = { dataset: { pid:pid, cod:cod, desc:nombre, precio:precio, moneda:moneda } };
+  var fakeItem = { avanzada:true, dataset: { pid:pid, cod:cod, desc:nombre, precio:precio, moneda:moneda } };
   _prodDropTR = _busqAvanzTR;
   _selProdGlobal(fakeItem);
   cerrarBusquedaAvanzada(false);

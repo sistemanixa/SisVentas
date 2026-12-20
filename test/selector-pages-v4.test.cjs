@@ -84,7 +84,7 @@ test('Página sin coincidencias con cursor permite continuar sin declarar agotad
   assert.equal(list.html,'unico');
 });
 for(const advanced of [false,true]){
-  function choose(duplicate){
+  function choose(duplicate,reload=false){
     const {c,list,fields,render}=fixture(advanced,135);
     const site=advanced?'pp-domicilio-seleccion':'det-dir';
     fields[site]={value:'Calle 2',textContent:'Central · Calle 2'};
@@ -98,6 +98,7 @@ for(const advanced of [false,true]){
     if(duplicate)c.prodData[134].fbKey='k0';
     fields['ba-cat']={value:'CAT'};fields['ba-marca']={value:'MARCA'};
     render();list.more.onclick();
+    if(reload)c.prodData=c.prodData.slice();
     const vm=require('node:vm');
     const callbacks=[];
     c.setTimeout=cb=>callbacks.push(cb);
@@ -110,6 +111,10 @@ for(const advanced of [false,true]){
   test('Clave distinta con código e id repetidos conserva precio y sede '+advanced,()=>{
     const {tr,price}=choose(false);
     assert.equal(tr.dataset.productoFbKey,'k134');assert.equal(price.value,234);
+  });
+  test('Recarga entre página y selección retira callback '+advanced,()=>{
+    const {tr,price,messages,callbacks}=choose(false,true);
+    assert.deepEqual(tr.dataset,{});assert.equal(price.value,'');assert.equal(messages.length,1);assert.equal(callbacks.length,0);
   });
   test('Clave ambigua no mezcla descripción y precio '+advanced,()=>{
     const {tr,price,messages,callbacks}=choose(true);
