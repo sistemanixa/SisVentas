@@ -66,6 +66,16 @@ function open({file,current,keys,beforeApply,storeFactory=Store.open,coordinated
    }
    return structuredClone(points.get(p));
   };
+  // Compression is optional. A failed equality proof can never create an OLD.
+  // Keep every independently read term when the range is not an exact match.
+  readPoint.exactSearch=(path,expected)=>{
+   live();
+   try{return view.exactSearch(path,expected)>0;}
+   catch(error){
+    if(error.message!=='Almacén de compras inconsistente')throw error;
+    return false;
+   }
+  };
   try{
    const initial={};
    for(const p of ['sisventas/config/stockFlow','sv_labor_guard','sv_purchase_protocol/config']){

@@ -52,6 +52,7 @@ async function plan({coordinatedSession,initial,readPoint,databaseId,cutId,ident
    for(const path of paths)if(old[path]!==null)set(subset,path,old[path]);
    const value=get(subset,bucket);
    if(!value||Buffer.byteLength(JSON.stringify(value))>16384)continue;
+   if(!readPoint.exactSearch?.(bucket,value))continue;
    old[bucket]=value;
    for(const path of paths)delete old[path];
   }
