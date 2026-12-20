@@ -7,7 +7,7 @@ const Transition=require('./commercial-models/sale-budget-transition.v1.js');
 const PURPOSE='sale-return-to-budget';
 function capability({enabled=false,coordinated=false,rulesDigest,originalBudget=false}={}){
  const verified=typeof rulesDigest==='string'&&/^[a-f0-9]{64}$/.test(rulesDigest);
- return {version:1,enabled:enabled===true&&coordinated===true&&verified,purpose:PURPOSE,...(originalBudget===true?{originalBudget:true}:{}),coordinated:coordinated===true,rules:{version:1,verified,digest:verified?rulesDigest:null}};
+ return {version:1,enabled:enabled===true&&coordinated===true&&verified,purpose:PURPOSE,...(originalBudget===true?{originalBudget:true,conversionCycle:1}:{}),coordinated:coordinated===true,rules:{version:1,verified,digest:verified?rulesDigest:null}};
 }
 function describe(body){
  const patch=body?.value,budgets=Object.entries(patch||{}).filter(([p,v])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&v&&typeof v==='object'&&!Array.isArray(v));

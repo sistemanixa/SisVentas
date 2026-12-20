@@ -57028,6 +57028,7 @@ async function _svCargaOperacion_moverVentaAPresupuesto(ventaId) {
     inicio=Date.now();
     if ((v.pptoOrigen||v.presupuestoId)&&!originalKey) throw Error('No se pudo identificar el presupuesto original.');
     if (originalKey&&!capability.originalBudget) throw Error('El servidor todavía no puede reabrir el presupuesto original.');
+    if (originalKey&&v.conversionId&&capability.conversionCycle!==true) throw Error('Para recuperar el estado del presupuesto hay que actualizar el servidor. La venta se conserva.');
     window.SVLaborWriteRecovery?.assertAvailable?.();
     etapaRetorno='reservar_numero';
     var lists=(window.SisVentasCompras?.state?.lists||[]).filter(function(list){return _svRegistroPerteneceVenta(list,v);}),paths=[salePath,budgetPath].concat(lists.map(function(list){return 'sisventas/listas_materiales/'+list.fbKey;})),number=originalKey?null:await reservarSiguientePptoId(),stamp=Date.now(),days=parseInt(document.getElementById('cfg-dias-venc')?.value)||10,budget;

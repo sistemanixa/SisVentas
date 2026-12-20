@@ -4,6 +4,7 @@ function fixture(mode){
  const stats={open:0,close:0,prompt:0,reserve:0,atomic:0,plans:0,published:0,navigation:0,accept:[],notes:[]};
  const sale={fbKey:'key',id:'V1',cliente:'Ficticio',total:20};
  if(mode==='missing')sale.presupuestoFbKey='original';
+ if(mode==='old-server')Object.assign(sale,{presupuestoFbKey:'original',conversionId:'1b28240e-9877-46d8-aacf-df837af55e71'});
  const c={window:null,currentUserUid:'fixture',currentUser:'A',console:{warn(){}},fbDB:{app:{options:{databaseURL:'https://example.invalid'}}},
   fbAuth:{currentUser:{uid:'fixture'}},document:{getElementById:()=>null,querySelector:()=>null},
   SisVentas:{carga:{mostrar(){stats.open++;return ()=>stats.close++;}}},_svResolverVentaRegistro:()=>sale,
@@ -60,6 +61,11 @@ test('sin evidencia previa no solicita número ni publica un estado supuesto',as
  a.match(s.notes.join(' '),/estado previo/);
 });
 
+test('el servidor previo sin ciclos no recibe la venta convertida de V4',async()=>{
+ const {stats:s,run}=fixture('old-server');await run();
+ a.equal(s.prompt,1);a.equal(s.atomic,0);a.equal(s.reserve,0);a.equal(s.published,0);
+ a.equal(s.navigation,0);a.match(s.notes.join(' '),/actualizar el servidor/);
+});
 for(const field of ['uid','id','presupuestoFbKey','conversionId'])test('la confirmación conserva el origen si se reutiliza el objeto · '+field,async()=>{
  const {stats:s,run}=fixture('changed-'+field);await run();
  a.equal(s.prompt,1);a.equal(s.plans,0);a.equal(s.published,0);a.equal(s.navigation,0);
