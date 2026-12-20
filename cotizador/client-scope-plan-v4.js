@@ -51,7 +51,7 @@ function build({actor,target,snapshot}){
  check(sites.size===group.cantidadSedes&&(all||addressOwners.has(clientKey)),'site-count');
  for(const [k,link] of Object.entries(raw[index]))if(link.clienteKey===groupKey)check(owners.has(k),'extra-index');
  for(const [k,g] of Object.entries(raw[groups]))if(k!==groupKey){
-  check(Array.isArray(g.legacyFbKeys)&&map(g.sedes)&&![g.principalLegacyFbKey,...g.legacyFbKeys,...Object.values(g.sedes).map(s=>s?.legacyFbKey)].some(x=>owners.has(x)),'shared');
+  check(Array.isArray(g.legacyFbKeys)&&(map(g.sedes)||g.sedes===undefined&&g.cantidadSedes===0)&&![g.principalLegacyFbKey,...g.legacyFbKeys,...Object.values(g.sedes||{}).map(s=>s?.legacyFbKey)].some(x=>owners.has(x)),'shared');
  }
  const selected=all?members:[clientKey],patch={},counts={clientes:0,domicilios:0,credenciales:0};
  const copy=structuredClone(snapshot),records=copy.originals;
@@ -104,8 +104,9 @@ function build({actor,target,snapshot}){
 }
 function create(){
  const reviews=new WeakMap();
- function prepare(context){
-  const {counts}=build(context);
+ function prepare(context,inspect){
+  const {counts,patch}=build(context);
+  if(inspect)inspect(structuredClone(patch));
   const sourceHash=digest(context.snapshot);
   const handle=Object.freeze({target:Object.freeze({...context.target}),counts:Object.freeze(counts),sourceHash});
   reviews.set(handle,structuredClone(context));

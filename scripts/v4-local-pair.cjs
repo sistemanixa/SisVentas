@@ -16,7 +16,10 @@ for(const file of files){
  assert(m,file);offset=end+1;data.set(file,stream.subarray(offset,offset+=Number(m[1])));offset++;
 }
 assert.equal(offset,stream.length);
-assert.equal(files.length,450,'Revisar el inventario público antes de cambiar el corte');
+const clientGroupAsset='js/core/v4/client-group-commercial.js';
+assert.equal(sha(JSON.stringify(files.filter(f=>f!==clientGroupAsset).sort())),
+ '2d658443f8b5ae192af1e849327966a645f648d3ecf0f6740a6fe465c5a0a4a2','Revisar el inventario público antes de cambiar el corte');
+assert.equal(files.filter(f=>f===clientGroupAsset).length,1,'Falta el transporte de Clientes');
 for(const [file,digest] of Object.entries({'css/sv-ui.css':'99a8a561ae294b060086813a11d0799f24d18f3de08ade20f02b5bd19d93df50','js/modules/sv-ui.js':'a67f7ce5c09770dca8cb3ae5fbe1bb46c7e249cf40b5787649eca5870e62ee74'})){
  const buf=fs.readFileSync(path.join(layer,file));assert.equal(sha(buf),digest);assert(!data.has(file));data.set(file,buf);
 }
@@ -29,6 +32,9 @@ data.set('sw.js',Buffer.from(r.next));assert(!build(names,read).summary.changed)
 const manifest=names.map(n=>[n,sha(data.get(n))]);
 const pins=JSON.parse(fs.readFileSync(path.join(server,'pins.json'),'utf8'));
 assert.equal(sha(JSON.stringify(pins)),expected,'El servidor no coincide con el corte revisado');
+for(const moduleName of ['client-group-authority-v4.js','client-group-commercial-v4.js','client-group-vault-v4.js','client-scope-plan-v4.js','legacy-client-delete-plan-v4.js']){
+ assert(Object.hasOwn(pins,moduleName),'Falta el módulo de Clientes '+moduleName);
+}
 const backend=new Map();
 for(const [file,digest] of Object.entries(pins)){
  assert(/^(Dockerfile|(?:commercial-models\/)?[\w-]+(?:\.v\d+)?\.js)$/.test(file),file);

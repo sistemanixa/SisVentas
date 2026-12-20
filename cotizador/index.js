@@ -78,6 +78,18 @@ const laborTransaction = laborRuntime.transaction;
 const laborWriteGateway=require('./labor-write-gateway').createLaborWriteGateway({auth:businessAuth,db,guard:laborRuntime.guard,store:laborRuntime.store,enabled:laborScopedEnabled,purchaseCommercialWrites:process.env.PURCHASE_COMMERCIAL_WRITES_ENABLED==='true'});
 laborRuntime.store.saleDeleteFenceReady=process.env.SALE_DELETE_FENCE_READY==='true';
 const saleDeleteAuthorize=require('./sale-delete-authorization').create({auth:firebaseAuth,db:admin.database(),enabled:laborScopedEnabled});
+const clientGroupCommercial=require('./client-group-commercial-v4').create({
+  authorize:saleDeleteAuthorize,store:laborRuntime.store,databaseURL:DATABASE_URL,
+  enabled:laborScopedEnabled&&process.env.LABOR_SCOPED_READ_ONLY!=='true'
+});
+function installClientGroupCommercial({source,cutId,databaseId}){
+  const authority=require('./client-group-authority-v4').create({databaseURL:DATABASE_URL,cutId,source});
+  const name=process.env.CLIENT_GROUP_BACKUP_BUCKET;
+  if(!name||!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name)||name===admin.app().options.storageBucket)
+    throw Error('Falta el depósito privado dedicado a Clientes.');
+  const storage=require('./client-group-vault-v4').createClientGroupVault({bucket:admin.storage().bucket(name),databaseId,cutId});
+  clientGroupCommercial.install({databaseId,cutId,authority,storage});
+}
 const saleWithdrawalMount=require('./sale-withdrawal-mount-v4').create({
   authorize:saleDeleteAuthorize,guard:laborRuntime.guard,store:laborRuntime.store,databaseURL:DATABASE_URL,
   enabled:laborScopedEnabled&&process.env.SALE_DELETE_READY==='true'
@@ -2162,6 +2174,12 @@ const server = http.createServer(async (req, res) => {
     try{const result=await claimDeleteService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
     catch(error){send(res,error.statusCode||503,{ok:false,mensaje:error.statusCode?error.message:'No se pudo confirmar el borrado. Consultá la operación antes de repetirla.',...(error.code?{code:error.code}:{})});}return;
   }
+  if(clientGroupCommercial.matches(pathname)){
+    res.setHeader('Cache-Control','private, no-store');
+    try{const result=await clientGroupCommercial.handle(req,await readBody(req,65536));send(res,200,result);}
+    catch(error){send(res,[400,401,403,405,409].includes(error.statusCode)?error.statusCode:503,{ok:false,mensaje:'Revisá la autorización, los vínculos y el respaldo de Clientes.'});}
+    return;
+  }
   if(Object.values(saleWithdrawalService.paths).includes(pathname)){
     res.setHeader('Cache-Control','private, no-store');
     try{const result=await saleWithdrawalService.handle(req,await readBody(req,2048));send(res,result.statusCode,result.body);}
@@ -2511,6 +2529,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  installClientGroupCommercial,
   installLocalSaleWithdrawal: saleWithdrawalMount.installLocal,
   verificarProveedor,
   cotizarLote,
