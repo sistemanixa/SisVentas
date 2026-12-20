@@ -1,3 +1,11 @@
+## V4 local · 20 de diciembre de 2026 · integración de las 11:47 ART
+
+* Interfaz `68573376`. El [contrato y las once huellas del servidor de ensayo](v4/candidata-20-servicio.md) documentan diferencias con la copia del 17 de diciembre y límites al revertir. Sin despliegue ni acceso a producción. La capa final de menús y búsqueda se comprueba por separado en coordinación.
+* OT en `effb8ec8`. La entrega V4 requiere revisión de stock antes del selector y al confirmar. El servicio de ensayo bloquea notas tras el archivo. Cierre con recibo y checklist independiente en memoria, doce escenarios entre referencia y candidata. La reversión depende de la capacidad del servicio. V3 no aporta la revisión de stock necesaria para detectar todas las carreras.
+* Presupuestos y cobros. El editor de cabecera comprueba la ficha seleccionada. Queda en revisión el acceso de edición de ítems. El selector conserva centavos en ARS. La consulta de recibo exige selección vigente. Pendiente conciliar referencias de conversiones con cobros históricos al cambiar de servidor.
+* Regresión acotada sobre `ade402b6`, 792 archivos, 9473 pruebas aprobadas, 52 omitidas y cuatro fallos de dependencias en las simulaciones de Cuenta y recepción de OT. En `93e75505` y `d5359648` se repusieron las funciones de aplicación y se añadieron controles de sesión anterior y custodia inactiva. Ambos grupos completos pasaron en `d5359648` con 429 y 540 pruebas. Registros locales `round20-ade402b6/group-*.tap` y `rc20-4748efbb/retro-d535-*.tap`. Falta la repetición conjunta en el corte final.
+* Se mantienen bloqueadas la publicación, la activación de historial directo, las bajas sin respaldo y la aceptación integral. La evidencia de ensayo no acredita permisos ni persistencia comercial.
+
 ## V4 local · 20 de diciembre de 2026 · primera candidata de integración
 
 * Rama local `codex/v4-integral-1912`, base `4748efbb`, interfaz agrupada `be61d27c` y comprobación previa a transmitir en `d5171633`. Sin publicación. Coordinación prepara por separado el paquete de 452 archivos con la capa visual. El inventario de esta rama tiene 450 recursos. La caché del segundo debe recalcularse en cada armado.
