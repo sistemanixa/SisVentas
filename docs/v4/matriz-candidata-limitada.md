@@ -39,6 +39,8 @@ El corte `18e04c06` actualiza la referencia visible en Listas sin modificar la d
 
 ## Condiciones de salida de Compras
 
+La [matriz de autoridad](autoridad-recepcion-85ee.md) distingue los permisos del operador, el emisor y el proyector e identifica los cinco controles de recepción vinculada.
+
 La interfaz limitada deja consultar y verificar. El registro de recepción requiere un proveedor habilitado. La variante estricta de cliente se comprobó aparte sobre `85eea3b3` en 26 escenarios. No se incluyó en el paquete. Las pestañas anteriores conservan el código cargado y pueden desconocer intentos de otra versión. El cambio de caché por sí solo no excluye esas escrituras.
 
 Con el índice financiero activo, las reglas locales A5AF4D9C y 14968e98 exigen que la escritura financiera tenga versión 1 y carezca del identificador de proyección de Compras. El proyector presenta versión 0 y el identificador. Hasta una recepción vinculada que sólo incorpora la marca de operación cambia la huella de venta. No hay una combinación de autoridades validada para ese lote. La ausencia total comprobada del índice evita esos destinos en el ensayo. No retirar índices para obtener ese resultado.
