@@ -67,7 +67,7 @@ return function create(root){
  function rememberSnapshot(ot){if(!ot?.fbKey)return;confirmed.delete(ot.fbKey);confirmed.set(ot.fbKey,{...identity(),signature:signature(ot)});while(confirmed.size>4)confirmed.delete(confirmed.keys().next().value);refreshNotice(ot.fbKey);}
  function snapshotStatus(ot){const id=ot?.fbKey,pending=intents.get(id),saved=confirmed.get(id);if(pending&&same(pending))return 'pending';if(saved&&!same(saved)){confirmed.delete(id);return null;}return saved?(saved.signature===signature(ot)?'confirmed':'changed'):null;}
  function refreshNotice(id,showUnknown=false){if(!root.otHuellaDetalle||!root._otDetalleHuella||!root.document)return;const current=(root.otData||[]).find(o=>o.fbKey===id);if(!current||![current.fbKey,current.id].includes(root.otActualId))return;const detail=root.document.getElementById('ot-detalle-view'),notice=root.document.getElementById('ot-aviso-cambio-externo');if(!notice||detail?.style.display!=='block')return;const status=snapshotStatus(current),next=signature(current);if(status==='confirmed'){root._otDetalleHuella=next;notice.style.display='none';}else if((status==='changed'||showUnknown&&status===null)&&next!==root._otDetalleHuella)notice.style.display='flex';}
- async function prepare(context,{kind='custody'}={}){
+ async function prepare(context,{kind='custody',stockIndexes}={}){
   if(route(kind)==='direct')return direct.prepare(context,{kind});
   const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,db=root.fbDB,permissionRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision,epoch=root._svOperacionesSesionEpoch||0;
   const check=()=>{if(!uid||user?.uid!==uid||root.currentUserUid!==uid||root.fbAuth?.currentUser!==user||root.currentRole!==role||root.fbDB!==db||root.PERMISOS_ROLES?.[role]?.indiceRevision!==permissionRevision||root._impersonacionOriginal||(root._svOperacionesSesionEpoch||0)!==epoch)throw Error('La sesión cambió. Volvé a abrir la OT.');};check();
@@ -77,12 +77,17 @@ return function create(root){
   const response=await root.fetch(base+'/ot/ciclo/disponible?otKey='+encodeURIComponent(context.fbKey)+'&kind='+encodeURIComponent(kind),{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
   const data=await response.json();check();
   if(!response.ok||data.ok!==true||data.ready!==true||data.version!==1)throw Error(data.mensaje||'El circuito de OT está pendiente de habilitar. No se movió stock.');
-  const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true}),revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
+  const revision=context._svListRevision??0,hasSource=['expectedOTHash','otKey','otRevision'].some(key=>Object.hasOwn(data,key));
   if(hasSource&&(!/^[a-f0-9]{64}$/.test(data.expectedOTHash||'')||data.otKey!==context.fbKey||!Number.isSafeInteger(data.otRevision)||data.otRevision<0||data.otRevision!==revision))throw Error('La OT cambió. Volvé a abrirla antes de guardar.');
+  const proof=data.stockProof;
+  const stockChecked=kind==='delivery'&&hasSource&&data.atomicStock===true&&
+   Array.isArray(stockIndexes)&&stockIndexes.length>0&&proof!==null&&typeof proof==='object'&&!Array.isArray(proof)&&
+   stockIndexes.every(i=>Number.isSafeInteger(i)&&i>=0&&Object.hasOwn(proof,i)&&typeof proof[i]==='string'&&/^[a-f0-9]{64}$/.test(proof[i]));
+  const capability=Object.freeze({ready:true,version:data.version,atomicStock:data.atomicStock===true,...(stockChecked?{stockChecked:true}:{})});
   // Some callers prepare the same row object but omit the returned capability.
   // Never guess between preparations, even if their revisions match.
   if(kind==='delivery')implicitDelivery.set(context,implicitDelivery.has(context)?null:capability);
-  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,stockProof:data.stockProof,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
+  preparations.set(capability,{uid,user,role,db,permissionRevision,epoch,otKey:context.fbKey,revision,kind,stockProof:hasSource&&data.atomicStock===true&&proof&&typeof proof==='object'&&!Array.isArray(proof)?Object.freeze({...proof}):undefined,hash:hasSource?data.expectedOTHash:null,used:false});return capability;
  }
  async function save(context,draft,{kind='custody',action='',prepared}={}){
   if(route(kind)==='direct'){
@@ -122,7 +127,7 @@ return function create(root){
     command.stockProof={};
     for(const {index} of changes.entregas){
      const hash=preparation.stockProof?.[index];
-     if(!/^[a-f0-9]{64}$/.test(hash))throw Error('No se pudo verificar el stock. Volvé a preparar la entrega.');
+     if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('No se pudo verificar el stock. Volvé a preparar la entrega.');
      command.stockProof[index]=hash;
     }
    }

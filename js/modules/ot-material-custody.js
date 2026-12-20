@@ -676,10 +676,14 @@
         return {index:m._indice,description:String(m.desc || m.descripcion || m.cod || 'Material'),unit:m.unidad,pending:quantitySum([quantity(m),-n(m.entregada)])};
       });
       // Capture the service stock version before the user confirms quantities.
-      var capability = window.SVOTLifecycle.route?.('delivery')==='service' ? await window.SVOTLifecycle.prepare(ot,{kind:'delivery'}) : null;
+      var lifecycle=window.SVOTLifecycle, route=lifecycle.route?.('delivery');
+      if (route!=='direct' && route!=='service' && (route!==undefined || window.SISVENTAS_FUNCTIONS?.cotizadorProveedor)) throw Error('Actualizá el módulo de entrega antes de continuar.');
+      var capability = route==='service' ? await lifecycle.prepare(ot,{kind:'delivery',stockIndexes:rows.map(function(row){return row.index;})}) : null;
+      if (route==='service' && capability?.stockChecked!==true) throw Error('No se pudo verificar la versión de stock. Actualizá el servicio antes de entregar.');
       if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
       var chosen = await window.SVOTDeliverySelection.choose({rows:rows,technician:ot.tecnico,valid:valid});
       if (!chosen) return;
+      if (lifecycle!==window.SVOTLifecycle || route!==lifecycle.route?.('delivery')) throw Error('Cambió el servicio. Volvé a preparar la entrega.');
       if (!valid()) throw Error('La sesión o los materiales cambiaron. Volvé a abrir la OT.');
       finish = window.SisVentas?.carga?.mostrar?.('Registrando entrega y remito…',{persistirAlNavegar:true});
       if (!capability) capability = await window.SVOTLifecycle.prepare(ot,{kind:'delivery'});
