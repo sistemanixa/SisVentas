@@ -50064,8 +50064,12 @@ window.filtrarClientesDuplicadoPpto = filtrarClientesDuplicadoPpto;
 window.seleccionarClienteDuplicadoPpto = seleccionarClienteDuplicadoPpto;
 window.confirmarDuplicadoPresupuesto = confirmarDuplicadoPresupuesto;
 
-function abrirEditorPpto(id) {
-  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){abrirEditorPpto(id);});
+function abrirEditorPpto(id, origenDetalle) {
+  if (origenDetalle && !origenDetalle._svEdicionVigente?.(id)) {
+    notify('La ficha cambió. Volvé a abrir el presupuesto antes de editar.');
+    return;
+  }
+  if(window.SV_BUDGET_NOTICES_LOCAL===true&&window._svBudgetNoticeDetailHost?.needsFormData(id))return window._svBudgetNoticeDetailHost.enterForm(id,function(){abrirEditorPpto(id, origenDetalle);});
   toggleImagenComprobante('ppto', false);
   var p = buscarPptoPorRef(id);
   if (!p) { notify('Presupuesto no encontrado o número duplicado. Abrilo nuevamente desde la lista.'); return; }
@@ -50246,8 +50250,19 @@ function verPpto(id) {
       botonImagenComprobante('ppto') +
       '<button class="btn btn-sm" onclick="imprimirPresupuestoDesdeListado(window.pptoActualId)"><i class="ti ti-printer"></i> Vista previa / imprimir</button>' +
       (puedeEditarPresupuestoPermiso(p)
-        ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirEditorPpto(\'' + escapeHTML(p.fbKey||p.id||'') + '\')"><i class="ti ti-edit"></i> Editar</button>'
+        ? '<button class="btn btn-sm" style="color:var(--blue);border-color:var(--blue)" onclick="abrirEditorPpto(this._svPresupuestoRef,this)"><i class="ti ti-edit"></i> Editar</button>'
         : '');
+    var editar = headerAcciones.querySelector?.('button[onclick^="abrirEditorPpto"]');
+    if (editar) {
+      var refEdicion = p.fbKey || p.id, versionEdicion = JSON.stringify(p), vistaEdicion = _pptoContextoVista();
+      editar._svPresupuestoRef = refEdicion;
+      editar._svEdicionVigente = function(ref) {
+        if (ref !== refEdicion || !editar.isConnected || !headerAcciones.contains(editar) || !vistaEdicion() || pptoActualId !== refEdicion) return false;
+        var actual = buscarPptoPorRef(refEdicion);
+        return !!actual && !actual.ventaFbKey && !actual.ventaGeneradaId && !actual.ventaGeneradaFbKey &&
+          JSON.stringify(actual) === versionEdicion;
+      };
+    }
   }
   var productosAcciones = document.getElementById('ppto-det-productos-acciones');
   if (productosAcciones) productosAcciones.innerHTML = puedeVerMargenPresupuesto()
