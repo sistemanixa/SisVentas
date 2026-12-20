@@ -171,7 +171,15 @@ compare('_selProdGlobal',[
   ], []],
   [78, [
     "    else delete tr.dataset.productoFbKey;"
-  ], []]
+  ], []],
+  [121, [
+    "      if (priceInp.dataset.moneyInit) {",
+    "        if (moneda === 'ARS') _setMontoInput(priceInp, precio);",
+    "        else { priceInp.dataset.raw = String(precio); _refrescarMoneyVisual(priceInp); }",
+    "      }"
+  ], [
+    "      if (priceInp.dataset.moneyInit) { priceInp.dataset.raw = String(precio); _refrescarMoneyVisual(priceInp); }"
+  ]]
 ], 'f344e8afec95f05517c8b289c666144508cfa784e3da8e7946b6dbd20e98fddc');
 
 compare('_svRenderClassicResults',[

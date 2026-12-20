@@ -61508,7 +61508,10 @@ function _selProdGlobal(item) {
       } else {
         delete priceInp.dataset.precioUsd;
       }
-      if (priceInp.dataset.moneyInit) { priceInp.dataset.raw = String(precio); _refrescarMoneyVisual(priceInp); }
+      if (priceInp.dataset.moneyInit) {
+        if (moneda === 'ARS') _setMontoInput(priceInp, precio);
+        else { priceInp.dataset.raw = String(precio); _refrescarMoneyVisual(priceInp); }
+      }
       var priceCell = priceInp.parentElement;
       var usdTag = priceCell ? priceCell.querySelector('.usd-tag') : null;
       if (usdTag) usdTag.remove();
