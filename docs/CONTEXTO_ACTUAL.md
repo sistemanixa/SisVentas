@@ -1,3 +1,11 @@
+## V4 local · 19 de diciembre de 2026 · confirmación y reinicio
+
+* Interfaz 2394e214. Cuenta descarta respuestas de otra sede. Cobranzas vuelve a identificar el cobro tras la confirmación y el motivo. Cancelar no envía una anulación. En 4c76eab7 se retiran confirmaciones de baja vencidas y se comprueba la autorización antes de mostrar el identificador del diario. La variante paginada de 3f522b6e permanece fuera del arranque.
+* En 5ee4dd1c se contrasta la sesión del anfitrión de Compras y el sobre V2. En 7fc4d872 un proceso nuevo recupera la decisión desde SQLite con claves públicas. La prueba de dos procesos observa una sola baja. En f1e40b7a la actualización de historial lee el contenido de las ventas afectadas y conserva dos marcas por venta y una cobertura común. Requiere un padrón inicial completo.
+* [Medición y reconstrucción puntual](v4/escritor-puntual-f2-f4.md), [condiciones de transición de Compras](v4/activacion-oc-coordinada.md) y [condiciones de baja por sede y por grupo](v4/activacion-baja-coordinada.md). Son ensayos con documentos ficticios, sin autorización comercial ni servicio remoto instalado.
+* Regresión local de 78135470 con 1860 archivos seleccionados de Node, 18 383 controles aprobados, 76 omitidos y un fallo de identidad de la compra. En fe35ef0f se separaron el diario antiguo sin base y el nuevo por base y usuario. Los 49 controles focales pasaron. El filtro dejó otros 321 archivos fuera de esa ejecución, entre ellos navegadores, emuladores y operaciones excluidas. No sumar lotes con solapamientos.
+* Pendientes de activación y validación por rol. Conservar sin conectar los proveedores de laboratorio. Para una siguiente revisión verificar la versión completa, el cierre de diálogos y recibos al cambiar de base, la reconstrucción al intercalar compras y pagos y el retiro de escritores anteriores antes de usar cualquier configuración nueva.
+
 ## V4 local · 19 de diciembre de 2026 · revisión de accesos y recuperación
 
 * En c56a21b0 se revisaron las 114 operaciones pendientes. De las 51 diferencias de transporte se corrigieron 48, se conservó la consulta de sesión por servidor y se excluyeron dos referencias fiscales. Para consultar el estado ejecutar `node scripts/v4-coverage/current-references.cjs`. La clasificación estática no concede permisos ni acredita operaciones.
