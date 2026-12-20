@@ -35804,9 +35804,9 @@ function mostrarMenuPptoFlotante(pptoId, anchorBtn) {
   var puedeAnular = typeof window.tienePermiso === 'function'
     ? window.tienePermiso('presupuestos.anular')
     : false;
-  var puedeEliminar = typeof window.tienePermiso === 'function'
-    ? window.tienePermiso('presupuestos.eliminar')
-    : false;
+  var puedeEliminar = p.estado !== 'convertido' &&
+    !['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId'].some(k => p[k] != null && p[k] !== '') &&
+    typeof window.tienePermiso === 'function' && window.tienePermiso('presupuestos.eliminar');
   var menu = document.createElement('div');
   menu.id = 'ppto-menu-global';
   menu.className = 'ppto-dropdown-menu ppto-menu-floating';
@@ -49966,9 +49966,9 @@ function renderPptoAccionesTabla(p) {
   var puedeAnular = typeof window.tienePermiso === 'function'
     ? window.tienePermiso('presupuestos.anular')
     : false;
-  var puedeEliminar = typeof window.tienePermiso === 'function'
-    ? window.tienePermiso('presupuestos.eliminar')
-    : false;
+  var puedeEliminar = p.estado !== 'convertido' &&
+    !['ventaFbKey','ventaGeneradaFbKey','ventaId','ventaGeneradaId'].some(k => p[k] != null && p[k] !== '') &&
+    typeof window.tienePermiso === 'function' && window.tienePermiso('presupuestos.eliminar');
   function boton(titulo, icono, accion, clase) {
     return '<button type="button" class="btn btn-sm ppto-row-action '+(clase||'')+'" title="'+titulo+'" aria-label="'+titulo+'" data-ppto-action="'+accion+'" data-ppto-ref="'+ref+'"><i class="ti '+icono+'"></i><span class="sv-mobile-action-label">'+titulo+'</span></button>';
   }
@@ -50997,7 +50997,7 @@ function pptoAccionPermitidaParaRol(p, accion) {
   if (!p || !accion) return false;
   if (accion === 'convertir_venta') {
     return ['aprobado_int','enviado','visto','aceptado'].includes(p.estado) &&
-      !p.ventaId && !p.ventaFbKey && !p.ventaGeneradaFbKey &&
+      !p.ventaId && !p.ventaFbKey && !p.ventaGeneradaId && !p.ventaGeneradaFbKey &&
       p.requiereAprobacion !== true && !pptoEstaVencidoParaActualizar(p) &&
       typeof window.tienePermiso === 'function' &&
       window.tienePermiso('presupuestos.editar', { presupuesto:p }) &&
