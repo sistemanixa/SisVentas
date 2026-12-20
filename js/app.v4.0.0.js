@@ -49610,9 +49610,17 @@ window.SVBudgetLevels = (function(){
   function begin(origin){
     editor={origin:origin,valid:scope(),signature:signature(),key:window._pptoEditandoFbKey};
     mount();
+    return editor;
+  }
+  function retirarAvisoEditor(entry){
+    var aviso=by('notif'), cerrar=entry?.cerrarAviso;
+    if(typeof cerrar!=='function'||aviso?._svHideNotice!==cerrar)return;
+    cerrar();
+    if(aviso._svHideNotice===cerrar)aviso.replaceChildren?.();
   }
   function retire(){
     cancelAnchor?.();
+    retirarAvisoEditor(editor);
     if(!list&&!editor&&!detail)return;
     detach();
     editor=detail=list=closing=null;
@@ -49651,7 +49659,7 @@ window.SVBudgetLevels = (function(){
       editor=null;
       var origin=entry?.origin;
       // El cierre capturado por notify sólo retira su propio mensaje si sigue vigente.
-      origin?.retirarAviso?.();
+      retirarAvisoEditor(entry);
       if(!saved && origin && origin.valid() && origin.key===window._pptoEditandoFbKey){
         var record=buscarPptoPorRef(origin.key);
         if(record && record.fbKey===origin.key){
@@ -50435,13 +50443,13 @@ function abrirEditorPpto(id, origenDetalle, posicionInicial) {
     }
     if (typeof calcPpTotales === 'function') calcPpTotales();
     if (window.svDrafts) window.svDrafts.begin('presupuesto');
-    window.SVBudgetLevels?.begin(returnPoint);
+    var nivelEditor=window.SVBudgetLevels?.begin(returnPoint);
     if (origenDetalle && (document.activeElement === document.body || document.activeElement === origenDetalle)) {
       document.getElementById('pp-titulo-solucion')?.focus?.({preventScroll:true});
     }
     var avisoEditor=document.getElementById('notif'), previo=avisoEditor?._svHideNotice;
     notify('Editando presupuesto ' + (p.id||'') + ' — guardá cuando termines');
-    if(returnPoint && avisoEditor?._svHideNotice!==previo)returnPoint.retirarAviso=avisoEditor._svHideNotice;
+    if(nivelEditor && avisoEditor?._svHideNotice!==previo)nivelEditor.cerrarAviso=avisoEditor._svHideNotice;
     return true;
   }
 }

@@ -108,3 +108,22 @@ for(const newer of [false,true])test('Misma ficha repintada al cargar · aviso p
  a.ok(Math.abs(f.edit().getBoundingClientRect().top-527.27)<1);
  a.equal(removed,newer?0:1);
 });
+for(const event of ['salir','role-changed','session-ended','permissions-changed','database-changed','session-changed']){
+ for(const newer of [false,true])test('Aviso de edición · '+event+' · posterior '+newer,()=>{
+  const f=fixture(),{c,doc}=f;
+  c.volverListaPpto();
+  const n=doc.createElement('div');
+  n.id='notif';doc.body.appendChild(n);
+  n.replaceChildren=(...nodes)=>{n.textContent=nodes.at(-1)?.textContent||''};
+  doc.createTextNode=s=>Object.assign(doc.createElement('span'),{textContent:s});
+  c.notifT=null;c.clearTimeout=()=>{};c.setTimeout=()=>1;
+  load(c,['notify']);
+  a.equal(c.abrirEditorPpto('key11'),true);
+  a.match(n.textContent,/Editando presupuesto P-QA-11/);
+  if(newer)c.notify('Mensaje posterior');
+  if(event==='salir')c.volverListaPpto();
+  else doc.dispatchEvent({type:'sisventas:'+event});
+  a.equal(n.classList.contains('show'),newer);
+  a.equal(n.textContent,newer?' Mensaje posterior':'');
+ });
+}
