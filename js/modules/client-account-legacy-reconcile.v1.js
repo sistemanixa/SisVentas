@@ -1,6 +1,7 @@
 (function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SVClientAccountLegacyReconcile=api.install(root);})(typeof window==='object'?window:globalThis,function(){'use strict';
 function install(root){
- const doc=root.document,events=['sisventas:data-state-changed','sisventas:page-changed','sisventas:role-changed','sisventas:session-ready','sisventas:session-ended','visibilitychange'];
+ const retireEvents=['sisventas:role-changed','sisventas:session-ready','sisventas:session-ended','sisventas:session-changed','sisventas:database-changed','sisventas:permissions-changed'];
+ const doc=root.document,events=['sisventas:data-state-changed','sisventas:page-changed','visibilitychange',...retireEvents];
  let ticket=0,pending=null,last=null,ended=false,disposed=false;
  function capture(){
   const host=root.SVClientAccountHost;
@@ -52,7 +53,7 @@ function install(root){
   if(event?.type==='sisventas:session-ready')ended=false;
   // Security lifecycle events retire old work; only a subsequent data event
   // may reconcile the replacement actor's data.
-  if(['sisventas:session-ended','sisventas:session-ready','sisventas:role-changed'].includes(event?.type)){ticket++;pending=null;last=null;return;}
+  if(retireEvents.includes(event?.type)){ticket++;pending=null;last=null;return;}
   const actor=capture();
   if(!actor){ticket++;pending=null;last=null;return;}
   if(event&&event.type!=='sisventas:data-state-changed')last=null;

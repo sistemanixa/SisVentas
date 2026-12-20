@@ -141,3 +141,33 @@ for(const mode of ['ready','late','uid','revision','db','route','other','missing
   else assert.deepEqual(opens,[]);
  });
 }
+for(const change of ['permissions-changed','database-changed','session-changed','session-ended','role-changed','otra cuenta','sin cambio']){
+ test('Retorno sin datos · descarte definitivo · '+change,async()=>{
+  const f=fixture(),r=f.root,d=r.document,opened=[];
+  let page='cuentacorriente',checks=0;
+  d.querySelector=()=>null;
+  f.node('page-cobranzas').dataset={};
+  Object.assign(r,{_svEsPaginaActiva:id=>id===page,_svNavegandoAtras:false,_ccFiltroActual:'todos',_cobFiltroActual:'todos',_cobPaginaActual:1,
+   showPage(id){page=id;f.emit('sisventas:page-changed');},svNavegarDirecto(id,cb){r.showPage(id);cb();},
+   setFiltroCC(){},setFiltroCob(){},volverListaCuentaCorriente(){f.node('cc-detail').style.display='none';},
+   _ccCuentaKeyActual:'ficticio',_ccExtractoActual:{movimientos:[{tipo:'Pago',pagos:['p']}]},_cobroPagoPorKey:()=>({}),
+   SVClientAccountHost:{legacyReady:true,async openLegacyReturn(id,valid){if(valid())opened.push(id);}}
+  });
+  for(const name of ['svCapturarContextoOperacion','_ccLimpiarCobroSeleccionado','_ccRetirarRetornoAnterior','abrirCobroDesdeCuentaCorriente','volverACuentaDesdeCobro'])vm.runInContext(functionSource(name),r);
+  const api=r.SVClientAccountLegacyReconcile=f.start(),resume=api.resumePayment;
+  api.resumePayment=ret=>resume({...ret,vigente(){checks++;return ret.vigente();}});
+  r.abrirCobroDesdeCuentaCorriente(0);f.flush();
+  assert.equal(page,'cobranzas');r.volverACuentaDesdeCobro();f.flush();
+  assert.equal(page,'cuentacorriente');assert.ok(checks);assert.deepEqual(opened,[]);
+  const before=checks;
+  if(change==='otra cuenta'){
+   r.showPage('dashboard');r._ccCuentaKeyActual='otra';r.showPage('cuentacorriente');
+  }else if(change!=='sin cambio'){
+   r.permisoModulo=()=>false;f.emit('sisventas:'+change);r.permisoModulo=()=>true;
+   if(change==='session-ended')f.emit('sisventas:session-ready');
+  }
+  f.setReady(true);f.emit();f.flush();await Promise.resolve();
+  assert.deepEqual(opened,change==='sin cambio'?['ficticio']:[]);
+  if(change!=='sin cambio')assert.equal(checks,before,'la conciliación volvió a consultar el retorno retirado');
+ });
+}
