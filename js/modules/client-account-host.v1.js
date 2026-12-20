@@ -87,7 +87,8 @@ function install(root){
  function endList(){listPending=false;const body=el('cc-tbody');if(body){body.style.visibility='';body.removeAttribute('aria-busy');body.removeAttribute('inert');}}
  function clear(message='Cargando cuentas…'){if(el('cc-age-filter'))el('cc-age-filter').disabled=true;el('cc-tbody')?.replaceChildren();el('cc-movimientos')?.querySelector('tbody')?.replaceChildren();for(const id of ['cc-met-clientes','cc-met-deuda','cc-met-vencidos','cc-total','cc-cobrado','cc-saldo'])text(id,'—');text('cc-contador',message);for(const id of ['cc-nombre','cc-avatar','cc-estado-lbl','cc-extracto-periodo-info'])text(id,'');el('cc-detail')?.setAttribute('inert','');preparedSales=null;}
  function cancel(){closeAge();closeDetailOpening();stopClient();opening=null;boot=null;paymentRefreshing=false;deferredRefresh=false;epoch++;detailSequence++;listPending=false;list.revision=null;if(detail)detail.revision=null;sourceTokens.forEach(s=>s?.cancel());sourceTokens=[];reader?.reset();pending=null;stop?.();stop=null;clearTimeout(searchTimer);searchTimer=null;preparedSales=null;}
- function reset(){clearPaymentReturn();retireAvailability();if(el('cc-admin-metrics'))el('cc-admin-metrics').hidden=true;suspended=null;writeScope=null;blockedView(false);const wasNative=enabled===true;if(wasNative&&el('modal-pago-cuenta'))root.cerrarPagoCuentaCorriente?.();cancel();enabled=null;boot=null;reader=null;totals=null;verifiedList=null;list={rows:[],cursor:null,stack:[]};detail=null;selectedClient=null;observed='';contextKey='';bootContext=null;bootstrapGeneration=null;bootstrapSupported=false;scopeAttempts.clear();if(wasNative){root._ccMapActual={};root._ccExtractoActual=null;}if(claimed){claimed=false;root.SVDataReadiness?.invalidate?.(sources());}clear('');revealRetainedProjection();}
+ let recoveryView=null;
+ function reset(){recoveryView=null;clearPaymentReturn();retireAvailability();if(el('cc-admin-metrics'))el('cc-admin-metrics').hidden=true;suspended=null;writeScope=null;blockedView(false);const wasNative=enabled===true;if(wasNative&&el('modal-pago-cuenta'))root.cerrarPagoCuentaCorriente?.();cancel();enabled=null;boot=null;reader=null;totals=null;verifiedList=null;list={rows:[],cursor:null,stack:[]};detail=null;selectedClient=null;observed='';contextKey='';bootContext=null;bootstrapGeneration=null;bootstrapSupported=false;scopeAttempts.clear();if(wasNative){root._ccMapActual={};root._ccExtractoActual=null;}if(claimed){claimed=false;root.SVDataReadiness?.invalidate?.(sources());}clear('');revealRetainedProjection();}
  function suspendVisibility(){
   if(bootContext&&(bootContext.auth!==capture().auth||bootContext.db!==capture().db||contextKey!==key()||!allowed())){reset();return;}
   const warm=active()&&!!totals&&!!verifiedList&&!pending&&!listPending&&list.revision!=null&&(!detail||detail.revision!=null)&&!el('modal-pago-cuenta');
@@ -265,6 +266,22 @@ function install(root){
  doc.addEventListener('sisventas:page-changed',()=>{if(!target()&&(route()!=='cobranzas'||paymentPoint?.restoring))clearPaymentReturn();});
  for(const event of ['sisventas:permissions-changed','sisventas:session-changed'])doc.addEventListener(event,clearPaymentReturn);
  for(const event of ['sisventas:session-ended','sisventas:role-changed'])doc.addEventListener(event,reset);
+ // Tras recargar ya no existe la promesa que emite commercial-write-confirmed.
+ // La consulta sólo invalida la vista. Los importes siempre salen del lector.
+ doc.addEventListener('sisventas:labor-write-recovery',event=>{
+  const state=event.detail;
+  if(state?.status==='checking'){
+   recoveryView=active()&&!doc.hidden&&!root._pagoCuentaGuardando&&state.uid===root.currentUserUid?
+    {actor:capture(),epoch,detail,account:root._ccCuentaKeyActual,client:root._ccClienteKeyActual}:null;
+   return;
+  }
+  const view=recoveryView;
+  recoveryView=null;
+  if(!view||state!==null||!active()||view.epoch!==epoch||view.detail!==detail||
+     view.account!==root._ccCuentaKeyActual||view.client!==root._ccClienteKeyActual||
+     !sameWriteActor(view.actor,capture()))return;
+  void refresh();
+ });
  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)suspendVisibility();else resumeVisibility();});doc.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active()&&!doc.hidden)void refresh();else if(suspended)suspended.warm=false;});
  return Object.freeze({get claimed(){return target()&&allowed()&&(claimed||currentEntry(opening));},active,canRetainView,coordinated:()=>writeCoordinationObserved||coordinationObserved||(sameWriteActor(writeScope?.actor,capture())?writeScope.coordinated:enabled===true&&contextKey===key()),prepareWrite,start,ensure(...args){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return enter(...args);},refresh(){if(availabilityStatus==='error'){availabilityStop?.retry?.();return;}return refresh();},reset});
 }

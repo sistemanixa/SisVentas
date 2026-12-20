@@ -103,6 +103,10 @@ test('cerrar y abrir la ventana real de Cuenta corriente descarta sólo un inten
  load(f.c,['cerrarPagoCuentaCorriente','abrirPagoCuentaCorriente']);
  f.c.cerrarPagoCuentaCorriente();assert.equal(f.c._ccPagoIntento,null);assert.equal(modal,null);
  f.c.abrirPagoCuentaCorriente();assert.ok(modal);assert.equal(f.c._ccPagoIntento,null);assert.ok(previous);
+ const count=f.calls.length;
+ f.c._ccClienteKeyActual='c2';await f.start();assert.equal(f.calls.length,count);
+ assert.match(f.notices.at(-1),/cuenta cambió/);
+ f.c._ccClienteKeyActual='c1';
  const current=modal;f.c._ccPagoIntento=previous;f.c.SVLaborWriteRecovery={assertAvailable(){throw Error('Consultar operación');}};f.c.abrirPagoCuentaCorriente();assert.equal(modal,current);assert.equal(f.c._ccPagoIntento,previous);
 });
 
@@ -153,4 +157,45 @@ test('Ficha reconvertida con mismo número y otra conversión no inicia cobro',a
  f.c.ventasList=[sale];
  f.nodes['cob-venta']._svCobroOrigen={key:sale.fbKey,id:sale.id,presupuestoFbKey:'pp',conversionId:'cycle1',vigente:()=>true};
  await f.start();assert.equal(f.calls.length,0);assert.equal(f.keysReserved,0);assert.match(f.notices[0],/selección cambió/);
+});
+for(const stage of ['adjunto','acuse'])test('F5 · dos ventas, misma pantalla y cambio de sede durante '+stage,async()=>{
+ const f=fixture('cuenta'),c=f.c,gate=deferred(),sale=c._svResolverVentaRegistro();
+ c._ccCuentaKeyActual='cuenta-A';
+ c._ccPlanImputacion=()=>({plan:[sale,{...sale,fbKey:'v2',id:'V-2'}].map(venta=>({venta,monto:20,saldoAnterior:60,saldoRestante:40})),sinImputar:0});
+ let closes=0;c.cerrarPagoCuentaCorriente=()=>closes++;
+ f.setError(null);
+ if(stage==='adjunto')f.setFileGate(gate.promise);else f.setSendGate(gate.promise);
+ const job=f.start();await flush();
+ c._ccClienteKeyActual='c2';c._ccCuentaKeyActual='cuenta-B';
+ gate.resolve();await job;
+ assert.equal(f.calls.length,stage==='adjunto'?0:1);
+ if(f.calls.length){
+  assert.equal(f.calls[0].cabecera.clienteFbKey,'c1');
+  assert.deepEqual(f.calls[0].solicitudes.map(x=>x.ventaFbKey),['v1','v2']);
+ }
+ assert.equal(closes,0);assert.deepEqual(f.notices,[]);
+ assert.equal(c._pagoCuentaGuardando,false);
+});
+test('F5 · dos ventas, el mismo pendiente bloquea otra ficha, el retorno y la recarga',async()=>{
+ const {create}=require('../js/core/labor-write-recovery');
+ const f=fixture('cuenta'),c=f.c,mem=new Map(),sale=c._svResolverVentaRegistro(),sends=[];
+ c.sessionStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)};
+ c._ccPlanImputacion=()=>({plan:[sale,{...sale,fbKey:'v2',id:'V-2'}].map(venta=>({venta,monto:20,saldoAnterior:60,saldoRestante:40})),sinImputar:0});
+ const recovery=c.SVLaborWriteRecovery=create(c);
+ c.registrarCobrosCanonicos=options=>recovery.execute({uid:'u',id:options.grupoPago,digest:'b'.repeat(64)},async()=>{
+  sends.push(copy(options));throw Error('acuse perdido');
+ },()=>{});
+ const pending=f.start();await flush();
+ assert.equal(sends.length,1);assert.equal(sends[0].solicitudes.length,2);
+ for(const key of ['c2','c1']){
+  c._ccClienteKeyActual=key;
+  assert.throws(()=>c._cobroReiniciarIntento('cuenta'),{code:'SV_LABOR_PENDING_OPERATION'});
+  await f.start();
+ }
+ assert.equal(sends.length,1);
+ recovery.clear();await pending;c._cobroLimpiarIntentosSesion();
+ const restored=c.SVLaborWriteRecovery=create(c);
+ assert.throws(()=>c._cobroReiniciarIntento('cuenta'),{code:'SV_LABOR_PENDING_OPERATION'});
+ assert.equal(restored.state().id,sends[0].grupoPago);
+ assert.equal(sends.length,1);
 });

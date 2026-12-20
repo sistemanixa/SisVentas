@@ -29415,6 +29415,7 @@ function abrirPagoCuentaCorriente() {
   var medios = (MEDIOS_PAGO_CONFIG || []).map(function(m){ var n=String(m.nombre||''); return '<option value="'+escapeHTML(n)+'">'+escapeHTML(formatoMedioPago(n))+'</option>'; }).join('');
   var modal = document.createElement('div');
   modal.id = 'modal-pago-cuenta';
+  modal._ccOrigenPago = {db:window.fbDB,cuenta:window._ccCuentaKeyActual,cliente:window._ccClienteKeyActual,vigente:svCapturarContextoOperacion()};
   modal.className = 'modal-overlay open';
   modal.style.display = 'flex';
   modal._ccFocoAnterior = document.activeElement;
@@ -29453,6 +29454,12 @@ async function _ccGuardarPagoAcotado(grupo, solicitudes, cabecera, comprobante) 
 
 async function confirmarPagoCuentaCorriente() {
   if (window._pagoCuentaGuardando) return;
+  var origenCuenta = document.getElementById('modal-pago-cuenta')?._ccOrigenPago;
+  var basePago = window.fbDB, cuentaPago = window._ccCuentaKeyActual, clientePago = window._ccClienteKeyActual;
+  if (origenCuenta && (!origenCuenta.vigente() || origenCuenta.db !== basePago || origenCuenta.cuenta !== cuentaPago || origenCuenta.cliente !== clientePago)) {
+    notify('La cuenta cambió. Cerrá el formulario y volvé a abrir la cuenta correcta.');
+    return;
+  }
   if (window._ccPagoIntento?.confirmado) { notify('Este pago ya está guardado. Abrí una nueva carga para registrar otro.');return; }
   var monto = getMontoRaw(document.getElementById('ccp-monto'));
   var fecha = (document.getElementById('ccp-fecha')||{}).value || '';
@@ -29470,7 +29477,7 @@ async function confirmarPagoCuentaCorriente() {
   var contextoCuentaBase = svCapturarContextoOperacion(), campoCuenta = document.getElementById('ccp-monto');
   var operacionCuenta = {};
   window._pagoCuentaOperacion = operacionCuenta;
-  function contextoPagoCuenta() { return contextoCuentaBase() && window._pagoCuentaOperacion === operacionCuenta && campoCuenta === document.getElementById('ccp-monto') && campoCuenta?.isConnected !== false; }
+  function contextoPagoCuenta() { return contextoCuentaBase() && basePago === window.fbDB && cuentaPago === window._ccCuentaKeyActual && clientePago === window._ccClienteKeyActual && window._pagoCuentaOperacion === operacionCuenta && campoCuenta === document.getElementById('ccp-monto') && campoCuenta?.isConnected !== false; }
   window._pagoCuentaGuardando = true;
   if (boton) { boton.disabled=true; boton.innerHTML='<i class="ti ti-loader-2"></i> Imputando...'; }
   var pagosGuardados = [];
