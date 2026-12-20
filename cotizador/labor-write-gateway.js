@@ -110,6 +110,19 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseComm
    };
    // Only two independent, user-authorized originals. New return destinations
    // require a service-side absence check and stay behind the sale check.
+   // A child note can be unchanged even though its OT has been archived.
+   const noteParents=new Set(Object.keys(patch).filter(p=>/^sisventas\/ordenes_trabajo\/[^/]+\/notasTecnico(?:\/|$)/.test(p)).map(p=>p.split('/').slice(0,3).join('/')));
+   for(const parent of noteParents){
+    const flag=parent+'/eliminado';
+    const open=value=>{if(value!==false&&value!==null)throw fail(409,'OT archivada o no verificable. Conservá el borrador.','SV_CAS_CONFLICT');};
+    const initial=await scopedUserRead(flag);
+    open(initial);
+    scope.beforeCommit(async({readFreshAsUser})=>{
+     const current=await readFreshAsUser(flag);
+     open(current);
+     if(current!==initial)throw fail(409,'Cambió el archivo de la OT. Conservá el borrador.','SV_CAS_CONFLICT');
+    });
+   }
    const checks=Object.entries(expected);
    const pair=checks.length===2&&checks.some(([p])=>/^sisventas\/ventas\/[^/]+$/.test(p))&&
     checks.some(([p])=>/^sisventas\/presupuestos\/[^/]+$/.test(p)&&

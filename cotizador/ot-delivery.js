@@ -63,9 +63,32 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
   return{labor,operational,records,proof,pages};
  }
  async function authority(identity,read){if(!identity?.uid||identity.claims?.uid!==identity.uid||identity.viewing)throw fail(403,'Sesión requerida.');const profile=await read('sv_chat_roles/'+identity.uid),cfg=await read('sv_permisos/'+profile?.rol),reset=await read('sv_access_resets/'+identity.uid);const context=Policy.authority(profile,cfg,'delivery');if(identity.claims.svPasswordChangeRequired||reset?.required||reset?.version!=null&&reset.version!==identity.claims.svAccessVersion)throw fail(403,'Actualizá tu acceso.');return{...context,profile};}
- async function available(identity,{otKey}={}){await protocol(p=>store.read(p));await authority(identity,p=>store.read(p));if(!Model.key(otKey))throw fail(409,'La OT no existe.');const ot=await store.readAsUser('sisventas/ordenes_trabajo/'+otKey,identity);if(!ot)throw fail(409,'La OT no existe.');return{ok:true,ready:true,version:1,atomicStock:true,otKey,otRevision:ot._svListRevision??0,expectedOTHash:digest(ot)};}
+ function resolver(query,resolvedCodes=new Map()){
+  return async function productKey(row){if(Model.key(row?.productoKey))return row.productoKey;const code=row?.cod||row?.codigo;if(typeof code!=='string'||!code.trim())throw fail(409,'El código del material requiere revisión.');if(resolvedCodes.has(code))return resolvedCodes.get(code);const matches={};for(const field of ['codigo','cod'])for(const [key,value]of Object.entries(await query('sisventas/productos',field,code)||{}))matches[key]=value;const keys=Object.keys(matches);if(keys.length!==1||!Model.key(keys[0]))throw fail(409,'El código de producto falta o es ambiguo.','SV_OT_DELIVERY_PRODUCT');resolvedCodes.set(code,keys[0]);return keys[0];};
+ }
+ function changed(index,stock){
+  const balance=stock===null?0:stock?.general;
+  throw Object.assign(fail(409,'Cambió el stock del renglón '+(index+1)+'. Disponible general: '+(Number.isFinite(balance)?balance:'por verificar')+'. Revisá y volvé a confirmar.','SV_OT_DELIVERY_CONFLICT'),{svLaborAttempted:false});
+ }
+ function stamp(identity,otKey,otHash,key,stock){
+  if(stock===undefined)throw fail(409,'No se pudo verificar el inventario.');
+  return digest([identity.uid,otKey,otHash,key,stock]);
+ }
+ async function snapshot(identity,otKey,ot){
+  const rows=ot.materiales??[];
+  if(!Array.isArray(rows)||rows.length>500)throw fail(409,'Revisá los materiales de la OT.');
+  const hashes={},pending=new Map(),resolve=resolver((...args)=>store.query(...args)),hash=digest(ot);
+  for(let i=0;i<rows.length;i+=6)await Promise.all(rows.slice(i,i+6).map(async(row,j)=>{
+   if(!row)return;
+   const key=await resolve(row);
+   if(!pending.has(key))pending.set(key,store.read('sisventas/inventario_operativo/'+key));
+   hashes[i+j]=stamp(identity,otKey,hash,key,await pending.get(key));
+  }));
+  return hashes;
+ }
+ async function available(identity,{otKey}={}){await protocol(p=>store.read(p));await authority(identity,p=>store.read(p));if(!Model.key(otKey))throw fail(409,'La OT no existe.');const ot=await store.readAsUser('sisventas/ordenes_trabajo/'+otKey,identity);if(!ot)throw fail(409,'La OT no existe.');return{ok:true,ready:true,version:1,atomicStock:true,otKey,otRevision:ot._svListRevision??0,expectedOTHash:digest(ot),stockProof:await snapshot(identity,otKey,ot)};}
  async function executeInternal(identity,body,started){
-  if(!body||Object.keys(body).some(k=>!['id','kind','otKey','expectedOTHash','changes','action'].includes(k))||body.kind!=='delivery'||!Model.key(body.id)||body.id.length<8||!Model.key(body.otKey)||!/^[a-f0-9]{64}$/.test(body.expectedOTHash)||!body.changes||Object.keys(body.changes).length!==1||!(Array.isArray(body.changes.entregas)||Model.key(body.changes.undoDelivery))||typeof body.action!=='string'||body.action.length>240)throw fail(400,'Solicitud de entrega inválida.','SV_OT_DELIVERY_INPUT');
+  if(!body||Object.keys(body).some(k=>!['id','kind','otKey','expectedOTHash','stockProof','changes','action'].includes(k))||body.kind!=='delivery'||!Model.key(body.id)||body.id.length<8||!Model.key(body.otKey)||!/^[a-f0-9]{64}$/.test(body.expectedOTHash)||!body.changes||Object.keys(body.changes).length!==1||!(Array.isArray(body.changes.entregas)||Model.key(body.changes.undoDelivery))||typeof body.action!=='string'||body.action.length>240)throw fail(400,'Solicitud de entrega inválida.','SV_OT_DELIVERY_INPUT');
   const read=p=>store.read(p);await protocol(read);const auth=await authority(identity,read),path='sisventas/ordenes_trabajo/'+body.otKey,initial=await store.readAsUser(path,identity);if(!initial||!Model.key(initial.ventaFbKey))throw fail(409,'La OT requiere una venta canónica.');
   const undo=body.changes.undoDelivery;if(undo&&(auth.role!=='admin'||undo===body.id))throw fail(403,'Sólo un administrador puede deshacer la entrega.');
   const actor={uid:identity.uid,claims:identity.claims,mode:'user',...auth,opId:body.id,transportDigest:digest(body),operation:'ot-lifecycle',input:body,otClosed:Index.closed?.(initial)||false};actor.otLifecycle=Policy.issue({uid:actor.uid,otKey:body.otKey,saleKey:initial.ventaFbKey,operationId:body.id,kind:'delivery',...auth});
@@ -74,7 +97,7 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    const tracked=new Map(),pendingReads=new Map(),queries=[],pendingQueries=new Map(),resolvedCodes=new Map();
    async function track(p){if(!pendingReads.has(p))pendingReads.set(p,(async()=>{const v=await scope.get(p);tracked.set(p,v);return v;})());return pendingReads.get(p);}
    async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);}
-   async function productKey(row){if(Model.key(row?.productoKey))return row.productoKey;const code=row?.cod||row?.codigo;if(typeof code!=='string'||!code.trim())throw fail(409,'El código del material requiere revisión.');if(resolvedCodes.has(code))return resolvedCodes.get(code);const matches={};for(const field of ['codigo','cod'])for(const [key,value]of Object.entries(await query('sisventas/productos',field,code)||{}))matches[key]=value;const keys=Object.keys(matches);if(keys.length!==1||!Model.key(keys[0]))throw fail(409,'El código de producto falta o es ambiguo.','SV_OT_DELIVERY_PRODUCT');resolvedCodes.set(code,keys[0]);return keys[0];}
+   const productKey=resolver(query,resolvedCodes);
    const origin=require('./ot-stock-origin-v4');
    origin.legacy(current);
    if(origin.evidence(current)||current.ventaKey&&current.ventaKey!==current.ventaFbKey)origin.verify(current,await track('sisventas/ventas/'+current.ventaFbKey));
@@ -106,9 +129,25 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    // Legacy inventory without a revision starts at zero in the atomic guard
    // projection. An explicitly invalid revision is never treated as absent.
    if(!originals[body.otKey])throw fail(503,'La OT no está en la cobertura completa.');const inventory={};for(let i=0;i<products.length;i+=6)await Promise.all(products.slice(i,i+6).map(async p=>{inventory[p]=await track('sisventas/inventario_operativo/'+p);origin.legacy(inventory[p]);if(inventory[p]!=null&&Object.hasOwn(inventory[p],'_svReadRevision')&&(!Number.isSafeInteger(inventory[p]._svReadRevision)||inventory[p]._svReadRevision<0))throw fail(409,'El stock cambió.','SV_OT_DELIVERY_CONFLICT');}));
+   if(!undo&&(activation.labor.otDeliveryStockVersion===1||Object.hasOwn(body,'stockProof'))){
+    const proof=body.stockProof;
+    if(!proof||typeof proof!=='object'||Array.isArray(proof)||Object.keys(proof).length!==items.length)throw Object.assign(fail(409,'Volvé a preparar la entrega con el stock actualizado.','SV_OT_DELIVERY_CONFLICT'),{svLaborAttempted:false});
+    for(const {index} of items){
+     const key=resolved.materiales[index].productoKey,stock=inventory[key];
+     if(proof[index]!==stamp(identity,body.otKey,body.expectedOTHash,key,stock)){
+      changed(index,stock);
+     }
+    }
+   }
    const plan=undo?reverse(current,inventory,undo,actor,now()):Model.plan({ot:resolved,otKey:body.otKey,items,others:originals,inventory,catalog,actor:{uid:actor.uid,role:auth.role,name:(await scope.get('sv_chat_directorio/'+actor.uid))?.nombre||'Administración'},operationId:body.id,at:now(),atomicStock:true,commandContext:{actor,lease:scope.lease}});
    if(!undo){delete plan.ot.deshacerEntrega;seal(plan,current,inventory);}
-   scope.beforeCommit(async({readFresh,readFreshAsUser})=>{const fresh=await authority(identity,readFresh);if(digest(fresh)!==digest(auth))throw fail(403,'Los permisos cambiaron.');const latest=await protocol(readFresh);if(digest(latest)!==digest(activation)||digest(await readFresh(indexPath))!==digest(index)||digest(await readFreshAsUser(path))!==digest(current))throw fail(409,'La fuente de entrega cambió.','SV_OT_DELIVERY_CONFLICT');const checks=[...Array.from(tracked,([p,v])=>async()=>{if(digest(await readFresh(p))!==digest(v))throw fail(409,'La custodia o el stock cambió.','SV_OT_DELIVERY_CONFLICT');}),...queries.map(q=>async()=>{if(digest(await store.query(q.path,q.field,q.value))!==digest(q.rows))throw fail(409,'Cambió el conjunto de OT o productos.','SV_OT_DELIVERY_CONFLICT');})];for(let i=0;i<checks.length;i+=6)await Promise.all(checks.slice(i,i+6).map(check=>check()));});
+   scope.beforeCommit(async({readFresh,readFreshAsUser})=>{const fresh=await authority(identity,readFresh);if(digest(fresh)!==digest(auth))throw fail(403,'Los permisos cambiaron.');const latest=await protocol(readFresh);if(digest(latest)!==digest(activation)||digest(await readFresh(indexPath))!==digest(index)||digest(await readFreshAsUser(path))!==digest(current))throw fail(409,'La fuente de entrega cambió.','SV_OT_DELIVERY_CONFLICT');const checks=[...Array.from(tracked,([p,v])=>async()=>{
+    const live=await readFresh(p);
+    if(digest(live)===digest(v))return;
+    const i=selected.findIndex(row=>p==='sisventas/inventario_operativo/'+row.product);
+    if(i>=0&&body.changes.entregas)changed(items[i].index,live);
+    throw fail(409,'La custodia o el stock cambió.','SV_OT_DELIVERY_CONFLICT');
+   }),...queries.map(q=>async()=>{if(digest(await store.query(q.path,q.field,q.value))!==digest(q.rows))throw fail(409,'Cambió el conjunto de OT o productos.','SV_OT_DELIVERY_CONFLICT');})];for(let i=0;i<checks.length;i+=6)await Promise.all(checks.slice(i,i+6).map(check=>check()));});
    const patch={[path]:plan.ot};for(const product of products)patch['sisventas/inventario_operativo/'+product]=plan.inventory[product];
    await scope.update(patch);return{ok:true,committed:true,operationId:body.id,receiptId:body.id,otKey:body.otKey};
   });
