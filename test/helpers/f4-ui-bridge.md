@@ -1,0 +1,11 @@
+# F4 en 2394e214
+
+En un directorio vacío fuera del checkout, extraer git archive 2394e214 de test, cotizador, js/core, js/modules, js/app.v4.0.0.js e index.html. Con Node con node:sqlite aplicar en orden mediante git apply --no-index los archivos f4-anchor.patch (114B7835) y f4-ui.patch. Ejecutar
+
+    node --test --test-name-pattern="F4 UI|perder la evidencia" test/f4-ui-bridge.integration.cjs test/f4-anchor-controller.integration.cjs
+
+El ejemplo usa las funciones de js/app.v4.0.0.js (1155, 6939 y 44934) en VM. Simula el caché de miembros, sesión, diálogos y refresco por claves. Sin DOM, SDK, montaje ni red. El puerto directo carece de db y reload. El puente se asigna sólo a la VM y se cierra al cambiar de fase. El control de disponibilidad de la app no recibe el alcance en current(), por lo que puede mostrar botones fuera de la fase. El escritor rechaza esos destinos. No habilitarlo en la aplicación.
+
+1. Instalar Point, Site y Chain antes de recibir. Actualizar el plan con refreshPrepared. Abrir principal para demoMain. Conservar storage entre aperturas. La clave sv.admin.delete.v4: seguida del JSON de [databaseId,uid] guarda únicamente id y reviewHash. databaseId depende de la ruta canónica y, para sede, de la clave de ficha. No mover el archivo. Otro diario de demoSites pendiente bloquea la fase. Si se pierde el acuse, reabrir la fase original y usar consult con autorización expresa sobre el ID. La interfaz tras recarga puede informar sin refrescar y puede faltar la ficha. consult refresca al comprobar committed.
+2. Con el recibo comprobado ejecutar Chain.renew y conservar su revisión. Verificar restoreSite en memoria con la ficha principal y cerrar la copia. El plan _local_f4/plan/demoSites rotó. Se exige la cadena, su recibo, el hash del plan anterior de 20 rutas y la igualdad del árbol reconstruido. El archivo mantiene _local_f4/site/archives y sv_labor_receipts por operación.
+3. Abrir grupo sobre el ancla sin dirección, tres fichas y dos sedes en clientes_unificados_indice. Confirmar por separado. Tras consultar el segundo acuse usar Chain.recover con recibo de sede y revisión renovada para obtener ambos cortes. El controlador no ofrece restauración. No escribir las copias en la base original. El ensayo reabre conexiones y conserva referencias en memoria, sin acreditar persistencia del navegador ni cierre de proceso.

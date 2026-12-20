@@ -178,6 +178,17 @@ function open({mode,directory,session,seed,vault=path.join(directory,"vault"),ch
   });
   return status(review);
  }
+ function authorizedReview(payload){
+  const t=C.ticket(payload);check(same(t,payload),'ticket');
+  const review=readValue('reviews',t.id);
+  check(review&&digest(review)===t.reviewHash,'ticket');
+  authorize(review);
+  return review;
+ }
+ function authorizePending(payload){
+  if(busy||!current())return false;
+  try{authorizedReview(structuredClone(payload));return current();}catch{return false;}
+ }
  async function send(action,payload){
   check(!busy&&current(),'busy');
   busy=true;
@@ -194,10 +205,7 @@ function open({mode,directory,session,seed,vault=path.join(directory,"vault"),ch
     insert('reviews',review.id,review);
     result={id:review.id,reviewHash:digest(review),target,reverseSales,counts:data.counts,stock:[]};
    }else{
-    const t=C.ticket(payload);check(same(t,payload),'ticket');
-    const review=readValue('reviews',t.id);
-    check(review&&digest(review)===t.reviewHash,'ticket');
-    authorize(review);
+    const review=authorizedReview(payload);
     if(action==='confirm')result=await confirm(review);
     else{
      check(['backup','resolve','cancel'].includes(action),'action');
@@ -207,7 +215,7 @@ function open({mode,directory,session,seed,vault=path.join(directory,"vault"),ch
       if(readValue('archives',review.id).snapshotHash)Snapshot.verify(vault,{...result,uid});
      }
      if(action==='cancel'&&result.status==='prepared'){
-      insert('cancelled',t.id,t);result=status(review);
+      insert('cancelled',review.id,C.ticket(payload));result=status(review);
      }
     }
    }
@@ -218,6 +226,6 @@ function open({mode,directory,session,seed,vault=path.join(directory,"vault"),ch
   }catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}
   finally{busy=false;}
  }
- return Object.freeze({databaseId,uid,current,send,close(){check(!busy,'busy');closed=true;if(db.isOpen)db.close();}});
+ return Object.freeze({databaseId,uid,current,authorizePending,send,close(){check(!busy,'busy');closed=true;if(db.isOpen)db.close();}});
 }
 module.exports={open};

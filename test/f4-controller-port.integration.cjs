@@ -115,3 +115,20 @@ test('F4 cambio de sesión y revocación antes de confirmar conservan el grupo',
   f.inspect(db=>{a.ok(db.point('sisventas/clientes/demoMain'));a.equal(db.one(preview.id),null);});
  }finally{api.dispose();host.close();}
 });
+test('F4 · revocar el rol con UID y sesión iguales oculta la revisión y conserva el diario',async t=>{
+ const f=fixture(t),first=f.connect(p=>{if(p==='committed')throw Error('acuse perdido');});
+ try{
+  const result=await review(first.port,async()=>true);
+  a.equal(result.status,'unknown');
+ }finally{first.close();}
+ const entries=[...f.rows],calls=f.actions.slice(),next=f.connect(),messages=[];
+ try{
+  const api=Controller.create(next.port);
+  f.inspect(db=>db.mutate('sv_chat_roles/u/rol','tecnico'));
+  a.equal(next.port.current(),true);
+  await review(next.port,m=>{messages.push(m);return false;},m=>messages.push(m));
+  a.deepEqual(messages,[]);
+  a.throws(()=>api.pending(),{code:'SV_DELETE_SESSION'});
+  a.deepEqual([...f.rows],entries);a.deepEqual(f.actions,calls);
+ }finally{next.close();}
+});

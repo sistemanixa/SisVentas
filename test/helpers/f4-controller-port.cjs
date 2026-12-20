@@ -80,6 +80,11 @@ function bind({kind,file,session,storage,selection,storeFactory=Store.open,check
   const v=store.snapshot();
   try{return lookup(v,t);}finally{v.close();}
  }
+ function authorizePending(t){
+  if(!current())return false;
+  inspect(t); // Mismo control de autoridad y vínculo que resolve, sin enviar acciones.
+  return current();
+ }
  function cancel(t){
   return store.atomic(tx=>{
    const {row,done,cancelled:was}=lookup(tx,t);
@@ -127,7 +132,7 @@ function bind({kind,file,session,storage,selection,storeFactory=Store.open,check
    return ack;
   }catch{throw Error('F4_PORT_REVIEW');}
  }
- return Object.freeze({port:Object.freeze({databaseId,uid:actor.uid,current,send,storage}),
+ return Object.freeze({port:Object.freeze({databaseId,uid:actor.uid,current,send,storage,authorizePending}),
   close(){if(!closed){closed=true;point.close();store.close();}}});
 }
 module.exports={open,openAfterPrimary};

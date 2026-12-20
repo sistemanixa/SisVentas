@@ -118,6 +118,12 @@ function open({file,kind,session,storage,clientKey:k,storeFactory=Store.open,che
   check(r.actorUid===actor.uid&&r.digest===t.reviewHash&&r.result.id===t.id&&r.result.backupHash===ack.hash);
   return {...t,status:'committed',cutId:r.result.cutId,backupHash:ack.hash,receiptHash:ack.receiptHash};
  }
+ function authorizedReview(v,t){
+  const review=JSON.parse(v.read(record(t.id)));
+  check(digest(review)===t.reviewHash&&review.id===t.id&&same(review.target,target(k)));
+  authorize(v,actor,review.authority);
+  return review;
+ }
  function dispatch(v,action,input){
   if(action==='preview'){
    check(same(input,{target:target(k),reverseSales:[]}));
@@ -128,9 +134,7 @@ function open({file,kind,session,storage,clientKey:k,storeFactory=Store.open,che
   }
   const t=Controller.ticket(input);
   check(same(t,input));
-  const review=JSON.parse(v.read(record(t.id)));
-  check(digest(review)===t.reviewHash&&review.id===t.id&&same(review.target,target(k)));
-  authorize(v,actor,review.authority);
+  const review=authorizedReview(v,t);
   const result=saved(v,t,review);
   if(result)return result;
   check(action!=='backup');
@@ -164,7 +168,15 @@ function open({file,kind,session,storage,clientKey:k,storeFactory=Store.open,che
   return result;
  }
  const databaseId='f4-site-'+digest([realpathSync(file),k]);
- const port=Object.freeze({databaseId,uid:actor.uid,current,send,storage});
+ function authorizePending(t){
+  if(!current())return false;
+  const v=store.snapshot();
+  try{
+   authorizedReview(v,t);
+   return current();
+  }finally{v.close();}
+ }
+ const port=Object.freeze({databaseId,uid:actor.uid,current,send,storage,authorizePending});
  return {port,close(){if(!closed){closed=true;store.close();}}};
 }
 module.exports={open,prepareSites};

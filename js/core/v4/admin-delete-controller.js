@@ -53,7 +53,7 @@
   }else requireState(exact(value,'id,reviewHash,status')&&['prepared','cancelled','unknown','stale'].includes(value.status),'STATUS');
   return Object.freeze({...value});
  }
- function create({send,storage,current,databaseId,uid}){
+ function create({send,storage,current,databaseId,uid,authorizePending}){
   requireState(typeof send==='function'&&typeof current==='function'&&key(uid)&&key(databaseId)&&
    ['getItem','setItem','removeItem'].every(k=>typeof storage?.[k]==='function'),'HOST');
   const slot='sv.admin.delete.v4:'+JSON.stringify([databaseId,uid]);
@@ -67,7 +67,14 @@
    if(text===null)return null;
    const data=JSON.parse(text);
    requireState(exact(data,'id,reviewHash'),'JOURNAL');
-   return ticket(data);
+   const ref=ticket(data);
+   if(authorizePending!==undefined){
+    let valid=false;
+    try{valid=authorizePending(ref)===true;}catch{}
+    if(!valid)active=false;
+    guard();
+   }
+   return ref;
   }
   function request(target,{reverseSales=[]}={}){
    guard();requireState(!job&&!intent&&!pending(),'BUSY');

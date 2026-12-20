@@ -28,6 +28,14 @@ async function lab(t,scope,rows=new Map()){
  return {db,rows,open,state,actor};
 }
 const denied=e=>/^F4_/.test(e.message);
+async function withdrawn(fresh,ref){
+ const ticket=Controller.ticket(ref);
+ await a.rejects(fresh.port.send('resolve',ticket),denied);
+ await a.rejects(fresh.port.send('backup',ticket),denied);
+ await a.rejects(fresh.api.resolve(ref,{pendingOnly:true}),{code:'SV_DELETE_SESSION'});
+ a.throws(()=>fresh.api.pending(),{code:'SV_DELETE_SESSION'});
+ a.throws(()=>fresh.api.backup(ref),{code:'SV_DELETE_SESSION'});
+}
 for(const scope of ['grupo','domicilio']){
  for(const role of roles)test(scope+' authority '+role,async t=>{
   const x=await lab(t,scope),revoked=role!=='admin';
@@ -45,8 +53,7 @@ for(const scope of ['grupo','domicilio']){
   a.equal(ack.status,'unknown');
   const fresh=x.open(),journal=[...x.rows];
   a.equal(journal.length,1);
-  await a.rejects(fresh.api.resolve(ref,{pendingOnly:true}),denied);
-  await a.rejects(fresh.api.backup(ref),denied);
+  await withdrawn(fresh,ref);
   a.deepEqual([...x.rows],journal);
   a.deepEqual(x.state(),before);a.equal(x.db.one(ref.id),null);
   const y=await lab(t,scope);
@@ -69,10 +76,9 @@ for(const scope of ['grupo','domicilio']){
   for(const role of roles.slice(1)){
    x.db.mutate('sv_chat_roles/u/rol',role);
    const prior=x.state(),fresh=x.open();
-   await a.rejects(fresh.api.resolve(ref,{pendingOnly:true}),denied);
-   await a.rejects(fresh.api.backup(ref),denied);
+   await withdrawn(fresh,ref);
    a.deepEqual([...x.rows],rows);a.deepEqual(x.state(),prior);
-   const pending=fresh.api.pending();
+   a.throws(()=>x.open().api.pending(),{code:'SV_DELETE_SESSION'});
    const ctx={SVAdminDeleteControllerV4:Controller},messages=[];
    require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../js/core/v4/client-group-review.js'),'utf8'),ctx);
    await ctx.SVClientGroupReview.review({port:fresh.port,current:fresh.port.current,target:ref.target,
@@ -82,7 +88,7 @@ for(const scope of ['grupo','domicilio']){
     a.doesNotMatch(m,/demoSites|demoMain|demoSecond|credenciales|confirmada|respaldo/i);
    }
    a.deepEqual([...x.rows],rows);a.deepEqual(x.state(),prior);
-   t.diagnostic(JSON.stringify({role,pendingID:pending?.id===ref.id,promptID:messages.some(m=>m.includes(ref.id))}));
+   a.deepEqual(messages,[]);
   }
  });
  test(scope+' session changed inside transaction',async t=>{

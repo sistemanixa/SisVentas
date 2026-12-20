@@ -185,6 +185,18 @@ test('F4 · acuse posterior a dejar la sede no anuncia éxito en otra',async t=>
  const result=await ui().review({port,target:site('segunda'),names:['Segunda'],current:()=>current,ask:()=>true,report:a.fail});
  a.deepEqual(sent,['preview','confirm']);a.equal(result,undefined);
 });
+test('F4 · un puerto sin prueba de autorización no expone el ID en pregunta ni en error',async t=>{
+ const f=setup(t),one=await f.start(true,true);
+ const p=await one.api.preview(one.api.request(site('segunda')));
+ a.equal((await one.api.confirm(p)).status,'unknown');
+ const saved=[...f.map],messages=[],calls=[];
+ const port={...one.host,storage:f.storage,send:async action=>{calls.push(action);throw Error('offline');}};
+ delete port.authorizePending;
+ await ui().review({port,target:site('principal'),current:()=>true,ask:m=>{messages.push(m);return true;},report:m=>messages.push(m)});
+ a.equal(messages.length,2);a.deepEqual(calls,['resolve']);
+ a.ok(messages.every(m=>!m.includes(p.id)&&!m.includes(p.reviewHash)));
+ a.deepEqual([...f.map],saved);
+});
 for(const mode of ['confirmed','offline','cancel'])test('F4 · consulta desde otra sede tras reinicio · '+mode,async t=>{
  const f=setup(t),first=await f.start(true,true);
  const p=await first.api.preview(first.api.request(site('segunda')));
@@ -213,4 +225,45 @@ for(const mode of ['confirmed','offline','cancel'])test('F4 · consulta desde ot
   a.ok(reports[0].includes(p.id));a.doesNotMatch(reports.join(),/confirmar la eliminación|Eliminación confirmada/);
  }
  a.equal(f.map.size,mode==='confirmed'?0:1);
+});
+for(const mode of ['expirada','revisión','fin','en cola','cancelar','vigente'])test('F4 · confirmación con ancla tras retirar principal · '+mode,async t=>{
+ const f=setup(t),{api,host}=await f.start();
+ const first=await api.preview(api.request(site('principal')));
+ a.equal((await api.confirm(first)).status,'committed');
+ const before=f.read(),index=before['sisventas/clientes_unificados_indice'];
+ a.equal(index.principal.sinDomicilio,true);
+ const clients=Object.entries(before['sisventas/clientes']).filter(([key])=>['principal','segunda'].includes(key)).map(([fbKey,row])=>({...row,fbKey}));
+ const db={},sent=[],notes=[],listeners=new Map(),progress=[];
+ const port={...host,db,storage:f.storage,reload:async()=>{},send:async(action,body)=>{
+  sent.push(action);return host.send(action,body);
+ }};
+ const doc={addEventListener(k,fn){listeners.set(k,fn);},removeEventListener(k,fn){if(listeners.get(k)===fn)listeners.delete(k);}};
+ const c={SVClientGroupPort:port,SVClientGroupReview:ui(),fbDB:db,location:{hash:'#/clientes'},currentUserUid:host.uid,
+  currentRole:'admin',fbAuth:{currentUser:{uid:host.uid}},document:doc,esAdmin:()=>true,tienePermiso:()=>true,
+  PERMISOS_ROLES:{admin:{indiceRevision:1}},clientesData:clients,clienteRaizRegistro:()=>clients.find(x=>x.fbKey==='principal'),
+  clientesDelGrupo:()=>clients,_clienteCategoriaSede:()=> 'Sede',clientesUnificadosIndice:index,
+  SisVentas:{carga:{mostrar:m=>{progress.push(m);return ()=>{};}}},notify:m=>notes.push(m),svAlert:m=>notes.push(m)};
+ let dismissed=0,prompt='';
+ function expire(){
+  if(mode==='expirada')f.user.sessionId='distinta';
+  if(mode==='revisión')c.PERMISOS_ROLES.admin.indiceRevision++;
+  const type=mode==='revisión'?'sisventas:permissions-changed':mode==='expirada'?'sisventas:session-changed':'sisventas:session-ended';
+  listeners.get(type)?.({type});
+ }
+ c.svConfirm=async(msg,opts)=>{
+  prompt=String(msg);
+  if(mode==='en cola')expire();
+  opts.onConfirmMounted?.(()=>{dismissed++;});
+  if(['expirada','revisión','fin'].includes(mode))expire();
+  return !dismissed&&mode!=='cancelar';
+ };
+ c.window=c;
+ require('./helpers/app-functions.cjs').load(c,['svCapturarContextoOperacion','revisarBorradoClienteV4']);
+ await c.revisarBorradoClienteV4({dataset:{cid:'principal',alcance:'grupo'}});
+ a.match(prompt,/Ficha principal sin domicilio/,JSON.stringify({notes,sent}));
+ a.equal(listeners.size,0);
+ if(mode==='vigente'){a.deepEqual(sent,['preview','confirm']);a.notDeepEqual(f.read(),before);return;}
+ a.equal(dismissed,mode==='cancelar'?0:1);
+ a.ok(!sent.includes('confirm'));a.deepEqual(f.read(),before);
+ a.deepEqual(notes,[]);a.ok(!progress.some(v=>v.includes('Confirmando')));
 });

@@ -8,20 +8,23 @@
   let api;
   try{
    api=root.SVAdminDeleteControllerV4.create(port);
-   const outstanding=api.pending();
+   let outstanding;
+   try{outstanding=api.pending();}
+   catch(error){if(error?.code==='SV_DELETE_SESSION')return;throw error;}
    if(outstanding){
     const id=outstanding.id,previous=last.get(port);
-    const same=previous?.id===id&&previous.reviewHash===outstanding.reviewHash&&previous.anchorKey===anchorKey&&previous.scope===target.scope&&
+    const verified=typeof port.authorizePending==='function';
+    const same=verified&&previous?.id===id&&previous.reviewHash===outstanding.reviewHash&&previous.anchorKey===anchorKey&&previous.scope===target.scope&&
      previous.groupKey===target.groupKey&&previous.clientKey===target.clientKey;
     if(!same){
-     const accepted=await ask('Hay una operación anterior pendiente ('+id+'). Puede corresponder a otra ficha. ¿Consultar sólo ese ID? No se enviará una baja.',{titulo:'Verificar operación anterior',textoAceptar:'Consultar estado'},'Consultando operación anterior…');
+     const accepted=await ask('Hay una operación anterior pendiente'+(verified?' ('+id+')':'')+'. Puede corresponder a otra ficha. ¿Consultar sólo su estado? No se enviará una baja.',{titulo:'Verificar operación anterior',textoAceptar:'Consultar estado'},'Consultando operación anterior…');
      if(accepted!==true||!current())return;
     }
     let result;
     try{result=await api.resolve(outstanding,{pendingOnly:true});}
     catch(error){
      if(error?.code==='SV_DELETE_SESSION'||error?.code==='SV_DELETE_JOURNAL')throw error;
-     if(current())await report('No se pudo consultar la operación anterior '+id+'. Verificá su estado antes de continuar. No se envió una baja.');
+     if(current())await report('No se pudo consultar la operación anterior'+(verified?' '+id:'')+'. Verificá su estado antes de continuar. No se envió una baja.');
      return;
     }
     if(!current())return;
@@ -35,7 +38,7 @@
     }
     if(same)return result;
     const message={committed:'confirmada',restored:'restaurada',cancelled:'cancelada',stale:'desactualizada',unknown:'sin confirmar'};
-    await report('Operación anterior '+id+': '+message[result.status]+'. No se inició una baja desde esta ficha.');
+    await report('Operación anterior'+(verified||result.status!=='unknown'?' '+id:'')+': '+message[result.status]+'. No se inició una baja desde esta ficha.');
     return;
    }
    last.delete(port);

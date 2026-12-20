@@ -44963,17 +44963,40 @@ async function revisarBorradoClienteV4(el){
       keys,anchorKey,names:sites.map(c=>(_clienteCategoriaSede(c)||'Domicilio')+' · '+(c.dir||c.direccion||'Sin dirección'))};
   };
   const info=lookup(),original=JSON.stringify(info),route=location.hash;
-  const current=()=>session()&&(!historyCurrent||historyCurrent())&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
+  let retired=false,dismiss=null;
+  const current=()=>!retired&&session()&&(!historyCurrent||historyCurrent())&&port===window.SVClientGroupPort&&port.db===db&&db===window.fbDB&&port.uid===window.currentUserUid&&
     port.current()===true&&!window._impersonacionOriginal&&esAdmin()&&window.tienePermiso('clientes.eliminar')&&
     route===location.hash&&original===JSON.stringify(lookup());
   if(!info||typeof port.reload!=='function'||!current())return notify('Volvé a abrir el cliente para revisar el grupo.');
   let done=window.SisVentas?.carga?.mostrar?.('Revisando domicilios y credenciales…');
   let released=false;
   function release(){if(!released&&typeof done==='function')done();released=true;}
+  const events=['sisventas:session-ended','sisventas:session-changed','sisventas:role-changed','sisventas:permissions-changed','sisventas:data-state-changed'];
+  function retire(event){
+    if(retired||(event?.type!=='sisventas:session-ended'&&current()))return;
+    retired=true;
+    release();
+    dismiss?.();
+  }
+  async function ask(msg,opts,progress){
+    release();
+    const accept=await svConfirm(msg,{...opts,onConfirmMounted(close){
+      dismiss=close;
+      if(retired)close();else retire();
+    }});
+    dismiss=null;
+    if(retired||!current())throw Error('La revisión ya no está vigente.');
+    if(accept===true){
+      done=window.SisVentas?.carga?.mostrar?.(progress||'Confirmando operación…');
+      released=false;
+    }
+    return accept;
+  }
+  events.forEach(name=>window.document?.addEventListener?.(name,retire,true));
+  window.addEventListener?.('hashchange',retire);
   try{
-    const result=await window.SVClientGroupReview.review({...info,port,current,
-      ask:async(msg,opts,progress)=>{release();const accept=await svConfirm(msg,opts);if(accept===true&&current()){done=window.SisVentas?.carga?.mostrar?.(progress||'Confirmando operación…');released=false;}return accept;},report:msg=>{release();return svAlert(msg);}});
-    if(!result||!session()||port!==window.SVClientGroupPort||db!==window.fbDB)return;
+    const result=await window.SVClientGroupReview.review({...info,port,current,ask,report:msg=>{release();return svAlert(msg);}});
+    if(!result||retired||!session()||port!==window.SVClientGroupPort||db!==window.fbDB)return;
     if(result.status==='committed'){
       notify('Eliminación confirmada con respaldo.');
       try{await port.reload();}catch{notify('Eliminación confirmada. Actualizá la lista de clientes.');}
@@ -44984,7 +45007,11 @@ async function revisarBorradoClienteV4(el){
       ? 'Cambió la operación pendiente. Volvé a consultar su estado.'
       : 'No se pudo confirmar la eliminación. Revisá los vínculos y verificá el estado antes de reintentar.');
   }
-  finally{release();}
+  finally{
+    events.forEach(name=>window.document?.removeEventListener?.(name,retire,true));
+    window.removeEventListener?.('hashchange',retire);
+    release();
+  }
 }
 
 async function eliminarCliente(el) {

@@ -113,7 +113,12 @@ async function restoreSite({kind,file,session,clientKey,ref,checkpoint=()=>{},ob
   check(receipt.status==='committed'&&(same(t,ref)||same(receipt,ref)));
   fresh();
   db.exec('BEGIN');
-  const row=JSON.parse(read(slot));
+  const installed=JSON.parse(read(slot));
+  let row=installed;
+  if(installed.chain){
+   check(clientKey==='demoMain'&&digest(installed.chain)===installed.source&&same(installed.chain.receipt,receipt));
+   row=installed.chain.prior;
+  }
   check(digest(row)===saved.review.revision&&row.paths.length===20&&new Set(row.paths).size===20);
   const live={};
   for(const p of row.paths){

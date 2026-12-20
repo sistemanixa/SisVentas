@@ -67,6 +67,6 @@ async function open({mode,directory,seed,session,authority}){
   check(['confirm','resolve','cancel','backup'].includes(action),'action');
   return host.transport.send(action,payload);
  }
- return Object.freeze({databaseId,uid,current,send,close:host.close});
+ return Object.freeze({databaseId,uid,current,authorizePending:current,send,close:host.close});
 }
 module.exports={open,manifestSeed};
