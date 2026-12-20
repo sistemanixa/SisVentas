@@ -1,3 +1,7 @@
+## V4 local · 20 de diciembre de 2026 · interfaz 084706b7
+
+El [segundo corte de servicio](v4/candidata-20-servicio.md#segundo-corte-local-del-20-de-diciembre) recoge la comparación con V3, la recuperación de OT y las limitaciones de migración. Quedan diferencias de transporte y reversión en el ensayo ampliado, y validación de la salida de edición de venta. Sin despliegue ni cambios de datos reales.
+
 ## V4 local · 20 de diciembre de 2026 · integración de las 11:47 ART
 
 * Interfaz `68573376`. El [contrato y las once huellas del servidor de ensayo](v4/candidata-20-servicio.md) documentan diferencias con la copia del 17 de diciembre y límites al revertir. Sin despliegue ni acceso a producción. La capa final de menús y búsqueda se comprueba por separado en coordinación.

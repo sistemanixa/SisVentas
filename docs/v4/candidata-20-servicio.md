@@ -2,6 +2,22 @@
 
 Interfaz de referencia `68573376`. El servidor de ensayo se preparó por separado sobre la copia reducida de retorno del día 17. El paquete `cycle11b/joint.patch` tiene SHA256 `EC8500EAE86617D9545836034AEA8FF5AD277718309DB29971FDC252715B9ABB`. Sustituye al conjunto de seis archivos de [la primera candidata](compatibilidad-retorno-20.md). No se construyó ni se publicó una imagen. La revisión informada por coordinación fue `cotizador-retorno-1217a`. Sus metadatos no acreditan igualdad binaria.
 
+## Segundo corte local del 20 de diciembre
+
+Interfaz `084706b7` y variante `cycle20c/joint.patch`, SHA256 `3FEE2ED6ACBF293A02825A94020E0E5D32A54CC643572A7AE50684B3C0030B15`. Aplicar una sola variante sobre la copia original del 17. La composición 20b quedó descartada porque el armado posterior de la hoja de ciclo reemplazaba la comprobación de origen. La versión 20c la incorpora después del armado y verifica su presencia.
+
+Se cotejaron 19 originales y una alta, `ot-stock-origin-v4.js`. Esta última exige ausencia previa en la imagen de referencia. El recorrido local de dependencias detectó 310 módulos sin importaciones locales faltantes. La comprobación estática y los ensayos de memoria no acreditan el contenido de una imagen desplegada.
+
+| Área | Comprobación en el laboratorio | Qué falta |
+|---|---|---|
+| Stock y OT | Al entregar, las rutas de adjuntos pueden venir en distinto orden en el resumen y la ficha. Una alteración posterior del mismo original sigue vetada. Se comprueba el origen, se preservan claves de 128 caracteres y se impide mezclar modelos de stock. | Nueve diferencias en el ensayo ampliado de transporte y reversión. Evitar que un emisor sin control de revisión regularice una carrera como faltante inicial. |
+| Cierre V3 | Sólo el alias `con_obs` se traduce a `con_observaciones` en el estado resultante. La identidad del intento conserva su entrada. Se mantiene el veto por entrega parcial. | El ensayo usa comprobantes en memoria. Falta aceptación real. |
+| Presupuesto y venta | Confirmación por intento, anticipo, edición, visor local y responsable concurrente. El usuario recupera la fila o el buscador al guardar el presupuesto. | Conservar prueba de autorización y revisión cuando cambie el responsable. Verificar salida de edición de venta. |
+| Cobros | Revocación retira saldo y métricas de Cuenta. Una consulta de estado puede reservar el rechazo de un intento ausente. | Conciliar operaciones pendientes con la versión de origen. Comprobar el vínculo de cada pago y ambos índices. Si el pago histórico carece de identidad del ciclo de una venta que sí la tiene, detener la migración. |
+| Compras | Verificación de índices financieros e identidad de la venta en la variante local. | Resolver acuses pendientes antes de cambiar de versión. La proyección posterior al guardado exige recuperación comprobada. |
+
+Evidencia privada en `rc20-4748efbb`. Los recuentos se superponen. `mix20c.tap` pasó 698 casos, `f3-20c/f3.tap` pasó 12 y `v3-20c.tap` pasó 11. `wire20c.tap` pasó 21 de 30. El control previo de presupuesto y ventas en `pp19c.tap` pasó 95 sobre 19b. En Chrome aislado con capa `002DFC1C`, QA verificó Cuenta y Presupuestos a 390 y 1280 píxeles. No se activaron el historial directo, la baja de grupos ni las rutas de ensayo.
+
 ## Contrato para revisar antes del corte
 
 | Circuito | Evidencia local | Condición pendiente |
