@@ -46,7 +46,7 @@ async function move({lab,current,pairs,purpose,operationId,before}){
  a.equal(sends,1);
  return saved;
 }
-async function run(t,request,second,{setup,final,partial=false,stopInCustody=false}={}){
+async function run(t,request,second,{setup,final,archiveHost,partial=false,stopInCustody=false}={}){
  a.ok(typeof request==='function'&&typeof second==='function'&&request!==second);
  const channel=new (require('node:async_hooks').AsyncLocalStorage)();
  const other=fn=>channel.run(second,fn);
@@ -70,7 +70,7 @@ async function run(t,request,second,{setup,final,partial=false,stopInCustody=fal
  },current,publicKeys};
  a.equal(createLab(options).prepare,undefined);
  a.throws(()=>createLab({...options,preparationKeys:{...preparationKeys,confirm:publicKeys.receipt}}),/reuse/);
- const lab=createLab({...options,preparationKeys});
+ const lab=createLab({...options,preparationKeys,durable:archiveHost?.({publicKeys,preparationKeys})});
  await setup?.(initial);
  const baseline=await lab.seed(initial),listKey='venta_s',steps=[];
  let data=baseline.data;

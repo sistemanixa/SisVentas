@@ -14,9 +14,14 @@ function endpoint(){
  check(port>=1024&&port<=65535&&![4173,8080,8766,9046,24189,24204,24205,50861,53490,54658,60226,64314].includes(port),'port');
  return 'http://'+host+'/shared.json?ns='+ns;
 }
-function createLab({request,current,publicKeys,preparationKeys}){
+function createLab({request,current,publicKeys,preparationKeys,durable}){
  const target=endpoint(),databaseURL=target.replace('/shared.json?','/?');
- const keys={...publicKeys},pins=new Set(),secret=randomBytes(32);
+ const keys={...publicKeys},pins=new Set();
+ if(durable!==undefined)check(Buffer.isBuffer(durable?.key)&&durable.key.length===32&&preparationKeys&&
+  (durable.mode==='new'||durable.mode==='recover'&&Number.isSafeInteger(durable.revision)&&durable.revision>0)&&
+  /^demo-[-\w]{8,80}$/.test(durable.sessionId),'archive-host');
+ const secret=durable?Buffer.from(durable.key):randomBytes(32);
+ const resume=durable?.mode==='recover',revisionPin=durable?.revision,sessionPin=durable?.sessionId;
  for(const purpose of purposes){
   const k=keys[purpose];
   check(k instanceof KeyObject&&k.type==='public'&&k.asymmetricKeyType==='ed25519','key');
@@ -27,9 +32,12 @@ function createLab({request,current,publicKeys,preparationKeys}){
  const actor=structuredClone(current());
  check(actor?.uid==='u'&&actor.svAccessVersion===1&&!actor.svPasswordChangeRequired,'actor');
  const session=()=>check(same(actor,current()),'session');
- const mac=o=>createHmac('sha256',secret).update(databaseURL+digest(o)).digest('hex');
+ // The local archive binds each purpose to its own public key. Recovery has no writer.
+ const context=durable?digest([actor,sessionPin,Object.entries({...keys,...preparationKeys}).sort(([a],[b])=>a<b?-1:a>b?1:0)
+  .map(([purpose,key])=>[purpose,key.export({format:'der',type:'spki'}).toString('hex')])]):'';
+ const mac=o=>createHmac('sha256',secret).update(databaseURL+context+digest(o)).digest('hex');
  const call=opts=>request(target,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});
- let seeded=false,coordinatedSession;
+ let seeded=resume,coordinatedSession=resume?sessionPin:undefined;
  function assertCut(read){
   if(prep)require('../../cotizador/purchase-coordinated-cut-v4').requireCut(read,coordinatedSession);
  }
@@ -50,6 +58,7 @@ function createLab({request,current,publicKeys,preparationKeys}){
   const {seal,...state}=value;
   check(seal===mac(state),'seal');
   rights(state.data);
+  if(resume){check(state.revision===revisionPin,'version');assertCut(p=>child(state.data,parts(p)));}
   return {tag,state};
  }
  async function save(tag,state,expires){
@@ -68,6 +77,7 @@ function createLab({request,current,publicKeys,preparationKeys}){
   const data=normalize(initial);rights(data);
   check(!data.sv_labor_guard,'busy');
   const sessionId=data.sv_purchase_protocol?.config?.paymentHistorySession;
+  if(durable)check(sessionId===sessionPin,'archive-session');
   if(prep)require('../../cotizador/purchase-coordinated-cut-v4').requireCut(p=>child(data,parts(p)),sessionId);
   const {tag}=await snapshot(true);
   check(!seeded,'duplicate-seed');seeded=true;if(prep)coordinatedSession=sessionId;
@@ -180,6 +190,7 @@ function createLab({request,current,publicKeys,preparationKeys}){
   session();
   return rows;
  }
+ if(resume)return Object.freeze({databaseURL,recover,recoverMany});
  const api={databaseURL,seed,read,commit,recover,recoverMany};
  if(prep)Object.defineProperties(api,{prepare:{value:prepare,enumerable:true},coordinatedSession:{get:()=>coordinatedSession,enumerable:true}});
  return Object.freeze(api);

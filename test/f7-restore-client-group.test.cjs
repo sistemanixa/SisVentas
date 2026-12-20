@@ -9,7 +9,7 @@ const {digest}=require('../cotizador/labor-guard');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {DatabaseSync}=require('node:sqlite');
 const {checkOwners,key}=require('./helpers/f4-group-contract.cjs');
-async function fixture(t,change=()=>{}){
+async function fixture(t,change=()=>{},control){
  const env={FIREBASE_DATABASE_EMULATOR_HOST:'127.0.0.1:9909',SV_JOINT_EXCLUSIVE:'demo-joint-00000000-0007'};
  for(const [name,value] of Object.entries(env)){
   const old=process.env[name];process.env[name]=value;
@@ -57,10 +57,14 @@ async function fixture(t,change=()=>{}){
  s.sisventas.credencialesPorCliente={demoMain:manifest('demoMain',1),c:manifest('c',1)};
  s.sisventas.credenciales={'102':manifest('demoSecond',2),C:manifest('c',1)};
  change(s.sisventas);
- const lab=require('./helpers/shared-rtdb-lab.cjs').createLab({request,current,publicKeys});
+ const identity={uid:'u',authUid:'u',sessionId:'sess',accessVersion:1};
+ const session=()=>structuredClone(identity);
+ const authority=control&&require('./helpers/f4-group-authority.cjs').createAuthority({
+  kind:'v4-fictional',request:(url,init)=>control.call(request,url,init,identity),current,publicKeys,session});
+ const lab=authority?.lab??require('./helpers/shared-rtdb-lab.cjs').createLab({request,current,publicKeys});
  await lab.seed(s);
  const before=await lab.read();
- const session=()=>({uid:'u',authUid:'u',sessionId:'sess',accessVersion:1});
+ if(control)control.connect=()=>require('./helpers/f4-group-authority.cjs').connect(authority,keys.clientDelete);
  const operator=(channel=lab)=>open({kind:'v4-fictional',lab:channel,current,pairs:keys,session});
  return {lab,before,operator,writes:()=>writes};
 }
@@ -147,4 +151,100 @@ for(const [reason,mutate,expected] of [
  const f=await fixture(t,mutate);
  await a.rejects(f.operator().prepareManifestGroup(),expected);
  a.deepEqual(await f.lab.read(),f.before);a.equal(f.writes(),1);
+});
+
+test('F4 autoridad · decisión única y constancia estable después de otra revisión',async t=>{
+ const control={call:(request,...args)=>request(...args)};
+ const f=await fixture(t,undefined,control);
+ const api=control.connect(),r=await api.preview();
+ a.equal((await api.resolve(r)).status,'prepared');
+ await a.rejects(api.confirm({...r,revision:2}));
+ a.equal(f.writes(),1);
+ const receipt=await api.confirm(r);
+ a.equal(receipt.cutId,2);
+ a.equal(receipt.backupHash,digest(f.before.data));
+ a.equal(receipt.receiptHash,digest((await f.lab.recover(r.id)).receipt));
+ a.equal(f.writes(),2);
+ const other=f.operator();
+ await other.confirm(await other.prepareDelete({clientKey:'demoDelete'}));
+ const fresh=control.connect();
+ for(const method of ['resolve','backup','confirm'])a.deepEqual(await fresh[method](r),receipt);
+ a.equal(f.writes(),3);
+});
+
+test('F4 autoridad · pérdida de respuesta tras única decisión con respaldo',async t=>{
+ let lose=false,packet;
+ const control={async call(request,url,init){
+  const result=await request(url,init);
+  if(lose&&init.method==='PUT'){
+   packet=JSON.parse(init.body);
+   lose=false;
+   throw Error('Respuesta perdida');
+  }
+  return result;
+ }};
+ const f=await fixture(t,undefined,control),api=control.connect(),review=await api.preview();
+ lose=true;
+ const ack=await api.confirm(review);
+ const entry=packet.archive[digest(review.id)];
+ a.equal(entry.revision,ack.cutId);
+ a.equal(packet.revision,ack.cutId);
+ a.equal(entry.operationId,review.id);
+ a.equal(entry.purpose,'clientDelete');
+ a.deepEqual(JSON.parse(entry.backup),f.before.data);
+ a.deepEqual(JSON.parse(entry.receipt),packet.data.sv_labor_receipts[review.id]);
+ a.equal(packet.data.sisventas.clientes_unificados?.demoSites,undefined);
+ a.deepEqual(packet.data.sisventas.clientes.c,f.before.data.sisventas.clientes.c);
+ a.deepEqual(await control.connect().resolve(review),ack);
+ a.equal(f.writes(),2);
+});
+test('F4 autoridad · la sesión rota durante la lectura condicional del receptor',async t=>{
+ let reads=0,armed=false;
+ const control={async call(request,url,init,identity){
+  const response=await request(url,init);
+  if(armed&&init.method!=='PUT'&&++reads===2)identity.sessionId='otra';
+  return response;
+ }};
+ const f=await fixture(t,undefined,control),api=control.connect(),review=await api.preview();
+ armed=true;
+ await a.rejects(api.confirm(review),{code:'F4_REVIEW'});
+ a.equal(reads,2);
+ await a.rejects(control.connect().backup(review),{code:'F4_REVIEW'});
+ a.equal(f.writes(),1);
+});
+test('F4 autoridad · revisión superada y conflicto condicional conservan el grupo',async t=>{
+ let reject=false,conflicts=0;
+ const control={call(request,url,init){
+  if(reject&&init.method==='PUT'){conflicts++;return new Response(null,{status:412});}
+  return request(url,init);
+ }};
+ const f=await fixture(t,undefined,control),api=control.connect(),review=await api.preview();
+ reject=true;
+ await a.rejects(api.confirm(review),{code:'F4_REVIEW'});
+ a.equal(conflicts,1);
+ a.deepEqual(await f.lab.read(),f.before);
+ reject=false;
+ const other=f.operator();
+ await other.confirm(await other.prepareDelete({clientKey:'demoDelete'}));
+ await a.rejects(api.confirm(review),{code:'F4_REVIEW'});
+ await a.rejects(api.resolve(review),{code:'F4_REVIEW'});
+ a.equal(await f.lab.recover(review.id),null);
+ a.equal(f.writes(),2);
+});
+test('F4 autoridad · respaldo alterado impide entregar constancia',async t=>{
+ let corrupt=false;
+ const control={async call(request,url,init){
+  const response=await request(url,init);
+  if(!corrupt)return response;
+  const copy=await response.json();
+  Object.values(copy.archive)[0].backup='{}';
+  return Response.json(copy,{headers:response.headers});
+ }};
+ const f=await fixture(t,undefined,control),api=control.connect(),review=await api.preview();
+ const ack=await api.confirm(review);
+ corrupt=true;
+ await a.rejects(api.backup(review),e=>e.code==='F4_REVIEW'&&!e.message.includes('demoMain'));
+ corrupt=false;
+ a.deepEqual(await api.backup(review),ack);
+ a.equal(f.writes(),2);
 });

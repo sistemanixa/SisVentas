@@ -9,7 +9,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../js/app.v3.2
 // V4 prints the selected record using its database key before the displayed number.
 const v4Reviewed={
  // V4 conserva el acuse para el grupo o domicilio elegido en Historial.
- eliminarClienteDesdeHistorial:'cab7400941b6c49cdd6b852d74c0ef33ce73025cb6fae1cb023f143a0c0d3d39',
+ eliminarClienteDesdeHistorial:'84da658b12f5c8976b3ac6b3d97c3b2c100c828bca72341e41cbcd368707efb4',
  // La limpieza exige la clave técnica, el mismo contexto y una ruta propia.
  firmaLimpiar:'504680bfedddf9cebbc5207f0e258815ee88141bd18ef73757305f78805b6142',
  firmaTecnicoLimpiar:'9532d13583b64651e641dfa92f003e82880c439cfbfaa55adbc894984b076452',
@@ -54,3 +54,13 @@ test('configuration returns actual write instead of a premature saved label',asy
  const result=c.guardarTipoCambio(button);assert.equal(typeof result.then,'function');assert.equal(button.innerHTML,'Guardar');assert.equal(writes[0][0],'sisventas/config/tipoCambio');pending.resolve();await result;assert.equal(writes.length,1);
 });
 test('wizard module patch returns existing commit and keeps rollback intact',()=>{const file='js/modules/ot-workflow.js',before=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n'),after=overlay.applyModule(file,before);assert.equal(overlay.applyModule(file,after),after);assert.ok(after.includes('return prom.then('));if(before!==after)assert.equal(after.replace('return prom.then(','prom.then('),before);new vm.Script(after);});
+test('Historial V4 delega la sede seleccionada sin sustituirla por la ficha principal',()=>{
+ const sent=[],ack=Promise.resolve('ok');
+ const c={clienteActualId:'principal',document:{getElementById(id){
+  assert.equal(id,'hc-eliminar-cliente');return {dataset:{cid:'sede2'}};
+ }},eliminarCliente(el){sent.push(el.dataset.cid);return ack;},revisarBorradoClienteV4:assert.fail};
+ c.window=c;
+ vm.runInNewContext(extract(active,'eliminarClienteDesdeHistorial').text,c);
+ assert.equal(c.eliminarClienteDesdeHistorial(),ack);
+ assert.deepEqual(sent,['sede2']);
+});
