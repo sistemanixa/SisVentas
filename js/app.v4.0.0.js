@@ -49448,7 +49448,9 @@ var pptoActualId = null;
 /* Retorno interno de Presupuestos. El cursor de módulos pertenece al router. */
 window.SVBudgetLevels = (function(){
   var list=null, editor=null, closing=null, detail=null, unregister=null;
+  var cancelDetailFocus=null;
   function detach(){
+    cancelDetailFocus?.();
     if(unregister)unregister();
     unregister=null;
   }
@@ -49581,7 +49583,39 @@ window.SVBudgetLevels = (function(){
           window.svDrafts?.leave('presupuesto');
           window._pptoEditorBase=window._pptoEditandoFbKey=window._pptoEditandoId=null;
           verPpto(origin.key);
-          apply(origin.position,by('ppto-detalle-view').querySelector(origin.selector));
+          var panel=by('ppto-detalle-view'), target=panel.querySelector(origin.selector);
+          if(!target || _svElementoVisible(target))apply(origin.position,target);
+          else {
+            // El detalle puede seguir oculto hasta que readiness retire sv-data-pending.
+            var owner=detail, dataEpoch=window._svDataEpoch||0;
+            function stop(){
+              if(cancelDetailFocus!==stop)return;
+              cancelDetailFocus=null;
+              document.removeEventListener('sisventas:data-state-changed',restore);
+              document.removeEventListener('focusin',stop,true);
+              document.removeEventListener('pointerdown',stop,true);
+              document.removeEventListener('keydown',stop,true);
+            }
+            function restore(){
+              if(cancelDetailFocus!==stop)return;
+              var active=document.activeElement;
+              if(editor||detail!==owner||!origin.valid()||!owner?.valid()||document.hidden||
+                 (window._svDataEpoch||0)!==dataEpoch||pptoActualId!==origin.key||
+                 !by('page-presupuesto')?.classList.contains('active')||
+                 !target.isConnected||target.disabled||panel.querySelector(origin.selector)!==target||
+                 (active&&active!==document.body&&active!==document.documentElement)||
+                 (target._svEdicionVigente&&!target._svEdicionVigente(origin.key)))return stop();
+              if(!_svElementoVisible(target))return;
+              stop();
+              apply(origin.position,target);
+            }
+            cancelDetailFocus=stop;
+            document.addEventListener('sisventas:data-state-changed',restore);
+            document.addEventListener('focusin',stop,true);
+            document.addEventListener('pointerdown',stop,true);
+            document.addEventListener('keydown',stop,true);
+            requestAnimationFrame(restore);
+          }
           return true;
         }
       }
