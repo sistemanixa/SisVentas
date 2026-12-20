@@ -1990,11 +1990,13 @@ function _prodNormalizarBusqueda(valor) {
   return String(valor || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-function _prodTextosBusquedaNormalizados(p) {
-  if (_prodBusquedaListaCache && _prodBusquedaListaCache.has(p)) return _prodBusquedaListaCache.get(p);
+function _prodTextosBusquedaNormalizados(p, campo) {
+  var normalizados = _prodBusquedaListaCache && _prodBusquedaListaCache.get(p);
+  if (normalizados && campo && Object.hasOwn(normalizados, campo)) return normalizados;
   var textos = _prodTextosBusqueda(p);
-  var normalizados = {};
-  Object.keys(textos).forEach(function(campo) { normalizados[campo] = _prodNormalizarBusqueda(textos[campo]); });
+  if (!normalizados) normalizados = {};
+  var campos = campo ? [Object.hasOwn(textos, campo) ? campo : 'principales'] : Object.keys(textos);
+  campos.forEach(function(key) { normalizados[key] = _prodNormalizarBusqueda(textos[key]); });
   if (_prodBusquedaListaCache) _prodBusquedaListaCache.set(p, normalizados);
   return normalizados;
 }
@@ -2003,7 +2005,7 @@ function _prodCoincideBusqueda(p, filtro, campo) {
   var q = _prodNormalizarBusqueda(filtro);
   if (!q) return true;
   campo = campo || (document.getElementById('prod-search-field') || {}).value || 'principales';
-  var textos = _prodTextosBusquedaNormalizados(p);
+  var textos = _prodTextosBusquedaNormalizados(p, campo);
   var base = textos[campo] !== undefined ? textos[campo] : textos.principales;
   var partes = q.split(/\s+/).filter(function(parte){ return !/^(de|del|la|las|el|los|con|y|para|un|una)$/.test(parte); });
   return partes.every(function(parte){ return base.includes(parte); });
@@ -2642,8 +2644,8 @@ function productoCoincideItemVenta(producto, item) {
   });
 }
 
-function calcularMetricasProducto(producto) {
-  var prods = Object.values(prodData || {});
+function calcularMetricasProducto(producto, catalogo) {
+  var prods = catalogo || Object.values(prodData || {});
   var cat = producto && (producto.categoria || producto.catId || '');
   var enCategoria = cat ? prods.filter(function(p){ return String(p.categoria || p.catId || '') === String(cat); }).length : 0;
   var unidades = 0;
@@ -2672,9 +2674,9 @@ function calcularMetricasProducto(producto) {
   };
 }
 
-function actualizarStatProductoActual(producto) {
+function actualizarStatProductoActual(producto, catalogo) {
   if (!producto || !producto.fbKey && !producto.codigo && !producto.nombre) { actualizarStatProductos(); return; }
-  var m = calcularMetricasProducto(producto);
+  var m = calcularMetricasProducto(producto, catalogo);
   var _s = function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
   _s('stat-prod-total-label', 'Total productos');
   _s('stat-prod-total', m.total);
@@ -2688,6 +2690,7 @@ function actualizarStatProductoActual(producto) {
   _s('stat-prod-top-label', 'Margen / sobrante');
   _s('stat-prod-top', (m.margen === null ? '—' : (m.margen + '%')) + ' · ' + m.stock);
   _s('stat-prod-top-sub', 'margen venta · disponible real');
+  return m;
 }
 
 function productoTieneVentasHistoricas(producto) {
@@ -24320,20 +24323,21 @@ function verProducto(id, origen) {
     return;
   }
   _prodDetalleOrigen = origen || 'lista';
-  var p = null;
+  var p = null, catalogo;
   if (prodData) {
-    p = Object.values(prodData).find(function(x){ return String(x.fbKey) === String(id); });
+    catalogo = Object.values(prodData);
+    p = catalogo.find(function(x){ return String(x.fbKey) === String(id); });
   }
   if (!p) { notify('Producto no encontrado'); return; }
   if (_prodDetalleOrigen === 'lista') guardarScrollListaProductos(id);
   _hide('prod-list-view'); _hide('prod-form-view'); _block('prod-detail-view');
   window.registrarNivelProducto?.(false);
-  actualizarStatProductoActual(p);
+  var metricas = actualizarStatProductoActual(p, catalogo);
   var pc = precioGremioARSDesdeProducto(p);
   var pv = precioVentaCanonicoProducto(p).precioARS;
   var iva = parseFloat(p.iva);
   if (!isFinite(iva)) iva = 21;
-  var stk = stockOperativoProducto(p).general;
+  var stk = metricas ? metricas.stock : stockOperativoProducto(p).general;
   var stkMin = parseInt(p.stockMin);
   if (!isFinite(stkMin)) stkMin = 2;
   var activoProducto = p.activo !== false && String(p.estado || 'activo').toLowerCase() !== 'inactivo';
@@ -44647,7 +44651,17 @@ async function toggleActivoCliente(cid) {
            (enlace&&(!valida(grupo)||!valida(sede))))throw Error('Ficha incompleta');
         var clientePath=FB_PATHS.clientes+'/'+clave,indicePath='sisventas/clientes_unificados_indice/'+clave;
         var grupoPath='sisventas/clientes_unificados/'+grupo;
-        result=await escritor.atomic({paths:enlace?[clientePath,indicePath,grupoPath]:[clientePath,indicePath],build:function(values){
+        result=await escritor.atomic({paths:enlace?[clientePath,indicePath,grupoPath]:[clientePath,indicePath],clientSnapshot:function(){
+          if(!enlace||!vigente()||!window._clientesSnapshotToken||
+             window._clientesSnapshotProcesadoToken!==window._clientesSnapshotToken||
+             !window.SVDataReadiness?.status?.(['clientes','clientes_unificados','clientes_unificados_indice'])?.ready||
+             typeof clientesUnificadosData!=='object'||!clientesData.includes(cli)||
+             clientesUnificadosIndice?.[clave]!==enlace)return null;
+          var fichaGrupo=clientesUnificadosData?.[grupo];
+          if(!fichaGrupo?.sedes?.[sede]||!estadoVigente(cli))return null;
+          // Las tres huellas siguen siendo obligatorias en la escritura coordinada.
+          return JSON.parse(JSON.stringify({[clientePath]:base,[indicePath]:enlace,[grupoPath]:fichaGrupo}));
+        },build:function(values){
           var actual=values[clientePath],vinculo=values[indicePath];
           if(!estadoVigente(actual)||host!==window.SVClientAccountHost||escritor!==window.SVLaborWrites||host.coordinated?.()!==true)return;
           var cambios={};

@@ -25,7 +25,8 @@ function create({guard,store,enabled=false}){
   if(await store.read('sv_purchase_pending/'+operationId)===null)return{alreadyProcessed:true,projected:false};
   const actor={uid:'sv-labor-service',mode:'server',operation:OPERATION,opId:opId(operationId),input:{operationId}};
   return guard.run(actor,async scope=>{
-   const intent=await scope.get('sv_purchase_changes/'+operationId);
+   const change='sv_purchase_changes/'+operationId;
+   const intent=await scope.get(change+'/schema')===4?await scope.get(change):null;
    const selected=intent?.schema===4&&intent.kind==='exterior-close'?ExteriorPlan:Plan;
    let absent=false;
    const plan=await selected.prepare({operationId,read:path=>scope.get(path),exists:async path=>{

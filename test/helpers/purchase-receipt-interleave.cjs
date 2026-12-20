@@ -64,7 +64,12 @@ async function create({beforePointRead,databaseOrigin,receiptExclusion,partial=f
  const listeners=new Map(),sdkWrites=[],serverWrites=[],claims=[],errors=[],requests=[],beforeBarrierErrors=[];let businessAckLost=false,projectionAckLost=false;
  function emit(){for(const[p,callbacks]of listeners)for(const fn of callbacks)queueMicrotask(()=>{if(callbacks.has(fn))fn({val:()=>get(p)});});}
  const db={ref:p=>({toString:()=> 'http://127.0.0.1:1/'+p,get:async()=>({val:()=>get(p)})})};
- const fetchImpl=async(target,options)=>{const url=new URL(target);a.equal(url.origin,'http://127.0.0.1:1');const p=decodeURIComponent(url.pathname).replace(/^\//,'').replace(/\.json$/,''),override=JSON.parse(url.searchParams.get('auth_variable_override')||'null'),body=options.body===undefined?undefined:JSON.parse(options.body);requests.push({method:options.method,path:p});if(options.method==='GET'){beforePointRead?.(p,set);let v=get(p);if(url.searchParams.get('shallow')==='true'&&v&&typeof v==='object')v=Object.fromEntries(Object.keys(v).map(k=>[k,true]));if(url.searchParams.has('orderBy')){const field=JSON.parse(url.searchParams.get('orderBy')),equal=JSON.parse(url.searchParams.get('equalTo'));v=Object.fromEntries(Object.entries(v||{}).filter(([,row])=>field.split('/').reduce((n,k)=>n?.[k],row)===equal));}return new Response(JSON.stringify(v));}a(override?.token,'RESTStore generates the override');if(options.method==='PUT'){a.equal(p,'sv_labor_guard');if(get(p)?.expiresAt>Date.now()||get('sv_labor_receipts/'+body.opId))return new Response('null',{status:403});set(p,body);}else if(options.method==='DELETE'){a.equal(p,'sv_labor_guard');set(p,null);}else{a.equal(options.method,'PATCH');a.equal(p,'');if(failProjection&&override.token.svPurchaseCommercialProjectionOperationId){failProjection=false;throw Error('Projection unavailable');}claims.push(clone(override.token));serverWrites.push({patch:clone(body),actor:clone(override)});apply(body);emit();if(loseProjectionAck&&!projectionAckLost&&override.token.svPurchaseCommercialProjectionOperationId){projectionAckLost=true;throw Error('FICTITIOUS_PROJECTOR_ACK_LOST');}}return new Response('null');};
+ let openReads=0,waves=0;
+ function countWave(){
+  if(!openReads++)waves++;
+  queueMicrotask(()=>openReads--);
+ }
+ const fetchImpl=async(target,options)=>{const url=new URL(target);a.equal(url.origin,'http://127.0.0.1:1');const p=decodeURIComponent(url.pathname).replace(/^\//,'').replace(/\.json$/,''),override=JSON.parse(url.searchParams.get('auth_variable_override')||'null'),body=options.body===undefined?undefined:JSON.parse(options.body);requests.push({method:options.method,path:p});if(options.method==='GET')countWave();if(options.method==='GET'){beforePointRead?.(p,set);let v=get(p);if(url.searchParams.get('shallow')==='true'&&v&&typeof v==='object')v=Object.fromEntries(Object.keys(v).map(k=>[k,true]));if(url.searchParams.has('orderBy')){const field=JSON.parse(url.searchParams.get('orderBy')),equal=JSON.parse(url.searchParams.get('equalTo'));v=Object.fromEntries(Object.entries(v||{}).filter(([,row])=>field.split('/').reduce((n,k)=>n?.[k],row)===equal));}return new Response(JSON.stringify(v));}a(override?.token,'RESTStore generates the override');if(options.method==='PUT'){a.equal(p,'sv_labor_guard');if(get(p)?.expiresAt>Date.now()||get('sv_labor_receipts/'+body.opId))return new Response('null',{status:403});set(p,body);}else if(options.method==='DELETE'){a.equal(p,'sv_labor_guard');set(p,null);}else{a.equal(options.method,'PATCH');a.equal(p,'');if(failProjection&&override.token.svPurchaseCommercialProjectionOperationId){failProjection=false;throw Error('Projection unavailable');}claims.push(clone(override.token));serverWrites.push({patch:clone(body),actor:clone(override)});apply(body);emit();if(loseProjectionAck&&!projectionAckLost&&override.token.svPurchaseCommercialProjectionOperationId){projectionAckLost=true;throw Error('FICTITIOUS_PROJECTOR_ACK_LOST');}}return new Response('null');};
  const runtime=require('../../cotizador/labor-runtime').createLaborRuntime({db,databaseURL:'http://127.0.0.1:1/?ns=demo-purchase-interleave',accessToken:async()=> 'FICTITIOUS',fetchImpl,enabled:true,operationalSummaries:true,commercialPages:true,clientAccounts:true,clientHistory:false,saleFinancialDependencies:false,dashboardActivity:false,dashboardBudgets:false,dashboardPolicyRenewal:false,saleDeleteRelations:true,saleDeleteActivity:true,saleDeleteEvidenceMode:'targeted',purchaseProjections:true,purchaseCommercialWrites:true,deleteEnvironment:{}});
  // RAM lab fence declaration, not a remote Rules/writer-closure proof.
  runtime.store.saleDeleteFenceReady=true;
@@ -94,7 +99,18 @@ async function create({beforePointRead,databaseOrigin,receiptExclusion,partial=f
   }});
   return next;
  }
- return{execute:async(kind,input,p)=>commercial.execute(kind,input,kind==="manual-order"?undefined:await commercial.capture(p)),sdk,reopen,issuer,emit,endSession:()=>events.dispatchEvent(new Event('sisventas:session-ended')),get,state:()=>clone(F.normalizeRtdb(state)),runtime,saleDelete,orderDelete,sdkWrites,serverWrites,claims,requests,commercial,reached,errors,beforeBarrier(){
+ function visibleReceipt(){
+  Object.assign(context,{structuredClone,captureReadContext:()=>client,sameReadContext:x=>x===client,closeOrderDetail:()=>{context.state.activeOrder=null;},receiptSession:null,receiptSessionDatabase:null,approvedReceiptInstalled:false});
+  const sourceNames=['installApprovedReceiptSession','currentReceiptSession','resolveReceiptForOrder','finishReceipt'];
+  vm.runInContext(sourceNames.map(extract).join('\n'),context);
+  const order={...get('sisventas/ordenes/o'),fbKey:'o'};context.state.activeOrder=order;
+  context.installApprovedReceiptSession({guard:key=>a.equal(key,'o')});
+  let message,elapsed;
+  client.notify=value=>{message=value;elapsed=performance.now()-start;};
+  const start=performance.now();
+  return context.finishReceipt(order,[{index:0,qty:1,costoUnitarioReal:20,proveedorKey:'fixture',proveedor:'Proveedor ficticio',item:order.items[0]}]).then(result=>({result,message,elapsed,waves}));
+ }
+ return{visibleReceipt,execute:async(kind,input,p)=>commercial.execute(kind,input,kind==="manual-order"?undefined:await commercial.capture(p)),sdk,reopen,issuer,emit,endSession:()=>events.dispatchEvent(new Event('sisventas:session-ended')),get,state:()=>clone(F.normalizeRtdb(state)),runtime,saleDelete,orderDelete,sdkWrites,serverWrites,claims,requests,commercial,reached,errors,beforeBarrier(){
   const approval=operationId?get('sv_purchase_approvals/'+operationId):null;
   return {operationId,approvalStatus:approval?.status,approvalMessage:approval?.message,
    requests:requests.map(({method,path})=>({method,path})),beforeBarrierErrors};

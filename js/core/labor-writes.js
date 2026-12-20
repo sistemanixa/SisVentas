@@ -208,7 +208,7 @@
    const path='sisventas/equipos/'+key;
    return prepareIdentity([path],()=>compare(sdk.ref(root.fbDB,path),current=>current===null?snapshot:undefined,{operationId,onPlan}));
   }
-  function atomic({paths,build,purpose,originalBudgetPath,readOriginal,firstOriginals}={}){
+  function atomic({paths,build,purpose,originalBudgetPath,readOriginal,firstOriginals,clientSnapshot}={}){
    return held(async()=>{
     const check=capture();check();available();
     if(readOriginal!==undefined&&typeof readOriginal!=='function')throw fail('SV_LABOR_ATOMIC','La consulta original no es válida.');
@@ -220,6 +220,7 @@
     if(purpose!=='sale-return-to-budget')await prepareIdentity(selected,()=>undefined);check();
     for(const path of selected)requireScoped(path);
     for(let attempt=0;attempt<3;attempt++){
+     const initial=attempt===0&&!purpose&&!readOriginal&&!firstOriginals&&typeof clientSnapshot==='function'?clientSnapshot():null;
      check();const values=Object.create(null),expectedHashes=Object.create(null);let cursor=0,failure;
      await Promise.all(Array.from({length:Math.min(6,selected.length)},async()=>{
       while(!failure&&cursor<selected.length){const path=selected[cursor++];try{
@@ -227,8 +228,9 @@
        const known=attempt===0&&!readOriginal&&firstOriginals&&Object.hasOwn(firstOriginals,path)&&
         (purpose==='sale-return-to-budget'?originalBudgetPath&&(path===originalBudgetPath||/^sisventas\/ventas\/[^/]+$/.test(path)):
          !purpose&&/^sisventas\/presupuestos\/[^/]+$/.test(path)&&firstOriginals[path]?.conversionEnCurso?.token);
-       if(known&&root.SVForegroundSession?.waitVisible){await root.SVForegroundSession.waitVisible();check();}
-       const value=known?firstOriginals[path]:purpose==='sale-return-to-budget'&&path!==originalBudgetPath&&/^sisventas\/presupuestos\/desde_venta_[^/]+$/.test(path)?null:readOriginal?await readOriginal(path):(await read(sdk.ref(root.fbDB,path),check)).val();check();values[path]=copy(value);expectedHashes[path]=await hash(value);check();
+       const localClient=initial&&Object.hasOwn(initial,path)&&/^sisventas\/(clientes|clientes_unificados|clientes_unificados_indice)\/[^/]+$/.test(path);
+       if((known||localClient)&&root.SVForegroundSession?.waitVisible){await root.SVForegroundSession.waitVisible();check();}
+       const value=localClient?initial[path]:known?firstOriginals[path]:purpose==='sale-return-to-budget'&&path!==originalBudgetPath&&/^sisventas\/presupuestos\/desde_venta_[^/]+$/.test(path)?null:readOriginal?await readOriginal(path):(await read(sdk.ref(root.fbDB,path),check)).val();check();values[path]=copy(value);expectedHashes[path]=await hash(value);check();
       }catch(error){if(purpose==='sale-return-to-budget')root.console?.warn?.('[Retorno presupuesto] leer_registro',path.split('/')[1]);failure||=error;}}
      }));
      if(failure)throw failure;check();const changes=build(copy(values));

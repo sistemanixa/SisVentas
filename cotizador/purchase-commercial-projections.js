@@ -15,14 +15,22 @@ async function prepare({operationId,read,exists}){
  if(!validId(operationId)||typeof read!=='function')throw fail();
  const snapshots=new Map();
  async function capture(path){if(!snapshots.has(path))snapshots.set(path,structuredClone(await read(path)));return structuredClone(snapshots.get(path));}
+ // Independent reads in this lease only. Drain the group before releasing on error.
+ async function group(paths){
+  const rows=await Promise.allSettled(paths.map(capture));
+  const error=rows.find(r=>r.status==='rejected');if(error)throw error.reason;
+  return rows.map(r=>r.value);
+ }
  const pending=await capture('sv_purchase_pending');
  if(!pending?.[operationId])return{alreadyProcessed:true,patch:{},snapshots};
  if(Object.keys(pending).length!==1||pending[operationId]!==true)throw fail();
  if(await capture('sv_purchase_commercial_active')!==operationId)throw fail();
- const approval=await capture('sv_purchase_approvals/'+operationId),privateSource=await capture('sv_purchase_approval_sources/'+operationId),receipt=await capture('sv_purchase_receipts/'+operationId);
+ const [approval,privateSource,receipt]=await group(['sv_purchase_approvals/','sv_purchase_approval_sources/','sv_purchase_receipts/'].map(prefix=>prefix+operationId));
  if(approval?.operationId!==operationId||![1,2].includes(approval.schema)||!validId(approval.actorUid)||!Array.isArray(approval.records)||!approval.records.length||approval.records.length>(approval.schema===2?64:21)||privateSource?.operationId!==operationId||privateSource.actorUid!==approval.actorUid||receipt?.operationId!==operationId||receipt.actorUid!==approval.actorUid||receipt.approvalId!==operationId||receipt.committed!==true)throw fail();
- for(const path of CONFIGS){const config=await capture(path);if(config?.ready!==false)throw fail();}
- const pageConfig=await capture(CONFIGS[1]),accountConfig=await capture(CONFIGS[2]),pageCoverage=await capture('sv_commercial_pages/v1/coverage'),accountCoverage=await capture('sv_client_accounts/v1/coverage/all');
+ const configs=await group(CONFIGS);
+ if(configs.some(config=>config?.ready!==false))throw fail();
+ const [,pageConfig,accountConfig]=configs;
+ const [pageCoverage,accountCoverage]=await group(['sv_commercial_pages/v1/coverage','sv_client_accounts/v1/coverage/all']);
  if(pageConfig.schema!==1||accountConfig.schema!==1||pageCoverage?.ready!==true||accountCoverage?.ready!==true||pageCoverage.schema!==1||accountCoverage.schema!==1||pageCoverage.generation!==pageConfig.generation||accountCoverage.generation!==accountConfig.generation||pageCoverage.sales!==accountCoverage.salesRecords||pageCoverage.payments!==accountCoverage.paymentRecords)throw fail();
  const before=new Map(),after=new Map(),patch={};
  for(const [index,record]of approval.records.entries()){

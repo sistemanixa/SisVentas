@@ -150,7 +150,7 @@ function create({guard,store,planner,databaseOrigin,enabled=false,now=Date.now,p
     if(absentIndex&&await store.exists(F.ROOT)!==false)throw fail();
     let lastProtocol,lastMarker;
     const catalog=new Map();
-    // Keep every final read. Only adjacent inventory points share a window.
+    // Keep every final read. Group independent points only after access validation. Preserve the catalog parent cache and protocol barriers.
     const batch=[];
     async function flush(){
      const results=await Promise.allSettled(batch.splice(0).map(async([path,before])=>{
@@ -160,7 +160,7 @@ function create({guard,store,planner,databaseOrigin,enabled=false,now=Date.now,p
      if(error)throw error.reason;
     }
     for(const [path,before]of privateSnapshots){
-     if(/^sisventas\/(?:compras_resumen\/)?inventario_operativo\/[-A-Za-z0-9_]{1,160}$/.test(path)){
+     if((request.kind==='receipt'&&/^(?:sv_purchase_(?:pending|commercial_active|receipts\/[^/]+|approvals\/[^/]+|approval_sources\/[^/]+)|sv_sale_delete_relations\/.+|sisventas\/(?:ordenes|ventas)\/[-A-Za-z0-9_]+)$/.test(path))||/^sisventas\/(?:compras_resumen\/)?inventario_operativo\/[-A-Za-z0-9_]{1,160}$/.test(path)){
       batch.push([path,before]);
       if(batch.length===4)await flush();
       continue;
