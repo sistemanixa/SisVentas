@@ -113,7 +113,7 @@
   },
   {
     "path": "cotizador/client-account-projections.js",
-    "sha256": "5a9929d71e2e53c0bb8ac2b41eba795fc9565ffb39ea700d6672e62c4b2ba58f"
+    "sha256": "323b0a8c4f50234d1ec973e7cd0503cf25afa5e5e8f70fabc56070a21b6556b5"
   },
   {
     "path": "cotizador/commercial-models/client-account-mode.v1.js",
@@ -121,7 +121,7 @@
   },
   {
     "path": "cotizador/client-account-projection.js",
-    "sha256": "b18e93e4bf4ecc0eb8e092ac82331a12439145bb765c9c6fae389ea5fa99e2ad"
+    "sha256": "cd3958a9a1281b376d213a6edfa566a15966c2d03e4da467685a6b89cc1a9e0a"
   },
   {
     "path": "cotizador/commercial-models/client-identity-model.js",
@@ -137,7 +137,7 @@
   },
   {
     "path": "cotizador/client-account-directory.js",
-    "sha256": "a2c90fc656421c9d9799573235a27d993acf61c6c793590e23aa28762dd4ac57"
+    "sha256": "650ef05e79bf63452cc05d8630857fd95bdc66089318125084ac0f4b0c47114d"
   },
   {
     "path": "cotizador/client-account-ledger.js",
