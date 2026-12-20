@@ -16,20 +16,21 @@ async function attempt(client,strict,{old=false,stale=false,ambiguous=false}={})
  root.fetch=async(url,opt)=>{
   if(opt.method==='GET')return {ok:true,json:async()=>f.api.available(f.identity,{kind:'delivery',otKey:'ot'})}
   a.equal(url,'memory/ot/ciclo')
-  const body=JSON.parse(opt.body);sent.push(body)
+  const body=JSON.parse(opt.body);a.equal(Object.hasOwn(body,'deliveryTicket'),false);sent.push(body)
   try{const result=await f.api.execute(f.identity,body);return {ok:true,json:async()=>result}}
   catch(e){return {ok:false,status:e.statusCode,json:async()=>({ok:false,mensaje:e.message,code:e.code,svLaborAttempted:e.svLaborAttempted})}}
  }
- const prepared=await api.prepare(row,{kind:'delivery'})
+ const local=client==='F3'?{deliveryTicket:Symbol(),stockIndexes:[0]}:{}
+ const prepared=await api.prepare(row,{kind:'delivery',...local})
  if(stale)f.state.sisventas.inventario_operativo.p._svReadRevision++
- const submit=()=>api.save(row,{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared})
+ const submit=()=>api.save(row,{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared,...(local.deliveryTicket?{deliveryTicket:local.deliveryTicket}:{})})
  if(ambiguous){
-  await api.prepare(row,{kind:'delivery'})
-  await a.rejects(api.save(row,{entregas:[{index:0,cantidad:1}]},{kind:'delivery'}),/versión de stock/)
+  await api.prepare(row,{kind:'delivery',deliveryTicket:Symbol(),stockIndexes:[0]})
+  await a.rejects(api.save(row,{entregas:[{index:0,cantidad:1}]},{kind:'delivery'}),e=>e.svLaborAttempted===false&&/Actualizá SisVentas y volvé a abrir la entrega/.test(e.message))
   a.equal(sent.length,0);a.equal(f.commits.length,0);return
  }
  if(old&&client==='F3'){
-  await a.rejects(submit(),/versión de stock/)
+  await a.rejects(submit(),e=>e.svLaborAttempted===false&&/Actualizá SisVentas y volvé a abrir la entrega/.test(e.message))
   a.equal(sent.length,0);a.equal(f.commits.length,0)
   a.equal((await root.SVLaborWriteRecovery.check()).status,'none')
   return

@@ -28,8 +28,8 @@ for(const same of [false,true])test('competencia misma OT '+same,async()=>{
  original.general=1;original.reservado=5;delete original.asignaciones.s
  const before=structuredClone(f.state.sisventas),clients=[terminal(f),terminal(f)]
  const keys=['ot',same?'ot':'other'],rows=keys.map(k=>({...structuredClone(f.get(base+k)),fbKey:k}))
- const prepared=await Promise.all(clients.map((c,i)=>c.api.prepare(rows[i],{kind:'delivery'})))
- for(const [i,c] of clients.entries())c.api.save(rows[i],{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared:prepared[i]}).catch(()=>{})
+ const tickets=clients.map(()=>Symbol()); const prepared=await Promise.all(clients.map((c,i)=>c.api.prepare(rows[i],{kind:'delivery',stockIndexes:[0],deliveryTicket:tickets[i]})))
+ for(const [i,c] of clients.entries())c.api.save(rows[i],{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared:prepared[i],deliveryTicket:tickets[i]}).catch(()=>{})
  const results=await Promise.all(clients.map(c=>c.done));await new Promise(setImmediate)
  const inv=f.get(stock)
  console.log(results.map(e=>e&&[e.code,e.statusCode,e.message]),f.commits.length,inv.general,inv.reservado,inv._svReadRevision,Object.keys(inv.regularizacionesOT||{}).length,keys.map(k=>Object.keys(f.get(base+k).remitosEntrega||{}).length))
@@ -56,8 +56,8 @@ for(const same of [false,true])test('competencia misma OT '+same,async()=>{
   a.equal(results[i].svLaborAttempted,false)
   a.equal((await clients[i].root.SVLaborWriteRecovery.check()).status,'none')
   a.equal(clients[i].events.length,1)
-  const next=terminal(f),prepared=await next.api.prepare(rows[i],{kind:'delivery'})
-  next.api.save(rows[i],{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared}).catch(()=>{})
+  const next=terminal(f),deliveryTicket=Symbol(),prepared=await next.api.prepare(rows[i],{kind:'delivery',stockIndexes:[0],deliveryTicket})
+  next.api.save(rows[i],{entregas:[{index:0,cantidad:1}]},{kind:'delivery',prepared,deliveryTicket}).catch(()=>{})
   a.equal(await next.done,null)
   await new Promise(setImmediate)
   a.equal(f.commits.length,2)
