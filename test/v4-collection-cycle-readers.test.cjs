@@ -26,7 +26,7 @@ test('Selector comercial paginado y proyecciones de ambos extremos',async()=>{
 });
 for(const field of ['ok','key','number','presupuestoFbKey','conversionId'])test('Selección puntual sin releer la venta '+field,async()=>{
  const r=search.collection(row),actual={...r};if(field!=='ok')actual[field]='otro';
- const source=code('collections-indexed').split('node.onclick=async()=>').find(v=>v.startsWith('{node.disabled=true;try{const selected=await reader.selection('));
+ const source=code('collections-indexed').split('node.onclick=async()=>').find(v=>v.includes('const selected=await reader.selection('));
  const root={selVentaCob(){},notify(msg){this.error=msg;}},node={};let calls=0;
  const click=vm.runInNewContext('(async()=>'+source.split(';box.appendChild(node)')[0]+')',{root,node,reader:{selection:async key=>{calls++;a.equal(key,r.key);return{row:actual};}},row:r,version:1,selectionEpoch:1,same:()=>true,context:{},capture:()=>({}),money:String});
  await click();a.equal(calls,1);a.equal(node.disabled,false);

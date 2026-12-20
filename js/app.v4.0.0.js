@@ -24751,8 +24751,20 @@ var ppRowCount=2;
 
 document.addEventListener('DOMContentLoaded',()=>{ const f=document.getElementById('cob-fecha'); if(f)f.value=svFechaLocalISO(); });
 function buscarVentaCob(v) {
-  if(window.SVCommercialPagesHost?.activeRoute())return window.SVCommercialPagesHost.searchCollection(v);
   const d = document.getElementById('cob-drop');
+  const turno = window._svBuscaCobro = {};
+  const db=window.fbDB, url=db?.app?.options?.databaseURL, actual=svCapturarContextoOperacion();
+  function vigente(){
+    return turno===window._svBuscaCobro && actual() && db && db===window.fbDB &&
+      url===db.app?.options?.databaseURL && window.fbAuth?.currentUser?.uid===currentUserUid &&
+      !window._impersonacionOriginal && permisoModulo('cobranzas') && svPuedeLeerDominio('pagos') &&
+      svPuedeLeerDominio('ventas') && _svEsPaginaActiva('cobranzas');
+  }
+  d.replaceChildren();
+  d.style.display='none';
+  window._svPagedCollectionSelected=null;
+  if (!vigente()) return;
+  if(window.SVCommercialPagesHost?.activeRoute())return window.SVCommercialPagesHost.searchCollection(v);
   if (!v || v.length < 2) { d.style.display='none'; return; }
   var q = v.toLowerCase().replace(/[#v\-]/g,'');
   var matches = (ventasList||[]).filter(function(venta) {
@@ -24762,24 +24774,25 @@ function buscarVentaCob(v) {
     return (globalThis.SVSmartSearch?.contains(idN, q) ?? idN.includes(q)) || (globalThis.SVSmartSearch?.contains(cli,v) ?? cli.includes(v.toLowerCase()));
   }).slice(0, 15);
   if (!matches.length) { d.style.display='none'; return; }
-  d.innerHTML = matches.map(function(venta) {
-    var total   = _svTotalVentaCanonico(venta);
-    var cobrado = _svMontoPagadoVenta(venta);
-    var saldo   = Math.max(0, total - cobrado);
-    var fmtARS  = function(n){ return '$' + Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
-    return '<div class="di" onmousedown="selVentaCob(\'' +
-      escapeHTML(venta.id||'') + '\',\'' +
-      escapeHTML(nombreClienteVigente(venta,'')) + '\',\'' +
-      fmtARS(total) + '\',\'' +
-      fmtARS(cobrado) + '\',\'' +
-      fmtARS(saldo) + '\')">' +
-      '<span><strong style="font-family:monospace;font-size:12px">' + escapeHTML(venta.id||'') + '</strong>' +
-      ' <span style="color:var(--text3);font-size:12px">' + escapeHTML(nombreClienteVigente(venta,'')) + '</span></span>' +
-      '<span style="font-size:12px;color:' + (saldo>0?'var(--amber)':'var(--green)') + '">' +
-        (saldo>0 ? 'Saldo: ' + fmtARS(saldo) : '✓ Cobrado') +
-      '</span>' +
-      '</div>';
-  }).join('');
+  for (const venta of matches) {
+    const total=_svTotalVentaCanonico(venta),cobrado=_svMontoPagadoVenta(venta),saldo=Math.max(0,total-cobrado);
+    const fmtARS=n=>'$'+Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const id=venta.id, key=venta.fbKey, cycle=venta.conversionId, budget=venta.presupuestoFbKey;
+    const cliente=nombreClienteVigente(venta,'');
+    const item=document.createElement('div');
+    item.className='di';
+    item.innerHTML='<span><strong style="font-family:monospace;font-size:12px">'+escapeHTML(id||'')+'</strong>'+
+      ' <span style="color:var(--text3);font-size:12px">'+escapeHTML(cliente)+'</span></span>'+
+      '<span style="font-size:12px;color:'+(saldo>0?'var(--amber)':'var(--green)')+'">'+
+      (saldo>0?'Saldo: '+fmtARS(saldo):'✓ Cobrado')+'</span>';
+    item.onmousedown=()=>{
+      if(!vigente() || !d.contains(item) || d.style.display==='none' || !ventasList.includes(venta) ||
+          venta.id!==id || venta.fbKey!==key || venta.conversionId!==cycle || venta.presupuestoFbKey!==budget ||
+          _svTotalVentaCanonico(venta)!==total || _svMontoPagadoVenta(venta)!==cobrado || nombreClienteVigente(venta,'')!==cliente)return;
+      selVentaCob(id||'',cliente,fmtARS(total),fmtARS(cobrado),fmtARS(saldo));
+    };
+    d.appendChild(item);
+  }
   d.style.display = 'block';
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#page-cobranzas .sw'))_hide('cob-drop');});
@@ -28766,6 +28779,7 @@ function _cobFiltrarHistorial(lista,texto,medio,filtro,hoy) {
   return (lista||[]).filter(function(p){var matchTexto=!t||(globalThis.SVSmartSearch?.contains(String(p.venta||'').toLowerCase(), t) ?? String(p.venta||'').toLowerCase().includes(t))||(globalThis.SVSmartSearch?.contains(String(nombreClienteVigente(p,'')).toLowerCase(), t) ?? String(nombreClienteVigente(p,'')).toLowerCase().includes(t))||(globalThis.SVSmartSearch?.contains(String(p.medio||'').toLowerCase(), t) ?? String(p.medio||'').toLowerCase().includes(t));var fecha=p.fecha||'',anulado=p.anulado||String(p.estado||'').toLowerCase()==='anulado';return matchTexto&&(!medio||p.medio===medio)&&(filtro==='hoy'?_fechaEsDia(fecha,hoy):filtro==='mes'?_fechaEsDelMes(fecha,mes):filtro==='anulados'?anulado:true);});
 }
 function renderHistorialCobranzas() {
+ if(typeof permisoModulo==='function'&&!permisoModulo('cobranzas'))return;
  if(window.SVCommercialPagesHost?.activeRoute())return window.SVCommercialPagesHost.renderList('payments');
  if(!_svEsPaginaActiva('cobranzas'))return;
  var pagosTbody=document.getElementById('pagos-tbody');if(!pagosTbody)return;
@@ -28849,7 +28863,12 @@ function fbCargarPagos() {
   if (!window.fbDB) return;
   if (window._pagosListenerActivo) return;
   window._pagosListenerActivo = true;
+  const actual=svCapturarContextoOperacion(),db=window.fbDB,url=db.app?.options?.databaseURL;
+  const vigente=()=>window._svCobrosFuente===vigente && actual() && db===window.fbDB &&
+    url===db.app?.options?.databaseURL && !window._impersonacionOriginal && svPuedeLeerDominio('pagos');
+  window._svCobrosFuente=vigente;
   window._svPagosStop=window.fbOnValue(window.fbRef(window.fbDB, 'sisventas/pagos'), function(snap) {
+    if(!vigente())return;
     var data = snap.val();
     svMarcarDatoInicialListo('pagos');
     var lista = data ? Object.entries(data).map(function(e){ return Object.assign({fbKey:e[0]},e[1]); }).sort(function(a,b){
@@ -28874,6 +28893,7 @@ function fbCargarPagos() {
     if (typeof marcarDashboardDatosSucios === 'function') marcarDashboardDatosSucios();
     if (typeof solicitarRenderDashboard === 'function') solicitarRenderDashboard(false);
   }, function(error) {
+    if(window._svCobrosFuente!==vigente)return;
     window._pagosListenerActivo = false;
     console.error('[Cobros] No se pudo iniciar la sincronizacion', error);
     svMarcarDatoInicialListo('pagos');

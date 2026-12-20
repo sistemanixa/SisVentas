@@ -14,7 +14,7 @@ const file=id=>fs.readFileSync(require.resolve(id),'utf8');
 const form=Function('require',file('./payment-entry-idempotency.test.cjs').split('for(const kind of [')[0]+'\nreturn fixture;')(require);
 const accountSource=file('../js/modules/client-account-host.v1');
 const host=file('../js/modules/collections-indexed-host.v1');
-const clickSource=host.split('node.onclick=async()=>').find(v=>v.startsWith('{node.disabled=true;try{const selected=await reader.selection(')).split(';box.appendChild(node)')[0];
+const clickSource=host.split('node.onclick=async()=>').find(v=>v.includes('const selected=await reader.selection(')).split(';box.appendChild(node)')[0];
 const sameSource=host.slice(host.indexOf('const authorized='),host.indexOf('const observedNewer='));
 const formatMoney=host.split(',money=')[1].split(',esc=')[0];
 const pendingSales=vm.runInNewContext('('+accountSource.split(/\r?\n/).find(s=>s.trim().startsWith('function pendingSales('))+')');

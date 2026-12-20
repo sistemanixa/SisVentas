@@ -4,9 +4,9 @@ let paused=false,presentation=null,watchGeneration=0,resumingTask=null;let bootR
 const actions=new Map(),annulling=new Map();
 const route=()=>root._svPaginaDesdeRuta?.()||String(root.location?.hash||'').replace(/^#\//,''),target=()=>route()==='cobranzas';
 const allowed=()=>!root._impersonacionOriginal&&root.permisoModulo?.('cobranzas')===true&&root.svPuedeLeerDominio?.('pagos')===true;
-const capture=()=>({uid:root.currentUserUid,role:root.currentRole,auth:root.fbAuth?.currentUser,db:root.fbDB,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0,route:route(),hidden:document.hidden,viewing:!!root._impersonacionOriginal,canReadPayments:allowed(),online:root.navigator?.onLine!==false&&root.SVConnectionMonitor?.canSync?.()!==false});
+const capture=()=>({uid:root.currentUserUid,role:root.currentRole,auth:root.fbAuth?.currentUser,db:root.fbDB,url:root.fbDB?.app?.options?.databaseURL,session:root._svOperacionesSesionEpoch,permissionRevision:root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0,route:route(),hidden:document.hidden,viewing:!!root._impersonacionOriginal,canReadPayments:allowed(),online:root.navigator?.onLine!==false&&root.SVConnectionMonitor?.canSync?.()!==false});
 const authorized=c=>!!c?.uid&&!!c.auth&&c.auth.uid===c.uid&&!!c.db&&!c.viewing&&c.canReadPayments;
-const sameActor=(a,b)=>a&&b&&authorized(b)&&a.uid===b.uid&&a.role===b.role&&a.auth===b.auth&&a.db===b.db&&a.permissionRevision===b.permissionRevision;
+const sameActor=(a,b)=>a&&b&&authorized(b)&&a.uid===b.uid&&a.role===b.role&&a.auth===b.auth&&a.db===b.db&&a.url===b.url&&a.session===b.session&&a.permissionRevision===b.permissionRevision;
 const same=(a,b)=>sameActor(a,b)&&a.route===b.route&&!b.hidden&&b.online;
 const observedNewer=page=>{if(!observed)return false;const at=observed.lastIndexOf('|');return observed.slice(0,at)===page.generation&&Number(observed.slice(at+1))>page.revision;};
 const active=()=>target()&&bootReady&&enabled&&sameActor(bootContext,capture()),text=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;},money=value=>(value/100).toLocaleString('es-AR',{style:'currency',currency:'ARS',minimumFractionDigits:2}),esc=value=>root.escapeHTML(String(value??''));
@@ -78,7 +78,7 @@ async function performResume(){
  }catch(error){if(at!==epoch||!same(c,capture()))return;retire();clear();text('cob-contador','No se pudo verificar el acceso a Cobranzas.');failSources(true);}
 }
 function cancelPicker(){clearTimeout(pickerTimer);pickerTimer=null;const done=pickerResolve;pickerResolve=null;done?.();}
-async function searchCollection(value){cancelPicker();const box=document.getElementById('cob-drop');if(!box||!active())return;const query=String(value||'').trim(),version=++selectionEpoch,context=capture();root._svPagedCollectionSelected=null;if(query.length<2){box.style.display='none';return;}box.style.display='block';box.textContent='Buscando…';await new Promise(resolve=>{pickerResolve=resolve;pickerTimer=setTimeout(()=>{pickerTimer=null;pickerResolve=null;resolve();},250);});if(version!==selectionEpoch||!active()||!same(context,capture()))return;try{const result=await reader.searchCollections('collection',{text:query,filters:{cancelled:false},take:15});if(version!==selectionEpoch||!same(context,capture()))return;box.replaceChildren();for(const row of result.rows){if(row.totalCents===0)continue;const node=document.createElement('button');node.type='button';node.className='di';node.style.width='100%';node.textContent=row.number+' · '+row.client+' · '+(row.balanceCents>0?'Saldo '+money(row.balanceCents):'✓ Cobrado');node.onmousedown=event=>event.preventDefault();node.onclick=async()=>{node.disabled=true;try{const selected=await reader.selection(row.key);if(version!==selectionEpoch||!same(context,capture()))return;const actual=selected.row;if(!actual||['key','number','conversionId','presupuestoFbKey'].some(k=>actual[k]!==row[k]))throw Error('La venta cambió. Volvé a buscarla antes de cobrar.');root._svPagedCollectionSelected={...(actual.presupuestoFbKey?{presupuestoFbKey:actual.presupuestoFbKey}:{}),...(actual.conversionId?{conversionId:actual.conversionId}:{}),fbKey:actual.key,id:actual.number,cliente:actual.client,clienteFbKey:actual.clientRecordKey,total:actual.totalCents/100,totalPagado:actual.paidCents/100,_svPagedCollectionRecord:true};root.selVentaCob(actual.number,actual.client,money(actual.totalCents),money(actual.paidCents),money(actual.balanceCents));}catch(error){root.notify?.(error.message);}finally{node.disabled=false;}};box.appendChild(node);}if(!box.childNodes.length)box.textContent=result.hasMore?'Hay más resultados por revisar. Agregá otro dato a la búsqueda.':'Sin coincidencias';}catch(error){if(version===selectionEpoch&&same(context,capture())&&error.name!=='AbortError')box.textContent=error.message;}}
+async function searchCollection(value){cancelPicker();const box=document.getElementById('cob-drop');if(!box||!active())return;const query=String(value||'').trim(),version=++selectionEpoch,context=capture();root._svPagedCollectionSelected=null;if(query.length<2){box.style.display='none';return;}box.style.display='block';box.textContent='Buscando…';await new Promise(resolve=>{pickerResolve=resolve;pickerTimer=setTimeout(()=>{pickerTimer=null;pickerResolve=null;resolve();},250);});if(version!==selectionEpoch||!active()||!same(context,capture()))return;try{const result=await reader.searchCollections('collection',{text:query,filters:{cancelled:false},take:15});if(version!==selectionEpoch||!same(context,capture()))return;box.replaceChildren();for(const row of result.rows){if(row.totalCents===0)continue;const node=document.createElement('button');node.type='button';node.className='di';node.style.width='100%';node.textContent=row.number+' · '+row.client+' · '+(row.balanceCents>0?'Saldo '+money(row.balanceCents):'✓ Cobrado');node.onmousedown=event=>event.preventDefault();node.onclick=async()=>{if(version!==selectionEpoch||!same(context,capture())||node.disabled||node.isConnected===false)return;node.disabled=true;try{const selected=await reader.selection(row.key);if(version!==selectionEpoch||!same(context,capture()))return;const actual=selected.row;if(!actual||['key','number','conversionId','presupuestoFbKey'].some(k=>actual[k]!==row[k]))throw Error('La venta cambió. Volvé a buscarla antes de cobrar.');root._svPagedCollectionSelected={...(actual.presupuestoFbKey?{presupuestoFbKey:actual.presupuestoFbKey}:{}),...(actual.conversionId?{conversionId:actual.conversionId}:{}),fbKey:actual.key,id:actual.number,cliente:actual.client,clienteFbKey:actual.clientRecordKey,total:actual.totalCents/100,totalPagado:actual.paidCents/100,_svPagedCollectionRecord:true};root.selVentaCob(actual.number,actual.client,money(actual.totalCents),money(actual.paidCents),money(actual.balanceCents));}catch(error){if(version===selectionEpoch&&same(context,capture()))root.notify?.(error.message);}finally{node.disabled=false;}};box.appendChild(node);}if(!box.childNodes.length)box.textContent=result.hasMore?'Hay más resultados por revisar. Agregá otro dato a la búsqueda.':'Sin coincidencias';}catch(error){if(version===selectionEpoch&&same(context,capture())&&error.name!=='AbortError')box.textContent=error.message;}}
 async function action(kind,key,node){if(!active()||actions.has(key))return;const row=state?.rows.find(item=>item.key===key);if(!row)return;const context=capture();
  const saleKey=row.saleKey,site=root._histDomicilioSeleccionado,parent=root._histDomicilioRaiz,session=root._svOperacionesSesionEpoch;
  const current=()=>same(context,capture())&&active()&&session===root._svOperacionesSesionEpoch&&
@@ -102,7 +102,48 @@ root.SVCommercialPagesHost={...sales,canRetainView:page=>page==='cobranzas'?canR
 function resumeVisible(){if(active())return ensure();if(bootReady&&same(bootContext,capture())&&!enabled){root.fbCargarVentas?.();root.fbCargarPagos?.();}}
 function bootVisible(){const context=capture(),task=start(resumeVisible),sequence=bootSequence;void task.catch(error=>{if(sequence===bootSequence&&same(context,capture())){text('cob-contador','No se pudo verificar el acceso a Cobranzas.');failSources(true);}});}
 document.addEventListener('sisventas:page-changed',()=>{if(target()){if(bootReady&&sameActor(bootContext,capture())){if(active())ensure();}else if(allowed()&&!document.hidden)bootVisible();}else if(claimed)leave();});
-for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:permissions-changed'])document.addEventListener(event,reset);
+function retireCollectionContext(event){
+ const type=event.type;
+ const reload=!!root._pagosListenerActivo;
+ const keep=reload&&type==='sisventas:role-changed'&&root._svCobrosFuente?.();
+ if(!keep){
+  root._svCobrosFuente=null;
+  const off=root._svPagosStop;
+  root._svPagosStop=null;root._pagosListenerActivo=false;
+  root._historialPagosCompleto=null;
+  off?.();
+ }
+ root._svModeloVentasV3Cache=null;root._historialPagosActual=null;
+ reset();
+ if(reload&&!keep&&(type==='sisventas:permissions-changed'||type==='sisventas:role-changed')){
+  const owner=capture();
+  queueMicrotask(()=>{
+   const now=capture();
+   if(!root._pagosListenerActivo&&now.auth&&now.auth.uid===now.uid&&owner.auth===now.auth&&owner.uid===now.uid&&
+      owner.db===now.db&&owner.url===now.url&&owner.session===now.session&&owner.role===now.role&&
+      owner.permissionRevision===now.permissionRevision&&!now.viewing&&root.svPuedeLeerDominio?.('pagos')===true)
+    root.fbCargarPagos?.();
+  });
+ }
+ root._svBuscaCobro=null;root._svPagedCollectionSelected=null;root._svPagedPaymentDetail=null;
+ root._svVueltaCobro=null;root._cobOrigenVentaId=null;
+ const field=document.getElementById('cob-venta');
+ if(field)delete field._svCobroOrigen;
+ for(const id of ['cob-venta','cob-cliente','cob-total-venta','cob-ya-cobrado','cob-saldo','cob-nuevo-saldo','cob-monto','cob-ref','cob-obs','cob-documento','cob-buscador']){
+  const input=document.getElementById(id);
+  if(input){input.value='';if(input.dataset){delete input.dataset.saldoTotal;delete input.dataset.raw;}}
+ }
+ root.previewDocumentoCobro?.(null);
+ text('cob-equivalente-ars','$0 ARS');text('cob-equivalente-detalle','Ingresá el monto recibido en dólares.');
+ for(const id of ['cob-drop','cob-volver-venta']){
+  const el=document.getElementById(id);if(!el)continue;
+  if(id!=='cob-volver-venta')el.replaceChildren();
+  el.style.display='none';
+ }
+ clear();
+}
+for(const name of ['session-ended','role-changed','permissions-changed','session-changed','database-changed'])
+ document.addEventListener('sisventas:'+name,retireCollectionContext);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(claimed)pauseVisible();}else if(active())void resumeRetainedVisibility();else if(target()&&!bootReady&&allowed())bootVisible();});
 document.addEventListener('sisventas:commercial-write-confirmed',()=>{if(active())void refresh(annulling.size>0);});
 for(const event of ['offline','sisventas:connection-lost'])root.addEventListener?.(event,()=>{if(target()&&claimed){if(document.hidden){pauseVisible();return;}retire();clear();text('cob-contador','Sin conexión. No se pudieron verificar los cobros.');failSources(true);}});

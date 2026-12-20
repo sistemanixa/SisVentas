@@ -87,6 +87,26 @@
   return s.pending;
  }
  function stop(){generation++;retained.clear();for(const s of subscriptions.values())s.loading?.cancel();subscriptions.clear();accessBlocked.clear();root._ventasListenerActivo=false;root._pptoListenerActivo=false;root.ventasList=[];root.pptoData=[];root.ventasPendientesHistoricasList=[];}
+ // La revocación local puede no avanzar la revisión. No retener el ETag anterior.
+ function retireSales(event){
+  const reload=subscriptions.has('ventas');
+  stopDomain('ventas');
+  retained.delete('ventas');
+  accessRevisions.set('ventas',(accessRevisions.get('ventas')||0)+1);
+  root.ventasList=[];root.ventasPendientesHistoricasList=[];
+  if(event.type!=='sisventas:permissions-changed')return;
+  const prefix=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole].join('|')+'|';
+  if(!key.startsWith(prefix))return;
+  key=prefix+(root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0);
+  if(!reload)return;
+  const captured=context(),db=root.fbDB,revision=accessRevisions.get('ventas');
+  queueMicrotask(()=>{
+   if(valid(captured)&&captured.uid&&captured.user?.uid===captured.uid&&db===root.fbDB&&
+      revision===accessRevisions.get('ventas')&&!subscriptions.has('ventas')&&root.svPuedeLeerDominio?.('ventas')===true)
+    root.fbCargarVentas?.();
+  });
+ }
+ for(const name of ['permissions-changed','database-changed','session-changed'])document.addEventListener('sisventas:'+name,retireSales);
  function stopDomain(domain){const s=subscriptions.get(domain);if(s)retain(domain,s);s?.loading?.cancel();subscriptions.delete(domain);if(domain==='ventas')root._ventasListenerActivo=false;else if(domain==='presupuestos')root._pptoListenerActivo=false;}
  function contextChanged(){const next=[root.fbAuth?.currentUser?.uid,root.currentUserUid,root.currentRole,root.PERMISOS_ROLES?.[root.currentRole]?.indiceRevision||0].join('|');if(next!==key){const reload=subscriptions.size>0;stop();key=next;if(reload)queueMicrotask(()=>{root.fbCargarVentas?.();root.fbCargarPresupuestos?.();});}}
  // Avisos del mismo regreso comparten la lectura pendiente. Las llamadas
