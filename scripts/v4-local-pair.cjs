@@ -29,6 +29,14 @@ data.set('index.html',Buffer.from(html));
 const {build}=require(path.resolve('scripts/v4-offline-manifest.cjs'));
 const names=[...data.keys()].sort(),r=build(names,read);
 data.set('sw.js',Buffer.from(r.next));assert(!build(names,read).summary.changed);
+// La campana debe llegar desde las fuentes revisadas, sin transformar el paquete.
+const bell='js/modules/notifications.js',app=read('js/app.v4.0.0.js');
+const urls=Array.from(html.matchAll(/<script\b[^>]*\bsrc="\.\/(js\/modules\/notifications\.js\?v=[^"]+)"/g),m=>m[1]);
+assert.equal(urls.length,1,'Comprobar la carga única de la campana');
+assert(r.next.includes("'./"+urls[0]+"'")&&read(bell).includes('global.toggleNotificacionesPanel=')&&
+ !app.includes('function toggleNotificacionesPanel(')&&app.includes('window.svCloseBell?.()')&&
+ html.includes('value="papelera"')&&read('css/app.css').includes('#sv-bell')&&
+ read(bell).includes("root.addEventListener('pointermove'"),'Faltan la campana nativa, su caché o los gestos');
 const manifest=names.map(n=>[n,sha(data.get(n))]);
 const pins=JSON.parse(fs.readFileSync(path.join(server,'pins.json'),'utf8'));
 assert.equal(sha(JSON.stringify(pins)),expected,'El servidor no coincide con el corte revisado');

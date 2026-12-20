@@ -1,5 +1,7 @@
 ## V4 local · 20 de diciembre de 2026 · relevo desde bf5026c0
 
+Campana nativa 03fc4b24 con gestos y restauración, probada en Chrome aislado a 390 y 1280 px. El menú y transporte de Clientes en 1fceb4af requieren un proveedor de decisión indivisible y un depósito privado antes de habilitar la eliminación. Coordinación controla esa integración. [Recorridos SDK](v4/recorridos-sdk.md) desde b50ac416, con servicio reducido svc-f y cobro con consulta de capacidad previa. No aplicar el adaptador de campana sobre la aplicación nativa.
+
 Integración en curso en codex/v4-integral-1912. [Matriz de nueve controles](v4/matriz-relevo-12h.md) y [condiciones de reversión](v4/acta-reversion-ot-compras.md). El corte 4e2b3a36 conserva el perfil de tres índices de lectura y exige respaldo para retirar ventas. Las pruebas de escritura usaron entradas ficticias. El paquete con servicio reducido se construye por separado. La recepción independiente por línea sigue bloqueada por el contrato de aprobación y proyección. [Tiempos de uso diario](v4/tiempos-relevo.md) en 61a48cc3 y servicio local svc-d. Las 38 comprobaciones focales de integración pasaron. Se conserva la consulta previa de capacidad de pago desde c0e20b95. Mantener la versión instalada y sus diarios. Sin publicación, migraciones ni cambios de permisos.
 
 ## V4 local · 20 de diciembre de 2026 · congelado 5c4219c0
