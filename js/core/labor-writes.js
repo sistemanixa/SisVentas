@@ -95,19 +95,22 @@
    const digest=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(value)));
    return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
   }
-  async function send(command,check,onTransmit){
+  async function send(command,check,onTransmit,beforeSend){
    available();const recovery=root.SVLaborWriteRecovery;
-   if(!recovery){onTransmit?.();return transmit(command,check);}
-   const digest=await hash(command);check();return recovery.execute({uid:root.currentUserUid,id:command.id,digest},()=>{onTransmit?.();return transmit(command,check);},check);
+   if(!recovery){onTransmit?.();return transmit(command,check,beforeSend);}
+   const digest=await hash(command);check();return recovery.execute({uid:root.currentUserUid,id:command.id,digest},()=>{onTransmit?.();return transmit(command,check,beforeSend);},check);
   }
-  async function transmit(command,check){
+  async function transmit(command,check,beforeSend){
    let requestStarted=false;try{
    check();const base=typeof settings.endpoint==='function'?settings.endpoint():settings.endpoint||(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'')+'/laboral/escritura';
    if(!base||base==='/laboral/escritura')throw fail('SV_LABOR_ENDPOINT','No se pudo conectar con el guardado seguro.');
    const body=JSON.stringify(command);
    if(new TextEncoder().encode(body).byteLength>16*1024*1024)throw fail('SV_LABOR_SIZE','El guardado supera el tamaño permitido. No se enviaron cambios.');
    const headers=await (settings.headers||((base)=>root.SVServiceAuth.headers(base)))({'Content-Type':'application/json'});check();
-   const {response,data}=await network(async()=>{requestStarted=true;const response=await root.fetch(base,{method:'POST',headers,body,cache:'no-store',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(90000)}:{})});return {response,data:await response.json().catch(()=>({}))};});check();
+   const {response,data}=await network(async()=>{
+    // Sólo antes del POST. Una vez iniciado, resolver el acuse aun si cambió la vista.
+    if(beforeSend&&beforeSend()!==true)throw fail('SV_LABOR_CANCELLED','La ficha cambió antes de guardar.');
+    requestStarted=true;const response=await root.fetch(base,{method:'POST',headers,body,cache:'no-store',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(90000)}:{})});return {response,data:await response.json().catch(()=>({}))};});check();
    if(!response.ok||data.ok!==true||data.committed!==true){
     const error=fail(data.code||'SV_LABOR_UNCONFIRMED',data.mensaje||data.message||'No se pudo confirmar el guardado. Verificá el estado antes de reintentar.');
     error.statusCode=response.status;error.httpStatus=response.status;error.operationId=command.id;throw error;
@@ -172,7 +175,7 @@
      const command={id:equipmentCreation?equipmentCreation.operationId:uuid(),kind:'compare',path,value:prepared,expectedHash};
      if(equipmentCreation){await equipmentCreation.onPlan(command);check();}
      let transmitted=false;
-     try{const data=await send(command,check,equipmentCreation?()=>{transmitted=true;}:undefined);
+     try{const data=await send(command,check,equipmentCreation?()=>{transmitted=true;}:undefined,transform.svBeforeSend);
       if(!Object.hasOwn(data,'value')&&!root.SVLaborWriteRecovery)throw fail('SV_LABOR_UNCONFIRMED','No se recibió el resultado confirmado del guardado.');
       return {committed:true,snapshot:snapshot(ref,Object.hasOwn(data,'value')?data.value:prepared)};
      }catch(error){if(equipmentCreation&&!transmitted&&error&&typeof error==='object')error.svLaborAttempted=false;if(error.statusCode===409&&error.code==='SV_CAS_CONFLICT'&&attempt<2){check();continue;}throw error;}

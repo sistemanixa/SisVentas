@@ -42,7 +42,7 @@
     return {db,active,check};
   }
   const pending=new Map();
-  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false){
+  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false,beforeSend){
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
@@ -64,6 +64,11 @@
       }else await root.fbGet(ref);
       session.check();
       const apply=current=>session.active()?transform(current):undefined;
+      // La comprobación local acompaña al callback, nunca a los datos de Firebase.
+      if(beforeSend!==undefined){
+        if(typeof beforeSend!=='function'||beforeSend()!==true)throw conflict();
+        Object.defineProperty(apply,'svBeforeSend',{value:beforeSend});
+      }
       const result=await root.fbRunTransaction(ref,apply,{applyLocally:false});
       if(result.committed)return result;
       session.check();
@@ -86,7 +91,7 @@
     },true);
     return result.snapshot?result.snapshot.val():result.value;
   }
-  async function conditionalUpdate(path,validate,updates){
+  async function conditionalUpdate(path,validate,updates,beforeSend){
     const fields=snapshot(updates);
     return transact(path,current=>{
       if(!current||!validate(current))return undefined;
@@ -99,7 +104,7 @@
         if(value===null)delete target[field];else target[field]=value;
       }
       return next;
-    },false);
+    },false,false,false,beforeSend);
   }
 
   async function independent(path,record,allowed,remove){

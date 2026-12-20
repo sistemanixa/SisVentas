@@ -49560,7 +49560,7 @@ async function pptoPersistirActualizar(fbKey, cambios, envio) {
    const matches=row=>row&&(!Object.hasOwn(row,'fbKey')||row.fbKey===fbKey)&&guard.equal(before,comparable(row));
    const {record}=await own.prepare('presupuestos',fbKey);
    if(!valid()||!matches(record))throw guard.conflict();
-   const result=await guard.conditionalUpdate(FB_PATHS.presupuestos+'/'+fbKey,row=>valid()&&matches(row),cambios);
+   const result=await guard.conditionalUpdate(FB_PATHS.presupuestos+'/'+fbKey,row=>valid()&&matches(row),cambios,valid);
    if(result?.committed!==true)throw guard.conflict();
    if(valid())own.refresh('presupuestos');
    return result;

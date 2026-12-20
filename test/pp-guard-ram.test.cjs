@@ -13,9 +13,9 @@ async function setup(map){
  c.pptoData=[{...structuredClone(budget),fbKey:'b',_svOriginalAuthor:'Demo',_svOwnerUid:'u'}];
  for(const file of ['commercial-ownership','guarded-writes'])vm.runInContext(fs.readFileSync(require.resolve('../js/core/'+file+'.js'),'utf8'),c);
  page.load(['pptoPersistirActualizar','pptoExtenderAuditoria']);
- const envio={original:structuredClone(c.pptoData[0]),vigente:()=>true};
+ c.pptoActualId='b'; const envio={original:structuredClone(c.pptoData[0]),vigente:()=>c.pptoActualId==='b'};
  const changes={estado:'enviado',requiereAprobacion:false,enviadoTs:1780000000000,enviadoEn:'2026-12-01',
-  audit:c.pptoExtenderAuditoria(budget.audit,[{accion:'Enviado al cliente'}])};
+  audit:c.pptoExtenderAuditoria(budget.audit,[{accion:'WhatsApp abierto para enviar el presupuesto'}])};
  const run=()=>c.pptoPersistirActualizar('b',changes,envio);
  const journal=new Map();
  c.sessionStorage={getItem:k=>journal.get(k)??null,setItem:(k,v)=>journal.set(k,v),removeItem:k=>journal.delete(k)};
@@ -90,6 +90,9 @@ for(const map of [false,true]){
   await Promise.race([pending,result]);
   a.equal(done,false);a.equal(b.commits.length,1);
   a.equal(c.SVLaborWriteRecovery.state()?.status,'unknown');
+  // El POST salió. Cambiar de ficha no habilita un segundo intento.
+  c.pptoActualId='otra';
+  a.throws(()=>c.SVLaborWriteRecovery.assertAvailable(),{code:'SV_LABOR_PENDING_OPERATION'});
   a.equal((await c.SVLaborWriteRecovery.check()).status,'confirmed');
   a.equal((await result).committed,true);a.equal(checks,1);
   await verify(f);
@@ -104,4 +107,51 @@ for(const map of [false,true])test('PP '+(map?'mapa':'lista')+' cambio después 
  a.deepEqual(b.get(path),concurrent);a.equal(b.commits.length,0);
  a.equal(b.commands.length,1);a.deepEqual(b.get('sv_client_history/v1'),history);
  a.equal(c.SVLaborWriteRecovery.state(),null);
+});
+test('PP ficha retirada entre prepare y la transformación no genera comando',async()=>{
+ const {b,c,run}=await setup(true),get=c.fbGet;
+ let reads=0;
+ c.fbGet=async ref=>{
+  const snap=await get(ref);
+  if(++reads===2)c.pptoActualId='otra';
+  return snap;
+ };
+ await a.rejects(run(),{code:'SV_CONFLICT'});
+ a.equal(reads,2);a.equal(b.commands.length,0);a.equal(b.get(path).estado,'aprobado_int');
+});
+test('PP dos intentos simultáneos sobre la misma ficha, un solo efecto',async()=>{
+ const f=await setup(false);
+ const outcomes=await Promise.allSettled([f.run(),f.run()]);
+ a.equal(outcomes.filter(r=>r.status==='fulfilled').length,1);
+ await verify(f);
+});
+test('PP permiso de sesión cambiado mientras se preparan las cabeceras',async()=>{
+ const {b,c,run}=await setup(false),headers=c.SVServiceAuth.headers;
+ c.SVServiceAuth.headers=async h=>{
+  const value=await headers(h);c.PERMISOS_ROLES.admin.indiceRevision++;return value;
+ };
+ await a.rejects(run());
+ a.equal(b.commands.length,0);a.equal(b.commits.length,0);
+});
+test('PP cambio de ficha tras validar el original no aplica efectos de UI ni toca el tercero',async t=>{
+ const {b,c,journal}=await setup(true),headers=c.SVServiceAuth.headers;
+ const other={...structuredClone(c.pptoData[0]),fbKey:'otra',id:'PP-OTRA'};
+ c.pptoData.push(other);
+ const before=structuredClone(c.pptoData),effects=[];
+ Object.assign(c,{structuredClone,svValidarSalidaComercial:()=>true,
+  verPpto:()=>effects.push('ver'),generarNotificaciones:()=>effects.push('avisar'),
+  open:a.fail,print:a.fail,imprimirPresupuestoDesdeListado:a.fail});
+ const {source}=require('./helpers/active-app').readActiveApp();
+ vm.runInContext(source.match(/var PPTO_ACCIONES = \{[\s\S]*?\n\};/)[0],c);
+ require('./helpers/app-functions.cjs').load(c,['buscarPptoPorRef','pptoAccionPermitidaParaRol','pptoAccion']);
+ c.SVServiceAuth.headers=async h=>{
+  const value=await headers(h);a.equal(b.commands.length,0);c.pptoActualId='otra';return value;
+ };
+ await c.pptoAccion('enviar_cliente',{vigenteEnvio:()=>c.pptoActualId==='b',trasEnvio:()=>effects.push('acuse')});
+ a.equal(c.pptoActualId,'otra');a.deepEqual(c.pptoData,before);
+ a.deepEqual(effects,[]);a.equal(b.get('sisventas/presupuestos/otra'),null);
+ a.equal(b.commands.length,0);a.equal(b.commits.length,0);
+ a.equal(b.get(path).estado,'aprobado_int');a.equal(journal.size,0);
+ a.equal(c.SVLaborWriteRecovery.state(),null);
+ t.diagnostic('Cambio de ficha durante cabeceras. Comandos '+b.commands.length+', commits '+b.commits.length+', estado original '+b.get(path).estado);
 });
