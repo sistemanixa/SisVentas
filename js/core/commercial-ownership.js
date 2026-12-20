@@ -208,7 +208,21 @@
   if(!c.user||!c.uid)throw Error('Sesión requerida');
   if(c.user.uid!==c.uid)throw Error('Volvé a tu cuenta para modificar el registro');
   const rows=domain==='ventas'?root.ventasList:root.pptoData;
-  const hint=baseline||(Array.isArray(rows)?rows.find(r=>r?.fbKey===id):null);
+  // La ficha puede seguir abierta sin una lista montada. Sólo orienta la lectura SDK.
+  const selected=domain==='presupuestos'&&options?.conversionOriginal===true&&options.conversionHint?.fbKey===id&&options.conversionHint.responsableUid?options.conversionHint:null;
+  const hint=baseline||selected||(Array.isArray(rows)?rows.find(r=>r?.fbKey===id):null);
+  // La edición protegida relee el original dentro de save y exige igualdad completa.
+  // La lista sólo ahorra la preparación previa, nunca sustituye esa transacción.
+  if(domain==='presupuestos'&&options?.guardedBudget===true&&baseline?.fbKey===id&&
+     !root._impersonacionOriginal&&root.navigator?.onLine!==false&&root.fbDB&&
+     root.tienePermiso?.('presupuestos.editar',{presupuesto:baseline})===true&&
+     (c.role==='admin'||baseline.responsableUid===c.uid)&&typeof baseline.responsableUid==='string'&&
+     baseline.responsableUid&&Number.isSafeInteger(baseline.responsableRevision)&&baseline.responsableRevision>0&&
+     !subscriptions.get(domain)?.pending&&!accessBlocked.has(domain)){
+   const record=cachedRecords(domain)?.[id];
+   if(record&&!['_svListSummary','_svPagedSummary','_svPagedCollectionRecord','_svPageRow'].some(k=>record[k]||baseline[k])&&
+      root.SVGuardedWrites?.equal?.(clean(record),clean(baseline)))return {record,baseline:clean(record)};
+  }
   let current,original;
   // Un documento ya vinculado sólo necesita una lectura puntual bajo las
   // reglas del usuario. No toma un lease financiero ni escribe identidad.

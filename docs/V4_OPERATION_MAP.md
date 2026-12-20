@@ -296,7 +296,7 @@ Los nombres de las acciones coinciden con el registro. Las columnas muestran el 
 |usuarios.guardar|[fbCargarUsuarios](../js/app.v4.0.0.js#L6518)|[guardarUsuarioConAccesoChat](../js/app.v4.0.0.js#L31520)|mixed|usuarios|pending|
 |vacaciones.consultar|[fbCargarVacaciones](../js/app.v4.0.0.js#L44294)|—|firebase|vacaciones, empleados|mapped|
 |vacaciones.guardar|[fbCargarVacaciones](../js/app.v4.0.0.js#L44294)|[guardarPeriodoVac](../js/app.v4.0.0.js#L44466)|firebase|vacaciones, empleados|pending|
-|venta.asignar-responsable|[prepare](../js/core/commercial-ownership.js#L205)|[assign](../js/core/commercial-ownership.js#L240)|server|ventas|pending|
+|venta.asignar-responsable|[prepare](../js/core/commercial-ownership.js#L205)|[assign](../js/core/commercial-ownership.js#L254)|server|ventas|pending|
 |venta.confirmar-cambios|[prepare](../js/core/sale-writer.v1.js#L9)|[commit](../js/core/sale-writer.v1.js#L57)|mixed|ventas, SVGuardedWrites|pending|
 |venta.consultar|[fbCargarVentas](../js/app.v4.0.0.js#L7684)|—|firebase|ventas, clientes, productos|mapped|
 |venta.eliminar|[fbCargarVentas](../js/app.v4.0.0.js#L7684)|[deleteSale](../js/core/financial-commands.js#L234)|server|ventas, /comerciales/ventas/eliminacion/preparar|mapped|

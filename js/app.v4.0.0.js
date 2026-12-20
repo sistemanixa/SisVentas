@@ -49930,7 +49930,7 @@ async function pptoPersistirGuardar(registro, baseEdicion) {
  if(!own?.captureWriteContext||!own?.isWriteContext||!own?.confirmWrite)throw new Error('Recargá la aplicación para confirmar el presupuesto actualizado');
  var contextoGuardado=own.captureWriteContext();
  if(registro?.fbKey){
-   var prepared=await own.prepare('presupuestos',registro.fbKey,baseEdicion);
+   var prepared=await own.prepare('presupuestos',registro.fbKey,baseEdicion,{guardedBudget:registro.observaciones===baseEdicion?.observaciones&&registro.obs===baseEdicion?.obs});
    baseEdicion=prepared.baseline||prepared.record;
    registro=window.SVCommercialDocument.preserve(registro,baseEdicion);
    // preserve antepone las entradas originales. Mantener sus claves RTDB al agregar las nuevas.
@@ -51368,7 +51368,7 @@ async function _svCargaOperacion__convertirPresupuestoEnVentaAtomico(p, ventaBas
       throw error;
     }
   }
-  var vinculado=await medir('preparacion',()=>window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true}));
+  var vinculado=await medir('preparacion',()=>window.SVCommercialOwnership.prepare('presupuestos',claveOrigen,null,{conversionOriginal:true,conversionHint:revisado}));
   validar();
   ventaBase=window.SVBudgetConversionCosts.prepare(ventaBase);
   ventaBase=window.SVSaleWriter.prepare(ventaBase,null);
