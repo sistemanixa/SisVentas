@@ -273,6 +273,7 @@
   }
   window.iniciarSyncNotificaciones=iniciarSyncNotificaciones;
   window.detenerSyncNotificaciones=function(){
+    global.svCloseBell?.();
     clearTimeout(avisoCriticoTimer);
     avisoCriticoTimer=null;
     var aviso=document.getElementById('modal-aviso-critico-presupuesto');
@@ -298,6 +299,7 @@
   document.addEventListener('sisventas:session-ended',window.detenerSyncNotificaciones);
   for(const event of ['session-changed','database-changed','role-changed','permissions-changed']){
     document.addEventListener('sisventas:'+event,function(){
+      global.svCloseBell?.();
       if((syncCurrent&&!syncCurrent())||(listaVigente&&!listaVigente()))window.detenerSyncNotificaciones();
     });
   }
@@ -319,6 +321,7 @@
   }
   function setN(id, patch){
     if(global._impersonacionOriginal||global.fbAuth&&!global.fbAuth.currentUser||syncCurrent&&!syncCurrent())return;
+    if(!patch.papelera)patch.papelera=null;
     iniciarSyncNotificaciones();
     var k=nKey(id);
     notifState[k]=Object.assign(notifState[k]||{},patch,{updatedAt:new Date().toISOString(),usuario:svCurrentUserName()});
@@ -363,6 +366,8 @@
     var st = getN(n.id), estado = st.estado || '';
     if (filtro === 'pospuestas') return estado === 'pospuesta';
     if (filtro === 'resueltas') return estado === 'resuelta';
+    if(filtro==='papelera')return estado==='archivada'&&st.papelera===true;
+    if(estado==='archivada'&&st.papelera)return false;
     if (filtro === 'archivadas') return estado === 'archivada';
     if (filtro === 'urgente' && !n.urgente) return false;
     if (filtro && !['urgente','pospuestas','resueltas','archivadas'].includes(filtro) && n.tipo !== filtro) return false;
@@ -376,7 +381,7 @@
   window.marcarLeida = function(id){ setN(id,{estado:'leida'}); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); };
   window.marcarNoLeida = function(id){ setN(id,{estado:'',reaparece:null}); renderNotificaciones((document.getElementById('notif-filtro')||{}).value||''); if(typeof actualizarBadgeNotif==='function') actualizarBadgeNotif(); if(typeof notify==='function') notify('Notificación marcada como no leída.'); };
   var leyendo=null;
-  window.marcarTodasLeidas = async function(){
+  window.marcarTodasLeidas = async function(){if(document.getElementById('notif-filtro')?.value==='papelera')return;
     if(leyendo&&leyendo())return;
     var current=capturarSesionNotif();
     leyendo=current;
@@ -482,22 +487,22 @@
     var source=notifSource();
     var rows=source.filter(function(n){ return visibleNotif(n,filtro); });
     var nuevas=source.filter(function(n){ var st=getN(n.id); return visibleNotif(n,'') && !st.estado; });
-    if(lbl) lbl.textContent = nuevas.length ? (nuevas.length + ' nueva' + (nuevas.length!==1?'s':'') + ' / ' + rows.length + ' visible' + (rows.length!==1?'s':'')) : (pendiente?'Avisos de presupuestos pendientes':'Todo al día ✓');
+    if(lbl) lbl.textContent = nuevas.length ? (nuevas.length + ' nueva' + (nuevas.length!==1?'s':'') + ' / ' + rows.length + ' visible' + (rows.length!==1?'s':'')) : (pendiente?'Avisos de presupuestos pendientes':rows.length?rows.length+' visibles · Sin nuevas':'Todo al día ✓');
     if(pendiente&&lbl&&nuevas.length)lbl.textContent+=' · Avisos de presupuestos pendientes';
     if(!rows.length&&pendiente){lista.textContent='Avisos de presupuestos pendientes de actualización.';return;}
     if(!rows.length){ lista.innerHTML='<div style="text-align:center;padding:40px 20px;color:var(--text3)"><i class="ti ti-checks" style="font-size:32px;display:block;margin-bottom:10px"></i><div style="font-size:14px;font-weight:500">Sin notificaciones</div><div style="font-size:12px;margin-top:4px">No hay pendientes para este filtro</div></div>'; return; }
     var colorMap={red:'var(--red)',amber:'var(--amber)',blue:'var(--blue)',green:'var(--green)',purple:'var(--purple)'};
     lista.innerHTML=rows.map(function(n){
       var st=getN(n.id), estado=st.estado||'nueva', c=colorMap[n.color]||'var(--text2)';
-      var badge=estado==='pospuesta'?'<span class="badge b-amber">Pospuesta '+svEsc(st.reaparece||'')+'</span>':estado==='resuelta'?'<span class="badge b-green">Resuelta</span>':estado==='archivada'?'<span class="badge">Archivada</span>':estado==='leida'?'<span class="badge b-blue">Leída</span>':'<span class="badge b-red">Nueva</span>';
+      var badge=st.papelera?'<span class="badge">Papelera</span>':estado==='pospuesta'?'<span class="badge b-amber">Pospuesta '+svEsc(st.reaparece||'')+'</span>':estado==='resuelta'?'<span class="badge b-green">Resuelta</span>':estado==='archivada'?'<span class="badge">Archivada</span>':estado==='leida'?'<span class="badge b-blue">Leída</span>':'<span class="badge b-red">Nueva</span>';
       var tieneAccion=!!accionNotificacion(n.accion);
       var attrs=' data-sv-notif-id="'+svEsc(n.id)+'"';
       var act=tieneAccion?'<button class="btn btn-sm" data-sv-notif-action="abrir"'+attrs+' title="Abrir el elemento relacionado">'+svEsc(n.accion.label||'Ver')+'</button>':'';
       var noLeida=estado==='leida'?'<button class="btn btn-sm" data-sv-notif-action="no-leida"'+attrs+' title="Volver a mostrarla como pendiente"><i class="ti ti-mail"></i> Marcar no leída</button>':'';
-      return '<div '+(tieneAccion?'data-sv-notif-action="abrir"'+attrs+' title="Abrir el elemento relacionado"':'')+' style="background:var(--bg2);border:0.5px solid '+(n.urgente?'var(--red)':'var(--border)')+';border-radius:var(--radius-lg);padding:14px 16px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;opacity:'+(estado==='leida'||estado==='pospuesta'?'.75':'1')+';cursor:'+(tieneAccion?'pointer':'default')+'">'+
+      return '<article class="sv-slide"'+attrs+'><span aria-hidden="true"><i class="ti ti-archive"></i> Archivar</span><span aria-hidden="true"><i class="ti ti-trash"></i> Eliminar</span><div class="sv-slide-face" '+(tieneAccion?'data-sv-notif-action="abrir"'+attrs+' title="Abrir el elemento relacionado"':'')+' style="background:var(--bg2);border:0.5px solid '+(n.urgente?'var(--red)':'var(--border)')+';border-radius:var(--radius-lg);padding:14px 16px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;opacity:'+(estado==='leida'||estado==='pospuesta'?'.75':'1')+';cursor:'+(tieneAccion?'pointer':'default')+'">'+
         '<i class="ti '+svEsc(n.icono||'ti-bell')+'" style="font-size:20px;color:'+c+';flex-shrink:0;margin-top:2px"></i>'+
         '<div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong style="font-size:13px;color:'+c+'">'+svEsc(n.titulo||'Notificación')+'</strong>'+badge+(n.urgente?'<span class="badge b-red">Urgente</span>':'')+'</div><div style="font-size:12px;color:var(--text2);line-height:1.4;margin-top:4px">'+svEsc(n.sub||'')+'</div><div style="font-size:11px;color:var(--text3);margin-top:6px">'+svEsc(n.tiempo||'')+'</div></div>'+
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+act+noLeida+'<button class="btn btn-sm" data-sv-notif-action="posponer"'+attrs+' title="Ocultar hasta mañana y mostrarla nuevamente"><i class="ti ti-clock"></i> Recordar mañana</button><button class="btn btn-sm" data-sv-notif-action="resolver"'+attrs+' title="Quitar de pendientes sin modificar el elemento relacionado"><i class="ti ti-check"></i> Marcar resuelta</button><button class="btn btn-sm" data-sv-notif-action="archivar"'+attrs+' title="Guardar fuera de pendientes; seguirá disponible en el filtro Archivadas"><i class="ti ti-archive"></i> Archivar</button></div></div>';
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+(estado==='archivada'?'<button class="btn btn-sm" data-sv-notif-action="no-leida"'+attrs+'>Restaurar</button>':act+noLeida+'<button class="btn btn-sm" data-sv-notif-action="posponer"'+attrs+' title="Ocultar hasta mañana y mostrarla nuevamente"><i class="ti ti-clock"></i> Recordar mañana</button><button class="btn btn-sm" data-sv-notif-action="resolver"'+attrs+' title="Quitar de pendientes sin modificar el elemento relacionado"><i class="ti ti-check"></i> Marcar resuelta</button><button type="button" class="btn btn-sm sv-hint" aria-label="Mostrar cómo deslizar" title="Deslizá a la derecha para archivar o a la izquierda para eliminar"><i class="ti ti-dots"></i></button>')+'</div></div></article>';
     }).join('');
   };
   document.addEventListener('click',function(event){
@@ -513,8 +518,143 @@
     else if(action==='resolver')global.notifResolver(id);
     else if(action==='archivar')global.notifArchivar(id);
   });
+  function gestures(root,current){
+ if(!root?.addEventListener)return
+ let drag,blocked,until=0
+ const row=e=>e.target.closest('.sv-slide')
+ function act(r,trash){
+  const id=r.dataset.svNotifId
+  if(!current()||!r?.isConnected||!r.querySelector('.sv-hint')||!notifSource().some(n=>String(n.id)===id))return
+  if(!trash)return global.notifArchivar(id)
+  setN(id,{estado:'archivada',papelera:true})
+  refreshNotifUI()
+  if(typeof notify==='function')notify('Aviso enviado a Papelera. Podés restaurarlo desde el filtro.')
+ }
+ root.addEventListener('click',e=>{
+  const r=row(e)
+  if(!r)return
+  if(r===blocked&&performance.now()<until){e.preventDefault();e.stopPropagation();return}
+  if(!e.target.closest('.sv-hint'))return
+  e.preventDefault();e.stopPropagation()
+  r.classList.remove('demo');void r.offsetWidth;r.classList.add('demo')
+ },true)
+ root.addEventListener('animationend',e=>row(e)?.classList.remove('demo'))
+ root.addEventListener('keydown',e=>{
+  if(!e.target.closest('.sv-hint')||!['ArrowRight','ArrowLeft'].includes(e.key)||e.repeat)return
+  e.preventDefault();e.stopPropagation();act(row(e),e.key==='ArrowLeft')
+ })
+ root.addEventListener('pointerdown',e=>{
+  const r=row(e)
+  if(!e.isPrimary||e.button!==0||!r?.querySelector('.sv-hint')||e.target.closest('button:not([data-b=open]),a,input,select'))return
+  r.classList.remove('demo')
+  drag={r,face:r.querySelector('.sv-slide-face'),x:e.clientX,y:e.clientY,id:e.pointerId,user:currentIdentity(),limit:Math.min(132,Math.max(76,r.clientWidth*.26))}
+ })
+ root.addEventListener('pointermove',e=>{
+  const d=drag;if(!d||d.id!==e.pointerId)return
+  const x=e.clientX-d.x,y=e.clientY-d.y
+  if(!d.active){
+   if(Math.max(Math.abs(x),Math.abs(y))<10)return
+   if(Math.abs(x)<Math.abs(y)*1.5){drag=null;return}
+   d.face.setPointerCapture(e.pointerId);d.active=true;d.face.style.transition='none'
+  }
+  d.r.classList.toggle('ready',Math.abs(x)>=d.limit)
+  d.face.style.transform='translateX('+Math.max(-170,Math.min(170,x))+'px)'
+ })
+ function finish(e){
+  const d=drag;if(!d||d.id!==e.pointerId)return
+  if(e.type==='lostpointercapture'&&e.target!==d.face)return;drag=null;if(!d.active)return
+  blocked=d.r;until=performance.now()+360
+  d.face.style.transition='';d.face.style.transform='';d.r.classList.remove('ready')
+  const x=e.clientX-d.x,y=e.clientY-d.y
+  if(e.type==='pointerup'&&Math.abs(x)>=d.limit&&Math.abs(x)>Math.abs(y)*1.4&&currentIdentity()===d.user)act(d.r,x<0)
+ }
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,finish)
+}
+  gestures(document.getElementById("notif-lista"),()=>listaVigente?.());
+  (function bell(bind){
+ const trigger=document.getElementById('notif-badge')?.closest?.('button')
+ if(!trigger)return
+ const box=document.createElement('section')
+ box.id='sv-bell'
+ box.hidden=true
+ box.setAttribute('aria-label','Centro de notificaciones')
+ box.innerHTML='<header><strong>Notificaciones</strong><button aria-label="Cerrar notificaciones" data-b="close"><i class="ti ti-x"></i></button></header><nav><button data-b="alerts">Avisos</button><button data-b="news"><i class="ti ti-speakerphone"></i> Comunicados</button></nav><div class="sv-feed"></div><button data-b="all"></button>'
+ document.body.append(box)
+ const feed=box.querySelector('.sv-feed'),btn=k=>box.querySelector('[data-b="'+k+'"]')
+ bind(feed,()=>!box.hidden&&who?.()&&allowed())
+ let news=false,who,prev=''
+ const allowed=()=>typeof global.permisoModulo==='function'&&global.permisoModulo('notificaciones')===true
+ const admin=()=>allowed()&&!!global.tienePermiso?.('notificaciones.comunicados')
+ function close(){
+  box.hidden=true;trigger.setAttribute('aria-expanded','false');feed.replaceChildren();prev=''
+ }
+ function position(){
+  const rect=trigger.getBoundingClientRect()
+  box.style.top=(rect.bottom+8)+'px'
+  box.style.right=Math.max(8,Math.min(innerWidth-rect.right,innerWidth-box.offsetWidth-8))+'px'
+ }
+ function draw(){
+  if(box.hidden)return
+  if(!allowed()||!who()||document.getElementById('modal-comunicado-global'))return close()
+  const alerts=notifSource().filter(n=>visibleNotif(n,''))
+  const unread=alerts.filter(n=>!getN(n.id).estado)
+  const manager=admin()
+  const items=(global.COMUNICADOS_DATA||[]).filter(c=>c&&c.activo!==false&&(manager||(typeof currentRole!=='undefined'&&currentRole&&global._comunicadoAplicaUsuario(c,currentRole))))
+  btn('alerts').textContent='Avisos'+(unread.length?' · '+unread.length:'')
+  btn('news').textContent='Comunicados'+(items.length?' · '+items.length:'')
+  btn('alerts').setAttribute('aria-pressed',String(!news))
+  btn('news').setAttribute('aria-pressed',String(news))
+  btn('all').hidden=news&&!manager
+  btn('all').textContent=news?'Gestionar comunicados →':'Ver todas las notificaciones →'
+  let html
+  if(news){
+   html=items.map(c=>'<details><summary>'+svEsc(c.titulo||'Comunicado interno')+'<small>'+svEsc(global._comunicadoDestinoLabel(c))+'</small></summary><p>'+svEsc(c.mensaje||'')+'</p></details>').join('')||'<p>'+(global._comunicadosCargados?'No hay comunicados activos.':'Cargando comunicados…')+'</p>'
+  }else{
+   html=alerts.slice(0,12).map(n=>{
+    const linked=!!accionNotificacion(n.accion)
+    return '<article class="sv-slide" data-sv-notif-id="'+svEsc(n.id)+'"><span aria-hidden="true">Archivar</span><span aria-hidden="true">Eliminar</span><div class="sv-slide-face"><i class="ti '+svEsc(n.icono||'ti-bell')+'" style="color:var(--'+(n.urgente?'red':getN(n.id).estado?'text3':'blue')+')"></i><button data-b="open"><strong>'+svEsc(n.titulo||'Aviso')+'</strong><span>'+svEsc(n.sub||'')+'</span><small>'+svEsc([n.urgente?'Urgente':'',n.tiempo,linked?n.accion.label:''].filter(Boolean).join(' · '))+'</small></button><button class="sv-hint" aria-label="Mostrar cómo deslizar"><i class="ti ti-dots"></i></button></div></article>'
+   }).join('')||'<p>No hay avisos pendientes.</p>'
+  }
+  if(html!==prev){feed.innerHTML=html;prev=html}
+ }
+ global.svRefreshBell=draw;global.svCloseBell=close
+ trigger.setAttribute('aria-controls',box.id);close()
+ global.toggleNotificacionesPanel=function(){
+  if(!box.hidden||!allowed())return close()
+  global.closeSidebarMobile?.()
+  who=capturarSesionNotif();news=false;box.hidden=false;trigger.setAttribute('aria-expanded','true')
+  draw();position()
+ }
+ box.addEventListener('click',e=>{
+  const key=e.target.closest('button')?.dataset.b
+  if(!key)return
+  if(!allowed()||!who())return close()
+  if(key==='close'){close();trigger.focus({preventScroll:true});return}
+  if(key==='news'||key==='alerts'){news=key==='news';draw();feed.scrollTop=0;return}
+  if(key==='open'){
+   const id=e.target.closest('article').dataset.svNotifId
+   const n=notifSource().find(n=>String(n.id)===id)
+   if(!n)return draw()
+   if(!accionNotificacion(n.accion)){e.target.closest('button').classList.toggle('expanded');return}
+   close();global.notifAbrirAccion(n.id);refreshNotifUI();return
+  }
+  if(key==='all'){
+   const manage=news&&admin()
+   close()
+   if(!document.querySelector('#page-notificaciones.active'))global.showPage('notificaciones',document.querySelector('.nav-item[onclick*="notificaciones"]'))
+   if(manage)global.mostrarSeccionComunicados(false)
+   else {const filter=document.getElementById('notif-filtro');if(filter)filter.value='';global.filtrarNotifs('')}
+   requestAnimationFrame(()=>document.getElementById(manage?'comunicados-historial-card':'notif-count-label')?.scrollIntoView({block:'nearest'}))
+  }
+ })
+ document.addEventListener('pointerdown',e=>{if(!box.hidden&&!box.contains(e.target)&&!trigger.contains(e.target))close()},true)
+ window.addEventListener('keydown',e=>{if(!box.hidden&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();trigger.focus({preventScroll:true})}},true)
+ window.addEventListener('resize',()=>{if(!box.hidden)position()})
+ window.addEventListener('hashchange',close)
+ document.addEventListener('sisventas:notificaciones-actualizadas',draw)
+})(gestures);
   window.filtrarNotifs = function(tipo){ renderNotificaciones(tipo || ''); };
-  window.actualizarBadgeNotif = function(){
+  window.actualizarBadgeNotif = function(){global.svRefreshBell?.();
     var count=notifSource().filter(function(n){ var st=getN(n.id); return visibleNotif(n,'') && !st.estado; }).length;
     var pendiente=avisosPresupuestosPendientes(),b=document.getElementById('notif-badge');
     if(b){b.style.display=count||pendiente?'block':'none';b.setAttribute?.('aria-busy',String(pendiente));b.setAttribute?.('aria-label',pendiente?'Notificaciones: avisos de presupuestos pendientes':(count?'Notificaciones pendientes':'Sin notificaciones pendientes'));}

@@ -11960,30 +11960,6 @@ function puedeEditarPresupuestoPermiso(p) {
   return autorizado && permisoModulo('presupuesto') && pptoPuedeEditar(p);
 }
 
-var _paginaAntesDeNotif = null;
-
-function toggleNotificacionesPanel() {
-  if (typeof closeSidebarMobile === 'function') closeSidebarMobile();
-  var pagNotif = document.getElementById('page-notificaciones');
-  var estaAbierta = pagNotif && pagNotif.classList.contains('active');
-
-  if (estaAbierta) {
-    // Volver a la página anterior
-    if (_paginaAntesDeNotif) {
-      showPage(_paginaAntesDeNotif.id, _paginaAntesDeNotif.el);
-    } else {
-      showPage('dashboard', document.querySelector('[onclick*="dashboard"]'));
-    }
-    _paginaAntesDeNotif = null;
-  } else {
-    var actual = document.querySelector('.page.active');
-    var actualId = actual ? actual.id.replace('page-','') : 'dashboard';
-    var actualNav = document.querySelector('.nav-item.active');
-    _paginaAntesDeNotif = { id: actualId, el: actualNav };
-    showPage('notificaciones', document.querySelector('[onclick*="notificaciones"]'));
-  }
-}
-
 var _svHistorialPaginas = [];
 var _svNavegandoAtras = false;
 var _svAplicandoRuta = false;
@@ -59215,7 +59191,7 @@ function iniciarSyncComunicados() {
   }, function(e){ console.error('[Comunicados] Error de lecturas:', e); });
 }
 
-function detenerSyncComunicados() {
+function detenerSyncComunicados() { window.svCloseBell?.();
   if (typeof _comunicadosUnsub === 'function') _comunicadosUnsub();
   if (typeof _comunicadosLecturasUnsub === 'function') _comunicadosLecturasUnsub();
   _comunicadosUnsub = null;
@@ -59494,7 +59470,7 @@ function _comunicadoCardHTML(c) {
   '</div>';
 }
 
-function renderHistorialComunicados() {
+function renderHistorialComunicados() { window.svRefreshBell?.();
   var cont = document.getElementById('comunicados-historial');
   if (!cont || !window.tienePermiso('notificaciones.comunicados')) return;
   var activos = COMUNICADOS_DATA.filter(function(c){ return c && c.activo !== false; }).slice(0, 30);

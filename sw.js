@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-94171274b62f5edbd484e94d385cce9a3278b8590f7f881249f1f5062b5d6997';
+const BUILD_CACHE = CACHE + '-776f281a22f20b94ebcc32bf0e16555b1487ad839e2bc838d117bd58a9cbc021';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -229,7 +229,7 @@ const SHELL = [
   './',
   './index.html',
   './js/modules/paraguay-budget-margin.js?v=3.23.11',
-  './css/app.css?v=3.23.11',
+  './css/app.css?v=4.0.0-bell1',
   './css/loading-status.css?v=3.23.11',
   './css/v3-preview.css?v=4.0.0',
   './js/modules/budget-proposals.js?v=perf-31010',
@@ -289,7 +289,7 @@ const SHELL = [
   './js/core/firebase.js?v=3.23.10',
   './js/modules/item-row-order.js?v=perf-3105',
   './js/core/data-query.js?v=3.14.18',
-  './js/modules/notifications.js?v=3.12.20',
+  './js/modules/notifications.js?v=4.0.0-bell1',
   './js/modules/push-notifications.js?v=4.0.0',
   './js/modules/offline-core.js?v=3.12.20',
   './js/modules/commercial-drafts.js?v=3.25.3',
