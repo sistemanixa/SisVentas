@@ -35837,7 +35837,7 @@ function mostrarMenuPptoFlotante(pptoId, anchorBtn) {
   // El menú ya resolvió el registro exacto. Pasarlo directamente evita una
   // segunda búsqueda por número que en datos legacy podía caer en vacío.
   item('Imprimir', 'ti-printer', function(){ imprimirPresupuestoDesdeListado(p); });
-  item('Duplicar', 'ti-copy', function(){ duplicarPresupuesto(ref); });
+  if (window.tienePermiso?.('presupuestos.crear')) item('Duplicar', 'ti-copy', function(){ duplicarPresupuesto(ref); });
   if (puedeEditarPresupuestoPermiso(p)) item('Editar', 'ti-edit', function(){ abrirEditorPpto(ref); }, 'var(--blue)');
   if (puedeAnular && p.estado !== 'convertido' && p.estado !== 'anulado') {
     sep();
@@ -49963,7 +49963,7 @@ function renderPptoAccionesTabla(p) {
   if (p.fbKey && !p.ventaId && !p.ventaFbKey && !p.ventaGeneradaId && !p.ventaGeneradaFbKey &&
       pptoAccionPermitidaParaRol(p,'enviar_cliente')) html += boton('PDF / WhatsApp','ti-brand-whatsapp','enviar_cliente');
   html += boton('Imprimir', 'ti-printer', 'imprimir');
-  html += boton('Duplicar', 'ti-copy', 'duplicar');
+  if (window.tienePermiso?.('presupuestos.crear')) html += boton('Duplicar', 'ti-copy', 'duplicar');
   if (puedeAnular && p.estado !== 'convertido' && p.estado !== 'anulado') html += boton('Anular', 'ti-ban', 'anular', 'is-warning');
   if (puedeEliminar) html += boton('Eliminar', 'ti-trash', 'eliminar', 'is-danger');
   return '<div class="ppto-row-actions">'+html+'</div>';
@@ -50290,24 +50290,28 @@ function _cargarDuplicadoPresupuesto(original, clienteDestino) {
 }
 
 function seleccionarModoDuplicadoPpto(modo) {
-  window._pptoDuplicarMismoCliente = modo !== 'otro';
-  window._pptoDuplicarClienteKey = '';
+  var modal = document.getElementById('modal-duplicar-ppto');
+  if (!modal?.vigente?.()) return;
+  modal.mismoCliente = modo !== 'otro';
+  modal.clienteKey = '';
   var mismo = document.getElementById('duplicar-ppto-mismo');
   var otro = document.getElementById('duplicar-ppto-otro');
   var buscador = document.getElementById('duplicar-ppto-buscador-wrap');
-  if (mismo) mismo.classList.toggle('btn-primary', window._pptoDuplicarMismoCliente);
-  if (otro) otro.classList.toggle('btn-primary', !window._pptoDuplicarMismoCliente);
-  if (buscador) buscador.style.display = window._pptoDuplicarMismoCliente ? 'none' : '';
-  if (!window._pptoDuplicarMismoCliente) {
+  if (mismo) mismo.classList.toggle('btn-primary', modal.mismoCliente);
+  if (otro) otro.classList.toggle('btn-primary', !modal.mismoCliente);
+  if (buscador) buscador.style.display = modal.mismoCliente ? 'none' : '';
+  if (!modal.mismoCliente) {
     var input = document.getElementById('duplicar-ppto-cliente');
-    if (input) setTimeout(function(){ input.focus(); filtrarClientesDuplicadoPpto(''); }, 0);
+    if (input) { input.focus({preventScroll:true}); filtrarClientesDuplicadoPpto(input.value); }
   }
 }
 
 function filtrarClientesDuplicadoPpto(valor) {
+  if (!document.getElementById('modal-duplicar-ppto')?.vigente?.()) return;
   var q = String(valor || '').trim().toLocaleLowerCase('es-AR');
   var lista = (clientesData || []).filter(function(c) {
-    var texto = [c.nombre, c.empresa, c.id, c.direccion, clienteTelefono(c)].filter(Boolean).join(' ').toLocaleLowerCase('es-AR');
+    if (!c || c.activo === false || c.eliminado) return false;
+    var texto = [svNombreClienteRapido(c), c.empresa, c.id, c.direccion, c.dir, clienteTelefono(c)].filter(Boolean).join(' ').toLocaleLowerCase('es-AR');
     return !q || (globalThis.SVSmartSearch?.contains(texto, q) ?? texto.indexOf(q) >= 0);
   }).slice(0, 8);
   var resultados = document.getElementById('duplicar-ppto-clientes');
@@ -50315,59 +50319,97 @@ function filtrarClientesDuplicadoPpto(valor) {
   resultados.innerHTML = lista.length ? lista.map(function(c) {
     var key = String(c.fbKey || c.id || '');
     var nombre = c.nombre || c.empresa || 'Cliente';
-    var detalle = c.direccion || clienteTelefono(c) || c.id || '';
-    return '<button type="button" class="btn" style="width:100%;justify-content:flex-start;text-align:left;padding:9px 11px" onclick="seleccionarClienteDuplicadoPpto(\'' + escapeHTML(key).replace(/'/g,"\\'") + '\')"><span><strong>' + escapeHTML(nombre) + '</strong>' + (detalle ? '<small style="display:block;color:var(--text3);margin-top:2px">' + escapeHTML(detalle) + '</small>' : '') + '</span></button>';
+    var detalle = c.direccion || c.dir || clienteTelefono(c) || c.id || '';
+    return '<button type="button" class="btn" style="width:100%;justify-content:flex-start;text-align:left;padding:9px 11px" data-sede="'+escapeHTML(key)+'" onclick="seleccionarClienteDuplicadoPpto(this.dataset.sede)"><span><strong>' + escapeHTML(nombre) + '</strong>' + (detalle ? '<small style="display:block;color:var(--text3);margin-top:2px">' + escapeHTML(detalle) + '</small>' : '') + '</span></button>';
   }).join('') : '<div style="padding:10px;color:var(--text3);font-size:12px">No se encontraron clientes.</div>';
 }
 
 function seleccionarClienteDuplicadoPpto(key) {
-  var cliente = (clientesData || []).find(function(c){ return String(c.fbKey || c.id || '') === String(key || ''); });
-  if (!cliente) return;
-  window._pptoDuplicarClienteKey = String(cliente.fbKey || cliente.id || '');
+  var modal = document.getElementById('modal-duplicar-ppto');
+  if (!modal?.vigente?.()) return;
+  var cliente = svClienteRapidoUnico(key);
+  if (!cliente || cliente.eliminado) return;
+  modal.clienteKey = String(cliente.fbKey || cliente.id || '');
   var input = document.getElementById('duplicar-ppto-cliente');
   if (input) input.value = cliente.nombre || cliente.empresa || '';
   var seleccion = document.getElementById('duplicar-ppto-seleccion');
   if (seleccion) seleccion.innerHTML = '<i class="ti ti-user-check"></i> ' + escapeHTML(cliente.nombre || cliente.empresa || 'Cliente seleccionado');
 }
 
-function confirmarDuplicadoPresupuesto() {
-  var original = buscarPptoPorRef(window._pptoDuplicarOrigen || '');
-  if (!original) { notify('El presupuesto original ya no está disponible'); return; }
-  var clienteOriginal = _svResolverClienteRegistro(original, true);
-  var clienteDestino = clienteOriginal;
-  if (!window._pptoDuplicarMismoCliente) {
-    clienteDestino = (clientesData || []).find(function(c){ return String(c.fbKey || c.id || '') === String(window._pptoDuplicarClienteKey || ''); });
-    if (!clienteDestino) {
-      var escrito = String((document.getElementById('duplicar-ppto-cliente') || {}).value || '').trim();
-      clienteDestino = _svResolverClienteRegistro({ cliente: escrito }, true);
-    }
-    if (!clienteDestino) { notify('Elegí un cliente de la lista para crear la copia'); return; }
+function confirmarDuplicadoPresupuesto(modal) {
+  if (!modal || document.getElementById('modal-duplicar-ppto') !== modal) return;
+  if (!modal.vigente()) { modal.cerrar(); return; }
+  var original = buscarPptoPorRef(modal.origen);
+  if (!modal.coincide(original)) {
+    modal.cerrar();
+    notify('El presupuesto o la sede cambiaron. Volvé a abrir la copia.');
+    return;
   }
-  if (!clienteDestino) { notify('El cliente original no está vinculado. Elegí otro cliente.'); seleccionarModoDuplicadoPpto('otro'); return; }
-  var modal = document.getElementById('modal-duplicar-ppto');
-  if (modal) modal.remove();
-  _cargarDuplicadoPresupuesto(original, clienteDestino);
+  var destino = modal.mismoCliente ? modal.sedeOriginal() :
+    svClienteRapidoUnico(modal.clienteKey, document.getElementById('duplicar-ppto-cliente')?.value);
+  if (!destino || destino.eliminado) { notify('Elegí una sede vigente de la lista para crear la copia.'); return; }
+  modal.cerrar();
+  _cargarDuplicadoPresupuesto(original, destino);
 }
 
 function duplicarPresupuesto(id) {
+  if (!window.tienePermiso?.('presupuestos.crear')) return notify('Sin permiso para crear presupuestos.');
+  var vigente = _pptoContextoVista();
+  if (!vigente()) return;
   var original = buscarPptoPorRef(id);
   if (!original) { notify('Presupuesto original no encontrado'); return; }
   var anterior = document.getElementById('modal-duplicar-ppto');
-  if (anterior) anterior.remove();
-  var clienteOriginal = _svResolverClienteRegistro(original, true);
-  window._pptoDuplicarOrigen = original.fbKey || original.id || id;
-  window._pptoDuplicarMismoCliente = !!clienteOriginal;
-  window._pptoDuplicarClienteKey = '';
+  anterior?.cerrar();
   var overlay = document.createElement('div');
+  var eventos = ['session-ended','session-changed','database-changed','permissions-changed','role-changed','page-changed'];
+  overlay.cerrar = function(){
+    eventos.forEach(function(e){document.removeEventListener('sisventas:'+e,overlay.cerrar);});
+    overlay.remove();
+  };
+  overlay.vigente = function(){
+    return overlay.isConnected && vigente() && window.tienePermiso?.('presupuestos.crear');
+  };
+  overlay.origen = original.fbKey || original.id || id;
+  overlay.sedeOriginal = function(){
+    var key = original.domicilioFbKey || original.clienteFbKey || original.clienteKey || original.fbKeyCliente;
+    var cli;
+    if (key) cli = svClienteRapidoUnico(key);
+    else {
+      var ref = original.clienteId || original.idCliente || original.idClienteOriginal || original.id_cli;
+      if (!ref) cli = svClienteRapidoUnico('', original.cliente || original.clienteNombre || original.nombreCliente);
+      else {
+        var claves = _svVariantesClaveCliente(ref);
+        var filas = clientesData.filter(function(c){return c && c.activo!==false && _svClienteClaves(c).some(function(k){return claves.includes(k);});});
+        if (filas.length===1) cli=filas[0];
+      }
+    }
+    return cli && !cli.eliminado && (!original.clientePrincipalKey || clienteVinculoOperacion(cli).clientePrincipalKey===original.clientePrincipalKey) ? cli : null;
+  };
+  var clienteOriginal = overlay.sedeOriginal();
+  function version(registro){
+    return JSON.stringify(registro,function(_,v){
+      if (!v || typeof v!=='object' || Array.isArray(v)) return v;
+      return Object.fromEntries(Object.keys(v).sort().map(function(k){return [k,v[k]];}));
+    });
+  }
+  var firma = version(original), sede = clienteOriginal?.fbKey || clienteOriginal?.id;
+  overlay.coincide = function(actual){
+    if (!actual || version(actual)!==firma) return false;
+    var cli=overlay.sedeOriginal();
+    return !overlay.mismoCliente || (cli?.fbKey || cli?.id)===sede;
+  };
+  overlay.mismoCliente = !!clienteOriginal;
+  overlay.clienteKey = '';
   overlay.id = 'modal-duplicar-ppto';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:10120;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px)';
   overlay.innerHTML = '<div style="width:min(620px,96vw);max-height:90vh;overflow:auto;background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.5)">' +
-    '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><div style="font-size:17px;font-weight:700"><i class="ti ti-copy" style="color:var(--blue);margin-right:7px"></i>Duplicar ' + escapeHTML(original.id || 'presupuesto') + '</div><div style="font-size:12px;color:var(--text3);margin-top:4px">Se copiarán productos, cantidades, precios, descuento, IVA y observaciones. La copia tendrá un número y estado nuevos.</div></div><button class="icon-btn" onclick="document.getElementById(\'modal-duplicar-ppto\').remove()"><i class="ti ti-x"></i></button></div>' +
+    '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><div style="font-size:17px;font-weight:700"><i class="ti ti-copy" style="color:var(--blue);margin-right:7px"></i>Duplicar ' + escapeHTML(original.id || 'presupuesto') + '</div><div style="font-size:12px;color:var(--text3);margin-top:4px">Se copiarán productos, cantidades, precios, descuento, IVA y observaciones. La copia tendrá un número y estado nuevos.</div></div><button class="icon-btn" onclick="this.closest(\'#modal-duplicar-ppto\').cerrar()"><i class="ti ti-x"></i></button></div>' +
     '<div style="margin-top:18px;font-size:12px;color:var(--text3)">¿Para quién es la copia?</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button id="duplicar-ppto-mismo" type="button" class="btn ' + (clienteOriginal ? 'btn-primary' : '') + '" ' + (clienteOriginal ? '' : 'disabled') + ' onclick="seleccionarModoDuplicadoPpto(\'mismo\')"><i class="ti ti-user"></i> Mismo cliente' + (clienteOriginal ? '<small style="display:block;margin-left:5px">' + escapeHTML(clienteOriginal.nombre || original.cliente || '') + '</small>' : '') + '</button><button id="duplicar-ppto-otro" type="button" class="btn ' + (!clienteOriginal ? 'btn-primary' : '') + '" onclick="seleccionarModoDuplicadoPpto(\'otro\')"><i class="ti ti-user-search"></i> Elegir otro cliente</button></div>' +
-    '<div id="duplicar-ppto-buscador-wrap" style="display:' + (clienteOriginal ? 'none' : 'block') + ';margin-top:14px"><input id="duplicar-ppto-cliente" class="search-input" placeholder="Buscar por nombre, dirección, teléfono o ID..." oninput="window._pptoDuplicarClienteKey=\'\';document.getElementById(\'duplicar-ppto-seleccion\').textContent=\'\';filtrarClientesDuplicadoPpto(this.value)"><div id="duplicar-ppto-seleccion" style="color:var(--green);font-size:12px;margin:7px 0"></div><div id="duplicar-ppto-clientes" style="display:grid;gap:6px;max-height:230px;overflow:auto"></div></div>' +
-    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px"><button class="btn" onclick="document.getElementById(\'modal-duplicar-ppto\').remove()">Cancelar</button><button class="btn btn-primary" onclick="confirmarDuplicadoPresupuesto()"><i class="ti ti-copy-plus"></i> Crear copia</button></div></div>';
-  overlay.addEventListener('click', function(e){ if (e.target === overlay) overlay.remove(); });
+    '<div id="duplicar-ppto-buscador-wrap" style="display:' + (clienteOriginal ? 'none' : 'block') + ';margin-top:14px"><input id="duplicar-ppto-cliente" class="search-input" placeholder="Buscar por nombre, dirección, teléfono o ID..." oninput="this.closest(\'#modal-duplicar-ppto\').clienteKey=\'\';document.getElementById(\'duplicar-ppto-seleccion\').textContent=\'\';filtrarClientesDuplicadoPpto(this.value)"><div id="duplicar-ppto-seleccion" style="color:var(--green);font-size:12px;margin:7px 0"></div><div id="duplicar-ppto-clientes" style="display:grid;gap:6px;max-height:230px;overflow:auto"></div></div>' +
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px"><button class="btn" onclick="this.closest(\'#modal-duplicar-ppto\').cerrar()">Cancelar</button><button class="btn btn-primary" onclick="confirmarDuplicadoPresupuesto(this.closest(\'#modal-duplicar-ppto\'))"><i class="ti ti-copy-plus"></i> Crear copia</button></div></div>';
+  overlay.addEventListener('click', function(e){ if (e.target === overlay) overlay.cerrar(); });
+  eventos.forEach(function(e){document.addEventListener('sisventas:'+e,overlay.cerrar);});
   document.body.appendChild(overlay);
   if (!clienteOriginal) filtrarClientesDuplicadoPpto('');
 }

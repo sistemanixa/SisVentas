@@ -2,8 +2,8 @@
 const test=require('node:test'),a=require('node:assert/strict');
 const {review,prefixes}=require('../scripts/lib/v4-drain-review.cjs');
 function fixture(){
-  const expected={database:'demo',cutId:'cut',generation:'g1',fence:'f1',revision:3,clients:['old','new']};
-  const state={...structuredClone(expected),writersExcluded:true,legacyRetired:true,recoveryAvailable:true,
+  const expected={database:'demo',cutId:'cut',generation:'g1',fence:'f1',revision:3,purchaseIds:[],clients:['old','new']};
+  const state={...structuredClone(expected),purchases:[],ingressClosed:true,ready:false,expiryEnforced:true,writersExcluded:true,legacyRetired:true,recoveryAvailable:true,
     backupVerified:true,eventsCovered:true,approvalsSettled:true,projectionsCurrent:true,
     originsConsistent:true,permissionsCurrent:true,pending:0,active:0,unresolved:0,inFlight:0,unapplied:0,unprojected:0,
     now:100,expiresAt:150};
@@ -36,7 +36,7 @@ for(const key of ['sv:purchase:commercial:v2:demo:u','sv:purchase:exterior-direc
     a.equal((await f.run()).status,'blocked');
   });
 }
-for(const key of Object.keys(fixture().state)){
+for(const key of Object.keys(fixture().state).filter(key=>key!=='purchaseIds')){
   test('dato desconocido en segundo corte · '+key,async()=>{
     const f=fixture();
     a.equal((await f.run(()=>delete f.state[key])).status,'blocked');
@@ -56,5 +56,44 @@ for(const [name,change] of Object.entries({
     const f=fixture(),result=await f.run(()=>change(f));
     a.equal(result.status,'blocked');
     a.ok(!JSON.stringify(result).includes('privado'));
+  });
+}
+function operations(f){
+  const id='purchase01',actor='actor01',identity={actorUid:actor,operationId:id};
+  f.expected.purchaseIds=[id];
+  const row={id,actor,kind:'original',verified:true,pending:null,active:null,
+    approval:{schema:2,...identity,createdAt:10,expiresAt:100},
+    receipt:{schema:1,...identity,approvalId:id,committed:true},
+    projection:{...identity,complete:true,indicesCurrent:true}};
+  f.state.purchases=[row];
+  return row;
+}
+function negative(f){
+  const row=operations(f);
+  row.receipt.committed=false;row.receipt.rejected=true;row.projection=null;
+  const id='resolve01';
+  f.expected.purchaseIds.push(id);
+  f.state.purchases.push({...row,id,kind:'resolve',target:row.id,receipt:null,
+    approval:{...row.approval,schema:1,operationId:id,status:'resolved',targetOperationId:row.id,committed:false}});
+  return row;
+}
+test('OC · compromiso proyectado, rechazo directo y verificación negativa conservan la frontera',async()=>{
+  for(const make of [operations,negative,f=>{
+    const r=operations(f);r.approval.status='rejected';r.approval.schema=1;r.receipt=r.projection=null;
+  }]){
+    const f=fixture();make(f);a.equal((await f.run()).status,'review-only');
+  }
+});
+for(const [name,change] of Object.entries({
+  missing:(r,f)=>f.state.purchases.pop(),active:r=>r.active=r.id,pending:r=>r.pending=true,
+  issuedOnly:r=>{r.receipt=r.projection=null},late:r=>r.approval.expiresAt++,
+  wrongActor:r=>r.receipt.actorUid='other',otherProjection:r=>r.projection.operationId='other',
+  stale:r=>r.projection.indicesCurrent=false,negativePending:r=>r.pending=true,
+  negativeMismatch:(r,f)=>f.state.purchases[1].approval.committed=true,
+  reopened:(r,f)=>f.state.ready=true,changed:(r,f)=>{r.actor=r.receipt.actorUid=r.approval.actorUid=r.projection.actorUid='other'}
+})){
+  test('OC · contadores en cero no bastan · '+name,async()=>{
+    const f=fixture(),row=name.startsWith('negative')?negative(f):operations(f);
+    a.equal((await f.run(()=>change(row,f))).status,'blocked');
   });
 }

@@ -40,7 +40,48 @@ function scan(storage,blocked){
 const required=['writersExcluded','legacyRetired','recoveryAvailable','backupVerified',
   'eventsCovered','approvalsSettled','projectionsCurrent','originsConsistent','permissionsCurrent'];
 const empty=['pending','active','unresolved','inFlight','unapplied','unprojected'];
+// Sólo metadatos de cortes ficticios, con identificadores opacos consistentes.
+// La frontera de solicitudes debe provenir de un registro independiente.
+function decisions(pin,cut){
+  const ids=pin.purchaseIds,rows=cut.purchases;
+  if(!Array.isArray(ids)||(ids.length&&!roster(ids))||!Array.isArray(rows)||rows.length!==ids.length||
+     cut.ingressClosed!==true||cut.ready!==false||cut.expiryEnforced!==true)return false;
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  if(byId.size!==ids.length)return false;
+  for(const id of ids){
+    const row=byId.get(id);
+    if(!row||!validId(row.actor)||row.pending!==null||row.active!==null||row.verified!==true)return false;
+    const {approval,receipt,projection}=row;
+    const matches=x=>x?.operationId===id&&x.actorUid===row.actor;
+    if(approval!==null){
+      if(!matches(approval)||![1,2].includes(approval.schema)||
+         !Number.isSafeInteger(approval.createdAt)||approval.createdAt<=0||
+         !Number.isSafeInteger(approval.expiresAt)||approval.expiresAt<=approval.createdAt||
+         approval.expiresAt>cut.now)return false;
+    }
+    if(row.kind==='resolve'){
+      const target=byId.get(row.target);
+      if(!target||target.kind!=='original'||target.actor!==row.actor||!target.receipt||
+         approval?.status!=='resolved'||approval.targetOperationId!==row.target||
+         approval.committed!==target.receipt.committed||receipt!==null||projection!==null)return false;
+      continue;
+    }
+    if(row.kind!=='original'||(approval?.status!==undefined&&approval.status!=='rejected'))return false;
+    if(receipt===null){
+      if(approval?.status!=='rejected'||projection!==null)return false;
+      continue;
+    }
+    if(!matches(receipt)||receipt.schema!==1||receipt.approvalId!==id)return false;
+    if(receipt.committed===true){
+      if(!approval||approval.status!==undefined||receipt.rejected!==undefined||
+         !matches(projection)||projection.complete!==true||projection.indicesCurrent!==true)return false;
+    }else if(receipt.committed!==false||receipt.rejected!==true||projection!==null||
+      !rows.some(r=>r.kind==='resolve'&&r.target===id))return false;
+  }
+  return true;
+}
 function qualify(cut,expected,blocked){
+  if(!decisions(expected,cut))blocked.add('purchase');
   for(const key of ['database','cutId','fence','generation','revision','clients']){
     if(!isDeepStrictEqual(cut[key],expected[key]))blocked.add('scope');
   }
@@ -69,6 +110,7 @@ async function review({expected,authority,clients}={}){
     }
     const after=structuredClone(await authority());
     qualify(after,pin,blocked);
+    if(!isDeepStrictEqual(before.purchases,after.purchases))blocked.add('changed');
     if(after.now<before.now||after.now>=before.expiresAt||after.expiresAt!==before.expiresAt)blocked.add('clock');
     for(const {client,kind,storage,keys} of samples){
       if(client[kind]!==storage||client.observable!==true||client.memoryPending!==0||
