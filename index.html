@@ -2,7 +2,7 @@
 <html lang="es" class="sv-v3-preview">
 <head>
 <!-- Marcador compatible con clientes anteriores que consultan index.html. -->
-<!-- VERSION: 'v3.25.6-firebase' -->
+<!-- VERSION: 'v3.25.7-firebase' -->
 <meta charset="UTF-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="./css/maintenance-center.css?v=3.22.3">
 <link rel="stylesheet" href="./css/roles-help.css?v=3.10.35">
 <script src="./js/core/smart-search.v1.js?v=3.25.3"></script>
-<script src="./js/core/version.v3.25.6.js"></script>
+<script src="./js/core/version.v3.25.7.js"></script>
 
 <link rel="stylesheet" href="./css/projects.css?v=3.18.4"><link rel="stylesheet" href="./css/product-code-search.css?v=3.12.16"><link rel="stylesheet" href="./css/catalog-product-picker.css?v=3.24.2">
 <script src="./js/core/projects-model.js?v=3.18.4"></script>
@@ -4449,6 +4449,7 @@
 
                 <button class="btn btn-sm emp-action-haberes admin-only" onclick="abrirModalHaberesMes()" title="Registrar los haberes del mes"><i class="ti ti-cash"></i> Haberes</button>
                 <button class="btn btn-sm" data-permiso="empleados.bonificar" onclick="abrirBonificacionesEmpleado()"><i class="ti ti-gift"></i> Bonificaciones</button>
+                <button class="btn btn-sm admin-only" data-permiso="empleados.gestionarAdelantos" onclick="SVComprasPersonal.abrir()">Compras en cuotas</button>
                 <button class="btn btn-sm" data-permiso="empleados.gestionarAdelantos" onclick="abrirModalAdelantoGeneral()" style="color:var(--amber);border-color:var(--amber)" title="Registrar un adelanto para un empleado"><i class="ti ti-cash-banknote"></i> Cargar adelanto</button>
                 <button class="btn btn-sm admin-only" onclick="abrirModalComisionVenta()" style="color:var(--green);border-color:var(--green)" title="Registrar una comisión faltante y vincularla a su venta"><i class="ti ti-percentage"></i> Cargar comisión</button>
                 <button class="btn btn-sm" onclick="abrirModalHsExtra()" style="color:var(--amber);border-color:var(--amber)"><i class="ti ti-clock-plus"></i> Hs. extra <span id="badge-hsex-pendientes" style="display:none;background:var(--amber);color:#000;border-radius:10px;padding:0 6px;font-size:10px;font-weight:700;margin-left:4px"></span></button>
@@ -5779,7 +5780,8 @@
 <script src="./js/core/purchase-gather-direct-source.js?v=3.24.3"></script>
 <script src="./js/modules/purchase-gather-sources.js?v=3.24.2"></script>
 <script src="./js/modules/purchase-gather-runtime.js?v=3.24.3"></script>
-<script src="./js/app.v3.25.6.js"></script>
+<script src="./js/modules/employee-purchases.js?v=1"></script>
+<script src="./js/app.v3.25.7.js"></script>
 <script src="./js/core/sales-search-model.v1.js?v=3.25.2"></script>
 <script src="./js/core/collection-search-model.v1.js?v=3.18.13"></script>
 <script src="./js/core/commercial-pages-reader.v1.js?v=3.25.3"></script>
@@ -6371,7 +6373,7 @@
 <script src="./js/modules/distribuidora-sales-balance.js?v=3.25.3-insurance"></script><script src="./js/modules/exterior-user-lists.js?v=3.23.11"></script><script src="./js/modules/public-catalog-requests.js?v=3.23.11"></script><script src="./js/catalog-promotions.js?v=20261011-edit"></script><script src="./js/modules/catalog-order-periods-config.js?v=1"></script>
 <script src="./js/modules/catalog-promotions-config.js?v=3.21.15"></script>
 <script src="./js/modules/employee-cash-receipt.js?v=3.19.15"></script>
-<script src="./js/modules/private-finance-portal.js?v=3.25.0"></script>
+<script src="./js/modules/private-finance-portal.js?v=3.25.7"></script>
 <script src="./js/modules/nfc-reader.js?v=3.23.8"></script>
 <script src="./js/modules/serial-camera-scanner.js?v=3.12.10-encuadre"></script><script src="./js/modules/product-code-search.js?v=3.12.3"></script><script src="./js/modules/catalog-product-picker.js?v=3.25.3"></script><script src="./js/modules/distributor-documents.js?v=3.25.3"></script>
 <script src="./js/modules/dashboard-privacy.js?v=3.21.5"></script>

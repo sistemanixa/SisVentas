@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.25.6';
+const CACHE = 'sisventas-v3.25.7';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -211,7 +211,8 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/app.v3.25.6.js',
+  './js/modules/employee-purchases.js?v=1',
+  './js/app.v3.25.7.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -221,7 +222,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.25.6.js',
+  './js/core/version.v3.25.7.js',
   './js/core/loading-indicator.js?v=3.24.21',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -247,13 +248,13 @@ const SHELL = [
   './js/modules/product-query-guard.js?v=3.6.17',
   './js/modules/business-break-even.js?v=3.18.4',
   './push-sw.js',
-  './js/modules/private-finance-portal.js?v=3.25.0',
+  './js/modules/private-finance-portal.js?v=3.25.7',
   './js/modules/private-finance-ui.js?v=3.25.6-minimo',
   './js/core/private-finance-model.js?v=3.22.6-cycle',
   './js/core/private-finance-pdf.js?v=3.24.15',
   './js/core/private-finance-import-queue.js?v=3.12.6',
   './css/private-finance.css?v=3.23.8',
-  './personal-finance.html?v=3.25.0',
+  './personal-finance.html?v=3.25.7',
   './js/core/product-ranking.js?v=3.12.17',
   './css/product-ranking.css?v=3.12.17',
   './js/modules/product-ranking-dialog.js?v=3.12.17',
