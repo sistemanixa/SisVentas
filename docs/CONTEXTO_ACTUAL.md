@@ -6539,3 +6539,5 @@ En Resumen, el mínimo corresponde a la liquidación en su moneda. El selector d
 Pruebas locales con datos ficticios de sueldo, pago extra, mes duplicado y neto insuficiente. Chrome aislado a 390 y 1280. Verificación por lectura de reglas coincidentes con referencia de V3.25.5 en empleados, cuenta, haberes y gastos. Sin operaciones reales de personal ni cambios de permisos. Verificar versión pública después del despliegue.
 
 Ventas al restaurar ventana. Se conserva en memoria el año completo y se comprueba sesión, permisos, generación y revisión al reconectar. Chrome ficticio sales-minimize y smart-annual correctos. Sin publicación ni pruebas en producción.
+
+Compras en cuotas. Primer pago calculado por diferencia entre precio y saldo inicial, sin movimiento adicional. Mes siguiente editable y separación del saldo. Chrome con datos ficticios móvil y escritorio más haberes, 3/3. Sin publicación.
