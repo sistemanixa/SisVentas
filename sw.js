@@ -248,7 +248,7 @@ const SHELL = [
   './js/modules/business-break-even.js?v=3.18.4',
   './push-sw.js',
   './js/modules/private-finance-portal.js?v=3.25.0',
-  './js/modules/private-finance-ui.js?v=3.25.3',
+  './js/modules/private-finance-ui.js?v=3.25.6-minimo',
   './js/core/private-finance-model.js?v=3.22.6-cycle',
   './js/core/private-finance-pdf.js?v=3.24.15',
   './js/core/private-finance-import-queue.js?v=3.12.6',
