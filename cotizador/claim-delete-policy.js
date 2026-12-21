@@ -218,4 +218,46 @@ function appendClaimHistory(retained, event) {
   }
 }
 
-module.exports = {assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim, detachClaimChild};
+// Inputs supplied by the service after identity, access revision and module checks.
+// This action never confers permission to delete arbitrary sales or orders.
+function requireSupportAction(profile, permissions, action) {
+  const role = profile?.rol;
+  const configured = permissions?.acciones?.soporte?.[action];
+  if (!['resolver','eliminar'].includes(action) || profile?.activo !== true ||
+      !['admin','administrativo'].includes(role) || permissions?.indiceVersion !== 2 ||
+      permissions.indiceModulos?.soporte !== true ||
+      Object.values(permissions.bloqueados || {}).includes('soporte') ||
+      !(configured === true || (configured === undefined && role === 'admin'))) {
+    reject('SV_SUPPORT_ACTION_DENIED', 'No tenés permiso para esta acción de Reclamos.', 403);
+  }
+}
+
+// Only accepts the exact cascade already checked by the financial planner.
+// Keep the original OT and agenda as documentary records. Never apply the input patch.
+function planUnresolvedKeepingOT(graph, deletionPatch, audit) {
+  requireSupportAction(audit?.profile, audit?.permissions, 'resolver');
+  const {claim, claimKey, saleKey, orders} = graph;
+  if (claim.estado === 'cerrado' || claim.generacionOTPendiente) {
+    reject('SV_CLAIM_CLOSE_STATE', 'Revisá el estado del reclamo antes de cerrar.');
+  }
+  const claimPath = 'sisventas/reclamos/' + claimKey;
+  const retained = preserveUnresolvedClaim(graph, deletionPatch, audit)[claimPath];
+  for (const order of Object.values(orders)) {
+    require('./sale-delete-activity').assertNoPhysicalOT(order, {allowDocumentary:true});
+  }
+  for (const field of [...otFields, 'otId', 'otNumero']) {
+    if (claim[field] != null) retained[field] = claim[field];
+  }
+  const entries = Object.values(retained.historial);
+  const event = entries[entries.length - 1];
+  event.autor = audit.name?.trim() || audit.uid;
+  const patch = {[claimPath]:retained};
+  if (saleKey !== null) {
+    event.texto = 'Reclamo cerrado sin resolver. Se retiró la venta generada.';
+    event.ventaRetiradaKey = saleKey;
+    patch['sisventas/ventas/' + saleKey] = null;
+  }
+  return patch;
+}
+
+module.exports = {requireSupportAction, planUnresolvedKeepingOT, assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim, detachClaimChild};

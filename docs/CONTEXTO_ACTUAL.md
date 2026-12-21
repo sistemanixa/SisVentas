@@ -7619,3 +7619,7 @@ Reemplaza el diseño anterior de Clientes. La baja definitiva exige permanent=tr
 
 ## 21/12/2026 · Paridad local con V3.25.4
 Cambios de 0317a739, dc014747 y 601cc620 adaptados en la rama V4. Comparación temporal, visita con ficha puntual y conservación de modalidad y compra por stock en baja de venta de preparación conjunta. La baja aplica al servicio fuente ordinario. Se mantienen apartados el archivo definitivo y las cascadas. Conserva revisión de stock y validación de referencias documentales. 69/69 pruebas focales locales. Visita con catálogo vacío comprobada hasta el cálculo previo a escribir en un doble local. Caché regenerada por v4-offline-manifest. Sin publicar V4, sin modificar la pareja histórica ni sus imágenes. Volver a ensamblar servicio y web desde este corte antes de cualquier despliegue.
+
+## Reclamos · cierre sin resolver con OT (preparación local)
+
+Cotizador separa resolver y eliminar en requireSupportAction. planUnresolvedKeepingOT sólo produce el cambio del reclamo y la baja de la venta generada a partir de un plan financiero ya validado. test/claim-keep-ot.test.cjs verifica el alcance sin escrituras externas. No conectado al comando ni a pantalla. Antes de activar hay que separar la autoridad de baja de venta general, controlar referencias históricas de OT y Agenda, probar proyecciones y permisos en emulador. El circuito anterior todavía puede retirar OT y Agenda.
