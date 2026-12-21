@@ -6531,3 +6531,5 @@ En presupuestos aprobados, se normalizan nodos vacíos como RTDB. Ante diferenci
 
 ## V3.25.6 · Guardado de presupuesto y aviso de OT
 Presupuesto aprobado por la misma cuenta administradora con cambios comerciales compatibles permite confirmar el reemplazo y coteja nuevamente la versión. Sin atribuir diferencias a terceros. En OT se comparan ramas persistidas, se retira el aviso ante igualdad y se reconocen notas ya pintadas sin ignorar cambios simultáneos de estado. No agrega consultas en reposo. Validación local con datos ficticios, sin modificar permisos.
+
+Dashboard · Si la cobertura se invalida temporalmente, se retiran los importes y subtítulos, se mantiene la escucha y se recarga al recuperarse. Prueba aislada antes agotó 6 s y después recuperó las tres tarjetas en ambas versiones. Sin sondeos.

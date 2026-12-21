@@ -9,3 +9,35 @@ release();gate=null;await page.waitForFunction(()=>SVDataReadiness.statusFor('da
 test('actual Dashboard marks its presentation only after the verified finance and complete render',()=>{const app=require('./helpers/active-app.js').readActiveApp().source,a=app.indexOf('function renderKPIsDashboard('),b=app.indexOf('function svEstadoGastosRentabilidadDashboard(',a),source=app.slice(a,b);assert.match(source,/activeRoute\(\)&&!pagedFinance/);assert(source.indexOf('dashboardPainted')>source.indexOf('renderRentabilidadDashboard(todasVentas)'));assert.match(source,/dashboardPainted\?\.\(\);\s*return true;/);});
 
 test('coverage becoming unavailable at the same revision retires both current finance and warm presentation',async()=>{const local=await start();let browser;try{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const page=await browser.newPage();await page.goto(local.url);await page.locator('#ventas-tbody tr').nth(49).waitFor();await page.evaluate(()=>{fixtureRoute='dashboard';document.dispatchEvent(new Event('sisventas:page-changed'));});await page.waitForFunction(()=>!!SVCommercialPagesHost.financialState());const result=await page.evaluate(()=>{SVCommercialPagesHost.dashboardPainted();const meta=SVCommercialPagesHost.financialState();fixtureCoverageEmit({ready:false,schema:1,revision:meta.revision,generation:meta.generation});return{finance:SVCommercialPagesHost.financialState(),retained:SVCommercialPagesHost.canRetainDashboard()};});assert.equal(result.finance,null);assert.equal(result.retained,false);}finally{await browser?.close();await new Promise(r=>local.server.close(r));}});
+
+test('Dashboard retoma los tres importes cuando vuelve la cobertura sin navegar',async()=>{
+ const local=await start();let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.SV_CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+  const page=await browser.newPage({viewport:{width:390,height:800}});
+  await page.goto(local.url);
+  await page.locator('#ventas-tbody tr').nth(49).waitFor();
+  await page.evaluate(()=>{
+   fixtureRoute='dashboard';
+   window.keys=['kpi-ventas-hoy','kpi-cobrado-hoy','kpi-deuda'];
+   for(const k of keys)if(!document.getElementById(k)){const d=document.createElement('strong');d.id=k;document.body.append(d);}
+   window.solicitarRenderDashboard=()=>{
+    if(!SVCommercialPagesHost.financialState())return;
+    for(const k of keys)document.getElementById(k).textContent='verificado';
+    SVCommercialPagesHost.dashboardPainted();
+   };
+   document.dispatchEvent(new Event('sisventas:page-changed'));
+  });
+  await page.waitForFunction(()=>!!SVCommercialPagesHost.financialState());
+  const pending=await page.evaluate(async()=>{
+   const m=(await fbGet(fbRef(fbDB,'sv_commercial_pages/v1/coverage'))).val();
+   window.coverage={schema:1,revision:m.revision,generation:m.generation};
+   fixtureCoverageEmit({...coverage,ready:false});
+   SVCommercialPagesHost.paintLoading();
+   return keys.map(k=>document.getElementById(k).textContent);
+  });
+  assert.deepEqual(pending,Array(3).fill('Cargando…'));
+  await page.evaluate(()=>fixtureCoverageEmit({...coverage,ready:true}));
+  await page.waitForFunction(()=>keys.every(k=>document.getElementById(k).textContent==='verificado'),null,{timeout:6000});
+ }finally{await browser?.close();await new Promise(r=>local.server.close(r));}
+});
