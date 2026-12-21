@@ -7640,3 +7640,5 @@ Plan en centavos en la cuenta laboral, separado de adelantos. Administración co
 Prueba focal employee-purchases.test.cjs y navegador aislado a 390 y 1280 con datos ficticios. Selector abierto tras resolver opciones. Sin validación remota de permisos, publicación ni datos reales.
 
 Ventas al restaurar ventana. Se conserva en memoria el año completo y se comprueba sesión, permisos, generación y revisión al reconectar. Chrome ficticio sales-minimize y smart-annual correctos. Sin publicación ni pruebas en producción.
+
+Compras en cuotas. Primer pago calculado por diferencia entre precio y saldo inicial, sin movimiento adicional. Mes siguiente editable y separación del saldo. Chrome con datos ficticios móvil y escritorio más haberes, 3/3. Sin publicación.
