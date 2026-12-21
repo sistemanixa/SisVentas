@@ -56,12 +56,23 @@ const SVComprasPersonal = (() => {
     const permitido=()=>vigente()&&db===window.fbDB&&!window._impersonacionOriginal&&esAdmin()&&
       window.tienePermiso('empleados.gestionarAdelantos')&&window.tienePermiso('empleados.verCuentas');
     if(!permitido())return notify('Se requiere administración de adelantos y acceso a las cuentas.');
+    if(document.querySelector('dialog[data-cuotas-personal][open]'))return;
     const d=document.createElement('dialog'),prev=document.activeElement;
+    d.dataset.cuotasPersonal='';
     d.className='sv-dialogo-sistema';
-    d.style.cssText='position:fixed;inset:0;margin:auto;box-sizing:border-box;font:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(540px,94vw);max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:22px';
-    d.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><strong>Compras en cuotas</strong><button class="btn btn-sm" type="button">Cerrar</button></div><label style="display:grid;margin:16px 0;gap:6px">Empleado<select class="form-control"><option value="">Elegí un empleado</option></select></label><section></section><p role="status"></p>';
+    d.style.cssText='position:fixed;inset:0;margin:auto;box-sizing:border-box;font:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border2);border-radius:var(--radius-xl,16px);width:min(620px,94vw);max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:clamp(16px,4vw,28px)';
+    d.setAttribute('aria-labelledby','cuotas-personal-titulo');
+    d.innerHTML='<div class="modal-head"><div><span class="modal-title" id="cuotas-personal-titulo"><i class="ti ti-credit-card" style="color:var(--amber)"></i> Compras en cuotas</span><div style="font-size:13px;color:var(--text2);margin-top:5px">Elegí un empleado para ver su saldo y registrar compras o pagos.</div></div><button class="icon-btn" type="button" aria-label="Cerrar"><i class="ti ti-x"></i></button></div><div class="fg" data-current hidden><label for="cuotas-personal-emp">Empleado</label><select id="cuotas-personal-emp" style="width:100%;min-height:44px;font-size:15px"><option value="">Elegí un empleado</option></select></div><div data-options></div><section></section><p role="status"></p>';
     const sel=d.querySelector('select'),box=d.querySelector('section'),status=d.querySelector('p');
-    for(const e of Object.values(empData||{}).filter(x=>x.activo!==false&&x.fbKey).sort((a,b)=>a.nombre.localeCompare(b.nombre)))sel.add(new Option(e.nombre,e.fbKey));
+    const choices=d.querySelector('[data-options]'),current=d.querySelector('[data-current]');
+    for(const e of Object.values(empData||{}).filter(x=>x.activo!==false&&x.fbKey&&String(x.estado||'').toLowerCase()!=='inactivo').sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'))){
+      sel.add(new Option(e.nombre,e.fbKey));
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='btn';btn.textContent=e.nombre;
+      btn.onclick=()=>{sel.value=e.fbKey;cargar();sel.focus({preventScroll:true})};
+      choices.append(btn);
+    }
+    if(!choices.childElementCount)status.textContent='No hay empleados activos.';
     const close=()=>d.close(),events=['session-changed','role-changed','permissions-changed','database-changed','session-ended','page-changed'];
     const watch=()=>{if(!permitido())close()};
     for(const ev of events)document.addEventListener('sisventas:'+ev,close);
@@ -72,12 +83,12 @@ const SVComprasPersonal = (() => {
       d.remove();if(prev?.isConnected)prev.focus({preventScroll:true});
     };
     d.querySelector('button').onclick=close;
-    document.body.append(d);d.showModal();sel.focus();
+    document.body.append(d);d.showModal();choices.querySelector('button')?.focus();
     let seq=0,busy=false;
     async function cargar(){
       const turno=++seq,key=sel.value,path='sisventas/ctaemp/'+key,emp='sisventas/empleados/'+key;
       const actual=()=>turno===seq&&d.open&&permitido()&&sel.value===key;
-      box.replaceChildren();status.textContent='';
+      box.replaceChildren();status.textContent='';choices.hidden=!!key;current.hidden=!key;
       if(!key||!actual())return;
       status.textContent='Consultando saldo…';
       try{
@@ -93,7 +104,7 @@ const SVComprasPersonal = (() => {
         box.innerHTML='<strong>Saldo total '+pesos(lista.reduce((s,x)=>s+x.saldo,0)/100)+'</strong>'+filas+
           '<p style="font-size:13px;color:var(--text2);margin:12px 0">'+(lista.some(x=>x.saldo)?'Los pagos extra reducen las últimas cuotas sin mover Caja.':'Para registrar un pago extra, primero guardá una compra con saldo pendiente.')+'</p><details data-editor '+(!lista.length?'open':'')+'><summary>Nueva compra</summary><form style="display:grid;gap:10px;margin-top:12px">'+
           [['producto','Producto','text','maxlength="120"'],['precio','Precio en pesos','number','min="0.01" step="0.01"'],['inicial','¿Cuánto falta pagar?','number','min="0.01" step="0.01"'],['cuotas','Cuotas restantes','number','min="1" step="1"'],['inicio','Primer mes de descuento','month','value="'+_habMesActualLocal()+'"']].map(([k,l,t,a])=>'<label style="display:grid;gap:4px">'+l+'<input name="'+k+'" type="'+t+'" '+a+(k==='inicial'?'':' required')+'>'+(k==='inicial'?'<small style="color:var(--text2)">Si debe el precio completo, dejalo vacío. Si ya pagó una parte, escribí solo lo que falta.</small>':'')+'</label>').join('')+'<div data-note style="font-size:13px;color:var(--text2)"></div><button class="btn btn-primary">Guardar compra</button><button type="button" class="btn" data-cancel hidden>Cancelar edición</button></form></details>';
-        for(const el of d.querySelectorAll('input,select'))el.style.cssText='border:1px solid var(--border);color:var(--text);background:var(--bg);padding:10px;min-width:0;border-radius:8px;color-scheme:dark';
+        for(const el of d.querySelectorAll('input'))el.style.cssText='border:1px solid var(--border);color:var(--text);background:var(--bg);padding:10px;min-width:0;border-radius:8px;color-scheme:dark';
         const editor=box.querySelector('[data-editor]'),form=editor.querySelector('form');
         const cancel=form.querySelector('[data-cancel]');
         const editing=plan=>{

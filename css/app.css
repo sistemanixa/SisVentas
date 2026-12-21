@@ -3328,3 +3328,22 @@ body.sv-exterior-dialog-open .content{overflow:hidden!important;overscroll-behav
 #sv-bell [data-b=all]{padding:14px;color:var(--blue);font-weight:600}
 #sv-bell summary,#sv-bell p{padding:16px 18px;cursor:pointer;overflow-wrap:anywhere}
 #sv-bell p{cursor:auto;margin:0;line-height:1.55;white-space:pre-wrap;color:var(--text2)}
+
+/* Empleados y compras en cuotas */
+#emp-list-view .card-head:has(.emp-actions-358){display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#emp-list-view .card-head .emp-actions-358{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}
+#emp-list-view .emp-actions-358 .btn:not(#btn-nuevo-emp),#emp-list-view #btn-nuevo-emp{width:100%;height:44px!important;min-height:44px;min-width:0;justify-content:center;padding:0 6px;line-height:1.18;white-space:normal;font-size:13px}
+#emp-list-view .emp-add-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:18px}
+#emp-list-view #btn-nuevo-emp{grid-column:-2/-1}
+dialog[data-cuotas-personal]::backdrop{background:rgba(0,0,0,.52)}
+dialog[data-cuotas-personal] [hidden]{display:none!important}
+dialog[data-cuotas-personal] [data-options]:not([hidden]){display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+dialog[data-cuotas-personal] [data-options] .btn{min-height:56px;height:auto;justify-content:flex-start;text-align:left;font-size:15px;white-space:normal;overflow-wrap:anywhere;padding:12px 16px}
+dialog[data-cuotas-personal] [data-options] .btn:after{content:'›';margin-left:auto;color:var(--text3);font-size:21px}
+@media(max-width:1050px){#emp-list-view .card-head .emp-actions-358,#emp-list-view .emp-add-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){#emp-list-view #btn-nuevo-emp{grid-column:1/-1}}
+
+#emp-list-view .card-head:has(.emp-actions-358){position:relative}
+#emp-list-view .card-head:has(.emp-actions-358) .card-title{min-height:34px;display:flex;align-items:center}
+#emp-list-view .card-head .sv-card-head-actions:has(.emp-actions-358){display:block!important;position:static;width:100%!important;min-width:0;margin:0!important;padding:0!important}
+#emp-list-view .card-head .sv-card-head-actions .sv-column-percent-btn{position:absolute;top:0;right:0}
