@@ -258,7 +258,7 @@ const SHELL = [
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
   './js/core/v4/equipment-create-session.js?v=4.0.0',
-  './js/modules/employee-purchases.js?v=1',
+  './js/modules/employee-purchases.js?v=2',
   './js/app.v4.0.0.js',
   './js/core/v4/agenda-controller.js?v=4.0.0',
   './js/core/v4/agenda-bootstrap.js?v=4.0.0',

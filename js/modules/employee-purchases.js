@@ -57,7 +57,8 @@ const SVComprasPersonal = (() => {
       window.tienePermiso('empleados.gestionarAdelantos')&&window.tienePermiso('empleados.verCuentas');
     if(!permitido())return notify('Se requiere administración de adelantos y acceso a las cuentas.');
     const d=document.createElement('dialog'),prev=document.activeElement;
-    d.style.cssText='background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(540px,94vw);max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:20px';
+    d.className='sv-dialogo-sistema';
+    d.style.cssText='position:fixed;inset:0;margin:auto;box-sizing:border-box;font:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(540px,94vw);max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:22px';
     d.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><strong>Compras en cuotas</strong><button class="btn btn-sm" type="button">Cerrar</button></div><label style="display:grid;margin:16px 0;gap:6px">Empleado<select class="form-control"><option value="">Elegí un empleado</option></select></label><section></section><p role="status"></p>';
     const sel=d.querySelector('select'),box=d.querySelector('section'),status=d.querySelector('p');
     for(const e of Object.values(empData||{}).filter(x=>x.activo!==false&&x.fbKey).sort((a,b)=>a.nombre.localeCompare(b.nombre)))sel.add(new Option(e.nombre,e.fbKey));
@@ -86,12 +87,38 @@ const SVComprasPersonal = (() => {
         const lista=planes(cuenta);
         const filas=lista.map(({p,id,saldo,cuota,pagos})=>
           '<article style="padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere"><strong>'+escapeHTML(p.producto)+' · '+(saldo?pesos(saldo/100)+' pendientes':'Cancelada')+'</strong><div>Precio '+pesos(p.precio/100)+' · saldo inicial '+pesos(p.inicial/100)+'</div><div>'+p.cuotas+' cuotas desde '+p.inicio+' · cuota base '+pesos(cuota/100)+'</div>'+
+          '<button type="button" class="btn btn-sm" style="margin:8px 0" data-edit="'+escapeHTML(id)+'">Editar compra</button>'+
           (pagos.length?'<details><summary>Ver pagos</summary>'+pagos.map(x=>'<div>'+x.tipo+' · '+escapeHTML(x.fecha)+' · '+pesos(x.valor/100)+'</div>').join('')+'</details>':'')+
           (saldo?'<form style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" data-plan="'+escapeHTML(id)+'"><input name="extra" type="number" min="0.01" step="0.01" max="'+saldo/100+'" required placeholder="Importe en pesos" aria-label="Pago extra en pesos"><button class="btn btn-sm">Registrar pago extra</button></form>':'')+'</article>').join('');
         box.innerHTML='<strong>Saldo total '+pesos(lista.reduce((s,x)=>s+x.saldo,0)/100)+'</strong>'+filas+
-          '<p>Los pagos extra ya recibidos reducen las últimas cuotas. No generan movimientos de caja.</p><details '+(!lista.length?'open':'')+'><summary>Nueva compra</summary><form style="display:grid;gap:10px;margin-top:12px">'+
-          [['producto','Producto','text','maxlength="120"'],['precio','Precio en pesos','number','min="0.01" step="0.01"'],['inicial','Saldo a financiar (opcional)','number','min="0.01" step="0.01"'],['cuotas','Cuotas restantes','number','min="1" step="1"'],['inicio','Primer mes de descuento','month','value="'+_habMesActualLocal()+'"']].map(([k,l,t,a])=>'<label style="display:grid;gap:4px">'+l+'<input name="'+k+'" type="'+t+'" '+a+(k==='inicial'?'':' required')+'></label>').join('')+'<button class="btn btn-primary">Guardar compra</button></form></details>';
+          '<p style="font-size:13px;color:var(--text2);margin:12px 0">'+(lista.some(x=>x.saldo)?'Los pagos extra reducen las últimas cuotas sin mover Caja.':'Para registrar un pago extra, primero guardá una compra con saldo pendiente.')+'</p><details data-editor '+(!lista.length?'open':'')+'><summary>Nueva compra</summary><form style="display:grid;gap:10px;margin-top:12px">'+
+          [['producto','Producto','text','maxlength="120"'],['precio','Precio en pesos','number','min="0.01" step="0.01"'],['inicial','¿Cuánto falta pagar?','number','min="0.01" step="0.01"'],['cuotas','Cuotas restantes','number','min="1" step="1"'],['inicio','Primer mes de descuento','month','value="'+_habMesActualLocal()+'"']].map(([k,l,t,a])=>'<label style="display:grid;gap:4px">'+l+'<input name="'+k+'" type="'+t+'" '+a+(k==='inicial'?'':' required')+'>'+(k==='inicial'?'<small style="color:var(--text2)">Si debe el precio completo, dejalo vacío. Si ya pagó una parte, escribí solo lo que falta.</small>':'')+'</label>').join('')+'<div data-note style="font-size:13px;color:var(--text2)"></div><button class="btn btn-primary">Guardar compra</button><button type="button" class="btn" data-cancel hidden>Cancelar edición</button></form></details>';
         for(const el of d.querySelectorAll('input,select'))el.style.cssText='border:1px solid var(--border);color:var(--text);background:var(--bg);padding:10px;min-width:0;border-radius:8px;color-scheme:dark';
+        const editor=box.querySelector('[data-editor]'),form=editor.querySelector('form');
+        const cancel=form.querySelector('[data-cancel]');
+        const editing=plan=>{
+          if(busy||!actual())return;
+          form.reset();
+          form.dataset.editing=plan?.id||'';
+          const locked=!!plan?.pagos.length;
+          editor.open=true;
+          editor.querySelector('summary').textContent=plan?'Editar compra':'Nueva compra';
+          for(const k of ['precio','inicial','cuotas','inicio'])form.elements[k].disabled=locked;
+          if(plan){
+            const p=plan.p;
+            form.elements.producto.value=p.producto;
+            form.elements.precio.value=(p.precio/100).toFixed(2);
+            form.elements.inicial.value=(p.inicial/100).toFixed(2);
+            form.elements.cuotas.value=p.cuotas;
+            form.elements.inicio.value=p.inicio;
+          }
+          form.querySelector('[data-note]').textContent=locked?'Ya hay pagos registrados. Podés corregir el nombre sin cambiar importes ni cuotas.':'';
+          form.querySelector('.btn-primary').textContent=plan?'Guardar cambios':'Guardar compra';
+          cancel.hidden=!plan;
+          form.elements.producto.focus();
+        };
+        cancel.onclick=()=>editing(null);
+        for(const b of box.querySelectorAll('[data-edit]'))b.onclick=()=>editing(lista.find(x=>x.id===b.dataset.edit));
         box.onsubmit=async ev=>{
           ev.preventDefault();
           if(busy||!actual())return;
@@ -106,6 +133,22 @@ const SVComprasPersonal = (() => {
               if(!plan||valor>plan.saldo)error('El pago supera el saldo.');
               destino=path+'/'+id+'/extras/'+op;registro={...stamp,valor};
               if(!window.confirm('¿Registrar '+pesos(valor/100)+' ya recibidos por '+plan.p.producto+' de '+sel.selectedOptions[0].text+'?'))return;
+            }else if(f.dataset.editing){
+              const plan=lista.find(x=>x.id===f.dataset.editing);
+              if(!plan)error('Volvé a consultar la cuenta.');
+              const original=plan.p;
+              registro={...original,producto:v.producto.trim()};
+              if(!plan.pagos.length){
+                const precio=importe(v.precio);
+                Object.assign(registro,{precio,inicial:v.inicial?importe(v.inicial):precio,cuotas:Number(v.cuotas),inicio:v.inicio});
+              }
+              validar(registro);
+              const previo={};
+              for(const k of ['producto','precio','inicial','cuotas','inicio'])if(registro[k]!==original[k])previo[k]=original[k];
+              if(!Object.keys(previo).length)error('No hay cambios para guardar.');
+              registro.ediciones={...original.ediciones,[op]:{...stamp,previo}};
+              destino=path+'/'+plan.id;
+              if(!window.confirm('¿Guardar cambios de '+registro.producto+' para '+sel.selectedOptions[0].text+'?'))return;
             }else{
               const precio=importe(v.precio);
               registro={...stamp,tipo:'compraCuotas',empleadoId:key,producto:v.producto.trim(),precio,inicial:v.inicial?importe(v.inicial):precio,cuotas:Number(v.cuotas),inicio:v.inicio,monto:0};
