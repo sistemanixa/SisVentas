@@ -183,3 +183,27 @@ const SVComprasPersonal = (() => {
   }
   return {abrir,calcular,planes,importe,validar,pesos};
 })();
+
+(() => {
+  if(typeof document==='undefined')return;
+  const menu=document.getElementById?.('emp-acciones'),btn=document.getElementById?.('emp-acciones-btn');
+  if(!menu?.addEventListener||!btn)return;
+  if(typeof menu.showPopover!=='function'){
+    btn.hidden=true;
+    menu.removeAttribute('popover');
+    menu.removeAttribute('id');
+    return;
+  }
+  const cerrar=()=>{if(menu.matches(':popover-open'))menu.hidePopover()};
+  const ubicar=()=>{
+    const r=btn.getBoundingClientRect(),w=Math.min(260,innerWidth*.94);
+    menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';
+    menu.style.top=(r.bottom+7)+'px';
+    menu.style.maxHeight=Math.max(80,innerHeight-r.bottom-18)+'px';
+  };
+  menu.addEventListener('beforetoggle',e=>{if(e.newState==='open')ubicar()});
+  menu.addEventListener('click',e=>{if(e.target.closest('button'))cerrar()},true);
+  window.addEventListener('resize',cerrar);
+  document.addEventListener('scroll',e=>{if(!menu.contains(e.target))cerrar()},true);
+  for(const ev of ['session-changed','role-changed','permissions-changed','database-changed','session-ended','page-changed'])document.addEventListener('sisventas:'+ev,cerrar);
+})();

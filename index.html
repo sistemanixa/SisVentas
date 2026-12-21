@@ -47,7 +47,7 @@
 <script src="./js/core/login.js?v=2.0.154"></script>
 <script src="./js/core/access-control.js?v=3.10.32"></script>
 <script src="./js/core/domain-read-policy.js?v=3.10.34"></script>
-<link rel="stylesheet" href="./css/app.css?v=4.0.0-bell1-emp4">
+<link rel="stylesheet" href="./css/app.css?v=4.0.0-bell1-emp5">
 <link rel="stylesheet" href="./css/loading-status.css?v=3.23.11">
 <link rel="stylesheet" href="./css/surveys.css?v=3.23.17">
 <link rel="stylesheet" href="./css/v3-preview.css?v=4.0.0">
@@ -4442,12 +4442,13 @@
           <div class="card">
             <div class="card-head">
               <span class="card-title">Empleados</span>
-              <div class="emp-actions-358">
+              <button type="button" class="btn btn-sm" id="emp-acciones-btn" popovertarget="emp-acciones"><i class="ti ti-adjustments-horizontal"></i> Acciones <i class="ti ti-chevron-down"></i></button>
+              <div class="emp-actions-358" id="emp-acciones" popover="auto" role="group" aria-label="Acciones de empleados">
                 <button class="btn btn-sm" id="btn-revisar-haberes" data-permiso="empleados.avisarHaberes" onclick="_verificarHaberesPendientes()" title="Revisar haberes pendientes del mes anterior"><i class="ti ti-list-check"></i> Revisar haberes</button>
 
                 <button class="btn btn-sm emp-action-haberes admin-only" onclick="abrirModalHaberesMes()" title="Registrar los haberes del mes"><i class="ti ti-cash"></i> Haberes</button>
                 <button class="btn btn-sm" data-permiso="empleados.bonificar" onclick="abrirBonificacionesEmpleado()"><i class="ti ti-gift"></i> Bonificaciones</button>
-                <button class="btn btn-sm" data-permiso="empleados.gestionarAdelantos" onclick="SVComprasPersonal.abrir()">Compras en cuotas</button>
+                <button class="btn btn-sm" data-permiso="empleados.gestionarAdelantos" onclick="SVComprasPersonal.abrir()"><i class="ti ti-credit-card"></i> Compras en cuotas</button>
                 <button class="btn btn-sm" data-permiso="empleados.gestionarAdelantos" onclick="abrirModalAdelantoGeneral()" style="color:var(--amber);border-color:var(--amber)" title="Registrar un adelanto para un empleado"><i class="ti ti-cash-banknote"></i> Cargar adelanto</button>
                 <button class="btn btn-sm admin-only" onclick="abrirModalComisionVenta()" style="color:var(--green);border-color:var(--green)" title="Registrar una comisión faltante y vincularla a su venta"><i class="ti ti-percentage"></i> Cargar comisión</button>
                 <button class="btn btn-sm" onclick="abrirModalHsExtra()" style="color:var(--amber);border-color:var(--amber)"><i class="ti ti-clock-plus"></i> Hs. extra <span id="badge-hsex-pendientes" style="display:none;background:var(--amber);color:#000;border-radius:10px;padding:0 6px;font-size:10px;font-weight:700;margin-left:4px"></span></button>
@@ -5823,7 +5824,7 @@
 <script src="./js/modules/purchase-gather-sources.js?v=3.24.2"></script>
 <script src="./js/modules/purchase-gather-runtime.js?v=3.24.3"></script>
 <script src="./js/core/v4/equipment-create-session.js?v=4.0.0"></script>
-<script src="./js/modules/employee-purchases.js?v=3"></script>
+<script src="./js/modules/employee-purchases.js?v=4"></script>
 <script src="./js/app.v4.0.0.js"></script>
 <script src="./js/core/v4/agenda-controller.js?v=4.0.0"></script>
 <script src="./js/core/v4/agenda-bootstrap.js?v=4.0.0"></script>
