@@ -11743,7 +11743,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Roles permite habilitar por separado las acciones de Órdenes de compra.','Se recuperan los controles habituales de búsqueda de productos en los formularios.','Compras de exterior vuelve a mostrar el proveedor como desplegable simple.','Al sumar ventas o presupuestos, el botón de información muestra sus productos.']),
   RELEASE_FEATURE: Object.freeze({page:'balancecompra',actionLabel:'Ver Compras'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.25.3',date:'19/12/2026',title:'Inicio tras actualizar',notes:Object.freeze(['Después de actualizar, SisVentas abre el Dashboard.'])}),
+ Object.freeze({version:'v3.25.3',date:'21/12/2026',title:'Comparación de presupuestos y búsquedas más rápidas',notes:Object.freeze(['En el visualizador, mantené apretado para comparar con la versión guardada y soltá para volver a la edición.','Mejoras en la búsqueda de ventas y productos, la apertura de Cobranzas y la consulta de visitas.','Después de actualizar, SisVentas abre el Dashboard.'])}),
  Object.freeze({version:'v3.25.2',date:'19/12/2026',title:'Detalle de ventas',notes:Object.freeze(['Búsqueda con indicador visible y consulta de pagos en paralelo al abrir una venta.'])}),
  Object.freeze({version:'v3.25.1',date:'19/12/2026',title:'Búsqueda en Ventas',notes:Object.freeze(['La búsqueda reutiliza los datos verificados de la página actual.'])}),
  Object.freeze({version:'v3.25.0',date:'18/12/2026',title:'Detalle de ventas',notes:Object.freeze(['La apertura muestra una sola espera centrada. Las ventas de reclamos verifican la orden asociada antes de ofrecer acciones.'])}),

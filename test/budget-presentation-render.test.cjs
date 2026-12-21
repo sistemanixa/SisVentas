@@ -134,3 +134,18 @@ test('descuento cero se muestra explícitamente con importe cero',()=>{
 test('pantalla completa amplía y restaura la vista aunque la API nativa no exista o rechace',async()=>{
  for(const onFullscreen of [undefined,()=>Promise.reject(Error('API no permitida')),()=>{throw Error('API no disponible');}]){const f=fixture({onFullscreen});f.view.render(snapshot());const toggle=f.find('.sv-bp-fullscreen');assert.equal(toggle.hidden,false);toggle.dispatch('click');await Promise.resolve();assert.equal(f.view.element.classList.contains('is-expanded'),true);assert.equal(toggle.getAttribute('aria-pressed'),'true');assert.match(toggle.textContent,/Salir de pantalla completa/);assert.equal(f.find('.sv-bp-warning').hidden,true);toggle.dispatch('click');assert.equal(f.view.element.classList.contains('is-expanded'),false);assert.equal(toggle.getAttribute('aria-pressed'),'false');f.view.close();assert.equal(f.document.body.style.getPropertyValue('overflow'),'');}
 });
+test('comparación temporal conserva edición y desplazamiento',()=>{
+ let calls=0;
+ const f=fixture({savedPreview:()=>({...snapshot(),title:'Guardado'}),onSaved:()=>calls++});
+ const draw=title=>f.view.render({...snapshot(),title},{status:'draft'});
+ draw('Actual');
+ const b=f.find('.sv-bp-saved'),content=f.find('.sv-bp-content'),title=f.find('.sv-bp-title');
+ b.setPointerCapture=()=>{};content.scrollTop=120;
+ b.dispatch('pointerdown',{pointerId:3,isPrimary:true,button:0});
+ assert.equal(title.textContent,'Guardado');assert.equal(b.hidden,false);
+ draw('Última');content.scrollTop=0;
+ b.dispatch('pointerup',{pointerId:3});b.dispatch('click',{detail:1});
+ assert.equal(title.textContent,'Última');assert.equal(content.scrollTop,120);assert.equal(calls,0);
+ b.dispatch('keydown',{key:' ',preventDefault(){}});assert.equal(title.textContent,'Guardado');
+ b.dispatch('blur');assert.equal(title.textContent,'Última');
+});

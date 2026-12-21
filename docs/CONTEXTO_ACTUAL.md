@@ -6505,3 +6505,6 @@ Publicado v3.24.8 desde7c188ebbd4c67d5259392125b958b4eb3fce5f0f: Hosting818activ
 13/12/2026 · v3.24.10 3fe05bf1 confirmada en Hosting y Firebase. v3.24.11 extiende la importación para punto de miles sin coma decimal, con prueba de tasas en varios formatos y rechazo de caracteres sobrantes.
 
 13/12/2026 · v3.24.11 verificada en Hosting y Firebase. v3.24.12 calcula ahorro sobre unidades a comprar aun con diferencias frente al pedido. Sin cambio del escritor, ventas ni stock. Verificación focal.
+
+## 21/12/2026 · V3.25.3, publicación de interfaz
+Desde f04b1046 sobre f6d65558. Comparación momentánea en el visualizador con la base guardada de la sesión, sin escritura. Incluye pendientes de búsqueda, Cobranzas, visitas y Dashboard. Sin despliegue de cotizador ni reglas. Verificación local de versión, sintaxis, diff, 35 pruebas de presentación y 105 de cambios y vista previa correctas. Chrome aislado 1280 y 390 con mouse y touch devolvió la edición. Suite general ejecutada con fallos, incluidos módulos ausentes y expectativas históricas. El empaquetador vigente desde f584c42a publica sólo el monolito activo, difiere de la prueba de tres versiones. Conservar anteriores en Git. Confirmar Hosting y aviso de versión fuera de este commit.

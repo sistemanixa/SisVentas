@@ -56,7 +56,7 @@
   if(typeof model()?.fromRecord!=='function'||typeof model()?.fromDraft!=='function'||!root.SVBudgetPresentationView||!root.svDrafts?.subscribe){root.notify?.('El visualizador todavía no está disponible.');return;}
   close();
   const session={id:++sequence,key:record.fbKey,record:JSON.parse(JSON.stringify(record)),context:context(),pinned:'',records:[],candidates:[],snapshot:record._svListSummary||record._svPagedSummary||!record.items?null:model().fromRecord(record,products()),ready:false,ended:false,request:0,loading:false,updated:null};active=session;
-  session.view=root.SVBudgetPresentationView.create({onClose:close,onSaved:()=>loadSaved(session),onChooseDraft:chooseDraft,onFullscreen:element=>{if(valid(session)&&element.requestFullscreen)return element.requestFullscreen();}});
+  session.view=root.SVBudgetPresentationView.create({onClose:close,onSaved:()=>loadSaved(session),savedPreview:()=>valid(session)&&session.pinned?model().fromRecord(session.record,products()):null,onChooseDraft:chooseDraft,onFullscreen:element=>{if(valid(session)&&element.requestFullscreen)return element.requestFullscreen();}});
   draw(session);
   if(!session.snapshot){void loadSaved(session).then(()=>{if(valid(session)&&session.snapshot)session.unsubscribe=root.svDrafts.subscribe(event=>receive(session,event));});}
   else session.unsubscribe=root.svDrafts.subscribe(event=>receive(session,event));
