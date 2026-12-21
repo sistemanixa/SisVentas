@@ -37607,6 +37607,19 @@ function cargarOpcionesProductoVisitaTecnica(seleccionado) {
   select.value = valor;
 }
 
+function spPrepararFichaVisita(venta, producto) {
+  const clave = String(producto?.fbKey || '').trim();
+  if (!clave) return undefined;
+  const item = venta.items[0];
+  if (item.cod !== (producto.codigo || '') || producto.activo === false || producto.eliminado)
+    throw Error('Revisá el producto de visita técnica configurado.');
+  item.productoFbKey = clave;
+  // La venta y el cálculo de stock usan la misma ficha leída para la visita.
+  // El validador de costos sigue exigiendo un cero explícito en el catálogo.
+  item.costoUnitarioCompra = precioGremioARSDesdeProducto(producto);
+  return new Map([[clave, producto]]);
+}
+
 async function spLeerProductoVisita(lectura) {
   const local = spProductoVisitaTecnicaConfigurado();
   if (local && local.activo !== false && !local.eliminado) return local;
@@ -40164,7 +40177,7 @@ async function spGenerarOT(reclamoKey, finalizarPreparacion, soloRecuperar) {
     procesoCreacionOT.actualizar('Guardando la venta vinculada…');
     lectura.assertCurrent();
     if (!mismaSedeVisita(ventaRecuperable)) return false;
-    var ventaGuardada = ventaRecuperable || await ventasPagosPersistirGuardarVenta(nuevaVenta);
+    var ventaGuardada = ventaRecuperable || await ventasPagosPersistirGuardarVenta(nuevaVenta, undefined, prodVisita.fbKey ? spPrepararFichaVisita(nuevaVenta, prodVisita) : undefined);
     lectura.assertCurrent();
     if (!mismaSedeVisita(ventaGuardada)) return false;
     var ventaFbKey = ventaGuardada && ventaGuardada.fbKey || '';

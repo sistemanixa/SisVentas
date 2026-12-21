@@ -7616,3 +7616,6 @@ Integrada la fuente REST de baja de grupos y domicilios sobre f518bf4c. Cliente 
 ### V4 local · Baja definitiva 52b5273b
 
 Reemplaza el diseño anterior de Clientes. La baja definitiva exige permanent=true y prescinde de depósito y copia de la ficha. Desactivar conserva la ficha. Ambos interruptores siguen apagados. Pendientes contrato remoto, reglas y exclusión de escritores Admin. El listado agrupa actualizaciones recibidas en un mismo turno. Sin despliegue.
+
+## 21/12/2026 · Paridad local con V3.25.4
+Cambios de 0317a739, dc014747 y 601cc620 adaptados en la rama V4. Comparación temporal, visita con ficha puntual y conservación de modalidad y compra por stock en baja de venta de preparación conjunta. La baja aplica al servicio fuente ordinario. Se mantienen apartados el archivo definitivo y las cascadas. Conserva revisión de stock y validación de referencias documentales. 69/69 pruebas focales locales. Visita con catálogo vacío comprobada hasta el cálculo previo a escribir en un doble local. Caché regenerada por v4-offline-manifest. Sin publicar V4, sin modificar la pareja histórica ni sus imágenes. Volver a ensamblar servicio y web desde este corte antes de cualquier despliegue.

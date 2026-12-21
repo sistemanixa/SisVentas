@@ -39,14 +39,41 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   }
   // The indexed provider loads the original inside its coverage window.
   // Validate there before expanding links. Never reuse a previous phase.
+  const detach=!archiveOT&&!cascadeClaimKey&&!definitive;
+  let observedSale;
   async function readOriginal(path){
    const value=await read(path);
-   return path===salePath?checkedSale(value):value;
+   if(path!==salePath)return value;
+   const sale=checkedSale(value);
+   observedSale=sale;
+  let preparationSale=sale;
+  const targetedProvider=Targeted.isProvider(store.saleDeleteTargetedEvidence);
+  if(detach&&targetedProvider&&!Object.hasOwn(sale,'listaMaterialesId')&&!Object.hasOwn(sale,'compraEstado')){
+   const M=require('./sale-delete-target-index'),F=require('./sale-financial-dependencies-model');
+   const stored=await read(M.recordPath(salePath));
+   if(stored&&stored.sourceHash!==M.image(salePath,sale).sourceHash){
+    // Only a unique, reciprocal group child may explain the two missing fields.
+    const paths=M.bucketPathsForSale({...sale,fbKey:saleKey});
+    const refs=await pool(paths,read);
+    const ids=[...new Set(refs.flatMap(rows=>Object.keys(rows||{})))];
+    if(ids.length>2048||ids.some(id=>!/^[a-f0-9]{64}$/.test(id)))throw M.fail('Revisá los vínculos de esta venta.');
+    const records=await pool(ids,id=>read(M.ROOT+'/records/'+id));
+    const matches=records.filter(r=>r?.domain==='listas_materiales'&&r.path==='sisventas/listas_materiales/'+r.key&&
+     F.digest(M.image(salePath,{...sale,listaMaterialesId:r.key,compraEstado:'preparacion'}))===F.digest(stored));
+    if(matches.length===1){
+     const child=await read(matches[0].path);
+     if(child?.ventaFbKey===saleKey&&child.compraConjuntaId&&child.estado==='preparacion')
+      preparationSale={...sale,listaMaterialesId:matches[0].key,compraEstado:'preparacion'};
+    }
+   }
+  }
+   return preparationSale;
   }
   const targeted=Targeted.isProvider(store.saleDeleteTargetedEvidence)
    ?await store.saleDeleteTargetedEvidence({saleKey,read:readOriginal})
    :null;
-  const sale=targeted?targeted.collections.ventas[saleKey]:checkedSale(await read(salePath));
+  const sale=targeted?observedSale:checkedSale(await read(salePath));
+  const preparationSale=targeted?targeted.collections.ventas[saleKey]:sale;
   const financial=targeted?targeted.financial:await store.saleDeleteFinancialEvidence({saleKey,read,query,operationId});
   if(financial?.schema!==1||financial.saleKey!==saleKey||financial.scope!=='complete-financial-dependencies'||typeof financial.generation!=='string'||!financial.generation||!Number.isSafeInteger(financial.revision)||financial.revision<1||!['gastos','ctaemp','comisiones_generacion','sv_commission_generation'].every(domain=>/^[a-f0-9]{64}$/.test(financial.sources?.[domain]||''))||!Array.isArray(financial.dependencies))throw fail('Falta cobertura financiera completa de esta venta; no se eliminó ningún registro.');
   if(financial.dependencies.length)throw Object.assign(Error('La venta conserva comisiones o movimientos financieros. Resolvé esas dependencias antes de eliminar; no se modificó ningún registro.'),{statusCode:409,code:'SV_SALE_DELETE_FINANCIAL_DEPENDENCY'});
@@ -89,7 +116,12 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
    if([event.reclamoKey,event.reclamoFbKey,event.reclamoFBKey,event.reclamoId].filter(Boolean).some(ref=>!allowedClaims.includes(ref)))throw fail('Un evento de Agenda pertenece a otro reclamo.');
    (snapshot.agendaOriginals??={})[id]=event;cascadingAgenda.add(id);patch['sisventas/agenda/'+key(id)]=null;
   }
-  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),{...sale,fbKey:saleKey},complete.ordenes_trabajo,archiveOT?new Set(Object.keys(complete.ordenes_trabajo)):reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true});
+  const activitySale={...sale,fbKey:saleKey};
+  if(detach&&preparationSale.listaMaterialesId&&preparationSale.compraEstado==='preparacion'){
+   snapshot.preparation=await require('./sale-delete-preparation-link').prepare({read,query,sale:preparationSale,saleKey,actor,permissions,operationId,timestamp,patch});
+   delete activitySale.listaMaterialesId;delete activitySale.listaMaterialesKey;
+  }
+  snapshot.activity=await Activity.validate(async path=>path==='sisventas/agenda'?agendaRows:targeted?targeted.collections[path.replace('sisventas/','')]??null:read(path),activitySale,complete.ordenes_trabajo,archiveOT?new Set(Object.keys(complete.ordenes_trabajo)):reversal.verified,cascadingAgenda,{allowDocumentary:allowDocumentaryOT===true,detachedList:snapshot.preparation?.id});
   query=async(path,field,value)=>Object.fromEntries(Object.entries(collections[path.replace('sisventas/','')]||{}).filter(([,row])=>row?.[field]===value));
   for(const domain of ['pagos','ordenes_trabajo','reclamos']){
    const rows=complete[domain];snapshot[domain]=rows;

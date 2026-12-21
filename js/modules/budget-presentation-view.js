@@ -68,7 +68,9 @@
     function showWarning(text){warningText.textContent=String(text||'');warning.hidden=!text;}
     function invoke(handler,args,message){try{const result=handler?.apply(null,args||[]);if(result&&typeof result.catch==='function')result.catch(()=>{if(!closed)showWarning(message);});}catch(_){if(!closed)showWarning(message);}}
     function release(){
-      if(closed)return;closed=true;closeImage();
+      if(closed)return;closed=true;hold=null;current=null;closeImage();
+      root.removeEventListener?.('blur',finishComparison);
+      document.removeEventListener('visibilitychange',finishComparison);
       document.removeEventListener('fullscreenchange',fullscreenState);
       if(opened&&lock){
         for(const [el,value,priority]of lock)if(el){if(value)el.style.setProperty('overflow',value,priority);else el.style.removeProperty('overflow');}
@@ -157,7 +159,14 @@
       for(const [key,option]of optionViews)if(!next.has(key))option.remove();optionViews=next;
     }
     function metric(label,value){const pair=node('div','sv-bp-summary-pair');pair.append(node('dt','',label),node('dd','',value));summary.appendChild(pair);}
+    let current=null,hold=null;
     function render(snapshot,state){
+      current={snapshot,state};
+      if(hold&&statusOf(state?.status).label==='En edición')return;
+      if(hold)finishComparison();
+      else paint(snapshot,state);
+    }
+    function paint(snapshot,state){
       if(closed)return;
       snapshot=snapshot||{};state=state||{};
       attributeIfChanged(element,'aria-busy',state.loading?'true':'false');
@@ -166,7 +175,11 @@
       title.textContent=snapshot.title||'Tu presupuesto';client.textContent=snapshot.client||'';client.hidden=!snapshot.client;
       status.textContent=state.loading?'Cargando presupuesto…':viewStatus.label;status.className='sv-bp-status is-'+viewStatus.kind;
       updated.textContent=updatedText(state.updated);updated.hidden=!updated.textContent;
-      saved.hidden=typeof options.onSaved!=='function'||!['En edición','Edición finalizada'].includes(viewStatus.label);
+      saved.hidden=!hold&&(typeof options.onSaved!=='function'||!['En edición','Edición finalizada'].includes(viewStatus.label));
+      const label=comparingAvailable()?'Mantener para comparar':'Ver versión guardada';
+      saved.querySelector('.sv-bp-button-label').textContent=label;
+      saved.setAttribute('aria-label',label);
+      saved.title=comparingAvailable()?'Mantené apretado para ver la versión guardada. Soltá para volver a la edición.':label;
       const alternatives=Array.isArray(state.alternatives)?state.alternatives:[];
       choices.hidden=alternatives.length<=1;
       if(alternatives.length>1){const entries=[{id:'',label:'Elegí una edición'},...alternatives];reconcileOptions(entries);const desired=state.selectedDraft===null||state.selectedDraft===undefined?selected:String(state.selectedDraft);if(entries.some(item=>String(item.id??'')===desired)&&select.value!==desired)select.value=desired;}
@@ -181,7 +194,50 @@
       content.scrollTop=top;content.scrollLeft=left;open();
     }
     back.addEventListener('click',close);exit.addEventListener('click',close);
-    saved.addEventListener('click',()=>invoke(options.onSaved,[],'No se pudo abrir la versión guardada. Volvé a intentarlo.'));
+    function comparingAvailable(){
+      return typeof options.savedPreview==='function'&&statusOf(current?.state?.status).label==='En edición';
+    }
+    function startComparison(key){
+      if(closed||hold||!comparingAvailable())return;
+      const snapshot=options.savedPreview();
+      if(!snapshot)return;
+      hold={key,top:content.scrollTop,left:content.scrollLeft};
+      saved.setAttribute('aria-pressed','true');
+      paint(snapshot,{...current.state,status:'saved',updated:null});
+    }
+    function finishComparison(){
+      if(!hold)return;
+      const pos=hold;hold=null;
+      saved.setAttribute('aria-pressed','false');
+      paint(current.snapshot,current.state);
+      content.scrollTop=pos.top;content.scrollLeft=pos.left;
+    }
+    saved.style.setProperty('touch-action','none');
+    saved.style.setProperty('user-select','none');
+    saved.addEventListener('pointerdown',e=>{
+      if(e.button!==0||!e.isPrimary||!comparingAvailable())return;
+      saved.setPointerCapture(e.pointerId);
+      startComparison(e.pointerId);
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture']){
+      saved.addEventListener(type,e=>{if(hold?.key===e.pointerId)finishComparison();});
+    }
+    saved.addEventListener('keydown',e=>{
+      if(!comparingAvailable()||![' ','Enter'].includes(e.key))return;
+      e.preventDefault();if(!e.repeat)startComparison(e.key);
+    });
+    saved.addEventListener('keyup',e=>{if(hold?.key===e.key)finishComparison();});
+    saved.addEventListener('blur',finishComparison);
+    saved.addEventListener('contextmenu',e=>{if(hold)e.preventDefault();});
+    root.addEventListener?.('blur',finishComparison);
+    document.addEventListener('visibilitychange',finishComparison);
+    saved.addEventListener('click',e=>{
+      if(comparingAvailable()){
+        if(e.detail===0){if(hold)finishComparison();else startComparison('assistive');}
+        return;
+      }
+      invoke(options.onSaved,[],'No se pudo abrir la versión guardada. Volvé a intentarlo.');
+    });
     fullscreen.addEventListener('click',toggleFullscreen);
     select.addEventListener('change',()=>invoke(options.onChooseDraft,[select.value],'No se pudo abrir esa edición. Volvé a intentarlo.'));
     element.addEventListener('keydown',event=>{if(event.key!=='Tab'||event.target.closest?.('dialog')!==element)return;const focusable=Array.from(element.querySelectorAll('button:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(el=>el.getClientRects().length&&el.closest('dialog')===element);const first=focusable[0],last=focusable.at(-1);if(!first){event.preventDefault();return;}if(event.shiftKey&&(document.activeElement===first||!element.contains(document.activeElement))){event.preventDefault();last.focus();}else if(!event.shiftKey&&(document.activeElement===last||!element.contains(document.activeElement))){event.preventDefault();first.focus();}});

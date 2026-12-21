@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-33f76c6a664d80b9a053d31b91fbded5d180a27714a65416c18af9c1c3502214';
+const BUILD_CACHE = CACHE + '-95cd877d2570b39f9b523e727746af9259785b4afd604d7110b7257ac2905659';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -14,7 +14,7 @@ const SHELL = [
   './js/modules/product-picker-host.js?v=3.24.1',
   './js/modules/product-picker-runtime.js?v=3.24.2',
   './js/core/purchase-gather-binding.js?v=3.24.3',
-  './js/core/purchase-gather-draft-view.js?v=3.23.17',
+  './js/core/purchase-gather-draft-view.js?v=4.0.0-stock1',
   './js/core/purchase-gather-list-state.v1.js?v=3.24.1',
   './js/core/purchase-gather-direct-source.js?v=3.24.3',
   './js/modules/purchase-gather-sources.js?v=3.24.2',
@@ -186,8 +186,8 @@ const SHELL = [
   './js/core/presentation-files.js?v=3.21.0',
   './js/modules/proposal-deck.js?v=3.21.0',
   './js/core/budget-presentation-model.js?v=3.20.11',
-  './js/modules/budget-presentation-view.js?v=3.20.11',
-  './js/modules/budget-presentation.js?v=3.20.11',
+  './js/modules/budget-presentation-view.js?v=4.0.0-hold1',
+  './js/modules/budget-presentation.js?v=4.0.0-hold1',
   './css/dashboard-privacy.css?v=3.14.5',
   './js/modules/dashboard-privacy.js?v=3.21.5',
   './js/core/foreground-session.js?v=3.13.2',
