@@ -7,7 +7,7 @@
     return JSON.stringify(value);
   }
   function equal(a,b){return canonical(a)===canonical(b);}
-  function conflict(){const e=new Error('Otro usuario modificó este registro. Volvé a abrirlo para revisar los cambios antes de guardar.');e.code='SV_CONFLICT';return e;}
+  function conflict(){const e=new Error('La versión guardada cambió. Conservá tus cambios y revisá la versión guardada antes de continuar.');e.code='SV_CONFLICT';return e;}
   function merge(current,baseline,changes){
     if(!current || !baseline)return undefined;
     const next=Object.assign({},current);
@@ -42,7 +42,7 @@
     return {db,active,check};
   }
   const pending=new Map();
-  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false,beforeSend){
+  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false,beforeSend,review){
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
@@ -75,20 +75,67 @@
       if(!verifyConflict)throw conflict();
       // Una caché desactualizada puede abortar localmente. Verificar la misma base
       // mediante ETag sólo ante un aborto definitivo, nunca ante respuesta incierta.
-      const verified=await restTransaction(ref,apply,remove);
+      let observed;
+      const verified=await restTransaction(ref,review?current=>{observed=snapshot(current);return apply(current);}:apply,remove);
+      if(!verified.committed&&review&&observed){
+        session.check();
+        const reviewed=await review(observed);
+        session.check();
+        if(reviewed){
+          const guarded=current=>session.active()?reviewed(current):undefined;
+          if(beforeSend)Object.defineProperty(guarded,'svBeforeSend',{value:beforeSend});
+          const retry=await restTransaction(ref,guarded,remove);
+          if(retry.committed)return retry;
+        }
+      }
       if(!verified.committed){session.check();throw conflict();}
       return verified;
     }finally{if(pending.get(id)===session)pending.delete(id);if(typeof stop==='function')stop();}
   }
   const snapshot=value=>typeof structuredClone==='function'?structuredClone(value):JSON.parse(JSON.stringify(value));
+  // Firebase omite nodos vacíos, incluso dentro de los renglones.
+  function persisted(value){
+    if(!value||typeof value!=='object')return value;
+    const out=Array.isArray(value)?[]:{};
+    for(const [key,item] of Object.entries(value)){
+      const child=persisted(item);
+      if(child!=null)out[key]=child;
+    }
+    return Object.keys(out).length?out:null;
+  }
+  function reviewBudget(base,current,next,uid){
+    if(!uid||!base?.id||!current||!next||current.id!==base.id||next.id!==current.id||typeof root.svConfirm!=='function'||
+       root.currentRole!=='admin'||root.fbAuth?.currentUser?.uid!==uid||
+       current.aprobadoUid!==uid||next.aprobadoUid!==uid||current.estado!=='aprobado_int'||
+       next.estado!==current.estado||base.estado!==current.estado||current.ventaId||next.ventaId||
+       !Number.isFinite(current.total)||!Number.isFinite(next.total)||
+       !Array.isArray(current.items)||!Array.isArray(next.items)||
+       !equal(base.audit,current.audit)||!Array.isArray(next.audit)||
+       !equal(next.audit.slice(0,current.audit?.length||0),current.audit||[]))return false;
+    // Sólo se ofrece sustituir el contenido comercial revisado en pantalla.
+    const editable=new Set(['items','subtotal','descuento','descuentoGeneral','descuentoPct','descuentoAmt','iva','conIva','total','tituloSolucion','observaciones','vence','autorizacionDescuento','aprobadoEn','aprobadoPor','aprobadoUid']);
+    const diff=[...new Set([...Object.keys(base),...Object.keys(current)])].filter(k=>!equal(base[k],current[k]));
+    if(!diff.length||diff.some(k=>!editable.has(k)||!Object.hasOwn(next,k)))return false;
+    const lines=n=>n===1?'1 renglón':n+' renglones';
+    const money=n=>n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    return Promise.resolve(root.svConfirm('Hay una versión aprobada con tu cuenta por $'+money(current.total)+' ('+lines(current.items.length)+'). ¿Reemplazarla por la edición abierta de $'+money(next.total)+' ('+lines(next.items.length)+')? Si cancelás, seguís editando.',{titulo:'Revisar presupuesto',textoAceptar:'Guardar mi edición',textoCancelar:'Seguir editando'})).then(ok=>{
+      if(ok!==true)throw Object.assign(conflict(),{budgetReviewCancelled:true});
+      return true;
+    });
+  }
   async function save(path,baseline,changes,requireUnchanged,options){
     const ignoreUpdated=options?.ignoreUpdatedTimestamp===true && /^sv_listas_paraguay\/[^/]+\/[^/]+$/.test(path);
-    const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return copy;};
+    const budget=requireUnchanged&&/^sisventas\/presupuestos\/[^/]+$/.test(path);
+    const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return budget?persisted(copy):copy;};
     const base=snapshot(baseline),draft=snapshot(changes);
     const result=await transact(path,current=>{
       if(requireUnchanged&&(!current||!equal(comparable(current),comparable(base))))return undefined;
       return merge(current,ignoreUpdated?{...base,actualizadoEn:current?.actualizadoEn}:base,draft);
-    },true,false,false,options?.beforeSend);
+    },true,false,false,options?.beforeSend,budget?async observed=>{
+      const reviewed=comparable(observed);
+      if(!await reviewBudget(comparable(base),reviewed,draft,root.currentUserUid))return null;
+      return current=>equal(comparable(current),reviewed)?merge(current,reviewed,draft):undefined;
+    }:undefined);
     return result.snapshot?result.snapshot.val():result.value;
   }
   async function conditionalUpdate(path,validate,updates,beforeSend){

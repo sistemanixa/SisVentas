@@ -9364,11 +9364,24 @@ function fbCargarOTs() {
         // Las notas y fotos pueden cambiar desde otro dispositivo. Sincronizamos
         // solamente esta sección para no pisar campos que el técnico esté editando.
         otRenderNotas(otNueva);
+        var notasPintadas = !!document.getElementById('ot-notas-lista');
       }
       if (otNueva && window._otDetalleHuella) {
         var huellaNueva = otHuellaDetalle(otNueva);
-        if (window._otDetalleHuella !== huellaNueva) {
-          var avisoEl = document.getElementById('ot-aviso-cambio-externo');
+        // Comparar sólo si el detalle cambió. Las notas ya se muestran en su panel.
+        if (notasPintadas && window._otDetalleHuella !== huellaNueva) {
+          try {
+            var anterior = JSON.parse(window._otDetalleHuella);
+            var recibida = JSON.parse(huellaNueva);
+            delete anterior.notasTecnico;
+            delete recibida.notasTecnico;
+            if (JSON.stringify(anterior) === JSON.stringify(recibida)) window._otDetalleHuella = huellaNueva;
+          } catch (_) { /* Una huella incompatible se revisa de forma normal. */ }
+        }
+        var avisoEl = document.getElementById('ot-aviso-cambio-externo');
+        if (window._otDetalleHuella === huellaNueva) {
+          if (avisoEl) avisoEl.style.display = 'none';
+        } else {
           var fieldsFeedback=window.SVOTFields?.snapshotStatus(otNueva);
           var feedback = fieldsFeedback || window.SVOTLifecycle?.snapshotStatus(otNueva);
           if (feedback === 'pending') {
@@ -52354,6 +52367,7 @@ async function guardarPresupuesto(modo) {
   }
   function informarErrorGuardadoPpto(error) {
     if (!contextoPptoVigente()) return;
+    if(error?.budgetReviewCancelled)return notify('Seguís editando. Tus cambios todavía no se guardaron.');
     notify(presupuestoConfirmado
       ? 'El presupuesto se guardó. Actualizá la vista para ver los cambios.'
       : 'Error al guardar presupuesto: ' + error.message);
@@ -55802,10 +55816,12 @@ async function actualizarOTFecha() {
 function otHuellaDetalle(ot) {
   var copia = JSON.parse(JSON.stringify(ot));
   normalizarChecklistOT(copia);
+  // Comparar la forma persistida. Firebase omite ramas vacías, pero conserva false y cero.
   function canonical(value) {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(function(key){return [key,canonical(value[key])];}));
-    return value;
+    if (value == null || typeof value !== 'object') return value;
+    var entries = Object.keys(value).sort().map(function(key){return [key,canonical(value[key])];})
+      .filter(function(entry){return entry[1] != null;});
+    return entries.length ? Object.fromEntries(entries) : null;
   }
   return JSON.stringify(canonical(copia));
 }

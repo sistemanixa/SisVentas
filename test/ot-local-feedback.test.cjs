@@ -15,3 +15,25 @@ test('concurrent data arriving during a rejected operation is shown after failur
 test('a newer listener revision wins over the acknowledged older snapshot',async()=>{const f=fixture(),task=f.c.SVOTLifecycle.save(f.c.otData[0],{conformidadCliente:'conforme'},{kind:'close'});await f.wait();f.emit({...f.ot(),_svListRevision:3,observacionesCierre:'Preservar'});f.release();await task;assert.equal(f.c.otData[0]._svListRevision,3);assert.equal(f.notice.style.display,'flex');});
 for(const kind of ['session','auth','db','role','permission','viewAs'])test('confirmed feedback cannot cross '+kind,()=>{const f=fixture(),ot=f.c.otData[0];f.c.SVOTLifecycle.rememberSnapshot(ot);if(kind==='session')f.c._svOperacionesSesionEpoch=1;if(kind==='auth')f.c.fbAuth.currentUser={uid:'u'};if(kind==='db')f.c.fbDB={};if(kind==='role')f.c.currentRole='tecnico';if(kind==='permission')f.c.PERMISOS_ROLES.admin.indiceRevision++;if(kind==='viewAs')f.c._impersonacionOriginal={};assert.equal(f.c.SVOTLifecycle.snapshotStatus(ot),null);});
 test('remembering a confirmed OT never creates reads, writes or polling',()=>{const f=fixture();f.c.fetch=()=>assert.fail('No IO');f.c.fbGet=()=>assert.fail('No IO');f.c.SVOTLifecycle.rememberSnapshot(f.c.otData[0]);assert.equal(f.c.SVOTLifecycle.snapshotStatus(f.c.otData[0]),'confirmed');});
+
+test('la OT confirmada sin ramas vacías limpia el aviso, sin perder cambios válidos',()=>{
+ const f=fixture(),row=f.c.otData[0];
+ row.opcional={nota:null,fotos:[]};
+ f.c._otDetalleHuella=f.c.otHuellaDetalle(row);
+ f.c.SVOTLifecycle.rememberSnapshot(row);
+ const echo=f.ot();delete echo.materiales;
+ f.emit(echo);assert.equal(f.notice.style.display,'none');
+ f.emit({...echo,prioridad:false});assert.equal(f.notice.style.display,'flex');
+ f.emit(echo);assert.equal(f.notice.style.display,'none');
+ f.emit({...echo,importe:0});assert.equal(f.notice.style.display,'flex');
+});
+
+test('una nota ya pintada no pide actualizar, un cambio de estado simultáneo sí',()=>{
+ const f=fixture(),get=f.c.document.getElementById;
+ f.c.document.getElementById=id=>id==='ot-notas-lista'?{}:get(id);
+ let count=0;f.c.otRenderNotas=()=>count++;
+ f.emit({...f.ot(),notasTecnico:{n:{texto:'visible'}}});
+ assert.equal(count,1);assert.equal(f.notice.style.display,'none');
+ f.emit({...f.ot(),estado:'completada',notasTecnico:{n:{texto:'actualizada'}}});
+ assert.equal(f.notice.style.display,'flex');
+});
