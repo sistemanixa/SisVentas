@@ -44,7 +44,7 @@
 <script src="./js/core/login.js?v=2.0.154"></script>
 <script src="./js/core/access-control.js?v=3.10.32"></script>
 <script src="./js/core/domain-read-policy.js?v=3.10.34"></script>
-<link rel="stylesheet" href="./css/app.css?v=3.23.11">
+<link rel="stylesheet" href="./css/app.css?v=3.23.11-emp4">
 <link rel="stylesheet" href="./css/loading-status.css?v=3.23.11">
 <link rel="stylesheet" href="./css/surveys.css?v=3.23.17">
 <link rel="stylesheet" href="./css/v3-preview.css?v=solo-v3">
@@ -4454,7 +4454,7 @@
                 <button class="btn btn-sm admin-only" onclick="abrirModalComisionVenta()" style="color:var(--green);border-color:var(--green)" title="Registrar una comisión faltante y vincularla a su venta"><i class="ti ti-percentage"></i> Cargar comisión</button>
                 <button class="btn btn-sm" onclick="abrirModalHsExtra()" style="color:var(--amber);border-color:var(--amber)"><i class="ti ti-clock-plus"></i> Hs. extra <span id="badge-hsex-pendientes" style="display:none;background:var(--amber);color:#000;border-radius:10px;padding:0 6px;font-size:10px;font-weight:700;margin-left:4px"></span></button>
                 <button class="btn btn-sm emp-action-aguinaldo admin-only" onclick="abrirModalAguinaldo()"><i class="ti ti-gift"></i> Registrar aguinaldo</button>
-                <button class="btn btn-sm btn-primary" id="btn-nuevo-emp" onclick="abrirModalNuevo('empleado')"><i class="ti ti-plus"></i> Nuevo empleado</button>
+
               </div>
             </div>
             <div style="margin-bottom:14px">
@@ -4465,6 +4465,7 @@
               <thead><tr><th style="width:50px">ID</th><th>Apellido y nombre</th><th style="width:130px">Cargo</th><th style="text-align:right;width:130px">Mensual (cargo)</th><th style="width:110px">Fecha inicio</th><th style="text-align:right;width:60px">Estado</th><th style="width:90px"></th></tr></thead>
               <tbody id="emp-tbody"><tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">Sin empleados registrados</td></tr></tbody>
             </table>
+            <div class="emp-add-row"><button class="btn btn-sm btn-primary" id="btn-nuevo-emp" onclick="abrirModalNuevo('empleado')"><i class="ti ti-plus"></i> Nuevo empleado</button></div>
           </div>
         </div>
 
@@ -5780,7 +5781,7 @@
 <script src="./js/core/purchase-gather-direct-source.js?v=3.24.3"></script>
 <script src="./js/modules/purchase-gather-sources.js?v=3.24.2"></script>
 <script src="./js/modules/purchase-gather-runtime.js?v=3.24.3"></script>
-<script src="./js/modules/employee-purchases.js?v=2"></script>
+<script src="./js/modules/employee-purchases.js?v=3"></script>
 <script src="./js/app.v3.25.7.js"></script>
 <script src="./js/core/sales-search-model.v1.js?v=3.25.2"></script>
 <script src="./js/core/collection-search-model.v1.js?v=3.18.13"></script>
