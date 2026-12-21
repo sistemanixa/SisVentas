@@ -158,3 +158,22 @@ test('el acuse local de borrador nunca autoriza pisar un título o aprobación p
   assert.equal(f.calls.restPut.length,0);
  }
 });
+test('presupuesto aprobado propio permite confirmar edición y conserva la versión revisada ante otra escritura',async()=>{
+ for(const mode of ['confirm','cancel','race','foreign','empty']){
+  const f=fixture(),p=f.records.source;
+  Object.assign(p,{estado:'aprobado_int',aprobadoUid:'admin',responsableUid:'admin',aprobadoEn:'2026-10-01T10:00:00Z'});
+  const base=clone({...p,fbKey:'source'});
+  if(mode==='empty')base.items[0].optional={x:null};
+  else f.foreign('source',{total:130,aprobadoUid:mode==='foreign'?'otro':'admin'});
+  let prompts=0;
+  f.c.svConfirm=async text=>{
+   prompts++;assert.match(text,/130,00/);assert.match(text,/145,00/);
+   if(mode==='race')f.foreign('source',{total:170});
+   return mode!=='cancel';
+  };
+  const result=f.c.pptoPersistirGuardar({...base,total:145},base);
+  if(mode==='confirm'||mode==='empty')assert.equal((await result).total,145);
+  else {await assert.rejects(result,{code:'SV_CONFLICT'});assert.equal(f.records.source.total,mode==='race'?170:130);assert.equal(f.calls.restPut.length,0);}
+  assert.equal(prompts,['empty','foreign'].includes(mode)?0:1);
+ }
+});

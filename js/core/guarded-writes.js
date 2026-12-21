@@ -7,7 +7,7 @@
     return JSON.stringify(value);
   }
   function equal(a,b){return canonical(a)===canonical(b);}
-  function conflict(){const e=new Error('Otro usuario modificó este registro. Volvé a abrirlo para revisar los cambios antes de guardar.');e.code='SV_CONFLICT';return e;}
+  function conflict(){const e=new Error('La versión guardada cambió. Conservá tus cambios y revisá la versión guardada antes de continuar.');e.code='SV_CONFLICT';return e;}
   function merge(current,baseline,changes){
     if(!current || !baseline)return undefined;
     const next=Object.assign({},current);
@@ -19,9 +19,36 @@
     }
     return next;
   }
+  // Firebase omite nodos vacíos, incluso dentro de los renglones.
+  function persisted(value){
+    if(!value||typeof value!=='object')return value;
+    const out=Array.isArray(value)?[]:{};
+    for(const [key,item] of Object.entries(value)){
+      const child=persisted(item);
+      if(child!=null)out[key]=child;
+    }
+    return Object.keys(out).length?out:null;
+  }
+  function reviewBudget(base,current,next,uid){
+    if(!uid||!base?.id||!current||!next||typeof root.svConfirm!=='function'||
+       root.currentRole!=='admin'||root.fbAuth?.currentUser?.uid!==uid||
+       current.aprobadoUid!==uid||next.aprobadoUid!==uid||current.estado!=='aprobado_int'||
+       next.estado!==current.estado||base.estado!==current.estado||current.ventaId||next.ventaId||
+       !Number.isFinite(current.total)||!Number.isFinite(next.total)||
+       !Array.isArray(current.items)||!Array.isArray(next.items)||
+       !equal(base.audit,current.audit)||!Array.isArray(next.audit)||
+       !equal(next.audit.slice(0,current.audit?.length||0),current.audit||[]))return false;
+    // Sólo se ofrece sustituir el contenido comercial revisado en pantalla.
+    const editable=new Set(['items','subtotal','descuento','descuentoGeneral','descuentoPct','descuentoAmt','iva','conIva','total','tituloSolucion','observaciones','vence','autorizacionDescuento','aprobadoEn','aprobadoPor','aprobadoUid']);
+    const diff=[...new Set([...Object.keys(base),...Object.keys(current)])].filter(k=>!equal(base[k],current[k]));
+    if(!diff.length||diff.some(k=>!editable.has(k)||!Object.hasOwn(next,k)))return false;
+    const money=n=>n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    return root.svConfirm('Hay una versión aprobada con tu cuenta por $'+money(current.total)+' ('+current.items.length+' renglones). ¿Reemplazarla por la edición abierta de $'+money(next.total)+' ('+next.items.length+' renglones)? Si cancelás, seguís editando.');
+  }
   async function save(path,baseline,changes,requireUnchanged,options){
+    const budget=requireUnchanged&&/^sisventas\/presupuestos\/[^/]+$/.test(path);
     const ignoreUpdated=options?.ignoreUpdatedTimestamp===true && /^sv_listas_paraguay\/[^/]+\/[^/]+$/.test(path);
-    const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return copy;};
+    const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return budget?persisted(copy):copy;};
     const mergeCurrent=current=>merge(current,ignoreUpdated?{...baseline,actualizadoEn:current?.actualizadoEn}:baseline,changes);
     if(!root.fbDB||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     // Precargar evita abortar una transacción por la primera llamada con caché vacía.
@@ -45,14 +72,26 @@
       // Abortar localmente no prueba que otro editor haya cambiado el servidor.
       // Verificar allí la MISMA base y confirmar con ETag, sin reemplazar la base
       // por los valores nuevos ni sobrescribir modificaciones concurrentes.
+      let observed;
       const verified=await restTransaction(ref,current=>{
         if(requireUnchanged){
           const original=comparable(baseline);
           const latest=comparable(current);
-          if(!current||!equal(latest,original))return undefined;
+          if(!current||!equal(latest,original)){observed=current;return undefined;}
         }
         return mergeCurrent(current);
       });
+      if(!verified.committed&&budget&&observed&&!sessionChanged()){
+        const reviewed=comparable(observed);
+        const allowed=await reviewBudget(comparable(baseline),reviewed,changes,uid);
+        if(allowed===true&&!sessionChanged()){
+          const retry=await restTransaction(ref,current=>{
+            if(sessionChanged()||!equal(comparable(current),reviewed))return undefined;
+            return merge(current,reviewed,changes);
+          });
+          if(retry.committed)return retry.value;
+        }
+      }
       if(!verified.committed)throw conflict();
       return verified.value;
     }
