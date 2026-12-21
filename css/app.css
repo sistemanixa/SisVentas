@@ -3336,14 +3336,19 @@ dialog[data-cuotas-personal] [data-options]:not([hidden]){display:grid;gap:10px;
 dialog[data-cuotas-personal] [data-options] .btn{min-height:56px;height:auto;justify-content:flex-start;text-align:left;font-size:15px;white-space:normal;overflow-wrap:anywhere;padding:12px 16px}
 dialog[data-cuotas-personal] [data-options] .btn:after{content:'›';margin-left:auto;color:var(--text3);font-size:21px}
 
-#emp-list-view #emp-acciones-btn{height:36px;gap:8px;padding:0 13px;border-radius:10px;font-size:13px}
+
+#emp-list-view #emp-acciones-btn{height:35px;gap:8px;padding:0 13px;border-radius:20px;background:var(--blue-bg);color:var(--blue);border:1px solid transparent;font-size:13px;font-weight:600}
 #emp-list-view #emp-acciones-btn:has(+ :popover-open) .ti-chevron-down{transform:rotate(180deg)}
-#emp-list-view #emp-acciones{position:fixed;inset:auto;margin:0;width:min(260px,94vw);max-height:80dvh;overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--bg2);color:var(--text);border:1px solid var(--border2);border-radius:14px;box-shadow:0 14px 38px #0005}
+#emp-list-view #emp-acciones{position:fixed;inset:auto;box-sizing:border-box;margin:0;width:min(440px,calc(100vw - 24px));overflow:auto;overscroll-behavior:contain;padding:12px;background:var(--bg2);color:var(--text);border:1px solid var(--border2);border-radius:20px;box-shadow:0 18px 46px #0004,0 3px 8px #0002}
 #emp-list-view #emp-acciones:not(:popover-open){display:none!important}
-#emp-list-view #emp-acciones:popover-open{display:block!important}
-#emp-list-view #emp-acciones .btn:not(#btn-nuevo-emp){width:100%;height:39px;min-height:39px;padding:0 12px;white-space:nowrap;justify-content:flex-start;gap:11px;background:transparent;color:var(--text)!important;border:0;border-radius:8px;font-size:13px;font-weight:500}
-#emp-list-view #emp-acciones .btn i{font-size:17px;color:var(--blue)}
-#emp-list-view #emp-acciones .btn:hover,#emp-list-view #emp-acciones .btn:focus-visible{background:var(--blue-bg)}
+#emp-list-view #emp-acciones:popover-open{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important}
+#emp-list-view #emp-acciones .btn:not(#btn-nuevo-emp){--accent:#69acff;width:100%;min-width:0;height:54px;min-height:54px;padding:0 9px;white-space:normal;text-align:left;line-height:1.2;justify-content:flex-start;gap:9px;background:color-mix(in srgb,var(--text) 4%,transparent);color:var(--text)!important;border:0;border-radius:12px;font-size:13px;font-weight:500;transition:background .14s ease}
+#emp-list-view #emp-acciones .btn:nth-child(2n):not(#btn-nuevo-emp){--accent:#42c7a3}
+#emp-list-view #emp-acciones .btn:nth-child(3n):not(#btn-nuevo-emp){--accent:#ad91fa}
+#emp-list-view #emp-acciones .btn:nth-child(4):not(#btn-nuevo-emp),#emp-list-view #emp-acciones .btn:nth-child(5):not(#btn-nuevo-emp){--accent:#f5b556}
+#emp-list-view #emp-acciones .btn i{display:grid;place-items:center;flex:0 0 32px;height:32px;font-size:18px;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);border-radius:10px}
+#emp-list-view #emp-acciones .btn:not(#btn-nuevo-emp):is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 16%,transparent)}
 #emp-list-view .emp-add-row{display:flex;justify-content:flex-end;margin-top:30px;padding-top:18px;border-top:1px solid var(--border)}
-#emp-list-view #btn-nuevo-emp{width:auto;min-height:36px;padding:0 15px;border-radius:10px;font-size:13px}
-@media(max-width:640px){#emp-list-view #emp-acciones .btn:not(#btn-nuevo-emp),#emp-list-view #btn-nuevo-emp,#emp-list-view #emp-acciones-btn{min-height:44px}}
+#emp-list-view #btn-nuevo-emp{width:auto;min-height:36px;padding:0 15px;border-radius:20px;font-size:13px}
+@media(max-width:460px){#emp-list-view #emp-acciones .btn:not(#btn-nuevo-emp){font-size:12px;gap:6px;padding:0 6px}#emp-list-view #emp-acciones .btn i{flex-basis:26px;height:28px}#emp-list-view #btn-nuevo-emp,#emp-list-view #emp-acciones-btn{min-height:42px}}
+@media(max-width:365px){#emp-list-view #emp-acciones:popover-open{grid-template-columns:1fr}}

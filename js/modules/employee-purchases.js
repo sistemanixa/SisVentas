@@ -196,7 +196,7 @@ const SVComprasPersonal = (() => {
   }
   const cerrar=()=>{if(menu.matches(':popover-open'))menu.hidePopover()};
   const ubicar=()=>{
-    const r=btn.getBoundingClientRect(),w=Math.min(260,innerWidth*.94);
+    const r=btn.getBoundingClientRect(),w=Math.min(440,innerWidth-24);
     menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';
     menu.style.top=(r.bottom+7)+'px';
     menu.style.maxHeight=Math.max(80,innerHeight-r.bottom-18)+'px';
