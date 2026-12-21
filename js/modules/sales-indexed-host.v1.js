@@ -36,7 +36,11 @@ function annualMatches(c,f,cursor){
 function scheduleSales(){
  if(!dashboardPresentation||route()!=='dashboard'||background||!root.setTimeout||root.navigator?.connection?.saveData||
    /^(slow-)?2g$/.test(root.navigator?.connection?.effectiveType)||!isLive(capture())||annualMatches(capture(),firstFilters,null))return;
- const c=capture(),job={key:JSON.stringify(firstFilters),context:c};
+ const c=capture();
+ // Both live subscriptions have verified this session and revision after resume.
+ const saved=reader.cachedYear?.(root.svFechaLocalISO().slice(0,4),meta);
+ if(saved){annual={...saved,context:c};return;}
+ const job={key:JSON.stringify(firstFilters),context:c};
  background=job;
  const run=()=>{
   if(background!==job)return;

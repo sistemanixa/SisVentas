@@ -32,7 +32,7 @@ function forgetYear(){yearEpoch++;sharedYear=null;}
 if(typeof document!=='undefined'){
  for(const event of ['sisventas:session-ended','sisventas:role-changed','sisventas:permissions-changed','sisventas:commercial-write-confirmed'])
   document.addEventListener(event,forgetYear);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetYear();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)yearEpoch++;});
 }
 if(typeof window!=='undefined')for(const event of ['offline','sisventas:connection-lost','pagehide'])window.addEventListener?.(event,forgetYear);
 function matchingYear(c,coverage){
@@ -216,5 +216,5 @@ function create({sdk,capture,readiness,detailRead,pageCache,liveSales,onEvent=()
   }));
  }
  function reset({retainPages=false}={}){generation++;pending.clear();for(const entry of trackedSources){entry.active=false;entry.states.forEach(s=>s?.cancel());}trackedSources.clear();details.clear();preflight.clear();if(!retainPages){searchPlans.clear();pages.clear();aggregates.clear();}onEvent('reset');}
- return Object.freeze({page,yearSales,localSales,searchSales,searchCollections,paymentPage,selectedPayments,groupKeys,selection,totals,detail,lookup,saleByReference,reset,limit:LIMIT});}
+ return Object.freeze({page,yearSales,cachedYear(year,coverage){const hit=matchingYear(scope(),coverage);return hit?.year===year?copy(hit):null;},localSales,searchSales,searchCollections,paymentPage,selectedPayments,groupKeys,selection,totals,detail,lookup,saleByReference,reset,limit:LIMIT});}
 return Object.freeze({create,saleOriginal,forgetYear,createShared:options=>create({...options,pageCache:sharedPages}),ROOT,LIMIT,key});});

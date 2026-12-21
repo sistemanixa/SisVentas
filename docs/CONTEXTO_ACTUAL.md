@@ -7638,3 +7638,5 @@ Dashboard · Si la cobertura se invalida temporalmente, se retiran los importes 
 ### Compras en cuotas de empleados y selector comercial · preparación local
 Plan en centavos en la cuenta laboral, separado de adelantos. Administración con gestión de adelantos y consulta de cuentas. Primer mes inclusivo, una cuota por haber después de adelantos, saldo insuficiente se arrastra, pago extra ya recibido reduce las últimas cuotas sin mover Caja. Cuenta leída por SDK, altas y extras por guardado laboral coordinado al igual que haberes. Requiere todos los liquidadores compatibles al habilitar. No cargar planes mientras se liquiden haberes con clientes anteriores.
 Prueba focal employee-purchases.test.cjs y navegador aislado a 390 y 1280 con datos ficticios. Selector abierto tras resolver opciones. Sin validación remota de permisos, publicación ni datos reales.
+
+Ventas al restaurar ventana. Se conserva en memoria el año completo y se comprueba sesión, permisos, generación y revisión al reconectar. Chrome ficticio sales-minimize y smart-annual correctos. Sin publicación ni pruebas en producción.
