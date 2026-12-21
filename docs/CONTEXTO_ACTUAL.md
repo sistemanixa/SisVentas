@@ -6515,3 +6515,7 @@ La baja lleva cantidades positivas de la preparación a extras de stock con sus 
 
 ## 21/12/2026 · V3.25.4
 Visita de Reclamos usa clave, costo canónico ARS y ficha puntual al crear la venta. Conserva validación de cero explícito y la reutilización de venta previa. Exterior usa el lector de dc014747 para respetar la modalidad del borrador al pasar líneas a compra por stock. Se reprodujo el fallo sin catálogo y el mismo costo con catálogo cargado o ficha puntual. 61/61 pruebas focales, sintaxis y versión local correctas. La suite general anterior de 3.25.3 registró fallos fuera de la selección. Verificar versión pública y aviso después del despliegue. No crear reclamos ni ventas de prueba en producción.
+
+## Reclamos · cierre sin resolver con OT (preparación local)
+
+Cotizador separa resolver y eliminar en requireSupportAction. planUnresolvedKeepingOT sólo produce el cambio del reclamo y la baja de la venta generada a partir de un plan financiero ya validado. test/claim-keep-ot.test.cjs verifica el alcance sin escrituras externas. No conectado al comando ni a pantalla. Antes de activar hay que separar la autoridad de baja de venta general, controlar referencias históricas de OT y Agenda, probar proyecciones y permisos en emulador. El circuito anterior todavía puede retirar OT y Agenda.
