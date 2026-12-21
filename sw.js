@@ -211,7 +211,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/modules/employee-purchases.js?v=1',
+  './js/modules/employee-purchases.js?v=2',
   './js/app.v3.25.7.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
