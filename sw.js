@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.25.4';
+const CACHE = 'sisventas-v3.25.5';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -211,7 +211,7 @@ const SHELL = [
   './js/modules/ot-fields-direct.js?v=3.23.5',
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
-  './js/app.v3.25.4.js',
+  './js/app.v3.25.5.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -221,7 +221,7 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.25.4.js',
+  './js/core/version.v3.25.5.js',
   './js/core/loading-indicator.js?v=3.24.21',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
@@ -229,7 +229,7 @@ const SHELL = [
   './js/core/labor-writes.js?v=3.23.6',
   './js/core/bonus-payment-model.v1.js?v=3.18.4',
   './js/core/bonus-payment.v1.js?v=3.18.4',
-  './js/core/financial-commands.js?v=3.23.13',
+  './js/core/financial-commands.js?v=3.25.5',
   './js/core/firebase.js?v=3.23.10',
   './js/modules/item-row-order.js?v=perf-3105',
   './js/core/data-query.js?v=3.14.18',

@@ -27,7 +27,8 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   if(profile?.activo!==true||profile.rol!=='admin'||permissions?.indiceVersion!==2||permissions.indiceModulos?.venta!==true||permissions.acciones?.ventas?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('venta'))throw fail('Se requiere administrador con permiso ventas.eliminar.');
   return {profile,permissions};
  }
- async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false,detach=false){
+ async function plan(read,query,saleKey,actor,timestamp,expectedHash,operationId,permissions,undoUnperformedDelivery,cascadeClaimKey=null,allowDocumentaryOT=false,detach=false,supportAction=null){
+  const supportPlan=!!cascadeClaimKey&&['resolver','eliminar'].includes(supportAction)&&!undoUnperformedDelivery&&!detach;
   const salePath='sisventas/ventas/'+saleKey,sale=await read(salePath);
   if(!sale)throw fail('La venta ya no existe. Consultá el resultado de la operación.');
   const original=structuredClone(sale);delete original.fbKey;
@@ -72,7 +73,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
   const claimKeys=Object.keys(complete.reclamos);
   if(claimKeys.length&&(!cascadeClaimKey||claimKeys.length!==1||claimKeys[0]!==cascadeClaimKey))throw Object.assign(Error('Esta venta está vinculada a un reclamo existente. Eliminá primero ese reclamo para retirar el conjunto.'),{statusCode:409,code:'SV_SALE_DELETE_PARENT_CLAIM'});
   if(Object.keys(complete.ordenes_trabajo).length){
-   if(permissions?.indiceModulos?.ordentrabajo!==true||permissions.acciones?.ot?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('ordentrabajo'))throw Object.assign(Error('La cascada requiere permiso para eliminar la OT vinculada.'),{statusCode:403,code:'SV_SALE_DELETE_OT_PERMISSION'});
+   if(permissions?.indiceModulos?.ordentrabajo!==true||!supportPlan&&permissions.acciones?.ot?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('ordentrabajo'))throw Object.assign(Error('La cascada requiere permiso para eliminar la OT vinculada.'),{statusCode:403,code:'SV_SALE_DELETE_OT_PERMISSION'});
    for(const ot of Object.values(complete.ordenes_trabajo))if(ot.ventaFbKey!==saleKey||['ventaKey','ventaGeneradaFbKey','ventaOrigenFbKey'].some(field=>Object.hasOwn(ot,field)&&ot[field]!==saleKey))throw Object.assign(Error('El vínculo técnico de la OT requiere revisión antes de eliminar la venta.'),{statusCode:409,code:'SV_SALE_DELETE_RELATION_REVIEW'});
   }
   const reversal=undoUnperformedDelivery===true
@@ -120,7 +121,7 @@ function createSaleDeleteCommand({guard,store,enabled=false,now=Date.now,verifyA
     }
    }
   }
-  if(Object.keys(complete.reclamos).length&&(permissions.indiceModulos?.soporte!==true||permissions.acciones?.soporte?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('soporte')))throw Object.assign(Error('La cascada requiere permiso para eliminar reclamos.'),{statusCode:403,code:'SV_SALE_DELETE_CLAIM_PERMISSION'});
+  if(Object.keys(complete.reclamos).length&&(permissions.indiceModulos?.soporte!==true||!supportPlan&&permissions.acciones?.soporte?.eliminar===false||Object.values(permissions.bloqueados||{}).includes('soporte')))throw Object.assign(Error('La cascada requiere permiso para eliminar reclamos.'),{statusCode:403,code:'SV_SALE_DELETE_CLAIM_PERMISSION'});
   for(const field of ['reclamoKey','reclamoFbKey','reclamoFBKey','reclamoId'])if(sale[field]&&!Object.entries(complete.reclamos).some(([id,c])=>[id,c.id,c.numero].map(String).includes(String(sale[field])))){
    const path='sisventas/reclamos/'+key(sale[field]),claim=await read(path);snapshot['missingClaim/'+field]=claim;
    if(claim!==null)throw fail('El vínculo al reclamo requiere una revisión actual.');

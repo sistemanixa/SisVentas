@@ -165,15 +165,9 @@ function detachClaimChild(graph, kind, {uid, name, at, evidenciaOTRetirada}) {
   return patch;
 }
 
-function preserveUnresolvedClaim(graph, deletionPatch, {uid, name, at} = {}) {
+function checkClaimOnlyScope(graph, deletionPatch) {
   assertClaimCascade(graph);
-  const {claim, claimKey, saleKey, orders, agenda} = graph;
-  if (claim.resuelto === true || (claim.estado === 'cerrado' && claim.resolucion !== 'sin_resolver')) {
-    reject('SV_CLAIM_CLOSE_STATE', 'El reclamo ya tiene otra resolución registrada.');
-  }
-  if (typeof uid !== 'string' || !uid || !Number.isSafeInteger(at) || at <= 0) {
-    reject('SV_CLAIM_CLOSE_SOURCE', 'Falta verificar la autoría o fecha del cierre.');
-  }
+  const {claimKey, saleKey, orders, agenda} = graph;
   const claimPath = 'sisventas/reclamos/' + claimKey;
   const allowed = new Set([claimPath,
     ...(saleKey === null ? [] : ['sisventas/ventas/' + saleKey]),
@@ -186,6 +180,19 @@ function preserveUnresolvedClaim(graph, deletionPatch, {uid, name, at} = {}) {
     reject('SV_CLAIM_CLOSE_SCOPE', 'Los derivados tienen otros movimientos o vínculos. No se modificó el reclamo.');
   }
 
+}
+
+function preserveUnresolvedClaim(graph, deletionPatch, {uid, name, at} = {}) {
+  assertClaimCascade(graph);
+  const {claim, claimKey, saleKey, orders, agenda} = graph;
+  if (claim.resuelto === true || (claim.estado === 'cerrado' && claim.resolucion !== 'sin_resolver')) {
+    reject('SV_CLAIM_CLOSE_STATE', 'El reclamo ya tiene otra resolución registrada.');
+  }
+  if (typeof uid !== 'string' || !uid || !Number.isSafeInteger(at) || at <= 0) {
+    reject('SV_CLAIM_CLOSE_SOURCE', 'Falta verificar la autoría o fecha del cierre.');
+  }
+  checkClaimOnlyScope(graph, deletionPatch);
+  const claimPath = 'sisventas/reclamos/' + claimKey;
   const retained = structuredClone(claim);
   // The technical key comes from the path and is not part of the persisted row.
   delete retained.fbKey;
@@ -260,4 +267,4 @@ function planUnresolvedKeepingOT(graph, deletionPatch, audit) {
   return patch;
 }
 
-module.exports = {requireSupportAction, planUnresolvedKeepingOT, assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim, detachClaimChild};
+module.exports = {checkClaimOnlyScope, requireSupportAction, planUnresolvedKeepingOT, assertClaimDeletePermission, assertGeneratedClaimGraph, readClaimDeleteTargets, assertClaimCascade, preserveUnresolvedClaim, detachClaimChild};

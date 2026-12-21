@@ -138,13 +138,13 @@
   root.document?.addEventListener?.('sisventas:session-ended',()=>{capabilities=null;pending.clear();remembered=new WeakMap();});
   async function editExpense(key,vista,datos,foto){const payload={key,expectedHash:await hash(root._gastoBaseEdicion(vista)),datos,...(foto?{foto}:{})};return command('adminExpense','edit-expense:'+key,payload,datos,'/laboral/gastos/editar-administrativo',data=>{if(data?.key!==key)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación del gasto.',503);return {key};});}
   async function deleteSale(ventaKey,reference,{undoUnperformedDelivery=false}={}){const session=capture();if(!reference||reference.fbKey!==ventaKey||reference._svListSummary||reference._svPagedSummary)throw fail('SV_SALE_DELETE_SOURCE','Volvé a abrir la venta original antes de eliminarla.',409);const original=clone(reference);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('saleDelete','delete-sale:'+String(ventaKey),{ventaKey,expectedHash,...(undoUnperformedDelivery===true?{undoUnperformedDelivery:true}:{})},reference,'/comerciales/ventas/eliminar',data=>{if(data?.ventaKey!==ventaKey)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la venta eliminada.',503),{svLaborAttempted:true});return {ventaKey};});}
-  async function claimRemoval(claim,reference,preserve){
+  async function claimRemoval(claim,reference,preserve,mode){
    const session=capture();
    if(!claim||typeof claim.fbKey!=='string'||!claim.fbKey||claim._svListSummary||claim._svPagedSummary)throw fail('SV_CLAIM_DELETE_SOURCE','Volvé a abrir el reclamo original antes de continuar.',409);
    const original=clone(claim);delete original.fbKey;
    const expectedHash=await hash(original);session.check();
-   const action=preserve?'close-unresolved':'delete-claim';
-   const body={reclamoKey:claim.fbKey,expectedHash,...(preserve?{mode:action}:{})};
+   const action=mode||(preserve?'close-unresolved':'delete-claim');
+   const body={reclamoKey:claim.fbKey,expectedHash,...(mode||preserve?{mode:action}:{})};
    return command('saleDelete',action+':'+claim.fbKey,body,reference,'/comerciales/reclamos/eliminar',data=>{
     if(data?.reclamoKey!==claim.fbKey||data.committed!==true||(data.ventaKey!==null&&typeof data.ventaKey!=='string')||
        (preserve?data.closedUnresolved!==true:data.closedUnresolved===true)){
@@ -154,6 +154,8 @@
    });
   }
   function deleteClaim(claim,reference=claim){return claimRemoval(claim,reference,false);}
+  function closeKeepingOT(claim,reference=claim){return claimRemoval(claim,reference,true,'close-keep-ot');}
+  function deleteSupportClaim(claim,reference=claim){return claimRemoval(claim,reference,false,'delete-support');}
   function closeUnresolvedClaim(claim,reference=claim){return claimRemoval(claim,reference,true);}
 
   async function detachClaimChild(claim, target, kind){
@@ -274,6 +276,6 @@
   }
   function prepareSaleDeletion(){return command('saleDelete','prepare-sale-deletion',{},null,'/comerciales/ventas/eliminacion/preparar',data=>{if(data?.prepared!==true)throw fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de los vínculos.',503);return {prepared:true};});}
   async function cancelOrder(order,reference=order){const session=capture();if(!order||typeof order.fbKey!=='string'||!order.fbKey||order._svListSummary||order._svPagedSummary)throw fail('SV_PURCHASE_DELETE_SOURCE','Volvé a abrir la orden original antes de anularla.',409);const original=clone(order);delete original.fbKey;const expectedHash=await hash(original);session.check();return command('orderDelete','cancel-order:'+order.fbKey,{orderKey:order.fbKey,expectedHash,operation:'cancel'},reference,'/compras/ordenes/anular',data=>{if(data?.orderKey!==order.fbKey||data?.cancelled!==true)throw Object.assign(fail('SV_LABOR_COMMIT_UNCONFIRMED','No se recibió la confirmación de la anulación.',503),{svLaborAttempted:true});return {orderKey:data.orderKey,cancelled:true};});}
-  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,prepareOTDelete,deletePreparedOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
+  return {register,annul,createExpense,editExpense,deleteSale,deleteClaim,closeKeepingOT,deleteSupportClaim,closeUnresolvedClaim,detachClaimChild,deleteOrder,cancelOrder,deleteOT,canDeleteOT,prepareOTDelete,deletePreparedOT,relinkDuplicateOT,createOTFromSale,correctOTProduct,prepareSaleDeletion};
  };
 });

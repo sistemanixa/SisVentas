@@ -6519,3 +6519,9 @@ Visita de Reclamos usa clave, costo canónico ARS y ficha puntual al crear la ve
 ## Reclamos · cierre sin resolver con OT (preparación local)
 
 Cotizador separa resolver y eliminar en requireSupportAction. planUnresolvedKeepingOT sólo produce el cambio del reclamo y la baja de la venta generada a partir de un plan financiero ya validado. test/claim-keep-ot.test.cjs verifica el alcance sin escrituras externas. No conectado al comando ni a pantalla. Antes de activar hay que separar la autoridad de baja de venta general, controlar referencias históricas de OT y Agenda, probar proyecciones y permisos en emulador. El circuito anterior todavía puede retirar OT y Agenda.
+
+## Reclamos · 21/12/2026 · V3.25.5
+
+Cerrar sin resolver en reclamos activos con vínculos usa close-keep-ot. Conserva la OT, su referencia histórica y Agenda, sin modificar notas. Resolver y Eliminar son independientes. El administrativo necesita la acción explícita y acceso a los originales. La baja completa de Administrativo no revierte entregas ni admite otros movimientos. No se cambiaron casillas. La reparación histórica de cerrados con venta pendiente sigue separada y reservada a administrador.
+
+Servicio compartido cotizador-reclamos-3255 al 100%, imagen 87164c86 sobre 7661bf16 con el plan de Exterior del servicio publicado. Reglas B30608B9 → A9E3E9CF verificadas. Prueba HTTP y emulador con datos ficticios y reglas completas, cierre y baja con sus negativas por permiso. Sin baja real como prueba. La publicación web y el aviso de versión requieren verificación externa separada.
