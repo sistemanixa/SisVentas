@@ -7634,3 +7634,7 @@ Servicio compartido cotizador-reclamos-3255 al 100%, imagen 87164c86 sobre 7661b
 Presupuesto aprobado por la misma cuenta administradora con cambios comerciales compatibles permite confirmar el reemplazo y coteja nuevamente la versión. Sin atribuir diferencias a terceros. En OT se comparan ramas persistidas, se retira el aviso ante igualdad y se reconocen notas ya pintadas sin ignorar cambios simultáneos de estado. No agrega consultas en reposo. Validación local con datos ficticios, sin modificar permisos.
 
 Dashboard · Si la cobertura se invalida temporalmente, se retiran los importes y subtítulos, se mantiene la escucha y se recarga al recuperarse. Prueba aislada antes agotó 6 s y después recuperó las tres tarjetas en ambas versiones. Sin sondeos.
+
+### Compras en cuotas de empleados y selector comercial · preparación local
+Plan en centavos en la cuenta laboral, separado de adelantos. Administración con gestión de adelantos y consulta de cuentas. Primer mes inclusivo, una cuota por haber después de adelantos, saldo insuficiente se arrastra, pago extra ya recibido reduce las últimas cuotas sin mover Caja. Cuenta leída por SDK, altas y extras por guardado laboral coordinado al igual que haberes. Requiere todos los liquidadores compatibles al habilitar. No cargar planes mientras se liquiden haberes con clientes anteriores.
+Prueba focal employee-purchases.test.cjs y navegador aislado a 390 y 1280 con datos ficticios. Selector abierto tras resolver opciones. Sin validación remota de permisos, publicación ni datos reales.

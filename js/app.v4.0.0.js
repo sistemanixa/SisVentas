@@ -5221,7 +5221,19 @@ async function _registrarHaberesAtomico(filas, mesISO, fechaGasto, mesLbl) {
     [cuentaPath,'sisventas/empleados/' + empKey,'sisventas/haberes/' + empKey + '/' + mesKey,'sisventas/gastos/haber_' + empKey + '_' + mesKey].forEach(function(path){rutas.add(path);});
     Object.entries(cuentas[empKey]).forEach(function(entry){if(_adelantoEsEntregaLegacy(entry[1]))rutas.add('sisventas/gastos/adelanto_' + empKey.replace(/[^a-zA-Z0-9_-]/g,'_') + '_' + entry[0].replace(/[^a-zA-Z0-9_-]/g,'_'));});
   }
+  const sigueVigente=typeof svCapturarContextoOperacion==='function'?svCapturarContextoOperacion():()=>true;
+  const comprasPrevistas=new Map(), avisos=[];
+  for(const f of filas){
+    const cuenta=cuentas[f.e.fbKey];
+    if(!Object.values(cuenta).some(x=>x?.tipo==='compraCuotas'))continue;
+    const bruto=Number(f.sueldo)+Math.max(0,Number(f.bonificacion)||0);
+    const plan=SVComprasPersonal.calcular(cuenta,mesISO,_habPrepararCompensacion(cuenta,bruto,mesISO).neto);
+    comprasPrevistas.set(f.e.fbKey,JSON.stringify(plan));
+    if(plan.total)avisos.push(f.e.nombre+' · '+Object.values(plan.detalle).map(x=>x.producto+' −'+SVComprasPersonal.pesos(x.valor/100)).join(', ')+' · neto '+SVComprasPersonal.pesos(plan.neto));
+  }
+  if(avisos.length&&!await svConfirm('Descontar compras de '+mesISO+'\n'+avisos.join('\n'),{titulo:'Revisar cuotas'}))return {cancelado:true};
   var resultado=await window.SVLaborWrites.atomic({paths:Array.from(rutas),build:function(valores){
+    if(!sigueVigente())throw Error('Cambió la sesión. Volvé a revisar los haberes.');
     var actualizaciones={},contador=0,ctaData={};
     var filasARegistrar=filas.filter(function(f){
       var empKey=String(f.e.fbKey),emp=valores['sisventas/empleados/' + empKey];
@@ -5240,6 +5252,16 @@ async function _registrarHaberesAtomico(filas, mesISO, fechaGasto, mesLbl) {
     var compensacion = _habPrepararCompensacion(ctaData[e.fbKey] || {}, bruto, mesISO);
     var sueldoNeto = compensacion.neto;
     var adelantosAplicados = _habDetalleAplicaciones(compensacion);
+    const compraFields={};
+    if(comprasPrevistas.has(e.fbKey)||Object.values(ctaData[e.fbKey]).some(x=>x?.tipo==='compraCuotas')){
+      const plan=SVComprasPersonal.calcular(ctaData[e.fbKey],mesISO,sueldoNeto);
+      if(JSON.stringify(plan)!==comprasPrevistas.get(e.fbKey))throw Error('Cambiaron las cuotas. Volvé a revisar los haberes.');
+      if(plan.total){
+        sueldoNeto=plan.neto;
+        compraFields.comprasAplicadas=plan.detalle;
+        compraFields.cuotasDescontadas=plan.total;
+      }
+    }
 
     var desc = 'Haber ' + (e.nombre||'') + ' — ' + mesLbl;
 
@@ -5260,6 +5282,7 @@ async function _registrarHaberesAtomico(filas, mesISO, fechaGasto, mesLbl) {
       sueldoBruto:    bruto,
       adelantoCompensado: compensacion.total,
       adelantosAplicados: adelantosAplicados,
+      ...compraFields,
       cargoId:        e.cargoId || '',
       cargoNombre:    f.cargoInfo ? (f.cargoInfo.nombre || e.cargo || '') : (e.cargo || ''),
       valorHoraAplicado: f.valorHora,
@@ -5281,6 +5304,7 @@ async function _registrarHaberesAtomico(filas, mesISO, fechaGasto, mesLbl) {
       sueldoBruto:   bruto,
       adelantoCompensado: compensacion.total,
       adelantosAplicados: adelantosAplicados,
+      ...compraFields,
       fecha:         fechaGasto,
       gastoFbKey:    gastoKey,
       cargoId:       e.cargoId || '',
@@ -5303,6 +5327,7 @@ async function _registrarHaberesAtomico(filas, mesISO, fechaGasto, mesLbl) {
       sueldoBruto: bruto,
       adelantoCompensado: compensacion.total,
       adelantosAplicados: adelantosAplicados,
+      ...compraFields,
       empleadoId:  e.fbKey,
       gastoFbKey:  gastoKey,
       ts:          Date.now()
@@ -5340,6 +5365,7 @@ async function _svCargaOperacion_confirmarRegistroHaberes() {
   if(btnConfirmar){btnConfirmar.disabled=true;btnConfirmar.innerHTML='<i class="ti ti-loader-2 ti-spin"></i> Verificando y registrando...';}
   try {
     var resultado=await _registrarHaberesAtomico(_habFilasActuales,mesISO,fechaGasto,mesLbl);
+    if(resultado.cancelado)return;
     if(!resultado.contador){notify('Los haberes ya estaban registrados o no hay importes para registrar. No se creó ningún duplicado.');return;}
     document.getElementById('modal-haberes-mes').remove();
     notify('✓ Haberes de ' + mesLbl + ' registrados (' + resultado.contador + ' empleados)' + (resultado.omitidos?' · ' + resultado.omitidos + ' ya existentes se omitieron':''));
@@ -34768,8 +34794,8 @@ async function _aplicarAdelantosAlHaberAtomico(empKey, mes, sueldoVista, adelant
     var vistas = new Map((adelantosVista || []).map(function(m){return [m.fbKey,m];}));
     if (pendientes.length !== vistas.size || pendientes.some(function(m){return !vistas.has(m.fbKey) || window.SVLaborWrites.canonical(_gastoBaseEdicion(m)) !== window.SVLaborWrites.canonical(_gastoBaseEdicion(vistas.get(m.fbKey)));})) throw new Error('Los pagos o las compensaciones de los adelantos cambiaron. Actualizá la cuenta.');
     var disponible = pendientes.reduce(function(sum,m){return sum + _ctaEmpMontoAdelantoACompensar(m);},0);
-    var bruto = parseFloat(sueldo.sueldoBase || sueldo.sueldoBruto) || ((parseFloat(sueldo.monto)||0)+(parseFloat(sueldo.adelantoCompensado)||0));
-    var yaAplicado = parseFloat(sueldo.adelantoCompensado)||0, aplicar = Math.min(Math.max(0,bruto-yaAplicado),disponible);
+    var bruto = parseFloat(sueldo.cuotasDescontadas?sueldo.sueldoBruto:sueldo.sueldoBase || sueldo.sueldoBruto) || ((parseFloat(sueldo.monto)||0)+(parseFloat(sueldo.adelantoCompensado)||0));
+    var yaAplicado = parseFloat(sueldo.adelantoCompensado)||0, aplicar = Math.min(Math.max(0,bruto-yaAplicado-(sueldo.cuotasDescontadas||0)),disponible);
     if (!(aplicar>0)) throw new Error('No hay adelantos pendientes para aplicar. Actualizá la cuenta.');
     var updates = {}, restante = aplicar, detalle = Object.assign({},sueldo.adelantosAplicados || {});
     pendientes.forEach(function(adelanto) {
@@ -34793,8 +34819,8 @@ async function _aplicarAdelantosAlHaberAtomico(empKey, mes, sueldoVista, adelant
       detalle[adelanto.fbKey] = {adelantoFbKey:adelanto.fbKey,monto:(parseFloat(previo.monto)||0)+parte,fecha:adelanto.fechaPago || adelanto.fecha || previo.fecha || '',descripcion:adelanto.descripcion || adelanto.desc || previo.descripcion || 'Adelanto de personal',montoOriginal:parseFloat(adelanto.monto) || parseFloat(previo.montoOriginal) || 0};
       restante -= parte;
     });
-    var compensado = yaAplicado + aplicar, neto = Math.max(0,bruto-compensado), sueldoPath = cuentaPath + '/' + sueldoVista.fbKey;
-    [[sueldoPath,{monto:neto,sueldoBase:bruto,sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle}],[haberPath,{sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle,total:neto}],[gastoPath,{monto:neto,sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle}]].forEach(function(entry){Object.entries(entry[1]).forEach(function(field){updates[entry[0] + '/' + field[0]] = field[1];});});
+    var compensado = yaAplicado + aplicar, neto = Math.max(0,bruto-compensado-(sueldo.cuotasDescontadas||0)), sueldoPath = cuentaPath + '/' + sueldoVista.fbKey;
+    [[sueldoPath,{monto:neto,sueldoBase:sueldo.cuotasDescontadas?sueldo.sueldoBase:bruto,sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle}],[haberPath,{sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle,total:neto}],[gastoPath,{monto:neto,sueldoBruto:bruto,adelantoCompensado:compensado,adelantosAplicados:detalle}]].forEach(function(entry){Object.entries(entry[1]).forEach(function(field){updates[entry[0] + '/' + field[0]] = field[1];});});
     aplicacion = {aplicar:aplicar,neto:neto};
     return updates;
   }});
@@ -34814,9 +34840,9 @@ async function aplicarAdelantosAlHaberActual() {
   if (_movEmpTotalPagado(sueldo) > 0) { notify('No se puede recalcular un haber que ya tiene pagos'); return; }
   var pendientes = _ctaEmpAdelantosPendientes(mes);
   var disponible = pendientes.reduce(function(s,m){ return s + _ctaEmpMontoAdelantoACompensar(m); }, 0);
-  var bruto = parseFloat(sueldo.sueldoBase || sueldo.sueldoBruto) || ((parseFloat(sueldo.monto)||0) + (parseFloat(sueldo.adelantoCompensado)||0));
+  var bruto = parseFloat(sueldo.cuotasDescontadas?sueldo.sueldoBruto:sueldo.sueldoBase || sueldo.sueldoBruto) || ((parseFloat(sueldo.monto)||0) + (parseFloat(sueldo.adelantoCompensado)||0));
   var yaAplicado = parseFloat(sueldo.adelantoCompensado) || 0;
-  var aplicar = Math.min(Math.max(0, bruto - yaAplicado), disponible);
+  var aplicar = Math.min(Math.max(0, bruto - yaAplicado - (sueldo.cuotasDescontadas||0)), disponible);
   if (aplicar <= 0) { notify('No hay adelantos pendientes para aplicar'); return; }
   window._adelantosAplicando = true;
   try {
@@ -34833,6 +34859,7 @@ function _puedeAprobarMovEmp(m) {
 }
 
 function _ctaEmpMovVisibleParaRol(m) {
+  if(m?.tipo==='compraCuotas')return false;
   if (window.tienePermiso('empleados.verCuentas')) return true;
   var est = String((m && m.estado) || '').toLowerCase();
   var estadoCalc = _movEmpEstadoCalculado(m);
@@ -34872,6 +34899,7 @@ function _ctaEmpDescripcionHaberConDescuento(m, descripcion) {
   if (!_ctaEmpEsSueldoMovimiento(m)) return escapeHTML(descripcion || '');
   var detalle = _ctaEmpDesgloseAdelantos(m, movsEmpData);
   var descuento = parseFloat(m && m.adelantoCompensado) || detalle.reduce(function(s,d){ return s + (parseFloat(d.monto)||0); },0);
+  if(m?.cuotasDescontadas)return escapeHTML(descripcion||'')+' · Adelantos '+SVComprasPersonal.pesos(descuento)+' · Compras '+SVComprasPersonal.pesos(m.cuotasDescontadas)+' · Neto '+SVComprasPersonal.pesos(m.monto);
   if (descuento <= 0) return escapeHTML(descripcion || '');
   var neto = parseFloat(m.monto) || 0;
   var bruto = parseFloat(m.sueldoBruto || m.sueldoBase) || (neto + descuento);
@@ -35610,6 +35638,7 @@ async function eliminarMovEmp(movKey, empKey) {
     const mov=(await window.fbGet(window.fbRef(db,path))).val();
     if (!vigente()) return false;
     if (!mov || typeof mov!=='object' || Array.isArray(mov)) { notify('El movimiento ya no está disponible.'); return false; }
+    if (mov.tipo==='compraCuotas'||mov.comprasAplicadas){notify('Este movimiento tiene cuotas vinculadas.');return false;}
     if (mov.gastoFbKey || mov.gastoKey) {
       notify('Este movimiento está vinculado a Gastos. Anulá sus pagos y eliminá el gasto para actualizar ambas cuentas.');
       return false;
@@ -47450,6 +47479,7 @@ async function rechazarComisionDesdeGasto(gastoFbKey) {
 }
 
 function _gastoDesgloseHaberHTML(g) {
+  if(g?.cuotasDescontadas)return '<div>Compras '+SVComprasPersonal.pesos(g.cuotasDescontadas)+' · Adelantos '+SVComprasPersonal.pesos(g.adelantoCompensado||0)+' · Neto '+SVComprasPersonal.pesos(g.monto)+'</div>';
   var descuento = parseFloat(g && g.adelantoCompensado) || 0;
   if (descuento <= 0) return '';
   var neto = parseFloat(g.monto) || 0;
@@ -47932,6 +47962,7 @@ function _gastoMovimientosDesdeValores(valores, cuentas, gasto, key, compatibili
 }
 
 async function _guardarGastoCompletoAtomico(vista, key, datos, foto) {
+  if(vista?.comprasAplicadas)throw Error('El haber tiene cuotas vinculadas.');
   var vigente = typeof svCapturarContextoOperacion === 'function' ? svCapturarContextoOperacion() : function(){return true;};
   if (key && _gastoEstaRetirado(vista)) throw new Error('Este gasto fue retirado. Se conserva su historial, pero no admite nuevas ediciones desde Gastos.');
   if (!key && !window.tienePermiso('gastos.administrar')) {
@@ -48044,6 +48075,7 @@ async function _guardarGastoCompletoAtomico(vista, key, datos, foto) {
 }
 
 async function _eliminarGastoAtomico(vista, key) {
+  if(vista?.comprasAplicadas)throw Error('El haber tiene cuotas vinculadas.');
   if (!esAdmin() || !window.tienePermiso('gastos.eliminar') || window._impersonacionOriginal) throw new Error('Solo el administrador autorizado puede eliminar gastos');
   if (!vista || !window.fbDB || typeof window.SVLaborWrites?.atomic !== 'function') throw new Error('No hay conexión segura para eliminar el gasto');
   if (_gastoEstaRetirado(vista)) throw new Error('El gasto ya fue retirado de la lista. Su historial se conserva.');
