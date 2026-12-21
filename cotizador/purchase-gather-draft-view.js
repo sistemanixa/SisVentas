@@ -9,7 +9,13 @@
   for(const change of all){if(!plain(change)||Object.keys(change).sort().join(',')!=='baseDraftRevision,operationId,revision,simulator'||!key(change.operationId)||ops.has(change.operationId)||!Number.isSafeInteger(change.revision)||change.revision<1||change.revision>list._svReadRevision||revisions.has(change.revision)||!Number.isSafeInteger(change.baseDraftRevision)||change.baseDraftRevision<0||!plain(change.simulator))throw fail();ops.add(change.operationId);revisions.add(change.revision);}
   const pending=all.filter(x=>x.revision>baseRevision).sort((a,b)=>a.revision-b.revision);
   let simulator=copy(draft?.simulator??list.simuladorParaguay??{version:6,parameters:{},rows:[],extras:[],complete:false});
-  if(pending.length){const last=pending.at(-1);if(draft&&last.baseDraftRevision!==draft.revision)throw fail();const importHistory=simulator.importHistory,parameters=copy(simulator.parameters||{});simulator=copy(last.simulator);simulator.parameters={...parameters,...(simulator.parameters||{})};if(importHistory!==undefined)simulator.importHistory=copy(importHistory);simulator.complete=false;delete simulator.result;delete simulator.chosen;delete simulator.previewChoice;}
+  if(pending.length){const last=pending.at(-1);if(draft&&last.baseDraftRevision!==draft.revision)throw fail();const importHistory=simulator.importHistory,parameters=copy(simulator.parameters||{});simulator=copy(last.simulator);simulator.parameters={...parameters,...(simulator.parameters||{})};if(importHistory!==undefined)simulator.importHistory=copy(importHistory);simulator.complete=false;delete simulator.result;
+   // A stock transfer keeps the recorded transport choice. New sources invalidate it.
+   const prior=draft?.simulator;
+   if(!prior||!['onsite','remote'].includes(simulator.chosen)||simulator.chosen!==prior.chosen||simulator.previewChoice!==prior.previewChoice){
+    delete simulator.chosen;delete simulator.previewChoice;
+   }
+  }
   const ids=new Set();for(const row of [...simulator.rows||[],...simulator.extras||[]]){if(!plain(row)||typeof row.key!=='string'||ids.has(row.key))throw fail();ids.add(row.key);}
   const self=list.sources?.some(s=>s.listId===list.fbKey),materials=copy(list.items||[]).map(row=>self&&!row.sourceListId?{...row,sourceListId:list.fbKey}:row).concat(copy(list.gatherMaterialItems||[]));
   return{simulator,materials,expectedSourceRevision:list._svReadRevision,expectedDraftRevision:draft?.revision??0,hasAdditions:pending.length>0,message:pending.length?'Orígenes agregados. Revisá y guardá la preparación antes de confirmar.':null};

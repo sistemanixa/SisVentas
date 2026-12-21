@@ -10,7 +10,32 @@ function editable(list){
  check(list?.estado==='preparacion'&&Array.isArray(list.items)&&list.items.length);
  for(const field of ['ordenesIds','ordenes','stockExistenteReservado','compraConfirmacion','aplicacionExteriorId','aplicacionExteriorPendiente','recepcionPendiente','splitManifest','splitBase','gatherAdditions','desagrupada','cancelacionExteriorPendiente','cancelacionExteriorBloqueo'])check(!list[field]);
 }
+function transferRows(sim,id,items){
+ const extra=sim.extras??[];
+ check(Array.isArray(extra));
+ for(const r of sim.rows.filter(x=>x.sourceListId===id)){
+  // Older material templates without an actual order have no quantity.
+  if(r.qty==null&&!r.method&&!r.productKey)continue;
+  check(Number.isFinite(r.qty)&&r.qty>=0);
+  if(r.qty===0){check(!r.include);continue;}
+  const item=items.find(i=>i.linea===r.sourceLine&&i.sourceListId===id);
+  check(!r.purchaseExcluded&&key(r.productKey)&&item?.productoKey===r.productKey&&r.code);
+  check((r.method==='exterior'&&r.include===true)||(r.method==='local'&&r.include===false));
+  const validPrice=value=>(typeof value==='number'||typeof value==='string'&&value.trim()!=='')&&Number.isFinite(Number(value))&&Number(value)>=0;
+  check(validPrice(r.agreed)&&validPrice(r.usd));
+  const stock={...r,destination:'stock'};
+  for(const field of ['sourceLine','sourceListId','saleLabel','sourceQty','needed','existing','baselinePart','baselineUnit','requestedQty','purchaseExcluded'])delete stock[field];
+  check(!extra.some(x=>x.key===stock.key));
+  extra.push(stock);
+ }
+ if(extra.length)sim.extras=extra;
+}
 function reduceGroup(group,id,saleKey,draft,operationId){
+ // Fold only additions already incorporated into the saved draft.
+ if(group.gatherAdditions){
+  check(draft&&draft.sourceReadRevision===group._svReadRevision&&!View.view({list:group,draft}).hasAdditions);
+  group=structuredClone(group);delete group.gatherAdditions;
+ }
  editable(group);
  check(group.origen==='conjunta'&&!group.compraConjuntaId&&Array.isArray(group.sources)&&group.sources.length>=2);
  const ids=new Set(),sales=new Set();
@@ -39,6 +64,7 @@ function reduceGroup(group,id,saleKey,draft,operationId){
   if(sim.rows?.length){
    check(Array.isArray(sim.rows)&&sim.rows.length===lines.size&&new Set(sim.rows.map(r=>r.sourceLine)).size===lines.size);
    for(const row of sim.rows)check(lines.has(row.sourceLine)&&row.sourceLine.startsWith(row.sourceListId+':')&&ids.has(row.sourceListId));
+   transferRows(sim,id,group.items);
    sim.rows=sim.rows.filter(r=>r.sourceListId!==id);
   }
   check(!sim.extras?.some(row=>row.sourceListId===id));

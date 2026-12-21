@@ -31,6 +31,25 @@ async function augment({patch,raw,get,exists}){
  const initial=[M.ROOT+'/coverage',...Array.from(paths,M.recordPath),...(financial.length?[M.FINANCIAL_ROOT+'/coverage',...financial.map(change=>financialRecord(change.path))]:[])];
  await pool([...new Set(initial)],path=>read(path));
  const coverage=M.validateCoverage(await read(M.ROOT+'/coverage'));M.validateConfig(config,coverage);
+ // Remove the exact indexed image only when the same batch retires its
+ // child and revises the parent. The ordinary delta still checks both hashes.
+ for(const change of financial){
+  if(change.after!==null||!change.before||!change.path.startsWith('sisventas/ventas/'))continue;
+  const sale=change.before;
+  if(Object.hasOwn(sale,'listaMaterialesId')||Object.hasOwn(sale,'compraEstado'))continue;
+  const stored=await read(M.recordPath(change.path));
+  if(!stored||stored.sourceHash===M.image(change.path,sale).sourceHash)continue;
+  const children=changes.filter(c=>c.path.startsWith('sisventas/listas_materiales/')&&c.after===null&&c.before?.origen==='venta'&&
+    c.before.estado==='preparacion'&&c.before.compraConjuntaId&&'sisventas/ventas/'+c.before.ventaFbKey===change.path);
+  if(children.length!==1)continue;
+  const child=children[0],id=M.classify(child.path).key;
+  const group=changes.find(c=>c.path==='sisventas/listas_materiales/'+child.before.compraConjuntaId);
+  if(!group?.before?.sources?.some(s=>s.listId===id&&s.ventaFbKey===child.before.ventaFbKey)||
+    !group.after?.gatherAdditions?.length||group.after.sources.some(s=>s.listId===id))continue;
+  const indexed={...sale,listaMaterialesId:id,compraEstado:'preparacion'};
+  M.validateRecord(change.path,indexed,stored);
+  change.before=indexed;
+ }
  const buckets=new Set(),references=new Set();
  for(const change of changes){
   if(!M.financialRoots.has(M.classify(change.path).root))continue;
