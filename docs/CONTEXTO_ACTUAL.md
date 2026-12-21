@@ -6528,3 +6528,6 @@ Servicio compartido cotizador-reclamos-3255 al 100%, imagen 87164c86 sobre 7661b
 
 ## Presupuestos · edición propia en V3 · pendiente de publicación
 En presupuestos aprobados, se normalizan nodos vacíos como RTDB. Ante diferencias comerciales, el administrador que figura en la aprobación puede comparar importes y renglones y confirmar la sustitución. Se vuelve a cotejar el documento y el ETag. La aprobación identifica al aprobador, sin acreditar autoría de cada campo. Conservar el bloqueo si cambia el documento durante la revisión. 38 controles locales de guardado, concurrencia y borrador. Pendientes versión de publicación, navegador y adaptación a la transacción de V4.
+
+## V3.25.6 · Guardado de presupuesto y aviso de OT
+Presupuesto aprobado por la misma cuenta administradora con cambios comerciales compatibles permite confirmar el reemplazo y coteja nuevamente la versión. Sin atribuir diferencias a terceros. En OT se comparan ramas persistidas, se retira el aviso ante igualdad y se reconocen notas ya pintadas sin ignorar cambios simultáneos de estado. No agrega consultas en reposo. Validación local con datos ficticios, sin modificar permisos.

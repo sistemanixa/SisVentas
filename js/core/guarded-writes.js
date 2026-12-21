@@ -30,7 +30,7 @@
     return Object.keys(out).length?out:null;
   }
   function reviewBudget(base,current,next,uid){
-    if(!uid||!base?.id||!current||!next||typeof root.svConfirm!=='function'||
+    if(!uid||!base?.id||!current||!next||current.id!==base.id||next.id!==current.id||typeof root.svConfirm!=='function'||
        root.currentRole!=='admin'||root.fbAuth?.currentUser?.uid!==uid||
        current.aprobadoUid!==uid||next.aprobadoUid!==uid||current.estado!=='aprobado_int'||
        next.estado!==current.estado||base.estado!==current.estado||current.ventaId||next.ventaId||
@@ -42,8 +42,12 @@
     const editable=new Set(['items','subtotal','descuento','descuentoGeneral','descuentoPct','descuentoAmt','iva','conIva','total','tituloSolucion','observaciones','vence','autorizacionDescuento','aprobadoEn','aprobadoPor','aprobadoUid']);
     const diff=[...new Set([...Object.keys(base),...Object.keys(current)])].filter(k=>!equal(base[k],current[k]));
     if(!diff.length||diff.some(k=>!editable.has(k)||!Object.hasOwn(next,k)))return false;
+    const lines=n=>n===1?'1 renglón':n+' renglones';
     const money=n=>n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-    return root.svConfirm('Hay una versión aprobada con tu cuenta por $'+money(current.total)+' ('+current.items.length+' renglones). ¿Reemplazarla por la edición abierta de $'+money(next.total)+' ('+next.items.length+' renglones)? Si cancelás, seguís editando.');
+    return Promise.resolve(root.svConfirm('Hay una versión aprobada con tu cuenta por $'+money(current.total)+' ('+lines(current.items.length)+'). ¿Reemplazarla por la edición abierta de $'+money(next.total)+' ('+lines(next.items.length)+')? Si cancelás, seguís editando.',{titulo:'Revisar presupuesto',textoAceptar:'Guardar mi edición',textoCancelar:'Seguir editando'})).then(ok=>{
+      if(ok!==true)throw Object.assign(conflict(),{budgetReviewCancelled:true});
+      return true;
+    });
   }
   async function save(path,baseline,changes,requireUnchanged,options){
     const budget=requireUnchanged&&/^sisventas\/presupuestos\/[^/]+$/.test(path);
