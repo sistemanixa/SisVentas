@@ -39184,7 +39184,7 @@ function spRenderLista() {
     var otLink = otReal
       ? '<span style="display:block;font-size:11px;color:var(--purple)">' + escapeHTML(String(otReal.id || otReal.numero || '').replace(/^(?!OT\b)/i, 'OT ')) + '</span>'
       : ((r.otKey || r.otId || r.otNumero) ? '<span style="display:block;font-size:11px;color:var(--text3)">' + (window._otsDatosCargados ? 'OT vinculada no encontrada' : 'Cargando OT…') + '</span>' : '');
-    return '<div onclick="spAbrirModal(\'' + r.fbKey + '\')" style="display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:0.5px solid var(--border);cursor:pointer" class="cr">' +
+    return '<div data-sv-feedback="central" onclick="spAbrirModal(\'' + r.fbKey + '\')" style="display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:0.5px solid var(--border);cursor:pointer" class="cr">' +
       '<div style="width:8px;height:8px;border-radius:50%;background:' + est.color + ';flex-shrink:0"></div>' +
       '<div style="flex:1;min-width:0">' +
         '<div style="font-weight:500;font-size:13px">' + escapeHTML(window.SVPostventaDemand.name(r, _svResolverClienteDocumento)) + '</div>' +
@@ -39516,7 +39516,7 @@ function spCerrarModal() {
 }
 
 async function spEliminarReclamo() {
-  if (currentRole !== 'admin' || !window.tienePermiso('soporte.eliminar')) { notify('Solo un administrador puede eliminar reclamos'); return; }
+  if (!['admin','administrativo'].includes(currentRole) || !window.tienePermiso('soporte.eliminar')) { notify('No tenés permiso para eliminar reclamos'); return; }
   var clave = SP_MODAL_KEY;
   if (!clave || !SP_DATA[clave] || !window.fbDB || !window.SVFinancialCommands?.deleteClaim) { notify('No se pudo preparar la eliminación del reclamo'); return; }
   window._spEliminacionesEnCurso = window._spEliminacionesEnCurso || new Set();
@@ -39524,19 +39524,22 @@ async function spEliminarReclamo() {
   var sessionCheck = window.svCapturarContextoOperacion ? window.svCapturarContextoOperacion() : function(){ return false; };
   var route = window.location && window.location.hash;
   var check = function(){ return sessionCheck() && SP_MODAL_KEY === clave && (!window.location || window.location.hash === route); };
-  var boton = document.getElementById('sp-modal-eliminar'),html = boton && boton.innerHTML,confirmado = false;
+  var boton = document.getElementById('sp-modal-eliminar'),cerrarEspera,confirmado = false;
   window._spEliminacionesEnCurso.add(clave);
-  if (boton) { boton.disabled = true; boton.setAttribute('aria-busy','true'); boton.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i>'; }
+  if (boton) { boton.disabled = true; boton.setAttribute('aria-busy','true'); }
   try {
+    cerrarEspera = window.SisVentas?.carga?.mostrar?.('Esperando…', {prioridad:true});
     var snapshot = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/reclamos/' + clave));
     if (!check()) return;
     var original = snapshot.val();
     if (!original) throw Error('El reclamo ya no está disponible. Actualizá el listado.');
     if (original.fbKey != null && original.fbKey !== clave) throw Error('La referencia del reclamo requiere revisión.');
     var record = Object.assign({}, original, {fbKey:clave});
+    cerrarEspera?.(); cerrarEspera = null;
     if (!await svConfirm('¿Eliminar definitivamente este reclamo y la venta y OT generadas desde él? También se retirará la visita de Agenda. Si hay una entrega sin instalar, se deshará y el stock volverá a su estado anterior. Esta acción no se puede deshacer.',{titulo:'Eliminar reclamo y sus vínculos',textoAceptar:'Eliminar conjunto'})) return;
     if (!check()) return;
-    var result = await window.SVFinancialCommands.deleteClaim(record);
+    cerrarEspera = window.SisVentas?.carga?.mostrar?.('Esperando…', {prioridad:true});
+    var result = currentRole === 'administrativo' ? await window.SVFinancialCommands.deleteSupportClaim(record) : await window.SVFinancialCommands.deleteClaim(record);
     if (!result) throw Error('La eliminación del conjunto todavía no está habilitada. No se modificó ningún registro.');
     confirmado = true;
     if (!check()) return;
@@ -39546,8 +39549,9 @@ async function spEliminarReclamo() {
   } catch(error) {
     if (check()) notify(confirmado ? 'El reclamo quedó eliminado. Actualizá el listado; no repitas la operación.' : 'No se eliminó el reclamo: ' + error.message);
   } finally {
+    cerrarEspera?.();
     window._spEliminacionesEnCurso.delete(clave);
-    if (boton && boton.isConnected !== false) { boton.disabled = false; boton.removeAttribute('aria-busy'); boton.innerHTML = html; }
+    if (boton && boton.isConnected !== false) { boton.disabled = false; boton.removeAttribute('aria-busy'); }
   }
 }
 
@@ -39571,16 +39575,16 @@ function spRenderAcciones(estado) {
   if (estado === 'ot_activa') {
     btns.push('<button class="btn btn-sm" onclick="spAbrirResolucionVisita()" style="color:var(--green)"><i class="ti ti-check"></i> Marcar resuelto por visita técnica</button>');
   }
-  if (estado !== 'cerrado') {
+  if (estado !== 'cerrado' && ['admin','administrativo'].includes(currentRole) && window.tienePermiso('soporte.resolver')) {
     btns.push('<button class="btn btn-sm" onclick="spCerrarSinResolver(this)" style="color:var(--text3);margin-top:4px"><i class="ti ti-x"></i> Cerrar sin resolver</button>');
   }
   var reclamoCerrado = SP_MODAL_KEY && SP_DATA[SP_MODAL_KEY];
   if (estado === 'cerrado' && reclamoCerrado?.resolucion === 'sin_resolver' &&
-      spTieneDerivadosCierre(reclamoCerrado) && currentRole === 'admin' && window.tienePermiso('soporte.eliminar')) {
+      (reclamoCerrado.ventaKey || reclamoCerrado.ventaFbKey) && currentRole === 'admin' && window.tienePermiso('soporte.eliminar')) {
     btns.push('<button class="btn btn-sm" onclick="spCerrarSinResolver(this)">Retirar venta y OT</button>');
   }
-  if (window.tienePermiso('soporte.eliminar')) {
-    btns.push('<button class="btn btn-sm" id="sp-modal-eliminar" onclick="spEliminarReclamo()" style="color:var(--red);border-color:var(--red);margin-top:8px"><i class="ti ti-trash"></i> Eliminar reclamo</button>');
+  if (['admin','administrativo'].includes(currentRole) && window.tienePermiso('soporte.eliminar')) {
+    btns.push('<button class="btn btn-sm" data-sv-feedback="central" id="sp-modal-eliminar" onclick="spEliminarReclamo()" style="color:var(--red);border-color:var(--red);margin-top:8px"><i class="ti ti-trash"></i> Eliminar reclamo</button>');
   }
 
   cont.innerHTML = btns.join('');
@@ -39703,8 +39707,8 @@ async function spCerrarSinResolver(boton) {
   var sessionCheck = window.svCapturarContextoOperacion?.();
   var route = window.location?.hash;
   function vigente(){return sessionCheck?.() && SP_MODAL_KEY === clave && window.location?.hash === route;}
-  function puedeCoordinar(){return currentRole === 'admin' && window.tienePermiso('soporte.eliminar');}
-  if (!puedeCoordinar()) { notify('Un administrador con permiso debe verificar los vínculos y cerrar el reclamo.'); return; }
+  function puedeCoordinar(){return actual.estado==='cerrado' ? currentRole === 'admin' && window.tienePermiso('soporte.eliminar') : ['admin','administrativo'].includes(currentRole) && window.tienePermiso('soporte.resolver');}
+  if (!puedeCoordinar()) { notify('No tenés permiso para cerrar el reclamo.'); return; }
   window._spEliminacionesEnCurso = window._spEliminacionesEnCurso || new Set();
   if (window._spEliminacionesEnCurso.has(clave)) return;
   window._spEliminacionesEnCurso.add(clave);
@@ -39717,30 +39721,36 @@ async function spCerrarSinResolver(boton) {
     if (!original || (original.fbKey != null && original.fbKey !== clave)) throw Error('El reclamo cambió. Volvé a abrirlo.');
     var vinculados = spTieneDerivadosCierre(original), reparacion = original.estado === 'cerrado';
     if (original.resuelto === true || (reparacion && original.resolucion !== 'sin_resolver')) throw Error('El reclamo ya tiene otra resolución.');
-    if (reparacion && !vinculados) return;
-    var pregunta = vinculados
+    if (reparacion !== (actual.estado==='cerrado')) throw Error('El reclamo cambió. Volvé a abrirlo.');
+    if (reparacion && !(original.ventaKey || original.ventaFbKey)) return;
+    if (!reparacion && (!['admin','administrativo'].includes(currentRole) || !window.tienePermiso('soporte.resolver'))) throw Error('No tenés permiso para cerrar este reclamo.');
+    var pregunta = vinculados && !reparacion ? 'Se cerrará el reclamo sin resolver y se eliminará únicamente la venta generada. Se conservarán la OT, las notas técnicas, el historial y la visita de Agenda. ¿Confirmás?' : vinculados
       ? 'Se conservarán el reclamo cerrado sin resolver y su historial. Se eliminarán la venta y la OT generadas, y se retirará la visita de Agenda. ¿Confirmás?'
-      : '¿Cerrar este reclamo sin resolver? Quedará registrado en su historial. Si se encuentran una venta u OT generadas por el reclamo y pueden retirarse, también se retirarán junto con su visita de Agenda.';
+      : '¿Cerrar este reclamo sin resolver? Quedará registrado en su historial. Si hay una venta generada se retirará. La OT se conservará.';
     if (!await svConfirm(pregunta,{titulo:reparacion?'Retirar venta y OT':'Cerrar sin resolver',textoAceptar:reparacion?'Retirar vínculos':'Cerrar reclamo'})) return;
     if (!vigente()) return;
     if (!puedeCoordinar()) throw Error('Cambió tu permiso para cerrar el reclamo.');
     var record = Object.assign({},original,{fbKey:clave});
-    var result = await window.SVFinancialCommands?.closeUnresolvedClaim?.(record);
+    var result = reparacion ? await window.SVFinancialCommands?.closeUnresolvedClaim?.(record) : await window.SVFinancialCommands?.closeKeepingOT?.(record);
     if (!result?.closedUnresolved) throw Error('El cierre coordinado todavía no está habilitado.');
     confirmado = true;
     if (!vigente()) return;
     var final;
+    function cierreVerificado(fila) {
+      return fila?.estado==='cerrado' && fila.resolucion==='sin_resolver' && !fila.ventaKey && !fila.ventaFbKey &&
+        (reparacion ? !spTieneDerivadosCierre(fila) : ['otKey','otFbKey','otId','otNumero'].every(function(k){return fila[k]===original[k];}));
+    }
     for (var espera of [0, 300, 700]) {
       if (espera) await new Promise(function(resolve){setTimeout(resolve, espera);});
       if (!vigente()) return;
       final = (await window.fbGet(ref)).val();
       if (!vigente()) return;
-      if (final?.resolucion === 'sin_resolver' && !spTieneDerivadosCierre(final)) break;
+      if (cierreVerificado(final)) break;
     }
-    if (final?.resolucion !== 'sin_resolver' || spTieneDerivadosCierre(final)) throw Error('Falta verificar el reclamo después de confirmar.');
+    if (!cierreVerificado(final)) throw Error('Falta verificar el reclamo después de confirmar.');
     SP_DATA[clave] = Object.assign({},final,{fbKey:clave});
     spRenderLista();spActualizarMetricas();spAbrirModal(clave);
-    notify('Reclamo cerrado sin resolver'+(vinculados?' · venta y OT retiradas':''));
+    notify('Reclamo cerrado sin resolver'+(reparacion?' · venta y OT retiradas':vinculados?' · OT conservada':''));
   } catch(error) {
     if (vigente()) notify(confirmado ? 'El cierre se confirmó. Actualizá el reclamo antes de repetirlo.' : 'No se pudo cerrar sin resolver: '+error.message);
   } finally {
@@ -46259,7 +46269,7 @@ async function spAbrirResolucionVisita() {
     '<div class="modal-body"><div style="font-size:13px;color:var(--text2);margin-bottom:12px">Indicá cómo se tratará la mano de obra. Los materiales agregados conservan su precio.</div>' +
       '<label style="display:flex;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;cursor:pointer"><input type="radio" name="sp-cobro-visita" value="bonificada"><span><strong>Sin cargo · bonificar mano de obra</strong><small style="display:block;color:var(--text3);margin-top:3px">Se mostrará '+cfPesos(valorVisita)+' con descuento del 100% para que el cliente vea el ahorro.</small></span></label>' +
       '<label style="display:flex;gap:10px;padding:12px;border:1px solid var(--green);border-radius:10px;cursor:pointer"><input type="radio" name="sp-cobro-visita" value="cobrada" checked><span><strong>Cobrar mano de obra</strong><small style="display:block;color:var(--text3);margin-top:3px">La visita mantiene su precio normal. Los materiales también se cobran.</small></span></label>' +
-    '</div><div class="modal-foot"><button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="sp-confirmar-resolucion-visita"><i class="ti ti-check"></i> Confirmar resolución</button></div></div>';
+    '</div><div class="modal-foot"><button class="btn" data-close>Cancelar</button><button class="btn btn-primary" data-sv-feedback="central" id="sp-confirmar-resolucion-visita"><i class="ti ti-check"></i> Confirmar resolución</button></div></div>';
   document.body.appendChild(modal);
   modal.querySelectorAll('[data-close]').forEach(function(btn){ btn.onclick=function(){ modal.remove(); }; });
   modal.querySelector('#sp-confirmar-resolucion-visita').onclick = function(){ spConfirmarResolucionVisita(rKey, venta.fbKey, codigoVisita, modal); };
@@ -46274,9 +46284,24 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
   if(!modal || modal._svResolviendo || !vigente())return;
   var pendiente='Resolución sin confirmar. Consultá el guardado pendiente y volvé a abrir el reclamo. No repitas la operación.';
   if(modal._svVerificarResolucion){notify(pendiente);return;}
-  modal._svResolviendo=true;
+  var boton = modal.querySelector('#sp-confirmar-resolucion-visita');
+  if (boton?.disabled || modal._svResolviendo) return;
+  modal._svResolviendo = true;
+  var controles = Array.from(modal.querySelectorAll?.('input[name="sp-cobro-visita"], [data-close]') || []).filter(function(el){return !el.disabled;});
+  var cerrar;
   try {
-  return await window.SVPostventaDemand.perform(async function(lectura) {
+    if (boton) { boton.disabled = true; boton.setAttribute?.('aria-busy','true'); }
+    controles.forEach(function(el){el.disabled = true;});
+    cerrar = window.SisVentas?.carga?.mostrar?.('Guardando resolución…', {prioridad:true});
+    return await window.SVPostventaDemand.perform(guardar, vigente);
+  } finally {
+    cerrar?.();
+    modal._svResolviendo = false;
+    if (boton) { boton.disabled = false; boton.removeAttribute?.('aria-busy'); }
+    controles.forEach(function(el){el.disabled = false;});
+  }
+
+  async function guardar(lectura) {
 
 
   if (!window.tienePermiso('soporte.resolver')) { notify('No tenés permiso para resolver reclamos'); return; }
@@ -46285,8 +46310,6 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
   var venta = await lectura.financialByKey(ventaKey);
   if(!vigente()||!lectura.current())return;
   if (!venta || !venta.fbKey) { notify('No se encontró la venta vinculada'); return; }
-  var boton = modal.querySelector('#sp-confirmar-resolucion-visita');
-  var progreso = svCrearProgresoBoton(boton, 'Guardando resolución…');
   try {
     var reclamoSnap = await window.fbGet(window.fbRef(window.fbDB, 'sisventas/reclamos/' + reclamoKey));
     var reclamo = reclamoSnap.val();
@@ -46393,12 +46416,8 @@ async function spConfirmarResolucionVisita(reclamoKey, ventaKey, codigoVisita, m
       return;
     }
     notify('No se pudo resolver el reclamo: ' + error.message);
-  } finally {
-    progreso.finalizar();
   }
-
-  },vigente);
-  } finally { modal._svResolviendo=false; }
+  }
 }
 
 function _pagableAplicarPagoLegacy(gasto, registro) {

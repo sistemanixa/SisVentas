@@ -7623,3 +7623,9 @@ Cambios de 0317a739, dc014747 y 601cc620 adaptados en la rama V4. Comparación t
 ## Reclamos · cierre sin resolver con OT (preparación local)
 
 Cotizador separa resolver y eliminar en requireSupportAction. planUnresolvedKeepingOT sólo produce el cambio del reclamo y la baja de la venta generada a partir de un plan financiero ya validado. test/claim-keep-ot.test.cjs verifica el alcance sin escrituras externas. No conectado al comando ni a pantalla. Antes de activar hay que separar la autoridad de baja de venta general, controlar referencias históricas de OT y Agenda, probar proyecciones y permisos en emulador. El circuito anterior todavía puede retirar OT y Agenda.
+
+## Reclamos · 21/12/2026 · V4 local
+
+Cerrar sin resolver en reclamos activos con vínculos usa close-keep-ot. Conserva la OT, su referencia histórica y Agenda, sin modificar notas. Resolver y Eliminar son independientes. El administrativo necesita la acción explícita y acceso a los originales. La baja completa de Administrativo no revierte entregas ni admite otros movimientos. No se cambiaron casillas. La reparación histórica de cerrados con venta pendiente sigue separada y reservada a administrador.
+
+Servicio compartido cotizador-reclamos-3255 al 100%, imagen 87164c86 sobre 7661bf16 con el plan de Exterior del servicio publicado. Reglas B30608B9 → A9E3E9CF verificadas. Prueba HTTP y emulador con datos ficticios y reglas completas, cierre y baja con sus negativas por permiso. Sin baja real como prueba. Sin publicar interfaz V4. La prueba stable-inverse anterior esperaba retirar OT y Agenda, contrato sustituido.
