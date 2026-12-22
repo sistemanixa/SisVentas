@@ -6557,3 +6557,7 @@ En pantallas táctiles y angostas la lista y las acciones de QR comparten el des
 ## V3.25.13 · OT
 
 Los servicios derivados se muestran sin modificar la orden en memoria. Se consultan en paralelo la fila del catálogo y su identidad. El renglón provisional no se suma al importe hasta verificar el precio.
+
+## Adicionales de reclamo · V3.25.14 y V4
+
+El unitario de los adicionales nuevos se alinea con el cociente usado por el servicio sólo ante diferencias de precisión binaria y totales idénticos en centavos. Sin cambios de permisos ni de importes históricos.

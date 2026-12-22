@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {fixture}=require('./helpers/ot-additional-products-fixture.cjs');
+const policy=require('../cotizador/ot-additional-products-policy');
+const writer=require('../js/core/sale-writer.v1').create({SVCommercialDocument:{preserve:r=>r},SVSaleCosts:require('../js/core/sale-costs.v1').create({})});
+for(const role of ['admin','administrativo'])test('Reclamo con visita, extensor y 20 metros · '+role,async()=>{
+ const f=fixture(role),v=f.body.value,s=f.rows[f.salePath],mat=v[f.otPath+'/materiales'][0],item=v[f.salePath+'/items'][1];
+ const lines=[[1,60892.79,46840.61],[20,1608.33,1237.18]];
+ const rows=lines.map(([qty,punit,cost],i)=>({...item,cod:'P'+i,qty,punit,sub:Math.round(qty*punit*100)/100,costoUnitarioCompra:cost}));
+ v[f.otPath+'/materiales']=rows.map(x=>({...mat,productoKey:x.cod,cod:x.cod,qty:x.qty,cantidad:x.qty,vendida:x.qty,punit:x.punit,sub:x.sub}));
+ const sale=writer.prepare({items:s.items.concat(rows)},s,null,{preserveOriginalItems:true});
+ for(const k of ['items','subtotal','iva','total','descuento'])v[f.salePath+'/'+k]=sale[k];
+ assert.deepEqual(sale.items[0],s.items[0]);
+ assert.equal(sale.items[2].costoTotalCompra,24743.60);
+ assert.equal(sale.items[2].sub,32166.60);
+ const issued=await policy.issue(f),checks=[];
+ await policy.verify({...f,...issued,scope:{get:f.read,beforeCommit:x=>checks.push(x)}});
+ await checks[0]({readFresh:f.read,readFreshAsUser:f.readAsUser});
+ const extra=writer.prepare({items:rows},null);
+ assert.equal(extra.items[1].costoTotalCompra,24743.60);
+ sale.items[2].costoUnitarioCompra+=.01;
+ await assert.rejects(policy.issue(f),/verificar la OT/);
+});
