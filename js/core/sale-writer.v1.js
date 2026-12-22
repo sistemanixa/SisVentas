@@ -48,6 +48,18 @@
    if(!baseline){next.ventaFormatoVersion=1;if(!next.creadorOriginalUid&&!next.creadorOriginalNombre&&root.SVCommercialOwnership?.stamp)next=root.SVCommercialOwnership.stamp(next);}
    root.garantiaSnapshotVenta?.(next);
    for(const [key,row]of retained)if(next.items&&Object.hasOwn(next.items,key))next.items[key]=row;
+   // El servicio de adicionales reconstruye el unitario desde el total.
+   // Igualar sólo el ruido binario del cociente, nunca diferencias comerciales.
+   if(!baseline||preserveOriginalItems)for(const [key,row] of Object.entries(next.items||{})){
+    if(retained.has(key)||row.adicionalOT!==true||!(row.qty>0)||!Number.isFinite(row.costoTotalCompra))continue;
+    const unitFromTotal=row.costoTotalCompra/row.qty;
+    if(!Number.isFinite(unitFromTotal)||unitFromTotal<0||Money.product(unitFromTotal,row.qty)!==row.costoTotalCompra)continue;
+    for(const field of ['costoUnitarioCompra','costoUnitarioPresupuestado']){
+     const unit=row[field];
+     if(Number.isFinite(unit)&&unit>=0&&Math.abs(unit-unitFromTotal)<=Number.EPSILON*Math.max(unit,unitFromTotal)
+       &&Money.product(unit,row.qty)===row.costoTotalCompra)row[field]=unitFromTotal;
+    }
+   }
    if(preserveOriginalItems)for(const key of Object.keys(next.items||{}))if(!retained.has(key)){delete next.items[key].garantiaConfig;delete next.items[key].garantiaLinea;}
    return next;
   }

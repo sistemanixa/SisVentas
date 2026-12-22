@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-297101a057f6e2bd29a374db6096f3bd37376ad4a7683b1164e3338fe5a01f95';
+const BUILD_CACHE = CACHE + '-07553d65ed20f6eadf552b9d998f93df81eff5ff640a6fdb637b2ccf166684cc';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -153,7 +153,6 @@ const SHELL = [
   './js/modules/sale-cost-editor.v1.js?v=3.17.7',
   './js/core/sale-costs.v1.js?v=3.23.17',
   './js/core/budget-conversion-costs.v1.js?v=3.16.11',
-  './js/core/sale-writer.v1.js?v=4.0.0',
   './js/core/expense-state.v1.js?v=3.20.4',
   './js/core/salary-coverage-model.v1.js?v=3.20.12',
   './js/core/salary-coverage-read.v1.js?v=3.19.0',
@@ -412,6 +411,7 @@ const SHELL = [
   './js/modules/proposal-deck.js?v=3.25.12',
   './js/modules/private-finance-ui.js?v=4.0.0-min',
   './personal-finance.html?v=4.0.0-min',
+  './js/core/sale-writer.v1.js?v=4.0.0-metro1',
 ];
 
 self.addEventListener('install', (event) => {

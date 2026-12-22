@@ -7638,3 +7638,7 @@ Dashboard · Si la cobertura se invalida temporalmente, se retiran los importes 
 ## 22/12/2026 · Paridad local hasta V3.25.13
 
 Desde ed419bfb hasta 27f8572e se incorporaron cuotas y acciones de empleados, mínimo de tarjeta, selector de responsables, moneda e imágenes en propuestas, fotos del QR, gestos móviles y adicionales de OT sin modificar la orden por mostrar mano de obra. Se conservan las validaciones de V4, la campana y las consultas paralelas. Antes de publicar otra mejora de V3, cotejar su equivalente en V4 y registrar la revisión de ambos árboles. V4 sigue local.
+
+## Adicionales de reclamo · V3.25.14 y V4
+
+El unitario de los adicionales nuevos se alinea con el cociente usado por el servicio sólo ante diferencias de precisión binaria y totales idénticos en centavos. Sin cambios de permisos ni de importes históricos.
