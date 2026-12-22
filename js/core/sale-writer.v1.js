@@ -66,7 +66,7 @@
   // Todos los documentos comerciales terminan aquí. Los vínculos se confirman
   // en la misma escritura existente; no se separan venta, OT y presupuesto.
   async function commit({record,baseline,key,related={},relatedBaselines={},basePath='',partial=false,transaction,confirmLocal=false,readOriginal,purpose,productPoints}={}){
-   const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:purpose==='ot-additional-products',productPoints});check();
+   const check=session(),stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{preserveOriginalItems:['ot-additional-products','ot-additional-installed'].includes(purpose),productPoints});check();
    const localContext=confirmLocal?root.SVCommercialOwnership?.captureWriteContext?.('ventas'):null;
    if(transaction){
     const result=await root.fbRunTransaction(transaction.ref,current=>{check();return transaction.apply(current,clone(next));});check();return result;
@@ -78,7 +78,7 @@
    for(const p of Object.keys(updates))if(p===path||p.startsWith(path+'/')||path.startsWith(p+'/'))throw Error('La venta no puede escribirse dos veces en la misma operación.');
    const data=clone(next);delete data.fbKey;
    const correction=partial&&baseline&&Object.entries(relatedBaselines||{}).some(([p,ot])=>/^sisventas\/ordenes_trabajo\/[^/]+$/.test(p)&&Object.hasOwn(related,p+'/materiales')&&['completada','completado','finalizada','finalizado','con_observaciones','cerrada','cerrado','terminada','terminado'].includes(String(ot?.estado||'').toLowerCase()))&&[...Object.values(record.items||{}),...Object.values(baseline.items||{})].some(row=>/^mfix_[a-f0-9]{32}$/.test(row?.correccionMaterialId||''));
-   if(correction||purpose==='ot-additional-products'){const allowed=new Set(['items','subtotal','iva','total','descuento','audit']);for(const field of Object.keys(data))if(!allowed.has(field)){if(JSON.stringify(data[field])!==JSON.stringify(baseline[field]))throw Error('La corrección no puede cambiar otros datos de la venta.');delete data[field];}}
+   if(correction||['ot-additional-products','ot-additional-installed'].includes(purpose)){const allowed=new Set(['items','subtotal','iva','total','descuento','audit']);for(const field of Object.keys(data))if(!allowed.has(field)){if(JSON.stringify(data[field])!==JSON.stringify(baseline[field]))throw Error('La corrección no puede cambiar otros datos de la venta.');delete data[field];}}
    if(partial){for(const [field,value]of Object.entries(data))updates[path+'/'+field]=value;}
    else updates[path]=data;
    if(typeof root.SVLaborWrites?.atomic!=='function')throw Error('No está listo el guardado protegido de la venta.');

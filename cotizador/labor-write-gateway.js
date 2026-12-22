@@ -10,6 +10,7 @@ const SaleReturn=require('./sale-return-to-budget');
 const CommissionParticipant=require('./labor-commission-participant');
 const CommissionAssignment=require('./sale-commission-assignment');
 const CommissionWriteProof=require('./commission-write-proof');
+const Combined=require('./ot-additional-installed');
 const OTAdditional=require('./ot-additional-products-policy');
 const fail=(statusCode,message,code)=>Object.assign(Error(message),{statusCode,code});
 const forbidden=path=>/^(sv_labor_[^/]*|sv_commission_generation|sv_commission_events|sv_sale_delete_relations|sv_commercial_pages|sv_commercial_pages_config)(\/|$)/.test(path);
@@ -23,7 +24,7 @@ function validate(value,depth=0){
 function specific(path){
  parts(path);if(['sisventas','sisventas/config'].includes(path)||forbidden(path))throw fail(400,'Esta operación requiere guardar registros individuales');
 }
-function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseCommercialWrites=false}){
+function createLaborWriteGateway({installationEnabled=process.env.OT_LIFECYCLE_ENABLED==="true",installationPages=process.env.COMMERCIAL_PAGES_ENABLED==="true",auth,db,guard,store,enabled=false,purchaseCommercialWrites=false}){
  const affectedPath=typeof guard?.affects==='function'?path=>guard.affects(path):affected;
  async function authorize(req){
   if(!enabled)throw fail(503,'El nuevo circuito todavía no está habilitado');
@@ -41,7 +42,7 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseComm
   if(Buffer.byteLength(JSON.stringify(body))>16*1024*1024)throw fail(413,'El guardado supera el tamaño permitido');
   const costCorrection=body.purpose===CostCorrection.PURPOSE,saleReturn=body.purpose===SaleReturn.PURPOSE,commissionParticipant=body.purpose===CommissionParticipant.PURPOSE,commissionAssignment=body.purpose===CommissionAssignment.PURPOSE;
   const normalization=body.purpose==='relationship-normalization',removal=body.purpose==='expense-removal',bonus=body.purpose===BonusBatch.PURPOSE,sac=body.purpose===SACBatch.PURPOSE,sacMigration=body.purpose===SACBatch.MIGRATION_PURPOSE;
-  const otAdditional=body.purpose===OTAdditional.PURPOSE;
+  const installing=body.purpose===Combined.purpose,otAdditional=installing||body.purpose===OTAdditional.PURPOSE;
   if(body.purpose!==undefined&&(!(normalization||removal||bonus||sac||sacMigration||costCorrection||saleReturn||commissionParticipant||commissionAssignment||otAdditional)||body.kind!=='atomic'))throw fail(400,'Propósito de guardado inválido');
   let patch;
   if(['patch','atomic'].includes(body.kind)){
@@ -78,15 +79,15 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseComm
   const initialRead=async path=>(await db.ref(path).get()).val(),normalizationContext=normalization?await normalizationAccess(initialRead):null,removalContext=removal?await removalAccess(initialRead):null,bonusContext=bonus?await bonusAccess(initialRead):null,sacContext=sac||sacMigration?await sacAccess(initialRead):null;
   const saleReturnContext=saleReturn?await saleReturnAccess(initialRead):null;
   const commissionWriteProof=commissionParticipant||commissionAssignment?await CommissionWriteProof.issue({body,actor,read:initialRead}):null;
-  const otAdditionalContext=otAdditional?await OTAdditional.issue({actor,body:{...body,value:patch},read:initialRead,readAsUser:(path,a)=>store.readAsUser(path,a)}):null;
-  const result=await guard.run({uid:actor.uid,claims:actor.claims,mode:otAdditional?'command':'user',...(otAdditionalContext?{role:otAdditionalContext.role,permissionDigest:otAdditionalContext.permissionDigest,permissionRevision:otAdditionalContext.permissionRevision,recoverReceipt:true}:{}),...(commissionWriteProof?{commissionWriteProof}:{}),...(saleReturn?{...saleReturnContext,financialAction:'ventas.moverPresupuesto'}:{}),...(normalization?{...normalizationContext,financialAction:'mantenimiento.normalizar'}:{}),...(removal?{...removalContext,financialAction:'gastos.eliminar'}:{}),...(bonus?{...bonusContext,financialAction:'empleados.bonificar'}:{}),...(sac||sacMigration?{...sacContext,financialAction:sacMigration?'mantenimiento.migrar':'empleados.registrarHaberes'}:{}),opId:body.id,transportDigest:digest(body),operation:'legacy-'+body.kind,input:body},async scope=>{
+  const otAdditionalContext=otAdditional?await OTAdditional.issue({actor,body:{...body,purpose:OTAdditional.PURPOSE,value:patch},read:initialRead,readAsUser:(path,a)=>store.readAsUser(path,a)}):null;
+  const result=await guard.run({uid:actor.uid,claims:actor.claims,mode:otAdditional?'command':'user',...(otAdditionalContext?{role:otAdditionalContext.role,permissionDigest:otAdditionalContext.permissionDigest,permissionRevision:otAdditionalContext.permissionRevision,recoverReceipt:true}:{}),...(commissionWriteProof?{commissionWriteProof}:{}),...(saleReturn?{...saleReturnContext,financialAction:'ventas.moverPresupuesto'}:{}),...(normalization?{...normalizationContext,financialAction:'mantenimiento.normalizar'}:{}),...(removal?{...removalContext,financialAction:'gastos.eliminar'}:{}),...(bonus?{...bonusContext,financialAction:'empleados.bonificar'}:{}),...(sac||sacMigration?{...sacContext,financialAction:sacMigration?'mantenimiento.migrar':'empleados.registrarHaberes'}:{}),opId:body.id,transportDigest:digest(body),operation:'legacy-'+body.kind,input:body,...(installing?Combined.identityFor(actor,body,otAdditionalContext):{})},async scope=>{
    if(saleReturn&&digest(await saleReturnAccess(path=>scope.get(path)))!==digest(saleReturnContext))throw fail(409,'Los permisos cambiaron. Volvé a abrir la venta.','SV_LABOR_AUTH_CHANGED');
    if(normalization&&digest(await normalizationAccess(path=>scope.get(path)))!==digest(normalizationContext))throw fail(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
    if(removal&&digest(await removalAccess(path=>scope.get(path)))!==digest(removalContext))throw fail(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
    if(bonus&&digest(await bonusAccess(path=>scope.get(path)))!==digest(bonusContext))throw fail(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
    if((sac||sacMigration)&&digest(await sacAccess(path=>scope.get(path)))!==digest(sacContext))throw fail(409,'Los permisos cambiaron. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
    const scopedUserRead=async path=>{scope.assertActive();const visible=await store.readAsUser(path,actor);scope.assertActive();const current=await scope.get(path);if(digest(visible)!==digest(current))throw fail(409,'El registro cambió. Volvé a revisar.','SV_CAS_CONFLICT');return current;};
-   const otVerified=otAdditional?await OTAdditional.verify({proof:otAdditionalContext.proof,actor,body:{...body,value:patch},scope,readAsUser:scopedUserRead}):null;
+   const otVerified=otAdditional?await OTAdditional.verify({proof:otAdditionalContext.proof,actor,body:{...body,purpose:OTAdditional.PURPOSE,value:patch},scope,readAsUser:scopedUserRead}):null;
    const verifyExpected=async([path,hash])=>{
     // La lectura conserva el permiso del usuario, además del control de escritura
     // evaluado por Firebase para el PATCH final, nunca un resultado Admin público.
@@ -105,7 +106,7 @@ function createLaborWriteGateway({auth,db,guard,store,enabled=false,purchaseComm
    if(commissionParticipant)await CommissionParticipant.validate({scope,actor,body:{...body,value:patch}});
    if(commissionAssignment)await CommissionAssignment.validate({scope,actor,body:{...body,value:patch}});
    if(purchaseCommercialWrites)await LegacyPurchaseStock.protect(scope,patch);
-   await scope.update(patch);
+   await scope.update(installing?await Combined.install({scope,store,verified:otVerified,updates:patch,enabled:enabled&&installationEnabled,commercialPages:installationPages}):patch);
    return {ok:true,committed:true};
   });
   // El recibo guarda sólo la confirmación. No duplica ventas ni adjuntos; el

@@ -1,5 +1,5 @@
 // SisVentas PWA version publicada.
-window.SISVENTAS_PWA_VERSION = 'v3.25.14';
+window.SISVENTAS_PWA_VERSION = 'v3.25.15';
 
 // Única fuente de texto para todas las etiquetas visibles de versión.
 (function () {
@@ -19,3 +19,5 @@ window.SISVENTAS_PWA_VERSION = 'v3.25.14';
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { aplicarVersionSisVentas(document); });
   else aplicarVersionSisVentas(document);
 })();
+
+window.SV_OT_INSTALLED_V1 = true;
