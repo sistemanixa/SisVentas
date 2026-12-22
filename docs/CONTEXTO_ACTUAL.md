@@ -7634,3 +7634,7 @@ Servicio compartido cotizador-reclamos-3255 al 100%, imagen 87164c86 sobre 7661b
 Presupuesto aprobado por la misma cuenta administradora con cambios comerciales compatibles permite confirmar el reemplazo y coteja nuevamente la versión. Sin atribuir diferencias a terceros. En OT se comparan ramas persistidas, se retira el aviso ante igualdad y se reconocen notas ya pintadas sin ignorar cambios simultáneos de estado. No agrega consultas en reposo. Validación local con datos ficticios, sin modificar permisos.
 
 Dashboard · Si la cobertura se invalida temporalmente, se retiran los importes y subtítulos, se mantiene la escucha y se recarga al recuperarse. Prueba aislada antes agotó 6 s y después recuperó las tres tarjetas en ambas versiones. Sin sondeos.
+
+## 22/12/2026 · Paridad local hasta V3.25.13
+
+Desde ed419bfb hasta 27f8572e se incorporaron cuotas y acciones de empleados, mínimo de tarjeta, selector de responsables, moneda e imágenes en propuestas, fotos del QR, gestos móviles y adicionales de OT sin modificar la orden por mostrar mano de obra. Se conservan las validaciones de V4, la campana y las consultas paralelas. Antes de publicar otra mejora de V3, cotejar su equivalente en V4 y registrar la revisión de ambos árboles. V4 sigue local.

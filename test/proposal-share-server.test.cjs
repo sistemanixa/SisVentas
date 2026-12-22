@@ -40,3 +40,25 @@ test('server-local scene captions stay equivalent to the canonical presentation 
 
 test('authority revoked while storing never releases a capability and retires the unissued snapshot',async()=>{const f=fixture({authorize:({actor,authCalls})=>{if(authCalls===3)throw Object.assign(Error('Denied after storage'),{statusCode:403});return {...actor};}});await assert.rejects(f.api.create({},f.body),e=>e.statusCode===403);assert.deepEqual(f.writes,['create','revoke']);assert.equal([...f.stored.values()][0].revokedAt,f.at());f.sentinel();});
 test('selected reads and revalidation run in bounded batches without removing either pass',async()=>{let active=0,peak=0,reads=0;const rows=Object.fromEntries(Array.from({length:8},(_,i)=>['row'+i,budget('PP-FICTION-'+i)]));const api=createProposalShare({authorize:async()=>({uid:'fiction-user',role:'admin'}),readBudget:async(_,key)=>{active++;reads++;peak=Math.max(peak,active);try{await new Promise(setImmediate);return structuredClone(rows[key]);}finally{active--;}},store:{create:async()=>true,read:async()=>null,revoke:async()=>true}});await api.create({},{budgetKeys:Object.keys(rows),exchangeRate:1500,exchangeLabel:'Blue'});assert.equal(reads,16);assert.equal(peak,4);});
+
+test('shared deck keeps USD and a single cover without automatic photos',async()=>{
+ const f=fixture(),appearance={currency:'USD',images:false,cover:'data:image/jpeg;base64,'+Buffer.from([255,216,255,219,0,255,217]).toString('base64')};
+ const {token}=await f.api.create({},{...f.body,appearance});
+ const {proposals}=await f.api.read({token});
+ assert.deepEqual(proposals[0].appearance,appearance);
+ assert.equal(proposals[1].appearance,undefined);
+ for(const change of [{currency:'EUR'},{images:1},{cover:'https://invalid.invalid'},{cover:'data:image/jpeg;base64,AA=='},{extra:true}]){
+  await assert.rejects(f.api.create({},{...f.body,appearance:{...appearance,...change}}));
+ }
+ assert.equal(f.stored.size,1);
+});
+
+test('QR preserves three custom photos independently, rejects invalid pages and keeps viewer policy in sync',async()=>{
+ const f=fixture(),pic=i=>'data:image/jpeg;base64,'+Buffer.from([255,216,255,219,i,255,217]).toString('base64');
+ const appearance={currency:'ARS',images:false,cover:pic(1),page2:pic(2),page3:pic(3)};
+ const {token}=await f.api.create({},{...f.body,appearance});
+ assert.deepEqual((await f.api.read({token})).proposals[0].appearance,appearance);
+ for(const page of ['page2','page3'])for(const value of [null,'https://invalid.invalid','x'.repeat(112001)])await assert.rejects(f.api.create({},{...f.body,appearance:{...appearance,[page]:value}}));
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../propuestas-compartidas.html'),'utf8');
+ assert.ok(html.includes("img-src 'self' data:;"));
+});

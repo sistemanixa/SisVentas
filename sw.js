@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-61bc5f451fbbaf6f83dcde68d0ad38e684d9d6ddfd6c0580456b34b7b5725ab1';
+const BUILD_CACHE = CACHE + '-297101a057f6e2bd29a374db6096f3bd37376ad4a7683b1164e3338fe5a01f95';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -31,10 +31,7 @@ const SHELL = [
   './css/operation-feedback.css?v=3.24.22',
   './js/core/action-feedback.js?v=3.21.15',
   './js/core/product-media-source.v1.js?v=3.21.15',
-  './css/proposal-share.css?v=3.20.15',
   './js/core/proposal-presentation-context.js?v=3.20.15',
-  './js/core/proposal-slide.js?v=3.20.20',
-  './js/modules/proposal-share.js?v=3.21.1',
   './js/vendor/qrcodegen.js?v=3.20.15',
   './css/expense-clothing-form.css?v=3.20.13',
   './js/core/expense-clothing-model.js?v=3.20.13',
@@ -181,10 +178,8 @@ const SHELL = [
   './js/core/bonus-quantity-model.js?v=3.14.6',
   './css/bonus-grant.css?v=3.14.6',
   './css/budget-presentation.css?v=3.20.11',
-  './css/proposal-deck.css?v=3.21.1',
   './js/core/proposal-deck-model.js?v=3.20.15',
   './js/core/presentation-files.js?v=3.21.0',
-  './js/modules/proposal-deck.js?v=3.21.0',
   './js/core/budget-presentation-model.js?v=3.20.11',
   './js/modules/budget-presentation-view.js?v=4.0.0-hold1',
   './js/modules/budget-presentation.js?v=4.0.0-hold1',
@@ -229,7 +224,6 @@ const SHELL = [
   './',
   './index.html',
   './js/modules/paraguay-budget-margin.js?v=3.23.11',
-  './css/app.css?v=4.0.0-bell1',
   './css/loading-status.css?v=3.23.11',
   './css/v3-preview.css?v=4.0.0',
   './js/modules/budget-proposals.js?v=perf-31010',
@@ -303,20 +297,16 @@ const SHELL = [
   './js/modules/product-query-guard.js?v=3.6.17',
   './js/modules/business-break-even.js?v=3.18.4',
   './push-sw.js',
-  './js/modules/private-finance-portal.js?v=3.23.6',
-  './js/modules/private-finance-ui.js?v=3.25.3',
   './js/core/private-finance-model.js?v=3.22.6-cycle',
   './js/core/private-finance-pdf.js?v=3.23.8',
   './js/core/private-finance-import-queue.js?v=3.12.6',
   './css/private-finance.css?v=3.23.8',
-  './personal-finance.html?v=3.23.6',
   './js/core/product-ranking.js?v=3.12.17',
   './css/product-ranking.css?v=3.12.17',
   './js/modules/product-ranking-dialog.js?v=3.12.17',
   './js/core/connection-monitor.js?v=3.17.0',
   './js/core/commercial-ownership.js?v=4.0.0-f2bda7f0ae',
   './js/core/postventa-demand-proposal.js?v=3.22.15',
-  './js/modules/commercial-document-controls.js?v=3.23.19',
   './js/core/commission-generation.js?v=3.23.2',
   './js/core/error-monitor.js?v=3.12.0-text',
   './js/core/relation-compatibility.js?v=2.0.154',
@@ -411,6 +401,17 @@ const SHELL = [
   './js/modules/client-history-bootstrap.v1.js?v=3.19.1',
   './js/core/sale-economics-model.v1.js',
   './js/core/v4/client-group-commercial.js?v=4.0.0-99fca9d410',
+  './css/app.css?v=4.0.0-emp6',
+  './css/proposal-deck.css?v=3.25.12',
+  './css/proposal-share.css?v=3.25.10',
+  './js/modules/commercial-document-controls.js?v=people2',
+  './js/modules/employee-purchases.js?v=5',
+  './js/modules/private-finance-portal.js?v=4.0.0-min',
+  './js/core/proposal-slide.js?v=3.25.10',
+  './js/modules/proposal-share.js?v=3.25.10',
+  './js/modules/proposal-deck.js?v=3.25.12',
+  './js/modules/private-finance-ui.js?v=4.0.0-min',
+  './personal-finance.html?v=4.0.0-min',
 ];
 
 self.addEventListener('install', (event) => {

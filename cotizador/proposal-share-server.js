@@ -15,7 +15,7 @@ function createProposalShare({authorize,readBudget,store,now=Date.now,randomByte
  if(typeof authorize!=='function'||typeof readBudget!=='function'||typeof buildProposal!=='function'||!store||!['create','read','revoke'].every(k=>typeof store[k]==='function'))throw Error('Authenticated reader and atomic share store required');
  function clock(){const at=now();if(!Number.isSafeInteger(at)||at<0)throw fail(503,'No se pudo comprobar la vigencia del enlace.');return at;}
  async function create(identity,body){
-  if(!exact(body,['budgetKeys','exchangeRate','exchangeLabel','ttlHours'])||!Array.isArray(body.budgetKeys)||!body.budgetKeys.length||body.budgetKeys.length>12||body.budgetKeys.some(k=>!validKey(k))||new Set(body.budgetKeys).size!==body.budgetKeys.length||typeof body.exchangeRate!=='number'||!Number.isFinite(body.exchangeRate)||body.exchangeRate<=0||body.exchangeRate>1e9||typeof body.exchangeLabel!=='string'||!body.exchangeLabel.trim()||body.exchangeLabel.length>160)throw fail(400,'Elegí entre 1 y 12 propuestas del mismo cliente.','PROPOSAL_SHARE_INPUT');
+  if(!exact(body,['budgetKeys','exchangeRate','exchangeLabel','ttlHours','appearance'])||!Array.isArray(body.budgetKeys)||!body.budgetKeys.length||body.budgetKeys.length>12||body.budgetKeys.some(k=>!validKey(k))||new Set(body.budgetKeys).size!==body.budgetKeys.length||typeof body.exchangeRate!=='number'||!Number.isFinite(body.exchangeRate)||body.exchangeRate<=0||body.exchangeRate>1e9||typeof body.exchangeLabel!=='string'||!body.exchangeLabel.trim()||body.exchangeLabel.length>160)throw fail(400,'Elegí entre 1 y 12 propuestas del mismo cliente.','PROPOSAL_SHARE_INPUT');
   const ttl=body.ttlHours===undefined?24:body.ttlHours;if(!Number.isInteger(ttl)||ttl<1||ttl>168)throw fail(400,'La vigencia debe ser entre 1 y 168 horas.','PROPOSAL_SHARE_INPUT');
   const actor=actorValid(await authorize(identity,'create',{budgetKeys:[...body.budgetKeys]}));
   const records=await batch(body.budgetKeys,key=>readBudget(identity,key));
@@ -23,8 +23,10 @@ function createProposalShare({authorize,readBudget,store,now=Date.now,randomByte
   // Every proposal must have one actual common customer reference. A display
   // name, or a chain of unrelated aliases, never proves client membership.
   let refs=clientRefs(records[0]);for(const record of records.slice(1))refs=refs.filter(ref=>clientRefs(record).includes(ref));if(!refs.length)throw fail(409,'Elegí propuestas del mismo cliente.');
+  const appearance=body.appearance===undefined?null:Model.appearance(body.appearance);
   const options={exchangeRate:body.exchangeRate,exchangeLabel:body.exchangeLabel};
   const proposals=records.map(r=>Model.publicProposal(buildProposal(r,options)));
+  if(appearance)proposals[0].appearance=appearance;
   if(Buffer.byteLength(JSON.stringify(proposals),'utf8')>512*1024)throw fail(413,'Las propuestas superan el tamaño permitido.');
   await batch(body.budgetKeys,async(key,i)=>{const latest=await readBudget(identity,key);if(canonical(latest)!==canonical(records[i]))throw fail(409,'Una propuesta cambió. Volvé a seleccionarlas.','PROPOSAL_SHARE_CONFLICT');});
   const fresh=actorValid(await authorize(identity,'create',{budgetKeys:[...body.budgetKeys]}));if(canonical(fresh)!==canonical(actor))throw fail(403,'Los permisos cambiaron. Volvé a ingresar.','PROPOSAL_SHARE_FORBIDDEN');
