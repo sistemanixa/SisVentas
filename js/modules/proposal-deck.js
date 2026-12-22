@@ -14,8 +14,15 @@
  function top(s,title){s.body.replaceChildren();s.body.append(node('h2','sv-pd-heading',title));s.footer.replaceChildren();}
  function art(parent,record,dto,a){const src=a?.cover||(a?.images===false?'':photo(record,dto,true));if(src){const img=node('img');img.src=src;img.alt='Imagen de la propuesta';img.referrerPolicy='no-referrer';img.loading='lazy';img.decoding='async';parent.append(img);}else parent.append(node('div','sv-pd-cover-art','NIXA'));}
  async function coverData(file,maxLength){
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10*1024*1024)throw Error('Elegí una imagen JPG, PNG o WebP de hasta 10 MB.');
-  const pic=await createImageBitmap(file);
+  if(file.size>20*1024*1024)throw Error('Elegí una foto de hasta 20 MB.');
+  if(!/^image\/(jpeg|png|webp|heic|heif|avif|jpg)$/i.test(file.type)&&!(!file.type&&/\.(jpe?g|webp|png|heic|heif|avif)$/i.test(file.name)))throw Error('Elegí una foto compatible, por ejemplo JPG o PNG.');
+  let pic,url;
+  try{if(typeof createImageBitmap==='function')pic=await createImageBitmap(file);}catch{}
+  if(!pic){
+   url=URL.createObjectURL(file);pic=new Image();
+   try{await new Promise((resolve,reject)=>{pic.onload=resolve;pic.onerror=reject;pic.src=url;});}
+   catch{URL.revokeObjectURL(url);throw Error('El celular no pudo leer esa foto. Probá con una copia JPG.');}
+  }
   try{
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
    for(const limit of [1600,1280,960,720,480]){
@@ -28,7 +35,7 @@
     }
    }
    throw Error('Probá con una imagen más chica.');
-  }finally{pic.close();}
+  }finally{pic.close?.();if(url)URL.revokeObjectURL(url);}
  }
  function appearancePanel(s,sync,selected){
   const panel=node('div','sv-pd-options'),currency=node('select'),images=node('input'),message=node('small');
@@ -44,17 +51,17 @@
   panel.append(moneyLabel,photoLabel,slots,message);
   for(const [field,label,name] of [['cover','Portada','portada'],['page2','Página 2 · La propuesta','imagen de página 2'],['page3','Página 3 · Equipos y servicios','imagen de página 3']]){
    const slot=node('div','sv-pd-photo-slot'),file=node('input'),preview=node('img');
-   const upload=button('',()=>file.click()),clear=button('Quitar',()=>save(''));
-   file.type='file';file.accept='image/jpeg,image/png,image/webp';file.hidden=true;
+   const upload=node('label','sv-pd-file-target'),caption=node('span'),clear=button('Quitar',()=>save(''));
+   file.type='file';file.accept='image/*';upload.append(caption,file);
    preview.alt=label;clear.setAttribute('aria-label','Quitar '+name);
 
-   slot.append(node('strong','',label),file,upload,preview,clear);slots.append(slot);
+   slot.append(node('strong','',label),upload,preview,clear);slots.append(slot);
    function key(){return 'sv.proposal.'+field+':'+JSON.parse(s.context).uid+':'+JSON.stringify([...selected].sort());}
    function refresh(){
     preview.hidden=clear.hidden=!s.appearance[field];clear.disabled=!!s.readingCover;
     if(s.appearance[field])preview.src=s.appearance[field];else preview.removeAttribute('src');
-    upload.textContent=s.appearance[field]?'Cambiar '+name:'Cargar '+name;
-    upload.disabled=!selected.size||!!s.readingCover;
+    caption.textContent=s.appearance[field]?'Cambiar '+name:'Cargar '+name;
+    file.setAttribute('aria-label',caption.textContent);file.disabled=!selected.size||!!s.readingCover;
    }
    function save(data){
     s.appearance[field]=data;refresh();message.textContent='';
@@ -80,8 +87,8 @@
 
   }
   s.refreshAppearance=()=>{
-   for(const refresh of refreshers)refresh();
-   if(!message.textContent)message.textContent=selected.size?'Las fotos se guardan en este navegador para la selección actual y se incluyen en el QR y el PDF.':'Seleccioná una propuesta para cargar fotos.';
+   slots.hidden=!selected.size;for(const refresh of refreshers)refresh();
+   if(!message.textContent)message.textContent=selected.size?'Las fotos se guardan en este navegador para la selección actual y se incluyen en el QR y el PDF.':'Marcá abajo una propuesta para habilitar las fotos de portada y de las páginas 2 y 3.';
   };
   return panel;
  }
@@ -98,7 +105,7 @@
  }
  async function hydrateChooser(s){
   if(!valid(s)||s.busy)return;top(s,'Elegí las propuestas que querés presentar');setBusy(s,'Cargando propuestas…');
-  try{const choices=[],cache=new Map(),records=s.options.records.filter(r=>M().validKey(r.fbKey)&&r.eliminado!==true),keys=new Set();if(records.length>50)throw Error('Filtrá el listado para presentar hasta 50 propuestas visibles.');const fx=s.options.rate();for(let i=0;i<records.length;i++){const key=records[i].fbKey;if(keys.has(key))continue;keys.add(key);setBusy(s,'Cargando propuesta '+(i+1)+' de '+records.length+'…');const record=await read(s,key);if(record._svListSummary||record._svPagedSummary||record.eliminado===true||!record.items)throw Error('No se pudo consultar el presupuesto completo.');const dto=s.options.build(record,fx);cache.set(key,record);choices.push({record,dto});}if(!valid(s))return;s.originals=cache;s.choices=choices;setBusy(s,'');chooser(s);}
+  try{const choices=[],cache=new Map(),records=s.options.records.filter(r=>M().validKey(r.fbKey)&&r.eliminado!==true),keys=new Set();if(records.length>50)throw Error('Filtrá el listado para presentar hasta 50 propuestas visibles.');const fx=s.options.rate();for(let i=0;i<records.length;i++){const key=records[i].fbKey;if(keys.has(key))continue;keys.add(key);setBusy(s,'Cargando propuesta '+(i+1)+' de '+records.length+'…');const record=await read(s,key);if(record._svListSummary||record._svPagedSummary||record.eliminado===true||!record.items)throw Error('No se pudo consultar el presupuesto completo.');const dto=s.options.build(record,fx);cache.set(key,record);choices.push({record,dto});}if(!valid(s))return;s.originals=cache;s.choices=choices;if(choices.length===1)s.selected=new Set([choices[0].record.fbKey]);setBusy(s,'');chooser(s);}
   catch(e){if(valid(s)){setBusy(s,'');s.status.textContent=e.message||'No se pudieron cargar las propuestas.';s.footer.append(button('Reintentar',()=>hydrateChooser(s)));}}
  }
  async function read(s,key){if(!valid(s))throw Error('La sesión cambió.');const record=await s.options.readRecord(key);if(!valid(s))throw Error('La sesión cambió.');if(!record||record.fbKey&&record.fbKey!==key)throw Error('El presupuesto ya no está disponible.');return {...record,fbKey:key};}
@@ -132,7 +139,7 @@
  function open(options){
   if(!options?.context?.().allowed||!M()||!Array.isArray(options.records)||typeof options.readRecord!=='function'||typeof options.build!=='function'||typeof options.rate!=='function')return;close();
   const dialog=node('dialog','sv-pd-dialog'),frame=node('div','sv-pd-frame'),header=node('header','sv-pd-header'),brand=node('strong','sv-pd-brand','NIXA'),status=node('p','sv-pd-status'),exit=button('Cerrar',()=>{if(active?.deck&&!active.busy&&valid(active))menu(active);else close();}),body=node('main','sv-pd-body'),footer=node('footer','sv-pd-footer');brand.append(node('small','','Tecnología para tu espacio'));status.setAttribute('role','status');status.setAttribute('aria-live','polite');exit.dataset.pdClose='1';dialog.setAttribute('aria-label','Presentar propuestas');header.append(brand,status,exit);frame.append(header,body,footer);dialog.append(frame);const s={options,dialog,body,footer,status,context:JSON.stringify(options.context()),focus:document.activeElement,lock:[document.documentElement,document.body].map(n=>[n,n.style.getPropertyValue('overflow'),n.style.getPropertyPriority('overflow')])};active=s;
-  dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();close();});dialog.addEventListener('close',()=>{if(active===s)close();});dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Tab'){const controls=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length&&!n.closest('[inert]'));const first=controls[0],last=controls.at(-1);if(e.shiftKey&&(document.activeElement===first||!dialog.contains(document.activeElement))){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(document.activeElement===last||!dialog.contains(document.activeElement))){e.preventDefault();first?.focus();}return;}if(!valid(s)||s.busy||!s.deck||e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight'&&s.page<s.deck.pages.length-1){e.preventDefault();s.page++;show(s);}if(e.key==='ArrowLeft'&&s.page>0){e.preventDefault();s.page--;show(s);}});let touch=null;
+  dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();close();});dialog.addEventListener('close',()=>{if(active===s)close();});dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Tab'){const controls=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length&&!n.closest('[inert]'));const first=controls[0],last=controls.at(-1);if(e.shiftKey&&(document.activeElement===first||!dialog.contains(document.activeElement))){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(document.activeElement===last||!dialog.contains(document.activeElement))){e.preventDefault();first?.focus();}return;}if(!valid(s)||s.busy||!s.deck||e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight'&&s.page<s.deck.pages.length-1){e.preventDefault();s.page++;show(s);}if(e.key==='ArrowLeft'&&s.page>0){e.preventDefault();s.page--;show(s);}});let touch=null;
   body.addEventListener('wheel',e=>{if(!s.deck||s.busy||!valid(s)||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,button,a')||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;e.preventDefault();const now=Date.now();if(s.wheelAt&&now-s.wheelAt<450)return;if(now-(s.wheelEventAt||0)>180)s.wheelDelta=0;s.wheelEventAt=now;s.wheelDelta=(s.wheelDelta||0)+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);if(Math.abs(s.wheelDelta)<50)return;const page=Math.max(0,Math.min(s.deck.pages.length-1,s.page+(s.wheelDelta>0?1:-1)));s.wheelDelta=0;s.wheelAt=now;if(page!==s.page){s.page=page;show(s);}},{passive:false});
   body.addEventListener('touchstart',e=>{const touches=e.touches||e.changedTouches;touch=null;if(touches.length!==1||e.target.closest('button,input,select,textarea,a')||root.getSelection?.().toString())return;const t=touches[0];touch={x:t.clientX,y:t.clientY||0};},{passive:true});
   body.addEventListener('touchcancel',()=>{touch=null;},{passive:true});

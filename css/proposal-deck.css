@@ -148,3 +148,10 @@
 .sv-pd-photo-slot .btn{white-space:normal;font-size:13px;padding:7px 10px}
 .sv-pd-items.sv-pd-illustrated .sv-pd-items-region{width:56%}
 .sv-pd-illustrated .sv-pd-items-photo{position:absolute;left:62.5%;top:29.5%;height:60%;width:33.125%;object-fit:cover;object-position:center;border-radius:1cqw}
+
+/* The actual file input receives the tap, including in installed mobile apps. */
+.sv-pd-options .sv-pd-file-target{position:relative;display:flex;flex:1 1 auto;min-height:46px;justify-content:center;overflow:hidden;border-radius:9px;background:#23483e;color:#edfff9;border:1px solid #50977f;text-align:center;font-size:14px;cursor:pointer}
+.sv-pd-file-target span{padding:8px;pointer-events:none}
+.sv-pd-options .sv-pd-file-target input[type=file]{display:block!important;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer;touch-action:manipulation;font-size:16px}
+.sv-pd-file-target:focus-within{outline:2px solid #86efd2;outline-offset:2px}
+.sv-pd-file-target:has(:disabled){opacity:.6}

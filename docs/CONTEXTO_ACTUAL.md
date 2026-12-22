@@ -6545,3 +6545,7 @@ Selector ARS/USD, imágenes automáticas y portada JPEG personalizada por usuari
 ## V3.25.10 · Fotos de propuestas · 22/12/2026
 
 Portada y fotos opcionales independientes en páginas 2 y 3. Se mantiene la clave de portada anterior. El visor admite imágenes embebidas tanto en la política HTTP como en la del HTML. El límite del documento sigue en 512 KiB.
+
+## V3.25.11 · Selector de imágenes móvil
+
+La selección única queda marcada al abrir. El campo de archivo recibe directamente el toque en cada página. Se conserva la asociación de imágenes por usuario y selección en el navegador.
