@@ -87,9 +87,10 @@
       const kind=identity(original,productKey),lane='sv_product_picker_search/v1';
       const [groupKey,{value:config}]=await Promise.all([digest(subtle,kind),read(lane+'/config')]);
       if(config?.ready!==true||config.schema!==1||config.modelHash!==modelHash||!key(config.generation))throw error('NOT_READY','La búsqueda todavía no está disponible.');
-      const {value:projection}=await read(lane+'/rows/'+productKey);
+      const [{value:projection},{value:group}]=await Promise.all([
+        read(lane+'/rows/'+productKey),read(lane+'/identities/'+groupKey,{query:{limitToFirst:3}})
+      ]);
       if(projection?.productKey!==productKey||projection.active!==true)throw error('REVIEW','Volvé a buscar el producto.');
-      const {value:group}=await read(lane+'/identities/'+groupKey,{query:{limitToFirst:3}});
       const ids=Object.keys(group||{});
       if(ids.length<1||ids.length>=3||group[productKey]!==true||ids.some(id=>!key(id)||group[id]!==true))throw error('REVIEW','Volvé a buscar el producto. Su referencia todavía requiere revisión.');
       const aliases=ids.filter(id=>id!==productKey);

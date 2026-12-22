@@ -6553,3 +6553,7 @@ La selección única queda marcada al abrir. El campo de archivo recibe directam
 ## V3.25.12 · Desplazamiento táctil
 
 En pantallas táctiles y angostas la lista y las acciones de QR comparten el desplazamiento vertical. El gesto horizontal queda reservado para las diapositivas.
+
+## V3.25.13 · OT
+
+Los servicios derivados se muestran sin modificar la orden en memoria. Se consultan en paralelo la fila del catálogo y su identidad. El renglón provisional no se suma al importe hasta verificar el precio.
