@@ -131,3 +131,12 @@
 .sv-pd-pdf-progress button{display:block;margin:10px auto 0}
 @media(max-width:1100px){.sv-pd-footer.is-exporting{grid-template-columns:1fr 1fr;gap:10px}.sv-pd-footer.is-exporting .sv-pd-pdf-progress{grid-column:1/-1;grid-row:1}}
 @media(max-width:550px){.sv-pd-footer.is-exporting{grid-template-columns:1fr}.sv-pd-footer.is-exporting .sv-pd-share-action{justify-self:center}.sv-pd-pdf-progress{padding:4px 8px}}
+
+.sv-pd-options{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;padding:16px 18px;margin:0 0 18px;background:#132138;color:#f3f7ff;border:1px solid #324667;border-radius:14px;font-size:14px}
+.sv-pd-options label{display:flex;align-items:center;gap:10px;margin:0;color:inherit;font-weight:600}
+.sv-pd-options select{width:auto;padding:9px 12px;border:1px solid #52688a;border-radius:8px;background:#0c1628;color:#fff;font:inherit}
+.sv-pd-options input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#72dac3}
+.sv-pd-options img{width:72px;height:46px;object-fit:cover;border-radius:6px}
+.sv-pd-options [hidden]{display:none!important}
+.sv-pd-options small{flex-basis:100%;color:#bdd0e8;font-size:13px}
+@media(max-width:560px){.sv-pd-options label{flex-basis:100%;justify-content:flex-start}.sv-pd-options{gap:12px}}
