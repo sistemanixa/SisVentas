@@ -6541,3 +6541,7 @@ Pruebas locales con datos ficticios de sueldo, pago extra, mes duplicado y neto 
 ## V3.25.9 · Presentar propuestas · 22/12/2026
 
 Selector ARS/USD, imágenes automáticas y portada JPEG personalizada por usuario y selección en este navegador. Plantilla compartida con PDF. El visor propuestas-qr debe actualizarse primero. La portada viaja una sola vez en la primera propuesta del enlace y caduca con él. Enlaces anteriores conservan pesos y las imágenes predeterminadas. Sin cambios de presupuestos ni de cotización.
+
+## V3.25.10 · Fotos de propuestas · 22/12/2026
+
+Portada y fotos opcionales independientes en páginas 2 y 3. Se mantiene la clave de portada anterior. El visor admite imágenes embebidas tanto en la política HTTP como en la del HTML. El límite del documento sigue en 512 KiB.

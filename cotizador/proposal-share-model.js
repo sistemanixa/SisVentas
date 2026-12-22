@@ -10,16 +10,18 @@ function text(value,max,required=false){if(typeof value!=='string'||value.length
 function amount(value){if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER)throw failure();return value;}
 function amounts(value){if(!object(value))throw failure();return Object.fromEntries(['subtotal','discount','iva','total'].map(k=>[k,amount(value[k])]));}
 function appearance(v){
- if(!object(v)||Object.keys(v).some(k=>!['currency','cover','images'].includes(k))||
+ if(!object(v)||Object.keys(v).some(k=>!['currency','cover','images','page2','page3'].includes(k))||
     !['ARS','USD'].includes(v.currency)||typeof v.images!=='boolean'||typeof v.cover!=='string'||v.cover.length>220000)throw failure();
- if(v.cover){
+ for(const field of ['cover','page2','page3']){
+  const photo=v[field];if(photo===undefined||photo==='')continue;
+  if(typeof photo!=='string'||photo.length>(field==='cover'?220000:112000))throw failure();
   const prefix='data:image/jpeg;base64,';
-  if(!v.cover.startsWith(prefix))throw failure();
-  const data=Buffer.from(v.cover.slice(prefix.length),'base64');
+  if(!photo.startsWith(prefix))throw failure();
+  const data=Buffer.from(photo.slice(prefix.length),'base64');
   if(data.length<5||data.readUIntBE(0,3)!==0xffd8ff||data.readUInt16BE(data.length-2)!==0xffd9||
-     prefix+data.toString('base64')!==v.cover)throw failure();
+     prefix+data.toString('base64')!==photo)throw failure();
  }
- return {currency:v.currency,images:v.images,cover:v.cover};
+ return {currency:v.currency,images:v.images,cover:v.cover,...(v.page2?{page2:v.page2}:{}),...(v.page3?{page3:v.page3}:{})};
 }
 function publicProposal(value){
  if(!object(value)||!Array.isArray(value.items)||!value.items.length||value.items.length>200||!object(value.money)||!object(value.exchange)||!object(value.scene))throw failure();

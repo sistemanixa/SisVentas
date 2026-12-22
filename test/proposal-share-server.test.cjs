@@ -52,3 +52,13 @@ test('shared deck keeps USD and a single cover without automatic photos',async()
  }
  assert.equal(f.stored.size,1);
 });
+
+test('QR preserves three custom photos independently, rejects invalid pages and keeps viewer policy in sync',async()=>{
+ const f=fixture(),pic=i=>'data:image/jpeg;base64,'+Buffer.from([255,216,255,219,i,255,217]).toString('base64');
+ const appearance={currency:'ARS',images:false,cover:pic(1),page2:pic(2),page3:pic(3)};
+ const {token}=await f.api.create({},{...f.body,appearance});
+ assert.deepEqual((await f.api.read({token})).proposals[0].appearance,appearance);
+ for(const page of ['page2','page3'])for(const value of [null,'https://invalid.invalid','x'.repeat(112001)])await assert.rejects(f.api.create({},{...f.body,appearance:{...appearance,[page]:value}}));
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../propuestas-compartidas.html'),'utf8');
+ assert.ok(html.includes("img-src 'self' data:;"));
+});
