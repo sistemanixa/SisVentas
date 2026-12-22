@@ -155,3 +155,16 @@
 .sv-pd-options .sv-pd-file-target input[type=file]{display:block!important;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer;touch-action:manipulation;font-size:16px}
 .sv-pd-file-target:focus-within{outline:2px solid #86efd2;outline-offset:2px}
 .sv-pd-file-target:has(:disabled){opacity:.6}
+
+/* One scrolling surface for the chooser and the QR menu on touch screens. */
+@media(max-width:820px),(pointer:coarse){
+ .sv-pd-frame:has(.sv-pd-grid){overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
+ .sv-pd-frame:has(.sv-pd-grid)>.sv-pd-header{flex:none;position:sticky;top:0;z-index:3}
+ .sv-pd-frame:has(.sv-pd-grid)>.sv-pd-body{flex:1 0 auto;overflow:visible;min-width:0}
+ .sv-pd-frame:has(.sv-pd-grid)>.sv-pd-footer{flex:none;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .sv-pd-frame:has(.sv-pd-options)>.sv-pd-footer{position:sticky;bottom:0;z-index:2}
+ .sv-pd-grid,.sv-pd-grid .sv-pd-card,.sv-pd-grid .sv-pd-card *{touch-action:pan-y pinch-zoom}
+ .sv-pd-grid .sv-pd-card{overflow:clip;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .sv-pd-grid .sv-pd-card img{pointer-events:none;-webkit-user-drag:none}
+ .sv-pd-grid .sv-pd-card,.sv-pd-file-target{scroll-margin-block:100px}
+}

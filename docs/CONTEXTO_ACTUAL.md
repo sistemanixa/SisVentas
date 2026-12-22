@@ -6549,3 +6549,7 @@ Portada y fotos opcionales independientes en páginas 2 y 3. Se mantiene la clav
 ## V3.25.11 · Selector de imágenes móvil
 
 La selección única queda marcada al abrir. El campo de archivo recibe directamente el toque en cada página. Se conserva la asociación de imágenes por usuario y selección en el navegador.
+
+## V3.25.12 · Desplazamiento táctil
+
+En pantallas táctiles y angostas la lista y las acciones de QR comparten el desplazamiento vertical. El gesto horizontal queda reservado para las diapositivas.
