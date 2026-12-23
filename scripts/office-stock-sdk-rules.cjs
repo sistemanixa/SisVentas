@@ -12,7 +12,7 @@ function candidate(source){
  const after="newData.parent().parent()",summary=after+".parent().parent().child('compras_resumen/inventario_operativo').child($z)";
  const fields=['general','_svReadRevision','_svReadOperation'];
  const prev=old+".child('general')",value=after+".child('general')",rev=after+".child('_svReadRevision').val()",prior=old+".child('_svReadRevision')";
- const tests=[auth,"!root.child('sv_labor_guard').exists()","!root.child('sv_client_group_fence').exists()","root.child('sv_labor_config/officeStockVersion').val()===1","root.child('sv_operational_read_config/ready').val()===true","root.child('sv_operational_read_config/schema').val()===1",
+ const tests=[auth,"!root.child('sv_purchase_commercial_active').exists()","(!root.child('sv_labor_config/sdkAdmissionPaused').exists()||root.child('sv_labor_config/sdkAdmissionPaused').val()===false)","!root.child('sv_labor_guard').exists()","!root.child('sv_client_group_fence').exists()","root.child('sv_labor_config/officeStockVersion').val()===1","root.child('sv_operational_read_config/ready').val()===true","root.child('sv_operational_read_config/schema').val()===1",
  "!data.exists()","newData.exists()","$op.matches(/^[a-f0-9-]{36}$/)","$z.matches(/^[-a-zA-Z0-9_]+$/)",product+".exists()",product+".child('eliminado').val()!==true",product+".child('activo').val()!==false",product+".child('estado').val()!=='inactivo'",product+".child('esManoDeObra').val()!==true",
  after+".child('_svReadOperation').val()===$op",value+".isNumber()",value+".val()>=0",value+".val()<=1000000000",value+".val()!=="+prev+".val()","(!"+old+".exists()||"+prev+".isNumber())",
  "(("+prior+".isNumber()&&"+rev+"==="+prior+".val()+1)||(!"+prior+".exists()&&"+rev+"===1))",
@@ -28,7 +28,9 @@ function candidate(source){
   "(!"+product+".child('tipo').exists()||!"+product+".child('tipo').val().matches(/^(servicio|mano de obra)$/i))",
   "(!"+product+".child('categoria').exists()||!"+product+".child('categoria').val().matches(/.*(servicio|mano de obra|instalaci[oó]n|configuraci[oó]n).*/i))");
  const only=names=>({...Object.fromEntries(names.split(' ').map(k=>[k,{'.validate':'!newData.hasChildren()'}])),$extra:{'.validate':false}});
- a.$op={'.write':tests.join('&&'),...only('tipo usuario usuarioUid motivo fecha cantidadAnterior anteriorDesconocida cantidadContada'),command:only('uid productKey reason quantity')};
+ // A legacy grant on the inventory parent may authorize a write before the leaf is checked.
+ // Enforce the full contract again at validation for every new SDK receipt.
+ a.$op={'.write':"auth!=null&&!data.exists()&&newData.exists()&&newData.child('usuarioUid').val()===auth.uid",'.validate':"data.exists()||(auth!=null&&auth.token.svLaborService===true&&auth.token.svOfficeStockVersion===1)||("+tests.join('&&')+")",...only('tipo usuario usuarioUid motivo fecha cantidadAnterior anteriorDesconocida cantidadContada'),command:only('uid productKey reason quantity')};
  for(const target of [stock,mirror])for(const f of fields){
   const leaf=target[f],post=target===stock?'newData.parent()':"newData.parent().parent().parent().parent().child('inventario_operativo').child($z)";
   const id=post+".child('_svReadOperation').val()";
