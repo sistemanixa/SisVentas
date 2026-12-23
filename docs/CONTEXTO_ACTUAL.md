@@ -7646,3 +7646,4 @@ Compras en cuotas. Primer pago calculado por diferencia entre precio y saldo ini
 ## Lector EAN en revisión
 
 Vista local de conteo y recepción. Vinculación independiente por EAN en sv_product_ean, alta única con permisos de stock. Chrome móvil y escritorio con cámara simulada. Reglas focales en emulador con alta, consulta y veto de sobrescritura. Falta verificar cámara real, reglas integrales y aprobación antes de publicar. V3 Exterior libre sigue experimental, con nueve diferencias en pruebas anteriores y contrato de aplicación pendiente. Sin activar cambios remotos.
+Conteo integrado en el lector, con consulta de disponible y confirmación en el mismo diálogo. Chrome con datos simulados, sin activar en producción. Queda abierto el diagnóstico del rechazo inicial 403.
