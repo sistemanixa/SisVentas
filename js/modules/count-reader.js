@@ -100,16 +100,30 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
   const save=q('[data-result] button'),delta=q('[data-result] small');
   let generation=0,baseline,command,saving=false;
   const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:6});
+  let mode;
+  const adding=()=>mode?.value==='add';
+  function total(){
+   const n=qty.valueAsNumber;
+   if(!adding()||!Number.isFinite(n))return n;
+   const before=baseline?.inventory?.general??0;
+   if(!Number.isSafeInteger(Math.round(before*1e6))||Math.abs(before*1e6-Math.round(before*1e6))>1e-5)return NaN;
+   return (Math.round(before*1e6)+Math.round(n*1e6))/1e6;
+  }
   function compare(){
-   const n=qty.valueAsNumber,ok=baseline&&qty.checkValidity()&&Number.isFinite(n)&&n>=0&&n<=1e9;
+   const n=total(),ok=baseline&&(!adding()||qty.valueAsNumber>0)&&qty.checkValidity()&&Number.isFinite(n)&&n>=0&&n<=1e9;
    const before=baseline?.inventory?.general;
    save.disabled=saving||!!ean||!ok||n===before;
-   delta.textContent=!ok?'':before==null?'Primer conteo':n===before?'Sin cambios':'Diferencia '+(n>before?'+':'−')+fmt(Math.abs(n-before));
+   delta.textContent=!ok?'':adding()?'Stock final '+fmt(n):before==null?'Primer conteo':n===before?'Sin cambios':'Diferencia '+(n>before?'+':'−')+fmt(Math.abs(n-before));
   }
   if(review){
    const group=document.createElement('div');group.className='cr-count';
    const label=qty.parentElement;label.firstChild.textContent='Nuevo stock verificado';
-   label.before(group);
+   mode=document.createElement('select');
+   mode.setAttribute('aria-label','Operación de stock');
+   mode.innerHTML='<option value="verify">Verificar stock</option><option value="add">Agregar unidades</option>';
+   mode.style.marginBottom='12px';
+   mode.onchange=()=>{label.firstChild.textContent=adding()?'Unidades a agregar':'Nuevo stock verificado';qty.value='';compare();qty.focus()};
+   label.before(mode,group);
    group.innerHTML='<label>Disponible actual<input readonly data-before></label>';
    group.append(label);
    qty.oninput=compare;save.textContent='Guardar conteo';
@@ -140,7 +154,7 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
    if(typeof src==='string'&&/^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,|\.\/|\/[^/])/i.test(src)){
     image.onload=()=>{image.hidden=false;};image.onerror=()=>{image.hidden=true;};image.src=src;
    }
-   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(review)loadCount(item);if(link.hidden)qty.focus();else link.focus();
+   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(review){mode.value='verify';mode.disabled=false;qty.parentElement.firstChild.textContent='Nuevo stock verificado';loadCount(item);}if(link.hidden)qty.focus();else link.focus();
   }
   function list(){
    select.replaceChildren(new Option('Elegí el producto',''));
@@ -219,16 +233,18 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
   };
   save.onclick=async()=>{
    if(!live())return d.close();
-   const n=qty.valueAsNumber;
+   const n=total();
    if(!selected||code.value.trim()!==raw||!qty.value||!qty.checkValidity()||!Number.isFinite(n)||n>1e9||Math.abs(n*1e6-Math.round(n*1e6))>1e-5){status.textContent='Revisá la cantidad.';return;}
    if(ean){status.textContent='Vinculá primero el código al producto.';return;}
    const item=selected;
    if(review){
     if(!baseline||saving||save.disabled)return;
-    const quantity=qty.value;
+    const quantity=adding()?String(n):qty.value;
+    if(adding()&&Math.abs(qty.valueAsNumber*1e6-Math.round(qty.valueAsNumber*1e6))>1e-5){status.textContent='Revisá los decimales.';return;}
     try{root.SVOfficeStockAdjustment.quantity(quantity)}catch(e){status.textContent=e.message;return;}
-    if(!command||command.quantity!==quantity)command={id:root.crypto.randomUUID(),productKey:item.key,quantity,reason:'Conteo por código',expectedHash:baseline.expectedHash};
-    const controls=[code,qty,select,filter,save,q('[data-close]'),q('[data-retry]')];
+    const reason=adding()?'Ingreso por código +'+qty.value:'Conteo por código';
+    if(!command||command.quantity!==quantity||command.reason!==reason)command={id:root.crypto.randomUUID(),productKey:item.key,quantity,reason,expectedHash:baseline.expectedHash};
+    const controls=[mode,code,qty,select,filter,save,q('[data-close]'),q('[data-retry]')];
     saving=true;controls.forEach(el=>el.disabled=true);save.textContent='Guardando…';
     let done=false;
     try{
@@ -245,7 +261,7 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
      status.textContent=e.message;
     }finally{
      saving=false;controls.forEach(el=>el.disabled=false);save.textContent='Guardar conteo';
-     if(done){qty.disabled=true;q('[data-retry]').focus()}else compare();
+     if(done){mode.disabled=qty.disabled=true;q('[data-retry]').focus()}else compare();
     }
     return;
    }

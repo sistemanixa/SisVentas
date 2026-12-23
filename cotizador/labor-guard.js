@@ -23,9 +23,16 @@ function jsonValue(value,depth){
  }
 }
 function affected(path){const p=parts(path);return ['sv_commission_generation','sv_commission_events'].includes(p[0])||p[0]==='sisventas'&&(p.length===1||domains.has(p[1])||p[1]==='config'&&(p.length===2||config.has(p[2])));}
-function validateFinancialContext(actor,profile,permissions){
+function validateFinancialContext(actor,profile,permissions,lease,patch){
  if(profile?.activo!==true)throw failure(403,'Usuario sin acceso');
  if(profile.rol!==actor.role)throw failure(409,'La sesión cambió. Volvé a revisar la operación.','SV_LABOR_AUTH_CHANGED');
+ if(actor.financialAction==='stock.ajustar'){
+  const policy=require('./office-stock-policy');
+  if(actor.operation!=='office-stock-adjustment'||policy.token(actor,lease).svOfficeStockVersion!==1)throw failure(403,'Falta el plan de conteo de oficina.');
+  const context=require('./office-stock').context(profile,permissions);
+  if(context.role!==actor.role||context.permissionRevision!==actor.permissionRevision||context.permissionDigest!==actor.permissionDigest)throw failure(409,'Los permisos cambiaron. Volvé a revisar el conteo.','SV_LABOR_AUTH_CHANGED');
+  policy.validate(actor,lease,patch);return;
+ }
  const actions={'soporte.resolver':['soporte','soporte','resolver',['admin']],'soporte.eliminar':['soporte','soporte','eliminar',['admin']],'ventas.eliminar':['venta','ventas','eliminar',['admin']],'ordenes.eliminar':['ordenes','ordenes','eliminar',['admin']],'ventas.moverPresupuesto':['venta','ventas','moverPresupuesto',['admin']],'ot.ajustarStockOficina':['ordentrabajo','ot','ajustarStockOficina',['admin']],'cobranzas.registrar':['cobranzas','cobranzas','registrar',['admin','administrativo']],'cobranzas.anular':['cobranzas','cobranzas','anular',['admin']],'gastos.administrar':['gastos','gastos','administrar',['admin','administrativo']],'gastos.eliminar':['gastos','gastos','eliminar',['admin']],'mantenimiento.normalizar':['configuracion','mantenimiento','normalizar',['admin']],'mantenimiento.migrar':['configuracion','mantenimiento','migrar',['admin']],'empleados.bonificar':['empleados','empleados','bonificar',['admin']],'empleados.registrarHaberes':['empleados','empleados','registrarHaberes',['admin']]},action=actor.financialAction==='ventas.eliminar.preparar'?['configuracion','mantenimiento','migrar',['admin']]:actions[actor.financialAction];
  if(!action||['gastos.eliminar','mantenimiento.migrar'].includes(actor.financialAction)&&profile.rol!=='admin')throw failure(403,'Acción financiera no autorizada');
  const [module,group,name,defaults]=action,cfg=permissions||{},override=cfg.acciones?.[group]?.[name];
@@ -244,13 +251,13 @@ function createLaborGuard({store,now=Date.now,uuid=crypto.randomUUID,leaseMs=300
     patch['sv_labor_receipts/'+opId]={fence:lease.fence,digest:requestDigest,actorUid:actor.uid,result:receiptResult,confirmedAt:now()};patch.sv_labor_guard=null;
     if((actor.mode==='user'||actor.mode==='command')&&actor.financialAction&&actor.financialAction!=='ventas.eliminar'){
      const checked=await Promise.allSettled([store.read('sv_chat_roles/'+actor.uid),store.read('sv_permisos/'+actor.role)]),failed=checked.find(value=>value.status==='rejected');live();
-     if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value);
+     if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value,lease,patch);
     }
     if(revalidateAdvancePeriod)await revalidateAdvancePeriod();
     for(const check of finalChecks){live();await check({assertActive:live,readFresh:path=>store.read(path),readFreshAsUser:path=>store.readAsUser(path,{uid:actor.uid,claims:actor.claims}),queryFresh:(...args)=>store.query(...args)});live();}
     if((actor.mode==='user'||actor.mode==='command')&&['ventas.eliminar','ventas.eliminar.preparar'].includes(actor.financialAction)){
      const checked=await Promise.allSettled([store.read('sv_chat_roles/'+actor.uid),store.read('sv_permisos/'+actor.role)]),failed=checked.find(value=>value.status==='rejected');live();
-     if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value);
+     if(failed)throw failed.reason;validateFinancialContext(actor,checked[0].value,checked[1].value,lease,patch);
     }
     const purchaseSourceShapeProof=require('./purchase-exterior-source-shape-authority').prepare(sourceShapePatch??relationsMaintenance.sourceShapePatch??{},patch,lease);
     live();await store.commit(patch,lease,{...actor,purchaseProjectionOperationId,purchaseCommercialProjectionProof,purchaseApprovalProof,purchaseSourceShapeProof,clientAccountsWriterVersion:clientAccounts&&commercialPages?1:0,clientHistoryWriterVersion:clientHistory?1:0,saleFinancialWriterVersion:financialMaintenance.maintained?1:0,saleDeleteRelationsWriterVersion:relationsMaintenance.maintained?1:0});completed=true;return result;

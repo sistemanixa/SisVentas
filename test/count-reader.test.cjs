@@ -24,12 +24,15 @@ test('Lector de stock: vincular, contar y revisar con acceso vigente',async()=>{
   await p.locator('[data-count-launch]').click();
   assert.ok(await d.evaluate(e=>e.scrollWidth<=e.clientWidth));
 
-  await d.locator('select').selectOption('0');
+  await d.locator('section select').selectOption('0');
   await d.locator('[data-link]').click();
   assert.equal(await p.evaluate(()=>links['sv_product_ean/4006381333931']),'p');
   await d.locator('[type=number]').fill('30');
   assert.equal(await d.locator('[data-before]').inputValue(),'1');
   assert.equal(await d.locator('small').innerText(),'Diferencia +29');
+  await d.getByLabel('Operación de stock').selectOption('add');
+  await d.locator('[type=number]').fill('29');
+  assert.equal(await d.locator('small').innerText(),'Stock final 30');
   assert.equal(await p.locator('dialog[open]').count(),1);
   for(let i=0;i<5;i++)await d.getByRole('button',{name:'Guardar conteo'}).click();
   assert.equal(await d.locator('[data-before]').inputValue(),'30');

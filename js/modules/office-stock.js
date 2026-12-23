@@ -21,7 +21,7 @@ function mount(host,{adapter,session}){
     const add=batch=>{for(const r of batch)if(r.productKey&&!r.invalid&&!r.review&&!r.canZero)catalog.set(r.productKey,r);};
     add(adapter.redecorate?adapter.redecorate(rows):rows);
     let next=rows.length?cursor:null;
-    if(next||!rows.length)do{
+    if(!root.SVDataReadiness?.status(['productos']).ready&&(next||!rows.length))do{
      if(seen.has(next))throw Error('No se pudo completar el listado.');
      seen.add(next);
      const page=await adapter.list({cursor:next,limit:50,query:''});
