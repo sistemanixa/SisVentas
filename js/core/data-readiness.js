@@ -315,7 +315,14 @@
       try{
         // Una recuperación explícita conserva página, filtros y formulario.
         // Sólo las pantallas a demanda tienen su mapa completo en la app.
-        if(['detalle','dashboard'].includes(name)&&global.SVCommercialPagesHost?.activeRoute?.()){
+        if(name==='cobranzas'&&global.SVCollectionsIndexedHost?.retry&&(!global.SVCommercialPagesHost?.ready||global.SVCollectionsIndexedHost.active())){
+          Promise.resolve(global.SVCollectionsIndexedHost.retry()).catch(report);
+        }
+        else if(name==='cuentacorriente'&&global.SVClientAccountHost?.claimed){
+          var account=global.SVClientAccountHost;
+          Promise.resolve(account.active()?account.refresh():account.ensure()).catch(report);
+        }
+        else if(['detalle','dashboard'].includes(name)&&global.SVCommercialPagesHost?.activeRoute?.()){
           Promise.resolve(global.SVCommercialPagesHost.ensure(true)).catch(report);
         }
         else if(demandPages.includes(name)&&typeof global.svReintentarDatosDePagina==='function'){

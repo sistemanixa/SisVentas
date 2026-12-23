@@ -26,3 +26,13 @@ test('cold in-flight hide/show requires real reload and rejects late previous re
 test('write confirmed while hidden forces actual refresh',async()=>{const f=fixture();await f.host.ensure();f.hide();f.emit('sisventas:commercial-write-confirmed');f.show();await flush();a.equal(f.counts.browse,2);});
 test('coverage watcher remains current across subsequent list request epochs',async()=>{const f=fixture();await f.host.ensure();const watch=f.watches.at(-1);await f.host.ensure();a.equal(f.counts.browse,2);a.equal(f.watches.length,1);f.revision(2);f.coverage(watch);await flush();a.equal(f.counts.browse,3);f.revision(3);f.coverage(watch);await flush();a.equal(f.counts.browse,4);a.equal(f.watches.length,1);});
 test('retired watcher errors cannot clear the verified resumed view',async()=>{const f=fixture();await f.host.ensure();const old=f.watches.at(-1);f.hide();f.show();await flush();old.error(Error('obsolete denial'));a.equal(f.ready.value,true);a.equal(f.host.claimed,true);a.equal(f.counts.browse,1);});
+
+test('Cuenta corriente recupera un cambio de revisión durante la consulta una sola vez',async()=>{
+ const f=fixture();let calls=0;
+ f.gate({then(resolve,reject){calls++;if(calls===1)reject(Object.assign(Error('Cambio'),{code:'SV_PAGE_CHANGED'}));else resolve();}});
+ await f.host.ensure();await flush();a.equal(f.counts.browse,2);a.equal(f.ready.value,true);
+});
+test('Cuenta corriente no repite una lectura denegada',async()=>{
+ const f=fixture();f.gate({then(resolve,reject){reject(Object.assign(Error('Denegado'),{status:403}));}});
+ await f.host.ensure();await flush();a.equal(f.counts.browse,1);a.equal(f.ready.value,false);
+});
