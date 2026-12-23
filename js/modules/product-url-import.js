@@ -144,7 +144,8 @@
   function proveedores() { return (window.proveedoresData || (typeof proveedoresData !== 'undefined' ? proveedoresData : []) || []).filter(function (p) { return p && p.activo !== false && clave(p); }); }
   function urlExacta(valor) {
     try {
-      var url = new URL(String(valor || '').trim());
+      var raw=String(valor||'').trim();
+      var url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:'https://'+raw);
       if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port || !url.hostname.includes('.') || /^\d|\[/.test(url.hostname)) return '';
       if ((url.pathname === '/' && !url.search) || /\.(jpg|jpeg|png|webp|pdf)$/i.test(url.pathname) || /^\/(ingresar|login|mi-cuenta|categorias?)\/?$/i.test(url.pathname)) return '';
       return url.href;
@@ -157,31 +158,60 @@
     if (keyFila && keyProveedor && keyFila === keyProveedor) return true;
     return String(pv.nombre || pv.proveedor || '').trim().toLowerCase() === String(proveedor.nombre || '').trim().toLowerCase();
   }
-  function dominioProveedor(proveedor) {
-    var candidatos = [proveedor && proveedor.web, proveedor && proveedor.url, proveedor && proveedor.portal, proveedor && proveedor.sitio].filter(Boolean);
-    for (var i = 0; i < candidatos.length; i++) {
-      try { return new URL(normalizarUrlProveedorProducto(candidatos[i], proveedor.nombre || '')).hostname.replace(/^www\./, '').toLowerCase(); } catch (_) {}
-    }
-    return '';
+  function dominioProducto(value) {
+    var raw=String(value||'').trim();
+    if(!raw)return '';
+    try{
+      var u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
+      if(u.username||u.password||u.port||!u.hostname.includes('.')||/^\d|\[/.test(u.hostname))return '';
+      return u.hostname.toLowerCase().replace(/^www\./,'').replace(/\.$/,'');
+    }catch(_){return '';}
   }
-  function proveedorDeUrl(url) {
-    if (!url) return null;
-    var host = '';
-    try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (_) { return null; }
-    var candidatos = proveedores().filter(function(p) { return dominioProveedor(p) === host || (esComprasParaguay(url) && esComprasParaguay('https://'+dominioProveedor(p)));  });
-    return candidatos.length === 1 ? candidatos[0] : null;
+  function dominioComun(host){
+    if(host==='meli.la')return 'mercadolibre.com.ar';
+    if(host==='clientes.ciardi.com.ar')return 'ciardi.com.ar';
+    if(host==='comprasparaguay.com.ar')return 'comprasparaguai.com.br';
+    return host;
   }
+  function proveedorDeUrl(valor) {
+    var host=dominioProducto(valor);
+    if(!host)return null;
+    var mejor=0, encontrados=[];
+    proveedores().forEach(function(p){
+      var nivel=0;
+      [p.web,p.url,p.portal,p.sitio].forEach(function(web){
+        var d=dominioProducto(web);
+        if(!d)return;
+        if(host===d){nivel=10000;return;}
+        var base=dominioComun(d);
+        if(dominioComun(host)===base||host.endsWith('.'+base)||
+           (base==='comprasparaguai.com.br'&&host.endsWith('.comprasparaguay.com.ar')))
+          nivel=Math.max(nivel,base.length);
+      });
+      if(nivel>mejor){mejor=nivel;encontrados=[];}
+      if(nivel&&nivel===mejor)encontrados.push(p);
+    });
+    return encontrados.length===1?encontrados[0]:null;
+  }
+  window.proveedorProductoPorUrl=proveedorDeUrl;
   function proveedorSugerido(url) {
-    var asociados = (typeof prodProveedoresActuales !== 'undefined' ? prodProveedoresActuales : []).filter(function(p) {
-      return urlExacta(p.url) === url;
-    });
-    var registrados = proveedores();
-    var vinculados = registrados.filter(function(p) {
-      return asociados.some(function(a) { return mismoProveedorFila(a, p); });
-    });
-    if (vinculados.length === 1) return vinculados[0];
-    return proveedorDeUrl(url);
+    if(!url)return null;
+    var porDominio=proveedorDeUrl(url);
+    if(porDominio)return porDominio;
+    var asociados=(typeof prodProveedoresActuales!=='undefined'?prodProveedoresActuales:[]).filter(function(p){return urlExacta(p.url)===url;});
+    var vinculados=proveedores().filter(function(p){return asociados.some(function(a){return mismoProveedorFila(a,p);});});
+    return vinculados.length===1?vinculados[0]:null;
   }
+  window.refrescarListaProveedorFicha=function(){
+    var select=el('pf-importar-proveedor');
+    if(!select)return;
+    var anterior=select.value;
+    select.replaceChildren(new Option('Seleccioná el proveedor',''));
+    proveedores().forEach(function(p){select.add(new Option(p.nombre||'Proveedor',clave(p)));});
+    if(anterior&&proveedores().some(function(p){return clave(p)===anterior;}))select.value=anterior;
+    else window.sugerirProveedorFicha(false);
+  };
+
   function firma() {
     var form = el('prod-form-view');
     return JSON.stringify({
@@ -221,9 +251,8 @@
   window.sugerirProveedorFicha = function (aplicarValores) {
     prepararComprasParaguay(aplicarValores !== false);
     var url = urlExacta(el('pf-cod-web').value);
-    if (!url) return;
     var sugerido = proveedorSugerido(url);
-    if (sugerido) el('pf-importar-proveedor').value = clave(sugerido);
+    el('pf-importar-proveedor').value = sugerido ? clave(sugerido) : '';
   };
   window.completarProductoDesdeUrl = async function () {
     if (consulta) return;
