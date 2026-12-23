@@ -65,7 +65,10 @@ function create(){
  async function stockSDK(action,body){
   const model=root.SVOfficeStockAdjustment;
   if(action==='listar'){
-   const values=await readSDK(mirror.slice(0,-1)),rows=[];
+   const [values]=await Promise.all([readSDK(mirror.slice(0,-1)),
+    loadedCatalog()?null:root.svEsperarCatalogoSelectorAnterior?.()]);
+   checkSDK();
+   const rows=[];
    for(const [key,v] of Object.entries(values||{})){
     if(!stockKey(key)||key==='_svCoverage'||!v)continue;
     let invalid=false;
