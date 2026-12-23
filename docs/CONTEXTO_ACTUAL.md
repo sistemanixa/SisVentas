@@ -7642,3 +7642,7 @@ Prueba focal employee-purchases.test.cjs y navegador aislado a 390 y 1280 con da
 Ventas al restaurar ventana. Se conserva en memoria el año completo y se comprueba sesión, permisos, generación y revisión al reconectar. Chrome ficticio sales-minimize y smart-annual correctos. Sin publicación ni pruebas en producción.
 
 Compras en cuotas. Primer pago calculado por diferencia entre precio y saldo inicial, sin movimiento adicional. Mes siguiente editable y separación del saldo. Chrome con datos ficticios móvil y escritorio más haberes, 3/3. Sin publicación.
+
+## Lector EAN en revisión
+
+Vista local de conteo y recepción. Vinculación independiente por EAN en sv_product_ean, alta única con permisos de stock. Chrome móvil y escritorio con cámara simulada. Reglas focales en emulador con alta, consulta y veto de sobrescritura. Falta verificar cámara real, reglas integrales y aprobación antes de publicar. V3 Exterior libre sigue experimental, con nueve diferencias en pruebas anteriores y contrato de aplicación pendiente. Sin activar cambios remotos.

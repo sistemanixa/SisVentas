@@ -60942,6 +60942,7 @@ function toggleFab() {
       { label: 'Registrar cobro',   color: '#7a5c00', icon: 'ti-cash',             accion: 'cobro' },
       { label: 'Nuevo gasto',       color: '#a32d2d', icon: 'ti-receipt',          accion: 'gasto' },
       { label: 'Agendar evento',    color: '#4a3ab0', icon: 'ti-calendar-plus',    accion: 'agenda' },
+      { label: 'Lector de stock', color: '#167569', icon: 'ti-barcode', accion: 'lectorStock' },
       { label: 'Lector NFC',        color: '#285b6b', icon: 'ti-nfc',              accion: 'nfc' },
       { label: 'Asistente IA',      color: 'linear-gradient(135deg,#6366f1,#8b5cf6)', icon: 'ti-robot', accion: 'ia' }
     ];
@@ -60949,6 +60950,7 @@ function toggleFab() {
     var iaPermitida = window.tienePermiso('dashboard.asistente');
     var acciones = accionesBase.filter(function(a) {
       if (a.accion === 'ia') return iaPermitida;
+      if (a.accion === 'lectorStock') return window.SVCountReader?.allowed()===true;
       if (a.accion === 'nfc') return true;
       if(a.accion==='gasto' && window.tienePermiso('gastos.cargarPropio'))return true;
       var permisos={presupuesto:'presupuestos.crear',venta:'ventas.crear',cobro:'cobranzas.registrar',gasto:'gastos.crear',agenda:'agenda.crear'};
@@ -60993,6 +60995,11 @@ function closeFab() {
 })();
 function fabAccion(tipo) {
   closeFab();
+  if(tipo==='lectorStock'){
+    if(!window.SVCountReader?.allowed())return;
+    svNavegarDirecto('stockoficina',function(){window.SVOfficeStockHost?.start();document.getElementById('office-stock-content')?.querySelector('[data-count-launch]')?.click();},document.querySelector('.nav-item[onclick*="stockoficina"]'));
+    return;
+  }
   switch(tipo) {
     case 'presupuesto':
       svNavegarDirecto('presupuesto', function(){ if(typeof abrirNuevoPresupuesto==='function') abrirNuevoPresupuesto(); }, document.querySelector('[onclick*="presupuesto"]'));
