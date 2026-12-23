@@ -7654,3 +7654,6 @@ SISVENTAS_FUNCTIONS.officeStockSDK=1 queda apagado hasta revisar e instalar las 
 
 ## Prueba local con Firebase real · 23/12/2026
 Reglas reales de conteo actualizadas. Base 8586BD3A, propuesta 1C2B082D8607663987ABD6B639B35C4C83BB9F9D1E743F2B30E7089E9F35D06C verificada por relectura después del timeout, sin segundo envío. El generador se aplica al respaldo previo, nunca apilar. En emulador se rechazaron vendedor, pausa SDK, repetir el ajuste y cantidad aislada. Administrador y administrativo pasaron con un update. Activación del adaptador limitada a la vista de prueba local en 8766 con lector=sdk4. Catálogo y resumen en paralelo. Hosting y servicio sin cambios. Sin ajuste real de prueba, falta comprobación del titular.
+
+## Corrección local del conteo · 23/12/2026
+El adaptador de conteo captura update con seguimiento de sesión antes de instalar los adaptadores operativos y laborales que reemplazan fbUpdate. Caché de ambos módulos renovada. Pruebas focales 4/4 por rama y emulador con reglas 1C2B082D y fbUpdate global sustituido tras instalar, una escritura por ajuste en cada versión. Pendiente confirmación del usuario en base real. Sin publicar Hosting.

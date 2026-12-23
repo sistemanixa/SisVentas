@@ -31,6 +31,10 @@
 
 (function(root){'use strict';
 const saving=new WeakMap();
+let writer;
+function install({update,ref}){
+ if(!writer&&typeof update==='function'&&typeof ref==='function')writer=(db,patch)=>update(ref(db),patch);
+}
 function create(){
  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
  const db=root.fbDB,auth=root.fbAuth,app=root.fbApp;
@@ -111,9 +115,11 @@ function create(){
    updates[path+'_svReadOperation']=body.id;
   }
   updates[stock+key+'/ajustesConteo/'+body.id]={...entry,fecha:{'.sv':'timestamp'}};
+  if(!writer)throw Error('Actualizá la aplicación para habilitar el conteo directo.');
+  if(root.navigator?.onLine===false)throw Error('Sin conexión. Volvé a conectarte antes de contar.');
   s.busy=true;
-  try{await root.fbUpdate(root.fbRef(root.fbDB),updates)}
-  catch(error){check();throw Error(/permission.denied/i.test(error.code||error.message)?'No se guardó. Revisá permisos y actualizá el stock antes de repetir.':'Verificá el historial antes de volver a contar.')}
+  try{await writer(sdkDB,updates)}
+  catch(error){check();throw Error(/permission[ _-]?denied/i.test(String(error.code)+' '+error.message)?'No se guardó. Revisá permisos y actualizá el stock antes de repetir.':'Verificá el historial antes de volver a contar.')}
   finally{s.busy=false}
   checkSDK();snapshots.delete(key);return{committed:true,inventory:stockSummary(inventory)};
  }
@@ -192,5 +198,5 @@ function create(){
  }
  return{session,provenance,redecorate,onCatalogChange,openPurchase:async key=>{check();if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||root.permisoModulo?.('ordenes')!==true||root.permisoModulo?.('balancecompra')!==true)throw Error('No tenés permiso para abrir esta compra.');if(!root.SisVentasCompras?.openOrder)throw Error('No está disponible el detalle de Compras.');await root.SisVentasCompras.openOrder(key);check();},list,detail:productKey=>request('detalle',{productKey}),history:async productKey=>(await request('historial',{productKey})).rows,save};
 }
-root.SVOfficeStockAdapter=Object.freeze({create});
+root.SVOfficeStockAdapter=Object.freeze({create,install});
 })(window);
