@@ -73,6 +73,12 @@ dialog[data-count-reader] .cr-thumb{display:grid;place-items:center;flex:none;wi
 .cr-thumb svg{grid-area:1/1}
 dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
 
+dialog[data-count-reader] .cr-mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0;padding:4px;border:1px solid #344b64;border-radius:14px;background:#0a1524;min-width:0}
+dialog[data-count-reader] .cr-mode label{position:relative;display:flex;min-width:0}
+dialog[data-count-reader] [data-result] .cr-mode input{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:pointer}
+dialog[data-count-reader] .cr-mode span{width:100%;min-height:46px;display:grid;place-items:center;border-radius:10px;font-size:14px;font-weight:650;text-align:center;color:#c5d5eb;border:1px solid transparent}
+dialog[data-count-reader] .cr-mode input:checked+span{color:var(--mint);background:#123932;border-color:var(--mint)}
+dialog[data-count-reader] .cr-mode input:focus-visible+span{outline:2px solid white}
 dialog[data-count-reader] .cr-count{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 dialog[data-count-reader] .cr-count label{min-width:0;display:flex;flex-direction:column;justify-content:space-between;color:var(--soft);font-size:13px}
 dialog[data-count-reader] .cr-count input{width:100%;min-width:0;text-align:center;min-height:50px;padding:6px}
@@ -101,7 +107,7 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
   let generation=0,baseline,command,saving=false;
   const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:6});
   let mode;
-  const adding=()=>mode?.value==='add';
+  const adding=()=>mode?.querySelector('[value=add]').checked;
   function total(){
    const n=qty.valueAsNumber;
    if(!adding()||!Number.isFinite(n))return n;
@@ -118,9 +124,9 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
   if(review){
    const group=document.createElement('div');group.className='cr-count';
    const label=qty.parentElement;label.firstChild.textContent='Nuevo stock verificado';
-   mode=document.createElement('select');
+   mode=document.createElement('fieldset');mode.className='cr-mode';
    mode.setAttribute('aria-label','Operación de stock');
-   mode.innerHTML='<option value="verify">Verificar stock</option><option value="add">Agregar unidades</option>';
+   mode.innerHTML='<label><input type="radio" name="stock-mode" value="verify" checked><span>Verificar stock</span></label><label><input type="radio" name="stock-mode" value="add"><span>Agregar unidades</span></label>';
    mode.style.marginBottom='12px';
    mode.onchange=()=>{label.firstChild.textContent=adding()?'Unidades a agregar':'Nuevo stock verificado';qty.value='';compare();qty.focus()};
    label.before(mode,group);
@@ -154,7 +160,7 @@ dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:defaul
    if(typeof src==='string'&&/^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,|\.\/|\/[^/])/i.test(src)){
     image.onload=()=>{image.hidden=false;};image.onerror=()=>{image.hidden=true;};image.src=src;
    }
-   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(review){mode.value='verify';mode.disabled=false;qty.parentElement.firstChild.textContent='Nuevo stock verificado';loadCount(item);}if(link.hidden)qty.focus();else link.focus();
+   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(review){mode.querySelector('[value=verify]').checked=true;mode.disabled=false;qty.parentElement.firstChild.textContent='Nuevo stock verificado';loadCount(item);}if(link.hidden)qty.focus();else link.focus();
   }
   function list(){
    select.replaceChildren(new Option('Elegí el producto',''));

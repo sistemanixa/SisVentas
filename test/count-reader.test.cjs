@@ -30,7 +30,9 @@ test('Lector de stock: vincular, contar y revisar con acceso vigente',async()=>{
   await d.locator('[type=number]').fill('30');
   assert.equal(await d.locator('[data-before]').inputValue(),'1');
   assert.equal(await d.locator('small').innerText(),'Diferencia +29');
-  await d.getByLabel('Operación de stock').selectOption('add');
+  assert.equal(await d.getByRole('radio',{name:'Verificar stock'}).isChecked(),true);
+  await d.getByRole('radio',{name:'Agregar unidades'}).check();
+  assert.equal(await d.locator('[type=number]').inputValue(),'');
   await d.locator('[type=number]').fill('29');
   assert.equal(await d.locator('small').innerText(),'Stock final 30');
   assert.equal(await p.locator('dialog[open]').count(),1);
