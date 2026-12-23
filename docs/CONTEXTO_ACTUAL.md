@@ -6565,3 +6565,7 @@ El unitario de los adicionales nuevos se alinea con el cociente usado por el ser
 ## Lector EAN en revisión
 
 Vista local de conteo y recepción. Vinculación independiente por EAN en sv_product_ean, alta única con permisos de stock. Chrome móvil y escritorio con cámara simulada. Reglas focales en emulador con alta, consulta y veto de sobrescritura. Falta verificar cámara real, reglas integrales y aprobación antes de publicar. V3 Exterior libre sigue experimental, con nueve diferencias en pruebas anteriores y contrato de aplicación pendiente. Sin activar cambios remotos.
+
+## Corte V3.25.18 del lector
+
+Base publicada 4d276579. Se excluyeron la recepción experimental y el escaneo en Exterior. Lector en stock y conteo, acceso flotante compacto comprobado con simulación a 390, 820 y 1024. Pruebas específicas 78/78. Emulador con reglas completas 8586BD3A, alta y lectura permitidas y sobrescritura y vendedor denegados. Suite general en curso con cuatro fallos reproducidos sobre la base. Pendiente verificar Hosting, aviso y cámara física.

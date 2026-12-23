@@ -51,7 +51,7 @@
     record.listSlot=row.slot;result.lists.push(row);listByKey.set(record.key,row);
    }else if(record.domain==='inventario_operativo'){
 
-    const before=source.before??{general:0,reservado:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeReservedMicro:micro(before.reservado),afterGeneralMicro:micro(source.after.general),afterReservedMicro:micro(source.after.reservado),existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
+    const before=source.before??{general:0,reservado:0};const row={slot:result.inventory.length,recordSlot:record.slot,productKey:record.key,path:record.path,beforeGeneralMicro:micro(before.general),beforeReservedMicro:micro(before.reservado),afterGeneralMicro:micro(source.after.general),afterReservedMicro:micro(source.after.reservado),existingMicro:0,saleReceivedMicro:0,extraReceivedMicro:0,lines:[],lastLineSlot:-1,assignments:[],assignmentBySale:{}};record.inventorySlot=row.slot;result.inventory.push(row);inventoryByKey.set(record.key,row);
    }else if(record.domain==='ordenes'){
     if(source.before!==null||!dense(source.after.items))throw fail();const row={slot:result.orders.length,recordSlot:record.slot,orderKey:record.key,path:record.path,providerKey:source.after.proveedorKey,itemsCount:source.after.items.length,quantityMicro:0,lotCents:0,lines:[],lastLineSlot:-1};record.orderSlot=row.slot;result.orders.push(row);orderByKey.set(record.key,row);
    }else if(record.domain==='ventas'){
@@ -75,17 +75,20 @@
     result.priceByMaterial[price.sourceListId]??={};if(Object.hasOwn(result.priceByMaterial[price.sourceListId],String(price.materialIndex)))throw fail('El material original está duplicado.');result.priceByMaterial[price.sourceListId][price.materialIndex]={slot:price.slot};
     result.priceByLine[price.ventaKey]??={};if(Object.hasOwn(result.priceByLine[price.ventaKey],String(price.lineIndex)))throw fail('La línea de venta está duplicada.');result.priceByLine[price.ventaKey][price.lineIndex]={slot:price.slot};sale.priceSlots.push(price.slot);
     if(price.excluded!==true&&micro(price.received)>0){
-     const oldContributionMicro=contribution(original.items[price.lineIndex]),newContributionCents=plus(safe(integer(price.stockCostCents)),safe(integer(price.saleCents??price.lotCents)));
+     const oldContributionMicro=contribution(original.items[price.lineIndex]),newContributionCents=plus(safe(integer(price.stockCostCents)),safe(integer(price.lotCents)));
      sale.oldTouchedMicro=plus(sale.oldTouchedMicro,oldContributionMicro);sale.newTouchedCents=plus(sale.newTouchedCents,newContributionCents);
      price.saleSlot=sale.slot;price.saleTouchedSlot=slotRow(sale.lines,{priceSlot:price.slot,lineIndex:price.lineIndex,oldContributionMicro,newContributionCents,prefixOldMicro:sale.oldTouchedMicro,prefixNewCents:sale.newTouchedCents});
     }
    }
    if(price.excluded===true)continue;
-   const inventory=inventoryByKey.get(price.productKey);
+   const inventory=inventoryByKey.get(price.productKey);if(!inventory)throw fail();
    const existing=price.ventaKey?micro(price.existing):0,received=micro(price.received),saleReceived=price.ventaKey?received:0,extraReceived=price.ventaKey?0:received;
-   if(!inventory){if(received>0)throw fail();continue;}
    inventory.existingMicro=plus(inventory.existingMicro,existing);inventory.saleReceivedMicro=plus(inventory.saleReceivedMicro,saleReceived);inventory.extraReceivedMicro=plus(inventory.extraReceivedMicro,extraReceived);
    price.inventorySlot=inventory.slot;price.inventoryLineSlot=slotRow(inventory.lines,{priceSlot:price.slot,prefixExistingMicro:inventory.existingMicro,prefixSaleReceivedMicro:inventory.saleReceivedMicro,prefixExtraReceivedMicro:inventory.extraReceivedMicro});
+   if(price.ventaKey){
+    let assignment=inventory.assignments.find(a=>a.saleKey===price.ventaKey);if(!assignment){assignment={slot:inventory.assignments.length,saleKey:price.ventaKey,quantityMicro:0,lines:[],lastLineSlot:-1};inventory.assignments.push(assignment);inventory.assignmentBySale[price.ventaKey]={slot:assignment.slot};}
+    const quantityMicro=plus(existing,received);assignment.quantityMicro=plus(assignment.quantityMicro,quantityMicro);price.assignmentSlot=assignment.slot;price.assignmentLineSlot=slotRow(assignment.lines,{priceSlot:price.slot,quantityMicro,prefixQuantityMicro:assignment.quantityMicro});
+   }
    if(received>0){
     const orderKey=planned.certificate.orders[price.groupKey],order=orderByKey.get(orderKey),source=byPath.get('sisventas/ordenes/'+orderKey);if(!order||!source)throw fail();
     const used=usedOrderItems.get(orderKey)??new Set();usedOrderItems.set(orderKey,used);
@@ -127,13 +130,14 @@
   }
   for(const inventory of result.inventory){
    inventory.lastLineSlot=terminal(inventory.lines);
-   const extras=inventory.lines.filter(line=>!result.closingPrices[line.priceSlot].ventaKey||result.closingPrices[line.priceSlot].surplusQty>0);inventory.lastExtraLineSlot=extras.length?extras.at(-1).slot:-1;
+   const extras=inventory.lines.filter(line=>!result.closingPrices[line.priceSlot].ventaKey);inventory.lastExtraLineSlot=extras.length?extras.at(-1).slot:-1;
    let referenceQuantityMicro=0,referenceLotCents=0;
    if(extras.length)inventory.referenceOrderSlot=result.closingPrices[extras.at(-1).priceSlot].orderSlot;
-   for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if((!price.ventaKey||price.surplusQty>0)&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.surplusQty??price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.surplusCents??price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
+   for(const line of inventory.lines){const price=result.closingPrices[line.priceSlot];if(!price.ventaKey&&price.orderSlot===inventory.referenceOrderSlot){referenceQuantityMicro=plus(referenceQuantityMicro,micro(price.received));referenceLotCents=plus(referenceLotCents,safe(integer(price.lotCents)));}line.prefixReferenceQuantityMicro=referenceQuantityMicro;line.prefixReferenceLotCents=referenceLotCents;}
    if(extras.length){inventory.referenceQuantityMicro=referenceQuantityMicro;inventory.referenceLotCents=referenceLotCents;}
-   const general=integer(inventory.beforeGeneralMicro)+integer(inventory.saleReceivedMicro)+integer(inventory.extraReceivedMicro);
-   if(safe(general)!==inventory.afterGeneralMicro||inventory.afterReservedMicro!==inventory.beforeReservedMicro)throw fail();
+   const general=integer(inventory.beforeGeneralMicro)-integer(inventory.existingMicro)+integer(inventory.extraReceivedMicro),reserved=integer(inventory.beforeReservedMicro)+integer(inventory.existingMicro)+integer(inventory.saleReceivedMicro);
+   if(safe(general)!==inventory.afterGeneralMicro||safe(reserved)!==inventory.afterReservedMicro)throw fail();
+   for(const assignment of inventory.assignments){assignment.lastLineSlot=terminal(assignment.lines);const source=byPath.get(inventory.path),current=source.after.asignaciones?.[assignment.saleKey];if(!current||micro(current.reservado)!==assignment.quantityMicro)throw fail();}
   }
   for(const order of result.orders){
    const after=byPath.get(order.path).after,rootList=byPath.get('sisventas/listas_materiales/'+planned.receipt.listKey).after;
@@ -145,6 +149,7 @@
   }
   for(const order of result.orders){order.lastLineSlot=terminal(order.lines);const after=byPath.get(order.path).after;if(order.lines.length!==order.itemsCount||micro(after.total)!==safe(integer(order.lotCents)*10000n))throw fail();}
   for(const record of records)for(const target of record.targets){
+   if(record.domain==='inventario_operativo'){const assignment=/^asignaciones\/([-A-Za-z0-9_]{1,160})\//.exec(target.path);if(assignment){const slot=result.inventory[record.inventorySlot].assignmentBySale[assignment[1]]?.slot;if(slot===undefined)throw fail();target.assignmentSlot=slot;}}
    let priceSlot;const match=/^items\/(0|[1-9][0-9]*)(?:\/|$)/.exec(target.path);
    if(record.domain==='ventas'&&match)priceSlot=result.priceByLine[record.key]?.[match[1]]?.slot;
    if(record.domain==='ordenes'){
@@ -159,9 +164,7 @@
   if(kind!=='exterior-close'||!input||!key(input.listKey)||!key(operationId)||!hex(inputHash)||!key(actor?.uid)||actor.role!=='admin'||!Number.isSafeInteger(actor.permissionRevision)||typeof read!=='function'||typeof query!=='function'||typeof Model?.plan!=='function')throw fail();
   const listKey=input.listKey,listPath='sisventas/listas_materiales/'+listKey,draftPath='sv_purchase_exterior_drafts/'+listKey;
   const [list,draft]=await Promise.all([read(listPath),read(draftPath)]);
-  const reviewed=input.expectedSourceRevision,revision=list?._svReadRevision??0;
-  if(!list||!draft||draft.revision!==input.expectedRevision||draft.status!=='draft'||revision!==draft.sourceReadRevision||
-     (reviewed!==undefined&&(!Number.isSafeInteger(reviewed)||reviewed<0||reviewed!==revision)))throw fail('La lista o su borrador cambiaron. Volvé a abrir la preparación.');
+  if(!list||!draft||draft.revision!==input.expectedRevision||draft.status!=='draft'||(list._svReadRevision??0)!==draft.sourceReadRevision)throw fail('La lista o su borrador cambiaron. Volvé a abrir la preparación.');
   const simulator=copy(input.snapshot),count=Model.countBusinessRecords({listKey,list,draft,simulator});
   if(count.overLimit)throw Object.assign(fail('Dividí la compra antes de cerrarla: supera el límite de registros.'),{code:'SV_EXTERIOR_CLOSE_LIMIT',recordCount:count.records,maxRecords:count.maxRecords});
   const sources=list.origen==='conjunta'?list.sources:list.ventaFbKey?[{listId:listKey,ventaFbKey:list.ventaFbKey}]:[];
@@ -170,9 +173,7 @@
   await Promise.all(sources.map(async source=>{const [child,sale]=await Promise.all([source.listId===listKey?list:read('sisventas/listas_materiales/'+source.listId),read('sisventas/ventas/'+source.ventaFbKey)]);children[source.listId]=child;sales[source.ventaFbKey]=sale;}));
   // Bounded user-action queries diagnose previous orders; they are not a Rules capability.
   const lists=[...new Set([listKey,...sources.map(source=>source.listId)])];
-  await Promise.all(lists.map(async id=>{const existing=await query('sisventas/ordenes','listaMaterialesId',id);
-   if(existing!==null&&(typeof existing!=='object'||Array.isArray(existing)||Object.prototype.toString.call(existing)!=='[object Object]'))throw fail('No se pudo verificar si existen órdenes previas.');
-   if(existing&&Object.keys(existing).length)throw fail('La preparación ya tiene órdenes registradas. Revisalas antes de cerrar.');}));
+  await Promise.all(lists.map(async id=>{const existing=await query('sisventas/ordenes','listaMaterialesId',id);if(existing&&Object.keys(existing).length)throw fail('La preparación ya tiene órdenes registradas. Revisalas antes de cerrar.');}));
   const products=new Set(),providerIds=new Set();
   for(const row of [...simulator.rows||[],...simulator.extras||[]]){
    if(row.purchaseExcluded===true)continue;

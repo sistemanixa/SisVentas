@@ -11782,7 +11782,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Roles permite habilitar por separado las acciones de Órdenes de compra.','Se recuperan los controles habituales de búsqueda de productos en los formularios.','Compras de exterior vuelve a mostrar el proveedor como desplegable simple.','Al sumar ventas o presupuestos, el botón de información muestra sus productos.']),
   RELEASE_FEATURE: Object.freeze({page:'balancecompra',actionLabel:'Ver Compras'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.25.18',date:'22/12/2026',title:'Lector de stock y recepción de exterior',notes:Object.freeze(['Escaneá un modelo o ingresá su código y revisá el conteo antes de guardar.','En Exterior, verificá las cantidades recibidas antes del cierre.'])}),
+ Object.freeze({version:'v3.25.18',date:'22/12/2026',title:'Lector de stock',notes:Object.freeze(['Escaneá un modelo o ingresá su código y revisá el conteo antes de guardar.','Vinculá el código de barras con un producto existente desde el lector.'])}),
  Object.freeze({version:'v3.25.17',date:'22/12/2026',title:'Proveedores y comprobantes',notes:Object.freeze(['Reconocemos al proveedor al pegar un enlace en la ficha o en la tabla.','ARCA impide importar Recibidos en Emitidos y viceversa, también al arrastrar archivos.'])}),
  Object.freeze({version:'v3.25.16',date:'22/12/2026',title:'Cobranzas y Cuenta corriente',notes:Object.freeze(['Reintentar carga vuelve a consultar los datos del módulo y descarta el error anterior sin recargar la página.'])}),
  Object.freeze({version:'v3.25.15',date:'22/12/2026',title:'Adicionales instalados',notes:Object.freeze(['En OT de reclamos, agregar a la venta original y registrar entrega e instalación se confirma en una sola operación.'])}),
