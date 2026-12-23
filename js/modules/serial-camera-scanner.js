@@ -6,7 +6,7 @@
   function release(s){s.stream?.getTracks().forEach(t=>t.stop());s.stream=null;env.clearTimeout(s.timer);}
   function close(){const s=current;if(!s)return;current=null;release(s);s.onClose?.();if(s.audio)env.setTimeout(()=>{try{s.audio.close()?.catch?.(()=>{});}catch(_){}},180);}
   async function open({video,onRead,onStatus,onClose,deviceId,kind}){
-   close();const s={onClose,frames:0};const product=kind==='product';current=s;
+   close();const s={onClose,frames:0};const product=kind==='product'||kind==='ean';current=s;
    const status=t=>{if(current===s)onStatus(t);};
    try{
     if(!env.isSecureContext||!env.navigator?.mediaDevices?.getUserMedia)throw Error('Abrí SisVentas por HTTPS y permití el acceso a la cámara. También podés escribir '+(product?'el código.':'la serie.'));
@@ -15,7 +15,7 @@
     status('Abriendo cámara…');
     const pending=env.navigator.mediaDevices.getUserMedia({audio:false,video:deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
     const stream=await pending;if(current!==s){stream.getTracks().forEach(t=>t.stop());return;}s.stream=stream;video.srcObject=stream;await video.play();if(current!==s)return;
-    const decode=await env.decoder();if(current!==s)return;
+    const decode=await env.decoder(kind);if(current!==s)return;
     status(product?'Apuntá al código de barras o QR del producto.':'Apuntá al código de barras o QR que corresponde al número de serie.');
     async function scan(){
      if(current!==s)return;
@@ -34,12 +34,15 @@
  let loading;
  const readerURL=root.document?new URL('../vendor/zxing/zxing-browser-0.1.5.min.js',document.currentScript.src).href:'';
  function loadReader(){if(root.ZXingBrowser)return Promise.resolve(root.ZXingBrowser);if(!loading)loading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=readerURL;script.onload=()=>root.ZXingBrowser?resolve(root.ZXingBrowser):reject(Error('No se pudo cargar el lector.'));script.onerror=()=>{loading=null;script.remove();reject(Error('No se pudo cargar el lector. Revisá la conexión y volvé a intentar.'));};document.head.append(script);});return loading;}
+ function embedded(){return createSession({...Object.fromEntries(['navigator','isSecureContext','AudioContext','webkitAudioContext'].map(k=>[k,root[k]])),setTimeout:root.setTimeout.bind(root),clearTimeout:root.clearTimeout.bind(root),decoder:async kind=>{
+   // Bundled decoder supports browsers without BarcodeDetector and reads locally.
+   const lib=await loadReader(),reader=new lib.BrowserMultiFormatReader(kind==="ean"?new Map([[2,[7,6,14]]]):undefined); // ZXing POSSIBLE_FORMATS: EAN-13, EAN-8, UPC-A
+   return video=>reader.decode(video).getText();
+  }});
+  }
  function createUI(){
   let dialog=null,returnFocus=null,oldOverflow="";
-  const session=createSession({...Object.fromEntries(['navigator','isSecureContext','AudioContext','webkitAudioContext'].map(k=>[k,root[k]])),setTimeout:root.setTimeout.bind(root),clearTimeout:root.clearTimeout.bind(root),decoder:async()=>{
-   // Bundled decoder supports browsers without BarcodeDetector and reads locally.
-   const lib=await loadReader(),reader=new lib.BrowserMultiFormatReader();return video=>reader.decode(video).getText();
-  }});
+  const session=embedded();
   function close(){session.close();if(dialog){dialog.close();dialog.remove();dialog=null;document.body.style.overflow=oldOverflow;}if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null;}
   function open({onRead,label,kind}){
    const product=kind==='product';close();returnFocus=document.activeElement;oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';dialog=document.createElement('dialog');dialog.setAttribute('data-sv-escape-owner','true');dialog.setAttribute('data-sv-camera','true');dialog.setAttribute('aria-label',product?'Escanear código del producto':'Escanear número de serie');dialog.style.cssText='position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(560px,calc(100% - 24px));max-height:90dvh;overflow:auto;border:1px solid var(--border,#34445c);border-radius:16px;padding:20px;background:var(--bg2,#111e30);color:var(--text,#e5edf7)';
@@ -51,7 +54,7 @@
    select.onchange=()=>start(select.value);dialog.querySelector('[data-retry]').onclick=()=>start(select.value||undefined);start();
   }
   root.addEventListener('pagehide',close);document.addEventListener('visibilitychange',()=>{if(document.hidden)close();});document.addEventListener('sisventas:session-ended',close);document.addEventListener('sisventas:page-changed',close);
-  return {open,close};
+  return {open,close,embedded};
  }
  const api={serial,createSession};if(typeof module!=='undefined')module.exports=api;if(root.document)root.SVSerialCamera=createUI();
 })(typeof window==='undefined'?{}:window);

@@ -9,7 +9,7 @@ function open(){
  for(const p of Object.values(root.prodData||root.productosData||{})){
   if(!p||root.esProductoManoDeObra?.(p)||p.esManoDeObra===true||/SERVICIO|MANO DE OBRA/i.test(String(p.tipo||'')+' '+String(p.categoria||'')))continue;
   const key=String(root._claveInventarioProducto?.(p)||p.fbKey||p.codigo||p.cod||'');if(!key||/[.#$\[\]\/]/.test(key))continue;
-  rows.set(key,{key,code:p.codigo||p.cod||key,name:p.nombre||p.descripcion||'Producto',unit:p.unidad||'Unidad',image:p.imagenUrl||''});
+  rows.set(key,{key,catalogKey:p.fbKey,code:p.codigo||p.cod||key,name:p.nombre||p.descripcion||'Producto',unit:p.unidad||'Unidad',image:p.imagenUrl||''});
  }
  for(const [key,inv] of Object.entries(inventory))if(!rows.has(key)&&!/[.#$\[\]\/]/.test(key))rows.set(key,{key,code:inv.codigo||key,name:inv.descripcion||'Producto',unit:inv.unidad||'Unidad',image:inv.imagenUrl||''});
  const clone=v=>JSON.parse(JSON.stringify(v||{}));
@@ -19,6 +19,21 @@ function open(){
  dialog.innerHTML='<style>#sv-inventory-count[open]{display:flex;flex-direction:column}#sv-inventory-count .ic-head,#sv-inventory-count .ic-foot{padding:12px 16px;background:var(--bg2);flex:none}#sv-inventory-count .ic-head{border-bottom:1px solid var(--border)}#sv-inventory-count .ic-foot{border-top:1px solid var(--border);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}#sv-inventory-count .ic-row{display:grid;grid-template-columns:48px minmax(0,1fr) 160px;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border)}#sv-inventory-count .ic-qty{display:flex;align-items:center;gap:4px}#sv-inventory-count .ic-qty button{min-width:36px;min-height:40px;padding:4px}#sv-inventory-count .ic-qty input{width:76px;min-height:40px;text-align:center;padding:4px}#sv-inventory-count .ic-copy{min-width:0;overflow-wrap:anywhere}#sv-inventory-count .ic-copy small{display:block;color:var(--text3);font-size:11px}#sv-inventory-count .ic-error{grid-column:2/-1;color:var(--amber);font-size:12px}#sv-inventory-count .ic-detail{font-size:12px;color:var(--text2)}@media(max-width:520px){#sv-inventory-count .ic-row{grid-template-columns:40px minmax(0,1fr);gap:8px}#sv-inventory-count .ic-qty{grid-column:2;justify-self:end}#sv-inventory-count .ic-row .oc-product-thumb{width:40px!important;height:40px!important}#sv-inventory-count .ic-head,#sv-inventory-count .ic-foot{padding:10px}}</style><div class="ic-head"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Stock de oficina</strong><button type="button" class="btn btn-sm" data-close aria-label="Cerrar auditoría">Cerrar</button></div><p style="font-size:12px;color:var(--text2);margin:8px 0">Ajustá la cantidad libre con − / + o escribí el total contado. No incluyas materiales reservados ni entregados.</p><input class="search-input" type="search" data-search aria-label="Buscar producto" placeholder="Buscar por código o nombre…" style="width:100%"></div><div data-list style="overflow:auto;min-height:0;flex:1;padding:0 12px"></div><div class="ic-foot"><div><strong data-summary></strong><div role="status" data-status style="font-size:12px;color:var(--amber)"></div><details class="ic-detail"><summary>Observación opcional</summary><input class="search-input" data-note maxlength="450" aria-label="Observación opcional" placeholder="Recuento de oficina" style="max-width:100%;margin-top:6px"></details></div><button class="btn btn-primary" data-save disabled>Guardar cambios</button></div>';
  const search=dialog.querySelector('[data-search]'),list=dialog.querySelector('[data-list]'),save=dialog.querySelector('[data-save]'),status=dialog.querySelector('[data-status]'),note=dialog.querySelector('[data-note]');
  const quantity=r=>{const v=model.quantity(r.value);if(r.whole&&!Number.isInteger(v))throw Error('Ingresá unidades enteras.');return v;};
+ if(root.SVCountReader?.allowed()){
+  const scan=document.createElement('button');
+  scan.type='button';scan.className='btn btn-sm';scan.textContent='Escanear y contar';
+  dialog.querySelector('.ic-head').append(scan);
+  scan.onclick=()=>root.SVCountReader.open({
+   valid:()=>dialog.open&&!busy&&allowed(),
+   items:Array.from(rows.values()).filter(r=>!r.pending).map(r=>({...r,min:0,info:'Libre '+Number(r.base.general||0)+' · Contado '+r.value})),
+   apply(item,n){
+    const r=rows.get(item.key);if(!r||r.pending)throw Error('Revisá la línea pendiente.');
+    const value=String(n);quantity({...r,value});r.value=value;r.command=null;errors.delete(r.key);
+    if(n===Number(r.base.general||0))dirty.delete(r.key);else dirty.add(r.key);
+    search.value='';render();
+   }
+  });
+ }
  function refreshSummary(){dialog.querySelector('[data-summary]').textContent=dirty.size?dirty.size+' producto'+(dirty.size===1?'':'s')+' por guardar':'Sin cambios pendientes';save.disabled=busy||!dirty.size;save.textContent=busy?'Guardando…':'Guardar cambios'+(dirty.size?' ('+dirty.size+')':'');}
  function history(r){return Object.values(r.base.ajustesConteo||{}).sort((a,b)=>b.fecha-a.fecha).slice(0,10).map(h=>'<p>'+esc(h.cantidadAnterior)+' → '+esc(h.cantidadContada)+' · '+esc(h.usuario)+' · '+esc(new Date(h.fecha).toLocaleString('es-AR'))+'<br>'+esc(h.motivo)+'</p>').join('')||'Sin ajustes registrados.';}
  function render(){const tokens=norm(search.value).split(/\s+/).filter(Boolean);let visible=Array.from(rows.values()).filter(r=>tokens.length?tokens.every(t=>(globalThis.SVSmartSearch?.contains(norm(r.code+' '+r.name), t) ?? norm(r.code+' '+r.name).includes(t))):Number(r.base.general)>0||dirty.has(r.key));visible.sort((a,b)=>a.name.localeCompare(b.name,'es'));const total=visible.length;visible=visible.slice(0,100);

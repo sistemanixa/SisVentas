@@ -6561,3 +6561,7 @@ Los servicios derivados se muestran sin modificar la orden en memoria. Se consul
 ## Adicionales de reclamo · V3.25.14 y V4
 
 El unitario de los adicionales nuevos se alinea con el cociente usado por el servicio sólo ante diferencias de precisión binaria y totales idénticos en centavos. Sin cambios de permisos ni de importes históricos.
+
+## Lector EAN en revisión
+
+Vista local de conteo y recepción. Vinculación independiente por EAN en sv_product_ean, alta única con permisos de stock. Chrome móvil y escritorio con cámara simulada. Reglas focales en emulador con alta, consulta y veto de sobrescritura. Falta verificar cámara real, reglas integrales y aprobación antes de publicar. V3 Exterior libre sigue experimental, con nueve diferencias en pruebas anteriores y contrato de aplicación pendiente. Sin activar cambios remotos.
