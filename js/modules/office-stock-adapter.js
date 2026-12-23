@@ -49,7 +49,72 @@ function create(){
      'No se pudo cargar el stock de oficina. La respuesta llegó incompleta o en un formato no válido.';
    return Object.assign(new Error(message,{cause}),{status,code:cause?.code||'SV_OFFICE_READ'});
  }
- async function request(action,body){check();const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Object.assign(Error('No está disponible Stock de oficina.'),{svLaborAttempted:false});const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();let response,data;try{response=await root.fetch(base+'/stock-oficina/'+action,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(action==='ajustar'?90000:20000)});data=await response.json();}
+ // Installed only after the matching rules are verified. No HTTP retry on denial.
+ const sdkDB=root.fbDB,sdkRevision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
+ const direct=root.SISVENTAS_FUNCTIONS?.officeStockSDK===1;
+ const snapshots=new Map(),stock='sisventas/inventario_operativo/',mirror='sisventas/compras_resumen/inventario_operativo/';
+ const stockKey=k=>typeof k==='string'&&/^[-a-zA-Z0-9_]{1,128}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
+ function checkSDK(){
+  check();
+  if(root.fbDB!==sdkDB||sdkRevision!==root.PERMISOS_ROLES?.[role]?.indiceRevision||root.permisoModulo('productos')!==true||root.SISVENTAS_FUNCTIONS?.officeStockSDK!==1)throw Error('Volvé a abrir Stock de oficina.');
+ }
+ async function readSDK(path){
+  checkSDK();const value=(await root.fbGet(root.fbRef(sdkDB,path))).val();checkSDK();return value;
+ }
+ const stockSummary=v=>v==null?null:{general:v.general,reservado:v.reservado??null,revision:v._svReadRevision??0};
+ async function stockSDK(action,body){
+  const model=root.SVOfficeStockAdjustment;
+  if(action==='listar'){
+   const values=await readSDK(mirror.slice(0,-1)),rows=[];
+   for(const [key,v] of Object.entries(values||{})){
+    if(!stockKey(key)||key==='_svCoverage'||!v)continue;
+    let invalid=false;
+    try{model.quantity(v.general);model.quantity(v.reservado??0)}catch{invalid=true}
+    if(!invalid&&!Number(v.general)&&!Number(v.reservado))continue;
+    rows.push({key,productKey:null,code:String(v.codigo||key),name:String(v.descripcion||'Stock por revisar'),unitLabel:v.unidad||'',photo:'',review:true,invalid,inventory:invalid?null:stockSummary(v)});
+   }
+   rows.sort((a,b)=>(b.inventory?.general??-1)-(a.inventory?.general??-1)||a.key.localeCompare(b.key));
+   return{rows,cursor:null,complete:true,ready:true};
+  }
+  const key=body.productKey;
+  if(!stockKey(key))throw Error('Revisá el producto.');
+  if(action==='historial'){
+   const records=await readSDK(stock+key+'/ajustesConteo');
+   return{rows:Object.values(records||{}).filter(v=>v.tipo==='conteo_oficina').map(v=>({anterior:v.anteriorDesconocida?null:v.cantidadAnterior,nueva:v.cantidadContada,usuario:v.usuario||v.usuarioUid,observacion:v.motivo,ts:v.fecha})).sort((a,b)=>b.ts-a.ts).slice(0,50)};
+  }
+  const [product,original]=await Promise.all([readSDK('sisventas/productos/'+key),readSDK(stock+key)]);
+  if(!product||product.eliminado||product.activo===false||product.estado==="inactivo"||!root.esProductoManoDeObra||root.esProductoManoDeObra(product))throw Error('Revisá la ficha del producto.');
+  const aliases=[...new Set([product.id,product.codigo,product.cod].filter(k=>k&&k!==key))];
+  if(aliases.some(k=>!stockKey(k))||(await Promise.all(aliases.map(k=>readSDK(stock+k)))).some(v=>v!=null))throw Error('Revisá la referencia de stock antes de contar.');
+  if(original)model.quantity(original.general);
+  checkSDK();
+  const expectedHash=root.crypto.randomUUID();
+  snapshots.set(key,{expectedHash,original,product});
+  return{productKey:key,inventory:stockSummary(original),expectedHash};
+ }
+ async function saveSDK(body){
+  checkSDK();root.SVLaborWriteRecovery?.assertAvailable?.();
+  const key=body.productKey,s=snapshots.get(key);
+  if(!s||s.expectedHash!==body.expectedHash||s.busy)throw Error('Volvé a consultar el stock.');
+  const {original,product}=s;
+  const plan=root.SVOfficeStockAdjustment.plan(original,{...body,expected:original},{uid,role,name:uid,active:true,allowed:true},Date.now(),product);
+  const inventory=plan.inventory,entry=inventory.ajustesConteo[body.id],updates={};
+  if(plan.replayed)throw Error('El conteo ya fue registrado.');
+  inventory._svReadRevision=(original?._svReadRevision??0)+1;
+  for(const prefix of [stock,mirror]){
+   const path=prefix+key+'/';
+   updates[path+'general']=inventory.general;
+   updates[path+'_svReadRevision']=inventory._svReadRevision;
+   updates[path+'_svReadOperation']=body.id;
+  }
+  updates[stock+key+'/ajustesConteo/'+body.id]={...entry,fecha:{'.sv':'timestamp'}};
+  s.busy=true;
+  try{await root.fbUpdate(root.fbRef(root.fbDB),updates)}
+  catch(error){check();throw Error(/permission.denied/i.test(error.code||error.message)?'No se guardó. Revisá permisos y actualizá el stock antes de repetir.':'Verificá el historial antes de volver a contar.')}
+  finally{s.busy=false}
+  checkSDK();snapshots.delete(key);return{committed:true,inventory:stockSummary(inventory)};
+ }
+ async function request(action,body){check();if(direct)return stockSDK(action,body);const base=(root.SISVENTAS_FUNCTIONS?.cotizadorProveedor||'').replace(/\/$/,'');if(!base)throw Object.assign(Error('No está disponible Stock de oficina.'),{svLaborAttempted:false});const headers=await root.SVServiceAuth.headers({'Content-Type':'application/json'});check();let response,data;try{response=await root.fetch(base+'/stock-oficina/'+action,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(action==='ajustar'?90000:20000)});data=await response.json();}
  catch(e){check();if(action==='ajustar')throw e;throw readError(response,e);}
  check();
  if(action!=='ajustar'){
@@ -92,7 +157,7 @@ function create(){
    const data=await request('listar',compact?{cursor,limit,compact:true}:{cursor,limit});
    if(revision!==listRevision)throw Error('La consulta de stock fue reemplazada.');
    if(!cursor)rawRows.clear();
-   for(const row of data.rows)if(compact||row.productKey===row.key){
+   for(const row of data.rows)if(direct||compact||row.productKey===row.key){
      rawRows.set(row.key,{...row,productKey:null,photo:'',review:true,canZero:false});
    }
    return {...data,rows:redecorate(data.rows)};
@@ -109,7 +174,7 @@ function create(){
   if(recovery!==root.SVLaborWriteRecovery)throw Object.assign(Error('La sesión cambió.'),{svLaborAttempted:false});
   return recovery.execute({uid,id:command.id,digest},()=>request('ajustar',command),check);
  }
- function save(body){
+ function save(body){if(direct)return saveSDK(body);
   try{check();}catch(error){return Promise.reject(error);}
   const command={id:body.id,productKey:body.productKey,quantity:body.quantity,reason:body.reason,expectedHash:body.expectedHash};
   const recovery=root.SVLaborWriteRecovery;

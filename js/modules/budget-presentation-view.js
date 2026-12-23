@@ -159,6 +159,16 @@
       for(const [key,option]of optionViews)if(!next.has(key))option.remove();optionViews=next;
     }
     function metric(label,value){const pair=node('div','sv-bp-summary-pair');pair.append(node('dt','',label),node('dd','',value));summary.appendChild(pair);}
+    // Fix a single rate for saved/draft comparison without modifying either document.
+    const cfg=root.TIPO_CAMBIO_CONFIG||{};
+    const fx=[cfg[cfg.dolarConversion||'oficial'],cfg.oficial,cfg.blue,cfg.mep].map(Number).find(n=>Number.isFinite(n)&&n>0);
+    function dollars(source){
+      const convert=v=>numeric(v)===null?null:Number(v)/fx;
+      return {...source,currency:'USD',subtotal:convert(source.subtotal),discount:convert(source.discount),
+        iva:convert(source.iva),total:convert(source.total),items:(source.items||[]).map(item=>({
+          ...item,unitPrice:convert(item.unitPrice),subtotal:convert(item.subtotal)
+        }))};
+    }
     let current=null,hold=null;
     function render(snapshot,state){
       current={snapshot,state};
@@ -169,6 +179,7 @@
     function paint(snapshot,state){
       if(closed)return;
       snapshot=snapshot||{};state=state||{};
+      if(snapshot.currency==='ARS'&&fx)snapshot=dollars(snapshot);
       attributeIfChanged(element,'aria-busy',state.loading?'true':'false');
       const top=content.scrollTop,left=content.scrollLeft,selected=select.value,viewStatus=statusOf(state.status),currency=snapshot.currency;
       number.textContent=snapshot.number?'Presupuesto '+String(snapshot.number):'Presupuesto';

@@ -149,3 +149,12 @@ test('comparación temporal conserva edición y desplazamiento',()=>{
  b.dispatch('keydown',{key:' ',preventDefault(){}});assert.equal(title.textContent,'Guardado');
  b.dispatch('blur');assert.equal(title.textContent,'Última');
 });
+
+test('Presentación USD mantiene intacto el presupuesto y evita doble conversión',()=>{
+ const {root}=fixture();root.TIPO_CAMBIO_CONFIG={oficial:2};
+ const view=root.SVBudgetPresentationView.create({}),base=snapshot();
+ view.render(base);
+ const total=()=>view.element.querySelector('.sv-bp-total-value').textContent;
+ assert.equal(total(),'USD 242,00');assert.equal(base.total,484);
+ view.render({...base,currency:'USD'});assert.equal(total(),'USD 484,00');
+});
