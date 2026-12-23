@@ -37,7 +37,21 @@ function mount(host,{adapter,session}){
     if(!catalog.size)throw Error('No hay productos disponibles para contar.');
     root.SVCountReader.open({review:true,valid:()=>authorized()&&!destroyed&&host.isConnected,
      items:Array.from(catalog.values(),r=>({key:r.productKey,code:r.code,name:r.name,image:r.photo,min:0,whole:/^(unidad|unidades|u|un|ud|uds)$/i.test(r.unitLabel),info:r.inventory?'Libre '+r.inventory.general:'Se verificará el stock al revisar'})),
-     apply(item,n){void open(catalog.get(item.key),false,n);}
+     detail:item=>adapter.detail(item.key),
+     async saveCount(body){
+      if(destroyed||!authorized())throw Error('La sesión cambió.');
+      const result=await adapter.save(body);
+      if(destroyed||!authorized())return;
+      if(!result?.inventory||result.committed===false)throw Error('Revisá el resultado del ajuste en Stock.');
+      const row=catalog.get(body.productKey);
+      row.inventory=result.inventory;
+      const previous=rows.find(r=>(r.productKey||r.key)===body.productKey);
+      if(previous)previous.inventory=result.inventory;
+      else rows.push(row);
+      render();
+      status.textContent='Cantidad actualizada.';
+      return result.inventory;
+     }
     });
    }catch(e){if(!destroyed)status.textContent=e.message;}finally{scan.disabled=false;}
   };

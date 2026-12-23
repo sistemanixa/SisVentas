@@ -6569,3 +6569,4 @@ Vista local de conteo y recepción. Vinculación independiente por EAN en sv_pro
 ## Corte V3.25.18 del lector
 
 Base publicada 4d276579. Se excluyeron la recepción experimental y el escaneo en Exterior. Lector en stock y conteo, acceso flotante compacto comprobado con simulación a 390, 820 y 1024. Pruebas específicas 78/78. Emulador con reglas completas 8586BD3A, alta y lectura permitidas y sobrescritura y vendedor denegados. Suite general en curso con cuatro fallos reproducidos sobre la base. Pendiente verificar Hosting, aviso y cámara física.
+Conteo integrado en el lector, con consulta de disponible y confirmación en el mismo diálogo. Chrome con datos simulados, sin activar en producción. Queda abierto el diagnóstico del rechazo inicial 403.

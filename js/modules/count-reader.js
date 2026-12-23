@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  const allowed=()=>['admin','administrativo'].includes(root.currentRole)&&!root._impersonacionOriginal&&root.permisoModulo?.('stockoficina')===true&&root.tienePermiso?.('stock.lector')===true&&root.tienePermiso?.('stock.ajustar')===true;
- function open({items,valid,apply,exterior=false,review=false}){
+ function open({items,valid,apply,detail,saveCount,exterior=false,review=false}){
   if(!allowed())return;
   const uid=root.currentUserUid,role=root.currentRole,auth=root.fbAuth?.currentUser,db=root.fbDB,revision=root.PERMISOS_ROLES?.[role]?.indiceRevision;
   if(!auth||auth.uid!==uid||!db||!valid()||document.querySelector('dialog[data-count-reader]'))return;
@@ -72,6 +72,13 @@ dialog[data-count-reader] .cr-thumb{display:grid;place-items:center;flex:none;wi
 .cr-thumb img{grid-area:1/1;object-fit:contain;width:100%;height:100%;background:#fff}
 .cr-thumb svg{grid-area:1/1}
 dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
+
+dialog[data-count-reader] .cr-count{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog[data-count-reader] .cr-count label{min-width:0;display:flex;flex-direction:column;justify-content:space-between;color:var(--soft);font-size:13px}
+dialog[data-count-reader] .cr-count input{width:100%;min-width:0;text-align:center;min-height:50px;padding:6px}
+dialog[data-count-reader] .cr-count input[readonly]{background:#15253b;color:#d2dfef}
+dialog[data-count-reader] .cr-count input[type=number]{border-color:var(--mint);color:var(--mint)}
+dialog[data-count-reader] [data-result] button:disabled{opacity:.5;cursor:default}
 </style>
 <header><span class="cr-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 9v6m3-6v6m4-6v6m3-6v6"/></svg></span><div><div class="cr-eyebrow">${exterior?'Compras de exterior':'Stock de oficina'}</div><h2 id="scan-heading">${exterior?'Recibir productos':'Lector de stock'}</h2></div><button data-close aria-label="Cerrar"><svg width="20" height="20" stroke="currentColor" stroke-width="1.8" viewBox="0 0 20 20"><path d="M5 5l10 10M5 15L15 5"/></svg></button></header>
 <div data-visor><div class="cr-view"><video muted playsinline hidden></video>
@@ -90,19 +97,50 @@ dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
   <button style="margin-top:14px" class="btn btn-primary">Aplicar cantidad</button></div><button data-retry hidden>Escanear otro código</button>`;
   d.setAttribute('aria-labelledby','scan-heading');
   const q=s=>d.querySelector(s),code=q('form input'),status=q('[role=status]'),pick=q('section'),filter=q('[type=search]'),select=q('select'),result=q('[data-result]'),qty=q('[type=number]'),link=q('[data-link]');
-  if(review)q('[data-result] button').textContent='Revisar ajuste';
+  const save=q('[data-result] button'),delta=q('[data-result] small');
+  let generation=0,baseline,command,saving=false;
+  const fmt=n=>n.toLocaleString('es-AR',{maximumFractionDigits:6});
+  function compare(){
+   const n=qty.valueAsNumber,ok=baseline&&qty.checkValidity()&&Number.isFinite(n)&&n>=0&&n<=1e9;
+   const before=baseline?.inventory?.general;
+   save.disabled=saving||!!ean||!ok||n===before;
+   delta.textContent=!ok?'':before==null?'Primer conteo':n===before?'Sin cambios':'Diferencia '+(n>before?'+':'−')+fmt(Math.abs(n-before));
+  }
+  if(review){
+   const group=document.createElement('div');group.className='cr-count';
+   const label=qty.parentElement;label.firstChild.textContent='Nuevo stock verificado';
+   label.before(group);
+   group.innerHTML='<label>Disponible actual<input readonly data-before></label>';
+   group.append(label);
+   qty.oninput=compare;save.textContent='Guardar conteo';
+   d.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
+  }
+  async function loadCount(item){
+   const ticket=++generation;
+   baseline=command=null;
+   const before=q('[data-before]');
+   before.value='…';qty.disabled=true;compare();
+   try{
+    const fresh=await detail(item);
+    if(ticket!==generation||!d.open||!live()||selected!==item)return;
+    if(!fresh?.expectedHash||fresh.productKey&&fresh.productKey!==item.key)throw Error();
+    baseline=fresh;
+    before.value=fresh.inventory?.general==null?'Sin registro':fmt(fresh.inventory.general);
+    qty.disabled=false;compare();
+   }catch{if(ticket===generation&&d.open&&live())status.textContent='No se pudo consultar el disponible. Volvé a escanear.'}
+  }
   let selected=null,choices=[],raw='',camera=false;
   const reset=()=>{d.classList.remove('found');selected=null;result.hidden=pick.hidden=true;status.textContent='';epoch++;ean=null;link.hidden=true;};
   function show(item){
-   d.classList.toggle('found',!!item);selected=item;link.hidden=!(item&&ean);result.hidden=!item;if(!item)return;
+   d.classList.toggle('found',!!item);selected=item;save.hidden=false;link.hidden=!(item&&ean);result.hidden=!item;if(!item)return;
    q('[data-result] strong').textContent=item.code+' · '+item.name;
-   q('[data-result] p').textContent=item.info;
+   q('[data-result] p').textContent=review?'':item.info;
    const image=q('img'),src=item.image||root.prodData?.[item.key]?.imagenUrl;
    image.hidden=true;image.removeAttribute('src');
    if(typeof src==='string'&&/^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,|\.\/|\/[^/])/i.test(src)){
     image.onload=()=>{image.hidden=false;};image.onerror=()=>{image.hidden=true;};image.src=src;
    }
-   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(link.hidden)qty.focus();else link.focus();
+   qty.min=item.min;qty.step=item.whole?'1':'any';qty.value='';qty.placeholder='Cantidad';if(review)loadCount(item);if(link.hidden)qty.focus();else link.focus();
   }
   function list(){
    select.replaceChildren(new Option('Elegí el producto',''));
@@ -149,7 +187,7 @@ dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
        throw Error();
       }
      }
-     if(current()){ean=null;pick.hidden=link.hidden=true;status.textContent='Código vinculado a '+item.code;qty.focus();}
+     if(current()){ean=null;pick.hidden=link.hidden=true;status.textContent='Código vinculado a '+item.code;if(review)compare();qty.focus();}
     }catch{if(current())status.textContent='No se pudo confirmar el vínculo. Revisá permisos y conexión.';}
     finally{link.disabled=select.disabled=filter.disabled=code.disabled=q('[data-retry]').disabled=false;}
    };
@@ -166,7 +204,7 @@ dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
   function pause(){if(document.hidden)stop();}
   document.addEventListener('visibilitychange',pause);
   function start(){
-   clearTimeout(manual);code.value='';if(!live())return d.close();
+   if(saving)return;clearTimeout(manual);code.value='';if(!live())return d.close();
    if(camera)return stop();
    if(!live())return d.close();
    if(!session){status.textContent='Ingresá el código manualmente.';return;}
@@ -179,14 +217,40 @@ dialog[data-count-reader] [data-retry]{margin-top:12px;width:100%}
     stop();if(!d.open||!live())return;code.value=value;search();
    }});
   };
-  q('[data-result] button').onclick=()=>{
+  save.onclick=async()=>{
    if(!live())return d.close();
    const n=qty.valueAsNumber;
    if(!selected||code.value.trim()!==raw||!qty.value||!qty.checkValidity()||!Number.isFinite(n)||n>1e9||Math.abs(n*1e6-Math.round(n*1e6))>1e-5){status.textContent='Revisá la cantidad.';return;}
    if(ean){status.textContent='Vinculá primero el código al producto.';return;}
    const item=selected;
+   if(review){
+    if(!baseline||saving||save.disabled)return;
+    const quantity=qty.value;
+    try{root.SVOfficeStockAdjustment.quantity(quantity)}catch(e){status.textContent=e.message;return;}
+    if(!command||command.quantity!==quantity)command={id:root.crypto.randomUUID(),productKey:item.key,quantity,reason:'Conteo por código',expectedHash:baseline.expectedHash};
+    const controls=[code,qty,select,filter,save,q('[data-close]'),q('[data-retry]')];
+    saving=true;controls.forEach(el=>el.disabled=true);save.textContent='Guardando…';
+    let done=false;
+    try{
+     const inventory=await saveCount(command);
+     if(!d.open||!live())return;
+     if(inventory?.general!==n)throw Error('Revisá el resultado en Stock.');
+     done=true;baseline=null;command=null;
+     q('[data-before]').value=fmt(n);delta.textContent='Conteo guardado';
+     status.textContent='';save.hidden=true;
+    }catch(e){
+     if(!d.open||!live())return;
+     if(['SV_LABOR_CANCELLED','SV_LABOR_REJECTED'].includes(e.code))command=null;
+     if(e.code==='SV_OFFICE_STOCK_CONFLICT')baseline=null;
+     status.textContent=e.message;
+    }finally{
+     saving=false;controls.forEach(el=>el.disabled=false);save.textContent='Guardar conteo';
+     if(done){qty.disabled=true;q('[data-retry]').focus()}else compare();
+    }
+    return;
+   }
    try{apply(item,n);}catch(e){status.textContent=e.message;return;}
-   if(review){d.close();return;}
+
    start();status.textContent=item.code+' · '+n+' en revisión.';
   };
   const close=()=>d.close(),events=['session-ended','role-changed','permissions-changed','database-changed','page-changed'];
