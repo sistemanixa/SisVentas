@@ -30,6 +30,10 @@
 
 
 (function(root){'use strict';
+let writer;
+function install({update,ref}){
+ if(!writer&&typeof update==='function'&&typeof ref==='function')writer=(db,patch)=>update(ref(db),patch);
+}
 function create(){
  const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole,epoch=root._svOperacionesSesionEpoch||0;
  function session(){return{uid:root.currentUserUid,role:root.currentRole,revision:root._svOperacionesSesionEpoch||0,active:root.fbAuth?.currentUser===user&&user?.uid===uid&&root.currentUserUid===uid&&root.currentRole===role&&(root._svOperacionesSesionEpoch||0)===epoch,viewAs:!!root._impersonacionOriginal,allowed:root.permisoModulo?.('stockoficina')===true&&root.tienePermiso?.('stock.ajustar')===true};}
@@ -96,9 +100,11 @@ function create(){
    updates[path+'_svReadOperation']=body.id;
   }
   updates[stock+key+'/ajustesConteo/'+body.id]={...entry,fecha:{'.sv':'timestamp'}};
+  if(!writer)throw Error('Actualizá la aplicación para habilitar el conteo directo.');
+  if(root.navigator?.onLine===false)throw Error('Sin conexión. Volvé a conectarte antes de contar.');
   s.busy=true;
-  try{await root.fbUpdate(root.fbRef(root.fbDB),updates)}
-  catch(error){check();throw Error(/permission.denied/i.test(error.code||error.message)?'No se guardó. Revisá permisos y actualizá el stock antes de repetir.':'Verificá el historial antes de volver a contar.')}
+  try{await writer(sdkDB,updates)}
+  catch(error){check();throw Error(/permission[ _-]?denied/i.test(String(error.code)+' '+error.message)?'No se guardó. Revisá permisos y actualizá el stock antes de repetir.':'Verificá el historial antes de volver a contar.')}
   finally{s.busy=false}
   checkSDK();snapshots.delete(key);return{committed:true,inventory:stockSummary(inventory)};
  }
@@ -145,5 +151,5 @@ function create(){
  }
  return{session,provenance,redecorate,onCatalogChange,openPurchase:async key=>{check();if(!/^[A-Za-z0-9_-]{1,128}$/.test(key)||root.permisoModulo?.('ordenes')!==true||root.permisoModulo?.('balancecompra')!==true)throw Error('No tenés permiso para abrir esta compra.');if(!root.SisVentasCompras?.openOrder)throw Error('No está disponible el detalle de Compras.');await root.SisVentasCompras.openOrder(key);check();},list,detail:productKey=>request('detalle',{productKey}),history:async productKey=>(await request('historial',{productKey})).rows,save:async body=>{check();if(direct)return saveSDK(body);if(!root.SVLaborWriteRecovery?.execute||!root.SVLaborWrites?.hash)throw Object.assign(Error('El guardado seguro no está listo.'),{svLaborAttempted:false});root.SVLaborWriteRecovery.assertAvailable();const command={id:body.id,productKey:body.productKey,quantity:body.quantity,reason:body.reason,expectedHash:body.expectedHash},digest=await root.SVLaborWrites.hash(command);check();return root.SVLaborWriteRecovery.execute({uid,id:command.id,digest},()=>request('ajustar',command),check);}};
 }
-root.SVOfficeStockAdapter=Object.freeze({create});
+root.SVOfficeStockAdapter=Object.freeze({create,install});
 })(window);
