@@ -22481,6 +22481,7 @@ function abrirFormProducto(id) {
       : '';
   }
   document.getElementById('pf-es-mano-obra').checked = !!p.esManoDeObra;
+  if(document.getElementById('pf-serie-ot'))document.getElementById('pf-serie-ot').checked=p.requiereSerie===true;
   var catalogoVisibleEl = document.getElementById('pf-catalogo-visible');
   var catalogoDestacadoEl = document.getElementById('pf-catalogo-destacado');
   var catalogoDescripcionEl = document.getElementById('pf-catalogo-descripcion');
@@ -24355,6 +24356,7 @@ async function guardarProducto() {
     cantidadPorPresentacion: unidadGuardar.toLowerCase() === 'metro' ? metrosPresentacionGuardar : null,
     costoPresentacionArs: unidadGuardar.toLowerCase() === 'metro' ? Math.round(gremioARSFormulario * metrosPresentacionGuardar * 100) / 100 : null,
     esManoDeObra: esManoObra,
+    requiereSerie: !esManoObra && !!document.getElementById('pf-serie-ot')?.checked,
     catalogoVisible: !esManoObra && !!((document.getElementById('pf-catalogo-visible')||{}).checked),
     catalogoDestacado: !esManoObra && !!((document.getElementById('pf-catalogo-destacado')||{}).checked),
     catalogoDescripcion: String((document.getElementById('pf-catalogo-descripcion')||{}).value || '').trim(),

@@ -40,3 +40,25 @@ for(const width of [390,1280]){
   await p.evaluate(()=>document.body.style.overflow='auto');await open(p);await p.evaluate(()=>document.querySelector('dialog').remove());await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await capture(p,'removed-dialog-'+width);assert.equal(await p.evaluate(()=>document.body.style.overflow),'auto','destroyed dialog must not leave page scroll locked');assert.equal(await p.evaluate(()=>result),null);assert.equal(await p.evaluate(()=>document.activeElement.id),'open');
  }finally{await f.close();}});
 }
+for(const width of [390,1280])test('Escaneo OT '+width,async()=>{
+ const f=await fixture(width),p=f.page;
+ try{
+ await p.evaluate(()=>{window.permisoModulo=window.tienePermiso=()=>true;window.prodData={7:{codigo:'A',fbKey:'a',requiereSerie:true}};window.fbRef=(_,path)=>path;window.fbGet=async path=>({val:()=>path==='sv_product_ean/6941545620572'?'a':null});window.SVSerialCamera={open:({kind,onRead})=>{const start=performance.now();window.done=Promise.resolve(onRead(kind?'6941545620572':'SN-123')).then(()=>performance.now()-start)}}});
+ await open(p,[{index:0,description:'Cable',pending:8,productKey:'b'},{index:1,description:'Cámara',pending:2,productKey:'a'}]);
+ await p.getByText('Escanear producto',{exact:true}).click();
+ const ms=await p.evaluate(()=>window.done);console.log('Escaneo a selección RAM ms',ms);assert.ok(ms<1000);
+ assert.deepEqual(await p.locator('dialog input').evaluateAll(xs=>xs.map(x=>x.value)),['0','1']);
+ await p.getByText('Confirmar entrega').click();await p.locator('[role=alert]').waitFor();
+ await p.getByText('Escanear serie',{exact:true}).click();
+ assert.equal(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth),true);
+ if(process.env.SV_OT_SCREEN)await p.screenshot({path:process.env.SV_OT_SCREEN+width+'.png'});
+ await p.getByText('Confirmar entrega').click();
+ assert.deepEqual(await p.evaluate(()=>window.result),[{index:1,cantidad:1,series:['SN-123']}]);
+ }finally{await f.close()}
+});
+test('Serie por unidad y sin duplicar en la OT',()=>{
+ const M=require('../cotizador/ot-delivery-model'),ot={ventaFbKey:'s',materiales:[{productoKey:'a',vendida:2,entregada:0}]};
+ const check=series=>M.selections(ot,[{index:0,qty:2,series}],{a:{requiereSerie:true}});
+ assert.throws(()=>check(['A']));assert.throws(()=>check(['A','a']));assert.deepEqual(check(['A','B'])[0].series,['A','B']);
+ ot.remitosEntrega={r:{items:[{series:['a']}]}};assert.throws(()=>check(['A','B']));
+});

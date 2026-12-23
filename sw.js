@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v4.0.0-stock2';
+const CACHE = 'sisventas-v4.0.0-serie1';
 const BUILD_CACHE = CACHE + '-61bc5f451fbbaf6f83dcde68d0ad38e684d9d6ddfd6c0580456b34b7b5725ab1';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
@@ -134,7 +134,7 @@ const SHELL = [
   './js/modules/ot-lifecycle.js?v=4.0.0-ot3',
   './js/core/ot-direct-host.v1.js?v=4.0.0',
   './js/core/ot-direct-bootstrap.v1.js?v=3.24.9',
-  './js/modules/ot-delivery-selection.v1.js?v=3.19.3',
+  './js/modules/ot-delivery-selection.v1.js?v=serie1',
   './js/modules/ot-acta-correction.js?v=3.17.13',
   './js/core/commercial-money.v1.js?v=3.17.7',
   './js/core/stock-purchase-costs.v1.js?v=3.23.17',
@@ -218,7 +218,7 @@ const SHELL = [
   './js/modules/catalog-promotions-config.js?v=3.21.15',
   './js/modules/distribuidora-sales-balance.js?v=3.25.3-insurance',
   './js/modules/nfc-reader.js?v=3.23.8',
-  './js/modules/serial-camera-scanner.js?v=3.25.18-ean',
+  './js/modules/serial-camera-scanner.js?v=3.25.19-ean',
   './js/vendor/zxing/zxing-browser-0.1.5.min.js',
   './js/modules/distributor-documents.js?v=3.25.3',
   './js/modules/catalog-order-periods-config.js?v=1',
@@ -365,7 +365,7 @@ const SHELL = [
   './js/modules/ot-stock-consumption.v1.js?v=3.19.3',
   './js/modules/ot-office-count.js?v=3.16.17',
   './js/modules/ot-original-product-correction.v1.js?v=3.25.3',
-  './js/modules/ot-material-custody.js?v=4.0.0-ot3',
+  './js/modules/ot-material-custody.js?v=serie1',
   './js/modules/release-tour.js?v=2.0.161',
   './js/modules/v3-launch.js?v=4.0.0',
   './js/modules/v3-visual-preview.js?v=4.0.0',
