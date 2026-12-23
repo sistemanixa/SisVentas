@@ -7657,3 +7657,4 @@ Reglas reales de conteo actualizadas. Base 8586BD3A, propuesta 1C2B082D860766398
 
 ## Corrección local del conteo · 23/12/2026
 El adaptador de conteo captura update con seguimiento de sesión antes de instalar los adaptadores operativos y laborales que reemplazan fbUpdate. Caché de ambos módulos renovada. Pruebas focales 4/4 por rama y emulador con reglas 1C2B082D y fbUpdate global sustituido tras instalar, una escritura por ajuste en cada versión. Pendiente confirmación del usuario en base real. Sin publicar Hosting.
+V4 local. Lector con Agregar unidades y Verificar stock, officeStockSDK activo en la rama y caché stock2. Sin despliegue V4.

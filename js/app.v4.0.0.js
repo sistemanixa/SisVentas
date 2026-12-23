@@ -9623,6 +9623,7 @@ document.addEventListener('firebase-ready', function() {
 // acá solo se guardan los datos no-sensibles que viajan en cada comprobante.
 const SV_PUNTO_ARCA=3;
 var SISVENTAS_FUNCTIONS = {
+  officeStockSDK: 1,
   paymentReceiptViewVersion: 1,
   paymentReceiptInline: false,
   saleOriginalSDK: false,

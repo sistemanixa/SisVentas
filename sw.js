@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v4.0.0';
+const CACHE = 'sisventas-v4.0.0-stock2';
 const BUILD_CACHE = CACHE + '-61bc5f451fbbaf6f83dcde68d0ad38e684d9d6ddfd6c0580456b34b7b5725ab1';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
@@ -33,7 +33,7 @@ const SHELL = [
   './js/core/product-media-source.v1.js?v=3.21.15',
   './css/proposal-share.css?v=3.20.15',
   './js/core/proposal-presentation-context.js?v=3.20.15',
-  './js/core/proposal-slide.js?v=3.20.20',
+  './js/core/proposal-slide.js?v=4.0.0-stock2',
   './js/modules/proposal-share.js?v=3.21.1',
   './js/vendor/qrcodegen.js?v=3.20.15',
   './css/expense-clothing-form.css?v=3.20.13',
@@ -49,7 +49,7 @@ const SHELL = [
   './css/office-stock.css?v=3.20.4',
   './js/core/v4/office-stock-read-model.js?v=4.0.0',
   './js/core/office-stock-adjustment.js?v=4.0.0',
-  './js/modules/office-stock.js?v=3.25.18',
+  './js/modules/office-stock.js?v=4.0.0-stock2',
   './js/modules/office-stock-adapter.js?v=3.23.17-stock1',
   './js/modules/office-stock-host.js?v=3.19.19',
   './js/core/budget-presentation-model.v1.js?v=3.20.9',
@@ -163,7 +163,7 @@ const SHELL = [
   './js/modules/salary-coverage.v1.js?v=3.23.11',
   './js/modules/document-pdf-preview.v1.mjs',
   './js/core/inventory-count-model.v1.js?v=4.0.0',
-  './js/modules/count-reader.js?v=2',
+  './js/modules/count-reader.js?v=4.0.0-stock2',
   './js/modules/inventory-count.js?v=3.25.18',
   './css/chat-directs.v1.css?v=3.15.13',
   './css/ot-search.v1.css?v=3.15.13',
@@ -185,9 +185,9 @@ const SHELL = [
   './css/proposal-deck.css?v=3.21.1',
   './js/core/proposal-deck-model.js?v=3.20.15',
   './js/core/presentation-files.js?v=3.21.0',
-  './js/modules/proposal-deck.js?v=3.21.0',
+  './js/modules/proposal-deck.js?v=4.0.0-stock2',
   './js/core/budget-presentation-model.js?v=3.20.11',
-  './js/modules/budget-presentation-view.js?v=4.0.0-hold1',
+  './js/modules/budget-presentation-view.js?v=4.0.0-stock2',
   './js/modules/budget-presentation.js?v=4.0.0-hold1',
   './css/dashboard-privacy.css?v=3.14.5',
   './js/modules/dashboard-privacy.js?v=3.21.5',
