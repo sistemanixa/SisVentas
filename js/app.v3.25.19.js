@@ -11783,7 +11783,7 @@ const APP_CONFIG = Object.freeze({
   RELEASE_NOTES: Object.freeze(['Roles permite habilitar por separado las acciones de Órdenes de compra.','Se recuperan los controles habituales de búsqueda de productos en los formularios.','Compras de exterior vuelve a mostrar el proveedor como desplegable simple.','Al sumar ventas o presupuestos, el botón de información muestra sus productos.']),
   RELEASE_FEATURE: Object.freeze({page:'balancecompra',actionLabel:'Ver Compras'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.25.19',date:'23/12/2026',title:'Conteo de stock y presupuestos',notes:Object.freeze(['Desde el lector podés verificar el total o agregar unidades y ver el stock final antes de guardar.','Las presentaciones de presupuestos abren en dólares cuando hay cotización.'])}),
+ Object.freeze({version:'v3.25.19',date:'23/12/2026',title:'Conteo de stock y presupuestos',notes:Object.freeze(['Escaneá materiales en la entrega de OT y registrá series para garantía en el remito.','Desde el lector podés verificar el total o agregar unidades y ver el stock final antes de guardar.','Las presentaciones de presupuestos abren en dólares cuando hay cotización.'])}),
  Object.freeze({version:'v3.25.18',date:'22/12/2026',title:'Lector de stock',notes:Object.freeze(['Escaneá un modelo o ingresá su código y revisá el conteo antes de guardar.','Vinculá el código de barras con un producto existente desde el lector.'])}),
  Object.freeze({version:'v3.25.17',date:'22/12/2026',title:'Proveedores y comprobantes',notes:Object.freeze(['Reconocemos al proveedor al pegar un enlace en la ficha o en la tabla.','ARCA impide importar Recibidos en Emitidos y viceversa, también al arrastrar archivos.'])}),
  Object.freeze({version:'v3.25.16',date:'22/12/2026',title:'Cobranzas y Cuenta corriente',notes:Object.freeze(['Reintentar carga vuelve a consultar los datos del módulo y descarta el error anterior sin recargar la página.'])}),
@@ -21291,6 +21291,7 @@ function abrirFormProducto(id) {
       : '';
   }
   document.getElementById('pf-es-mano-obra').checked = !!p.esManoDeObra;
+  if(document.getElementById('pf-serie-ot'))document.getElementById('pf-serie-ot').checked=p.requiereSerie===true;
   var catalogoVisibleEl = document.getElementById('pf-catalogo-visible');
   var catalogoDestacadoEl = document.getElementById('pf-catalogo-destacado');
   var catalogoDescripcionEl = document.getElementById('pf-catalogo-descripcion');
@@ -23095,6 +23096,7 @@ async function guardarProducto() {
     cantidadPorPresentacion: unidadGuardar.toLowerCase() === 'metro' ? metrosPresentacionGuardar : null,
     costoPresentacionArs: unidadGuardar.toLowerCase() === 'metro' ? Math.round(gremioARSFormulario * metrosPresentacionGuardar * 100) / 100 : null,
     esManoDeObra: esManoObra,
+    requiereSerie: !esManoObra && !!document.getElementById('pf-serie-ot')?.checked,
     catalogoVisible: !esManoObra && !!((document.getElementById('pf-catalogo-visible')||{}).checked),
     catalogoDestacado: !esManoObra && !!((document.getElementById('pf-catalogo-destacado')||{}).checked),
     catalogoDescripcion: String((document.getElementById('pf-catalogo-descripcion')||{}).value || '').trim(),

@@ -24,7 +24,7 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    async function query(path,field,value){const id=JSON.stringify([path,field,value]);if(!pendingQueries.has(id))pendingQueries.set(id,(async()=>{const rows=await scope.query(path,field,value);queries.push({path,field,value,rows});return rows;})());return pendingQueries.get(id);}
    async function productKey(row){if(Model.key(row?.productoKey))return row.productoKey;const code=row?.cod||row?.codigo;if(typeof code!=='string'||!code.trim())throw fail(409,'El código del material requiere revisión.');if(resolvedCodes.has(code))return resolvedCodes.get(code);const matches={};for(const field of ['codigo','cod'])for(const [key,value]of Object.entries(await query('sisventas/productos',field,code)||{}))matches[key]=value;const keys=Object.keys(matches);if(keys.length!==1||!Model.key(keys[0]))throw fail(409,'El código de producto falta o es ambiguo.','SV_OT_DELIVERY_PRODUCT');resolvedCodes.set(code,keys[0]);return keys[0];}
    if(!body.changes.entregas.length||body.changes.entregas.length>100)throw fail(400,'Selección de entrega inválida.','SV_OT_DELIVERY_INPUT');
-   const seen=new Set(),items=body.changes.entregas.map(e=>{if(!e||Object.keys(e).some(k=>!['index','cantidad'].includes(k))||!Number.isInteger(e.index)||e.index<0||seen.has(e.index)||typeof e.cantidad!=='number'||!Number.isFinite(e.cantidad)||e.cantidad<=0)throw fail(400,'Entrega inválida.','SV_OT_DELIVERY_INPUT');seen.add(e.index);return{index:e.index,qty:e.cantidad};}),resolved=structuredClone(current);
+   const seen=new Set(),items=body.changes.entregas.map(e=>{if(!e||Object.keys(e).some(k=>!['index','cantidad','series'].includes(k))||!Number.isInteger(e.index)||e.index<0||seen.has(e.index)||typeof e.cantidad!=='number'||!Number.isFinite(e.cantidad)||e.cantidad<=0)throw fail(400,'Entrega inválida.','SV_OT_DELIVERY_INPUT');seen.add(e.index);return{index:e.index,qty:e.cantidad,...(e.series!==undefined?{series:e.series}:{})};}),resolved=structuredClone(current);
    for(const item of items){if(!Number.isInteger(item.index)||item.index<0||!resolved.materiales?.[item.index])throw fail(400,'Ítem de entrega inválido.','SV_OT_DELIVERY_INPUT');resolved.materiales[item.index].productoKey=await productKey(resolved.materiales[item.index]);}
    const selected=items.map(item=>{const row=resolved.materiales[item.index],allocation=Model.allocation(resolved,row);if(!allocation)throw fail(409,'El destino de entrega requiere revisión.');return{product:row.productoKey,allocation};}),products=[...new Set(selected.map(s=>s.product))],destinations=[...new Set(selected.map(s=>s.allocation))],codes=new Set(),catalog={};
    for(let i=0;i<products.length;i+=6)await Promise.all(products.slice(i,i+6).map(async id=>{const product=await track('sisventas/productos/'+id);if(!product)throw fail(409,'El producto ya no existe.','SV_OT_DELIVERY_PRODUCT');catalog[id]=product;}));
@@ -33,10 +33,19 @@ function createOTDelivery({store,guard,enabled=false,commercialPages=false,now=D
    const indexPath=Index.index+'/ordenes_trabajo',index=await scope.get(indexPath),summaries=Index.parseIndex('ordenes_trabajo',index),originals={};
    // Certified complete summary index locates secondary destinations too. Query
    // primary sales independently so omitted index members cannot become zero.
-   for(const sale of destinations){const rows=await query('sisventas/ordenes_trabajo','ventaFbKey',sale);for(const id of Object.keys(rows||{}))if(!summaries[id])throw fail(503,'La cobertura de OT está incompleta.');}
+   // Full rows from these exact queries are compared again before commit.
+   const primary=new Map();
+   for(const sale of destinations){
+    const rows=await query('sisventas/ordenes_trabajo','ventaFbKey',sale);
+    for(const [id,row] of Object.entries(rows||{})){
+     if(!Object.hasOwn(summaries,id)||row?.ventaFbKey!==sale||primary.has(id))throw fail(503,'La cobertura de OT está incompleta.');
+     if(id===body.otKey&&digest(row)!==digest(current))throw fail(409,'La OT cambió.','SV_OT_DELIVERY_CONFLICT');
+     primary.set(id,row);
+    }
+   }
    for(const [id,summary]of Object.entries(summaries)){
     const relevant=destinations.includes(summary.ventaFbKey)||(summary.materiales||[]).some(m=>matchesProduct(m)&&(destinations.includes(Model.allocation(summary,m))||Model.allocation(summary,m)===null));if(!relevant)continue;
-    if(Object.keys(originals).length>=500)throw fail(503,'Demasiadas custodias para validar de forma acotada.');const original=await track('sisventas/ordenes_trabajo/'+id);if(!original||digest(normalizeRtdb(Index.summary('ordenes_trabajo',original)))!==digest(normalizeRtdb(summary)))throw fail(503,'El resumen de una custodia requiere revisión.');originals[id]=structuredClone(original);for(const row of originals[id].materiales||[])if(matchesProduct(row)&&!Model.key(row.productoKey))row.productoKey=await productKey(row);
+    if(Object.keys(originals).length>=500)throw fail(503,'Demasiadas custodias para validar de forma acotada.');const original=primary.has(id)?primary.get(id):await track('sisventas/ordenes_trabajo/'+id);if(!original||digest(normalizeRtdb(Index.summary('ordenes_trabajo',original)))!==digest(normalizeRtdb(summary)))throw fail(503,'El resumen de una custodia requiere revisión.');originals[id]=structuredClone(original);for(const row of originals[id].materiales||[])if(matchesProduct(row)&&!Model.key(row.productoKey))row.productoKey=await productKey(row);
    }
    // Legacy inventory without a revision starts at zero in the atomic guard
    // projection. An explicitly invalid revision is never treated as absent.

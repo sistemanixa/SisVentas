@@ -47,6 +47,75 @@ function create(root){let current=null;
    }
    const footer=doc.createElement('footer');footer.style.cssText='padding:14px 20px;background:var(--bg2);flex-shrink:0';const error=doc.createElement('p');error.setAttribute('role','alert');error.style.cssText='margin:0 0 10px;color:var(--red);font-size:12px';error.hidden=true;footer.appendChild(error);
    const actions=doc.createElement('div');actions.className='flex-end';const cancel=doc.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancelar';const accept=doc.createElement('button');accept.type='submit';accept.className='btn btn-primary';accept.textContent='Confirmar entrega';actions.append(cancel,accept);footer.appendChild(actions);form.appendChild(footer);
+   const serialFields=new Map(),productCodes=new Set();
+   let looking=false,scanning=false;
+   const canScan=()=>valid()&&root.tienePermiso?.('stock.lector')===true&&root.permisoModulo?.('stockoficina')===true;
+   const complain=e=>{error.textContent=e.message;error.hidden=false;};
+   function button(text,fn){
+    const b=doc.createElement('button');b.type='button';b.className='btn btn-sm';b.textContent=text;b.onclick=fn;b.style.minHeight='44px';return b;
+   }
+   function serialPanel(row,required){
+    const panel=doc.createElement('div'),lines=doc.createElement('textarea');
+    panel.style.cssText='padding:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+    lines.placeholder='Una serie por unidad';lines.setAttribute('aria-label','Series de '+row.description);
+    lines.style.cssText='min-width:120px;flex:1;padding:10px;border-radius:10px;color:var(--text);background:var(--bg3);border:1px solid var(--border)';
+    lines.addEventListener('input',()=>{error.hidden=true;});lines.rows=2;panel.append(lines);
+    if(canScan()&&root.SVSerialCamera)panel.append(button('Escanear serie',()=>root.SVSerialCamera.open({label:row.description,onRead:v=>{
+     if(settled||!canScan())return;
+     error.hidden=true;lines.value=[lines.value.trim(),v.trim()].filter(Boolean).join('\n');lines.focus();
+    }})));
+    const input=inputs.get(row.index);
+    input.parentElement.after(panel);
+    const update=()=>{panel.style.display=Number(input.value.replace(',','.'))>0?'flex':'none';};
+    input.addEventListener('input',update);update();serialFields.set(row.index,{lines,required,update});
+   }
+   const catalog=new Map(Object.values(root.prodData||root.productosData||{}).filter(x=>x?.fbKey).map(p=>[p.fbKey,p]));
+   const productOf=r=>catalog.get(r.productKey)||{};
+   for(const r of rows)if(r.serialRequired||productOf(r).requiereSerie===true)serialPanel(r,true);
+   if(canScan()&&root.SVSerialCamera&&root.fbGet){
+    const scan=button('Escanear producto',()=>root.SVSerialCamera.open({kind:'product',eanOnly:true,label:'Código del producto de esta OT',onRead:async raw=>{
+     if(settled||looking||!canScan())return;
+     scan.disabled=accept.disabled=looking=true;error.hidden=true;scan.textContent='Buscando…';
+     try{
+      if(!scanning&&([...serialFields.values()].some(f=>f.lines.value.trim())||[...inputs.values()].some(i=>i.dataset.edited)))throw Error('Ya editaste cantidades. Revisalas antes de cambiar a escaneo.');
+      if(!scanning){for(const i of inputs.values())i.value='0';scanning=true;for(const f of serialFields.values())f.update();subtitle.textContent="Para "+technician+" · Solo los productos seleccionados";}
+      const code=raw.trim(),ean=/^(?:\d{8}|\d{12,13})$/.test(code);
+      const key=ean?(await root.fbGet(root.fbRef(root.fbDB,'sv_product_ean/'+(code.length===12?'0':'')+code))).val():null;
+      if(settled||!canScan())return;
+      if(ean&&!key)throw Error('Vinculá el código en el lector de stock.');
+      const p=catalog.get(key),sku=p?.codigo||p?.cod;
+      const matches=rows.filter(r=>ean?(r.productKey?r.productKey===key:sku&&r.code===sku):r.code&&r.code===code);
+      if(matches.length!==1)throw Error(matches.length?'Hay varias líneas para ese producto. Elegí la correcta manualmente.':'El producto no figura entre los pendientes.');
+      const r=matches[0],input=inputs.get(r.index);
+      const next=Number(input.value.replace(',','.'))+1;
+      if(!Number.isFinite(next)||next>list.find(x=>x.index===r.index).maximum)throw Error('Revisá la cantidad pendiente de '+r.description);
+      productCodes.add(code);input.value=String(next);
+      if(p?.requiereSerie&&!serialFields.has(r.index))serialPanel(r,true);
+      for(const f of serialFields.values())f.update();
+      scan.textContent='Escanear otro producto';
+      subtitle.textContent='Para '+technician+' · Solo los productos seleccionados';
+      input.focus();input.select();input.scrollIntoView({block:'center'});
+      if(serialFields.has(r.index))serialFields.get(r.index).lines.focus();
+     }catch(e){complain(e);}
+     finally{scan.disabled=accept.disabled=looking=false;if(scan.textContent==='Buscando…')scan.textContent='Escanear producto';}
+    }}));
+    scan.style.marginTop='10px';header.append(scan);
+    for(const i of inputs.values())i.addEventListener('input',()=>{i.dataset.edited='1';});
+   }
+   function withSerials(items){
+    const seen=new Set();
+    for(const item of items){
+     const f=serialFields.get(item.index);if(!f)continue;
+     const values=f.lines.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+     if(values.length!==item.cantidad)throw Error('Ingresá una serie por unidad de '+rows.find(r=>r.index===item.index).description);
+     for(const v of values){
+      if(productCodes.has(v))throw Error("Leé la serie individual, no el código de producto.");if(v.length>100||/[\x00-\x1f]/.test(v)||seen.has(v.toUpperCase()))throw Error('Hay una serie inválida o repetida.');
+      seen.add(v.toUpperCase());
+     }
+     item.series=values;
+    }
+    return items;
+   }
    let settled=false,observer=null;function finish(value,reason){
     if(settled)return;settled=true;observer?.disconnect();
     try{if(dialog.open)dialog.close();}catch(_){}dialog.remove();current=null;host.style.overflow=previousOverflow;
@@ -55,7 +124,7 @@ function create(root){let current=null;
     if(reason)reject(reason);else resolve(value);
    }
    cancel.onclick=()=>finish(null);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);});dialog.addEventListener('close',()=>{if(!settled)finish(null);});
-   form.onsubmit=event=>{event.preventDefault();try{if(valid()!==true)throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');const values=Object.fromEntries([...inputs].map(([index,input])=>[index,input.value]));finish(selected(rows,values));}catch(reason){error.textContent=reason.message;error.hidden=false;}};
+   form.onsubmit=event=>{event.preventDefault();try{if(valid()!==true)throw Error('La sesión o los permisos cambiaron. Volvé a abrir la OT.');const values=Object.fromEntries([...inputs].map(([index,input])=>[index,input.value]));if(!looking)finish(withSerials(selected(rows,values)));}catch(reason){error.textContent=reason.message;error.hidden=false;}};
    for(const input of inputs.values())input.addEventListener('input',()=>{error.hidden=true;});
    try{
     host.appendChild(dialog);

@@ -22,3 +22,10 @@ test('lost commit acknowledgment reuses its recorded result without another stoc
 test('a later partial delivery adjusts only its additional physical quantity',async()=>{const f=await missing();await f.api.execute(f.identity,f.body());await f.api.execute(f.identity,f.body('delivery',{entregas:[{index:0,cantidad:1}]}));assert.equal(f.get(stockPath).reservado,3);assert.equal(f.get(otPath).materiales[0].entregada,3);assert.equal(Object.keys(f.get(otPath).remitosEntrega).length,2);});
 test('a concurrent stale command cannot initialize inventory a second time',async()=>{const f=await missing(),b=f.body(),other={...structuredClone(b),id:'concurrent-command'};const r=await Promise.allSettled([f.api.execute(f.identity,b),f.api.execute(f.identity,other)]);assert.equal(r.filter(x=>x.status==='fulfilled').length,1);assert.equal(f.commits.length,1);assert.equal(f.get(stockPath).reservado,2);});
 for(const mode of ['denied','inactive','service','excess'])test('inventory initialization does not bypass '+mode,async()=>{const f=await missing(),b=f.body();if(mode==='denied')f.state.sv_permisos.admin.acciones.ot.entregarMateriales=false;if(mode==='inactive')f.state.sv_chat_roles.u.activo=false;if(mode==='service')f.state.sisventas.productos.p.esManoDeObra=true;if(mode==='excess')b.changes.entregas[0].cantidad=4;const before=structuredClone(f.state.sisventas);await assert.rejects(f.api.execute(f.identity,b));assert.equal(f.commits.length,0);assert.deepEqual(f.state.sisventas,before);});
+test('Series de garantía en remito y una sola entrega al recuperar',async()=>{
+ const f=await missing();f.state.sisventas.productos.p.requiereSerie=true;
+ const body=f.body();body.changes.entregas[0].series=['ABC01','ABC02'];
+ await f.api.execute(f.identity,body);await f.api.execute(f.identity,body);
+ assert.equal(f.commits.length,1);assert.equal(f.get(stockPath).reservado,2);
+ assert.deepEqual(f.get(otPath).remitosEntrega[body.id].items[0].series,['ABC01','ABC02']);
+});
