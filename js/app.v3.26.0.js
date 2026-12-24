@@ -11784,12 +11784,12 @@ function applyRole() {
 // la API debe validar sesión, rol y permisos antes de devolver o guardar datos.
 const APP_CONFIG = Object.freeze({
   DEMO_MODE: false,
-  VERSION: 'v3.25.21-firebase',
+  VERSION: 'v3.26.0-firebase',
   READ_MODELS_REQUIRED: true,
   RELEASE_NOTES: Object.freeze(['Roles permite habilitar por separado las acciones de Órdenes de compra.','Se recuperan los controles habituales de búsqueda de productos en los formularios.','Compras de exterior vuelve a mostrar el proveedor como desplegable simple.','Al sumar ventas o presupuestos, el botón de información muestra sus productos.']),
   RELEASE_FEATURE: Object.freeze({page:'balancecompra',actionLabel:'Ver Compras'}),
   RELEASE_HISTORY: Object.freeze([
- Object.freeze({version:'v3.25.21',date:'24/12/2026',title:'Historial de ventas',notes:Object.freeze(['Compará los importes de cada edición y recuperá una versión desde el detalle de venta.'])}),
+ Object.freeze({version:'v3.26.0',date:'24/12/2026',title:'Historial de ventas',notes:Object.freeze(['Compará los importes de cada edición y recuperá una versión desde el detalle de venta.'])}),
  Object.freeze({version:'v3.25.20',date:'24/12/2026',title:'Materiales de órdenes de trabajo',notes:Object.freeze(['Entregá o deshacé por producto y generá el remito cuando lo necesites.','Al crear una venta adicional elegí si ya instalaste los materiales.'])}),
  Object.freeze({version:'v3.25.19',date:'23/12/2026',title:'Conteo de stock y presupuestos',notes:Object.freeze(['Escaneá materiales en la entrega de OT y registrá series para garantía en el remito.','Desde el lector podés verificar el total o agregar unidades y ver el stock final antes de guardar.','Las presentaciones de presupuestos abren en dólares cuando hay cotización.'])}),
  Object.freeze({version:'v3.25.18',date:'22/12/2026',title:'Lector de stock',notes:Object.freeze(['Escaneá un modelo o ingresá su código y revisá el conteo antes de guardar.','Vinculá el código de barras con un producto existente desde el lector.'])}),

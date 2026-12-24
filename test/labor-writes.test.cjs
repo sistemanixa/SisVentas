@@ -285,3 +285,28 @@ test('OT note returns uninstalled only after explicit mode check and preserves s
 
 test('atomic authorized reader preserves expected hashes and never falls back after denial',async()=>{const f=fixture(),p='sisventas/ventas/v';let called=0;f.setHandler(()=>response({ok:false,mensaje:'Permiso rechazado'},403));await assert.rejects(f.root.SVLaborWrites.atomic({paths:[p],readOriginal:async path=>{assert.equal(path,p);called++;return {total:100};},build:values=>({[p+'/total']:values[p].total+1})}),/Permiso rechazado/);assert.equal(called,1);assert.equal(f.commands.length,1);assert.equal(f.commands[0].expectedHashes[p],await f.root.SVLaborWrites.hash({total:100}));assert.equal(f.reads.length,0);assert.equal(f.direct.length,0);});
 test('actor change during an authorized original read prevents all writes',async()=>{const f=fixture(),gate=deferred(),task=f.root.SVLaborWrites.atomic({paths:['sisventas/ventas/v'],readOriginal:()=>gate.promise,build:()=>({'sisventas/ventas/v/total':200})});await new Promise(r=>setImmediate(r));f.root.currentUserUid='another';gate.resolve({total:100});await assert.rejects(task);assert.equal(f.commands.length,0);assert.equal(f.direct.length,0);});
+
+test('venta con historial reutiliza solo el original exacto y conserva el compare del servicio',async()=>{
+ for(const reuse of [false,true]){
+  const f=fixture(),path='sisventas/ventas/v';
+  Object.assign(f.root,{fbGet:f.sdk.get,fbRef:f.sdk.ref});
+  vm.runInNewContext(fs.readFileSync('js/core/guarded-writes.js','utf8'),{window:f.root});
+  f.put(path,{responsableUid:'u',id:'V-demo',total:100});
+  const saleOriginal=(await f.sdk.get(f.ref(path))).val();
+  const edit={total:125,audit:[{accion:'Venta editada',saleDelta:{from:100,to:125}}]};
+  const saved=await f.root.SVGuardedWrites.save(path,clone(saleOriginal),edit,true,reuse?{saleOriginal}:{});
+  assert.equal(f.reads.length,reuse?1:3);
+  assert.equal(f.commands.length,1);assert.equal(f.commands[0].kind,'compare');
+  assert.equal(f.commands[0].expectedHash,await f.root.SVLaborWrites.hash(saleOriginal));
+  assert.equal(saved.total,125);assert.equal(f.get(path).audit[0].saleDelta.from,100);
+ }
+});
+test('la edición no pisa un cambio de otra sesión tras leer Firebase',async()=>{
+ const f=fixture(),path='sisventas/ventas/v',saleOriginal={responsableUid:'u',id:'V-demo',total:100};
+ Object.assign(f.root,{fbGet:f.sdk.get,fbRef:f.sdk.ref});
+ vm.runInNewContext(fs.readFileSync('js/core/guarded-writes.js','utf8'),{window:f.root});
+ f.put(path,{...saleOriginal,total:110});
+ f.setHandler(()=>response({ok:false,code:'SV_CAS_CONFLICT'},409));
+ await assert.rejects(f.root.SVGuardedWrites.save(path,saleOriginal,{total:125},true,{saleOriginal}));
+ assert.equal(f.commands.length,1);assert.equal(f.get(path).total,110);assert.ok(f.reads.length>0);
+});

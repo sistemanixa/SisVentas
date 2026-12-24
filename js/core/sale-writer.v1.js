@@ -108,11 +108,17 @@
   }
   async function save(record,baseline,{productPoints}={}){
    const check=session(),key=record?.fbKey;
-   if(key){const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();baseline=prepared.baseline||prepared.record;}
+   let current;
+   if(key){const prepared=await root.SVCommercialOwnership.prepare('ventas',key,baseline);check();current=prepared.record;baseline=prepared.baseline||current;}
    const stockContext=await root.SVStockPurchaseCosts?.load(root,record,baseline,{productPoints});check();const next=prepare(record,baseline,stockContext,{productPoints});check();
    if(key){
     if(!baseline||!root.SVGuardedWrites)throw Error('No está listo el guardado protegido de la venta.');
-    const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true);check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
+    // La preparación puede incorporar eventos de otro operador.
+    if(record.ventaEditada&&Array.isArray(next.audit)&&current?.audit&&root.SVGuardedWrites.equal){
+     const existing=Object.values(current.audit);
+     if(!root.SVGuardedWrites.equal(existing,next.audit.slice(0,existing.length)))throw Error('Cambió la auditoría de la venta. Volvé a abrirla antes de guardar.');
+    }
+    const saved=await root.SVGuardedWrites.save((root.FB_PATHS?.ventas||'sisventas/ventas')+'/'+key,baseline,next,true,{saleOriginal:current});check();root.SVCommercialOwnership?.refresh?.('ventas');return {...saved,fbKey:key};
    }
    const ref=root.fbPush(root.fbRef(root.fbDB,root.FB_PATHS?.ventas||'sisventas/ventas'));
    return commit({record:next,key:ref.key,productPoints});

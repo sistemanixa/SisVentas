@@ -1,6 +1,6 @@
 /* SisVentas NIXA - Service Worker v3.9.10
    Estrategia: red primero con cache de respaldo. */
-const CACHE = 'sisventas-v3.25.21';
+const CACHE = 'sisventas-v3.26.0';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -116,7 +116,7 @@ const SHELL = [
   './js/modules/sale-cost-editor.v1.js?v=3.17.7',
   './js/core/sale-costs.v1.js?v=3.23.17',
   './js/core/budget-conversion-costs.v1.js?v=3.16.11',
-  './js/core/sale-writer.v1.js?v=3.25.15',
+  './js/core/sale-writer.v1.js?v=3.26.0',
   './js/core/expense-state.v1.js?v=3.20.4',
   './js/core/salary-coverage-model.v1.js?v=3.20.12',
   './js/core/salary-coverage-read.v1.js?v=3.19.0',
@@ -202,7 +202,7 @@ const SHELL = [
   './js/modules/comparacion-comercial.js?v=1',
   './js/modules/commercial-approval.js?v=3.9.29',
   './js/core/provider-writes.js?v=3.17.7',
-  './js/core/guarded-writes.js?v=3.25.6-pp1',
+  './js/core/guarded-writes.js?v=3.26.0',
   './js/core/session-assets.js?v=3.25.18',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
@@ -213,7 +213,7 @@ const SHELL = [
   './js/modules/agenda-time-layout.v1.js?v=3.23.5',
   './js/modules/ot-fields-form.js?v=3.23.12',
   './js/modules/employee-purchases.js?v=5',
-  './js/app.v3.25.21.js',
+  './js/app.v3.26.0.js',
   './js/core/activity-period.v1.js',
   './js/core/dashboard-account-source.v1.js?v=3.14.19',
   './js/modules/navigation-back.js?v=3.10.20-home',
@@ -223,12 +223,12 @@ const SHELL = [
   './js/modules/provider-verification.js?v=3.9.3',
   './js/modules/paraguay-config.js?v=3.17.7',
   './js/core/version.js',
-  './js/core/version.v3.25.21.js',
+  './js/core/version.v3.26.0.js',
   './js/core/loading-indicator.js?v=3.24.21',
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
   './js/core/labor-write-recovery.js?v=3.23.3',
-  './js/core/labor-writes.js?v=3.25.15',
+  './js/core/labor-writes.js?v=3.26.0',
   './js/core/bonus-payment-model.v1.js?v=3.18.4',
   './js/core/bonus-payment.v1.js?v=3.18.4',
   './js/core/financial-commands.js?v=3.25.5',

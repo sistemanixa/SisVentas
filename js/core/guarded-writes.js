@@ -59,9 +59,12 @@
     const ref=root.fbRef(root.fbDB,path);
     const uid=root.currentUserUid,user=root.fbAuth?.currentUser,role=root.currentRole;
     const sessionChanged=()=>uid!==root.currentUserUid||user!==root.fbAuth?.currentUser||role!==root.currentRole;
-    await root.fbGet(ref);
+    const reuse=requireUnchanged&&/^sisventas\/ventas\/[^/]+$/.test(path)&&
+      options?.saleOriginal?.responsableUid&&!options.saleOriginal.fbKey&&
+      root.SVLaborWrites?.acceptsSaleOriginal?.()&&equal(baseline,options.saleOriginal);
+    if(!reuse)await root.fbGet(ref);
     if(sessionChanged())throw conflict();
-    const result=await root.fbRunTransaction(ref,current=>{
+    const apply=current=>{
       if(sessionChanged())return undefined;
       if(requireUnchanged){
         const original=comparable(baseline);
@@ -69,8 +72,11 @@
         if(!current||!equal(latest,original))return undefined;
       }
       return mergeCurrent(current);
-    },{applyLocally:false});
+    };
+    if(reuse)Object.defineProperty(apply,'svSaleOriginal',{value:options.saleOriginal});
+    const result=await root.fbRunTransaction(ref,apply,{applyLocally:false});
     if(!result.committed){
+      if(reuse)throw conflict();
       if(sessionChanged())throw conflict();
       // El primer callback también puede contener una caché antigua NO nula.
       // Abortar localmente no prueba que otro editor haya cambiado el servidor.

@@ -6584,3 +6584,6 @@ V3 · 23/12/2026. Entrega de OT por escaneo con lectura puntual de sv_product_ea
 
 ## v3.25.20 · Materiales OT
 Entregas, deshacer y remitos manuales mediante Firebase. Lectura puntual de venta autorizada para Administrativo. Adicionales conservan el guardado comercial coordinado. En venta nueva sin instalar no se descuenta stock. Con instalación el movimiento de stock es posterior. V4 sigue en copia local. Validación focal de V3 aprobada, regresión general con fallos.
+
+## v3.26.0 · Historial de ventas
+En la edición se guardan diferencias comerciales en audit dentro del mismo guardado coordinado. La consulta utiliza la ficha cargada. Restaurar abre el editor y conserva la base vigente. No reconstruye operaciones anteriores. Una venta asignada con original completo coincidente utiliza una lectura SDK en lugar de tres y un compare con verificación de original. Ante conflicto se exige revisar. Sin ampliación de permisos ni escritura aislada de saldo. Misma funcionalidad en la copia local V4. Corte local comprobado en 8765. La versión efectiva en producción se consulta por separado.
