@@ -93,7 +93,7 @@
   return panel;
  }
  function chooser(s){
-  s.appearance??={currency:'ARS',images:true,cover:''};
+  s.appearance??={currency:'USD',images:true,cover:''};
   if(!valid(s))return;top(s,'Elegí las propuestas que querés presentar');s.deck=null;
   const selected=s.selected||(s.selected=new Set()),tools=node('div','sv-pd-selection-tools'),grid=node('div','sv-pd-grid'),count=node('span','sv-pd-selection-count'),all=button('Seleccionar todas',selectAll),none=button('Deseleccionar',()=>{selected.clear();sync();}),start=button('Presentar propuestas',()=>prepare(s,[...selected]));
   const choices=s.choices||[],checks=[];tools.append(all,none,count);s.body.append(tools,appearancePanel(s,sync,selected),grid);

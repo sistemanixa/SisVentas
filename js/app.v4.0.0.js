@@ -9623,6 +9623,7 @@ document.addEventListener('firebase-ready', function() {
 // acá solo se guardan los datos no-sensibles que viajan en cada comprobante.
 const SV_PUNTO_ARCA=3;
 var SISVENTAS_FUNCTIONS = {
+  officeStockSDK: 1,
   paymentReceiptViewVersion: 1,
   paymentReceiptInline: false,
   saleOriginalSDK: false,
@@ -22480,6 +22481,7 @@ function abrirFormProducto(id) {
       : '';
   }
   document.getElementById('pf-es-mano-obra').checked = !!p.esManoDeObra;
+  if(document.getElementById('pf-serie-ot'))document.getElementById('pf-serie-ot').checked=p.requiereSerie===true;
   var catalogoVisibleEl = document.getElementById('pf-catalogo-visible');
   var catalogoDestacadoEl = document.getElementById('pf-catalogo-destacado');
   var catalogoDescripcionEl = document.getElementById('pf-catalogo-descripcion');
@@ -24354,6 +24356,7 @@ async function guardarProducto() {
     cantidadPorPresentacion: unidadGuardar.toLowerCase() === 'metro' ? metrosPresentacionGuardar : null,
     costoPresentacionArs: unidadGuardar.toLowerCase() === 'metro' ? Math.round(gremioARSFormulario * metrosPresentacionGuardar * 100) / 100 : null,
     esManoDeObra: esManoObra,
+    requiereSerie: !esManoObra && !!document.getElementById('pf-serie-ot')?.checked,
     catalogoVisible: !esManoObra && !!((document.getElementById('pf-catalogo-visible')||{}).checked),
     catalogoDestacado: !esManoObra && !!((document.getElementById('pf-catalogo-destacado')||{}).checked),
     catalogoDescripcion: String((document.getElementById('pf-catalogo-descripcion')||{}).value || '').trim(),
@@ -60966,6 +60969,7 @@ function toggleFab() {
       { label: 'Registrar cobro',   color: '#7a5c00', icon: 'ti-cash',             accion: 'cobro' },
       { label: 'Nuevo gasto',       color: '#a32d2d', icon: 'ti-receipt',          accion: 'gasto' },
       { label: 'Agendar evento',    color: '#4a3ab0', icon: 'ti-calendar-plus',    accion: 'agenda' },
+      { label: 'Lector de stock', color: '#167569', icon: 'ti-barcode', accion: 'lectorStock' },
       { label: 'Lector NFC',        color: '#285b6b', icon: 'ti-nfc',              accion: 'nfc' },
       { label: 'Asistente IA',      color: 'linear-gradient(135deg,#6366f1,#8b5cf6)', icon: 'ti-robot', accion: 'ia' }
     ];
@@ -60973,6 +60977,7 @@ function toggleFab() {
     var iaPermitida = window.tienePermiso('dashboard.asistente');
     var acciones = accionesBase.filter(function(a) {
       if (a.accion === 'ia') return iaPermitida;
+      if (a.accion === 'lectorStock') return window.SVCountReader?.allowed()===true;
       if (a.accion === 'nfc') return true;
       if(a.accion==='gasto' && window.tienePermiso('gastos.cargarPropio'))return true;
       var permisos={presupuesto:'presupuestos.crear',venta:'ventas.crear',cobro:'cobranzas.registrar',gasto:'gastos.crear',agenda:'agenda.crear'};
@@ -61017,6 +61022,11 @@ function closeFab() {
 })();
 function fabAccion(tipo) {
   closeFab();
+  if(tipo==='lectorStock'){
+    if(!window.SVCountReader?.allowed())return;
+    svNavegarDirecto('stockoficina',function(){window.SVOfficeStockHost?.start();document.getElementById('office-stock-content')?.querySelector('[data-count-launch]')?.click();},document.querySelector('.nav-item[onclick*="stockoficina"]'));
+    return;
+  }
   switch(tipo) {
     case 'presupuesto':
       svNavegarDirecto('presupuesto', function(){ if(typeof abrirNuevoPresupuesto==='function') abrirNuevoPresupuesto(); }, document.querySelector('[onclick*="presupuesto"]'));

@@ -229,6 +229,7 @@
 
     // Capture the authenticated SDK before the general OT write adapters. This
     // port can address only the dedicated checklist document (rules enforce it).
+    window.SVOfficeStockAdapter?.install({update:window.fbUpdate,ref});
     window.SVOTChecklist?.install({get,ref,update:window.fbUpdate,onValue:window.fbOnValue,serverTimestamp});
     window.SVOTFields?.install({get,ref,update:window.fbUpdate,onValue,serverTimestamp,query,orderByChild,startAt,endAt,limitToLast});
     // Capture the session-tracked SDK before general adapters can route writes to HTTP.

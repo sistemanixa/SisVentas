@@ -10,6 +10,15 @@ const SVComprasPersonal = (() => {
     if(!entero(n)) error('Revisá el importe.');
     return n;
   }
+  function siguienteMes(){
+    const [y,m]=_habMesActualLocal().split('-').map(Number);
+    return (m===12?y+1:y)+'-'+String(m%12+1).padStart(2,'0');
+  }
+  function financiar(precio,valor){
+    const entrega=!valor||/^0+([.,]0{1,2})?$/.test(valor)?0:importe(valor);
+    if(entrega>=precio)error('El primer pago debe ser menor que el precio.');
+    return precio-entrega;
+  }
   function validar(p) {
     if(!p.producto?.trim() || !entero(p.precio) || !entero(p.inicial) || p.inicial>p.precio ||
        !entero(p.cuotas) || p.cuotas>p.inicial || !mes(p.inicio)) error('Revisá el producto, precio, saldo, cuotas y primer mes.');
@@ -97,16 +106,27 @@ const SVComprasPersonal = (() => {
         status.textContent='';
         const lista=planes(cuenta);
         const filas=lista.map(({p,id,saldo,cuota,pagos})=>
-          '<article style="padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere"><strong>'+escapeHTML(p.producto)+' · '+(saldo?pesos(saldo/100)+' pendientes':'Cancelada')+'</strong><div>Precio '+pesos(p.precio/100)+' · saldo inicial '+pesos(p.inicial/100)+'</div><div>'+p.cuotas+' cuotas desde '+p.inicio+' · cuota base '+pesos(cuota/100)+'</div>'+
+          '<article style="padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere"><strong>'+escapeHTML(p.producto)+' · '+(saldo?pesos(saldo/100)+' pendientes':'Cancelada')+'</strong><div>Precio '+pesos(p.precio/100)+(p.precio>p.inicial?' · Primer pago '+pesos((p.precio-p.inicial)/100):'')+' · A financiar '+pesos(p.inicial/100)+'</div><div>'+p.cuotas+' cuotas desde '+p.inicio+' · cuota base '+pesos(cuota/100)+'</div>'+
           '<button type="button" class="btn btn-sm" style="margin:8px 0" data-edit="'+escapeHTML(id)+'">Editar compra</button>'+
           (pagos.length?'<details><summary>Ver pagos</summary>'+pagos.map(x=>'<div>'+x.tipo+' · '+escapeHTML(x.fecha)+' · '+pesos(x.valor/100)+'</div>').join('')+'</details>':'')+
           (saldo?'<form style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" data-plan="'+escapeHTML(id)+'"><input name="extra" type="number" min="0.01" step="0.01" max="'+saldo/100+'" required placeholder="Importe en pesos" aria-label="Pago extra en pesos"><button class="btn btn-sm">Registrar pago extra</button></form>':'')+'</article>').join('');
-        box.innerHTML='<strong>Saldo total '+pesos(lista.reduce((s,x)=>s+x.saldo,0)/100)+'</strong>'+filas+
+        box.innerHTML='<strong style="display:block;margin:22px 0 14px">Saldo total '+pesos(lista.reduce((s,x)=>s+x.saldo,0)/100)+'</strong>'+filas+
           '<p style="font-size:13px;color:var(--text2);margin:12px 0">'+(lista.some(x=>x.saldo)?'Los pagos extra reducen las últimas cuotas sin mover Caja.':'Para registrar un pago extra, primero guardá una compra con saldo pendiente.')+'</p><details data-editor '+(!lista.length?'open':'')+'><summary>Nueva compra</summary><form style="display:grid;gap:10px;margin-top:12px">'+
-          [['producto','Producto','text','maxlength="120"'],['precio','Precio en pesos','number','min="0.01" step="0.01"'],['inicial','¿Cuánto falta pagar?','number','min="0.01" step="0.01"'],['cuotas','Cuotas restantes','number','min="1" step="1"'],['inicio','Primer mes de descuento','month','value="'+_habMesActualLocal()+'"']].map(([k,l,t,a])=>'<label style="display:grid;gap:4px">'+l+'<input name="'+k+'" type="'+t+'" '+a+(k==='inicial'?'':' required')+'>'+(k==='inicial'?'<small style="color:var(--text2)">Si debe el precio completo, dejalo vacío. Si ya pagó una parte, escribí solo lo que falta.</small>':'')+'</label>').join('')+'<div data-note style="font-size:13px;color:var(--text2)"></div><button class="btn btn-primary">Guardar compra</button><button type="button" class="btn" data-cancel hidden>Cancelar edición</button></form></details>';
+          [['producto','Producto','text','maxlength="120"'],['precio','Precio en pesos','number','min="0.01" step="0.01"'],['entrega','Primer pago (opcional)','number','min="0" step="0.01"'],['cuotas','Cuotas restantes','number','min="1" step="1"'],['inicio','Primer mes de descuento','month','value="'+siguienteMes()+'"']].map(([k,l,t,a])=>'<label style="display:grid;gap:4px">'+l+'<input name="'+k+'" type="'+t+'" '+a+(k==='entrega'?'':' required')+'>'+(k==='entrega'?'<output data-saldo style="margin-top:6px;color:var(--text2)"></output>':'')+'</label>').join('')+'<div data-note style="font-size:13px;color:var(--text2)"></div><button class="btn btn-primary">Guardar compra</button><button type="button" class="btn" data-cancel hidden>Cancelar edición</button></form></details>';
         for(const el of d.querySelectorAll('input'))el.style.cssText='border:1px solid var(--border);color:var(--text);background:var(--bg);padding:10px;min-width:0;border-radius:8px;color-scheme:dark';
         const editor=box.querySelector('[data-editor]'),form=editor.querySelector('form');
         const cancel=form.querySelector('[data-cancel]');
+        function resumen(){
+          const {precio,entrega,cuotas}=form.elements,out=form.querySelector('[data-saldo]');
+          out.textContent='';
+          if(!precio.value)return;
+          try{
+            const saldo=financiar(importe(precio.value),entrega.value),n=Number(cuotas.value);
+            out.textContent='Falta pagar '+pesos(saldo/100);
+            if(entero(n)&&n<=saldo)out.textContent+=' · Cuota base '+pesos(Math.round(saldo/n)/100);
+          }catch(e){out.textContent=e.message}
+        }
+        form.addEventListener('input',resumen);
         const editing=plan=>{
           if(busy||!actual())return;
           form.reset();
@@ -114,15 +134,16 @@ const SVComprasPersonal = (() => {
           const locked=!!plan?.pagos.length;
           editor.open=true;
           editor.querySelector('summary').textContent=plan?'Editar compra':'Nueva compra';
-          for(const k of ['precio','inicial','cuotas','inicio'])form.elements[k].disabled=locked;
+          for(const k of ['precio','entrega','cuotas','inicio'])form.elements[k].disabled=locked;
           if(plan){
             const p=plan.p;
             form.elements.producto.value=p.producto;
             form.elements.precio.value=(p.precio/100).toFixed(2);
-            form.elements.inicial.value=(p.inicial/100).toFixed(2);
+            form.elements.entrega.value=((p.precio-p.inicial)/100).toFixed(2);
             form.elements.cuotas.value=p.cuotas;
             form.elements.inicio.value=p.inicio;
           }
+          resumen();
           form.querySelector('[data-note]').textContent=locked?'Ya hay pagos registrados. Podés corregir el nombre sin cambiar importes ni cuotas.':'';
           form.querySelector('.btn-primary').textContent=plan?'Guardar cambios':'Guardar compra';
           cancel.hidden=!plan;
@@ -151,7 +172,7 @@ const SVComprasPersonal = (() => {
               registro={...original,producto:v.producto.trim()};
               if(!plan.pagos.length){
                 const precio=importe(v.precio);
-                Object.assign(registro,{precio,inicial:v.inicial?importe(v.inicial):precio,cuotas:Number(v.cuotas),inicio:v.inicio});
+                Object.assign(registro,{precio,inicial:financiar(precio,v.entrega),cuotas:Number(v.cuotas),inicio:v.inicio});
               }
               validar(registro);
               const previo={};
@@ -162,9 +183,9 @@ const SVComprasPersonal = (() => {
               if(!window.confirm('¿Guardar cambios de '+registro.producto+' para '+sel.selectedOptions[0].text+'?'))return;
             }else{
               const precio=importe(v.precio);
-              registro={...stamp,tipo:'compraCuotas',empleadoId:key,producto:v.producto.trim(),precio,inicial:v.inicial?importe(v.inicial):precio,cuotas:Number(v.cuotas),inicio:v.inicio,monto:0};
+              registro={...stamp,tipo:'compraCuotas',empleadoId:key,producto:v.producto.trim(),precio,inicial:financiar(precio,v.entrega),cuotas:Number(v.cuotas),inicio:v.inicio,monto:0};
               validar(registro);destino=path+'/'+op;
-              if(!window.confirm('¿Financiar '+pesos(registro.inicial/100)+' por '+registro.producto+' en '+registro.cuotas+' cuotas para '+sel.selectedOptions[0].text+'?'))return;
+              if(!window.confirm((precio>registro.inicial?'Primer pago '+pesos((precio-registro.inicial)/100)+'. ':'')+'¿Financiar '+pesos(registro.inicial/100)+' por '+registro.producto+' en '+registro.cuotas+' cuotas para '+sel.selectedOptions[0].text+'?'))return;
             }
             const writes=window.SVLaborWrites;
             const res=await writes.atomic({paths:[path,emp],build(values){
