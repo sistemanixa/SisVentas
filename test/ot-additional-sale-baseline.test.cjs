@@ -102,7 +102,7 @@ async function saveAdditional({ permit = true, concurrentEdit = false, omitOTBas
       ? { ...writer, commit: ({ relatedBaselines, ...input }) => writer.commit(input) }
       : writer;
     vm.createContext(ctx);
-    for (const name of ['otPuedeCorregirProductos', '_svCargaOperacion_otGuardarCorreccionProductos']) {
+    for (const name of ['otPuedeCorregirProductos', 'otOriginalesDeConfirmacion','_svCargaOperacion_otGuardarCorreccionProductos']) {
       vm.runInContext(appFunction(name), ctx);
     }
     assert.equal(ctx.SVLaborWrites.intersects(otPath + '/materiales'), false);

@@ -6581,3 +6581,6 @@ Reglas reales de conteo actualizadas. Base 8586BD3A, propuesta 1C2B082D860766398
 ## Corrección local del conteo · 23/12/2026
 El adaptador de conteo captura update con seguimiento de sesión antes de instalar los adaptadores operativos y laborales que reemplazan fbUpdate. Caché de ambos módulos renovada. Pruebas focales 4/4 por rama y emulador con reglas 1C2B082D y fbUpdate global sustituido tras instalar, una escritura por ajuste en cada versión. Pendiente confirmación del usuario en base real. Sin publicar Hosting.
 V3 · 23/12/2026. Entrega de OT por escaneo con lectura puntual de sv_product_ean, cantidades y series por remito según requiereSerie. Se mantiene confirmación coordinada por servicio. Chrome ficticio y lector 27/27. Sin medir red real. V3 parte de ot-delivery activo f7d005d6, 25/25 en entrega e inventario. Suite previa a OT con 24 fallos coincidentes con la anterior. Publicación reservada a V3.
+
+## v3.25.20 · Materiales OT
+Entregas, deshacer y remitos manuales mediante Firebase. Lectura puntual de venta autorizada para Administrativo. Adicionales conservan el guardado comercial coordinado. En venta nueva sin instalar no se descuenta stock. Con instalación el movimiento de stock es posterior. V4 sigue en copia local. Validación focal de V3 aprobada, regresión general con fallos.

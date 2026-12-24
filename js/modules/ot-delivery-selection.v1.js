@@ -29,7 +29,7 @@ function selected(rows,values){
  if(!result.length)throw Error('Elegí al menos un material para entregar.');return result;
 }
 function create(root){let current=null;
- function choose({rows,technician='',valid}={}){
+ function choose({rows,technician='',valid,fixed=false}={}){
   if(current)return Promise.reject(Error('Ya hay una entrega en preparación.'));
   if(typeof valid!=='function'||valid()!==true)return Promise.reject(Error('La sesión o los permisos cambiaron.'));
   const list=normalized(rows),doc=root.document,previous=doc.activeElement,host=doc.body,previousOverflow=host.style.overflow;
@@ -43,7 +43,7 @@ function create(root){let current=null;
    const body=doc.createElement('div');body.style.cssText='padding:4px 20px;overflow:auto;overscroll-behavior:contain;min-height:0';form.appendChild(body);const inputs=new Map();
    for(const row of list){const label=doc.createElement('label');label.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--border)';
     const description=doc.createElement('span'),name=doc.createElement('strong'),detail=doc.createElement('small');name.textContent=row.description;name.style.cssText='display:block;font-size:13px;overflow-wrap:anywhere';detail.textContent='Pendiente: '+quantityText(row.pending)+' '+row.unit+(row.availabilityKnown?' · Disponible: '+quantityText(row.maximum):'');detail.style.cssText='display:block;margin-top:5px;color:var(--text2);font-size:11px;overflow-wrap:anywhere';description.append(name,detail);
-    const input=doc.createElement('input');input.type='text';input.inputMode='decimal';input.value=quantityText(row.maximum);input.className='search-input';input.setAttribute('aria-label','Cantidad de '+row.description);input.style.cssText='width:100%;min-width:0;text-align:right';inputs.set(row.index,input);label.append(description,input);body.appendChild(label);
+    const input=doc.createElement('input');input.type='text';input.readOnly=fixed;input.inputMode='decimal';input.value=quantityText(row.maximum);input.className='search-input';input.setAttribute('aria-label','Cantidad de '+row.description);input.style.cssText='width:100%;min-width:0;text-align:right';inputs.set(row.index,input);label.append(description,input);body.appendChild(label);
    }
    const footer=doc.createElement('footer');footer.style.cssText='padding:14px 20px;background:var(--bg2);flex-shrink:0';const error=doc.createElement('p');error.setAttribute('role','alert');error.style.cssText='margin:0 0 10px;color:var(--red);font-size:12px';error.hidden=true;footer.appendChild(error);
    const actions=doc.createElement('div');actions.className='flex-end';const cancel=doc.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancelar';const accept=doc.createElement('button');accept.type='submit';accept.className='btn btn-primary';accept.textContent='Confirmar entrega';actions.append(cancel,accept);footer.appendChild(actions);form.appendChild(footer);
@@ -72,7 +72,7 @@ function create(root){let current=null;
    const catalog=new Map(Object.values(root.prodData||root.productosData||{}).filter(x=>x?.fbKey).map(p=>[p.fbKey,p]));
    const productOf=r=>catalog.get(r.productKey)||{};
    for(const r of rows)if(r.serialRequired||productOf(r).requiereSerie===true)serialPanel(r,true);
-   if(canScan()&&root.SVSerialCamera&&root.fbGet){
+   if(!fixed&&canScan()&&root.SVSerialCamera&&root.fbGet){
     const scan=button('Escanear producto',()=>root.SVSerialCamera.open({kind:'product',eanOnly:true,label:'Código del producto de esta OT',onRead:async raw=>{
      if(settled||looking||!canScan())return;
      scan.disabled=accept.disabled=looking=true;error.hidden=true;scan.textContent='Buscando…';
@@ -129,7 +129,7 @@ function create(root){let current=null;
    try{
     host.appendChild(dialog);
     if(root.MutationObserver){observer=new root.MutationObserver(()=>{if(!dialog.isConnected)finish(null);});observer.observe(doc.documentElement||host,{childList:true,subtree:true});}
-    dialog.showModal();host.style.overflow='hidden';root.svSincronizarPilaModales?.();inputs.values().next().value?.focus({preventScroll:true});
+    dialog.showModal();host.style.overflow='hidden';root.svSincronizarPilaModales?.();(fixed?serialFields.values().next().value?.lines:inputs.values().next().value)?.focus({preventScroll:true});
    }catch(reason){finish(null,reason);}
   });
  }

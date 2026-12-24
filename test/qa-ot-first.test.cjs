@@ -27,7 +27,7 @@ function fixture(){
     for(const k of ['audit','materiales'])db.ot[k]=structuredClone(plan.related[path+'/'+k]);
    }}};
   c.window=c;vm.createContext(c);
-  for(const f of ['otNormalizarMateriales','otEstaCerrada','otEstadoNormalizado','otMaterialesConAdicionales','otItemsCorreccionCerrada','_redondearPrecioActual','spVentaTieneDefinicionComercial','_svCargaOperacion_otGuardarCorreccionProductos'])vm.runInContext(functionSource(f),c);
+  for(const f of ['otNormalizarMateriales','otEstaCerrada','otEstadoNormalizado','otMaterialesConAdicionales','otItemsCorreccionCerrada','_redondearPrecioActual','spVentaTieneDefinicionComercial','otOriginalesDeConfirmacion','_svCargaOperacion_otGuardarCorreccionProductos'])vm.runInContext(functionSource(f),c);
   vm.runInContext(src.slice(start,end),c);
   return {shown:Array.from(c.materialesFiltrados,m=>m.cod),save:()=>c._svCargaOperacion_otGuardarCorreccionProductos(c.ot,c.otMaterialesConAdicionales(c.ot,'original',local),'Adicional',null,{adicional:true})};
  }
