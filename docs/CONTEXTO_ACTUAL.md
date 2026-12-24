@@ -7647,3 +7647,6 @@ El unitario de los adicionales nuevos se alinea con el cociente usado por el ser
 
 Integración selectiva de aac8e21c sobre adf9f954. Se conserva el selector de moneda e imágenes y se propone USD en ambas presentaciones. Incluye primer pago, mes inicial, reutilización anual, lector EAN, ajuste directo, controles de stock y remitos con series. Se declara installNow por defecto en falso en el modelo de entrega.
 Copia limpia 70/70 y árbol local con cambios de trabajo anteriores 76/76, incluyendo adicionales instalados. Manifiestos regenerados por separado. Se preservan los cambios locales en curso fuera de este commit. Sin publicación ni prueba remota de latencia.
+
+## Historial de edición de venta · V4
+Cambios de precios, cantidades, artículos, IVA y descuentos dentro de audit. La restauración abre el editor con la base vigente. En ventas asignadas coincidentes se reutiliza la lectura inicial de Firebase y el guardado conserva la comparación de la venta completa. Verificación local con 116 controles de edición, historial y escritura. Sin publicación ni cambios de permisos.

@@ -9104,7 +9104,7 @@ async function _svAnularVentaConvertida(v,ciclo,cambios,seleccion){
   }
 }
 
-function abrirEditorVenta(fbKey, button, marca) {
+function abrirEditorVenta(fbKey, button, marca, restaurarVersion) {
   var v = (ventasList||[]).find(function(x){ return x.fbKey === fbKey; });
   if (!v) { notify('Venta no encontrada'); return; }
   if (ventaEstaAnulada(v)) { notify('Una venta anulada no se puede editar. Podés duplicarla para generar una nueva venta.'); return; }
@@ -9130,12 +9130,17 @@ function abrirEditorVenta(fbKey, button, marca) {
   function abrir(v){
     if(ciclo&&(!ciclo.vigente()||ventaEstaAnulada(v)||!puedeEditarVentaPermiso(v)))return notify('Revisá la venta y los permisos.');
     window.SVSaleReturnV4?.editing(fbKey,button);
+    const anterior=restaurarVersion?window.SVSaleHistory.restore(v,restaurarVersion):null;
+    if(restaurarVersion&&!anterior)return notify('La venta cambió. Volvé a abrir el historial.');
     svNavegarDirecto('venta', function(){
       if(ciclo&&(!ciclo.vigente()||!puedeEditarVentaPermiso(v)))return;
-      cargarRegistroVentaEnEditor(v);
+      if(restaurarVersion){
+        cargarRegistroVentaEnEditor(anterior);
+        window._ventaEditandoOriginal=JSON.parse(JSON.stringify(v));
+      }else cargarRegistroVentaEnEditor(v);
       if (window.svDrafts) window.svDrafts.begin('venta');
       window.SVSaleReturnV4?.baseline();
-      notify('Editando venta ' + (v.id||fbKey) + ' con sus importes históricos — confirmá para guardar cambios');
+      notify(restaurarVersion?'Versión cargada. Revisá el total y confirmá para guardar.':'Editando venta ' + (v.id||fbKey) + ' con sus importes históricos — confirmá para guardar cambios');
     }, document.querySelector('[onclick*="venta"]'));
   }
 }
@@ -16568,7 +16573,10 @@ async function confirmarVenta() {
     nuevaVenta.ventaEditada = true;
     nuevaVenta.editadaPor = currentUser || '';
     nuevaVenta.fechaEdicion = new Date().toISOString();
-    nuevaVenta.audit = Object.values(ventaOriginalEdit.audit || {}).concat([{ fecha: fechaHoy, usuario: currentUser || 'Sistema', accion: 'Venta editada' }]);
+    var edicion={fecha:nuevaVenta.fechaEdicion,usuario:currentUser||'Sistema',accion:'Venta editada'};
+    var cambio=window.SVSaleHistory.diff(ventaOriginalEdit,nuevaVenta);
+    if(cambio)edicion.saleDelta=cambio;
+    nuevaVenta.audit=Object.values(ventaOriginalEdit.audit||{}).concat([edicion]);
     if (nuevaVenta.empleadoFbKey !== (ventaOriginalEdit.empleadoFbKey || '') || nuevaVenta.comisionado2FbKey !== (ventaOriginalEdit.comisionado2FbKey || '')) {
       nuevaVenta.audit.push({fecha:new Date().toISOString(), usuario:currentUser || 'Sistema', accion:'Responsables de comisión actualizados', anterior:{empleado:ventaOriginalEdit.empleado || '',comisionado2:ventaOriginalEdit.comisionado2 || ''}, nuevo:{empleado:nuevaVenta.empleado || '',comisionado2:nuevaVenta.comisionado2 || ''}});
     }
@@ -59338,11 +59346,13 @@ function renderDetalleVenta(v) {
     '</div>' +
 
     // Auditoría
+    (window.SVSaleHistory?.html(v)||'') +
     '<div class="card" id="venta-detalle-auditoria">' +
           '<div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--text2)">Auditoría</div>' +
           window.SVCommercialDocument.auditHTML(v) +
         '</div>';
 
+  window.SVSaleHistory?.bind(v,dv,marcaCiclo);
   if (consultarReclamo) mostrarOTDeReclamo(v);
   // El perfil de columnas debe aplicarse en el mismo ciclo de renderizado.
   // Si esperamos al MutationObserver, la tabla aparece primero con anchos

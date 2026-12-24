@@ -1,7 +1,7 @@
 /* SisVentas NIXA - Service Worker V4
    Estrategia: red primero con cache de respaldo. */
 const CACHE = 'sisventas-v4.0.0';
-const BUILD_CACHE = CACHE + '-bd6eeae5658f4d212381a769cead0bed71df3bd3ffff8eff8f16f91cdb050f82';
+const BUILD_CACHE = CACHE + '-0d52d3c1f2e9870a79aac8da548371815a4a7d1a32d2224c562c5070005fbcc3';
 const SHELL = [
   './js/core/firebase-key-order.v1.js?v=3.23.17',
   './js/core/product-picker-quote.v1.js?v=3.23.17',
@@ -232,7 +232,6 @@ const SHELL = [
   './js/core/v4/sale-observation-edit.js?v=4.0.0',
   './js/core/v4/client-address-edit.js?v=4.0.0-8335baeee2',
   './js/core/v4/commercial-observation-controller.js?v=4.0.0',
-  './js/core/guarded-writes.js?v=4.0.0-pp2',
   './js/core/ot-personal-scope.js?v=3.14.0',
   './js/core/sale-payment-history.v1.js?v=3.22.0',
   './js/core/ot-checklist-model.js?v=3.22.16',
@@ -266,7 +265,6 @@ const SHELL = [
   './js/core/login.js?v=2.0.154',
   './js/core/access-control.js?v=3.10.32',
   './js/core/labor-write-recovery.js?v=4.0.0',
-  './js/core/labor-writes.js?v=4.0.0',
   './js/core/bonus-payment-model.v1.js?v=3.18.4',
   './js/core/bonus-payment.v1.js?v=3.18.4',
   './js/core/financial-commands.js?v=3.25.5',
@@ -397,7 +395,6 @@ const SHELL = [
   './js/modules/proposal-share.js?v=3.25.10',
   './js/modules/private-finance-ui.js?v=4.0.0-min',
   './personal-finance.html?v=4.0.0-min',
-  './js/core/sale-writer.v1.js?v=4.0.0-metro1',
   './js/core/firebase.js?v=3.23.10-stock1',
   './js/modules/action-permissions.js?v=3.25.18',
   './js/core/session-assets.js?v=3.25.18',
@@ -413,6 +410,10 @@ const SHELL = [
   './js/modules/proposal-deck.js?v=4.0.0-stock2',
   './js/modules/office-stock.js?v=4.0.0-stock2',
   './js/modules/office-stock-adapter.js?v=3.23.17-stock1',
+  './js/core/labor-writes.js?v=4.0.0-history1',
+  './js/core/guarded-writes.js?v=4.0.0-history1',
+  './js/core/sale-writer.v1.js?v=4.0.0-history1',
+  './js/modules/sale-history.v1.js?v=1',
 ];
 
 self.addEventListener('install', (event) => {

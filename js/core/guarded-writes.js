@@ -42,7 +42,7 @@
     return {db,active,check};
   }
   const pending=new Map();
-  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false,beforeSend,review){
+  async function transact(path,transform,verifyConflict,remove=false,holdAgenda=false,beforeSend,review,saleOriginal){
     const session=captureSession();
     if(!session.db||typeof root.fbRunTransaction!=='function')throw new Error('No hay conexión segura para guardar');
     const id=String(path).replace(/^\/+|\/+$/g,'');
@@ -61,7 +61,7 @@
             stop=root.fbOnValue(ref,()=>resolve(),reject);
           });
         }finally{clearTimeout(timer);}
-      }else await root.fbGet(ref);
+      }else if(!saleOriginal)await root.fbGet(ref);
       session.check();
       const apply=current=>session.active()?transform(current):undefined;
       // La comprobación local acompaña al callback, nunca a los datos de Firebase.
@@ -69,10 +69,11 @@
         if(typeof beforeSend!=='function'||beforeSend()!==true)throw conflict();
         Object.defineProperty(apply,'svBeforeSend',{value:beforeSend});
       }
+      if(saleOriginal)Object.defineProperty(apply,'svSaleOriginal',{value:saleOriginal});
       const result=await root.fbRunTransaction(ref,apply,{applyLocally:false});
       if(result.committed)return result;
       session.check();
-      if(!verifyConflict)throw conflict();
+      if(saleOriginal||!verifyConflict)throw conflict();
       // Una caché desactualizada puede abortar localmente. Verificar la misma base
       // mediante ETag sólo ante un aborto definitivo, nunca ante respuesta incierta.
       let observed;
@@ -128,6 +129,9 @@
     const budget=requireUnchanged&&/^sisventas\/presupuestos\/[^/]+$/.test(path);
     const comparable=value=>{const copy=Object.assign({},value);delete copy.fbKey;if(ignoreUpdated)delete copy.actualizadoEn;return budget?persisted(copy):copy;};
     const base=snapshot(baseline),draft=snapshot(changes);
+    const reuse=requireUnchanged&&/^sisventas\/ventas\/[^/]+$/.test(path)&&
+      options?.saleOriginal?.responsableUid&&!options.saleOriginal.fbKey&&
+      root.SVLaborWrites?.acceptsSaleOriginal?.()&&equal(baseline,options.saleOriginal);
     const result=await transact(path,current=>{
       if(requireUnchanged&&(!current||!equal(comparable(current),comparable(base))))return undefined;
       return merge(current,ignoreUpdated?{...base,actualizadoEn:current?.actualizadoEn}:base,draft);
@@ -135,7 +139,7 @@
       const reviewed=comparable(observed);
       if(!await reviewBudget(comparable(base),reviewed,draft,root.currentUserUid))return null;
       return current=>equal(comparable(current),reviewed)?merge(current,reviewed,draft):undefined;
-    }:undefined);
+    }:undefined,reuse?snapshot(options.saleOriginal):undefined);
     return result.snapshot?result.snapshot.val():result.value;
   }
   async function conditionalUpdate(path,validate,updates,beforeSend){

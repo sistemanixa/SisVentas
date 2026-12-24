@@ -166,7 +166,10 @@
     const check=capture();check();available();const path=pathOf(ref);requireScoped(path);
     if(typeof transform!=='function')throw fail('SV_LABOR_CALLBACK','El guardado requiere una transformación válida.');
     for(let attempt=0;attempt<3;attempt++){
-     check();const current=await read(ref,check);check();const value=current.val(),expectedHash=await hash(value);check();
+     // Tras un conflicto siempre se vuelve a Firebase.
+     check();const original=attempt===0&&/^sisventas\/ventas\/[^/]+$/.test(path)&&transform.svSaleOriginal;
+     const current=original?snapshot(ref,original):await read(ref,check);
+     check();const value=current.val(),expectedHash=await hash(value);check();
      if(equipmentCreation&&value!==null)return {committed:false,snapshot:current};
      const next=transform(copy(value));
      if(next&&typeof next.then==='function'){Promise.resolve(next).catch(()=>{});throw fail('SV_LABOR_CALLBACK','La transformación del guardado debe ser síncrona.');}
@@ -304,6 +307,6 @@
    wrappers={fbSet:set,fbUpdate:update,fbPush:push,fbRemove:remove,fbRunTransaction:runTransaction};
    Object.assign(root,wrappers);installed=true;return api;
   }
-  const api={install,canonical,hash,pathOf,intersects:ref=>intersectsPath(pathOf(ref)),restTransaction,atomic,createEquipment,prepareOT,writeOTNote};return api;
+  const api={install,canonical,hash,pathOf,acceptsSaleOriginal:()=>installed&&root.fbRunTransaction===wrappers.fbRunTransaction,intersects:ref=>intersectsPath(pathOf(ref)),restTransaction,atomic,createEquipment,prepareOT,writeOTNote};return api;
  };
 });
