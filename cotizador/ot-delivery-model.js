@@ -19,7 +19,7 @@ function selections(ot,items,catalog={},requireSeries=true){if(!Array.isArray(ot
   }
  }
  return{index:item.index,qty,...(serials?{series:serials.slice()}:{}),product:m.productoKey,allocation:allocation(ot,m)};});}
-function plan({ot,otKey,items,others,inventory,catalog={},actor,operationId,at,atomicStock=false,commandContext}){
+function plan({ot,otKey,items,others,inventory,catalog={},actor,operationId,at,atomicStock=false,commandContext,installNow=false}){
  ot=State.normalizePristine(ot,{inventory,otKey,...(atomicStock&&commandContext?{deliveryContext:commandContext,selectedIndexes:items?.map(item=>item.index),catalog}:{})});others=Object.fromEntries(Object.entries(others).map(([id,record])=>[id,id===otKey?structuredClone(ot):State.normalizePristine(record,{inventory,otKey:id})]));
  const selected=selections(ot,items,catalog,!installNow),groups=new Map();
  for(const s of selected){const name=s.product+'/'+s.allocation,g=groups.get(name)||{...s,qty:0};g.qty=sum([g.qty,s.qty]);groups.set(name,g);}
